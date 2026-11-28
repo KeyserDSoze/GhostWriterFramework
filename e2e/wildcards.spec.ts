@@ -551,6 +551,73 @@ test("the design dialog asks the wildcards first: they read the plan before the 
   expect(openAi).toEqual([]);
 });
 
+test("«Review the design» asks the wildcards first when the author ticks it: a pre-mortem of the design, triaged by the director, that the review of the chapters reads", async ({ page }) => {
+  test.setTimeout(240_000);
+  const github = watchGitHub(page);
+  const reviewed: string[] = [];
+  const stub = await startProvider({ answers: { design_chapter_review: (user) => { reviewed.push(user); return undefined; } } });
+  try {
+    const { serializeOutlineChapter, writeOutlineBrief } = await engineModule("index.js");
+    const { MemoryBookStore, seedBookFiles } = await engineModule("testing/index.js");
+    const store = new MemoryBookStore({
+      ...seedBookFiles({ chapters: 0, title: "The Glass Harbor" }),
+      "outline/chapters/001.md": serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira arrives at the glass harbor.", origin: "author" }),
+      "outline/chapters/002.md": serializeOutlineChapter({ number: 2, title: "The key", body: "Mira finds the key of the old vault.", origin: "author" }),
+    });
+    await writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 200 });
+    const seeded: SeedBook = { id: "book-wildcards-review-design", repo: "e2e-local-wildcards-review-design", name: "The Glass Harbor", files: store.toObject() };
+    const { openAi } = await seed(page, settingsOf(stub.url, [seeded]), [seeded]);
+    await openApp(page);
+    await page.goto("app/books", { waitUntil: "domcontentloaded" });
+    await waitForAiSettings(page, stub.url);
+
+    // «Review the design» in the Studio: the room is off until the author asks for it; asked, the part says what a consultation adds.
+    await page.goto(`app/books/${seeded.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+    const card = page.getByRole("region", { name: "Review the design", exact: true });
+    const room = card.getByRole("checkbox", { name: "The wildcards read the design first", exact: true });
+    await expect(room).not.toBeChecked({ timeout: 30_000 });
+    await expect(card.locator("[data-design-wildcards-estimate]")).toHaveCount(0);
+    await room.check();
+    await expect(room).toHaveAccessibleDescription(/A pre-mortem before the review[\s\S]*One consultation \(4 voices and the director's triage\): 5–10 AI calls/);
+    // On a phone, and at 320 px, the part has no sideways scroll; its new words are readable in both themes (WCAG 2.2 AA: 4.5).
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await overflowing(card), `what is wider than the part at ${width} px`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `the page at ${width} px`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    for (const theme of ["light", "dark"] as const) {
+      await setTheme(page, theme);
+      expect(await contrast(card.locator("[data-design-wildcards-estimate]")), `the estimate in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
+      expect(await contrast(card.getByText("The wildcards read the design first", { exact: true })), `the label in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
+    }
+    await setTheme(page, "light");
+    await capture(page, "wildcards-review-request", { prepare: async () => { await room.scrollIntoViewIfNeeded(); } });
+    await card.getByRole("button", { name: "Review the whole design", exact: true }).click();
+
+    // The review: the room first, once, then the chapters, which read what the director accepted. Nothing is designed or written.
+    const facts = await waitForAutopilot(page, seeded.repo, ["paused"], 180_000);
+    expect(facts.review, "the run's policy").toEqual({ wildcards: { review: true } });
+    const kinds = facts.done.map((step) => step.split(":")[0]);
+    expect(kinds[0], facts.done.join(", ")).toBe("wildcards");
+    expect(kinds.filter((kind) => kind === "wildcards"), facts.done.join(", ")).toHaveLength(1);
+    expect(kinds).toContain("design-chapter-review");
+    expect(stub.asked.filter((tool) => tool === "wildcard_ideas"), stub.asked.join(", ")).toHaveLength(4);
+    expect(stub.asked.indexOf("wildcard_triage")).toBeLessThan(stub.asked.indexOf("design_chapter_review"));
+    expect(reviewed.length).toBeGreaterThan(0);
+    for (const user of reviewed) expect(user).toContain("THE ROOM'S IDEAS THE DIRECTOR ACCEPTED (before this review)");
+    const [journal] = await filesUnder(page, seeded.repo, "bible/ideas.yml");
+    expect(journal?.text).toContain("preset: pre-mortem");
+    expect(journal?.text).toContain("The design of the book (review on request)");
+    expect(journal?.text).toMatch(/verdict: adopted[\s\S]*by: director/);
+    expect((await filesUnder(page, seeded.repo, "chapters/")).map((file) => file.path).filter((path) => !path.endsWith("/chapter.md")), "no prose").toEqual([]);
+    expect(github, "no request went to GitHub").toEqual([]);
+    expect(openAi).toEqual([]);
+  } finally {
+    await stub.close();
+  }
+});
+
 test("a review of the book that stalls asks the room in the browser: two voices and the director's triage at the stall, the journal of the room, and what the run says of it", async ({ page }) => {
   test.setTimeout(240_000);
   const github = watchGitHub(page);
