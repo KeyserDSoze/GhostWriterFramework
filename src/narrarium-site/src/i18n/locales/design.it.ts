@@ -192,7 +192,7 @@ const designIt = {
       readerRounds: { label: "Letture dei lettori", hint: "Prima di quante delle prime revisioni i lettori lo rileggono." },
       wildcards: {
         label: "I Fuori dal coro leggono prima il progetto",
-        hint: "Un pre-mortem prima della prima valutazione del direttore: alcune voci fuori dal coro dicono perché il libro fallirebbe e cosa lo renderebbe migliore. Il direttore vaglia le loro idee, e solo quelle accolte proseguono; mai un voto.",
+        hint: "Un pre-mortem prima della prima valutazione del direttore: alcune voci fuori dal coro dicono perché il libro fallirebbe e cosa lo renderebbe migliore. Il direttore vaglia le loro idee, e solo quelle accolte proseguono, nella sua valutazione e nella riscrittura dei capitoli del Brainstormer; mai un voto.",
         oldServer: "Il tuo server personale è precedente alla {{version}}: non consulta i Fuori dal coro. Aggiornalo per consultarli.",
         oldServerDesign: "Il tuo server personale è precedente alla {{version}}: consulta i Fuori dal coro solo prima della prima valutazione. Aggiornalo per consultarli qui.",
         pitches: { label: "I Fuori dal coro aprono l'idea prima dei pitch", hint: "Prima che il Brainstormer proponga i pitch, alcune voci fuori dal coro suggeriscono direzioni, ribaltamenti e generi per la tua idea. Il direttore vaglia le loro idee, e quelle accolte vanno ai pitch; mai un voto." },

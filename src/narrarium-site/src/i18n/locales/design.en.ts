@@ -192,7 +192,7 @@ const designEn = {
       readerRounds: { label: "Readings of the readers", hint: "Before how many of the first reviews the readers read it again." },
       wildcards: {
         label: "The wildcards read the design first",
-        hint: "A pre-mortem before the director's first review: a few voices from outside the choir say why the book would fail and what would make it better. The director triages their ideas, and only the accepted ones go on; never a score.",
+        hint: "A pre-mortem before the director's first review: a few voices from outside the choir say why the book would fail and what would make it better. The director triages their ideas, and only the accepted ones go on, into its review and into the Brainstormer's rewrite of the chapters; never a score.",
         oldServer: "Your personal server is older than {{version}}: it does not consult the wildcards. Update it to ask them.",
         oldServerDesign: "Your personal server is older than {{version}}: it consults the wildcards only before the first review. Update it to ask them here.",
         pitches: { label: "The wildcards open up the idea before the pitches", hint: "Before the Brainstormer proposes the pitches, a few voices from outside the choir suggest directions, inversions and genres for your idea. The director triages their ideas, and the accepted ones go to the pitches; never a score." },

@@ -1341,7 +1341,7 @@ const autopilotEn = {
         oldServerDesign: "Your personal server is older than {{version}}: it consults the wildcards only before the review of a design and when a review of the book stalls. Update it for the other moments.",
         groups: { design: "In the design of the book", book: "In the review of the book" },
         pitches: { label: "Before the pitches", hint: "When a design proposes alternative pitches: the creative room opens up your idea (directions, inversions, genres) before the Brainstormer proposes them; the ideas the director accepts go to the pitches." },
-        design: { label: "Before the review of a design", hint: "A pre-mortem of the plan: why the book would fail, and what would make it better. Once in each design run, before the director's first review." },
+        design: { label: "Before the review of a design", hint: "A pre-mortem of the plan: why the book would fail, and what would make it better. Once in each design run, before the director's first review; the ideas it accepts go into its review and into the rewrite of the chapters." },
         designPlateau: { label: "When the reviews of a design stall", hint: "Instead of ending the design there, the creative room reads it; the ideas the director accepts are one more round, which the Brainstormer rewrites into the chapters they name." },
         review: { label: "Before a review of the design you ask for", hint: "A pre-mortem of the design before «Review the design»: the ideas the director accepts go into the review of the chapters." },
         complete: { label: "Before «Review and complete»", hint: "The creative room reads the chapters you wrote; the ideas the director accepts go into what is proposed for them." },
