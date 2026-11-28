@@ -195,6 +195,48 @@ test("a review is refused for a book with no chapters and while a design run goe
   await assert.rejects(half.session.start({ design: { reviewOnly: true } }), (error) => error instanceof AutopilotDesignError && error.code === "design_active");
 });
 
+// #130: the owner pressed «Review the whole design» and the autopilot planned scenes and wrote around it. A review is the only thing a start that asks for it does, and the only thing the
+// next start does when the review was cut short (a pause, the server stopping, the page closing): it goes on with the review, and the run stays stopped, as it was, for the author.
+const writers = (ai) => ai.calls.filter((call) => !["design_chapter_review", "design_coherence"].includes(call.json?.name));
+
+test("#130: a review that was cut short is finished by the next start, whoever makes it (the author's Resume, the server after a restart): it plans no scene, writes nothing, approves nothing, and the run stays stopped", async () => {
+  for (const start of [{ afterRestart: true }, {}]) {
+    const { store } = await designed();
+    const before = parseAutopilotState(store.files.get(STATE));
+    assert.equal(before.plan.awaitingAuthor, true, "the design waits for the author's approval");
+    const cut = makeSession(store, createFakeAutopilotAi({ delayMs: 40 }));
+    await cut.session.start({ design: { reviewOnly: true } });
+    cut.session.pause("now");
+    await cut.session.waitForIdle();
+    assert.ok(cut.state().design.reviewing, "the review was cut short");
+
+    const ai = createFakeAutopilotAi();
+    const resumed = await run(store, ai, start);
+    const label = JSON.stringify(start);
+    assert.deepEqual(writers(ai).map((call) => call.json?.name ?? call.label), [], `no scene is planned and nothing is written (${label})`);
+    assert.equal(resumed.state.status, "paused", resumed.state.lastError?.message);
+    assert.equal(resumed.events.filter((event) => event.type === "run-ended").at(-1).code, "designReviewed", label);
+    assert.equal(resumed.state.plan.awaitingAuthor, true, "the plan still waits for the author: a review is not her go-ahead");
+    assert.deepEqual(resumed.state.plan.chapters, before.plan.chapters, "the plan is as it was: no scene planned, nothing approved");
+    assert.equal([...store.files.keys()].some((path) => /^chapters\/[^/]+\/[^/]+\.md$/.test(path) && !path.endsWith("/chapter.md")), false, "no scene file exists");
+    // The review is over: the author's next start is hers, and goes on to write.
+    const after = createFakeAutopilotAi();
+    await run(store, after, { limits: { steps: 1 } });
+    assert.ok(writers(after).length > 0, "a start after a finished review is the author's go-ahead");
+  }
+});
+
+test("#130: a review of a book whose run was writing leaves the run as it was: the plan, its scenes and the approval that waits are not touched", async () => {
+  const { store } = await designed();
+  const writing = await run(store, createFakeAutopilotAi(), { limits: { steps: 4 } });
+  const ai = createFakeAutopilotAi();
+  const made = await run(store, ai, { design: { reviewOnly: true } });
+  assert.deepEqual(writers(ai).map((call) => call.json?.name ?? call.label), []);
+  assert.deepEqual(made.state.plan, writing.state.plan, "the plan, its rounds, its scenes: as the writing run left them");
+  assert.equal(made.state.status, "paused");
+  assert.equal(made.events.filter((event) => event.type === "run-ended").at(-1).code, "designReviewed");
+});
+
 test("a review on request ignores a question that waits and what the author left pending: it does the review and stops", async () => {
   const { store } = await designed();
   const current = parseAutopilotState(store.files.get(STATE));

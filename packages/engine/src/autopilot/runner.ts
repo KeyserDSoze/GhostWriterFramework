@@ -30,6 +30,7 @@ import { mergeCampaign, resumeCampaign } from "./campaign.js";
 import { outlinePlanStatus } from "./outline-check.js";
 import { beginDesign, beginDesignReview, designPlaceholderChanges, endDesign, normalizeDesignStart } from "./design.js";
 import { completionChapters, resumeCompletion } from "./design-complete.js";
+import { nextDesignReview } from "./design-flow.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
@@ -1162,6 +1163,9 @@ export class AutopilotRun {
     const { brief, changes: briefChanges } = await readBrief(store, stored.state);
     let state = stored.state ?? createAutopilotState(this.now(), brief, start.options);
     const startedAt = this.now().toISOString();
+    // A review on request that was cut short (a pause, the server stopping, the page closing) is finished by the next start, whoever makes it: it is the only thing that start does, and it is not
+    // the author's go-ahead to a plan that waits. Only a review that has nothing left to judge is left by a start (the author goes on), as is one that a design (or `design: false`) says.
+    const finishesReview = design === undefined && Boolean(state.design?.reviewing) && nextDesignReview(state, await loadBookSnapshot(store, this.cache)) !== null;
     // A run that starts is nobody's pause any more: what the server said of its stop goes, and so does the limit that stopped it (one still reached stops it
     // again, before its first step); a campaign held for the author goes on, and the rounds of a review it allows are counted again from here.
     const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(state)), startedAt);
@@ -1169,8 +1173,8 @@ export class AutopilotRun {
       ...fresh,
       brief,
       options: normalizeOptions(start.options ?? {}, state.options),
-      // Starting is the author's go-ahead to a plan that waits for it; a review of the design on request is not.
-      plan: state.plan && !(design && design.reviewOnly) ? { ...state.plan, awaitingAuthor: false } : state.plan,
+      // Starting is the author's go-ahead to a plan that waits for it; a review of the design on request, asked or finished, is not.
+      plan: state.plan && !(design && design.reviewOnly) && !finishesReview ? { ...state.plan, awaitingAuthor: false } : state.plan,
       status: "running",
       message: null,
       lastError: null,
@@ -1193,8 +1197,8 @@ export class AutopilotRun {
       next = structuredClone(next);
       endDesign(next, "author", startedAt);
     }
-    // A review on request ends with its run: any other start leaves it.
-    if (!(design && design.reviewOnly) && next.design?.reviewing) {
+    // A review on request ends with its run: any other start leaves it, but one that still has chapters to judge, which that start finishes.
+    if (!(design && design.reviewOnly) && !finishesReview && next.design?.reviewing) {
       next = structuredClone(next);
       delete next.design!.reviewing;
     }
