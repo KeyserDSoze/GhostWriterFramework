@@ -2,8 +2,8 @@ import { create } from "zustand";
 import { adoptRemoteAccountSnapshot, loadLocalAccountSnapshot, LocalAccountSnapshotChangedError, markLocalAccountReplicaConfirmed, replaceLocalAccountSnapshot, updateLocalAccountManifest } from "@/account/accountLocalStore";
 import { AccountCredentialError, useConnectionStore } from "@/account/connectionStore";
 import { compareAccountManifests } from "@/account/vectorClock";
-import { accountSyncEnvelope } from "@/account/serialization";
-import type { AccountRemoteSnapshot, AccountSyncBackend, AccountSyncBackendKind, LocalAccountSnapshot, ReplicaComparison } from "@/account/types";
+import { AccountContentHashMismatchError, accountSyncEnvelope } from "@/account/serialization";
+import type { AccountRemoteSnapshot, AccountSyncBackend, AccountSyncBackendKind, LocalAccountSnapshot, LocalReplicaState, LocalSyncConfiguration, ReplicaComparison } from "@/account/types";
 import type { CostsFile } from "@/costs/model";
 import { DriveAccountSyncBackend } from "@/account/sync/driveBackend";
 import { useSettingsStore, LOCAL_SETTINGS_SOURCE_SCHEMA_VERSION } from "@/store/settingsStore";
@@ -19,6 +19,7 @@ import { acquireGitHubConnectionToken } from "@/account/githubConnectionToken";
 import { BrokerError } from "@/account/credentialBroker";
 import { requiresSignInRenewal, signInRenewalCode, withoutHelpLinks } from "@/account/signInRenewal";
 import { AccountSyncFailure } from "@/account/syncFailure";
+import { AccountWrittenByNewerVersionError, newerWriterOf, waitsForUpdate } from "@/account/newerWriter";
 
 export interface ReplicaCandidate {
   id: "local" | AccountSyncBackendKind;
@@ -83,9 +84,15 @@ function activeBackendKinds(): AccountSyncBackendKind[] {
  * out until the owner asks again («Sync now», «Try again», signing in again): asking GitHub the same refused question on every change would only repeat it.
  */
 function automaticBackendKinds(): AccountSyncBackendKind[] {
-  const github = useConnectionStore.getState().configuration.github?.replica;
+  const configuration = useConnectionStore.getState().configuration;
+  const github = configuration.github?.replica;
   const blocked = github?.status === "error" && github.errorKind === "repository-unreachable";
-  return activeBackendKinds().filter((kind) => !(blocked && kind === "github"));
+  // A copy written by a newer version waits for this app to be updated: an update reloads the app, and its first sync asks again.
+  return activeBackendKinds().filter((kind) => !(blocked && kind === "github") && !waitsForUpdate(replicaOf(configuration, kind)));
+}
+
+function replicaOf(configuration: LocalSyncConfiguration, kind: AccountSyncBackendKind): LocalReplicaState | undefined {
+  return kind === "google-drive" ? configuration.google?.replica : kind === "onedrive" ? configuration.microsoft?.replica : configuration.github?.replica;
 }
 
 async function createBackend(kind: AccountSyncBackendKind): Promise<AccountSyncBackend> {
@@ -161,7 +168,8 @@ export async function setReplicaFailure(kind: AccountSyncBackendKind, error: unk
     : navigator.onLine === false
       ? { status: "offline" as const, errorKind: "offline" as const }
       : { status: "error" as const, errorKind };
-  await useConnectionStore.getState().updateReplica(kind, { ...patch, lastErrorMessage: describeAccountSyncError(error), lastAttemptAtUtc: new Date().toISOString() });
+  const writerVersion = error instanceof AccountWrittenByNewerVersionError ? error.writerVersion : undefined;
+  await useConnectionStore.getState().updateReplica(kind, { ...patch, lastErrorMessage: describeAccountSyncError(error), writerVersion, lastAttemptAtUtc: new Date().toISOString() });
 }
 
 function renewalCodeOf(error: unknown): string | undefined {
@@ -191,6 +199,8 @@ export function classifyAccountSyncError(error: unknown) {
   if (value.code === "GITHUB_ACCOUNT_REPOSITORY_PUBLIC") return "remote-public" as const;
   if (value.code === "GITHUB_ACCOUNT_REPOSITORY_UNREACHABLE") return "repository-unreachable" as const;
   if (value.code === REMOTE_CHANGED_CODE) return "remote-changed" as const;
+  if (value.code === "ACCOUNT_WRITTEN_BY_NEWER_VERSION") return "newer-version" as const;
+  if (value.code === "ACCOUNT_CONTENT_HASH_MISMATCH") return "hash-mismatch" as const;
   if (status === 401 || /expired/.test(message)) return "credential-expired" as const;
   if (status === 403 || /permission|forbidden/.test(message)) return "permission-denied" as const;
   if (status === 404) return "remote-not-found" as const;
@@ -230,9 +240,9 @@ async function syncAccountReplicas(activeKinds: AccountSyncBackendKind[]): Promi
 
     await Promise.all(activeKinds.map(async (kind) => {
       try {
-        await useConnectionStore.getState().updateReplica(kind, { status: "syncing", lastAttemptAtUtc: new Date().toISOString(), errorKind: undefined, lastErrorMessage: undefined });
+        await useConnectionStore.getState().updateReplica(kind, { status: "syncing", lastAttemptAtUtc: new Date().toISOString(), errorKind: undefined, lastErrorMessage: undefined, writerVersion: undefined });
         const backend = await createBackend(kind);
-        const remote = await backend.pull();
+        const remote = await pullReadingTwice(backend);
         backends.set(kind, backend);
         if (remote) remotes.push(remote);
         else missing.push(kind);
@@ -241,6 +251,27 @@ async function syncAccountReplicas(activeKinds: AccountSyncBackendKind[]): Promi
         await setReplicaFailure(kind, error);
       }
     }));
+
+    // A copy written by a newer version of Narrarium is left as it is: not taken, not written over, nor counted in the plan (see AccountWrittenByNewerVersionError).
+    for (const remote of [...remotes]) {
+      const writer = newerWriterOf(remote.manifest);
+      if (!writer) continue;
+      remotes.splice(remotes.indexOf(remote), 1);
+      backends.delete(remote.backend);
+      const failure = new AccountWrittenByNewerVersionError(remote.backend, writer);
+      failures.set(remote.backend, failure);
+      await setReplicaFailure(remote.backend, failure);
+    }
+    // Data that another tab of this browser, updated first, took from a newer version are not written anywhere from this older one.
+    const localWriter = newerWriterOf(local.manifest);
+    if (localWriter) {
+      for (const kind of backends.keys()) {
+        const failure = new AccountWrittenByNewerVersionError(kind, localWriter);
+        failures.set(kind, failure);
+        await setReplicaFailure(kind, failure);
+      }
+      return { synced, reconciliation: false, failures };
+    }
 
     const plan = planAccountSync(local, remotes, missing.length);
     const comparisons = remotes.map((remote) => ({ remote, comparison: compareAccountManifests(local.manifest, remote.manifest) }));
@@ -286,6 +317,7 @@ async function syncAccountReplicas(activeKinds: AccountSyncBackendKind[]): Promi
           lastKnownRemoteSnapshotId: local.manifest.snapshotId,
           errorKind: undefined,
           lastErrorMessage: undefined,
+          writerVersion: undefined,
         });
         lostRaces.delete(kind);
         await markLocalAccountReplicaConfirmed(local.manifest.snapshotId);
@@ -297,7 +329,7 @@ async function syncAccountReplicas(activeKinds: AccountSyncBackendKind[]): Promi
           // Nothing is wrong: someone else wrote first. The next round reads what is there now and decides again (pull, reconcile or push).
           lostRaces.set(kind, (lostRaces.get(kind) ?? 0) + 1);
           syncRequestedWhileBusy = true;
-          await useConnectionStore.getState().updateReplica(kind, { status: "dirty", errorKind: undefined, lastErrorMessage: undefined });
+          await useConnectionStore.getState().updateReplica(kind, { status: "dirty", errorKind: undefined, lastErrorMessage: undefined, writerVersion: undefined });
           continue;
         }
         failures.set(kind, error);
@@ -371,6 +403,53 @@ export async function syncOneAccountReplica(kind: AccountSyncBackendKind): Promi
   if (replica?.status === "error" || replica?.status === "offline" || replica?.status === "needs-auth") {
     throw new AccountSyncFailure(kind, replica.errorKind ?? "unknown", `${backendLabel(kind)} sync failed (${replica.errorKind ?? replica.status}).`);
   }
+}
+
+/** A copy that does not match its checksum is read once more before it is reported: the second reading is the «Sync again» of a damaged copy. */
+async function pullReadingTwice(backend: AccountSyncBackend): Promise<AccountRemoteSnapshot | null> {
+  try { return await backend.pull(); }
+  catch (error) {
+    if (!(error instanceof AccountContentHashMismatchError)) throw error;
+    return backend.pull();
+  }
+}
+
+/**
+ * Writes this device's account data over a copy on a service that does not match its checksum, once the person confirmed it: as a new version that comes
+ * after both copies, so that every device takes it. Only the copy that was read as damaged is replaced: if the service holds another one by then, nothing
+ * is written. A copy that reads well again needs no repair, and one written by a newer version is never written over.
+ */
+export async function repairAccountReplica(kind: AccountSyncBackendKind): Promise<void> {
+  if (!activeBackendKinds().includes(kind)) throw new Error(`${backendLabel(kind)} sync is disabled on this device.`);
+  cancelScheduledAccountSync();
+  await withAccountSyncLock(async () => {
+    if (useAccountSyncStore.getState().syncing) throw new Error("Account sync is already running.");
+    useAccountSyncStore.setState({ syncing: true });
+    try {
+      await useConnectionStore.getState().updateReplica(kind, { status: "syncing", lastAttemptAtUtc: new Date().toISOString(), errorKind: undefined, lastErrorMessage: undefined, writerVersion: undefined });
+      const backend = await createBackend(kind);
+      let damaged: AccountContentHashMismatchError | null = null;
+      try { await backend.pull(); }
+      catch (error) { if (error instanceof AccountContentHashMismatchError) damaged = error; else throw error; }
+      if (!damaged) return;
+      const writer = newerWriterOf(damaged.manifest);
+      if (writer) throw new AccountWrittenByNewerVersionError(kind, writer);
+      const local = await loadLocalAccountSnapshot();
+      if (!local) throw new Error("Local account data has not been initialized.");
+      const localWriter = newerWriterOf(local.manifest);
+      if (localWriter) throw new AccountWrittenByNewerVersionError(kind, localWriter);
+      const repaired = await replaceLocalAccountSnapshot(local.data, [local.manifest, damaged.manifest], `Repaired ${backendLabel(kind)} from this device`, local.manifest.snapshotId);
+      await backend.push(repaired, { snapshotId: damaged.manifest.snapshotId, contentHash: damaged.manifest.contentHash, revision: damaged.revision, format: damaged.format ?? "current" });
+    } catch (error) {
+      await setReplicaFailure(kind, error);
+      throw new AccountSyncFailure(kind, classifyAccountSyncError(error), `${backendLabel(kind)} repair failed (${classifyAccountSyncError(error)}): ${withoutHelpLinks(error instanceof Error ? error.message : String(error))}`);
+    } finally {
+      useAccountSyncStore.setState({ syncing: false });
+    }
+  });
+  await syncOneAccountReplica(kind);
+  // The other services take the new version too.
+  await syncAllAccountReplicas();
 }
 
 async function withAccountSyncLock<T>(run: () => Promise<T>): Promise<T> {

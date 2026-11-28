@@ -2764,7 +2764,8 @@ const it = {
       network: "La richiesta non ha raggiunto il servizio. Controlla la connessione e riprova.",
       "schema-incompatible": "I dati sul servizio provengono da una versione di Narrarium non compatibile.",
       "remote-corrupt": "I dati sul servizio sono incompleti o danneggiati.",
-      "hash-mismatch": "I dati sul servizio non corrispondono al loro codice di controllo.",
+      "hash-mismatch": "La copia su {{service}} non corrisponde al suo codice di controllo: non è stato preso nulla.",
+      "newer-version": "Una versione più recente di Narrarium ha salvato i dati su {{service}}: aggiorna l'app per sincronizzarli.",
       unknown: "Qualcosa è andato storto durante la sincronizzazione.",
     },
     credentials: {

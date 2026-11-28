@@ -4,6 +4,7 @@ import { normalizeAssistantSession, type AssistantSession } from "@/assistant/st
 import { ACCOUNT_SYNC_SCHEMA_VERSION, type AccountSyncManifest, type LocalAccountSnapshot, type SyncableAccountData } from "@/account/types";
 import { accountContentHash, validateAccountManifest } from "@/account/vectorClock";
 import { projectSyncableSettings } from "@/account/dataProjection";
+import { APP_VERSION } from "@/config/version";
 
 export interface AccountSyncEnvelope {
   manifest: AccountSyncManifest;
@@ -22,7 +23,10 @@ export interface AccountRepositoryFiles {
  */
 export class AccountContentHashMismatchError extends Error {
   readonly code = "ACCOUNT_CONTENT_HASH_MISMATCH";
-  constructor(message: string) {
+  /** Where the copy was found (the revision of the service, and the format of a Drive snapshot): a repair writes over that copy and no other. */
+  revision?: string;
+  format?: "current" | "repair";
+  constructor(message: string, readonly manifest: AccountSyncManifest) {
     super(message);
     this.name = "AccountContentHashMismatchError";
   }
@@ -47,9 +51,10 @@ export function normalizeSyncableAccountData(data: SyncableAccountData): Syncabl
   };
 }
 
+/** What a sync writes: the portable data, and the manifest with the hash of that data and the version of Narrarium that wrote it. */
 export async function accountSyncEnvelope(snapshot: LocalAccountSnapshot): Promise<AccountSyncEnvelope> {
   const data = normalizeSyncableAccountData(snapshot.data);
-  const manifest = { ...snapshot.manifest, contentHash: await accountContentHash(data) };
+  const manifest = { ...snapshot.manifest, writerVersion: APP_VERSION, contentHash: await accountContentHash(data) };
   return { manifest, data };
 }
 
@@ -152,7 +157,7 @@ export async function readAccountSyncEnvelope(value: unknown, mismatch: string):
 
 /** A manifest without a hash (the earliest ones) is not checked. */
 async function verifyStoredAccountContent(content: unknown, manifest: AccountSyncManifest, mismatch: string): Promise<void> {
-  if (manifest.contentHash && await accountContentHash(content) !== manifest.contentHash) throw new AccountContentHashMismatchError(mismatch);
+  if (manifest.contentHash && await accountContentHash(content) !== manifest.contentHash) throw new AccountContentHashMismatchError(mismatch, manifest);
 }
 
 function recordOf(value: unknown): Record<string, unknown> {

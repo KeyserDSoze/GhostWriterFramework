@@ -20,6 +20,11 @@ export interface AccountSyncManifest {
   modifiedByDeviceId: string;
   vectorClock: Record<string, number>;
   contentHash?: string;
+  /**
+   * The version of Narrarium that wrote this copy (recorded from 0.151.0): an older version does not take the copy nor write over it, since it would
+   * read it with what it knows and lose what it does not. Absent: written by an earlier version.
+   */
+  writerVersion?: string;
 }
 
 export interface SyncableAccountData {
@@ -57,6 +62,8 @@ export interface LocalReplicaState {
   errorKind?: AccountSyncErrorKind;
   /** The message of the last failure, as the error reported it (cut to a bounded length). Cleared with the error. */
   lastErrorMessage?: string;
+  /** With `errorKind` "newer-version": the version of Narrarium that wrote the copy on the service. Cleared with the error. */
+  writerVersion?: string;
 }
 
 export type AccountSyncErrorKind =
@@ -76,6 +83,7 @@ export type AccountSyncErrorKind =
   | "schema-incompatible"
   | "remote-corrupt"
   | "hash-mismatch"
+  | "newer-version"
   | "unknown";
 
 export interface ProviderIdentity {

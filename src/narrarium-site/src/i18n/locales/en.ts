@@ -2514,7 +2514,8 @@ const en = {
       network: "The request did not reach the service. Check your connection and try again.",
       "schema-incompatible": "The data on the service comes from an incompatible version of Narrarium.",
       "remote-corrupt": "The data on the service is incomplete or damaged.",
-      "hash-mismatch": "The data on the service does not match its checksum.",
+      "hash-mismatch": "The copy on {{service}} does not match its checksum: nothing was taken from it.",
+      "newer-version": "A newer version of Narrarium saved the data on {{service}}: update the app to sync them.",
       unknown: "Something unexpected went wrong while syncing.",
     },
     credentials: {

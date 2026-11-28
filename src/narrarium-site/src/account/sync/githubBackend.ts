@@ -1,6 +1,6 @@
 import { Octokit } from "@octokit/rest";
 import type { AccountRemoteExpectation, AccountRemoteSnapshot, AccountSyncBackend, GitHubCredentialKind, LocalAccountSnapshot } from "@/account/types";
-import { readAccountRepositoryFiles, serializeAccountRepository } from "@/account/serialization";
+import { AccountContentHashMismatchError, readAccountRepositoryFiles, serializeAccountRepository } from "@/account/serialization";
 import { RepositoryByteMeter, utf8Bytes } from "@/repository/repositoryLimits";
 
 export const GITHUB_ACCOUNT_REPOSITORY = "narrarium.settings" as const;
@@ -74,7 +74,12 @@ export class GitHubAccountSyncBackend implements AccountSyncBackend {
       meter.add("binary", bytes.byteLength);
       files.set(entry.path!, new TextDecoder().decode(bytes));
     }
-    const envelope = await readAccountRepositoryFiles(files, "GitHub account data hash does not match its manifest.");
+    let envelope;
+    try { envelope = await readAccountRepositoryFiles(files, "GitHub account data hash does not match its manifest."); }
+    catch (error) {
+      if (error instanceof AccountContentHashMismatchError) error.revision = ref.data.object.sha;
+      throw error;
+    }
     return { backend: "github", ...envelope, revision: ref.data.object.sha, sizeBytes: meter.measuredBytes };
   }
 

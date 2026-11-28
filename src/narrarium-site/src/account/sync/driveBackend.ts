@@ -1,7 +1,7 @@
 import type { AccountRemoteExpectation, AccountRemoteSnapshot, AccountSyncBackend, AccountSyncBackendKind, AccountSyncManifest, LocalAccountSnapshot, SyncableAccountData } from "@/account/types";
 import { ACCOUNT_SYNC_APPLICATION, ACCOUNT_SYNC_SCHEMA_VERSION } from "@/account/types";
 import { accountContentHash } from "@/account/vectorClock";
-import { accountSyncEnvelope, normalizeSyncableAccountData, parseAccountSyncEnvelope, readAccountSyncEnvelope } from "@/account/serialization";
+import { AccountContentHashMismatchError, accountSyncEnvelope, normalizeSyncableAccountData, parseAccountSyncEnvelope, readAccountSyncEnvelope } from "@/account/serialization";
 import type { CostsFile } from "@/costs/model";
 import { deleteAppJson, loadAppJson, saveAppJson } from "@/drive/jsonFile";
 import { preflightCloudMigration } from "@/drive/migration";
@@ -30,8 +30,14 @@ export class DriveAccountSyncBackend implements AccountSyncBackend {
     if (current.data) {
       // The envelope is self-describing and atomic. A stale external manifest is
       // repairable on the next push and must not make a valid snapshot unreadable.
-      const envelope = await readAccountSyncEnvelope(current.data, CONTENT_HASH_MISMATCH);
-      const format = publishedManifest.data?.snapshotId === envelope.manifest.snapshotId ? "current" as const : "repair" as const;
+      const formatOf = (manifest: AccountSyncManifest) => (publishedManifest.data?.snapshotId === manifest.snapshotId ? "current" as const : "repair" as const);
+      let envelope;
+      try { envelope = await readAccountSyncEnvelope(current.data, CONTENT_HASH_MISMATCH); }
+      catch (error) {
+        if (error instanceof AccountContentHashMismatchError) Object.assign(error, { revision: current.revision, format: formatOf(error.manifest) });
+        throw error;
+      }
+      const format = formatOf(envelope.manifest);
       return { backend: this.kind, ...envelope, revision: current.revision, format };
     }
 

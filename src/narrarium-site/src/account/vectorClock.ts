@@ -85,7 +85,10 @@ export function validateAccountManifest(value: unknown): AccountSyncManifest {
     if (!deviceId.trim() || !Number.isSafeInteger(counter) || counter < 0) throw new Error("Account sync vector clock contains an invalid component.");
   }
   if (manifest.contentHash !== undefined && !/^[a-f0-9]{64}$/.test(manifest.contentHash)) throw new Error("Account sync content hash is malformed.");
-  return { ...manifest, vectorClock: mergeVectorClocks(manifest.vectorClock) } as AccountSyncManifest;
+  // The writer's version only ever holds a copy back: one that cannot be read as a version is ignored, never a reason to refuse the copy.
+  const { writerVersion, ...rest } = manifest;
+  const readableWriter = typeof writerVersion === "string" && /^\d+\.\d+\.\d+$/.test(writerVersion) ? { writerVersion } : {};
+  return { ...rest, ...readableWriter, vectorClock: mergeVectorClocks(manifest.vectorClock) } as AccountSyncManifest;
 }
 
 function utcIso(value: string): string {
