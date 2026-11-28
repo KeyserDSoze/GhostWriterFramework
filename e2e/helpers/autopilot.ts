@@ -268,7 +268,7 @@ export function routedSettingsOf(first: RoutedIntegration, second: RoutedIntegra
  * The signed-in local workspace, its settings, and the books of this browser in their local repositories, before the app starts; the Google reads
  * the settings load with. A request to the real OpenAI (the integration without its endpoint) fails the spec where it happens, with that reason.
  */
-export async function seed(target: Page | BrowserContext, settings: ReturnType<typeof settingsOf> | ReturnType<typeof routedSettingsOf>, books: readonly SeedBook[], options: { recordingOff?: string[]; marker?: string; githubApp?: { token: string; login: string } } = {}): Promise<{ openAi: string[] }> {
+export async function seed(target: Page | BrowserContext, settings: ReturnType<typeof settingsOf> | ReturnType<typeof routedSettingsOf>, books: readonly SeedBook[], options: { recordingOff?: string[]; marker?: string; githubApp?: { token: string; login: string; /** The account data of the device sync with narrarium.settings (off unless asked). */ accountSync?: boolean } } = {}): Promise<{ openAi: string[] }> {
   const openAi: string[] = [];
   await target.route("https://api.openai.com/**", (route) => { openAi.push(route.request().url()); return route.fulfill({ status: 599, json: { error: { message: "The spec's integration has no endpoint: the request went to api.openai.com." } } }); });
   await target.route("https://www.googleapis.com/**", async (route) => {
@@ -370,7 +370,7 @@ export async function seed(target: Page | BrowserContext, settings: ReturnType<t
         });
         await new Promise<void>((done, reject) => {
           const transaction = account.transaction("deviceConfiguration", "readwrite");
-          transaction.objectStore("deviceConfiguration").put({ key: "current", value: { github: { backend: "github", method: "github-app", credentialKind: "app", identity: { provider: "github", providerAccountId: "e2e-github-user", displayName: githubApp.login, username: githubApp.login }, token: githubApp.token, accessTokenExpiry: now + 7 * 3_600_000, rememberMe: true, accountSyncEnabled: false, repositoryName: "narrarium.settings", replica: { enabled: false, status: "disabled" } } } });
+          transaction.objectStore("deviceConfiguration").put({ key: "current", value: { github: { backend: "github", method: "github-app", credentialKind: "app", identity: { provider: "github", providerAccountId: "e2e-github-user", displayName: githubApp.login, username: githubApp.login }, token: githubApp.token, accessTokenExpiry: now + 7 * 3_600_000, rememberMe: true, accountSyncEnabled: githubApp.accountSync === true, repositoryName: "narrarium.settings", replica: githubApp.accountSync === true ? { enabled: true, autoMode: "inherit", status: "idle" } : { enabled: false, status: "disabled" } } } });
           transaction.oncomplete = () => done();
           transaction.onerror = () => reject(transaction.error);
         });
