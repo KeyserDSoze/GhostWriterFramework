@@ -680,6 +680,58 @@ test("«Review the design» asks the wildcards first when the author ticks it: a
   }
 });
 
+test("the ideas of the room the director accepts before the first review of a design reach the Brainstormer's rewrite of the chapters that review asks", async ({ page }) => {
+  test.setTimeout(240_000);
+  const github = watchGitHub(page);
+  const rewrites: string[] = [];
+  let reviews = 0;
+  const stub = await startProvider({
+    answers: {
+      // The director asks for one change at its first review, and approves the design as rewritten.
+      design_review: () => (reviews += 1) === 1
+        ? { verdict: "revise", score: 6, summary: "Not yet.", strengths: [], changes: [{ chapterNumber: 1, instruction: "Raise the stakes." }], guidance: [], critical: [], counterProposal: "" }
+        : { verdict: "approve", score: 8.5, summary: "Now it holds.", strengths: ["The stakes"], changes: [], guidance: [], critical: [], counterProposal: "" },
+      chapter_design: (user) => { rewrites.push(user); return undefined; },
+    },
+  });
+  try {
+    const seeded = { ...(await describedBook()), id: "book-wildcards-rewrite", repo: "e2e-local-wildcards-rewrite" };
+    const { openAi } = await seed(page, settingsOf(stub.url, [seeded]), [seeded]);
+    await openApp(page);
+    await page.goto("app/books", { waitUntil: "domcontentloaded" });
+    await waitForAiSettings(page, stub.url);
+
+    // «Design the book» with the pre-mortem of the room, and nothing else that the design does besides designing the chapters.
+    await page.goto(`app/books/${seeded.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
+    const dialog = page.getByRole("dialog", { name: "Design the book" });
+    await dialog.getByLabel("Chapters", { exact: true }).fill("1");
+    await dialog.getByRole("checkbox", { name: "The simulated readers read the design" }).uncheck();
+    for (const name of ["Propose alternative pitches first", "Review every chapter with its neighbours", "Analyse the whole structure", "Score the twelve criteria"]) await dialog.getByRole("checkbox", { name, exact: true }).uncheck();
+    const room = dialog.getByRole("checkbox", { name: "The wildcards read the design first", exact: true });
+    await room.check();
+    await expect(room).toHaveAccessibleDescription(/only the accepted ones go on, into its review and into the Brainstormer's rewrite of the chapters/);
+    await dialog.getByRole("button", { name: "Design 1 chapter", exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 20_000 });
+
+    // The plan, the room, the review that asks a change, the rewrite that reads the room's ideas with it, the review that approves.
+    const facts = await waitForAutopilot(page, seeded.repo, ["paused"], 180_000);
+    const kinds = facts.done.map((step) => step.split(":")[0]).filter((kind) => kind !== "concept");
+    expect(kinds, facts.done.join(", ")).toEqual(["plan", "wildcards", "plan-review", "plan", "plan-review"]);
+    expect(rewrites).toHaveLength(2);
+    expect(rewrites[0]).not.toContain("THE ROOM'S IDEAS");
+    expect(rewrites[1]).toContain("Revise the design of chapters 1-1 applying the director's changes:\n- Chapter 1: Raise the stakes.");
+    expect(rewrites[1]).toContain("THE ROOM'S IDEAS THE DIRECTOR ACCEPTED (before the review that asked these changes):\nIDEAS ACCEPTED FROM THE ROOM (Fuori dal coro)");
+    const { parseAutopilotState } = await engineModule("index.js");
+    const [stateFile] = await filesUnder(page, seeded.repo, "autopilot/state.json");
+    expect(parseAutopilotState(stateFile?.text).plan.revisionRoom, "gone with the notes once the revision is done").toBeUndefined();
+    expect(github, "no request went to GitHub").toEqual([]);
+    expect(openAi).toEqual([]);
+  } finally {
+    await stub.close();
+  }
+});
+
 test("a review of the book that stalls asks the room in the browser: two voices and the director's triage at the stall, the journal of the room, and what the run says of it", async ({ page }) => {
   test.setTimeout(240_000);
   const github = watchGitHub(page);
