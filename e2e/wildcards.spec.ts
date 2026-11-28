@@ -120,8 +120,8 @@ interface RoomProvider {
   close(): Promise<void>;
 }
 
-/** A provider for Brainstorming and the room: Brainstorming asks the room, then synthesises; every voice of the room is answered by the engine's own fake. */
-async function startRoomProvider(): Promise<RoomProvider> {
+/** A provider for Brainstorming and the room: Brainstorming asks the room (with `ask`, the arguments of its call), then synthesises; every voice of the room is answered by the engine's own fake. */
+async function startRoomProvider(ask: Record<string, unknown> = { question: "What do the provocateurs think of this Synopsis, and what would they change?" }): Promise<RoomProvider> {
   const { createFakeAutopilotAi } = await engineModule("testing/index.js");
   const fake = createFakeAutopilotAi();
   const calls: RoomProvider["calls"] = [];
@@ -147,7 +147,7 @@ async function startRoomProvider(): Promise<RoomProvider> {
     }
     const content = user.includes("TOOL RESULTS")
       ? JSON.stringify({ reply: "The room agrees on one thing: Orrin must act on his own. The tide as narrator is the boldest idea, and the riskiest. Shall I turn it into a proposal for chapter 2?", calls: [] })
-      : JSON.stringify({ reply: "Let me ask the room.", calls: [{ tool: "ask_the_room", args: { question: "What do the provocateurs think of this Synopsis, and what would they change?" } }] });
+      : JSON.stringify({ reply: "Let me ask the room.", calls: [{ tool: "ask_the_room", args: ask }] });
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ id: "cmpl-1", object: "chat.completion", model: "fake-model", usage, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }] }));
   });
@@ -192,6 +192,8 @@ test("in Brainstorming the author asks the room: four voices answer as their own
     await expect(panel.getByText("The room (Fuori dal coro): 4 voices", { exact: true })).toBeVisible({ timeout: 30_000 });
     for (const name of ["The Subversive", "The Cliché Hunter", "The Twist Engineer", "The Poet"]) await expect(panel.locator("blockquote strong", { hasText: name }).first()).toBeVisible();
     await expect(panel.getByText("Advisory: never a score, and nothing is applied by itself.", { exact: true })).toBeVisible();
+    // What the room cost: its model has no price here, and its calls are counted all the same.
+    await expect(panel.getByText("The room has no price: its model has none, and its calls are counted on the Costs page as «Wildcards' ideas».", { exact: true })).toBeVisible();
     await expect(panel.locator(".doc-prose p", { hasText: "The room agrees on one thing" })).toBeVisible();
 
     // Brainstorming, the four voices of the creative room, Brainstorming again; no voice was told a secret, and nothing was written.
@@ -210,6 +212,51 @@ test("in Brainstorming the author asks the room: four voices answer as their own
     await page.getByRole("radio", { name: "Uses" }).check({ force: true });
     await expect(page.getByRole("table").locator('[data-costs-row="ideas"]')).toContainText("Wildcards' ideas");
 
+    expect(github, "no request went to GitHub").toEqual([]);
+    expect(openAi).toEqual([]);
+  } finally {
+    await room.close();
+  }
+});
+
+test("Brainstorming asks the room on its own about one chapter: the voices read that chapter with its neighbours, and the chat says what they cost", async ({ page }) => {
+  const github = watchGitHub(page);
+  const room = await startRoomProvider({ question: "Is this chapter strong enough to carry the middle of the book?", target: "chapter", chapter: 2, preset: "pre-mortem" });
+  try {
+    const { serializeOutlineBook, serializeOutlineChapter } = await engineModule("index.js");
+    const { seedBookFiles } = await engineModule("testing/index.js");
+    const book: SeedBook = {
+      id: "book-room-chapter", repo: "e2e-local-room-chapter", name: "The Glass Harbor",
+      files: {
+        ...seedBookFiles({ title: "The Glass Harbor" }),
+        "outline/book.md": serializeOutlineBook({ body: "A harbor town built on glass hides a lie that the tide will tell.", origin: "author" }),
+        "outline/chapters/001.md": serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira arrives at the glass harbor.", origin: "author" }),
+        "outline/chapters/002.md": serializeOutlineChapter({ number: 2, title: "The key", body: "Mira finds the key of the old vault.", origin: "author" }),
+        "outline/chapters/003.md": serializeOutlineChapter({ number: 3, title: "The vault", body: "Mira opens the vault and finds the ledger.", origin: "author" }),
+      },
+    };
+    const { openAi } = await seed(page, settingsOf(room.url, [book]), [book]);
+    await openApp(page);
+    await page.goto("app/books", { waitUntil: "domcontentloaded" });
+    await waitForAiSettings(page, room.url);
+    await page.goto(`app/books/${book.id}/outline`, { waitUntil: "domcontentloaded" });
+    await page.locator("[data-brainstorm-open]").click();
+    const panel = page.locator('[data-assistant-mode="brainstorming"]');
+    await panel.getByPlaceholder("Ask about the big design of the book…").fill("I am not sure about the middle of the book.");
+    await panel.getByRole("button", { name: "Send" }).click();
+
+    await expect(panel.getByText("The room (Fuori dal coro): 4 voices", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByText("The room has no price: its model has none, and its calls are counted on the Costs page as «Wildcards' ideas».", { exact: true })).toBeVisible();
+    await expect(panel.locator(".doc-prose p", { hasText: "The room agrees on one thing" })).toBeVisible();
+    // The pre-mortem read chapter 2, with the entries beside it and the Synopsis around it.
+    const voices = room.calls.filter((call) => call.tool === "wildcard_ideas");
+    expect(voices).toHaveLength(4);
+    for (const call of voices) {
+      expect(call.user).toContain("WHAT THE ROOM READS: chapter — Chapter 2: The key");
+      expect(call.user).toContain("The author asks the room: Is this chapter strong enough to carry the middle of the book?");
+      expect(call.user).toContain("Mira opens the vault and finds the ledger.");
+    }
+    expect(await filesUnder(page, book.repo, "bible/")).toEqual([]);
     expect(github, "no request went to GitHub").toEqual([]);
     expect(openAi).toEqual([]);
   } finally {
