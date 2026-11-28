@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.149.0",
+    "date": "2026-11-28",
+    "en": {
+      "title": "Account sync reads again the data that another version of Narrarium saved, on GitHub, Google Drive and OneDrive",
+      "summary": "Since 0.139.0, a device with the new version refused the account data that a device with an earlier version had saved: the sync stopped with «The data on the service does not match its checksum» on GitHub and on Google Drive, and nothing was synced from then on. The check now looks at what is stored, exactly as it was saved, so the data of any version is read again, and data that really changed after it was saved is still refused.",
+      "changes": [
+        "Account & Sync reads again the settings, books, costs, clipboard and chats that another version of Narrarium saved on GitHub (the private narrarium.settings repository), on Google Drive or on OneDrive, instead of stopping with «The data on the service does not match its checksum». Your phone with the new version takes the copy your other device saved, and the next change you make is saved with a checksum that every version can verify.",
+        "After taking the copy that another version saved, the next sync has nothing to do: it no longer asks you which copy to keep, because the copy on this device is the one on the service.",
+        "The first sync of an account whose older Google Drive or OneDrive files had no costs saved no longer fails saying that the data changed before it could be published.",
+        "Data that really changed after it was saved (a write that did not complete, files edited by hand) is still refused with the same message, and nothing is overwritten."
+      ]
+    },
+    "it": {
+      "title": "La sincronizzazione dell'account legge di nuovo i dati salvati da un'altra versione di Narrarium, su GitHub, Google Drive e OneDrive",
+      "summary": "Dalla 0.139.0 un dispositivo con la nuova versione rifiutava i dati dell'account salvati da un dispositivo con una versione precedente: la sincronizzazione si fermava con «I dati sul servizio non corrispondono al loro codice di controllo» su GitHub e su Google Drive, e da lì in poi non si sincronizzava più nulla. Il controllo ora guarda ciò che è salvato, esattamente come è stato salvato, quindi i dati di qualsiasi versione si leggono di nuovo, e i dati davvero cambiati dopo il salvataggio vengono ancora rifiutati.",
+      "changes": [
+        "Account e sincronizzazione legge di nuovo le impostazioni, i libri, i costi, la clipboard e le chat che un'altra versione di Narrarium ha salvato su GitHub (il repository privato narrarium.settings), su Google Drive o su OneDrive, invece di fermarsi con «I dati sul servizio non corrispondono al loro codice di controllo». Il telefono con la nuova versione prende la copia salvata dall'altro dispositivo, e la prossima modifica che fai viene salvata con un codice di controllo che ogni versione sa verificare.",
+        "Dopo aver preso la copia salvata da un'altra versione, la sincronizzazione successiva non ha nulla da fare: non ti chiede più quale copia tenere, perché la copia su questo dispositivo è quella sul servizio.",
+        "La prima sincronizzazione di un account i cui vecchi file su Google Drive o OneDrive non avevano costi salvati non fallisce più dicendo che i dati sono cambiati prima di poter essere pubblicati.",
+        "I dati davvero cambiati dopo il salvataggio (una scrittura non completata, file modificati a mano) vengono ancora rifiutati con lo stesso messaggio, e nulla viene sovrascritto."
+      ]
+    }
+  },
+  {
     "version": "0.148.0",
     "date": "2026-11-28",
     "en": {
