@@ -20,6 +20,8 @@ interface Window {
     crashForceRemoval(target: import("./e2eBridge").E2eRepositoryMaintenanceTarget, phase: Parameters<typeof import("./repository/repositoryMaintenance").crashNextMaintenanceRemovalForTests>[0]): Promise<string | null>;
     resumeForceRemoval(target: import("./e2eBridge").E2eRepositoryMaintenanceTarget): ReturnType<typeof import("./repository/repositoryMaintenance").forceRemoveRepositoryWithoutBackup>;
     inspectRepository(repoId: string, accountIdentity: string): Promise<{ repository: unknown; files: unknown[] }>;
+    /** The page has unsaved changes and its save fails with `message`: what an update does when what is being edited cannot be saved first. */
+    failNextSave(message: string): void;
   };
 }
 

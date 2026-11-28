@@ -42,7 +42,8 @@ test("installed application shell and lazy assets remain available offline", asy
   }));
   expect(releaseState.cacheKeys).toContain(`narrarium-precache-${releaseState.controllerVersion}`);
   expect(releaseState.cacheKeys).toContain("unrelated-origin-cache");
-  expect(releaseState.cachedUrls.some((url) => /\/assets\/PublicDocs-[^/]+\.js$/.test(url))).toBe(true);
+  // The install waits for the pages of the app and its entry only; the public pages and the documentation follow it, one file at a time (`CACHE_REMAINING`).
+  await expect.poll(() => page.evaluate(async (name) => (await (await caches.open(name)).keys()).map((request) => request.url).filter((url) => /\/assets\/PublicDocs-[^/]+\.js$|\/docs\/index\.html$/.test(url)).length, `narrarium-precache-${releaseState.controllerVersion}`), { timeout: 30_000 }).toBe(2);
   expect(releaseState.cachedUrls.filter((url) => /\/assets\/(?:AuthProviders|LoginScreen|msal|ai-vendor|github|zip|repository|AppShell|Assistant|BookExport|pdfFonts|jspdf)/i.test(url))).toEqual([]);
   await page.waitForLoadState("domcontentloaded");
   await context.setOffline(true);

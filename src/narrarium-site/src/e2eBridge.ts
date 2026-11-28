@@ -3,6 +3,7 @@ import { closeLocalRewriteOperationStoreForTests, ensureLocalRewriteOperationSto
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { crashNextMaintenanceRemovalForTests, forceRemoveRepositoryWithoutBackup, type RepositoryMaintenanceTarget } from "@/repository/repositoryMaintenance";
 import { installAccountScopeIsolation } from "@/auth/accountScope";
+import { useSaveStore } from "@/store/saveStore";
 
 export interface E2eStorageUpgradeResult {
   repository: Awaited<ReturnType<typeof getLocalRepositoryById>>;
@@ -65,6 +66,7 @@ export async function installE2eBridge(): Promise<void> {
       catch (cause) { return cause instanceof Error ? cause.message : String(cause); }
     },
     resumeForceRemoval: (target) => forceRemoveRepositoryWithoutBackup(target, `FORCE RECLONE ${target.owner}/${target.repo}#${target.branch}`),
+    failNextSave: (message) => useSaveStore.getState().setCurrent({ dirty: true, save: () => Promise.reject(new Error(message)) }),
     inspectRepository: async (repoId, accountIdentity) => ({ repository: await getLocalRepositoryById(repoId, accountIdentity), files: await listAllLocalFiles(repoId) }),
   };
 }
