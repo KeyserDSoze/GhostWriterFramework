@@ -17,11 +17,11 @@ import { useBookFiles } from "@/autopilot/useBookFiles";
 import { useRunEstimateSources } from "@/autopilot/useRunEstimate";
 import { estimateDesign } from "@/autopilot/runEstimate";
 import { formatCount } from "@/autopilot/format";
-import { MAX_MONEY_CAP, TARGET_MAX, TARGET_MIN, WILDCARDS_SERVER_VERSION, serverHasWildcards } from "@/autopilot/reviewPolicy";
-import { autopilotRoomEstimate } from "@/autopilot/wildcardsEstimate";
-import { useSettingsStore } from "@/store/settingsStore";
+import { MAX_MONEY_CAP, TARGET_MAX, TARGET_MIN, WILDCARDS_DESIGN_SERVER_VERSION, WILDCARDS_SERVER_VERSION, roomChangeOf, serverHasDesignWildcards, serverHasWildcards, type RoomSwitch } from "@/autopilot/reviewPolicy";
+import { useRoomEstimateText } from "@/autopilot/useRoomEstimate";
 import { defaultDesignChapters, designModeBlockOf, initialDesignMode, readDesignForm, type DesignForm } from "@/outline/designModel";
 import { WorkflowFields } from "@/components/outline/studio/WorkflowFields";
+import { RoomSwitchField } from "@/components/outline/studio/RoomSwitchField";
 import { readWorkflowForm, serverHasDesignReview, workflowFormOf, type WorkflowForm } from "@/outline/designReviewModel";
 import { DESIGN_COMPLETE_SERVER_VERSION } from "@/autopilot/designComplete";
 import { useMoney } from "@/costs/useMoney";
@@ -80,6 +80,9 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
     money: state && state.options.budgetLimit > 0 ? String(state.options.budgetLimit) : "",
     tokens: "",
     wildcardsDesign: state?.options.review?.wildcards?.design === true,
+    wildcardsPitches: state?.options.review?.wildcards?.pitches === true,
+    wildcardsDesignPlateau: state?.options.review?.wildcards?.designPlateau === true,
+    wildcardsComplete: state?.options.review?.wildcards?.complete === true,
   }), [state, policy, entries, choice, description, serverWithoutComplete]);
   const [form, setForm] = useState<DesignForm>(initial);
   const [edited, setEdited] = useState(false);
@@ -112,14 +115,22 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
   };
   const workflow = readWorkflowForm(workflowForm, { supported: reviewsSupported, alternativesAllowed });
   const reading = readDesignForm(form, entries);
-  // The room of the wildcards before the first review (`ReviewPolicy.wildcards.design`): the run's policy, given whole with the switch as the dialog says; never to a personal server that predates it.
-  const settings = useSettingsStore((current) => current.settings);
-  const wildcardsUnsupported = book.autopilotHost === "server" && serverInfo !== null && !serverHasWildcards(serverInfo);
-  const roomBefore = state?.options.review?.wildcards;
-  const roomOn = !wildcardsUnsupported && form.wildcardsDesign === true;
-  const roomChange = wildcardsUnsupported ? undefined : roomOn ? { ...(roomBefore ?? {}), design: true } : roomBefore?.design ? (roomBefore.plateau ? { ...roomBefore, design: false } : null) : undefined;
   const mode: DesignMode = form.mode ?? "plan";
   const complete = mode === "complete";
+  // The room of the wildcards in this run (`ReviewPolicy.wildcards`): before the first review, before the pitches when the design proposes them and at a stall of its reviews, or before
+  // «Review and complete»; the run's policy, given whole with the switches as the dialog says them. Never to a personal server that predates it, nor the other points of a design to
+  // one that predates those.
+  const onServer = book.autopilotHost === "server" && serverInfo !== null;
+  const wildcardsUnsupported = onServer && !serverHasWildcards(serverInfo);
+  const designRoomUnsupported = onServer && !wildcardsUnsupported && !serverHasDesignWildcards(serverInfo);
+  const roomBefore = state?.options.review?.wildcards;
+  const pitchesOffered = !complete && (workflow.workflow?.alternatives ?? 0) > 0;
+  const roomFields: Record<"design" | "pitches" | "designPlateau" | "complete", keyof DesignForm> = { design: "wildcardsDesign", pitches: "wildcardsPitches", designPlateau: "wildcardsDesignPlateau", complete: "wildcardsComplete" };
+  const roomShown = (complete ? ["complete"] : ["design", ...(pitchesOffered ? ["pitches"] : []), "designPlateau"]) as Array<keyof typeof roomFields>;
+  const roomBlocked = (key: keyof typeof roomFields) => wildcardsUnsupported || (key !== "design" && designRoomUnsupported);
+  const roomSwitchOn = (key: keyof typeof roomFields) => !roomBlocked(key) && form[roomFields[key]] === true;
+  const roomChange = wildcardsUnsupported ? undefined : roomChangeOf(roomBefore, Object.fromEntries(roomShown.map((key) => [key, roomSwitchOn(key)])) as Partial<Record<RoomSwitch, boolean>>, designRoomUnsupported);
+  const roomOn = roomShown.some(roomSwitchOn);
   const modeBlocked = designModeBlockOf(mode, { description, choice, serverWithoutComplete });
   const chapters = complete ? choice.written.length : reading.input.chapters ?? 0;
   const maxRounds = reading.review.policy.maxRounds ?? 3;
@@ -129,15 +140,8 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
   const inputs = useRunEstimateSources({ book, branch, structure, state, activities: view.snapshot?.activities });
   const estimate = useMemo(() => (open && chapters > 0 ? estimateDesign(inputs.sources, state, { chapters, maxRounds, readerRounds, readers: form.readers, ...(workflow.workflow && !complete ? { workflow: workflow.workflow } : {}), ...(complete ? { mode: "complete" as const } : {}) }).estimate : null), [open, chapters, maxRounds, readerRounds, form.readers, inputs.sources, state, workflow.workflow, complete]);
   const roomVoices = roomBefore?.voices ?? 4;
-  const room = roomOn && chapters > 0 ? autopilotRoomEstimate(settings, { voices: roomVoices, chapters }) : null;
-  const roomCalls = room ? `${formatCount(room.calls.min)}–${formatCount(room.calls.max)}` : "";
-  const roomText = !room
-    ? null
-    : book.autopilotHost === "server"
-      ? t("autopilot.review.wildcards.estimateServer", { voices: roomVoices, calls: roomCalls })
-      : room.cost
-        ? t("autopilot.review.wildcards.estimate", { voices: roomVoices, calls: roomCalls, cost: `${money.amount(room.cost.min, room.cost.currency, { zero: "amount" })}–${money.amount(room.cost.max, room.cost.currency, { zero: "amount" })}` })
-        : t("autopilot.review.wildcards.estimateNoPrice", { voices: roomVoices, calls: roomCalls });
+  const roomRounds = roomBefore?.rounds ?? 1;
+  const roomText = useRoomEstimateText({ on: roomOn, voices: roomVoices, chapters, server: book.autopilotHost === "server" });
   const spentCurrency = state?.stats.currency || money.display;
   const spent = money.amount(state?.stats.cost ?? 0, state?.stats.currency, { zero: "amount" });
   const running = view.snapshot?.running === true || view.busyInAnotherTab;
@@ -152,7 +156,7 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
     if (!canSubmit) return;
     const done = await run("start", async (runtime, bookId) => {
       if (pastBudgets) runtime.allowBudgetOverrun(bookId);
-      await runtime.start(bookId, { design: { ...reading.input, ...(workflow.workflow && !complete ? { workflow: workflow.workflow } : {}) }, options: { readersOnPlan: form.readers, budgetLimit: reading.budgetLimit, ...(roomChange !== undefined && !complete ? { review: { wildcards: roomChange } } : {}) } });
+      await runtime.start(bookId, { design: { ...reading.input, ...(workflow.workflow && !complete ? { workflow: workflow.workflow } : {}) }, options: { readersOnPlan: form.readers, budgetLimit: reading.budgetLimit, ...(roomChange !== undefined ? { review: { wildcards: roomChange } } : {}) } });
     });
     if (done) {
       onStarted();
@@ -224,16 +228,24 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
               <span id={`${id}-readers-hint`} className="block text-xs text-muted-foreground">{t("design.dialog.readers.hint")}</span>
             </span>
           </label>
-          {!complete && <label className="flex min-h-11 cursor-pointer items-start gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" data-design-wildcards="" className="mt-0.5 h-4 w-4 accent-primary" checked={roomOn} disabled={wildcardsUnsupported} aria-labelledby={`${id}-wildcards-label`} aria-describedby={`${id}-wildcards-hint`} onChange={(event) => change({ wildcardsDesign: event.target.checked })} />
-            <span className="min-w-0">
-              <span id={`${id}-wildcards-label`} className="font-medium">{t("design.dialog.wildcards.label")}</span>
-              <span id={`${id}-wildcards-hint`} className="block text-xs text-muted-foreground">
-                {wildcardsUnsupported ? t("design.dialog.wildcards.oldServer", { version: WILDCARDS_SERVER_VERSION }) : t("design.dialog.wildcards.hint")}
-                {roomText && <span data-design-wildcards-estimate="" className="block">{roomText}</span>}
-              </span>
-            </span>
-          </label>}
+          {roomShown.map((key) => (
+            <RoomSwitchField
+              key={key}
+              id={`${id}-wildcards-${key}`}
+              name={key}
+              className="sm:col-span-2"
+              checked={roomSwitchOn(key)}
+              disabled={roomBlocked(key)}
+              label={key === "design" ? t("design.dialog.wildcards.label") : t(`design.dialog.wildcards.${key}.label`)}
+              hint={wildcardsUnsupported
+                ? t("design.dialog.wildcards.oldServer", { version: WILDCARDS_SERVER_VERSION })
+                : roomBlocked(key)
+                  ? t("design.dialog.wildcards.oldServerDesign", { version: WILDCARDS_DESIGN_SERVER_VERSION })
+                  : key === "design" ? t("design.dialog.wildcards.hint") : t(`design.dialog.wildcards.${key}.hint`, { count: roomRounds })}
+              estimate={roomSwitchOn(key) ? roomText : null}
+              onChange={(checked) => change({ [roomFields[key]]: checked })}
+            />
+          ))}
           <OptionalNumberField id={`${id}-target`} label={t("autopilot.review.target.label")} value={form.target} placeholder={t("autopilot.review.target.placeholder", { score: formatCount(director.approvalScore) })} hint={t("design.dialog.target.hint")} problem={problemText(reading.review.problems.target, { min: TARGET_MIN, max: TARGET_MAX })} unit="/10" decimals onChange={(value) => change({ target: value })} />
           <OptionalNumberField id={`${id}-rounds`} label={t("design.dialog.rounds.label")} value={form.rounds} placeholder="3" hint={t("design.dialog.rounds.hint")} problem={problemText(reading.review.problems.rounds, { min: 1, max: REVIEW_MAX_ROUNDS })} onChange={(value) => change({ rounds: value })} />
           <OptionalNumberField id={`${id}-reader-rounds`} label={t("design.dialog.readerRounds.label")} value={form.readerRounds} placeholder="1" hint={t("design.dialog.readerRounds.hint")} problem={problemText(reading.review.problems.readerRounds, { min: 1, max: REVIEW_MAX_ROUNDS })} disabled={!form.readers} onChange={(value) => change({ readerRounds: value })} />

@@ -8,11 +8,14 @@ import { useMoney } from "@/costs/useMoney";
 import { useSettingsStore } from "@/store/settingsStore";
 import { alternativesViewOf, findingsViewOf, reviewBlockOf, rubricViewOf, type FindingView, type PitchView } from "@/outline/designReviewModel";
 import { reviewEstimate } from "@/outline/reviewRewriteModel";
+import { WILDCARDS_DESIGN_SERVER_VERSION, roomChangeOf, serverHasDesignWildcards } from "@/autopilot/reviewPolicy";
+import { useRoomEstimateText } from "@/autopilot/useRoomEstimate";
 import type { DesignBlock } from "@/outline/designModel";
 import type { BookEntry } from "@/types/settings";
 import { AlternativesPanel } from "@/components/outline/studio/AlternativesPanel";
 import { FindingsPanel, type FindingAction } from "@/components/outline/studio/FindingsPanel";
 import { ReviewRequest } from "@/components/outline/studio/ReviewRequest";
+import { RoomSwitchField } from "@/components/outline/studio/RoomSwitchField";
 import { RubricPanel } from "@/components/outline/studio/RubricPanel";
 
 export interface StudioReviewsProps {
@@ -50,6 +53,13 @@ export default function StudioReviews({ book, state, entries, running, designing
   const block = reviewBlockOf({ chapters: entries.length, running, designing, serverWithoutReview });
   const held = busy !== null || running;
   const say = (text: string) => setMessage(text);
+  // The room of the wildcards before a review on request (`ReviewPolicy.wildcards.review`): the run's policy, given whole with the switch as the part says; never to a personal server
+  // that predates it.
+  const roomUnsupported = book.autopilotHost === "server" && serverInfo !== null && !serverHasDesignWildcards(serverInfo);
+  const roomBefore = state?.options.review?.wildcards;
+  const [roomWanted, setRoomWanted] = useState<boolean | null>(null);
+  const roomOn = !roomUnsupported && (roomWanted ?? roomBefore?.review === true);
+  const roomText = useRoomEstimateText({ on: roomOn, voices: roomBefore?.voices ?? 4, chapters: entries.length, server: book.autopilotHost === "server" });
 
   const choose = async (pitch: PitchView) => {
     if (await run("answer", (runtime, id) => runtime.chooseDesignPitch(id, { id: pitch.pitch.id }))) say(t("designReview.alternatives.chosenAnnounce", { title: pitch.pitch.title }));
@@ -64,7 +74,8 @@ export default function StudioReviews({ book, state, entries, running, designing
   };
 
   const review = async (request: DesignReviewRequest) => {
-    if (await run("start", (runtime, id) => runtime.start(id, { design: { reviewOnly: request } }))) say(t("designReview.request.started"));
+    const room = roomUnsupported ? undefined : roomChangeOf(roomBefore, { review: roomOn });
+    if (await run("start", (runtime, id) => runtime.start(id, { design: { reviewOnly: request }, ...(room !== undefined ? { options: { review: { wildcards: room } } } : {}) }))) say(t("designReview.request.started"));
   };
 
   const estimateOf = (request: DesignReviewRequest) => {
@@ -89,7 +100,18 @@ export default function StudioReviews({ book, state, entries, running, designing
           estimateOf={estimateOf}
           serverWithoutRewrite={serverWithoutRewrite}
           lastReview={state?.design?.lastReview}
-        />
+        >
+          <RoomSwitchField
+            id="studio-review-wildcards"
+            name="review"
+            checked={roomOn}
+            disabled={roomUnsupported || held}
+            label={t("designReview.request.wildcards.label")}
+            hint={roomUnsupported ? t("designReview.request.wildcards.oldServer", { version: WILDCARDS_DESIGN_SERVER_VERSION }) : t("designReview.request.wildcards.hint")}
+            estimate={roomText}
+            onChange={setRoomWanted}
+          />
+        </ReviewRequest>
       )}
       <p role="status" className="sr-only">{message}</p>
     </div>

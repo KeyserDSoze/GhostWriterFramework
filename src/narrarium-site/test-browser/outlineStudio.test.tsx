@@ -222,6 +222,54 @@ describe("the Studio", () => {
     expect(off).toHaveAccessibleDescription(t("design.dialog.wildcards.oldServer", { version: "0.1.27" }));
   });
 
+  it("asks the wildcards before the pitches and at a stall of the reviews when the author ticks them, each saying what a consultation adds", async () => {
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/outline?tab=studio");
+    fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
+    const dialog = await screen.findByRole("dialog", { name: t("design.dialog.title") });
+    const pitches = within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.pitches.label") });
+    const stall = within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.designPlateau.label") });
+    expect(pitches).toHaveAccessibleDescription(t("design.dialog.wildcards.pitches.hint"));
+    expect(stall).toHaveAccessibleDescription(t("design.dialog.wildcards.designPlateau.hint", { count: 1 }));
+    expect(dialog.querySelector("[data-design-wildcards-estimate]")).toBeNull();
+    fireEvent.click(pitches);
+    fireEvent.click(stall);
+    expect([...dialog.querySelectorAll("[data-design-wildcards-estimate]")].map((line) => line.textContent)).toEqual(Array(2).fill(t("autopilot.review.wildcards.estimateNoPrice", { voices: 4, calls: "5–10" })));
+    fireEvent.click(within(dialog).getByRole("button", { name: t("design.dialog.submit", { count: 12 }) }));
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledTimes(1));
+    expect((mocks.runtime.start.mock.calls[0] as unknown as [string, { options: { review?: unknown } }])[1].options.review).toEqual({ wildcards: { pitches: true, designPlateau: true } });
+  });
+
+  it("offers the room before the pitches only while the design proposes them, and the other points of a design not to a personal server that predates them", async () => {
+    const state = createAutopilotState(new Date(at), { idea: IDEA });
+    state.concept = { done: true, generated: true, secrets: [] };
+    state.options = { ...state.options, review: { wildcards: { design: true, pitches: true, rounds: 2 } } };
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "autopilot/state.json": JSON.stringify(state) }, "/app/books/book-1/outline?tab=studio");
+    fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
+    const dialog = await screen.findByRole("dialog", { name: t("design.dialog.title") });
+    await waitFor(() => expect(within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.label") })).toBeChecked());
+    expect(within(dialog).queryByRole("checkbox", { name: t("design.dialog.wildcards.pitches.label") }), "a book whose concept is made proposes no pitches").toBeNull();
+    expect(within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.designPlateau.label") })).toHaveAccessibleDescription(t("design.dialog.wildcards.designPlateau.hint", { count: 2 }));
+    cleanup();
+
+    mocks.book = { ...BOOK, autopilotHost: "server" };
+    useAutopilotStore.setState((current) => ({ server: { ...current.server, info: { serverId: "s", name: "Home", version: "0.1.30", protocol: 1, features: ["autopilot", "autopilot-review-policy", "autopilot-design", "autopilot-design-review", "autopilot-outline-brief", "autopilot-wildcards"] } as never } }));
+    mocks.runtime.start.mockClear();
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/outline?tab=studio");
+    fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
+    const old = await screen.findByRole("dialog", { name: t("design.dialog.title") });
+    for (const key of ["pitches", "designPlateau"] as const) {
+      const box = within(old).getByRole("checkbox", { name: t(`design.dialog.wildcards.${key}.label`) });
+      expect(box).toBeDisabled();
+      expect(box).toHaveAccessibleDescription(t("design.dialog.wildcards.oldServerDesign", { version: "0.1.35" }));
+    }
+    const premortem = within(old).getByRole("checkbox", { name: t("design.dialog.wildcards.label") });
+    expect(premortem).toBeEnabled();
+    fireEvent.click(premortem);
+    fireEvent.click(within(old).getByRole("button", { name: t("design.dialog.submit", { count: 12 }) }));
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledTimes(1));
+    expect((mocks.runtime.start.mock.calls[0] as unknown as [string, { options: { review?: unknown } }])[1].options.review).toEqual({ wildcards: { design: true } });
+  });
+
   it("follows a design that goes on: its reviews, its last vote, and the way to go on with it", async () => {
     const state = readyState();
     delete state.design!.endedAt;

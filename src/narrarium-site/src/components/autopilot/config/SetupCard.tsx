@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { OUTLINE_BRIEF_FILE, OUTLINE_BRIEF_NOTICE_ID, parseOutlineBrief, serializeOutlineBrief } from "@/autopilot/outlineBrief";
 import { browserOutlineSource } from "@/outline/outlineSource";
 import { autoResumeOn, setAutoResume } from "@/autopilot/resume";
-import { policyUpdate, policyWithoutBookRound, policyWithoutReaderTargets, policyWithoutWildcards, readReviewForm, reviewFormOf, samePolicy, type ReviewForm } from "@/autopilot/reviewPolicy";
+import { policyUpdate, policyWithoutBookRound, policyWithoutDesignWildcards, policyWithoutReaderTargets, policyWithoutWildcards, readReviewForm, reviewFormOf, samePolicy, type ReviewForm } from "@/autopilot/reviewPolicy";
 import type { ReviewCardHandle } from "@/components/autopilot/config/ReviewCard";
 import "@/i18n/autopilotCallsSettings";
 
@@ -75,6 +75,8 @@ export interface SetupCardProps {
   reviewBookRoundUnsupported?: boolean;
   /** The personal server has the review policy but predates the room of the wildcards in the autopilot: it is not offered, and never sent. */
   reviewWildcardsUnsupported?: boolean;
+  /** The personal server has the room but not at the other points of a design: those switches are not offered, and never sent. */
+  reviewDesignWildcardsUnsupported?: boolean;
   /** The run waits for a restart of «Retry later» now: turning it off would stop it, and the card says so beforehand. */
   waitingLong?: boolean;
   run: RunAction;
@@ -104,7 +106,7 @@ export interface SetupCardProps {
  * The start button at the bottom starts the autopilot with the brief of the Scaletta (for a book that never started) or resumes it, and `onStarted`
  * takes the author to the live page. Values of «Retry later» the server would refuse are never sent: the card says what is wrong instead.
  */
-export function SetupCard({ book, state, running, busy, disabled, asking = false, liveUnsupported = false, frozenUnsupported = false, retryUnsupported = false, autoResume = false, outlineBriefUnsupported = false, reviewPolicyUnsupported = false, reviewTargetsUnsupported = false, reviewBookRoundUnsupported = false, reviewWildcardsUnsupported = false, waitingLong = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
+export function SetupCard({ book, state, running, busy, disabled, asking = false, liveUnsupported = false, frozenUnsupported = false, retryUnsupported = false, autoResume = false, outlineBriefUnsupported = false, reviewPolicyUnsupported = false, reviewTargetsUnsupported = false, reviewBookRoundUnsupported = false, reviewWildcardsUnsupported = false, reviewDesignWildcardsUnsupported = false, waitingLong = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
   const { t } = useTranslation();
   const github = bookStorageMode(book) === "github";
   const host = book.autopilotHost === "server" ? "server" : "browser";
@@ -157,7 +159,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
   const keepTargets = (policy: typeof initial.review) => {
     const kept = reviewTargetsUnsupported ? policyWithoutReaderTargets(policy) : policy;
     const rounds = reviewBookRoundUnsupported ? policyWithoutBookRound(kept) : kept;
-    return reviewWildcardsUnsupported ? policyWithoutWildcards(rounds) : rounds;
+    return reviewWildcardsUnsupported ? policyWithoutWildcards(rounds) : reviewDesignWildcardsUnsupported ? policyWithoutDesignWildcards(rounds) : rounds;
   };
   const policyChanged = !reviewPolicyUnsupported && !samePolicy(keepTargets(reviewReading.policy), keepTargets(initial.review));
   const reviewChanged = policyChanged || reviewReading.budgetLimit !== initial.budgetLimit || reviewReading.budgetTokens !== (initial.budgetTokens ?? 0);
@@ -334,6 +336,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
               targetsUnsupported={reviewTargetsUnsupported}
               bookRoundUnsupported={reviewBookRoundUnsupported}
               wildcardsUnsupported={reviewWildcardsUnsupported}
+              designWildcardsUnsupported={reviewDesignWildcardsUnsupported}
               readers={options.readers}
               spent={state?.stats?.cost ?? 0}
               spentCurrency={state?.stats?.currency}

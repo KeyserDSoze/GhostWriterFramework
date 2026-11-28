@@ -356,6 +356,46 @@ describe("the review on request", () => {
     expect(screen.getByRole("region", { name: t("designReview.request.title") })).toBeInTheDocument();
   });
 
+  it("asks the wildcards first when the author ticks it: the review is started with the room of the run on before it, and the part says what a consultation adds", async () => {
+    show(stateOf());
+    const card = sectionOf("designReview.request.title");
+    const room = within(card).getByRole("checkbox", { name: t("designReview.request.wildcards.label") });
+    expect(room).not.toBeChecked();
+    expect(room).toHaveAccessibleDescription(t("designReview.request.wildcards.hint"));
+    expect(card.querySelector("[data-design-wildcards-estimate]")).toBeNull();
+    fireEvent.click(room);
+    expect(room).toBeChecked();
+    expect(card.querySelector("[data-design-wildcards-estimate]")).toHaveTextContent(t("autopilot.review.wildcards.estimateNoPrice", { voices: 4, calls: "5–10" }));
+    fireEvent.click(within(card).getByRole("button", { name: t("designReview.request.whole") }));
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith("book-1", { design: { reviewOnly: {} }, options: { review: { wildcards: { review: true } } } }));
+  });
+
+  it("keeps the rest of the room of the run as it is, and turning the switch off takes only it back", async () => {
+    show(stateOf({}, (state) => { state.options = { ...state.options, review: { wildcards: { design: true, review: true, voices: 3 } } }; }));
+    const card = sectionOf("designReview.request.title");
+    const room = within(card).getByRole("checkbox", { name: t("designReview.request.wildcards.label") });
+    expect(room).toBeChecked();
+    expect(card.querySelector("[data-design-wildcards-estimate]")).toHaveTextContent(t("autopilot.review.wildcards.estimateNoPrice", { voices: 3, calls: "4–8" }));
+    fireEvent.click(within(card).getByRole("button", { name: t("designReview.request.chapter") }));
+    await waitFor(() => expect(mocks.runtime.start, "as the run has it: nothing to send").toHaveBeenCalledWith("book-1", { design: { reviewOnly: { chapters: [1] } } }));
+    await waitFor(() => expect(room).toBeEnabled());
+    fireEvent.click(room);
+    fireEvent.click(within(card).getByRole("button", { name: t("designReview.request.whole") }));
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenLastCalledWith("book-1", { design: { reviewOnly: {} }, options: { review: { wildcards: { design: true, review: false, voices: 3 } } } }));
+  });
+
+  it("is not offered on a personal server that predates it, and says why", async () => {
+    useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { serverId: "s", name: "Home", version: "0.1.30", protocol: 1, features: ["autopilot", "autopilot-design-review", "autopilot-wildcards"] } as never } }));
+    show(stateOf({}, (state) => { state.options = { ...state.options, review: { wildcards: { review: true } } }; }), { book: { ...BOOK, autopilotHost: "server" } });
+    const card = sectionOf("designReview.request.title");
+    const room = within(card).getByRole("checkbox", { name: t("designReview.request.wildcards.label") });
+    expect(room).toBeDisabled();
+    expect(room).not.toBeChecked();
+    expect(room).toHaveAccessibleDescription(t("designReview.request.wildcards.oldServer", { version: "0.1.35" }));
+    fireEvent.click(within(card).getByRole("button", { name: t("designReview.request.whole") }));
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith("book-1", { design: { reviewOnly: {} } }));
+  });
+
   it.each([
     ["running", { running: true }],
     ["designing", { designing: true }],

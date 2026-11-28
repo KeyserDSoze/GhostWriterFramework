@@ -19,7 +19,7 @@ import { useServerConnection } from "@/autopilot/serverConnection";
 import { serverHasFrozenChapters } from "@/autopilot/frozenChapters";
 import { retryWaitOf, serverHasAutoResume, serverHasRetry } from "@/autopilot/retry";
 import { OUTLINE_BRIEF_NOTICE_ID, OUTLINE_BRIEF_SERVER_VERSION, serverHasOutlineBrief } from "@/autopilot/outlineBrief";
-import { serverHasReviewBookRound, serverHasReviewPolicy, serverHasReviewTargets, serverHasWildcards } from "@/autopilot/reviewPolicy";
+import { serverHasDesignWildcards, serverHasReviewBookRound, serverHasReviewPolicy, serverHasReviewTargets, serverHasWildcards } from "@/autopilot/reviewPolicy";
 import { questionHeading } from "@/autopilot/format";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
@@ -87,6 +87,8 @@ export function AutopilotSettingsPage() {
   const reviewBookRoundUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasReviewBookRound(server.info);
   // And one that predates the room of the wildcards in the autopilot would consult nobody: the room is not offered.
   const reviewWildcardsUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasWildcards(server.info);
+  // And one that has the room but not at the other points of a design would consult nobody there: those switches are not offered.
+  const reviewDesignWildcardsUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !reviewWildcardsUnsupported && !serverHasDesignWildcards(server.info);
   const waitingLong = Boolean(retryWaitOf(summary)?.long);
   const asking = Boolean(summary?.question);
 
@@ -168,6 +170,7 @@ export function AutopilotSettingsPage() {
           reviewTargetsUnsupported={reviewTargetsUnsupported}
           reviewBookRoundUnsupported={reviewBookRoundUnsupported}
           reviewWildcardsUnsupported={reviewWildcardsUnsupported}
+          reviewDesignWildcardsUnsupported={reviewDesignWildcardsUnsupported}
           waitingLong={waitingLong}
           run={run}
           onStarted={() => navigate(liveHref)}

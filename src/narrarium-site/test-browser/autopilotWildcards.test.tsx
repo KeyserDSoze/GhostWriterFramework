@@ -20,7 +20,7 @@ import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { SetupCard } from "@/components/autopilot/config/SetupCard";
 import { EMPTY_OUTLINE_BRIEF } from "@/autopilot/outlineBrief";
 import { presentFeedEvent } from "@/autopilot/format";
-import { policyUpdate, policyWithoutWildcards, readReviewForm, reviewFormOf, samePolicy, serverHasWildcards } from "@/autopilot/reviewPolicy";
+import { policyUpdate, policyWithoutDesignWildcards, policyWithoutWildcards, readReviewForm, reviewFormOf, roomChangeOf, samePolicy, serverHasDesignWildcards, serverHasWildcards } from "@/autopilot/reviewPolicy";
 import { autopilotRoomEstimate } from "@/autopilot/wildcardsEstimate";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { BookEntry } from "@/types/settings";
@@ -45,7 +45,7 @@ function openForm(state: AutopilotState | null = null, props: Record<string, unk
 }
 const part = () => document.querySelector<HTMLElement>("[data-wildcards-field]") as HTMLElement;
 const drawn = async () => { await screen.findByRole("heading", { level: 3, name: t("autopilot.review.wildcards.title") }); return part(); };
-const toggle = (key: "design" | "plateau") => within(part()).getByRole("checkbox", { name: t(`autopilot.review.wildcards.${key}.label`) }) as HTMLInputElement;
+const toggle = (key: "design" | "plateau" | "pitches" | "designPlateau" | "review" | "complete") => within(part()).getByRole("checkbox", { name: t(`autopilot.review.wildcards.${key}.label`) }) as HTMLInputElement;
 const number = (key: "voices" | "rounds" | "money") => within(part()).getByLabelText(key === "money" ? t("autopilot.review.wildcards.money.label", { currency: "USD" }) : t(`autopilot.review.wildcards.${key}.label`)) as HTMLInputElement;
 const type = (input: HTMLInputElement, text: string) => { fireEvent.change(input, { target: { value: text } }); fireEvent.blur(input); };
 const started = async () => {
@@ -108,6 +108,24 @@ describe("the room in the form of the review, as the engine reads it", () => {
     expect([serverHasWildcards({ features: ["autopilot-wildcards"] }), serverHasWildcards({ features: ["autopilot-review-book-round"] }), serverHasWildcards(null)]).toEqual([true, false, false]);
   });
 
+  it("reads the switches of the other points of a design as the engine does, tells two policies apart by them, and leaves them out for a server that predates them", () => {
+    const form = { ...blank, wildcardsPitches: true, wildcardsDesignPlateau: true, wildcardsReview: true, wildcardsComplete: true, wildcardsRounds: "2" };
+    expect(readReviewForm(form).policy).toEqual({ wildcards: { pitches: true, designPlateau: true, review: true, complete: true, rounds: 2 } });
+    expect(readReviewForm({ ...blank, wildcardsReview: true, wildcardsRounds: "2" }).policy, "the consultations at a stall mean something only with a stall on").toEqual({ wildcards: { review: true } });
+    const options = normalizeOptions({ review: { wildcards: { pitches: true, designPlateau: true, review: true, complete: true, rounds: 2 } } });
+    expect(readReviewForm(reviewFormOf(options)).policy).toEqual(options.review);
+    expect(samePolicy({ wildcards: { pitches: true } }, { wildcards: { review: true } })).toBe(false);
+    expect(policyWithoutDesignWildcards({ targetScore: 8, wildcards: { design: true, pitches: true, voices: 3 } })).toEqual({ targetScore: 8, wildcards: { design: true, voices: 3 } });
+    expect(policyWithoutDesignWildcards({ wildcards: { complete: true } })).toEqual({});
+    expect([serverHasDesignWildcards({ features: ["autopilot-wildcards", "autopilot-wildcards-design"] }), serverHasDesignWildcards({ features: ["autopilot-wildcards"] })]).toEqual([true, false]);
+    // What a dialog sends with a start: nothing when it changed nothing, the book's room with its switches, and null when none is left on.
+    expect(roomChangeOf(undefined, { pitches: false, design: false })).toBeUndefined();
+    expect(roomChangeOf(undefined, { pitches: true })).toEqual({ pitches: true });
+    expect(roomChangeOf({ design: true, voices: 3 }, { design: false })).toBeNull();
+    expect(roomChangeOf({ design: true, plateau: true }, { design: false })).toEqual({ design: false, plateau: true });
+    expect(roomChangeOf({ pitches: true }, { design: true }, true), "never the other points of a design to a server that predates them").toEqual({ design: true });
+  });
+
   it("estimates one consultation: its voices and the director's triage, with no cost when the models have no price", () => {
     const estimate = autopilotRoomEstimate(useSettingsStore.getState().settings, { voices: 3, chapters: 12 });
     expect(estimate.calls).toEqual({ min: 4, max: 8 });
@@ -128,6 +146,38 @@ describe("the part «Wildcards» of the Review tab", () => {
     for (const key of ["voices", "rounds", "money"] as const) expect(number(key)).toBeDisabled();
     expect(number("voices")).toHaveAccessibleDescription(t("autopilot.review.wildcards.voices.hint"));
     expect(region.querySelector("[data-wildcards-estimate]")).toBeNull();
+  });
+
+  it("groups the switches by the moment of the book, each with a line that says what it does; a stall of a design opens the consultations at a stall", async () => {
+    openForm();
+    const region = await drawn();
+    expect([...region.querySelectorAll("fieldset > legend")].map((legend) => legend.textContent)).toEqual([t("autopilot.review.wildcards.groups.design"), t("autopilot.review.wildcards.groups.book")]);
+    for (const key of ["pitches", "designPlateau", "review", "complete"] as const) {
+      expect(toggle(key)).not.toBeChecked();
+      expect(toggle(key)).toHaveAccessibleDescription(t(`autopilot.review.wildcards.${key}.hint`));
+    }
+    fireEvent.click(toggle("designPlateau"));
+    expect(number("rounds")).toBeEnabled();
+    expect(part().querySelector("[data-wildcards-needs-book-round]"), "a stall of a design needs no round for the book").toBeNull();
+    for (const key of ["pitches", "review", "complete"] as const) fireEvent.click(toggle(key));
+    type(number("rounds"), "2");
+    const review = await started();
+    expect(normalizeOptions({ review }).review).toEqual({ wildcards: { pitches: true, designPlateau: true, review: true, complete: true, rounds: 2 } });
+  });
+
+  it("on a personal server that has the room but not at the other points of a design: says so, offers those off, and never sends them", async () => {
+    openForm(existing({ review: { targetScore: 8, wildcards: { design: true, pitches: true } } }), { reviewDesignWildcardsUnsupported: true });
+    await drawn();
+    expect(part()).toHaveTextContent(t("autopilot.review.wildcards.oldServerDesign", { version: "0.1.35" }));
+    expect(toggle("design")).toBeEnabled();
+    expect(toggle("design")).toBeChecked();
+    for (const key of ["pitches", "designPlateau", "review", "complete"] as const) {
+      expect(toggle(key)).toBeDisabled();
+      expect(toggle(key)).not.toBeChecked();
+    }
+    fireEvent.click(toggle("plateau"));
+    expect(await saved()).toMatchObject({ wildcards: { design: true, plateau: true } });
+    expect((runtime.configure.mock.calls[0] as unknown as [string, { options: { review: { wildcards: Record<string, unknown> } } }])[1].options.review.wildcards).not.toHaveProperty("pitches");
   });
 
   it("starts the autopilot with the room as the part says, and says what a consultation costs", async () => {
@@ -200,6 +250,8 @@ describe("the part «Wildcards» of the Review tab", () => {
     expect(await screen.findByRole("heading", { level: 3, name: "Fuori dal coro" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Prima della valutazione di un progetto" })).toHaveAccessibleDescription(/Un pre-mortem del piano/);
     expect(screen.getByRole("checkbox", { name: "Quando una revisione del libro si blocca" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Prima dei pitch" })).toHaveAccessibleDescription(/la stanza creativa apre la tua idea/);
+    expect(screen.getByRole("group", { name: "Nella progettazione del libro" })).toBeInTheDocument();
   });
 });
 

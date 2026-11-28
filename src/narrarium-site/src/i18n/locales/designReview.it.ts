@@ -50,6 +50,11 @@ const designReviewIt = {
       againChapters_other: "Capitoli {{list}}",
       againRewrite: "riscritto sotto {{target}}, al massimo {{rounds}}",
       againJudge: "solo giudicato",
+      wildcards: {
+        label: "I Fuori dal coro leggono prima il progetto",
+        hint: "Un pre-mortem prima della revisione: alcune voci fuori dal coro dicono perché il libro fallirebbe e cosa lo renderebbe migliore. Il direttore vaglia le loro idee, e quelle accolte entrano nella revisione dei capitoli; mai un voto.",
+        oldServer: "Il tuo server personale è precedente alla {{version}}: non consulta i Fuori dal coro prima di una revisione. Aggiornalo per consultarli.",
+      },
       blocked: {
         chapters: "La Sinossi non ha ancora capitoli da rivedere.",
         running: "L'autopilot è in corso: chiedi una revisione quando si ferma.",

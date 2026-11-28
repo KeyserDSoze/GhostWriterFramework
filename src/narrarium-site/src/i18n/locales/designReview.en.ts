@@ -50,6 +50,11 @@ const designReviewEn = {
       againChapters_other: "Chapters {{list}}",
       againRewrite: "written again under {{target}}, at most {{rounds}}",
       againJudge: "judged only",
+      wildcards: {
+        label: "The wildcards read the design first",
+        hint: "A pre-mortem before the review: a few voices from outside the choir say why the book would fail and what would make it better. The director triages their ideas, and the accepted ones go into the review of the chapters; never a score.",
+        oldServer: "Your personal server is older than {{version}}: it does not consult the wildcards before a review. Update it to ask them.",
+      },
       blocked: {
         chapters: "The Synopsis has no chapters to review yet.",
         running: "The autopilot is running: ask for a review when it stops.",

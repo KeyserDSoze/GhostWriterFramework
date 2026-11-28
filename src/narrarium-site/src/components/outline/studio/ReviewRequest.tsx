@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ClipboardCheck, Loader2, RotateCcw } from "lucide-react";
 import type { DesignReviewRequest } from "narrarium-engine";
@@ -22,13 +22,15 @@ export interface ReviewRequestProps {
   serverWithoutRewrite?: boolean;
   /** The last review asked (`AutopilotDesign.lastReview`): «Review again» asks it as it was. */
   lastReview?: DesignReviewRequest;
+  /** What else every review is asked with: the switch of the room of the wildcards before it. */
+  children?: ReactNode;
 }
 
 /**
  * «Review the design»: a review on request of the whole design, or of one chapter with the chapters beside it, and with «Write again the chapters under the target» a
  * review to a target and rounds that rewrites what falls short (#131). «Review again» asks the last review as it was, with one click.
  */
-export function ReviewRequest({ chapters, block, starting, onReview, estimateOf, serverWithoutRewrite = false, lastReview }: ReviewRequestProps) {
+export function ReviewRequest({ chapters, block, starting, onReview, estimateOf, serverWithoutRewrite = false, lastReview, children }: ReviewRequestProps) {
   const { t } = useTranslation();
   const id = useId();
   const [chapter, setChapter] = useState<string>("");
@@ -75,6 +77,7 @@ export function ReviewRequest({ chapters, block, starting, onReview, estimateOf,
         </div>
       </div>
       <ReviewRewriteFields value={settings} onChange={setSettings} disabled={blocked} serverWithout={serverWithoutRewrite} estimate={estimate} />
+      {children}
       {again && (
         <div data-review-again-block="" className="flex flex-col gap-1">
           <div>

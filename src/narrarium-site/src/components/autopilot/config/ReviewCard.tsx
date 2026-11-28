@@ -41,6 +41,8 @@ export interface ReviewCardProps {
   bookRoundUnsupported?: boolean;
   /** The personal server has the review policy but predates the room of the wildcards in the autopilot: it would consult nobody, so it cannot be turned on here. */
   wildcardsUnsupported?: boolean;
+  /** The personal server has the room but not at the other points of a design: those switches cannot be turned on here. */
+  designWildcardsUnsupported?: boolean;
   /** The simulated readers read the chapters (`options.readers`): their rounds mean something only then. */
   readers: boolean;
   /** What the book spent so far (`stats.cost`, every run's), in the currency of its prices (`stats.currency`). */
@@ -59,7 +61,7 @@ export interface ReviewCardProps {
  * with one line that says what it does. What the book spent is next to the money cap, which never resets: it is raised. Once a value changed, the estimate of the run
  * with the new values is under the fields. A personal server that predates the policy keeps the director's values, and says so.
  */
-const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, policyUnsupported, targetsUnsupported = false, bookRoundUnsupported = false, wildcardsUnsupported = false, readers, spent, spentCurrency, changed, estimate }, ref) {
+const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, policyUnsupported, targetsUnsupported = false, bookRoundUnsupported = false, wildcardsUnsupported = false, designWildcardsUnsupported = false, readers, spent, spentCurrency, changed, estimate }, ref) {
   const { t } = useTranslation();
   const money = useMoney();
   const settings = useSettingsStore((state) => state.settings);
@@ -119,7 +121,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
   const currency = spentCurrency || money.display;
   const field = (name: ReviewField) => ({ id: `${ID}-${name}`, value: form[name] ?? "", ref: (element: HTMLInputElement | null) => { inputs.current[name] = element; } });
   // What one consultation of the room costs: its voices and the director's triage, sized from the chapters of the book; a book on the personal server is priced by the server's models.
-  const roomOn = !wildcardsUnsupported && (form.wildcardsDesign === true || form.wildcardsPlateau === true);
+  const roomOn = !wildcardsUnsupported && (form.wildcardsDesign === true || form.wildcardsPlateau === true || (!designWildcardsUnsupported && (form.wildcardsPitches === true || form.wildcardsDesignPlateau === true || form.wildcardsReview === true || form.wildcardsComplete === true)));
   const roomVoices = reading.policy.wildcards?.voices ?? 4;
   const roomEstimate = roomOn ? autopilotRoomEstimate(settings, { voices: roomVoices, chapters: estimate.state?.plan?.chapters.length ?? estimate.structure?.chapters.length ?? 0 }) : null;
   const roomCalls = roomEstimate ? (roomEstimate.calls.min === roomEstimate.calls.max ? formatCount(roomEstimate.calls.min) : `${formatCount(roomEstimate.calls.min)}–${formatCount(roomEstimate.calls.max)}`) : "";
@@ -229,6 +231,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
         inputRef={(name, element) => { inputs.current[name] = element; }}
         disabled={policyOff}
         unsupported={wildcardsUnsupported && !policyUnsupported}
+        designUnsupported={designWildcardsUnsupported && !wildcardsUnsupported && !policyUnsupported}
         currency={currency}
         estimate={roomText}
       />

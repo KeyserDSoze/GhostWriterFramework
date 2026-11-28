@@ -146,6 +146,20 @@ describe("which design runs, and why", () => {
     expect(mocks.runtime.start).toHaveBeenCalledWith("book-1", { design: { mode: "complete", review: { maxRounds: 2 } }, options: { readersOnPlan: true, budgetLimit: 0 } });
   });
 
+  it("asks the wildcards to read the author's chapters before the proposals when the author ticks it, and offers no other switch of the room there", async () => {
+    await open(written(3));
+    fireEvent.click(await screen.findByRole("button", { name: t("design.studio.startComplete") }));
+    const dialog = await screen.findByRole("dialog", { name: t("design.dialog.title") });
+    expect(within(dialog).queryByRole("checkbox", { name: t("design.dialog.wildcards.label") })).toBeNull();
+    expect(within(dialog).queryByRole("checkbox", { name: t("design.dialog.wildcards.designPlateau.label") })).toBeNull();
+    const room = within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.complete.label") });
+    expect(room).toHaveAccessibleDescription(t("design.dialog.wildcards.complete.hint"));
+    fireEvent.click(room);
+    expect(dialog.querySelector("[data-design-wildcards-estimate]")).toHaveTextContent(t("autopilot.review.wildcards.estimateNoPrice", { voices: 4, calls: "5–10" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: t("design.dialog.submitComplete", { count: 3 }) }));
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith("book-1", { design: { mode: "complete", review: null }, options: { readersOnPlan: true, budgetLimit: 0, review: { wildcards: { complete: true } } } }));
+  });
+
   it("designs a book whose chapters are not all written, names the ones missing, and lets the author review and complete the ones there are instead", async () => {
     await open(written(4, {}, [2, 4]));
     const button = await screen.findByRole("button", { name: t("design.studio.start") });
