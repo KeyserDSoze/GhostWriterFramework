@@ -1,0 +1,240 @@
+{
+  "manifest": {
+    "application": "Narrarium",
+    "schemaVersion": 1,
+    "snapshotId": "2225ea44-d086-42df-a596-5b12b97ae267",
+    "modifiedAtUtc": "2026-11-28T14:02:07.818Z",
+    "modifiedByDeviceId": "device-fixture-writer",
+    "vectorClock": {
+      "device-fixture-writer": 2
+    },
+    "contentHash": "58f11b79e62927d507dd7d0738500d41917b33c17aeb29e54d05dd22023642b1"
+  },
+  "data": {
+    "schemaVersion": 1,
+    "settings": {
+      "version": 2,
+      "defaultGitHubToken": "fixture-github-token",
+      "extraGitHubTokens": [],
+      "azureOpenAI": {
+        "endpoint": "",
+        "apiKey": "",
+        "model": "gpt-4o",
+        "apiVersion": "2024-10-21"
+      },
+      "aiIntegrations": [
+        {
+          "id": "fixture-ai",
+          "name": "Fixture AI",
+          "provider": "openai",
+          "endpoint": "https://ai.example.test/v1",
+          "apiKey": "fixture-api-key",
+          "chatModels": [
+            {
+              "id": "fixture-model",
+              "name": "fixture-model",
+              "capabilities": [
+                "default",
+                "copilot",
+                "review"
+              ]
+            }
+          ]
+        }
+      ],
+      "defaultWritingIntegrationId": "fixture-ai",
+      "defaultReviewIntegrationId": "fixture-ai",
+      "fallbackDisclosure": {
+        "sameBoundaryOnly": false,
+        "requireAcknowledgement": false
+      },
+      "routingExecution": {
+        "maxCandidates": 4,
+        "maxTotalDurationMs": 180000,
+        "maxTokenAttempts": 200000,
+        "maxEstimatedCost": 5
+      },
+      "costCurrency": "USD",
+      "ui": {
+        "language": "it",
+        "theme": "dark"
+      },
+      "speech": {
+        "sttProvider": "browser",
+        "ttsProvider": "browser",
+        "ttsVoice": "nova",
+        "ttsRate": 0.95
+      },
+      "repository": {
+        "autoFetchOnOpen": false,
+        "autoFetchIntervalMinutes": 0,
+        "autoPullWhenClean": false
+      },
+      "deepSearch": {
+        "braveApiKey": "",
+        "tavilyApiKey": "",
+        "contentProxyBaseUrl": "",
+        "routes": {
+          "news": {
+            "primary": "gdelt",
+            "fallbacks": []
+          },
+          "encyclopedia": {
+            "primary": "wikipedia",
+            "fallbacks": [
+              "wikidata"
+            ]
+          },
+          "internet": {
+            "primary": "brave",
+            "fallbacks": [
+              "duckduckgo_instant"
+            ]
+          }
+        }
+      },
+      "copilotTools": {
+        "schemaVersion": 1,
+        "toolOverrides": {}
+      },
+      "reader": {
+        "showImages": true,
+        "showFrontmatter": false,
+        "showRichEntityLinks": true,
+        "fullScreen": false,
+        "fontSize": 19,
+        "fontFamily": "serif",
+        "lineHeight": 1.75,
+        "pageMargin": 48,
+        "lineBreakMode": "book",
+        "showExitFullscreenButton": false,
+        "bookmarks": []
+      },
+      "customActionsSchemaVersion": 1,
+      "customActions": [],
+      "books": [
+        {
+          "id": "book-github",
+          "owner": "writer",
+          "repo": "novel",
+          "name": "Il romanzo",
+          "tokenIndex": null,
+          "addedAt": "2026-11-01T08:00:00.000Z",
+          "exportSettings": {
+            "pdf": true
+          }
+        },
+        {
+          "id": "book-local",
+          "storageMode": "local-only",
+          "owner": "",
+          "repo": "",
+          "name": "Quaderno",
+          "tokenIndex": null,
+          "addedAt": "2026-11-02T08:00:00.000Z"
+        }
+      ]
+    },
+    "costs": {
+      "version": 1,
+      "currency": "EUR",
+      "updatedAt": "2026-11-20T09:00:00.000Z",
+      "books": {}
+    },
+    "clipboard": [
+      {
+        "id": "clip-1",
+        "text": "Una frase da ricordare",
+        "at": "2026-11-21T11:00:00.000Z"
+      }
+    ],
+    "chats": [
+      {
+        "schemaVersion": 1,
+        "id": "0f5b8e2a-7c1d-4e3f-9a6b-5d4c3b2a1f00",
+        "title": "Il porto",
+        "contextTitle": "Capitolo 1",
+        "updatedAt": "2026-11-21T10:05:00.000Z",
+        "contentRevision": 0,
+        "messages": [
+          {
+            "id": "m-4",
+            "role": "assistant",
+            "text": "Pronto per il terzo."
+          }
+        ],
+        "attachments": [],
+        "archive": {
+          "summary": "",
+          "messageCount": 0,
+          "actions": [],
+          "attachments": [],
+          "rollup": {
+            "algorithm": "SHA-256-chain-v1",
+            "actionCount": 0,
+            "actionDigest": "",
+            "attachmentCount": 0,
+            "attachmentDigest": ""
+          }
+        },
+        "losslessArchive": {
+          "version": 1,
+          "head": {
+            "id": "1c7d2e9f-0b3a-4f5e-8a6d-3e9c1b7f5d22",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "segmentCount": 2,
+          "messageCount": 3,
+          "attachmentCount": 0,
+          "actionCount": 0,
+          "complete": true,
+          "missingRanges": []
+        },
+        "compactSummary": "",
+        "compactedMessageCount": 0,
+        "quarantinedActions": [],
+        "createdAt": "2026-11-20T09:30:00.000Z",
+        "losslessSegments": [
+          {
+            "format": "narrarium-assistant-chat-segment",
+            "version": 1,
+            "id": "1c7d2e9f-0b3a-4f5e-8a6d-3e9c1b7f5d22",
+            "createdAt": "2026-11-21T10:00:00.000Z",
+            "previous": {
+              "id": "9b0f6c1e-5a41-4c3e-9d1a-2f7e8c4b6a10",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "messages": [
+              {
+                "id": "m-3",
+                "role": "user",
+                "text": "E il secondo?"
+              }
+            ],
+            "attachments": []
+          },
+          {
+            "format": "narrarium-assistant-chat-segment",
+            "version": 1,
+            "id": "9b0f6c1e-5a41-4c3e-9d1a-2f7e8c4b6a10",
+            "createdAt": "2026-11-20T10:00:00.000Z",
+            "messages": [
+              {
+                "id": "m-1",
+                "role": "user",
+                "text": "Riassumi il primo capitolo."
+              },
+              {
+                "id": "m-2",
+                "role": "assistant",
+                "text": "Il capitolo apre sul porto."
+              }
+            ],
+            "attachments": []
+          }
+        ],
+        "sensitiveSecretPaths": []
+      }
+    ]
+  }
+}

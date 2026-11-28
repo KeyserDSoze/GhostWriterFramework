@@ -1,6 +1,6 @@
 import { migrateSettings } from "@/drive/cloudSettingsClient";
 import { emptyCostsFile, type CostsFile } from "@/costs/model";
-import { normalizeAssistantSession, type AssistantLosslessSegment, type AssistantSession } from "@/assistant/store";
+import { normalizeAssistantSession, type AssistantSession } from "@/assistant/store";
 import { ACCOUNT_SYNC_SCHEMA_VERSION, type AccountSyncManifest, type LocalAccountSnapshot, type SyncableAccountData } from "@/account/types";
 import { accountContentHash, validateAccountManifest } from "@/account/vectorClock";
 import { projectSyncableSettings } from "@/account/dataProjection";
@@ -15,6 +15,21 @@ export interface AccountRepositoryFiles {
   manifest: AccountSyncManifest;
   data: SyncableAccountData;
 }
+
+/**
+ * Account data that is not what its manifest describes: a write that did not complete, or files changed by hand. Never a difference between versions,
+ * since the hash is checked on what is stored and not on what this version reads from it.
+ */
+export class AccountContentHashMismatchError extends Error {
+  readonly code = "ACCOUNT_CONTENT_HASH_MISMATCH";
+  constructor(message: string) {
+    super(message);
+    this.name = "AccountContentHashMismatchError";
+  }
+}
+
+const CHAT_FILE = /^chats\/([^/]+)\.json$/;
+const SEGMENT_FILE = /^chat-segments\/([^/]+)\/([^/]+)\.json$/;
 
 function portableChat(session: AssistantSession): AssistantSession {
   const { fileId: _fileId, revision: _revision, ...portable } = normalizeAssistantSession(session);
@@ -86,33 +101,71 @@ export async function serializeAccountRepository(snapshot: LocalAccountSnapshot)
 }
 
 export function parseAccountRepositoryFiles(files: ReadonlyMap<string, string>): AccountSyncEnvelope {
+  const { manifest, content } = storedAccountRepositoryContent(files);
+  return parseAccountSyncEnvelope({ manifest, data: content });
+}
+
+/**
+ * The account data as the files of narrarium.settings hold it, put back together the way `serializeAccountRepository` split it: the settings with their
+ * books, the costs, the clipboard and the chats with their segments, in the order the writer hashed them (chats by identity as it sorted them, the
+ * segments of a chat by identity as the local store keeps them). Nothing is migrated or completed: it is the content the manifest's hash is of.
+ */
+export function storedAccountRepositoryContent(files: ReadonlyMap<string, string>): { manifest: AccountSyncManifest; content: Record<string, unknown> } {
   const manifest = validateAccountManifest(parseJson(files, "manifest.json"));
-  const settings = parseJson(files, "settings.json") as Record<string, unknown>;
+  const settings = parseJson(files, "settings.json");
   const books = parseJson(files, "books.json");
   const costs = parseJson(files, "costs.json");
   const clipboard = parseJson(files, "clipboard.json");
-  const segmentEntries = new Map<string, AssistantLosslessSegment[]>();
-  for (const [path, content] of files) {
-    const match = /^chat-segments\/([^/]+)\/([^/]+)\.json$/.exec(path);
-    if (!match) continue;
-    const segment = JSON.parse(content) as AssistantLosslessSegment;
-    segmentEntries.set(match[1], [...(segmentEntries.get(match[1]) ?? []), segment]);
+  const segments = new Map<string, Array<{ id: string; segment: unknown }>>();
+  for (const [path, text] of files) {
+    const match = SEGMENT_FILE.exec(path);
+    if (match) segments.set(match[1], [...(segments.get(match[1]) ?? []), { id: match[2], segment: parseJsonText(path, text) }]);
   }
-  const chats: AssistantSession[] = [];
-  for (const [path, content] of files) {
-    const match = /^chats\/([^/]+)\.json$/.exec(path);
+  const chats: Array<Record<string, unknown>> = [];
+  for (const [path, text] of files) {
+    const match = CHAT_FILE.exec(path);
     if (!match) continue;
-    chats.push(normalizeAssistantSession({ ...JSON.parse(content), losslessSegments: segmentEntries.get(match[1]) ?? [] }));
+    const ordered = (segments.get(match[1]) ?? []).sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+    chats.push({ ...recordOf(parseJsonText(path, text)), losslessSegments: ordered.map((entry) => entry.segment) });
   }
-  return parseAccountSyncEnvelope({
-    manifest,
-    data: { schemaVersion: ACCOUNT_SYNC_SCHEMA_VERSION, settings: { ...settings, books }, costs, clipboard, chats },
-  });
+  chats.sort((left, right) => String(left.id).localeCompare(String(right.id)));
+  return { manifest, content: { schemaVersion: ACCOUNT_SYNC_SCHEMA_VERSION, settings: { ...recordOf(settings), books }, costs, clipboard, chats } };
+}
+
+/**
+ * Reads narrarium.settings: what is stored is checked against the hash its writer put in the manifest, then read with this version (its migrations and
+ * defaults). Checking this version's reading instead would refuse the data of any other version, older or newer.
+ */
+export async function readAccountRepositoryFiles(files: ReadonlyMap<string, string>, mismatch: string): Promise<AccountSyncEnvelope> {
+  const { manifest, content } = storedAccountRepositoryContent(files);
+  const envelope = parseAccountSyncEnvelope({ manifest, data: content });
+  await verifyStoredAccountContent(content, manifest, mismatch);
+  return envelope;
+}
+
+/** The same for a snapshot kept whole in one file (Google Drive, OneDrive): its `data`, as stored, is what the hash of its manifest is of. */
+export async function readAccountSyncEnvelope(value: unknown, mismatch: string): Promise<AccountSyncEnvelope> {
+  const envelope = parseAccountSyncEnvelope(value);
+  await verifyStoredAccountContent((value as { data: unknown }).data, envelope.manifest, mismatch);
+  return envelope;
+}
+
+/** A manifest without a hash (the earliest ones) is not checked. */
+async function verifyStoredAccountContent(content: unknown, manifest: AccountSyncManifest, mismatch: string): Promise<void> {
+  if (manifest.contentHash && await accountContentHash(content) !== manifest.contentHash) throw new AccountContentHashMismatchError(mismatch);
+}
+
+function recordOf(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
 function parseJson(files: ReadonlyMap<string, string>, path: string): unknown {
   const content = files.get(path);
   if (content === undefined) throw new Error(`Account repository is missing ${path}.`);
+  return parseJsonText(path, content);
+}
+
+function parseJsonText(path: string, content: string): unknown {
   try { return JSON.parse(content); }
   catch { throw new Error(`Account repository file ${path} is malformed.`); }
 }

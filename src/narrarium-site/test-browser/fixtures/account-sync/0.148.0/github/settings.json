@@ -1,0 +1,105 @@
+{
+  "version": 2,
+  "defaultGitHubToken": "fixture-github-token",
+  "extraGitHubTokens": [],
+  "azureOpenAI": {
+    "endpoint": "",
+    "apiKey": "",
+    "model": "gpt-4o",
+    "apiVersion": "2024-10-21"
+  },
+  "aiIntegrations": [
+    {
+      "id": "fixture-ai",
+      "name": "Fixture AI",
+      "provider": "openai",
+      "endpoint": "https://ai.example.test/v1",
+      "apiKey": "fixture-api-key",
+      "chatModels": [
+        {
+          "id": "fixture-model",
+          "name": "fixture-model",
+          "capabilities": [
+            "default",
+            "copilot",
+            "review"
+          ]
+        }
+      ]
+    }
+  ],
+  "defaultWritingIntegrationId": "fixture-ai",
+  "defaultReviewIntegrationId": "fixture-ai",
+  "fallbackDisclosure": {
+    "sameBoundaryOnly": false,
+    "requireAcknowledgement": false
+  },
+  "routingExecution": {
+    "maxCandidates": 4,
+    "maxTotalDurationMs": 180000,
+    "maxTokenAttempts": 200000,
+    "maxEstimatedCost": 5
+  },
+  "costCurrency": "USD",
+  "ui": {
+    "language": "it",
+    "theme": "dark"
+  },
+  "speech": {
+    "sttProvider": "browser",
+    "ttsProvider": "browser",
+    "ttsVoice": "nova",
+    "ttsRate": 0.95
+  },
+  "repository": {
+    "autoFetchOnOpen": false,
+    "autoFetchIntervalMinutes": 0,
+    "autoPullWhenClean": false
+  },
+  "deepSearch": {
+    "braveApiKey": "",
+    "tavilyApiKey": "",
+    "contentProxyBaseUrl": "",
+    "routes": {
+      "news": {
+        "primary": "gdelt",
+        "fallbacks": []
+      },
+      "encyclopedia": {
+        "primary": "wikipedia",
+        "fallbacks": [
+          "wikidata"
+        ]
+      },
+      "internet": {
+        "primary": "brave",
+        "fallbacks": [
+          "duckduckgo_instant"
+        ]
+      }
+    }
+  },
+  "copilotTools": {
+    "schemaVersion": 1,
+    "toolOverrides": {}
+  },
+  "contextCompaction": {
+    "auto": true,
+    "threshold": 90
+  },
+  "reader": {
+    "showImages": true,
+    "showFrontmatter": false,
+    "showRichEntityLinks": true,
+    "fullScreen": false,
+    "fontSize": 19,
+    "fontFamily": "serif",
+    "lineHeight": 1.75,
+    "pageMargin": 48,
+    "lineBreakMode": "book",
+    "showExitFullscreenButton": false,
+    "bookmarks": []
+  },
+  "customActionsSchemaVersion": 1,
+  "customActions": []
+}

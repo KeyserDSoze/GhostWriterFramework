@@ -1,7 +1,6 @@
 import { Octokit } from "@octokit/rest";
-import type { AccountRemoteExpectation, AccountRemoteSnapshot, AccountSyncBackend, GitHubCredentialKind, LocalAccountSnapshot, SyncableAccountData } from "@/account/types";
-import { accountContentHash } from "@/account/vectorClock";
-import { parseAccountRepositoryFiles, serializeAccountRepository } from "@/account/serialization";
+import type { AccountRemoteExpectation, AccountRemoteSnapshot, AccountSyncBackend, GitHubCredentialKind, LocalAccountSnapshot } from "@/account/types";
+import { readAccountRepositoryFiles, serializeAccountRepository } from "@/account/serialization";
 import { RepositoryByteMeter, utf8Bytes } from "@/repository/repositoryLimits";
 
 export const GITHUB_ACCOUNT_REPOSITORY = "narrarium.settings" as const;
@@ -75,8 +74,7 @@ export class GitHubAccountSyncBackend implements AccountSyncBackend {
       meter.add("binary", bytes.byteLength);
       files.set(entry.path!, new TextDecoder().decode(bytes));
     }
-    const envelope = parseAccountRepositoryFiles(files);
-    await assertHash(envelope.data, envelope.manifest.contentHash);
+    const envelope = await readAccountRepositoryFiles(files, "GitHub account data hash does not match its manifest.");
     return { backend: "github", ...envelope, revision: ref.data.object.sha, sizeBytes: meter.measuredBytes };
   }
 
@@ -253,8 +251,4 @@ function encodeBase64(value: string): string {
 function decodeBase64(value: string): Uint8Array {
   const binary = atob(value);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
-async function assertHash(data: SyncableAccountData, expected?: string): Promise<void> {
-  if (expected && await accountContentHash(data) !== expected) throw new Error("GitHub account data hash does not match its manifest.");
 }

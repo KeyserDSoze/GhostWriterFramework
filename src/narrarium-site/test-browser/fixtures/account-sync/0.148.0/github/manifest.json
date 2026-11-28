@@ -1,0 +1,11 @@
+{
+  "application": "Narrarium",
+  "schemaVersion": 1,
+  "snapshotId": "cbbe6d22-bae4-4c23-8119-0361af6cd75b",
+  "modifiedAtUtc": "2026-11-28T14:02:17.322Z",
+  "modifiedByDeviceId": "device-fixture-writer",
+  "vectorClock": {
+    "device-fixture-writer": 2
+  },
+  "contentHash": "568c450929040c27beec55f457de0facb1699fa993cd1a9cbe8622d70fec3f62"
+}

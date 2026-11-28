@@ -3,7 +3,6 @@ import {
   ACCOUNT_SYNC_SCHEMA_VERSION,
   type AccountSyncManifest,
   type ReplicaComparison,
-  type SyncableAccountData,
 } from "@/account/types";
 
 export function mergeVectorClocks(...clocks: Array<Record<string, number>>): Record<string, number> {
@@ -33,9 +32,13 @@ export function compareVectorClocks(left: Record<string, number>, right: Record<
   return "diverged";
 }
 
+/**
+ * How two copies stand. With the same clock, two different snapshots with different contents conflict; one snapshot is one copy whatever its hashes:
+ * a copy written again by another version (or adopted here, which hashes it with this version's reading of it) holds that version's defaults too.
+ */
 export function compareAccountManifests(left: AccountSyncManifest, right: AccountSyncManifest): ReplicaComparison {
   const comparison = compareVectorClocks(left.vectorClock, right.vectorClock);
-  if (comparison === "same" && left.contentHash && right.contentHash && left.contentHash !== right.contentHash) return "diverged";
+  if (comparison === "same" && left.snapshotId !== right.snapshotId && left.contentHash && right.contentHash && left.contentHash !== right.contentHash) return "diverged";
   return comparison;
 }
 
@@ -104,7 +107,8 @@ function canonicalValue(value: unknown): unknown {
     .map(([key, entry]) => [key, canonicalValue(entry)]));
 }
 
-export async function accountContentHash(data: SyncableAccountData): Promise<string> {
+/** The SHA-256 of the canonical JSON of account data: of the data a writer writes, or of the content a reader finds stored. */
+export async function accountContentHash(data: unknown): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalAccountJson(data)));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }

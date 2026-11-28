@@ -1,7 +1,8 @@
 import type { AccountRemoteExpectation, AccountRemoteSnapshot, AccountSyncBackend, AccountSyncBackendKind, AccountSyncManifest, LocalAccountSnapshot, SyncableAccountData } from "@/account/types";
 import { ACCOUNT_SYNC_APPLICATION, ACCOUNT_SYNC_SCHEMA_VERSION } from "@/account/types";
 import { accountContentHash } from "@/account/vectorClock";
-import { accountSyncEnvelope, normalizeSyncableAccountData, parseAccountSyncEnvelope } from "@/account/serialization";
+import { accountSyncEnvelope, normalizeSyncableAccountData, parseAccountSyncEnvelope, readAccountSyncEnvelope } from "@/account/serialization";
+import type { CostsFile } from "@/costs/model";
 import { deleteAppJson, loadAppJson, saveAppJson } from "@/drive/jsonFile";
 import { preflightCloudMigration } from "@/drive/migration";
 import { registerCloudAccount } from "@/drive/cloudWriteBarrier";
@@ -9,6 +10,7 @@ import type { AuthProvider } from "@/store/authStore";
 
 const ACCOUNT_DATA_FILE = "account-data.json";
 const MANIFEST_FILE = "manifest.json";
+const CONTENT_HASH_MISMATCH = "Account snapshot content hash does not match its manifest.";
 
 export class DriveAccountSyncBackend implements AccountSyncBackend {
   readonly kind: AccountSyncBackendKind;
@@ -26,10 +28,9 @@ export class DriveAccountSyncBackend implements AccountSyncBackend {
     const publishedManifest = await loadAppJson<AccountSyncManifest>(this.provider, this.accessToken, MANIFEST_FILE);
     const current = await loadAppJson<unknown>(this.provider, this.accessToken, ACCOUNT_DATA_FILE);
     if (current.data) {
-      const envelope = parseAccountSyncEnvelope(current.data);
       // The envelope is self-describing and atomic. A stale external manifest is
       // repairable on the next push and must not make a valid snapshot unreadable.
-      await assertHash(envelope.data, envelope.manifest);
+      const envelope = await readAccountSyncEnvelope(current.data, CONTENT_HASH_MISMATCH);
       const format = publishedManifest.data?.snapshotId === envelope.manifest.snapshotId ? "current" as const : "repair" as const;
       return { backend: this.kind, ...envelope, revision: current.revision, format };
     }
@@ -41,7 +42,7 @@ export class DriveAccountSyncBackend implements AccountSyncBackend {
       const data = normalizeSyncableAccountData({
         schemaVersion: ACCOUNT_SYNC_SCHEMA_VERSION,
         settings: legacy.settings,
-        costs: legacy.costs,
+        costs: withoutReadTime(legacy.costs),
         clipboard: legacy.clipboard as SyncableAccountData["clipboard"],
         chats: legacy.chats,
       });
@@ -81,8 +82,7 @@ export class DriveAccountSyncBackend implements AccountSyncBackend {
     await saveAppJson(this.provider, this.accessToken, MANIFEST_FILE, envelope.manifest, existingManifest.driveFileId, existingManifest.revision);
     const verified = await loadAppJson<unknown>(this.provider, this.accessToken, ACCOUNT_DATA_FILE);
     if (!verified.data) throw new Error(`${this.kind} did not retain the account snapshot.`);
-    const parsed = parseAccountSyncEnvelope(verified.data);
-    await assertHash(parsed.data, parsed.manifest);
+    const parsed = await readAccountSyncEnvelope(verified.data, CONTENT_HASH_MISMATCH);
     if (parsed.manifest.snapshotId !== envelope.manifest.snapshotId || parsed.manifest.contentHash !== envelope.manifest.contentHash) {
       throw new Error(`${this.kind} account snapshot verification failed.`);
     }
@@ -95,7 +95,10 @@ export class DriveAccountSyncBackend implements AccountSyncBackend {
   }
 }
 
-async function assertHash(data: SyncableAccountData, manifest: AccountSyncManifest): Promise<void> {
-  if (!manifest.contentHash) return;
-  if (await accountContentHash(data) !== manifest.contentHash) throw new Error("Account snapshot content hash does not match its manifest.");
+/**
+ * Without a costs file the legacy reader makes empty costs dated when it reads: the date of no costs is fixed, so that two readings of the same legacy
+ * data hash the same (the first publication compares them).
+ */
+function withoutReadTime(costs: CostsFile): CostsFile {
+  return Object.keys(costs.books ?? {}).length || costs.ledger ? costs : { ...costs, updatedAt: "1970-01-01T00:00:00.000Z" };
 }

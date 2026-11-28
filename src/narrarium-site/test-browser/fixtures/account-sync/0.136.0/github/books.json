@@ -1,0 +1,22 @@
+[
+  {
+    "id": "book-github",
+    "owner": "writer",
+    "repo": "novel",
+    "name": "Il romanzo",
+    "tokenIndex": null,
+    "addedAt": "2026-11-01T08:00:00.000Z",
+    "exportSettings": {
+      "pdf": true
+    }
+  },
+  {
+    "id": "book-local",
+    "storageMode": "local-only",
+    "owner": "",
+    "repo": "",
+    "name": "Quaderno",
+    "tokenIndex": null,
+    "addedAt": "2026-11-02T08:00:00.000Z"
+  }
+]

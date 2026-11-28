@@ -41,12 +41,14 @@ describe("account vector clocks", () => {
     expect(compareAccountManifests(reconciled, second)).toBe("ahead");
   });
 
-  it("detects same-clock data corruption through deterministic content hashes", async () => {
+  it("tells different snapshots with the same clock apart through deterministic content hashes", async () => {
     const data: SyncableAccountData = { schemaVersion: ACCOUNT_SYNC_SCHEMA_VERSION, settings: DEFAULT_SETTINGS, costs: emptyCostsFile(), clipboard: [], chats: [] };
     const reordered = { chats: [], clipboard: [], costs: data.costs, settings: data.settings, schemaVersion: ACCOUNT_SYNC_SCHEMA_VERSION } as SyncableAccountData;
     expect(await accountContentHash(data)).toBe(await accountContentHash(reordered));
     const manifest = { ...initialAccountManifest("a"), contentHash: await accountContentHash(data) };
-    const changed = { ...manifest, contentHash: "0".repeat(64) };
+    const changed = { ...manifest, snapshotId: crypto.randomUUID(), contentHash: "0".repeat(64) };
     expect(compareAccountManifests(manifest, changed)).toBe("diverged");
+    // One snapshot written again by another version, with what that version adds when it reads it, is the same copy (#129).
+    expect(compareAccountManifests(manifest, { ...manifest, contentHash: "0".repeat(64) })).toBe("same");
   });
 });
