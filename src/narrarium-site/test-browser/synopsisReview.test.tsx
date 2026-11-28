@@ -174,12 +174,12 @@ describe("the Synopsis before and after a run of the design", () => {
     await waitFor(() => expect(row(2)).toHaveAttribute("data-review-state", "old"));
     fireEvent.click(within(row(4)).getByLabelText(t("synopsisReview.choice.new")));
     await waitFor(() => expect(row(4)).toHaveAttribute("data-review-state", "new"));
-    const apply = within(found).getByRole("button", { name: t("synopsisReview.actions.apply", { count: 1 }) });
+    const apply = within(found).getByRole("button", { name: t("synopsisReview.actions.execute") });
     fireEvent.click(apply);
-    const question = await within(found).findByText(t("synopsisReview.confirm.apply", { count: 1, list: "2" }));
+    const question = await within(found).findByText(t("synopsisReview.confirm.restore", { count: 1, list: "2" }));
     await waitFor(() => expect(question).toHaveFocus());
     expect(mocks.store.files.get(outlineChapterPath(2)), "nothing is written before the confirmation").toBe(AFTER[outlineChapterPath(2)]);
-    fireEvent.click(within(found.querySelector<HTMLElement>("[data-review-confirm]")!).getByRole("button", { name: t("synopsisReview.confirm.applyButton") }));
+    fireEvent.click(within(found.querySelector<HTMLElement>("[data-review-confirm]")!).getByRole("button", { name: t("synopsisReview.confirm.executeButton") }));
     await waitFor(() => expect(found.querySelector("[data-review-outcome='applied']")).toHaveTextContent(t("synopsisReview.outcome.applied", { count: 1, list: "2" })));
     expect(found.querySelector("[data-review-outcome='applied']")).toHaveFocus();
     expect(mocks.store.files.get(outlineChapterPath(2))).toBe(BEFORE[outlineChapterPath(2)]);
@@ -249,7 +249,7 @@ describe("the Synopsis before and after a run of the design", () => {
     expect(row(2)).toHaveAttribute("data-review-state", "stale");
     expect(row(2).querySelector("[data-review-badge]")).toHaveTextContent(t("synopsisReview.state.stale"));
     expect(within(row(2)).getByLabelText(t("synopsisReview.choice.old"))).not.toBeChecked();
-    expect(within(found).getByRole("button", { name: t("synopsisReview.actions.applyNone") })).toBeDisabled();
+    expect(within(found).getByRole("button", { name: t("synopsisReview.actions.execute") })).toBeDisabled();
   });
 
   it("without a version kept when the run began, says why and compares with the version the author picks", async () => {

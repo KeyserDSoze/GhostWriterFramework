@@ -1,19 +1,27 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { GitCompareArrows, Loader2, Trash2, CheckCheck, Undo2 } from "lucide-react";
-import { BookConflictError, type OutlineComparison } from "narrarium-engine";
+import { GitCompareArrows, Loader2, Trash2, CheckCheck, ListChecks, Sparkles } from "lucide-react";
+import { BookConflictError, designSnapshotChange, serverSupportsSynopsisMerge, type BookFileChange, type OutlineComparison } from "narrarium-engine";
 import "@/i18n/synopsisReview";
 import { Button } from "@/components/ui/button";
 import { FileDiff } from "@/components/diff/DiffView";
 import { formatDateTime } from "@/autopilot/format";
+import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
+import { useAutopilotStore } from "@/autopilot/store";
+import { useMoney } from "@/costs/useMoney";
+import { useSettingsStore } from "@/store/settingsStore";
 import { commitWithJournal } from "@/outline/outlineJournal";
 import type { OutlineSource } from "@/outline/outlineSource";
+import { synopsisMergeEstimate } from "@/outline/synopsisMergeEstimate";
 import {
   applyChoicesChanges,
+  applyResultChanges,
   choiceChange,
   defaultVersion,
+  discardResultChange,
   keepAllChanges,
   loadReview,
+  promptChange,
   readVersions,
   throwAllChanges,
   type ChoiceFile,
@@ -21,12 +29,16 @@ import {
   type ReviewView,
   type VersionView,
 } from "@/outline/synopsisReviewModel";
-import { SynopsisReviewChapter } from "@/components/outline/studio/SynopsisReviewChapter";
+import { SynopsisReviewChapter, type ChoiceOption } from "@/components/outline/studio/SynopsisReviewChapter";
+import type { BookEntry } from "@/types/settings";
 
 /** The personal server from which a run of the design keeps the Synopsis it began from (#131). */
 export const RUN_VERSION_SERVER_VERSION = "0.1.31";
+/** The personal server from which the prompts of «Before and after» are carried out (#131, Phase 2). */
+export const MERGE_SERVER_VERSION = "0.1.32";
 
 export interface SynopsisReviewProps {
+  book: BookEntry;
   source: OutlineSource | null;
   refresh: () => Promise<void>;
   refreshKey: string;
@@ -38,10 +50,17 @@ export interface SynopsisReviewProps {
   designRan: boolean;
   /** Something was written (a choice, the Synopsis, a version): the other parts of the Studio that read them read them again. */
   onChanged?: () => void;
+  /** The chapters whose prompt the run of the prompts has still to carry out (`AutopilotState.merge`). */
+  mergeQueue?: readonly number[];
 }
 
-type Asking = "keepAll" | "throwAll" | "apply";
-type Outcome = { kind: "kept" | "thrown"; count: number } | { kind: "applied"; list: number[] } | { kind: "conflict" | "failed" };
+type Asking = "keepAll" | "throwAll" | "execute" | "useAll";
+type Outcome =
+  | { kind: "kept" | "thrown"; count: number }
+  | { kind: "applied" | "prompts" | "used"; list: number[] }
+  | { kind: "discarded"; number: number }
+  | { kind: "notStarted"; message: string }
+  | { kind: "conflict" | "failed" };
 
 interface Loaded {
   version: VersionView;
@@ -49,6 +68,8 @@ interface Loaded {
   files: Array<{ path: string; content: string; hash: string }>;
   choices: Map<number, ChoiceFile>;
   view: ReviewView;
+  /** The chapters whose prompt waits for the AI. */
+  prompts: number[];
 }
 
 const list = (numbers: readonly number[]) => numbers.join(", ");
@@ -58,15 +79,20 @@ const list = (numbers: readonly number[]) => numbers.join(", ");
  * that differs with the choice between the two (saved at once in the book, in `outline-review/`), and the actions on all of them: keep everything new, throw it all away,
  * apply the choices. Nothing is written without the author's confirmation, and every action that changes the Synopsis keeps the files as they were in a version first.
  */
-export default function SynopsisReview({ source, refresh, refreshKey, language, running, designRan, onChanged }: SynopsisReviewProps) {
+export default function SynopsisReview({ book, source, refresh, refreshKey, language, running, designRan, onChanged, mergeQueue = [] }: SynopsisReviewProps) {
   const { t } = useTranslation();
   const id = useId();
+  const money = useMoney();
+  const settings = useSettingsStore((current) => current.settings);
+  const serverInfo = useAutopilotStore((store) => store.server.info);
+  const { run, busy: starting } = useAutopilotActions(book.id);
+  const runBlocked = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsSynopsisMerge(serverInfo) ? t("synopsisReview.prompt.serverWithout", { version: MERGE_SERVER_VERSION }) : null;
   const [versions, setVersions] = useState<VersionView[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   // The choice being saved shows at once, before the book has it.
-  const [saving, setSaving] = useState<{ chapter: number; choice: "old" | "new" } | null>(null);
+  const [saving, setSaving] = useState<{ chapter: number; choice: ChoiceOption } | null>(null);
   const [choiceError, setChoiceError] = useState<{ chapter: number; kind: "failed" | "conflict" } | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [working, setWorking] = useState(false);
@@ -132,12 +158,13 @@ export default function SynopsisReview({ source, refresh, refreshKey, language, 
     await reload();
   };
 
-  const choose = async (row: ReviewRow, choice: "old" | "new") => {
+  const choose = async (row: ReviewRow, choice: ChoiceOption) => {
     if (!source || !loaded) return;
     setSaving({ chapter: row.difference.number, choice });
     setChoiceError(null);
     try {
-      await source.commit([choiceChange(loaded.version, row, choice, new Date())], `Synopsis: for chapter ${row.difference.number}, keep ${choice === "old" ? "what was there before the run" : "what the run made"}`);
+      const what = choice === "old" ? "keep what was there before the run" : choice === "new" ? "keep what the run made" : "ask the AI with a prompt";
+      await source.commit([choiceChange(loaded.version, row, choice, new Date())], `Synopsis: for chapter ${row.difference.number}, ${what}`);
       await compare(loaded.version);
     } catch (error) {
       setChoiceError({ chapter: row.difference.number, kind: error instanceof BookConflictError ? "conflict" : "failed" });
@@ -147,9 +174,89 @@ export default function SynopsisReview({ source, refresh, refreshKey, language, 
     }
   };
 
+  // The prompt is saved as the author types (`SynopsisReviewPrompt`); the comparison is read again, quietly, so that the choice says it.
+  const savePrompt = async (row: ReviewRow, prompt: string) => {
+    if (!source || !loaded) return;
+    await source.commit([promptChange(loaded.version, row, prompt, new Date())], `Synopsis: the prompt for chapter ${row.difference.number}`);
+    await compare(loaded.version);
+  };
+
+  const startPrompts = async (chapters: number[]) => {
+    if (!loaded || !chapters.length) return true;
+    let failure = "";
+    const started = await run("start", (runtime, bookId) => runtime.start(bookId, { merge: { version: loaded.version.path, chapters } }), undefined, (error) => {
+      failure = error instanceof Error ? error.message : String(error);
+      return true;
+    });
+    if (!started) {
+      setOutcome({ kind: "notStarted", message: failure });
+      setFocus("outcome");
+    }
+    return started;
+  };
+
+  const runPrompt = async (row: ReviewRow) => {
+    setOutcome(null);
+    if (await startPrompts([row.difference.number])) {
+      setOutcome({ kind: "prompts", list: [row.difference.number] });
+      setFocus("outcome");
+    }
+  };
+
+  /** The files as they are now, kept as a version, ahead of changes that write the Synopsis. */
+  const keptFirst = (changes: BookFileChange[], at: string): BookFileChange[] => {
+    const kept = loaded ? designSnapshotChange(loaded.files, { at, reason: "restore" }) : null;
+    return [...(kept ? [kept] : []), ...changes];
+  };
+
+  const useResults = async (rows: readonly ReviewRow[]) => {
+    if (!source || !loaded) return;
+    setWorking(true);
+    const now = new Date();
+    try {
+      const changes: BookFileChange[] = [];
+      const used: number[] = [];
+      for (const row of rows) {
+        const written = await applyResultChanges(row, now);
+        if (!written) continue;
+        changes.push(...written);
+        used.push(row.difference.number);
+      }
+      if (used.length) await commitWithJournal(source, keptFirst(changes, now.toISOString()), `Synopsis: chapters ${list(used)} take the AI's version`, { by: "author", ...(language ? { language } : {}), note: `The AI's version of chapters ${list(used)}, chosen by the author` });
+      await done({ kind: "used", list: used });
+    } catch (error) {
+      setAsking(null);
+      await fail(error);
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const discardResult = async (row: ReviewRow) => {
+    if (!source || !loaded) return;
+    const change = discardResultChange(row, new Date());
+    if (!change) return;
+    try {
+      await source.commit([change], `Synopsis: let the AI's version of chapter ${row.difference.number} go`);
+      setOutcome({ kind: "discarded", number: row.difference.number });
+      await compare(loaded.version);
+    } catch (error) {
+      await fail(error);
+    }
+  };
+
   const undecided = loaded ? loaded.view.rows.filter((row) => row.state === "undecided" || row.state === "stale").length : 0;
   const toApply = loaded ? loaded.view.rows.filter((row) => row.state === "old").map((row) => row.difference.number) : [];
+  const toRun = loaded ? loaded.prompts : [];
+  const proposed = loaded ? loaded.view.rows.filter((row) => row.state === "prompt" && row.result === "proposed") : [];
   const throwPreview = useMemo(() => (loaded ? throwAllChanges(loaded.version, loaded.files, new Date()) : null), [loaded]);
+  const estimate = useMemo(() => (loaded && toRun.length ? synopsisMergeEstimate(settings, loaded.view.rows.filter((row) => toRun.includes(row.difference.number))) : null), [loaded, toRun, settings]);
+  const estimateText = estimate
+    ? {
+      calls: estimate.calls.min === estimate.calls.max ? String(estimate.calls.min) : `${estimate.calls.min}–${estimate.calls.max}`,
+      cost: estimate.cost ? `${money.amount(estimate.cost.min, estimate.cost.currency, { zero: "amount" })}–${money.amount(estimate.cost.max, estimate.cost.currency, { zero: "amount" })}` : t("synopsisReview.confirm.noPrice"),
+    }
+    : null;
 
   const confirm = async () => {
     if (!source || !loaded || !asking) return;
@@ -164,10 +271,22 @@ export default function SynopsisReview({ source, refresh, refreshKey, language, 
         const thrown = throwAllChanges(loaded.version, loaded.files, now);
         if (thrown) await commitWithJournal(source, thrown.changes, `Synopsis: throw away everything since the version of ${loaded.version.snapshot.at}`, { by: "author", ...(language ? { language } : {}), note: `Back to the version of ${loaded.version.snapshot.at}` });
         await done({ kind: "thrown", count: thrown?.count ?? 0 });
+      } else if (asking === "useAll") {
+        setWorking(false);
+        await useResults(proposed);
+        return;
       } else {
+        // «Execute all the actions»: the chapters to keep as they were come back now, then the prompts that wait are carried out by the AI, in a run of their own.
         const applied = applyChoicesChanges(loaded.version, loaded.comparison, loaded.choices, loaded.files, now);
         if (applied) await commitWithJournal(source, applied.changes, `Synopsis: chapters ${list(applied.restored)} back to the version of ${loaded.version.snapshot.at}`, { by: "author", ...(language ? { language } : {}), note: `Chapters ${list(applied.restored)} back as they were` });
-        await done({ kind: "applied", list: applied?.restored ?? [] });
+        const prompts = [...toRun];
+        const started = prompts.length ? await startPrompts(prompts) : true;
+        if (!started) {
+          setAsking(null);
+          await reload();
+          return;
+        }
+        await done(prompts.length ? { kind: "prompts", list: prompts } : { kind: "applied", list: applied?.restored ?? [] });
       }
     } catch (error) {
       setAsking(null);
@@ -228,18 +347,26 @@ export default function SynopsisReview({ source, refresh, refreshKey, language, 
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" data-review-keep-all="" disabled={busy || undecided === 0} onClick={(event) => ask("keepAll", event.currentTarget)}><CheckCheck className="h-4 w-4" aria-hidden="true" />{t("synopsisReview.actions.keepAll")}</Button>
               <Button type="button" size="sm" variant="outline" data-review-throw-all="" disabled={busy || running || !throwPreview} onClick={(event) => ask("throwAll", event.currentTarget)}><Trash2 className="h-4 w-4" aria-hidden="true" />{t("synopsisReview.actions.throwAll")}</Button>
-              <Button type="button" size="sm" data-review-apply="" disabled={busy || running || toApply.length === 0} aria-describedby={toApply.length === 0 && view.counts.decided > 0 ? `${id}-nothing` : undefined} onClick={(event) => ask("apply", event.currentTarget)}>
-                <Undo2 className="h-4 w-4" aria-hidden="true" />{toApply.length ? t("synopsisReview.actions.apply", { count: toApply.length }) : t("synopsisReview.actions.applyNone")}
+              <Button type="button" size="sm" data-review-execute="" disabled={busy || running || (toApply.length === 0 && (toRun.length === 0 || runBlocked !== null))} aria-describedby={toApply.length === 0 && toRun.length === 0 && view.counts.decided > 0 ? `${id}-nothing` : undefined} onClick={(event) => ask("execute", event.currentTarget)}>
+                <ListChecks className="h-4 w-4" aria-hidden="true" />{t("synopsisReview.actions.execute")}
               </Button>
+              {proposed.length > 0 && (
+                <Button type="button" size="sm" variant="outline" data-review-use-all="" disabled={busy || running} onClick={(event) => ask("useAll", event.currentTarget)}>
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />{t("synopsisReview.actions.useAll", { count: proposed.length })}
+                </Button>
+              )}
             </div>
-            {toApply.length === 0 && view.counts.decided > 0 && <p id={`${id}-nothing`} className="text-xs text-muted-foreground">{t("synopsisReview.actions.nothingToApply")}</p>}
+            {toApply.length === 0 && toRun.length === 0 && view.counts.decided > 0 && <p id={`${id}-nothing`} className="text-xs text-muted-foreground">{t("synopsisReview.actions.nothingToExecute")}</p>}
             {asking && (
               <div role="group" aria-labelledby={`${id}-ask`} data-review-confirm={asking} className="space-y-2 rounded-lg border border-layer p-3">
                 <p id={`${id}-ask`} ref={askRef} tabIndex={-1} className="rounded text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   {asking === "keepAll" ? t("synopsisReview.confirm.keepAll", { count: undecided })
                     : asking === "throwAll" ? t("synopsisReview.confirm.throwAll", { count: throwPreview?.count ?? 0 })
-                      : t("synopsisReview.confirm.apply", { count: toApply.length, list: list(toApply) })}
+                      : asking === "useAll" ? t("synopsisReview.confirm.useAll", { count: proposed.length, list: list(proposed.map((row) => row.difference.number)) })
+                        : toApply.length ? t("synopsisReview.confirm.restore", { count: toApply.length, list: list(toApply) }) : t("synopsisReview.confirm.prompts", { count: toRun.length, list: list(toRun), calls: estimateText?.calls ?? "0", cost: estimateText?.cost ?? "" })}
                 </p>
+                {asking === "execute" && toApply.length > 0 && toRun.length > 0 && <p className="text-sm" data-review-confirm-prompts="">{t("synopsisReview.confirm.prompts", { count: toRun.length, list: list(toRun), calls: estimateText?.calls ?? "0", cost: estimateText?.cost ?? "" })}</p>}
+                {asking === "execute" && toRun.length > 0 && <p className="text-xs text-muted-foreground">{t("synopsisReview.confirm.cap")}</p>}
                 {asking === "throwAll" && (
                   <>
                     <ul className="max-h-48 space-y-0.5 overflow-y-auto text-xs" data-review-throw-list="">
@@ -251,7 +378,7 @@ export default function SynopsisReview({ source, refresh, refreshKey, language, 
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" size="sm" data-review-confirm-button="" variant={asking === "throwAll" ? "destructive" : "default"} disabled={working} onClick={() => void confirm()}>
                     {working && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    {t(asking === "keepAll" ? "synopsisReview.confirm.keepAllButton" : asking === "throwAll" ? "synopsisReview.confirm.throwAllButton" : "synopsisReview.confirm.applyButton")}
+                    {t(asking === "keepAll" ? "synopsisReview.confirm.keepAllButton" : asking === "throwAll" ? "synopsisReview.confirm.throwAllButton" : asking === "useAll" ? "synopsisReview.confirm.useAllButton" : "synopsisReview.confirm.executeButton")}
                   </Button>
                   <Button type="button" size="sm" variant="ghost" disabled={working} onClick={() => { setAsking(null); setFocus("return"); }}>{t("synopsisReview.confirm.cancel")}</Button>
                 </div>
@@ -260,7 +387,19 @@ export default function SynopsisReview({ source, refresh, refreshKey, language, 
             {total > 0 && (
               <ol className="space-y-2" aria-label={t("synopsisReview.title")}>
                 {view.rows.map((row) => (
-                  <SynopsisReviewChapter key={row.difference.number} row={row} disabled={busy} saving={saving?.chapter === row.difference.number ? saving.choice : null} onChoose={(chosen, choice) => void choose(chosen, choice)} />
+                  <SynopsisReviewChapter
+                    key={row.difference.number}
+                    row={row}
+                    disabled={busy || running || starting !== null}
+                    saving={saving?.chapter === row.difference.number ? saving.choice : null}
+                    runBlocked={runBlocked}
+                    working={running && mergeQueue.includes(row.difference.number)}
+                    onChoose={(chosen, choice) => void choose(chosen, choice)}
+                    onSavePrompt={savePrompt}
+                    onRunPrompt={(chosen) => void runPrompt(chosen)}
+                    onUseResult={(chosen) => void useResults([chosen])}
+                    onDiscardResult={(chosen) => void discardResult(chosen)}
+                  />
                 ))}
               </ol>
             )}
@@ -287,10 +426,12 @@ export default function SynopsisReview({ source, refresh, refreshKey, language, 
         )
       )}
       {outcome && (
-        <p ref={outcomeRef} tabIndex={-1} role="status" data-review-outcome={outcome.kind} className={`rounded text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${outcome.kind === "conflict" || outcome.kind === "failed" ? "text-destructive" : ""}`}>
-          {outcome.kind === "applied" ? t("synopsisReview.outcome.applied", { count: outcome.list.length, list: list(outcome.list) })
+        <p ref={outcomeRef} tabIndex={-1} role="status" data-review-outcome={outcome.kind} className={`rounded text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${outcome.kind === "conflict" || outcome.kind === "failed" || outcome.kind === "notStarted" ? "text-destructive" : ""}`}>
+          {outcome.kind === "applied" || outcome.kind === "prompts" || outcome.kind === "used" ? t(`synopsisReview.outcome.${outcome.kind}`, { count: outcome.list.length, list: list(outcome.list) })
             : outcome.kind === "kept" || outcome.kind === "thrown" ? t(`synopsisReview.outcome.${outcome.kind}`, { count: outcome.count })
-              : t(`synopsisReview.outcome.${outcome.kind}`)}
+              : outcome.kind === "discarded" ? t("synopsisReview.outcome.discarded", { number: outcome.number })
+                : outcome.kind === "notStarted" ? t("synopsisReview.outcome.notStarted", { message: outcome.message })
+                  : t(`synopsisReview.outcome.${outcome.kind}`)}
         </p>
       )}
     </section>

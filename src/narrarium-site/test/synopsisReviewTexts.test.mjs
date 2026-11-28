@@ -20,7 +20,7 @@ const source = (path) => readFileSync(new URL(path, SITE), "utf8");
 const english = new Map(leaves(synopsisReviewEn));
 const italian = new Map(leaves(synopsisReviewIt));
 const asked = (key) => english.has(key) || english.has(`${key}_one`) || english.has(`${key}_other`);
-const FILES = ["src/components/outline/studio/SynopsisReview.tsx", "src/components/outline/studio/SynopsisReviewChapter.tsx"];
+const FILES = ["src/components/outline/studio/SynopsisReview.tsx", "src/components/outline/studio/SynopsisReviewChapter.tsx", "src/components/outline/studio/SynopsisReviewPrompt.tsx"];
 
 test("the texts of the comparison speak both languages, with the same keys and the same placeholders", () => {
   assert.deepEqual([...italian.keys()].sort(), [...english.keys()].sort());
@@ -50,11 +50,11 @@ test("every key the section asks for exists, with the forms composed from a valu
     assert.ok(english.has(`synopsisReview.files.kind.${kind}`), `files ${kind}`);
   }
   for (const kind of ["added", "removed"]) assert.ok(english.has(`synopsisReview.kindHint.${kind}`), kind);
-  for (const state of ["undecided", "old", "new", "prompt", "stale"]) assert.ok(english.has(`synopsisReview.state.${state}`), state);
-  for (const choice of ["old", "new", "failed", "conflict"]) assert.ok(english.has(`synopsisReview.choice.${choice}`), choice);
-  for (const outcome of ["kept", "thrown", "applied"]) assert.ok(asked(`synopsisReview.outcome.${outcome}`), outcome);
-  for (const outcome of ["conflict", "failed"]) assert.ok(english.has(`synopsisReview.outcome.${outcome}`), outcome);
-  for (const what of ["keepAll", "throwAll", "apply"]) assert.ok(asked(`synopsisReview.confirm.${what}`), what);
+  for (const state of ["undecided", "old", "new", "prompt", "proposed", "working", "stale"]) assert.ok(english.has(`synopsisReview.state.${state}`), state);
+  for (const choice of ["old", "new", "prompt", "failed", "conflict"]) assert.ok(english.has(`synopsisReview.choice.${choice}`), choice);
+  for (const outcome of ["kept", "thrown", "applied", "prompts", "used"]) assert.ok(asked(`synopsisReview.outcome.${outcome}`), outcome);
+  for (const outcome of ["conflict", "failed", "discarded", "notStarted"]) assert.ok(english.has(`synopsisReview.outcome.${outcome}`), outcome);
+  for (const what of ["keepAll", "throwAll", "restore", "prompts", "useAll"]) assert.ok(asked(`synopsisReview.confirm.${what}`), what);
 });
 
 test("the list of the versions names the one kept when a run began, in both languages", () => {

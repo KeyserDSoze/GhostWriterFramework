@@ -217,6 +217,7 @@ const BOOK_LEVEL: Partial<Record<AutopilotTaskKind, GroupKind>> = {
   "design-complete": "plan",
   "design-complete-reader": "plan",
   "design-complete-review": "plan",
+  "synopsis-merge": "plan",
   final: "final",
   // The director's corrections of the whole book are asked of the book's judgement: they are in the group of the review of the book.
   "book-corrections": "final",

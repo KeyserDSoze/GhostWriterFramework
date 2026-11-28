@@ -802,6 +802,7 @@ const autopilotIt = {
       designProposals: "Alcuni rilievi riguardano capitoli scritti da te: il progetto propone modifiche e non li riscrive.",
       designReviewed: "La revisione del progetto su richiesta è finita.",
       designCompletionReady: "Rivedi e completa ha finito: le sue proposte ti aspettano nello Studio della Sinossi.",
+      mergeReady: "I tuoi prompt sono stati eseguiti: le versioni dell'AI ti aspettano in Prima e dopo, nello Studio della Sinossi.",
       budgetReached: "Tetto di spesa raggiunto: {{used}} spesi su {{limit}}. Alza il tetto per continuare.",
       tokenBudgetReached: "Tetto di token raggiunto: {{used}} token su {{limit}}. Alza il tetto per continuare.",
       longRetryWait: "Il passo non è riuscito dopo i tentativi ravvicinati: riprovo tra {{wait}} (ripartenza {{cycle}} di {{cycles}}).",
@@ -846,6 +847,7 @@ const autopilotIt = {
       "design-complete": "Revisione e completamento dei tuoi capitoli",
       "design-complete-reader": "Un lettore legge i tuoi capitoli e le proposte",
       "design-complete-review": "Il direttore valuta i tuoi capitoli e le proposte",
+      "synopsis-merge": "L'AI esegue il tuo prompt per il capitolo {{number}}",
       unknown: "Passo dell'autopilot",
     },
     designChoice: {
