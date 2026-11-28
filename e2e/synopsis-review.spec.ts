@@ -111,10 +111,10 @@ test("a design run keeps the Synopsis it began from; the Studio compares it with
   await expect(review.locator("[data-review-counts]")).toContainText("2 of 3 decided");
 
   // Applied once confirmed: chapter 1 is what it was, chapter 2 keeps the design.
-  await review.getByRole("button", { name: "Apply my choice" }).click();
-  await expect(review.locator("[data-review-confirm='apply']")).toContainText("Chapter 1 goes back to what you had");
+  await review.getByRole("button", { name: "Execute all the actions" }).click();
+  await expect(review.locator("[data-review-confirm='execute']")).toContainText("Chapter 1 goes back to what you had");
   expect(await entryOf(page, 1), "nothing before the confirmation").toContain("The Tide 1");
-  await review.locator("[data-review-confirm='apply']").getByRole("button", { name: "Apply", exact: true }).click();
+  await review.locator("[data-review-confirm='execute']").getByRole("button", { name: "Execute", exact: true }).click();
   await expect(review.locator("[data-review-outcome='applied']")).toHaveText("Applied: chapter 1 is back to what you had.");
   expect(await entryOf(page, 1)).toBe(original[0]);
   expect(await entryOf(page, 2)).toContain("The Tide 2");
