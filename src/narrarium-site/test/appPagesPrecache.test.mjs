@@ -58,3 +58,47 @@ test("the loaders of the pages of the app are kept with the shell of the app, wh
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("the install waits for the pages of the app and the entry with its imports only; the rest of the precache is fetched after it", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "narrarium-critical-precache-"));
+  try {
+    const dist = path.join(root, "dist");
+    await mkdir(path.join(root, "scripts"));
+    await mkdir(path.join(dist, "assets"), { recursive: true });
+    await mkdir(path.join(dist, ".vite"), { recursive: true });
+    await mkdir(path.join(dist, "app", "books"), { recursive: true });
+    await mkdir(path.join(dist, "docs"), { recursive: true });
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3" }));
+    const manifest = {
+      "index.html": { file: "assets/entry.js", src: "index.html", isEntry: true, imports: ["framework"], css: ["assets/entry.css"] },
+      framework: { file: "assets/framework.js" },
+      "src/pages/public/PublicBasics.tsx": { file: "assets/home.js", src: "src/pages/public/PublicBasics.tsx", isDynamicEntry: true, imports: ["framework", "publicOnly"] },
+      publicOnly: { file: "assets/public-only.js" },
+      "src/pages/public/PublicDocs.tsx": { file: "assets/docs.js", src: "src/pages/public/PublicDocs.tsx", isDynamicEntry: true, imports: ["framework"] },
+      "src/pages/public/McpPage.tsx": { file: "assets/mcp.js", src: "src/pages/public/McpPage.tsx", isDynamicEntry: true, imports: ["framework"] },
+      "src/routes/AuthProvidersRoute.tsx": { file: "assets/auth.js", name: "AuthProvidersRoute", src: "src/routes/AuthProvidersRoute.tsx", isDynamicEntry: true, imports: ["framework"] },
+      "src/routes/AppShellRoute.tsx": { file: "assets/app-shell.js", name: "AppShellRoute", src: "src/routes/AppShellRoute.tsx", isDynamicEntry: true, imports: ["framework"] },
+      "src/pages/BooksPage.tsx": { file: "assets/books.js", name: "BooksPage", src: "src/pages/BooksPage.tsx", isDynamicEntry: true, imports: ["framework"] },
+      "src/routes/appPages.ts": { file: "assets/appPages-x1.js", name: "appPages", src: "src/routes/appPages.ts", isDynamicEntry: true, imports: ["index.html"] },
+    };
+    await writeFile(path.join(dist, ".vite", "manifest.json"), JSON.stringify(manifest));
+    for (const entry of Object.values(manifest)) await writeFile(path.join(dist, entry.file), entry.file);
+    await writeFile(path.join(dist, "assets", "entry.css"), "css");
+    for (const page of ["index.html", "404.html", "app/index.html", "app/books/index.html", "docs/index.html", "site.webmanifest", "favicon.svg"]) await writeFile(path.join(dist, page), page);
+    const script = path.join(root, "scripts", "generate-precache.mjs");
+    await writeFile(script, await readFile(SCRIPT));
+    const result = await run(script, root);
+    assert.equal(result.code, 0, result.output);
+    const source = await readFile(path.join(dist, "precache-manifest.js"), "utf8");
+    const list = (name) => JSON.parse(new RegExp(`${name}=(\\[[^;]*\\])`).exec(source)?.[1] ?? "[]");
+    const critical = list("__NARRARIUM_CRITICAL__");
+    const precache = list("__NARRARIUM_PRECACHE__");
+    assert.deepEqual(critical, ["404.html", "app/books/index.html", "app/index.html", "assets/entry.css", "assets/entry.js", "assets/framework.js", "index.html", "site.webmanifest"], "the pages of the app, the manifest, the entry and what it imports");
+    assert.ok(critical.every((file) => precache.includes(file)), "every critical file is also in the precache");
+    for (const later of ["assets/home.js", "assets/public-only.js", "docs/index.html", "favicon.svg"]) {
+      assert.ok(precache.includes(later) && !critical.includes(later), `${later} follows the install`);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

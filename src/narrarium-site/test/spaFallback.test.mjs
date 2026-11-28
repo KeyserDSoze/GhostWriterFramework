@@ -128,7 +128,9 @@ test("service worker uses release caches, precaches the generated manifest, and 
   assert.match(source, /const RELEASE = REQUESTED_RELEASE/);
   assert.match(source, /Precache release mismatch/);
   assert.match(source, /narrarium-precache-\$\{RELEASE\}/);
-  assert.match(source, /new Request\(scopeUrl\(\), \{ cache: "reload" \}\)/);
+  // The install holds the shell of the app (the scope's own address) and the critical files of the release; each request skips the HTTP cache.
+  assert.match(source, /pool\(\[scopeUrl\(\), \.\.\.CRITICAL\.map\(scopedUrl\)\]/);
+  assert.match(source, /new Request\(url, \{ cache: "reload" \}\)/);
   assert.match(source, /key\.startsWith\(OWNED_CACHE_PREFIX\)/);
   assert.match(source, /MAX_RUNTIME_ENTRIES = 192/);
   assert.match(source, /new URL\("assets\/", scopeUrl\(\)\)\.pathname/);
@@ -159,6 +161,21 @@ test("service-worker registration bypasses the HTTP cache for root and imported 
   assert.equal((source.match(/updateViaCache: "none"/g) ?? []).length, 2);
   assert.match(source, /version\.json\?_=/);
   assert.match(source, /fetch\(versionUrl, \{ cache: "no-store" \}\)/);
+});
+
+test("the install of a release is told to the pages, tolerates a slow connection, and holds the shell first", async () => {
+  const source = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.match(source, /new BroadcastChannel\(REPORT_CHANNEL\)/);
+  for (const event of ["install-started", "install-ok", "install-failed", "background-done"]) assert.match(source, new RegExp(`event: "${event}"`));
+  assert.match(source, /report\(\{ event: "install-failed", url: error\.url, status: error\.status, reason: error\.reason/, "the page is told which file failed, and why");
+  assert.match(source, /throw error;/, "the install still fails as a whole: a release that is not whole is never the one that takes over");
+  assert.match(source, /FETCH_TIMEOUT_MS/);
+  assert.match(source, /FETCH_ATTEMPTS = 3/);
+  assert.match(source, /transient\(error\)/, "a 404 is not retried, a dropped connection is");
+  assert.match(source, /__NARRARIUM_CRITICAL__/);
+  assert.match(source, /CACHE_REMAINING/);
+  assert.match(source, /PRECACHE\.filter\(\(path\) => !held\.has\(path\)\)/, "the rest of the precache is fetched after the install");
+  assert.doesNotMatch(source, /cache\.addAll/, "no longer all or nothing for the whole precache");
 });
 
 test("the paragraph overview uses the shared interactive prose-assist dialog", async () => {

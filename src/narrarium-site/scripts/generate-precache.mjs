@@ -67,5 +67,13 @@ for (const source of ["src/routes/AuthProvidersRoute.tsx", "src/routes/AppShellR
 }
 for (const asset of shellAssets) appShellAssets.delete(asset);
 const optionalAssets = assets.filter((asset) => asset.startsWith("assets/") && !shellAssets.includes(asset) && !appShellAssets.has(asset));
-const source = `self.__NARRARIUM_RELEASE__=${JSON.stringify(pkg.version)};self.__NARRARIUM_PRECACHE__=${JSON.stringify(shellAssets.sort())};self.__NARRARIUM_APP_SHELL_ASSETS__=${JSON.stringify([...appShellAssets].sort())};self.__NARRARIUM_OPTIONAL_ASSETS__=${JSON.stringify(optionalAssets)};\n`;
+// What an install must hold for the app to start offline: the pages of the app, the manifest and the entry of the app with the files it imports. The service worker waits for these only; the rest of
+// the precache (the public pages, the documentation, the icons) is fetched after the install, one file at a time, so that a slow connection or one failing request does not lose the whole update.
+const entryAssets = new Set();
+const entryKey = manifest["index.html"] ? "index.html" : Object.keys(manifest).find((candidate) => manifest[candidate].isEntry);
+if (!entryKey) throw new Error("Entry of the app not found in the Vite manifest.");
+addManifestEntry(entryKey, entryAssets);
+const criticalAssets = ["index.html", "404.html", "app/index.html", "app/books/index.html", "app/patch-notes/index.html", "login/index.html", "site.webmanifest", ...entryAssets]
+  .filter((asset, index, list) => shellAssets.includes(asset) && list.indexOf(asset) === index);
+const source = `self.__NARRARIUM_RELEASE__=${JSON.stringify(pkg.version)};self.__NARRARIUM_PRECACHE__=${JSON.stringify(shellAssets.sort())};self.__NARRARIUM_CRITICAL__=${JSON.stringify(criticalAssets.sort())};self.__NARRARIUM_APP_SHELL_ASSETS__=${JSON.stringify([...appShellAssets].sort())};self.__NARRARIUM_OPTIONAL_ASSETS__=${JSON.stringify(optionalAssets)};\n`;
 await writeFile(path.join(distRoot, "precache-manifest.js"), source);
