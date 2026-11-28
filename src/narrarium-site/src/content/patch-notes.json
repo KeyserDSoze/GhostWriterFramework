@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.151.0",
+    "date": "2026-11-28",
+    "en": {
+      "title": "Account sync knows which version of Narrarium saved your data: an older app never writes over it, and a damaged copy can be read again or repaired",
+      "summary": "Every copy of your account data now records the version of Narrarium that saved it. An app older than that version leaves the copy as it is, instead of taking it or writing over it and losing what it does not know, and Account & Sync says which version saved it and how to update. A copy that does not match its checksum is read once more, and can be replaced with the data of this device after you confirm.",
+      "changes": [
+        "The account data on GitHub, Google Drive and OneDrive record the version of Narrarium that saved them. An app older than that version neither takes them nor writes over them: the card in Account & Sync says «GitHub has data from a newer version of Narrarium», which version saved them, which one this device runs and how to update. The changes you make in the meantime stay on this device and are synced after the update.",
+        "Once the app is updated, its first sync takes the newer data by itself; until then the automatic sync stops asking the service the same question.",
+        "A copy that does not match its checksum (a write that did not finish, files changed outside Narrarium) is read once more before it is reported, and its card offers «Sync again» and «Repair from this device…». Repairing asks first, then replaces the damaged copy with the data of this device as a new version that your other devices take; on GitHub the damaged copy stays in the history of narrarium.settings.",
+        "These two cases are now said in words, in English and in Italian, on the card and in the sync menu of the top bar; the technical message stays under «Technical details»."
+      ]
+    },
+    "it": {
+      "title": "La sincronizzazione dell'account sa quale versione di Narrarium ha salvato i tuoi dati: un'app più vecchia non li sovrascrive mai, e una copia danneggiata si può rileggere o riparare",
+      "summary": "Ogni copia dei dati del tuo account ora registra la versione di Narrarium che l'ha salvata. Un'app più vecchia di quella versione lascia la copia com'è, invece di prenderla o di sovrascriverla perdendo ciò che non conosce, e Account e sincronizzazione dice quale versione l'ha salvata e come aggiornare. Una copia che non corrisponde al suo codice di controllo viene riletta, e si può sostituire con i dati di questo dispositivo dopo che hai confermato.",
+      "changes": [
+        "I dati dell'account su GitHub, Google Drive e OneDrive registrano la versione di Narrarium che li ha salvati. Un'app più vecchia di quella versione non li prende e non li sovrascrive: la scheda in Account e sincronizzazione dice «GitHub ha dati di una versione più recente di Narrarium», quale versione li ha salvati, quale usa questo dispositivo e come aggiornare. Le modifiche che fai nel frattempo restano su questo dispositivo e si sincronizzano dopo l'aggiornamento.",
+        "Una volta aggiornata l'app, la sua prima sincronizzazione prende da sola i dati più recenti; fino ad allora la sincronizzazione automatica smette di fare al servizio la stessa domanda.",
+        "Una copia che non corrisponde al suo codice di controllo (una scrittura non completata, file modificati fuori da Narrarium) viene riletta prima di essere segnalata, e la sua scheda offre «Sincronizza di nuovo» e «Ripara da questo dispositivo…». La riparazione chiede prima conferma, poi sostituisce la copia danneggiata con i dati di questo dispositivo come una nuova versione che gli altri tuoi dispositivi prendono; su GitHub la copia danneggiata resta nella cronologia di narrarium.settings.",
+        "Questi due casi ora sono spiegati a parole, in inglese e in italiano, sulla scheda e nel menu di sincronizzazione della barra in alto; il messaggio tecnico resta sotto «Dettagli tecnici»."
+      ]
+    }
+  },
+  {
     "version": "0.150.0",
     "date": "2026-11-28",
     "en": {
