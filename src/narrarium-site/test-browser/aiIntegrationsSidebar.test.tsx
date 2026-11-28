@@ -23,6 +23,7 @@ const SETTINGS_ENTRIES = [
   "/app/settings/server",
   "/app/settings/costs",
   "/app/settings/annotations",
+  "/app/settings/app",
 ];
 
 async function open(menu: "desktop" | "mobile", path: string, language: Language = "en") {

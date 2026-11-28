@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useRouteError } from "react-router-dom"
 import { useTranslation } from "react-i18next";
 import { localRuns } from "@/autopilot/localRuns";
 import { isStaleChunkError, noteStaleChunk } from "@/lib/staleBuild";
-import { applyUpdateNow } from "@/pwa";
+import { applyUpdateNow, reinstallAppFiles } from "@/pwa";
 import { useAppUpdateStore } from "@/store/appUpdateStore";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +38,7 @@ export function RouteErrorFallback({ inShell = false }: { inShell?: boolean }) {
         <button type="button" className="rounded-xl border px-4 py-2 text-sm" onClick={retry}>{stale ? t("pwa.reloadNow") : t("common.retry")}</button>
         <Link className="rounded-xl bg-primary px-4 py-2 text-sm text-primary-foreground" to={inShell ? "/app/books" : "/"}>{t("public.returnHome")}</Link>
       </div>
+      <button type="button" data-reinstall className="mt-4 min-h-11 rounded-md px-2 text-sm font-medium text-primary underline underline-offset-4 sm:min-h-6" onClick={() => { if (window.confirm(t("pwa.reinstallWhat"))) void reinstallAppFiles(); }}>{t("pwa.reinstall")}</button>
     </div>
   );
   return inShell ? <div role="alert" data-route-error>{box}</div> : (

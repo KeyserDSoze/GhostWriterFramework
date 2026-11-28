@@ -782,6 +782,8 @@ const en = {
     updateOnly: "Update",
     updateAndViewChanges: "Update and view all changes",
     staleDescription: "This page runs an older version: what you open from now on may not load. Reload to use the new one.",
+    reinstall: "Reinstall the app files",
+    reinstallWhat: "Deletes the app files this device keeps and loads them again from the site. Your books and settings on this device are not touched.",
     reloadNow: "Reload now",
     updateMenu: "Update",
     installTitle: "Install Narrarium",

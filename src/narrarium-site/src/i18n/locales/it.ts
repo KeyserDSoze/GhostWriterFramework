@@ -782,6 +782,8 @@ const it = {
     updateOnly: "Aggiorna",
     updateAndViewChanges: "Aggiorna e vedi tutti i cambiamenti",
     staleDescription: "Questa pagina usa una versione precedente: ciò che apri da ora potrebbe non caricarsi. Ricarica per usare quella nuova.",
+    reinstall: "Reinstalla i file dell'app",
+    reinstallWhat: "Cancella i file dell'app di questo dispositivo e li carica di nuovo dal sito. I tuoi libri e le impostazioni su questo dispositivo non vengono toccati.",
     reloadNow: "Ricarica ora",
     updateMenu: "Aggiornamento",
     installTitle: "Installa Narrarium",

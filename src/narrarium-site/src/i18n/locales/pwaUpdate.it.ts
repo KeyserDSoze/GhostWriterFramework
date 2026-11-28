@@ -1,0 +1,61 @@
+/** Testi della pagina «App e aggiornamenti», del controllo degli aggiornamenti della barra in alto e del chip di un aggiornamento in attesa (vedi `@/i18n/pwaUpdate`). */
+const pwaUpdateIt = {
+  pwaUpdate: {
+    status: "Stato dell'app",
+    appVersion: "Versione di questa app",
+    siteVersion: "Versione che serve il sito",
+    notChecked: "non ancora controllata",
+    worker: "File dell'app su questo dispositivo",
+    lastCheck: "Ultimo controllo",
+    never: "mai",
+    checkNow: "Controlla gli aggiornamenti",
+    checking: "Controllo…",
+    updateNow: "Aggiorna alla v{{version}}",
+    phase: {
+      none: "non installati su questo dispositivo",
+      installing: "installazione di una nuova versione",
+      waiting: "una nuova versione è installata e ti aspetta",
+      active: "installati e in uso",
+      redundant: "l'ultima installazione è fallita o è stata sostituita",
+    },
+    result: {
+      unsupported: "Questo browser non può conservare i file dell'app (niente service worker), quindi qui non c'è nulla da aggiornare: ricarica la pagina per avere la versione più recente.",
+      offline: "Sei offline, quindi non è stato controllato nulla. Riprova quando sei connesso.",
+      siteUnreachable: "Non si è potuto chiedere al sito quale versione serve{{why}}.",
+      siteStatus: " (ha risposto {{status}})",
+      siteDetail: " ({{detail}})",
+      upToDate: "Hai la versione più recente, la v{{version}}.",
+      waiting: "La versione v{{version}} è installata e pronta. Aggiorna per usarla.",
+      installing: "La versione v{{version}} si sta installando…",
+      stalled: "La versione v{{version}} impiega molto a installarsi: la connessione potrebbe essere lenta. I file dell'app continuano a provare, e rinunciano da soli se uno non arriva.",
+      installFailed: "I file della versione v{{version}} non si sono potuti installare{{which}}.{{next}}",
+      registerFailed: "Il browser ha rifiutato la nuova versione dei file dell'app{{why}}.",
+      http: " (il sito ha risposto {{status}} per {{file}})",
+      network: " ({{file}} non si è potuto scaricare: la connessione è caduta)",
+      timeout: " ({{file}} non è arrivato in tempo: la connessione è troppo lenta)",
+      other: " ({{file}})",
+    },
+    retry: {
+      next: " Si riprova da soli tra {{time}}.",
+      gaveUp: " Non si riproverà da soli: controlla gli aggiornamenti per ricominciare.",
+    },
+    blocked: {
+      saveFailed: "Ciò che stai modificando non è stato salvato prima, quindi l'aggiornamento non è partito.",
+      detail: "Ha risposto: «{{detail}}».",
+      hint: "Se aggiorni comunque, ciò che non è salvato resta nella copia di lavoro del libro su questo dispositivo; da lì non si perde nulla.",
+      anyway: "Aggiorna comunque",
+      openConflict: "Apri la finestra del conflitto",
+    },
+    reinstall: {
+      confirm: "Reinstalla ora",
+      working: "Reinstallazione…",
+      title: "Reinstalla i file dell'app",
+      description: "La via d'uscita che funziona sempre, quando l'app non si aggiorna o non parte bene.",
+      runs: "In questa scheda gira un autopilota: reinstallare ricarica la pagina e lo ferma.",
+      saveFailed: "Ciò che stai modificando non si è potuto salvare prima. Reinstallando comunque resta nella copia di lavoro del libro su questo dispositivo.",
+      anyway: "Reinstalla comunque",
+    },
+  },
+};
+
+export default pwaUpdateIt;

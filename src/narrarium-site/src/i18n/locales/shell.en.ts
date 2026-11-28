@@ -3,6 +3,15 @@
  * many wait for the author), bundled with the app shell (see `@/i18n/shell`): the public pages do not download them.
  */
 const shellEn = {
+  pwaUpdate: {
+    title: "App and updates",
+    description: "Which version this device runs, which one the site serves, what the app files are doing, and a way to get the newest version for sure.",
+    chip: "Update",
+    chipLabel: "Update available: v{{version}}. Open the update.",
+    chipStale: "Reload",
+    chipStaleLabel: "This page is out of date. Open the update.",
+    menuCheck: "Check for updates",
+  },
   shortcuts: {
     items: {
       annotate: "Annotate the passage selected in the reader",

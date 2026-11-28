@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Settings, Sun, UploadCloud, Volume2, Wand2 } from "lucide-react";
+import { Activity, ArrowLeftRight, RefreshCw, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Settings, Sun, UploadCloud, Volume2, Wand2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +36,7 @@ import { resolveContextualNavigation } from "@/lib/contextualNavigation";
 import { useCurrentObjectPendingCommit } from "@/hooks/useCurrentObjectPendingCommit";
 import { useAppUpdateStore } from "@/store/appUpdateStore";
 import { activateAvailableUpdate } from "@/pwa";
+import { UpdateChip } from "@/components/layout/UpdateChip";
 import { KeyboardShortcutsDialog } from "@/components/layout/KeyboardShortcutsDialog";
 import { SyncStatusIndicator } from "@/components/layout/SyncStatusIndicator";
 import { triggerCurrentSave } from "@/store/saveStore";
@@ -92,6 +93,8 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const updateWorker = useAppUpdateStore((s) => s.worker);
   const updateVersion = useAppUpdateStore((s) => s.version);
   const { toast } = useToast();
+  // The check by hand: it runs now and answers in words (a chunk that loads when it is asked for).
+  const checkForUpdatesNow = () => import("@/components/pwa/checkNow").then((module) => module.checkForUpdatesAndSay(t));
   const navigate = useNavigate();
   const location = useLocation();
   const speechRef = useRef<SpeechController | null>(null);
@@ -412,6 +415,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       </div>
 
       <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+        <UpdateChip />
         {costsShown && <Suspense fallback={null}><CostsIndicator /></Suspense>}
         {previousDocument && (
           <Button
@@ -608,6 +612,10 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             <DropdownMenuItem onClick={() => navigate("/app/patch-notes")}>
               <History className="mr-2 h-4 w-4" />
               {t("patchNotes.title")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void checkForUpdatesNow()}>
+              <RefreshCw className="mr-2 h-4 w-4" />
+              {t("pwaUpdate.menuCheck")}
             </DropdownMenuItem>
             {updateWorker && (
                <DropdownMenuItem className="font-semibold text-amber-800 focus:text-amber-900 dark:text-amber-300 dark:focus:text-amber-200" onSelect={() => void activateAvailableUpdate(true)}>

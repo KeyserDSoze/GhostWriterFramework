@@ -11,6 +11,12 @@ import { useAppUpdateStore } from "@/store/appUpdateStore";
 export type UpdateRunsView = ComponentType<{ runs: readonly string[] }>;
 
 let RunsView: UpdateRunsView | null = null;
+let BlockedView: ComponentType | null = null;
+
+/** The shell gives the prompt what it says when an update did not start because what is being edited could not be saved: an update is asked for in the app, never in a public page. */
+export function provideUpdateBlockedView(view: ComponentType): void {
+  BlockedView = view;
+}
 
 /**
  * The shell of the app gives the prompt what it says and offers while autopilots run in this tab: that updating now stops them, and to update once
@@ -32,6 +38,7 @@ export function UpdatePrompt() {
   const stale = useAppUpdateStore((state) => state.stale);
   const open = useAppUpdateStore((state) => state.promptOpen);
   const dismiss = useAppUpdateStore((state) => state.dismissPrompt);
+  const blocked = useAppUpdateStore((state) => state.blocked);
   const runs = useSyncExternalStore(subscribeLocalRuns, localRuns, localRuns);
 
   if (!worker && !stale) return null;
@@ -51,6 +58,7 @@ export function UpdatePrompt() {
           <DialogDescription>{t(worker ? "pwa.updateDescription" : "pwa.staleDescription")}</DialogDescription>
           {version && <p className="font-mono text-xs text-primary">v{version}</p>}
         </div>
+        {blocked && BlockedView && <BlockedView />}
         {Runs ? <Runs runs={runs} /> : (
           <div className="relative flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             {worker ? (

@@ -25,6 +25,7 @@ import {
   Search,
   Server,
   Settings,
+  Smartphone,
   Wand2,
   Shield,
   Users,
@@ -190,6 +191,7 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
     { label: t("personalServer.title"), href: "/app/settings/server", icon: <Server className="h-4 w-4" /> },
     { label: t("settings.costSettings.title"), href: "/app/settings/costs", icon: <Coins className="h-4 w-4" /> },
     { label: t("nav.annotationTags"), href: "/app/settings/annotations", icon: <HighlighterIcon /> },
+    { label: t("pwaUpdate.title"), href: "/app/settings/app", icon: <Smartphone className="h-4 w-4" /> },
   ];
 
   return (

@@ -49,7 +49,7 @@ afterEach(async () => {
 });
 
 describe("Settings home", () => {
-  it("lists AI Integrations first and AI Router right after it, then the other sections as before, Costs last", async () => {
+  it("lists AI Integrations first and AI Router right after it, then the other sections as before, and the app and its updates last", async () => {
     await show("/app/settings");
     expect(settingsHrefs()).toEqual([
       "/app/settings/ai-integrations",
@@ -62,6 +62,7 @@ describe("Settings home", () => {
       "/app/settings/server",
       "/app/settings/costs",
       "/app/settings/annotations",
+      "/app/settings/app",
     ]);
   });
 

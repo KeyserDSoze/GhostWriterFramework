@@ -3,6 +3,15 @@
  * sono in esecuzione e quanti aspettano l'autore), caricati con il guscio dell'app (vedi `@/i18n/shell`).
  */
 const shellIt = {
+  pwaUpdate: {
+    title: "App e aggiornamenti",
+    description: "Quale versione gira su questo dispositivo, quale serve il sito, cosa stanno facendo i file dell'app, e un modo sicuro per avere la versione più recente.",
+    chip: "Aggiorna",
+    chipLabel: "Aggiornamento disponibile: v{{version}}. Apri l'aggiornamento.",
+    chipStale: "Ricarica",
+    chipStaleLabel: "Questa pagina non è aggiornata. Apri l'aggiornamento.",
+    menuCheck: "Controlla gli aggiornamenti",
+  },
   shortcuts: {
     items: {
       annotate: "Annota il passaggio selezionato nel reader",

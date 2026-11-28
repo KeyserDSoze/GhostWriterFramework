@@ -1,0 +1,61 @@
+/** Texts of the page «App and updates», the check for updates of the top bar and the chip of an update that waits (see `@/i18n/pwaUpdate`). */
+const pwaUpdateEn = {
+  pwaUpdate: {
+    status: "State of the app",
+    appVersion: "Version of this app",
+    siteVersion: "Version the site serves",
+    notChecked: "not checked yet",
+    worker: "App files on this device",
+    lastCheck: "Last check",
+    never: "never",
+    checkNow: "Check for updates",
+    checking: "Checking…",
+    updateNow: "Update to v{{version}}",
+    phase: {
+      none: "not installed on this device",
+      installing: "installing a new version",
+      waiting: "a new version is installed and waits for you",
+      active: "installed and running",
+      redundant: "the last install failed or was replaced",
+    },
+    result: {
+      unsupported: "This browser cannot keep the app files (no service worker), so there is nothing to update here: reload the page to get the newest version.",
+      offline: "You are offline, so nothing was checked. Try again when you are connected.",
+      siteUnreachable: "The site could not be asked which version it serves{{why}}.",
+      siteStatus: " (it answered {{status}})",
+      siteDetail: " ({{detail}})",
+      upToDate: "You are on the newest version, v{{version}}.",
+      waiting: "Version v{{version}} is installed and ready. Update to use it.",
+      installing: "Version v{{version}} is being installed…",
+      stalled: "Version v{{version}} is taking a long time to install: the connection may be slow. The app files keep trying, and give up by themselves if one does not arrive.",
+      installFailed: "The files of version v{{version}} could not be installed{{which}}.{{next}}",
+      registerFailed: "The browser refused the new version of the app files{{why}}.",
+      http: " (the site answered {{status}} for {{file}})",
+      network: " ({{file}} could not be downloaded: the connection failed)",
+      timeout: " ({{file}} did not arrive in time: the connection is too slow)",
+      other: " ({{file}})",
+    },
+    retry: {
+      next: " It is tried again by itself in {{time}}.",
+      gaveUp: " It will not try again by itself: check for updates to start over.",
+    },
+    blocked: {
+      saveFailed: "What you are editing could not be saved first, so the update did not start.",
+      detail: "It said: «{{detail}}».",
+      hint: "If you update anyway, what is not saved stays in the working copy of the book on this device; nothing is lost from there.",
+      anyway: "Update anyway",
+      openConflict: "Open the conflict window",
+    },
+    reinstall: {
+      confirm: "Reinstall now",
+      working: "Reinstalling…",
+      title: "Reinstall the app files",
+      description: "The way out that always works, when the app does not update or does not start well.",
+      runs: "An autopilot runs in this tab: reinstalling reloads the page and stops it.",
+      saveFailed: "What you are editing could not be saved first. Reinstalling anyway keeps it in the working copy of the book on this device.",
+      anyway: "Reinstall anyway",
+    },
+  },
+};
+
+export default pwaUpdateEn;

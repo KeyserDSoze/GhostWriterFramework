@@ -39,7 +39,8 @@ import { useAuthStore } from "@/store/authStore";
 import { useConnectionStore } from "@/account/connectionStore";
 import { scheduleAccountSync } from "@/account/accountSync";
 import { LazyPartBoundary } from "@/components/layout/LazyPartBoundary";
-import { provideUpdateRunsView } from "@/components/layout/UpdatePrompt";
+import { provideUpdateBlockedView, provideUpdateRunsView } from "@/components/layout/UpdatePrompt";
+import { UpdateBlockedNotice } from "@/components/pwa/UpdateBlockedNotice";
 import { UpdatePromptRuns } from "@/components/layout/UpdatePromptRuns";
 import { useAutoResume } from "@/autopilot/useAutoResume";
 
@@ -57,6 +58,7 @@ const WildcardsDialog = lazy(() => import("@/components/wildcards/WildcardsDialo
 
 // What the prompt of a new version says while autopilots run in this tab comes with the shell, where every run starts: the entry does not carry it.
 provideUpdateRunsView(UpdatePromptRuns);
+provideUpdateBlockedView(UpdateBlockedNotice);
 
 export function Shell() {
   const { load, resolveOfflineConflict } = useSettings();

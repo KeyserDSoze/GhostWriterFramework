@@ -114,6 +114,7 @@ export const router = createBrowserRouter([
       { path: "settings/annotations", lazy: appPage("SettingsPage") },
       { path: "settings/server", lazy: appPage("SettingsPageWithAutopilotTexts", "SettingsPage") },
       { path: "settings/costs", lazy: appPage("SettingsPage") },
+      { path: "settings/app", lazy: appPage("SettingsPage") },
       { path: "account-sync", lazy: appPage("AccountSyncPage") },
       { path: "reader-settings", lazy: appPage("ReaderSettingsPage") },
       { path: "custom-actions", lazy: appPage("CustomActionsPage") },
