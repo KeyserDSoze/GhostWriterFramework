@@ -86,7 +86,7 @@ import { FROZEN_ACTIONS, FROZEN_EDITS_MODES, FrozenChapterError, SERVER_FEATURE_
 import { REVISION_CHAPTER_MODES, REVISION_REASONS, RevisionCampaignError, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, type ReviseChaptersInput } from "narrarium-engine";
 import { SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, type ReviseAnnotationsInput } from "narrarium-engine";
 import { BOOK_ROUND_MODES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, type BookCorrectionsDecision, type ReviewBookInput } from "narrarium-engine";
-import { AutopilotDesignError, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_BIBLE_DECISIONS, normalizeDesignStart, type DesignFindingRequest, type DesignPitchRequest, type DesignProposalsDecision } from "narrarium-engine";
+import { AutopilotDesignError, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_SYNOPSIS_MERGE, normalizeDesignStart, readMergeStart, type DesignFindingRequest, type DesignPitchRequest, type DesignProposalsDecision } from "narrarium-engine";
 import { SERVER_FEATURE_AUTOPILOT_WILDCARDS, registerWildcardsPlateauBreaker } from "narrarium-engine";
 
 /** Tuning of the server's own limits (the defaults are the ones to run with; tests shorten them). */
@@ -722,6 +722,16 @@ function asDesignProposalsDecision(body: Record<string, unknown>): DesignProposa
   return { run: body.run as string, apply: body.apply as string[] };
 }
 
+/** The prompts of «Before and after» a start asks to carry out (`merge`, #131), checked by the engine's own rule: a request that is not one is refused, never guessed. */
+function asMergeStart(value: unknown): { version: string; chapters: number[] } | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return readMergeStart(value);
+  } catch (error) {
+    throw new HttpError(400, "invalid_request", error instanceof Error ? error.message : "merge must be { version, chapters }.");
+  }
+}
+
 /** The folder of a chapter in the address (`…/chapters/:slug/freeze`): a name in `chapters/`, not a path (no separator, no control character), and short. */
 function asChapterFolder(value: string): string {
   if (!value || value.length > 200 || value === "." || value === ".." || /[/\\\u0000-\u001f\u007f]/.test(value)) throw new HttpError(400, "invalid_request", "The chapter in the address must be the name of its folder in chapters/.");
@@ -1028,7 +1038,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       serverId: data.config.serverId,
       label: publicLabel(data.config.label),
       git: gitAvailable,
-      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
+      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
       publicKey: data.publicKey,
       fingerprint: data.fingerprint,
       supervised,
@@ -1411,7 +1421,8 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           // A request that is wrong in itself is refused before anything else is asked of the server, and starts nothing: a design that is not one too (the engine's words).
           const limits = asLimits(body.limits);
           const design = normalizeDesignStart(body.design);
-          await books.startRun(runtime, { brief: body.brief as never, options: body.options as never, limits, force: body.force === true, ...(design !== undefined ? { design } : {}) });
+          const merge = asMergeStart(body.merge);
+          await books.startRun(runtime, { brief: body.brief as never, options: body.options as never, limits, force: body.force === true, ...(design !== undefined ? { design } : {}), ...(merge ? { merge } : {}) });
           return runtime.session.snapshot();
         },
       },
