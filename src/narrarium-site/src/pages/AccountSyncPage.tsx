@@ -16,17 +16,18 @@ import { completeGoogleCodeConnection, completeMicrosoftBrokerConnection } from 
 import { ConnectFlowError, describeConnectError, describeSignInFailure } from "@/account/connectErrors";
 import { beginMicrosoftSignIn, type MicrosoftSignInSession } from "@/account/microsoftSignIn";
 import { useBrokerAvailability } from "@/hooks/useBrokerAvailability";
-import { deleteRemoteAccountData, syncAllAccountReplicas, syncOneAccountReplica, useAccountSyncStore } from "@/account/accountSync";
+import { deleteRemoteAccountData, repairAccountReplica, syncAllAccountReplicas, syncOneAccountReplica, useAccountSyncStore } from "@/account/accountSync";
 import "@/i18n/githubApp";
 import { connectGitHubCredential } from "@/github/githubConnection";
 import { ReconciliationDialog } from "@/components/account/ReconciliationDialog";
+import { RepairReplicaDialog } from "@/components/account/RepairReplicaDialog";
 import { ConnectionCard } from "@/components/account/ConnectionCard";
 import "@/i18n/accountSyncStatus";
 import { autoSyncAll, replicaAutoMode } from "@/account/autoSync";
 import { credentialMode } from "@/account/credentialMode";
 import { loadLocalAccountSnapshot } from "@/account/accountLocalStore";
 import type { AccountSyncBackendKind, LocalGoogleConnection, LocalMicrosoftConnection } from "@/account/types";
-import { describeSyncFailure } from "@/account/syncFailure";
+import { accountServiceName, describeSyncFailure } from "@/account/syncFailure";
 import { upgradedReplica } from "@/account/brokerConnect";
 import { useSettingsStore } from "@/store/settingsStore";
 import { deleteAllNarrariumLocalData, getFullDeviceSafetyReport } from "@/account/dataSafety";
@@ -53,6 +54,7 @@ export function AccountSyncPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [repairing, setRepairing] = useState<AccountSyncBackendKind | null>(null);
   const [legacyNeedsFullAccess, setLegacyNeedsFullAccess] = useState(false);
   const [googleCheckOpen, setGoogleCheckOpen] = useState(false);
   const [localSummary, setLocalSummary] = useState<{ modifiedAtUtc: string; books: number; chats: number; dirty: boolean } | null>(null);
@@ -258,6 +260,23 @@ export function AccountSyncPage() {
     finally { setBusy(null); }
   }
 
+  /** «Repair from this device», once confirmed: the damaged copy of the service is replaced with the data of this device. */
+  async function repair(kind: AccountSyncBackendKind) {
+    setBusy(kind);
+    setError(null);
+    setNotice(null);
+    try {
+      await repairAccountReplica(kind);
+      await refreshLocalSummary();
+      setNotice(t("accountSyncStatus.damaged.repaired", { service: accountServiceName(kind) }));
+    } catch (cause) {
+      setError(describeSyncFailure(cause, t));
+    } finally {
+      setBusy(null);
+      setRepairing(null);
+    }
+  }
+
   async function importLegacyGoogleChats(fullAccessToken?: string) {
     setBusy("google-legacy-chats");
     setError(null);
@@ -368,15 +387,15 @@ export function AccountSyncPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <ConnectionCard title="Google Drive" icon={<Cloud className="h-5 w-5" />} localDirty={Boolean(localSummary?.dirty)} autoSyncAll={autoAll} autoMode={configuration.google ? replicaAutoMode(configuration.google.replica) : undefined} onFollowGeneral={() => useConnectionStore.getState().setAutoMode("google-drive", "inherit")} connected={Boolean(configuration.google)} credentialMode={configuration.google ? credentialMode(configuration.google) : null} brokerAvailable={brokerGoogle} onUpgrade={() => connectGoogleAccount(true)} enabled={configuration.google?.replica.enabled} status={configuration.google?.replica.status} errorKind={configuration.google?.replica.errorKind} errorMessage={configuration.google?.replica.lastErrorMessage} lastSync={configuration.google?.replica.lastSuccessfulSyncAtUtc} busy={syncing || busy === "google" || busy === "google-drive" || busy === "google-legacy-chats"} onToggle={(enabled) => useConnectionStore.getState().setEnabled("google-drive", enabled)} credentials={configuration.google && <CredentialStatus provider="google" connection={configuration.google} brokerAvailable={brokerGoogle} busy={syncing || busy !== null} onUpgrade={() => connectGoogleAccount(true)} />} onConnect={() => connectGoogleAccount()} onReconnect={() => connectGoogleAccount(true)} onSync={() => runSync("google-drive")} onDisconnect={() => disconnect("google-drive")} onDelete={() => removeRemote("google-drive")}>
+        <ConnectionCard title="Google Drive" icon={<Cloud className="h-5 w-5" />} localDirty={Boolean(localSummary?.dirty)} autoSyncAll={autoAll} autoMode={configuration.google ? replicaAutoMode(configuration.google.replica) : undefined} onFollowGeneral={() => useConnectionStore.getState().setAutoMode("google-drive", "inherit")} connected={Boolean(configuration.google)} credentialMode={configuration.google ? credentialMode(configuration.google) : null} brokerAvailable={brokerGoogle} onUpgrade={() => connectGoogleAccount(true)} enabled={configuration.google?.replica.enabled} status={configuration.google?.replica.status} errorKind={configuration.google?.replica.errorKind} errorMessage={configuration.google?.replica.lastErrorMessage} writerVersion={configuration.google?.replica.writerVersion} lastSync={configuration.google?.replica.lastSuccessfulSyncAtUtc} busy={syncing || busy === "google" || busy === "google-drive" || busy === "google-legacy-chats"} onToggle={(enabled) => useConnectionStore.getState().setEnabled("google-drive", enabled)} credentials={configuration.google && <CredentialStatus provider="google" connection={configuration.google} brokerAvailable={brokerGoogle} busy={syncing || busy !== null} onUpgrade={() => connectGoogleAccount(true)} />} onConnect={() => connectGoogleAccount()} onReconnect={() => connectGoogleAccount(true)} onSync={() => runSync("google-drive")} onRepair={() => setRepairing("google-drive")} onDisconnect={() => disconnect("google-drive")} onDelete={() => removeRemote("google-drive")}>
           <div className="space-y-2 border-t pt-3"><Button size="sm" variant="ghost" aria-expanded={googleCheckOpen} onClick={() => setGoogleCheckOpen((open) => !open)}>{googleCheckOpen ? t("googleAccess.check.close") : t("googleAccess.check.open")}</Button>{googleCheckOpen && <Suspense fallback={<p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />{t("accountSync.loading")}</p>}><GoogleConfigCheck /></Suspense>}</div>
           {configuration.google && <div className="space-y-2 border-t pt-3"><p className="text-xs text-muted-foreground">{italian ? "Recupera le conversazioni conservate nella vecchia cartella Google Drive/Narrarium/chats. L'importazione non modifica i file originali." : "Recover conversations stored in the old Google Drive/Narrarium/chats folder. Importing does not modify the original files."}</p><Button size="sm" variant="outline" onClick={() => void importLegacyGoogleChats()} disabled={syncing || busy !== null}>{busy === "google-legacy-chats" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}{italian ? "Importa chat legacy" : "Import legacy chats"}</Button>{legacyNeedsFullAccess && <><p className="text-xs text-muted-foreground">{t("googleAccess.legacy.notFound")}</p><GoogleFullAccessNotice reason="legacy" hint={configuration.google.identity.email} onDismiss={() => setLegacyNeedsFullAccess(false)} onGranted={(grant) => void importLegacyGoogleChats(grant.accessToken)} /></>}</div>}
         </ConnectionCard>
-        <ConnectionCard title="OneDrive" icon={<Cloud className="h-5 w-5" />} localDirty={Boolean(localSummary?.dirty)} autoSyncAll={autoAll} autoMode={configuration.microsoft ? replicaAutoMode(configuration.microsoft.replica) : undefined} onFollowGeneral={() => useConnectionStore.getState().setAutoMode("onedrive", "inherit")} connected={Boolean(configuration.microsoft)} credentialMode={configuration.microsoft ? credentialMode(configuration.microsoft) : null} brokerAvailable={brokerMicrosoft} onUpgrade={() => connectMicrosoft(true)} enabled={configuration.microsoft?.replica.enabled} status={configuration.microsoft?.replica.status} errorKind={configuration.microsoft?.replica.errorKind} errorMessage={configuration.microsoft?.replica.lastErrorMessage} lastSync={configuration.microsoft?.replica.lastSuccessfulSyncAtUtc} busy={syncing || busy === "microsoft" || busy === "onedrive"} credentials={configuration.microsoft && <CredentialStatus provider="microsoft" connection={configuration.microsoft} brokerAvailable={brokerMicrosoft} busy={syncing || busy !== null} onUpgrade={() => connectMicrosoft(true)} />} onToggle={(enabled) => useConnectionStore.getState().setEnabled("onedrive", enabled)} onConnect={() => connectMicrosoft()} onReconnect={() => connectMicrosoft(true)} onSync={() => runSync("onedrive")} onDisconnect={() => disconnect("onedrive")} onDelete={() => removeRemote("onedrive")}>
+        <ConnectionCard title="OneDrive" icon={<Cloud className="h-5 w-5" />} localDirty={Boolean(localSummary?.dirty)} autoSyncAll={autoAll} autoMode={configuration.microsoft ? replicaAutoMode(configuration.microsoft.replica) : undefined} onFollowGeneral={() => useConnectionStore.getState().setAutoMode("onedrive", "inherit")} connected={Boolean(configuration.microsoft)} credentialMode={configuration.microsoft ? credentialMode(configuration.microsoft) : null} brokerAvailable={brokerMicrosoft} onUpgrade={() => connectMicrosoft(true)} enabled={configuration.microsoft?.replica.enabled} status={configuration.microsoft?.replica.status} errorKind={configuration.microsoft?.replica.errorKind} errorMessage={configuration.microsoft?.replica.lastErrorMessage} writerVersion={configuration.microsoft?.replica.writerVersion} lastSync={configuration.microsoft?.replica.lastSuccessfulSyncAtUtc} busy={syncing || busy === "microsoft" || busy === "onedrive"} credentials={configuration.microsoft && <CredentialStatus provider="microsoft" connection={configuration.microsoft} brokerAvailable={brokerMicrosoft} busy={syncing || busy !== null} onUpgrade={() => connectMicrosoft(true)} />} onToggle={(enabled) => useConnectionStore.getState().setEnabled("onedrive", enabled)} onConnect={() => connectMicrosoft()} onReconnect={() => connectMicrosoft(true)} onSync={() => runSync("onedrive")} onRepair={() => setRepairing("onedrive")} onDisconnect={() => disconnect("onedrive")} onDelete={() => removeRemote("onedrive")}>
           <div role="status" className={microsoftPending ? "space-y-1 border-t pt-3 text-xs" : undefined}>{microsoftPending && <><p className="flex items-center gap-2 text-sm"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" /><span>{t("accountSync.microsoftSignIn.waiting")}</span></p><p className="text-muted-foreground">{t("accountSync.microsoftSignIn.hint")}</p></>}</div>
           {microsoftPending && <Button size="sm" variant="outline" onClick={cancelMicrosoftSignIn}>{t("common.cancel")}</Button>}
         </ConnectionCard>
-        <ConnectionCard title="GitHub" icon={<Github className="h-5 w-5" />} localDirty={Boolean(localSummary?.dirty)} autoSyncAll={autoAll} autoMode={configuration.github ? replicaAutoMode(configuration.github.replica) : undefined} onFollowGeneral={() => useConnectionStore.getState().setAutoMode("github", "inherit")} connected={Boolean(configuration.github)} enabled={configuration.github?.replica.enabled} status={configuration.github?.replica.status} errorKind={configuration.github?.replica.errorKind} errorMessage={configuration.github?.replica.lastErrorMessage} lastSync={configuration.github?.replica.lastSuccessfulSyncAtUtc} detail={configuration.github ? `${configuration.github.identity?.username ?? "GitHub"} · ${configuration.github.credentialKind === "app" ? "GitHub App" : "PAT"}` : undefined} busy={syncing || busy === "github"} hideConnect onToggle={(enabled) => useConnectionStore.getState().setEnabled("github", enabled)} onConnect={() => void connectGitHubApp()} onReconnect={() => (configuration.github?.credentialKind === "app" ? void connectGitHubApp() : document.getElementById("github-pat")?.focus())} onSync={() => runSync("github")} onDisconnect={() => disconnect("github")} onDelete={() => removeRemote("github")}>
+        <ConnectionCard title="GitHub" icon={<Github className="h-5 w-5" />} localDirty={Boolean(localSummary?.dirty)} autoSyncAll={autoAll} autoMode={configuration.github ? replicaAutoMode(configuration.github.replica) : undefined} onFollowGeneral={() => useConnectionStore.getState().setAutoMode("github", "inherit")} connected={Boolean(configuration.github)} enabled={configuration.github?.replica.enabled} status={configuration.github?.replica.status} errorKind={configuration.github?.replica.errorKind} errorMessage={configuration.github?.replica.lastErrorMessage} writerVersion={configuration.github?.replica.writerVersion} lastSync={configuration.github?.replica.lastSuccessfulSyncAtUtc} detail={configuration.github ? `${configuration.github.identity?.username ?? "GitHub"} · ${configuration.github.credentialKind === "app" ? "GitHub App" : "PAT"}` : undefined} busy={syncing || busy === "github"} hideConnect onToggle={(enabled) => useConnectionStore.getState().setEnabled("github", enabled)} onConnect={() => void connectGitHubApp()} onReconnect={() => (configuration.github?.credentialKind === "app" ? void connectGitHubApp() : document.getElementById("github-pat")?.focus())} onSync={() => runSync("github")} onRepair={() => setRepairing("github")} onDisconnect={() => disconnect("github")} onDelete={() => removeRemote("github")}>
           <Suspense fallback={<p className="flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />{t("accountSync.loading")}</p>}>
             <GitHubAccessSection connection={configuration.github} rememberMe={githubRemember} onRememberChange={setGithubRemember} onConnect={() => void connectGitHubApp()} starting={githubStarting} startError={githubStartError} pat={pat} onPatChange={setPat} onConnectPat={() => void connectPat()} onRetrySync={() => void runSync("github")} busy={busy !== null} />
           </Suspense>
@@ -388,6 +407,7 @@ export function AccountSyncPage() {
       <Card className="border-destructive/40"><CardHeader><CardTitle>{italian ? "Zona pericolosa" : "Danger zone"}</CardTitle><CardDescription>{italian ? "Logout e disconnessione non eliminano i dati. Questa è l'unica azione che rimuove l'intero workspace locale." : "Logout and disconnect keep local data. This is the explicit action that removes the entire local workspace."}</CardDescription></CardHeader><CardContent><Button variant="destructive" onClick={() => void deleteLocalData()}>{italian ? "Elimina tutti i dati locali" : "Delete all local data"}</Button></CardContent></Card>
 
       <ReconciliationDialog />
+      <RepairReplicaDialog backend={repairing} onConfirm={repair} onClose={() => setRepairing(null)} />
     </div>
   );
 }

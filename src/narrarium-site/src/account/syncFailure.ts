@@ -18,11 +18,12 @@ export function reconnectLabel(backend: AccountSyncBackendKind, t: TFunction): s
   return t("accountSync.card.reconnectService", { service: accountServiceName(backend) });
 }
 
-/** The sentence for a failed sync of one service: the renewal of a sign-in in plain words, anything else as it came. */
+/** The sentence for a failed sync of one service: the renewal of a sign-in, a newer version and a damaged copy in plain words, anything else as it came. */
 export function describeSyncFailure(error: unknown, t: TFunction): string {
   if (error instanceof AccountSyncFailure && (error.kind === "credential-expired" || error.kind === "credential-missing")) {
     return t("accountSync.error.credential-expired", { service: accountServiceName(error.backend) });
   }
   if (error instanceof AccountSyncFailure && error.kind === "repository-unreachable") return t("accountSync.error.repository-unreachable");
+  if (error instanceof AccountSyncFailure && (error.kind === "newer-version" || error.kind === "hash-mismatch")) return t(`accountSync.error.${error.kind}`, { service: accountServiceName(error.backend) });
   return String(error);
 }

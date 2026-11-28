@@ -29,9 +29,14 @@ Each remote copy has a manifest with:
 - UTC ISO-8601 modification time;
 - local device ID;
 - vector clock;
-- deterministic content hash.
+- deterministic content hash;
+- the version of Narrarium that wrote it (from 0.151.0).
 
 Vector clocks classify replicas as same, ahead, behind, or diverged. Diverged copies are never overwritten automatically. Choosing an authoritative copy creates a recovery snapshot and a new reconciliation version that dominates every observed vector clock.
+
+The content hash is checked on what is stored, exactly as its writer saved it, before this version of Narrarium reads it: whatever a later version adds or fills in when it reads, the copy an earlier version wrote is read again. A copy whose content does not match its hash (a write that did not finish, files changed outside Narrarium) is refused and nothing is taken from it: **Sync again** reads it once more, and **Repair from this device** replaces it with the data of this device, after you confirm, as a new version that every device takes.
+
+An older app leaves a copy written by a newer version of Narrarium as it is: it neither takes it nor writes over it, so nothing the newer version saved is lost, and Account & Sync says which version wrote it and how to update. The changes you make in the meantime stay on the device and are synced after the update.
 
 ## GitHub account data
 

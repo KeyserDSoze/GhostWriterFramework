@@ -29,9 +29,14 @@ Ogni copia remota possiede un manifest con:
 - ora di modifica UTC ISO-8601;
 - device ID locale;
 - vector clock;
-- hash deterministico dei contenuti.
+- hash deterministico dei contenuti;
+- la versione di Narrarium che l'ha scritta (dalla 0.151.0).
 
 I vector clock classificano le repliche come uguali, avanti, indietro o divergenti. Le copie divergenti non vengono mai sovrascritte automaticamente. La scelta della copia autorevole crea un recovery e una nuova versione di riconciliazione che domina tutti i vector clock osservati.
+
+L'hash dei contenuti si controlla su ciò che è salvato, esattamente come chi l'ha scritto l'ha salvato, prima che questa versione di Narrarium lo legga: qualunque cosa una versione successiva aggiunga o completi quando legge, la copia scritta da una versione precedente si legge di nuovo. Una copia il cui contenuto non corrisponde al suo hash (una scrittura non completata, file modificati fuori da Narrarium) viene rifiutata e non se ne prende nulla: **Sincronizza di nuovo** la rilegge, e **Ripara da questo dispositivo** la sostituisce con i dati di questo dispositivo, dopo che hai confermato, come una nuova versione che ogni dispositivo prende.
+
+Un'app più vecchia lascia com'è una copia scritta da una versione più recente di Narrarium: non la prende e non la sovrascrive, così non si perde nulla di ciò che la versione più recente ha salvato, e Account e sincronizzazione dice quale versione l'ha scritta e come aggiornare. Le modifiche che fai nel frattempo restano sul dispositivo e si sincronizzano dopo l'aggiornamento.
 
 ## Dati account GitHub
 

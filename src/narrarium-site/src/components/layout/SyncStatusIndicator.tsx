@@ -37,6 +37,8 @@ const STATUS_ICON: Partial<Record<LocalReplicaState["status"], typeof Cloud>> = 
 };
 
 const AMBER_TEXT = "text-amber-800 dark:text-amber-300";
+/** Failures whose sentence says all there is to say: their message, in English, is left to the technical details of Account & Sync. */
+const SAID_IN_WORDS = new Set(["newer-version", "hash-mismatch"]);
 const AMBER_BUTTON = `border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-300 ${AMBER_TEXT}`;
 
 function subscribeToConnectivity(notify: () => void): () => void {
@@ -177,7 +179,7 @@ function BackendSection({ entry, disabled, busy, onSync }: { entry: SyncBackendS
       {failed && (
         <div className="px-1 pt-1 text-xs">
           <p><span className="font-medium">{t("syncStatus.popover.lastError")}:</span> {t(`accountSync.error.${replica.errorKind}`, { defaultValue: replica.errorKind, service: entry.name })}</p>
-          {replica.lastErrorMessage && <p className="mt-1 break-words font-mono text-xs text-muted-foreground">{replica.lastErrorMessage}</p>}
+          {replica.lastErrorMessage && !SAID_IN_WORDS.has(replica.errorKind ?? "") && <p className="mt-1 break-words font-mono text-xs text-muted-foreground">{replica.lastErrorMessage}</p>}
         </div>
       )}
       <div className="mt-1">

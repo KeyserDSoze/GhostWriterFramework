@@ -13,6 +13,7 @@ import { canCheckNow, primarySyncAction, syncCardState } from "@/account/syncCar
 import { effectiveAutoSync, type AutoSyncMode } from "@/account/autoSync";
 import { formatLocalDateTime, formatLocalTime, isLocalToday, isReadableInstant } from "@/lib/formatDateTime";
 import type { CredentialMode } from "@/account/credentialMode";
+import { APP_VERSION } from "@/config/version";
 
 export interface ConnectionCardProps {
   title: string;
@@ -23,6 +24,8 @@ export interface ConnectionCardProps {
   status?: string;
   errorKind?: string;
   errorMessage?: string;
+  /** With `errorKind` "newer-version": the version of Narrarium that wrote the copy on the service. */
+  writerVersion?: string;
   lastSync?: string;
   detail?: string;
   busy: boolean;
@@ -42,6 +45,8 @@ export interface ConnectionCardProps {
   onConnect: () => void | Promise<void>;
   onReconnect?: () => void | Promise<void>;
   onSync: () => void | Promise<void>;
+  /** A damaged copy on the service: replace it with the data of this device (the caller asks for confirmation first). */
+  onRepair?: () => void | Promise<void>;
   onDisconnect: () => void | Promise<void>;
   onDelete: () => void | Promise<void>;
   children?: React.ReactNode;
@@ -76,6 +81,8 @@ export function ConnectionCard(props: ConnectionCardProps) {
     : sync.kind === "off" ? t("accountSyncStatus.sync.off")
     : sync.kind === "offline" ? t("accountSyncStatus.sync.offline")
     : sync.kind === "error" ? t("accountSyncStatus.sync.error")
+    : sync.kind === "update-needed" ? t("accountSyncStatus.sync.updateNeeded", { service: props.title })
+    : sync.kind === "damaged" ? t("accountSyncStatus.sync.damaged", { service: props.title })
     : null;
   return (
     <Card>
@@ -108,7 +115,33 @@ export function ConnectionCard(props: ConnectionCardProps) {
             )}
           </section>
         )}
-        {failed && !signInAgain && (
+        {props.connected && sync.kind === "update-needed" && (
+          <section aria-labelledby={`${toggleId}-newer`} className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm" data-testid="newer-version">
+            <h4 id={`${toggleId}-newer`} className="flex items-start gap-2 font-semibold"><AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />{t("accountSyncStatus.newerVersion.title", { service: props.title })}</h4>
+            {props.writerVersion && <p>{t("accountSyncStatus.newerVersion.versions", { service: props.title, writer: props.writerVersion, current: APP_VERSION })}</p>}
+            <p>{t("accountSyncStatus.newerVersion.why")}</p>
+            <p className="text-xs text-muted-foreground">{t("accountSyncStatus.newerVersion.howTo")}</p>
+          </section>
+        )}
+        {props.connected && sync.kind === "damaged" && (
+          <section aria-labelledby={`${toggleId}-damaged`} className="space-y-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm" data-testid="damaged-copy">
+            <h4 id={`${toggleId}-damaged`} className="flex items-start gap-2 font-semibold"><AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />{t("accountSyncStatus.damaged.title", { service: props.title })}</h4>
+            <p>{t("accountSyncStatus.damaged.body")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" className="h-auto min-h-8 whitespace-normal py-1.5 text-left" onClick={() => void props.onSync()} disabled={props.busy} aria-describedby={`${toggleId}-again`}><RefreshCw aria-hidden="true" className="mr-1 h-4 w-4" />{t("accountSyncStatus.damaged.syncAgain")}</Button>
+              {props.onRepair && <Button size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal py-1.5 text-left" onClick={() => void props.onRepair?.()} disabled={props.busy} aria-describedby={`${toggleId}-repair`}>{t("accountSyncStatus.damaged.repair")}</Button>}
+            </div>
+            <p id={`${toggleId}-again`} className="text-xs text-muted-foreground">{t("accountSyncStatus.damaged.syncAgainHint", { service: props.title })}</p>
+            {props.onRepair && <p id={`${toggleId}-repair`} className="text-xs text-muted-foreground">{t("accountSyncStatus.damaged.repairHint", { service: props.title })}</p>}
+            {props.errorMessage && (
+              <details className="text-xs text-muted-foreground">
+                <summary className="inline-flex min-h-6 cursor-pointer items-center underline underline-offset-2">{t("accountSyncStatus.technicalDetails")}</summary>
+                <p className="mt-1 break-words font-mono">{props.errorMessage}</p>
+              </details>
+            )}
+          </section>
+        )}
+        {failed && !signInAgain && sync.kind !== "update-needed" && sync.kind !== "damaged" && (
           <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs">
             <p className="font-medium">{t("accountSync.card.lastError")}</p>
             <p>{t(`accountSync.error.${props.errorKind}`, { defaultValue: props.errorKind, service: props.title })}</p>

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import en from "@/i18n/locales/en";
 import italian from "@/i18n/locales/it";
+import cardsEnglish from "@/i18n/locales/accountSyncStatus.en";
+import cardsItalian from "@/i18n/locales/accountSyncStatus.it";
 import type { SyncIndicatorState } from "@/account/syncStatus";
 import type { AccountSyncErrorKind, LocalReplicaState } from "@/account/types";
 
@@ -57,5 +59,25 @@ describe("account sync texts cover every state", () => {
 
   it("translates the sentences that explain an error instead of copying the English ones", () => {
     for (const kind of Object.keys(ERROR_KINDS)) expect((italian.accountSync.error as Record<string, string>)[kind]).not.toBe((en.accountSync.error as Record<string, string>)[kind]);
+  });
+});
+
+describe("the texts of the cards of Account & Sync", () => {
+  const english = flatten(cardsEnglish.accountSyncStatus as unknown as Tree);
+  const translated = flatten(cardsItalian.accountSyncStatus as unknown as Tree);
+
+  it("exist under the same keys in English and Italian, never empty, with the same placeholders", () => {
+    expect(Object.keys(translated).sort()).toEqual(Object.keys(english).sort());
+    for (const [key, text] of Object.entries(english)) {
+      expect(text.trim(), `${key} (en)`).not.toBe("");
+      expect(translated[key].trim(), `${key} (it)`).not.toBe("");
+      expect(placeholders(translated[key]), key).toEqual(placeholders(text));
+    }
+  });
+
+  it("explain a copy from a newer version and a damaged copy in Italian, not in English", () => {
+    const keys = Object.keys(english).filter((key) => key.startsWith("newerVersion.") || key.startsWith("damaged."));
+    expect(keys.length).toBeGreaterThan(10);
+    for (const key of keys) expect(translated[key], key).not.toBe(english[key]);
   });
 });
