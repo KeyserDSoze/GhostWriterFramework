@@ -3,15 +3,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { openApp, seed, settingsOf } from "./helpers/autopilot";
+import { contrast, horizontalOverflow, setTheme } from "./helpers/review-view";
 
-// The phone that updated (#129): narrarium.settings on GitHub (stubbed: commits, trees and blobs in memory, the branch moved by a fast-forward only) holds
-// the account data an earlier version of Narrarium wrote. It is read and taken without «does not match its checksum», nothing is asked, and the next
-// change of this device is written with the hash of what it writes, which a reading of the stored files made here, apart from the app, confirms.
+// The account data on GitHub across versions (#129): narrarium.settings (stubbed: commits, trees and blobs in memory, the branch moved by a fast-forward
+// only) holds what another version of Narrarium wrote. What an earlier version wrote is read and taken without «does not match its checksum», and the next
+// change is written with the hash of what is written (checked here on the stored files, apart from the app); what a newer version wrote is left as it is,
+// and the card says which version wrote it and how to update; a damaged copy is read again and replaced from this device only once that is confirmed.
 
 test.use({ serviceWorkers: "block" });
 
 const FIXTURES = resolve(__dirname, "..", "src", "narrarium-site", "test-browser", "fixtures", "account-sync");
 const OWNER = "writer";
+const APP_VERSION = (JSON.parse(readFileSync(resolve(__dirname, "..", "src", "narrarium-site", "package.json"), "utf8")) as { version: string }).version;
 const CORS = { "access-control-allow-origin": "*", "access-control-expose-headers": "link, x-ratelimit-remaining, x-ratelimit-reset" };
 
 function filesUnder(directory: string, prefix = ""): Map<string, string> {
@@ -41,6 +44,12 @@ function storedContentHash(files: ReadonlyMap<string, string>): string {
   }).sort((left, right) => left.id.localeCompare(right.id));
   const data = { schemaVersion: 1, settings: { ...json("settings.json"), books: json("books.json") }, costs: json("costs.json"), clipboard: json("clipboard.json"), chats };
   return createHash("sha256").update(JSON.stringify(canonical(data))).digest("hex");
+}
+
+/** The files the 0.148.0 writer left, with the manifest changed by `change` (its hash is of the data only). */
+function repositoryWith(change: (manifest: Record<string, unknown>) => Record<string, unknown>, files = filesUnder(join(FIXTURES, "0.148.0", "github"))): Map<string, string> {
+  files.set("manifest.json", `${JSON.stringify(change(JSON.parse(files.get("manifest.json")!)), null, 2)}\n`);
+  return files;
 }
 
 /** narrarium.settings as GitHub's Git database API serves it, starting from the files an earlier version wrote. */
@@ -108,7 +117,7 @@ function accountRepository(initial: ReadonlyMap<string, string>) {
 }
 
 /** What this device keeps of the account: the snapshot it holds, its books and clipboard, and how the sync of GitHub stands. */
-const localAccount = (page: Page) => page.evaluate(() => new Promise<{ snapshotId: string; books: string[]; clipboard: string[]; github: { status: string; errorKind?: string; lastSuccessfulSyncAtUtc?: string } }>((done, fail) => {
+const localAccount = (page: Page) => page.evaluate(() => new Promise<{ snapshotId: string; books: string[]; clipboard: string[]; github: { status: string; errorKind?: string; writerVersion?: string; lastSuccessfulSyncAtUtc?: string } }>((done, fail) => {
   const request = indexedDB.open("narrarium-local-account");
   request.onerror = () => fail(request.error);
   request.onsuccess = () => {
@@ -184,4 +193,99 @@ test("account data an earlier version wrote on GitHub is read and taken, and the
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(repository.writes()).toBe(1);
   expect(repository.others.filter((request) => !request.startsWith("GET ")), "nothing written to GitHub but the account repository").toEqual([]);
+});
+
+async function openWith(page: Page, repository: ReturnType<typeof accountRepository>): Promise<void> {
+  await page.route("https://api.github.com/**", (route) => repository.handle(route));
+  await page.addInitScript(() => localStorage.setItem("narrarium-onboarding-completed", "1"));
+  await seed(page, settingsOf("http://127.0.0.1:9/v1", []), [], { githubApp: { token: "ghu_e2e_account_sync", login: OWNER, accountSync: true } });
+  await openApp(page);
+  await page.goto("app/account-sync", { waitUntil: "domcontentloaded" });
+}
+
+test("account data a newer version wrote on GitHub are left as they are, and the card says which version wrote them and how to update", async ({ page }) => {
+  test.setTimeout(120_000);
+  const repository = accountRepository(repositoryWith((manifest) => ({ ...manifest, writerVersion: "9.0.0" })));
+  await openWith(page, repository);
+
+  // The sync that runs when the app opens finds a copy written by Narrarium 9.0.0: neither taken nor written over.
+  await expect.poll(async () => (await localAccount(page)).github.errorKind, { timeout: 30_000 }).toBe("newer-version");
+  const local = await localAccount(page);
+  expect(local.github).toMatchObject({ status: "error", writerVersion: "9.0.0" });
+  expect(local.books, "nothing taken").toEqual([]);
+  expect(repository.writes(), "nothing written over").toBe(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const panel = page.getByTestId("newer-version");
+  await expect(panel.getByRole("heading", { name: "GitHub has data from a newer version of Narrarium" })).toBeVisible();
+  await expect(panel).toContainText(`The copy on GitHub was saved by Narrarium 9.0.0; this device runs Narrarium ${APP_VERSION}.`);
+  await expect(panel).toContainText("close every Narrarium tab and open Narrarium again");
+  await expect(page.getByText(/newer than this app/), "the English message of the error stays out of sight").toHaveCount(0);
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    for (const text of await panel.locator("h4, p").all()) expect(await contrast(text), `${theme}: ${await text.innerText()}`).toBeGreaterThanOrEqual(4.5);
+  }
+  await setTheme(page, "light");
+
+  // On a phone the card fits the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(panel).toBeVisible();
+  expect(await horizontalOverflow(page.locator("main").first())).toBeLessThanOrEqual(0);
+
+  // The sync menu of the header says it in words.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("[data-sync-state]").click();
+  const github = page.getByRole("group", { name: "GitHub" });
+  await expect(github).toContainText("A newer version of Narrarium saved the data on GitHub: update the app to sync them.");
+  await expect(github.getByText(/newer than this app/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Checking again by hand asks GitHub again, and still writes nothing.
+  const card = page.getByTestId("newer-version").locator("xpath=ancestor::div[contains(@class,'bg-card')][1]");
+  await card.getByRole("button", { name: "Check now" }).click();
+  await expect.poll(async () => (await localAccount(page)).github.errorKind, { timeout: 30_000 }).toBe("newer-version");
+  expect(repository.writes()).toBe(0);
+});
+
+test("a damaged copy on GitHub is read again, and replaced with the data of this device only once that is confirmed", async ({ page }) => {
+  test.setTimeout(120_000);
+  const files = filesUnder(join(FIXTURES, "0.148.0", "github"));
+  files.set("books.json", files.get("books.json")!.replace("Il romanzo", "Un altro romanzo"));
+  const repository = accountRepository(files);
+  await openWith(page, repository);
+
+  await expect.poll(async () => (await localAccount(page)).github.errorKind, { timeout: 30_000 }).toBe("hash-mismatch");
+  const panel = page.getByTestId("damaged-copy");
+  await expect(panel.getByRole("heading", { name: "The copy on GitHub is damaged" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Sync again" })).toHaveAccessibleDescription(/Reads the copy on GitHub again/);
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    for (const text of await panel.locator("h4, p:visible, summary").all()) expect(await contrast(text), `${theme}: ${await text.innerText()}`).toBeGreaterThanOrEqual(4.5);
+  }
+  await setTheme(page, "light");
+
+  // «Sync again» reads it again: still damaged, nothing taken, nothing written.
+  await panel.getByRole("button", { name: "Sync again" }).click();
+  await expect.poll(async () => (await localAccount(page)).github.status, { timeout: 30_000 }).toBe("error");
+  expect((await localAccount(page)).books).toEqual([]);
+  expect(repository.writes()).toBe(0);
+
+  // «Repair from this device…» asks first: closing the question writes nothing.
+  await page.getByTestId("damaged-copy").getByRole("button", { name: "Repair from this device…" }).click();
+  const question = page.getByRole("dialog", { name: "Replace the copy on GitHub?" });
+  await expect(question).toContainText("The damaged copy stays in the history of the narrarium.settings repository on GitHub.");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  expect(repository.writes()).toBe(0);
+
+  await page.getByTestId("damaged-copy").getByRole("button", { name: "Repair from this device…" }).click();
+  await page.getByRole("dialog", { name: "Replace the copy on GitHub?" }).getByRole("button", { name: "Replace with this device's data" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "The copy on GitHub now holds the data of this device." })).toBeVisible({ timeout: 30_000 });
+  expect(repository.writes()).toBe(1);
+  const stored = repository.files();
+  const manifest = JSON.parse(stored.get("manifest.json")!);
+  expect(manifest.contentHash, "the new copy matches its checksum").toBe(storedContentHash(stored));
+  expect(manifest.writerVersion).toBe(APP_VERSION);
+  await expect.poll(async () => (await localAccount(page)).github.status, { timeout: 30_000 }).toBe("idle");
+  await expect(page.getByTestId("damaged-copy")).toHaveCount(0);
 });
