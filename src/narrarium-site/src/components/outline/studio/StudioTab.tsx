@@ -29,6 +29,7 @@ const StudioReviews = lazy(() => import("@/components/outline/studio/StudioRevie
 const DesignProposals = lazy(() => import("@/components/outline/studio/DesignProposals"));
 const DesignRounds = lazy(() => import("@/components/outline/studio/DesignRounds"));
 const DesignHistory = lazy(() => import("@/components/outline/studio/DesignHistory"));
+const SynopsisReview = lazy(() => import("@/components/outline/studio/SynopsisReview"));
 
 export interface StudioTabProps {
   book: BookEntry;
@@ -71,6 +72,9 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
   const completing = status.kind !== "none" && status.mode === "complete";
   const { busy, commands } = useAutopilotActions(book.id);
   const [dialog, setDialog] = useState(false);
+  // The parts of the Studio that read the versions and the choices (Before and after, the versions) read them again when the other wrote one.
+  const [studioWrites, setStudioWrites] = useState(0);
+  const studioChanged = () => setStudioWrites((count) => count + 1);
   const [announcement, setAnnouncement] = useState("");
   const step = view.snapshot?.activities.find((activity) => activity.status === "running")?.title;
   const last = status.kind === "active" || status.kind === "ready" ? status.rounds[status.rounds.length - 1] : undefined;
@@ -205,7 +209,9 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
         </section>
       )}
 
-      <Suspense fallback={null}><DesignHistory source={source} refresh={refresh} refreshKey={refreshKey} language={structure?.language} /></Suspense>
+      <Suspense fallback={null}><SynopsisReview source={source} refresh={refresh} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} running={running} designRan={Boolean(state?.design)} onChanged={studioChanged} /></Suspense>
+
+      <Suspense fallback={null}><DesignHistory source={source} refresh={refresh} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} onChanged={studioChanged} /></Suspense>
 
       {agreed && (
         <section aria-labelledby="studio-agreed-title" data-studio-agreed className="space-y-2 rounded-2xl border border-layer bg-card p-4 shadow-sm">

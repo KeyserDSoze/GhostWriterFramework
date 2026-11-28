@@ -14,6 +14,8 @@ export interface DesignHistoryProps {
   refreshKey: string;
   /** The language of the book: the journal of the Synopsis says the restore in it. */
   language?: string;
+  /** A version was kept or restored: the other parts of the Studio that read the versions read them again. */
+  onChanged?: () => void;
 }
 
 interface Version {
@@ -37,7 +39,7 @@ async function currentFiles(source: OutlineSource) {
  * are applied, before a restore, and whenever the author saves one here. A version is compared with the files as they are now, file by file, and restored only once the
  * author has read what changes: the restore is one commit, which keeps the files as they were in a version of their own first.
  */
-export default function DesignHistory({ source, refresh, refreshKey, language }: DesignHistoryProps) {
+export default function DesignHistory({ source, refresh, refreshKey, language, onChanged }: DesignHistoryProps) {
   const { t } = useTranslation();
   const id = useId();
   const [versions, setVersions] = useState<Version[] | null>(null);
@@ -76,6 +78,7 @@ export default function DesignHistory({ source, refresh, refreshKey, language }:
         await source.commit([change], "Synopsis: save a version of the Synopsis and the Bible");
         setOutcome({ kind: "saved" });
         await load();
+        onChanged?.();
       }
     } catch (error) {
       setOutcome({ kind: error instanceof BookConflictError ? "conflict" : "failed" });
@@ -115,6 +118,7 @@ export default function DesignHistory({ source, refresh, refreshKey, language }:
       setFocus("outcome");
       await refresh();
       await load();
+      onChanged?.();
     } catch (error) {
       setOutcome({ kind: error instanceof BookConflictError ? "conflict" : "failed" });
       await load();
