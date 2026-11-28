@@ -508,6 +508,7 @@ function normalizePlan(value: unknown): AutopilotPlan | null {
     ...(removedChapters.length ? { removedChapters } : {}),
     ...(source.wildcardsDone === true ? { wildcardsDone: true } : {}),
     ...(typeof source.wildcardsMaterial === "string" && source.wildcardsMaterial.trim() ? { wildcardsMaterial: source.wildcardsMaterial.slice(0, BOOK_MATERIAL_CHARACTERS) } : {}),
+    ...(typeof source.revisionRoom === "string" && source.revisionRoom.trim() ? { revisionRoom: source.revisionRoom.slice(0, BOOK_MATERIAL_CHARACTERS) } : {}),
   };
 }
 

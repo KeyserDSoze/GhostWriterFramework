@@ -746,6 +746,11 @@ export interface AutopilotPlan {
   wildcardsDone?: boolean;
   /** The ideas of the room the director accepted (`wildcardIdeasMaterial`), read with the review of the design. */
   wildcardsMaterial?: string;
+  /**
+   * The same ideas, kept for the revision the review that read them asked: the Brainstormer's rewrite of the chapters reads them with the director's changes, as material, never
+   * orders. They go with the notes once the revision is done.
+   */
+  revisionRoom?: string;
 }
 
 export interface ReviewFinding {
