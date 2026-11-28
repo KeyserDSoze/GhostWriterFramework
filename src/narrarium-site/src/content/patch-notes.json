@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.150.0",
+    "date": "2026-11-28",
+    "en": {
+      "title": "The installed app tells you which version it runs, checks for a new one when you come back to it, and has a way out that always works",
+      "summary": "A phone that keeps the app in the background could stay on an old version without a word. Settings › App and updates now says the version of the app and of the site, what the app files are doing and why an update did not happen; the app looks for a new version whenever you return to it; a new version installs its essential files first; and Reinstall the app files gets you the newest version for sure without touching your books.",
+      "changes": [
+        "Settings › App and updates (and Check for updates in the top bar menu, always there) looks now and answers in words: the version of the app, the version the site serves, the state of the app files (installing, waiting for you, installed), the time of the last check, and the reason when something failed: you are offline, the site did not answer, which file of the new version could not be installed and why, or the save before the update failed.",
+        "A small Update chip in the top bar, on a phone too, brings back the prompt you closed; closing it no longer hides the update for good.",
+        "The app now also looks for a new version when it comes back from the background, when the page is shown again, gets the focus or the network returns, not only at load and every five minutes.",
+        "A new version installs the pages of the app and its entry first (a fifth of the files), then the rest in the background, with a timeout and retries for each file; if the install fails it says which file and tries again by itself after 15 seconds, 1 minute, 5 minutes and 15 minutes.",
+        "When the save that must come before an update fails, the prompt says so with the reason and offers Update anyway (what is not saved stays in the working copy of the book on your device) or the conflict window; the Update button never does nothing.",
+        "Reinstall the app files (in Settings › App and updates and on the page that appears when something fails to load) deletes the app files your device keeps and loads them again from the site; your books and settings are not touched."
+      ]
+    },
+    "it": {
+      "title": "L'app installata dice quale versione gira, ne cerca una nuova quando ci torni, e ha una via d'uscita che funziona sempre",
+      "summary": "Un telefono che tiene l'app in background poteva restare su una versione vecchia senza dire nulla. Impostazioni › App e aggiornamenti ora dice la versione dell'app e quella del sito, cosa stanno facendo i file dell'app e perché un aggiornamento non è avvenuto; l'app cerca una nuova versione ogni volta che ci torni; una nuova versione installa prima i file essenziali; e Reinstalla i file dell'app ti porta sicuramente alla versione più recente senza toccare i tuoi libri.",
+      "changes": [
+        "Impostazioni › App e aggiornamenti (e Controlla gli aggiornamenti nel menu della barra in alto, sempre presente) guarda subito e risponde a parole: la versione dell'app, la versione che serve il sito, lo stato dei file dell'app (in installazione, in attesa di te, installati), l'ora dell'ultimo controllo, e il motivo quando qualcosa è andato storto: sei offline, il sito non ha risposto, quale file della nuova versione non si è potuto installare e perché, o il salvataggio prima dell'aggiornamento è fallito.",
+        "Un piccolo chip Aggiorna nella barra in alto, anche su telefono, riporta l'avviso che avevi chiuso; chiuderlo non nasconde più l'aggiornamento per sempre.",
+        "L'app ora cerca una nuova versione anche quando torna dal background, quando la pagina viene mostrata di nuovo, prende il focus o torna la rete, non solo al caricamento e ogni cinque minuti.",
+        "Una nuova versione installa prima le pagine dell'app e il suo punto d'ingresso (un quinto dei file), poi il resto in background, con un timeout e dei tentativi per ogni file; se l'installazione fallisce dice quale file e riprova da sola dopo 15 secondi, 1 minuto, 5 minuti e 15 minuti.",
+        "Quando il salvataggio che deve precedere un aggiornamento fallisce, l'avviso lo dice con il motivo e offre Aggiorna comunque (ciò che non è salvato resta nella copia di lavoro del libro sul tuo dispositivo) o la finestra del conflitto; il pulsante Aggiorna non resta mai senza effetto.",
+        "Reinstalla i file dell'app (in Impostazioni › App e aggiornamenti e nella pagina che compare quando qualcosa non si carica) cancella i file dell'app che il tuo dispositivo conserva e li carica di nuovo dal sito; i tuoi libri e le impostazioni non vengono toccati."
+      ]
+    }
+  },
+  {
     "version": "0.149.0",
     "date": "2026-11-28",
     "en": {
