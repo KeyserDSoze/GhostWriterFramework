@@ -4,7 +4,8 @@ import { activeReaders, isThinDocument, loadBrainstormerProfile, loadDirectorPro
 import { OutlineCache, OutlineReader } from "../book/outline.js";
 import { AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_STATE_FILE, STORY_DESIGN_FILE } from "../book/paths.js";
 import { SnapshotCache, loadBookSnapshot, type BookSnapshot } from "../book/snapshot.js";
-import { BookConflictError, isBookConflictError, normalizeChanges, type BookFileChange, type BookStore } from "../book/store.js";
+import { designSnapshotChange, designSnapshotPath, isDesignFile } from "../book/design-history.js";
+import { BookConflictError, isBookConflictError, normalizeChanges, type BookFileChange, type BookFileContent, type BookStore } from "../book/store.js";
 import type { BrainstormerProfile } from "../profiles/brainstormer.js";
 import type { DirectorProfile } from "../profiles/director.js";
 import type { EvaluationStyle } from "../profiles/evaluation-style.js";
@@ -1147,6 +1148,19 @@ export class AutopilotRun {
     return snapshot.outline?.chapters.at(-1)?.number ?? 0;
   }
 
+  /**
+   * The Synopsis and the Bible as they are before a run of the design begins (#131): the version the author compares the end of the run with, kept in the commit that
+   * starts it. `null` for a book with neither, or one too large for a version.
+   */
+  private async versionBeforeRun(at: string): Promise<BookFileChange | null> {
+    const snapshot = await loadBookSnapshot(this.store, this.cache);
+    const paths = [...snapshot.files.keys()].filter(isDesignFile);
+    // One version for one moment: a run that begins in the very moment another began keeps that one.
+    if (!paths.length || snapshot.files.has(designSnapshotPath(at, "run"))) return null;
+    const files: Array<BookFileContent | null> = this.store.readMany ? await this.store.readMany(paths) : await Promise.all(paths.map((path) => this.store.read(path)));
+    return designSnapshotChange(files.filter((file): file is BookFileContent => file !== null), { at, reason: "run", run: at });
+  }
+
   /** The chapters the author wrote in the Synopsis, with their text: what «Review and complete» reviews (`completionChapters`). */
   private async authorChapters(): Promise<number[]> {
     const snapshot = await loadBookSnapshot(this.store, this.cache);
@@ -1196,6 +1210,12 @@ export class AutopilotRun {
     } else if (design === false && next.design && !next.design.endedAt) {
       next = structuredClone(next);
       endDesign(next, "author", startedAt);
+    }
+    // A run of the design that begins now (a review on request always does; a design that goes on does not) keeps the Synopsis as it was, for the author to compare its end with.
+    const goesOn = Boolean(design && !design.reviewOnly && state.design && !state.design.endedAt && state.design.startedAt === next.design?.startedAt);
+    if (design && next.design && !goesOn) {
+      const version = await this.versionBeforeRun(startedAt);
+      if (version) designChanges.unshift(version);
     }
     // A review on request ends with its run: any other start leaves it, but one that still has chapters to judge, which that start finishes.
     if (!(design && design.reviewOnly) && !finishesReview && next.design?.reviewing) {

@@ -2,16 +2,19 @@ import type { BookFileChange } from "./store.js";
 
 /**
  * The versions of the Synopsis and the Bible (Phase 4 of #108): a snapshot of their files kept in the book (`history/design/<when>-<why>.json`), made when the author
- * approves a design, before the proposals of «Review and complete» are applied, before a restore, and whenever the author asks. A version is restored only as a proposal:
+ * approves a design, before the proposals of «Review and complete» are applied, before a restore, when a run of the design begins (#131), and whenever the author asks. A version is restored only as a proposal:
  * what would change, file by file, is shown first (`designRestore`), and the restore is one commit that first keeps the files as they are now in a version of their own.
  * The journal of the Synopsis (`outline/changes.yml`) is history itself: it is never in a version, and never restored. Pure.
  */
 
 export const DESIGN_HISTORY_DIR = "history/design";
 
-/** Why a version was made: the author approved a design, «Review and complete» was about to apply its proposals, a restore was about to replace the files, the author asked. */
-export type DesignSnapshotReason = "approved" | "proposals" | "restore" | "request";
-export const DESIGN_SNAPSHOT_REASONS: readonly DesignSnapshotReason[] = ["approved", "proposals", "restore", "request"];
+/**
+ * Why a version was made: the author approved a design, «Review and complete» was about to apply its proposals, a restore was about to replace the files, the author
+ * asked, or a run of the design (a design, «Review and complete», a review on request) was about to begin: the Synopsis the author had, which the end of the run is compared with.
+ */
+export type DesignSnapshotReason = "approved" | "proposals" | "restore" | "request" | "run";
+export const DESIGN_SNAPSHOT_REASONS: readonly DesignSnapshotReason[] = ["approved", "proposals", "restore", "request", "run"];
 
 export interface DesignSnapshot {
   at: string;
