@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.152.0",
+    "date": "2026-11-28",
+    "en": {
+      "title": "A review of the design that was interrupted no longer writes the book when you resume",
+      "summary": "If a review of the design («Review the whole design») was cut short (you paused it, the page was closed or the server restarted), pressing Resume, or the automatic resume after a restart, used to forget the review and start planning scenes and writing the book. Now it finishes the review, stops, and leaves the book as it was: nothing is planned, written or approved until you say so.",
+      "changes": [
+        "Resuming a review of the design that was interrupted finishes the review and stops with the usual «Review of the design done» message. It plans no scene, writes no prose and approves nothing.",
+        "The design that waits for your approval keeps waiting: a review, asked or finished, is never your go-ahead to write.",
+        "Once the review is over, Resume or Start works as before and begins the writing, because that is then your decision.",
+        "It is the same in the browser and on your personal server; the server gets it with its next release."
+      ]
+    },
+    "it": {
+      "title": "Una revisione del progetto interrotta non scrive più il libro quando riprendi",
+      "summary": "Se una revisione del progetto («Rivedi tutto il progetto») veniva interrotta (l'hai messa in pausa, la pagina è stata chiusa o il server è ripartito), premere Riprendi, o la ripresa automatica dopo un riavvio, dimenticava la revisione e cominciava a pianificare le scene e a scrivere il libro. Ora finisce la revisione, si ferma e lascia il libro com'era: niente viene pianificato, scritto o approvato finché non lo decidi tu.",
+      "changes": [
+        "Riprendere una revisione del progetto interrotta la porta a termine e si ferma con il solito messaggio «Revisione del progetto completata». Non pianifica scene, non scrive prosa e non approva nulla.",
+        "Il progetto che aspetta la tua approvazione continua ad aspettarla: una revisione, chiesta o finita, non è mai il tuo via libera a scrivere.",
+        "Quando la revisione è finita, Riprendi o Avvia funziona come prima e comincia a scrivere, perché a quel punto è una tua decisione.",
+        "Vale allo stesso modo nel browser e sul tuo server personale; il server la riceve con il suo prossimo rilascio."
+      ]
+    }
+  },
+  {
     "version": "0.151.0",
     "date": "2026-11-28",
     "en": {
