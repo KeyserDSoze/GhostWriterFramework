@@ -52,7 +52,7 @@ export function autopilotWildcardVoices(panel: readonly WildcardProfile[], prese
 
 type Insight = (tone: InsightTone, title: string, detail?: string, extra?: InsightExtra) => void;
 
-interface AutopilotRoom {
+export interface AutopilotRoom {
   bookId: string;
   store: BookStore;
   snapshot: BookSnapshot;
@@ -66,7 +66,8 @@ interface AutopilotRoom {
   decisions?: BibleDecisions;
   policy: ReturnType<typeof reviewWildcards>;
   preset: WildcardPresetId;
-  target: Omit<WildcardTarget, "label">;
+  /** What the room reads; its `label` is made from the book when it has none. */
+  target: Omit<WildcardTarget, "label"> & { label?: string };
   material: string;
   question: string;
   /** What keeps the consultation for the same step tried again. */
@@ -114,7 +115,7 @@ function tell(room: AutopilotRoom, consulted: WildcardConsultResult, triage: Wil
 }
 
 /** Consult the room for the autopilot, have the director triage its ideas, and give the journal with both. */
-async function consultForAutopilot(room: AutopilotRoom): Promise<AutopilotRoomOutcome> {
+export async function consultForAutopilot(room: AutopilotRoom): Promise<AutopilotRoomOutcome> {
   const port: AiPort = { complete: ({ signal: _signal, ...request }) => room.ai(request) };
   let consulted = keptConsultation(room.store, room.key);
   if (!consulted) {
@@ -243,7 +244,7 @@ function plateauQuestion(plateau: ReviewPlateau): string {
  * The secrets the voices may not be told at the point of the book the room reads (no reveal, or a reveal after it): a point of the director's that names one is
  * left out of what the voices read. The Secrets Guardian is told every secret anyway, by its own rule.
  */
-function hiddenSecretNames(snapshot: BookSnapshot, chapter: number | undefined): string[] {
+export function hiddenSecretNames(snapshot: BookSnapshot, chapter: number | undefined): string[] {
   return snapshot.canon
     .filter((entry) => entry.kind === "secret")
     .filter((secret) => {

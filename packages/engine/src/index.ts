@@ -39,6 +39,9 @@ export * from "./wildcards/journal.js";
 export * from "./wildcards/room.js";
 export * from "./wildcards/triage.js";
 export * from "./wildcards/autopilot.js";
+export * from "./wildcards/design-room.js";
+export * from "./wildcards/design-room-state.js";
+export * from "./wildcards/design-room-points.js";
 
 export * from "./ai/types.js";
 export * from "./ai/config.js";

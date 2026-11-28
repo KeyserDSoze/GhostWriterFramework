@@ -12,6 +12,7 @@ import { DESIGN_SUMMARY_CHARACTERS, DESIGN_WEAK_SCORE, type DesignCriterionScore
 import { DESIGN_RUBRIC_TOKENS, designRubricRule, readDesignRubric, recordRubric, rubricOverall, rubricLine, weakCriteria } from "./design-rubric.js";
 import { DESIGN_CHAPTER_REVIEW_TOOL, DESIGN_PANEL_ROLE } from "./prompts.js";
 import { authorRules, bookHeader, briefBlock, data, designContext, directorGuidance, directorTaste, outlineOf, outputLimit, request, stableFirst, type TaskContext, type TaskResult } from "./tasks.js";
+import { designRoomSection } from "../wildcards/design-room-points.js";
 
 /**
  * The review of the design of the chapters, chapter by chapter (`design-chapter-review`): a panel (the director for the author's taste, the ghostwriter who will write the
@@ -97,6 +98,8 @@ export async function runDesignChapterReview(ctx: TaskContext): Promise<TaskResu
     return { changes: [], summary: italian ? `Capitoli ${batch.from}-${batch.to}: nessun testo da rivedere.` : `Chapters ${batch.from}-${batch.to}: nothing to review.` };
   }
   const [storyDesign, designData] = await Promise.all([readBody(ctx.store, STORY_DESIGN_FILE, 3000), designContext(ctx)]);
+  // A review on request reads what the director accepted of the room of the wildcards before it (`WildcardsPolicy.review`), when it was asked.
+  const room = design.reviewing ? designRoomSection(ctx.state, "review") : { data: "", rule: "" };
   const around = new Set<number>();
   for (const number of numbers) for (const near of [number - 1, number + 1]) if (!numbers.includes(near) && byNumber.has(near)) around.add(near);
   const structure = entries.length > STRUCTURE_CHAPTERS
@@ -119,10 +122,12 @@ export async function runDesignChapterReview(ctx: TaskContext): Promise<TaskResu
       `STRUCTURE OF THE BOOK:\n${structure.map(structureLine).join("\n")}`,
       [...around].length ? `THE CHAPTERS BESIDE THEM (for what they take and leave; not under review):\n${[...around].sort((left, right) => left - right).map((number) => `Chapter ${number}${byNumber.get(number)!.intact ? "" : " (the author's)"}:\n${entryText(byNumber.get(number)!, NEIGHBOUR_CHARACTERS)}`).join("\n\n")}` : "",
       `CHAPTERS UNDER REVIEW:\n${asked.map((number) => `Chapter ${number}${byNumber.get(number)!.intact ? "" : " (the author's entry: binding)"}:\n${entryText(byNumber.get(number)!, REVIEWED_CHARACTERS)}`).join("\n\n")}`,
+      room.data,
     ], request([
       `Review the design of ${asked.length === 1 ? `chapter ${asked[0]}` : `chapters ${asked.join(", ")}`} of the book, each with the chapters beside it, before any prose is written. ${design.reviewing ? "This is a review on request of the design as it is now." : `Round ${round} of the design${round > 1 ? ": the design was rewritten since the last round, so judge the chapters as they are now" : ""}.`}`,
       ...designRubricRule("applicable"),
       "For every chapter give its verdict (ok: it can be written as it is; revise: a criterion falls short and its design should change) and a summary of what works and what to change.",
+      room.rule,
       authorRules(ctx, false),
     ])),
     json: DESIGN_CHAPTER_REVIEW_TOOL,

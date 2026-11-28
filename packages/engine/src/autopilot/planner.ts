@@ -13,7 +13,8 @@ import { completionReadyMessage, describeCompletionTask, nextCompletionStep } fr
 import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
 import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./design-review-rounds.js";
 import { designActive } from "./state.js";
-import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
+import { designRoomPending } from "../wildcards/design-room-points.js";
+import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, DesignRoomPoint, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
 
 export interface PlannerReader {
   slug: string;
@@ -98,6 +99,8 @@ export interface TaskDescriptor {
   sceneNumber?: number;
   reader?: string;
   readerName?: string;
+  /** The point of a design the step `wildcards` asks the room at (`DesignRoomPoint`); absent: the pre-mortem of the plan. */
+  room?: DesignRoomPoint;
   /** Pending "next step" author notes are delivered to this task. */
   acceptsNotes: boolean;
 }
@@ -159,7 +162,7 @@ function describeDesignTask(kind: AutopilotTaskKind, language: string, params: {
   }
 }
 
-export function describeTask(kind: AutopilotTaskKind, language: string, params: { chapter?: PlannedChapter; scene?: PlannedScene; readerName?: string; round?: number; chapters?: number; from?: number; to?: number; outline?: "changed" | "removed"; design?: boolean; reading?: "end" | "check" }): Pick<TaskDescriptor, "title" | "reason" | "next"> {
+export function describeTask(kind: AutopilotTaskKind, language: string, params: { chapter?: PlannedChapter; scene?: PlannedScene; readerName?: string; round?: number; chapters?: number; from?: number; to?: number; outline?: "changed" | "removed"; design?: boolean; reading?: "end" | "check"; room?: DesignRoomPoint }): Pick<TaskDescriptor, "title" | "reason" | "next"> {
   const chapter = params.chapter;
   const scene = params.scene;
   const c = chapter?.number ?? 0;
@@ -331,6 +334,27 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
         next: text(language, "The autopilot is complete.", "L'autopilot è completato."),
       };
     case "wildcards":
+      if (params.room === "pitches") {
+        return {
+          title: text(language, "The wildcards open up the idea", "I Fuori dal coro aprono l'idea"),
+          reason: text(language, "Before the Brainstormer proposes the pitches, a few voices from outside the choir suggest the directions, inversions and genres the idea could take; the director triages their ideas, and the accepted ones go to the pitches.", "Prima che il Brainstormer proponga i pitch, alcune voci fuori dal coro suggeriscono le direzioni, i ribaltamenti e i generi che l'idea potrebbe prendere; il direttore vaglia le loro idee, e quelle accolte vanno ai pitch."),
+          next: text(language, "The Brainstormer proposes the pitches.", "Il Brainstormer propone i pitch."),
+        };
+      }
+      if (params.room === "review") {
+        return {
+          title: text(language, "The wildcards read the design before the review", "I Fuori dal coro leggono il progetto prima della revisione"),
+          reason: text(language, "Before the review you asked for, a few voices from outside the choir say why the book could fail and what would make it better; the director triages their ideas, and the accepted ones go into the review of the chapters.", "Prima della revisione che hai chiesto, alcune voci fuori dal coro dicono perché il libro potrebbe fallire e cosa lo renderebbe migliore; il direttore vaglia le loro idee, e quelle accolte entrano nella revisione dei capitoli."),
+          next: text(language, "The chapters of the design are reviewed.", "I capitoli del progetto vengono rivisti."),
+        };
+      }
+      if (params.room === "complete") {
+        return {
+          title: text(language, "The wildcards read your chapters", "I Fuori dal coro leggono i tuoi capitoli"),
+          reason: text(language, "Before the proposals for the chapters you wrote, a few voices from outside the choir suggest what would make them stronger; the director triages their ideas, and the accepted ones go into the proposals.", "Prima delle proposte per i capitoli che hai scritto, alcune voci fuori dal coro suggeriscono cosa li renderebbe più forti; il direttore vaglia le loro idee, e quelle accolte entrano nelle proposte."),
+          next: text(language, "What your chapters lack is proposed.", "Viene proposto ciò che manca ai tuoi capitoli."),
+        };
+      }
       return {
         title: text(language, "The wildcards look at the design", "I Fuori dal coro guardano il progetto"),
         reason: text(language, "Before the director's review, a few voices from outside the choir say why the book could fail and what would make it better; the director triages their ideas, and only the accepted ones go on, into the review.", "Prima della valutazione del direttore, alcune voci fuori dal coro dicono perché il libro potrebbe fallire e cosa lo renderebbe migliore; il direttore vaglia le loro idee, e solo quelle accolte proseguono, nella valutazione."),
@@ -377,6 +401,7 @@ function descriptor(kind: AutopilotTaskKind, phase: AutopilotPhase, ctx: Planner
     sceneNumber: params.scene?.number,
     reader: params.reader,
     readerName: params.readerName,
+    ...(kind === "wildcards" && params.room ? { room: params.room } : {}),
     acceptsNotes: NOTE_TASKS.has(kind),
   };
 }
@@ -954,6 +979,8 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     const rewrite = nextReviewRewrite(state, ctx.snapshot);
     if (rewrite !== undefined) return { kind: "task", task: { ...descriptor("design-review-rewrite", "plan", ctx, { from: rewrite }), chapterNumber: rewrite } };
     const review = nextDesignReview(state, ctx.snapshot);
+    // The room of the wildcards reads the design before the review begins, when the policy asks for it (once in a review).
+    if (review && designRoomPending(state) === "review") return { kind: "task", task: descriptor("wildcards", "plan", ctx, { room: "review" }) };
     if (review?.kind === "design-coherence") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
     if (review) return { kind: "task", task: { ...descriptor(review.kind, "plan", ctx, { from: review.from, to: review.to }), chapterNumber: review.from } };
     const message = readReviewRewrite(state.design.reviewing.rewrite) ? reviewRewrittenMessage(state.design, ctx.language) : designReviewedMessage(state, italian);
@@ -992,6 +1019,8 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   // «Review and complete» (#125): the author's chapters are reviewed and what they lack is proposed, and nothing else runs meanwhile; the run stops once when it is over.
   if (state.design?.mode === "complete") {
     const completing = nextCompletionStep(state, ctx.readers);
+    // The room of the wildcards reads the author's chapters before what is proposed next, when the policy asks for it (once in a «Review and complete»).
+    if (completing && designRoomPending(state) === "complete") return { kind: "task", task: descriptor("wildcards", "plan", ctx, { room: "complete" }) };
     if (completing?.kind === "design-complete") {
       return { kind: "task", task: { ...descriptor("design-complete", "plan", ctx, { from: completing.chapters[0], to: completing.chapters[completing.chapters.length - 1] }), chapterNumber: completing.chapters[0] } };
     }
@@ -1012,6 +1041,8 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   if (!state.concept.done) {
     // A design with alternatives proposes them, has them judged and takes the choice before it designs anything.
     const pitch = designActive(state) ? nextPitchStep(state) : null;
+    // The room of the wildcards opens up the idea before the pitches, when the policy asks for it (once in a design).
+    if (pitch === "pitches" && designRoomPending(state) === "pitches") return { kind: "task", task: descriptor("wildcards", "concept", ctx, { room: "pitches" }) };
     if (pitch === "pitches") return { kind: "task", task: descriptor("design-pitches", "concept", ctx) };
     if (pitch === "review") return { kind: "task", task: descriptor("design-pitch-review", "concept", ctx) };
     if (pitch === "choose") return { kind: "stop", status: "waiting-author", message: italian ? "Scegli il pitch da cui progettare il libro." : "Choose the pitch the book is designed from.", code: "designPitchChoice" };

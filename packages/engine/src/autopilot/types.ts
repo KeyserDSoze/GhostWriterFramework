@@ -520,16 +520,25 @@ export interface ReviewPolicy {
 
 /**
  * When the autopilot consults the room of the wildcards, and how much: never a score, never a gate. The director triages their ideas (adopted, adapted or rejected, with the
- * reason, in the journal of the room) and only the accepted ones go on, as material for the review of the design or for the corrections of the book.
+ * reason, in the journal of the room) and only the accepted ones go on, as material for the step after it: the pitches, the review or the rewrite of the design, the proposals of
+ * «Review and complete», the corrections of the book.
  */
 export interface WildcardsPolicy {
   /** Before the first review of the plan of a design run (the pre-mortem: why the book would fail). */
   design?: boolean;
   /** When a review of the book stalls and it has a book-level round: the creative room instead of another identical round. */
   plateau?: boolean;
+  /** Before the Brainstormer's alternative pitches of a design run (a workflow with alternatives): the creative room opens up the author's idea. */
+  pitches?: boolean;
+  /** When the reviews of a design stall (two in a row raise nothing): the creative room reads the design, and the ideas the director accepts are one more round of it. */
+  designPlateau?: boolean;
+  /** Before a review of the design on request: the room reads the design, and what the director accepts goes into the review of its chapters. */
+  review?: boolean;
+  /** Before «Review and complete»: the room reads the author's chapters, and what the director accepts goes into what is proposed for them. */
+  complete?: boolean;
   /** Voices of a consultation: 1 to 8 (absent: 4). */
   voices?: number;
-  /** Consultations at a plateau in one review of the book: 1 to `PLATEAU_BREAKS_MAX` (absent: 1). */
+  /** Consultations at a plateau in one review of the book, or in one design: 1 to `PLATEAU_BREAKS_MAX` (absent: 1). */
   rounds?: number;
   /** The money one consultation may spend, in the currency of the prices (absent or 0: no cap of its own; the run's caps still hold). */
   moneyCap?: number;
@@ -1223,6 +1232,21 @@ export interface AutopilotDesign {
   mode?: "complete";
   /** What «Review and complete» proposes (`mode: complete`). */
   completion?: DesignCompletion;
+  /** The room of the wildcards in this design, besides the pre-mortem of its plan (`DesignRoom`). */
+  room?: DesignRoom;
+}
+
+/** Where a design asks the room of the wildcards once, besides the pre-mortem of its plan (`WildcardsPolicy`): before the pitches, before a review on request, before «Review and complete». */
+export type DesignRoomPoint = "pitches" | "review" | "complete";
+
+/** What the room of the wildcards did in a design (`WildcardsPolicy.pitches`, `designPlateau`, `review`, `complete`). */
+export interface DesignRoom {
+  /** When the room was asked at each point: the start of what it was asked for (the design's `startedAt`, or the review's for a review on request), so that it is asked once there. */
+  asked?: Partial<Record<DesignRoomPoint, string>>;
+  /** What the director accepted at each point (`wildcardIdeasMaterial`): the material the steps after it read. */
+  ideas?: Partial<Record<DesignRoomPoint, string>>;
+  /** The stalls of the reviews the room took on (at most `WildcardsPolicy.rounds`). */
+  breaks?: number;
 }
 
 /**

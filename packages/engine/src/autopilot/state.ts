@@ -4,6 +4,7 @@ import { asArray, asBoolean, asInteger, asNumber, asOneOf, asRecord, asString, a
 import { clipText, countWords } from "../util/text.js";
 import { nextPitchStep } from "./design-flow.js";
 import { normalizeDesignReviews } from "./design-state.js";
+import { normalizeDesignRoom } from "../wildcards/design-room-state.js";
 import { completionWaiting, newCompletion, normalizeCompletion } from "./design-complete.js";
 import { roundTexts } from "./design-texts.js";
 import { normalizeMerge } from "./synopsis-merge-normalize.js";
@@ -1149,6 +1150,7 @@ export function normalizeDesign(value: unknown): AutopilotDesign | undefined {
     ...(Object.keys(ledgers).length ? { ledgers } : {}),
     ...normalizeDesignReviews(source),
     ...completionOf(source),
+    ...normalizeDesignRoom(source),
   };
 }
 

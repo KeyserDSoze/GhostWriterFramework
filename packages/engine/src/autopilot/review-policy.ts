@@ -51,6 +51,10 @@ function bookRoundOf(value: unknown, base: ReviewPolicy["bookRound"]): Exclude<B
   return base === "apply" || base === "ask" ? base : undefined;
 }
 
+/** The switches of the room (`WildcardsPolicy`): where the autopilot asks it. Read in a loop, so that what reads every state (the app shell of the web app) carries them in few bytes. */
+const WILDCARD_SWITCHES = ["design", "plateau", "pitches", "designPlateau", "review", "complete"] as const;
+type WildcardSwitch = (typeof WILDCARD_SWITCHES)[number];
+
 /**
  * The room of the wildcards as the policy keeps it (`WildcardsPolicy`): given whole, it replaces what there was; `null` takes it back; a value that is not a mapping leaves
  * what there was. Each number in its range, a switch only when it is on; nothing usable is no room.
@@ -60,8 +64,7 @@ function wildcardsOf(value: unknown, base: ReviewPolicy["wildcards"]): Wildcards
   if (!value || typeof value !== "object" || Array.isArray(value)) return base;
   const source = value as Record<string, unknown>;
   const policy: WildcardsPolicy = {};
-  if (source.design === true) policy.design = true;
-  if (source.plateau === true) policy.plateau = true;
+  for (const key of WILDCARD_SWITCHES) if (source[key] === true) policy[key] = true;
   const voices = numericValue(source.voices);
   if (voices !== undefined) policy.voices = clampNumber(voices, 1, WILDCARD_MAX_VOICES, 0);
   const rounds = numericValue(source.rounds);
@@ -72,9 +75,10 @@ function wildcardsOf(value: unknown, base: ReviewPolicy["wildcards"]): Wildcards
 }
 
 /** The room of the wildcards of a run as the planner and the tasks read it: off unless the policy turns it on, 4 voices, 1 consultation at a plateau, no cap of its own. */
-export function reviewWildcards(state: Pick<AutopilotState, "options">): { design: boolean; plateau: boolean; voices: number; rounds: number; moneyCap: number } {
-  const policy = state.options.review?.wildcards;
-  return { design: policy?.design === true, plateau: policy?.plateau === true, voices: policy?.voices ?? WILDCARD_DEFAULT_VOICES, rounds: policy?.rounds ?? 1, moneyCap: policy?.moneyCap ?? 0 };
+export function reviewWildcards(state: Pick<AutopilotState, "options">): Record<WildcardSwitch, boolean> & { voices: number; rounds: number; moneyCap: number } {
+  const policy: WildcardsPolicy = state.options.review?.wildcards ?? {};
+  const switches = Object.fromEntries(WILDCARD_SWITCHES.map((key) => [key, policy[key] === true])) as Record<WildcardSwitch, boolean>;
+  return { ...switches, voices: policy.voices ?? WILDCARD_DEFAULT_VOICES, rounds: policy.rounds ?? 1, moneyCap: policy.moneyCap ?? 0 };
 }
 
 /**

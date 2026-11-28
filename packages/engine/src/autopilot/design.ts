@@ -213,6 +213,8 @@ export function beginDesign(state: AutopilotState, input: DesignStartInput, cont
     ...(previous?.reviewed ? { reviewed: previous.reviewed } : {}),
     ...(previous?.alternatives ? { alternatives: previous.alternatives } : {}),
     ...(previous?.coherence ? { coherence: previous.coherence } : {}),
+    // What the room of the wildcards did in a design that goes on: it is not asked again where it was, and its stalls stay counted.
+    ...(going?.room ? { room: going.room } : {}),
   };
   next.design = design;
   if (!going && next.plan) {
@@ -288,6 +290,7 @@ function beginCompletion(state: AutopilotState, input: DesignStartInput, context
     ...(previous?.ledgers ? { ledgers: previous.ledgers } : {}),
     mode: "complete",
     completion,
+    ...(going?.room ? { room: going.room } : {}),
   };
   return next;
 }

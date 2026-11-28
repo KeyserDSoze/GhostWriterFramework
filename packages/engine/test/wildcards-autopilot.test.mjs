@@ -22,10 +22,10 @@ const asked = (ai, name) => ai.calls.filter((call) => call.json?.name === name);
 const tasksOf = (events) => events.filter((event) => event.type === "task-started").map((event) => event.activity.task);
 
 test("the room in the review policy: off unless turned on, each number in its range, given whole, and `null` takes it back", () => {
-  assert.deepEqual(reviewWildcards({ options: {} }), { design: false, plateau: false, voices: 4, rounds: 1, moneyCap: 0 });
+  assert.deepEqual(reviewWildcards({ options: {} }), { design: false, plateau: false, pitches: false, designPlateau: false, review: false, complete: false, voices: 4, rounds: 1, moneyCap: 0 });
   const policy = normalizeReviewPolicy({ targetScore: 8, wildcards: { design: true, plateau: true, voices: 12, rounds: 9, moneyCap: 0.5, extra: "kept out" } });
   assert.deepEqual(policy, { targetScore: 8, wildcards: { design: true, plateau: true, voices: 8, rounds: 3, moneyCap: 0.5 } });
-  assert.deepEqual(reviewWildcards({ options: { review: policy } }), { design: true, plateau: true, voices: 8, rounds: 3, moneyCap: 0.5 });
+  assert.deepEqual(reviewWildcards({ options: { review: policy } }), { design: true, plateau: true, pitches: false, designPlateau: false, review: false, complete: false, voices: 8, rounds: 3, moneyCap: 0.5 });
   assert.deepEqual(normalizeReviewPolicy({ wildcards: { voices: 0, rounds: 0, moneyCap: -2, design: "yes" } }), { wildcards: { voices: 1, rounds: 1 } }, "a switch is on only when it is true; a cap of 0 or less is none");
   assert.deepEqual(normalizeReviewPolicy({ wildcards: { plateau: true } }, policy), { targetScore: 8, wildcards: { plateau: true } }, "given whole: it replaces what the policy had");
   assert.deepEqual(normalizeReviewPolicy({ wildcards: "sometimes" }, policy), policy, "what is not a mapping leaves what there was");

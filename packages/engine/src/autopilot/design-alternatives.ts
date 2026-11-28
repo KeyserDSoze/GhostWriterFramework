@@ -20,6 +20,7 @@ import {
 import { DESIGN_RUBRIC_TOKENS, designRubricRule, readDesignRubric, recordRubric, rubricLine, rubricOverall, rubricRow } from "./design-rubric.js";
 import { designFlow } from "./design-state.js";
 import { DESIGN_PITCHES_ROLE, DESIGN_PITCHES_TOOL, PITCH_DIRECTOR_RULES, PITCH_READER_ROLE, designArchitectSystem, designPitchEvaluationTool } from "./prompts.js";
+import { designRoomSection } from "../wildcards/design-room-points.js";
 
 export { DESIGN_PITCHES_ROLE };
 import { authorRules, bookHeader, briefBlock, data, outputLimit, readerReply, request, type TaskContext, type TaskResult } from "./tasks.js";
@@ -129,17 +130,21 @@ export async function runDesignPitches(ctx: TaskContext): Promise<TaskResult> {
   const design = ctx.state.design!;
   const italian = isItalian(ctx.language);
   const count = designFlow(design).alternatives;
+  // What the director accepted of the room of the wildcards before the pitches (`WildcardsPolicy.pitches`), when it was asked.
+  const room = designRoomSection(ctx.state, "pitches");
   const response = await ctx.ai({
     capability: AI_CAPABILITIES.writer,
     label: "autopilot:design-pitches",
     system: designArchitectSystem(ctx.language, ctx.brainstormer ? brainstormerPrompt(ctx.brainstormer) : null) + `\n\n${DESIGN_PITCHES_ROLE}`,
     user: `${request([
       `Propose exactly ${count} alternative pitches for this novel, from the author's description.`,
+      room.rule,
       `Write every text in ${languageName(ctx.language)}. Keep every text whole and short: a text over its limit is rejected.`,
       authorRules(ctx, false),
     ])}\n\n${data([
       bookHeader(ctx),
       briefBlock(ctx),
+      room.data,
       ctx.snapshot.canon.length ? `EXISTING CANON (the pitches respect it):\n${canonManifest(ctx.snapshot, { includeSecrets: true })}` : "",
     ])}`,
     json: DESIGN_PITCHES_TOOL,

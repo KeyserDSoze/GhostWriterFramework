@@ -36,6 +36,7 @@ import {
   type TaskResult,
 } from "./tasks.js";
 import type { DesignCanonProposal, DesignCompletion, DesignCompletionChapter, DesignCompletionReading, DesignOutcome } from "./types.js";
+import { designRoomSection } from "../wildcards/design-room-points.js";
 
 /**
  * The steps of «Review and complete» (`design-complete.ts`, #125): the architect proposes what the design of a batch of the author's chapters lacks, with what does not
@@ -258,6 +259,8 @@ export async function runDesignComplete(ctx: TaskContext): Promise<TaskResult> {
   const [view, designData] = await Promise.all([authorOutline(ctx), designContext(ctx)]);
   const missingOf = new Map<number, OutlineDesignKey[]>(entries.map((entry) => [entry.number, missingDesignKeys(entry.design)]));
   const sentBack = entries.filter((entry) => redo.has(entry.number));
+  // What the director accepted of the room of the wildcards before the proposals (`WildcardsPolicy.complete`), when it was asked.
+  const room = designRoomSection(ctx.state, "complete");
   const response = await ctx.ai({
     capability: AI_CAPABILITIES.writer,
     label: `autopilot:design-complete:${chapters[0]}-${chapters[chapters.length - 1]}`,
@@ -266,6 +269,7 @@ export async function runDesignComplete(ctx: TaskContext): Promise<TaskResult> {
       `Review and complete the design of ${chapters.length === 1 ? `chapter ${chapters[0]}` : `chapters ${chapters.join(", ")}`} (THE CHAPTERS TO COMPLETE, in the data): for each, the fields listed as missing, the findings, and the canon they need.`,
       sentBack.length ? "The director sent back the proposals of some of them (THE DIRECTOR SENT THESE BACK, in the data): make them again following the director's words." : "",
       "Write the fields as a design is written: a line for each item of a list, the texts short and concrete, the names as the chapters and the canon say them.",
+      room.rule,
       authorRules(ctx),
     ])}\n\n${data([
       bookHeader(ctx),
@@ -279,6 +283,7 @@ export async function runDesignComplete(ctx: TaskContext): Promise<TaskResult> {
       ].join("\n")).join("\n\n")}`,
       sentBack.length ? `THE DIRECTOR SENT THESE BACK:\n${sentBack.map((entry) => `${chapterHeading(entry)}:\n${(redo.get(entry.number) ?? []).map((note) => `- ${note}`).join("\n")}\nWhat was proposed:\n${proposalsText(completion.entries[String(entry.number)], 2500, false) || "-"}`).join("\n\n")}` : "",
       ...neighbourSections(all, chapters),
+      room.data,
       `CANON:\n${canonManifest(ctx.snapshot, { includeSecrets: true }) || "-"}`,
       completion.canon.length ? `CANON ALREADY PROPOSED (do not propose these again):\n${completion.canon.map((entry) => `- ${entry.kind}: ${entry.name}`).join("\n")}` : "",
       ...designData.sections.filter((section) => !section.startsWith("GHOSTWRITER")),

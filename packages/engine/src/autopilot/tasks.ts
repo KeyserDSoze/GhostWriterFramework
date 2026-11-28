@@ -91,7 +91,8 @@ import { bulletList, clipText, countWords, isItalian, languageName, OUTPUT_TOKEN
 import { BOOK_CORRECTIONS_TOOL, bookRoundText, readBookCorrections, verdictPoints, type BookChapterAccess } from "./book-round.js";
 import { acceptBookCorrections, chapterVote } from "./campaign.js";
 import { consultPlateauBreakers, type ReviewPlateau } from "./plateau.js";
-import { runDesignWildcards } from "../wildcards/autopilot.js";
+import { designPlateauRoom, runWildcardsStep } from "../wildcards/design-room.js";
+import { wildcardsTakeDesignPlateau } from "../wildcards/design-room-points.js";
 import { chapterLines, layoutChapters, listSection, outlineList, type ChapterFormat } from "./outline.js";
 import { legacyChapters, queuedMarkReviewed, startedReview } from "./frozen.js";
 import { readerGate, reviewBookRound, reviewMaxRounds, reviewReaderTargets, reviewTarget, type ReaderTargets } from "./review-policy.js";
@@ -1598,6 +1599,12 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     if (critical.length && !design.escalated) escalate = true;
     else outcome = lastRound ? "rounds" : plateau ? "plateau" : "rounds";
   }
+  // A stall the room of the wildcards takes on (`WildcardsPolicy.designPlateau`): the room is asked before the design ends there, and the ideas the director accepts are one more round.
+  let room: Awaited<ReturnType<typeof designPlateauRoom>> | null = null;
+  if (outcome === "plateau" && wildcardsTakeDesignPlateau(ctx.state)) {
+    room = await designPlateauRoom(ctx, { score, target, points: [summaryText, ...changesRequested].filter(Boolean) });
+    if (room.notes.length) outcome = null;
+  }
   if (verdictGiven === "approve" && score < target && !critical.length && changesRequested.length && !outcome) {
     ctx.insight("warning", withheldApproval(ctx, score, italian ? "il progetto viene rivisto." : "the design is revised.", target));
   }
@@ -1611,7 +1618,7 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     );
   }
   const figures = { round: roundNumber, rounds: maxRounds, score, target, critical: critical.length, findings: findings.length };
-  const changes: Array<BookFileChange | null> = [];
+  const changes: Array<BookFileChange | null> = room?.change ? [room.change] : [];
   const range = planRange(importedChapters(ctx.snapshot), view.lastChapter);
   const size = planBatchChapters(ctx.state, PLAN_BATCH_CHAPTERS);
   if (outcome) {
@@ -1635,8 +1642,8 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     ctx.insight(tone, title, [summaryText, leftDetail].filter(Boolean).join("\n"), { code: "designReady", figures: { ...figures, designOutcome: outcome, chapters } });
   } else {
     plan.rounds += 1;
-    plan.revisionNotes = [...criticalNotes, ...changesRequested, ...rubricNotes, ...extras.notes];
-    plan.revisionBatches = batchesNamed(range, [...[...critical, ...requested].map((change) => change.chapterNumber), ...extras.chapters], size);
+    plan.revisionNotes = [...criticalNotes, ...changesRequested, ...rubricNotes, ...extras.notes, ...(room?.notes ?? [])];
+    plan.revisionBatches = batchesNamed(range, [...[...critical, ...requested].map((change) => change.chapterNumber), ...extras.chapters, ...(room?.chapters ?? [])], size);
     // The readers read the design again before the next review while the policy says so.
     if (plan.rounds < designReaderRounds(ctx.state)) {
       plan.readersDone = false;
@@ -3013,7 +3020,7 @@ export const TASK_EXECUTORS: Record<TaskDescriptor["kind"], (ctx: TaskContext) =
   revise: runRevise,
   final: runFinal,
   "book-corrections": runBookCorrections,
-  wildcards: runDesignWildcards,
+  wildcards: runWildcardsStep,
   "design-complete": runDesignComplete,
   "design-complete-reader": runDesignCompleteReader,
   "design-complete-review": runDesignCompleteReview,
