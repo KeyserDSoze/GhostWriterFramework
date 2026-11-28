@@ -453,6 +453,10 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
         const round = Number(/\(review (\d+) of at most/.exec(user)?.[1] ?? "1");
         return options.completionReview?.(round, user) ?? { verdict: "approve", score: 8, summary: "The proposals fit the chapters.", findings: [{ chapterNumber: 1, severity: "critical", criterion: "coherence", issue: "Mira knows about the wall before anyone tells her.", suggestion: "Let her overhear it first." }], redo: [] };
       }
+      case "synopsis_merge": {
+        const chapter = Number(/Write the entry of chapter (\d+)/.exec(user)?.[1] ?? "1");
+        return { title: `The merged chapter ${chapter}`, body: `What happens in chapter ${chapter}, as the prompt asks: the dive of the new version, the ending of the old one.`, design: { goal: `The goal of chapter ${chapter}, merged.`, pov: ["Mira Vale"] }, note: "The dive of the new version, the ending of the old one." };
+      }
       case "director_opinion":
         return { verdict: "revise", score: 7, summary: "Good, but the middle drags.", answer: user.includes("asks you") ? "Yes, keep it." : undefined, strengths: ["Atmosphere"], concerns: [{ severity: "major", issue: "Pacing", suggestion: "Cut a scene" }], decisions: ["Keep the ending"], nextSteps: ["Tighten chapter 2"], questionsForAuthor: [] };
       default:

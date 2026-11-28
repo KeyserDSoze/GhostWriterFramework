@@ -10,6 +10,7 @@ import { blockersText, readerStanding } from "./review-readers.js";
 import { planBatchChapters } from "./design.js";
 import { nextDesignReview, nextPitchStep } from "./design-flow.js";
 import { completionReadyMessage, describeCompletionTask, nextCompletionStep } from "./design-complete.js";
+import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
 import { designActive } from "./state.js";
 import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
 
@@ -344,6 +345,12 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
     case "design-complete-reader":
     case "design-complete-review":
       return describeCompletionTask(kind, language, params)!;
+    case "synopsis-merge":
+      return {
+        title: text(language, `The AI carries out your prompt for chapter ${params.from ?? c}`, `L'AI esegue il tuo prompt per il capitolo ${params.from ?? c}`),
+        reason: text(language, "You wrote a prompt next to the chapter in Before and after: the AI makes a version of the entry from the one you had and the one the run left, as you asked. Nothing is written in the Synopsis.", "Hai scritto un prompt accanto al capitolo in Prima e dopo: l'AI fa una versione della voce da quella che avevi e da quella lasciata dal giro, come hai chiesto. Nella Sinossi non si scrive nulla."),
+        next: text(language, "Carry out the next prompt, then wait for you in the Studio.", "Eseguire il prossimo prompt, poi aspettarti nello Studio."),
+      };
     case "freeze":
       return {
         title: text(language, "Freezing the approved chapters", "Congelamento dei capitoli approvati"),
@@ -928,6 +935,12 @@ function designReadyMessage(state: AutopilotState, italian: boolean): string {
 /** The next AI step, or the reason to stop. Never calls AI and never mutates the state. */
 export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedStep {
   const italian = isItalian(ctx.language);
+  // The prompts of «Before and after» (#131): one chapter a step, then the run stops. It does nothing else, whatever waits.
+  if (state.merge) {
+    const chapter = nextMergeChapter(state);
+    if (chapter !== undefined) return { kind: "task", task: { ...descriptor("synopsis-merge", "plan", ctx, { from: chapter }), chapterNumber: chapter } };
+    return { kind: "stop", status: "paused", message: mergeReadyMessage(state.merge, ctx.language), code: "mergeReady" };
+  }
   // A review of the design on request (`AutopilotDesign.reviewing`): the chapters not judged as they are, then the analysis of the structure, and the run stops. It does nothing else, whatever waits.
   if (state.design?.reviewing) {
     const review = nextDesignReview(state, ctx.snapshot);

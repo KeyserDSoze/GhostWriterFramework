@@ -29,9 +29,10 @@ import { readBrief } from "./brief.js";
 import { applyFrozenDecision, authorHeldChapters, campaignGoesOn, frozenAnswerAction, isFrozenQuestion, settleFrozenChanges } from "./frozen.js";
 import { mergeCampaign, resumeCampaign } from "./campaign.js";
 import { outlinePlanStatus } from "./outline-check.js";
-import { beginDesign, beginDesignReview, designPlaceholderChanges, endDesign, normalizeDesignStart } from "./design.js";
+import { AutopilotDesignError, beginDesign, beginDesignReview, designPlaceholderChanges, endDesign, normalizeDesignStart } from "./design.js";
 import { completionChapters, resumeCompletion } from "./design-complete.js";
 import { nextDesignReview } from "./design-flow.js";
+import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
@@ -1170,8 +1171,10 @@ export class AutopilotRun {
   async execute(start: StartOptions & { afterRestart?: boolean } = {}): Promise<AutopilotState> {
     const { store } = this;
     this.limits = normalizeRunLimits(start.limits) ?? {};
-    // A design that is not one is refused before anything is read or written.
+    // A design that is not one is refused before anything is read or written, and so are prompts of «Before and after» that are not (they stand alone).
     const design = normalizeDesignStart(start.design);
+    const merge = start.merge === undefined ? undefined : readMergeStart(start.merge);
+    if (merge && design !== undefined) throw new AutopilotDesignError("invalid_request", "merge stands alone: it takes no design.");
     const stored = await readStoredAutopilot(store);
     assertStoredStateReadable(stored);
     const { brief, changes: briefChanges } = await readBrief(store, stored.state);
@@ -1180,6 +1183,10 @@ export class AutopilotRun {
     // A review on request that was cut short (a pause, the server stopping, the page closing) is finished by the next start, whoever makes it: it is the only thing that start does, and it is not
     // the author's go-ahead to a plan that waits. Only a review that has nothing left to judge is left by a start (the author goes on), as is one that a design (or `design: false`) says.
     const finishesReview = design === undefined && Boolean(state.design?.reviewing) && nextDesignReview(state, await loadBookSnapshot(store, this.cache)) !== null;
+    // Prompts of «Before and after» that were cut short are finished in the same way by the next start that asks no other prompts and no design; that start is not the
+    // author's go-ahead to anything that writes the book either. Both can wait at once (prompts asked after a review was cut short): the prompts come first (the
+    // planner), and the start after them finishes the review.
+    const finishesMerge = !merge && design === undefined && nextMergeChapter(state) !== undefined;
     // A run that starts is nobody's pause any more: what the server said of its stop goes, and so does the limit that stopped it (one still reached stops it
     // again, before its first step); a campaign held for the author goes on, and the rounds of a review it allows are counted again from here.
     const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(state)), startedAt);
@@ -1187,8 +1194,8 @@ export class AutopilotRun {
       ...fresh,
       brief,
       options: normalizeOptions(start.options ?? {}, state.options),
-      // Starting is the author's go-ahead to a plan that waits for it; a review of the design on request, asked or finished, is not.
-      plan: state.plan && !(design && design.reviewOnly) && !finishesReview ? { ...state.plan, awaitingAuthor: false } : state.plan,
+      // Starting is the author's go-ahead to a plan that waits for it; a review of the design on request, asked or finished, is not, and neither are the prompts of «Before and after».
+      plan: state.plan && !(design && design.reviewOnly) && !finishesReview && !merge && !finishesMerge ? { ...state.plan, awaitingAuthor: false } : state.plan,
       status: "running",
       message: null,
       lastError: null,
@@ -1216,6 +1223,12 @@ export class AutopilotRun {
     if (design && next.design && !goesOn) {
       const version = await this.versionBeforeRun(startedAt);
       if (version) designChanges.unshift(version);
+    }
+    // The prompts of «Before and after»: asked now, they are the run; finished by a start, they go on; any other start leaves them.
+    if (merge) next = { ...next, merge: { ...merge, done: [], startedAt } };
+    else if (!finishesMerge && next.merge) {
+      next = structuredClone(next);
+      delete next.merge;
     }
     // A review on request ends with its run: any other start leaves it, but one that still has chapters to judge, which that start finishes.
     if (!(design && design.reviewOnly) && !finishesReview && next.design?.reviewing) {

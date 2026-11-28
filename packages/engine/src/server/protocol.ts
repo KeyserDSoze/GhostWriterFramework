@@ -723,6 +723,17 @@ export function serverSupportsDesignComplete(info: { features?: unknown } | read
   return announces(info, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE);
 }
 
+/**
+ * The `ServerInfo.features` entry of a server whose engine carries out the prompts of «Before and after» (#131): `merge` in `POST …/autopilot/start`
+ * (`StartOptions.merge`, the steps `synopsis-merge`). An older server does not know the key and would start a run of the book: the engine's client refuses to send it there.
+ */
+export const SERVER_FEATURE_SYNOPSIS_MERGE = "synopsis-merge";
+
+/** Whether the server announces the prompts of «Before and after» (`synopsis-merge`). Never throws: an older server, or an odd answer, says no. */
+export function serverSupportsSynopsisMerge(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
+  return announces(info, SERVER_FEATURE_SYNOPSIS_MERGE);
+}
+
 /** The body of `POST …/autopilot/design/proposals`: the author's decision about the proposals of «Review and complete», and what applying them did. */
 export type DesignProposalsRequest = DesignProposalsDecision;
 export type DesignProposalsResponse = DesignProposalsResult;

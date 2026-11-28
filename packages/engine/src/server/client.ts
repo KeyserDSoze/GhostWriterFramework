@@ -18,6 +18,7 @@ import {
   serverSupportsGitHubConnection,
   serverSupportsDesignReview,
   serverSupportsDesignComplete,
+  serverSupportsSynopsisMerge,
   serverSupportsGithubConflicts,
   serverSupportsOutlineApply,
   serverSupportsReviewBook,
@@ -308,6 +309,10 @@ export class NarrariumServerClient {
     // The reviews of a design go only to a server that has them: an older one refuses a design with a key it does not know.
     if (asksDesignReview(options?.design) && !serverSupportsDesignReview(info)) {
       throw new ServerRequestError("This personal server does not have the reviews of a design (it does not announce the feature autopilot-design-review): it would refuse the design. Update the server, or leave the workflow and the review on request out.", 501, "feature_unavailable");
+    }
+    // The prompts of «Before and after» go only to a server that carries them out: an older one would not know the key, and would start a run of the book.
+    if (options?.merge !== undefined && !serverSupportsSynopsisMerge(info)) {
+      throw new ServerRequestError("This personal server cannot carry out the prompts of Before and after (it does not announce the feature synopsis-merge): it would start a run of the book. Update the server, or carry them out in the browser.", 501, "feature_unavailable");
     }
     const design = typeof options?.design === "object" && options.design !== null ? options.design : null;
     // «Review and complete» goes only to a server that knows it (`autopilot-design-complete`); the mode of a plan is the design as it always was, and is not sent to one that does not.

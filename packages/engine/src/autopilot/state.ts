@@ -6,6 +6,7 @@ import { nextPitchStep } from "./design-flow.js";
 import { normalizeDesignReviews } from "./design-state.js";
 import { completionWaiting, newCompletion, normalizeCompletion } from "./design-complete.js";
 import { roundTexts } from "./design-texts.js";
+import { normalizeMerge } from "./synopsis-merge-normalize.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, DESIGN_DEFAULT_ROUNDS, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, LONG_RETRY_MAX_CYCLES, LONG_RETRY_MAX_MINUTES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
@@ -1211,6 +1212,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
   const reviews = normalizeReviewRecords(source.reviews);
   const annotationRuns = normalizeAnnotationRecords(source.annotationRuns);
   const design = normalizeDesign(source.design);
+  const merge = normalizeMerge(source.merge);
   const frozenSince = readMoment(source.frozenSince);
   const frozenSeen = textList(source.frozenSeen, MAX_FROZEN_SEEN);
   const status = asOneOf(source.status, STATUSES, "idle");
@@ -1241,6 +1243,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
     ...(reviews ? { reviews } : {}),
     ...(annotationRuns ? { annotationRuns } : {}),
     ...(design ? { design } : {}),
+    ...(merge ? { merge } : {}),
     runner: asString(runner.runId)
       ? {
         host: runner.host === "server" ? "server" : "browser",

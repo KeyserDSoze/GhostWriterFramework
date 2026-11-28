@@ -1,7 +1,8 @@
 import { renderMarkdown, parseMarkdown } from "../markdown/frontmatter.js";
-import { OUTLINE_DESIGN_FIELDS, type OutlineChapterDesign, type OutlineDesignKey } from "./design.js";
+import { sha256Hex } from "../util/hash.js";
+import { OUTLINE_DESIGN_FIELDS, designMapping, readOutlineDesign, type OutlineChapterDesign, type OutlineDesignKey } from "./design.js";
 import { DESIGN_HISTORY_DIR, isDesignFile, type DesignSnapshot } from "./design-history.js";
-import { parseOutline, type OutlineChapterEntry } from "./outline.js";
+import { parseOutline, serializeOutlineChapter, type OutlineChapterEntry } from "./outline.js";
 import { formatOrdinal, parseOutlineChapterPath } from "./paths.js";
 import type { BookFileChange } from "./store.js";
 
@@ -35,6 +36,29 @@ export interface OutlineChoice {
   at: string;
   /** When the choice was carried out in the Synopsis. */
   applied?: string;
+  /** What the AI proposed from the prompt (Phase 2): never in the Synopsis until the author applies it. */
+  result?: OutlineChoiceResult;
+}
+
+/** The entry the AI proposes for a chapter from the author's prompt, the two versions and the book (`synopsis-merge`). */
+export interface OutlineChoiceResult {
+  at: string;
+  title: string;
+  body: string;
+  ghostwriter?: string;
+  design?: OutlineChapterDesign;
+  /** What the AI did, in a line, in the language of the book. */
+  note?: string;
+  /** The fingerprints of what it was made from (`outlinePromptDigest` of the prompt, and the two entries): made from others, it is stale. */
+  from: { prompt: string; before: string; after: string };
+  /** When the author put it in the Synopsis, or let it go. */
+  applied?: string;
+  discarded?: string;
+}
+
+/** The fingerprint of a prompt, as a result says what it was made from. */
+export async function outlinePromptDigest(prompt: string): Promise<string> {
+  return (await sha256Hex(prompt.replace(/\r\n?/g, "\n").trim())).slice(0, 16);
 }
 
 /** The name of the comparisons with a version: the name of its file without `.json`. `null` for a path that is no version. */
@@ -56,6 +80,7 @@ export function outlineChoicePath(versionPath: string, chapter: number): string 
 }
 
 export function serializeOutlineChoice(choice: OutlineChoice): string {
+  const result = choice.result;
   return renderMarkdown({
     type: "outline-review-choice",
     format: 1,
@@ -66,7 +91,45 @@ export function serializeOutlineChoice(choice: OutlineChoice): string {
     after_digest: choice.after || undefined,
     chosen_at: choice.at,
     applied_at: choice.applied,
+    ...(result ? {
+      result: {
+        at: result.at,
+        title: result.title || undefined,
+        body: result.body,
+        ghostwriter: result.ghostwriter || undefined,
+        note: result.note || undefined,
+        prompt_digest: result.from.prompt,
+        before_digest: result.from.before || undefined,
+        after_digest: result.from.after || undefined,
+        applied_at: result.applied,
+        discarded_at: result.discarded,
+        ...(result.design ? { design: designMapping(result.design) } : {}),
+      },
+    } : {}),
   }, choice.prompt.slice(0, OUTLINE_CHOICE_PROMPT_MAX_CHARS));
+}
+
+function readResult(value: unknown, moment: (value: unknown) => string | undefined): OutlineChoiceResult | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const at = moment(record.at);
+  const prompt = typeof record.prompt_digest === "string" ? record.prompt_digest.trim() : "";
+  if (!at || !prompt || typeof record.body !== "string") return undefined;
+  const text = (key: string) => (typeof record[key] === "string" ? (record[key] as string).trim() : "");
+  const design = record.design !== undefined ? readOutlineDesign(record.design).design : undefined;
+  const applied = moment(record.applied_at);
+  const discarded = moment(record.discarded_at);
+  return {
+    at,
+    title: text("title"),
+    body: record.body.trim(),
+    ...(text("ghostwriter") ? { ghostwriter: text("ghostwriter") } : {}),
+    ...(design ? { design } : {}),
+    ...(text("note") ? { note: text("note") } : {}),
+    from: { prompt, before: text("before_digest"), after: text("after_digest") },
+    ...(applied ? { applied } : {}),
+    ...(discarded ? { discarded } : {}),
+  };
 }
 
 /** A choice as its file says it, or `null` when the file is not one (another file, a later format, a choice that is none of the three). */
@@ -85,6 +148,7 @@ export function readOutlineChoice(content: string | null | undefined): OutlineCh
   if (!chosenAt) return null;
   const digest = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const applied = moment(frontmatter.applied_at);
+  const result = readResult(frontmatter.result, moment);
   return {
     version,
     chapter,
@@ -94,6 +158,7 @@ export function readOutlineChoice(content: string | null | undefined): OutlineCh
     after: digest(frontmatter.after_digest),
     at: chosenAt,
     ...(applied ? { applied } : {}),
+    ...(result ? { result } : {}),
   };
 }
 
@@ -277,4 +342,60 @@ export function outlineChoiceChanges(
     restored.push(difference.number);
   }
   return { changes, restored };
+}
+
+// ─── What the AI proposes (Phase 2) ─────────────────────────────────────────
+
+/** Where the AI's version of a chapter stands: none yet, a proposal that holds, one made from another prompt or other entries (`stale`), applied, or let go. */
+export type OutlineResultState = "none" | "proposed" | "stale" | "applied" | "discarded";
+
+/** Whether the AI's version of a chapter still holds: made from the prompt the choice has now and from the two entries the comparison has. */
+export async function outlineResultState(difference: Pick<OutlineChapterDifference, "before" | "after">, choice: OutlineChoice | undefined): Promise<OutlineResultState> {
+  const result = choice?.result;
+  if (!result) return "none";
+  if (result.applied) return "applied";
+  if (result.discarded) return "discarded";
+  const held = result.from.prompt === (await outlinePromptDigest(choice.prompt))
+    && result.from.before === (difference.before?.contentDigest ?? "")
+    && result.from.after === (difference.after?.contentDigest ?? "");
+  return held ? "proposed" : "stale";
+}
+
+/**
+ * The chapters whose prompt waits for the AI («Execute all the actions»): a choice `prompt` that holds, with a prompt, and no version of the AI that holds for it (none,
+ * stale, or let go). In the order of the chapters.
+ */
+export async function outlinePromptChapters(comparison: Pick<OutlineComparison, "chapters">, choices: ReadonlyMap<number, OutlineChoice>): Promise<number[]> {
+  const chapters: number[] = [];
+  for (const difference of comparison.chapters) {
+    const choice = choices.get(difference.number);
+    if (!choice || choice.choice !== "prompt" || !choice.prompt.trim() || outlineChoiceState(difference, choice) !== "chosen") continue;
+    const state = await outlineResultState(difference, choice);
+    if (state === "none" || state === "stale" || state === "discarded") chapters.push(difference.number);
+  }
+  return chapters;
+}
+
+/**
+ * What putting the AI's version of a chapter in the Synopsis writes: the entry, the author's now (the author chose it), keeping the keys of the entry it replaces and
+ * expecting it as it was read; and the choice, which says when. `null` when the version no longer holds.
+ */
+export async function outlineResultChanges(difference: Pick<OutlineChapterDifference, "number" | "before" | "after">, choice: OutlineChoice, existing: { hash?: string } | null, now: string): Promise<BookFileChange[] | null> {
+  const result = choice.result;
+  if (!result || (await outlineResultState(difference, choice)) !== "proposed") return null;
+  const after = difference.after;
+  const content = serializeOutlineChapter({
+    number: difference.number,
+    title: result.title,
+    body: result.body,
+    ...(result.ghostwriter ? { ghostwriter: result.ghostwriter } : {}),
+    ...(result.design ? { design: result.design } : {}),
+    origin: "author",
+    ...(after ? { frontmatter: Object.fromEntries(Object.entries(after.frontmatter).filter(([key]) => key !== "design" && key !== "digest")) } : {}),
+  });
+  const path = after?.path ?? difference.before?.path ?? `outline/chapters/${formatOrdinal(difference.number)}.md`;
+  return [
+    { path, content, expectedHash: after?.hash ?? null },
+    outlineChoiceChange({ ...choice, applied: now, result: { ...result, applied: now } }, existing),
+  ];
 }

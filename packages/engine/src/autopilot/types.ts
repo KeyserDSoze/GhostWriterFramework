@@ -48,6 +48,8 @@ export type AutopilotTaskKind =
   | "design-complete-reader"
   /** The director reviews the author's chapters with what «Review and complete» proposes for them. */
   | "design-complete-review"
+  /** The prompt the author wrote next to a chapter in «Before and after», carried out: the AI's version of the entry, from the two versions (#131). */
+  | "synopsis-merge"
   /** Freezing, without the model: the chapters an older engine approved (once), and the changes the author marked as reviewed. */
   | "freeze";
 
@@ -1405,6 +1407,8 @@ export interface AutopilotState {
   annotationRuns?: AnnotationsRecord[];
   /** The design run of the book (`AutopilotDesign`): going on until `endedAt`, then kept for what it says. Absent when the book was never designed by the autopilot. */
   design?: AutopilotDesign;
+  /** The prompts of «Before and after» being carried out (`StartOptions.merge`, #131): while it is there the run does only them, and stops. */
+  merge?: SynopsisMerge;
   runner: AutopilotRunnerInfo | null;
   stats: AutopilotStats;
   /** Short human message about the current status ("Plan ready for review"). */
@@ -1530,7 +1534,8 @@ export type AutopilotMessageCode =
   | "designCoherence"
   | "designProposals"
   | "designReviewed"
-  | "designCompletionReady";
+  | "designCompletionReady"
+  | "mergeReady";
 
 /**
  * Which candidate of the route a call asks now, and how: what the `call-attempt` event says and `AutopilotLive.trying` keeps, so that a client shows it as the request is sent. Only
@@ -1821,6 +1826,14 @@ export interface QuestionAnswer {
   asRule?: boolean;
 }
 
+/** A run of the prompts of «Before and after» (#131): the version the chapters are compared with, the chapters whose prompt it carries out, the ones done. */
+export interface SynopsisMerge {
+  version: string;
+  chapters: number[];
+  done: number[];
+  startedAt: string;
+}
+
 export interface StartOptions {
   brief?: Partial<AutopilotBrief>;
   /**
@@ -1835,4 +1848,9 @@ export interface StartOptions {
    * on, and the run goes on to write. Absent: a design that goes on goes on (a resume, a restart), and any other run is what it always was.
    */
   design?: DesignStartInput | boolean;
+  /**
+   * Carry out the prompts the author wrote next to these chapters in «Before and after» (#131): the AI proposes a version of each entry, kept with its choice, and the
+   * run stops. Nothing of the Synopsis or the book is written. Absent: a run of the prompts cut short is finished by this start.
+   */
+  merge?: { version: string; chapters: number[] };
 }
