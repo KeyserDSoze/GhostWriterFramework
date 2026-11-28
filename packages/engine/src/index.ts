@@ -105,6 +105,7 @@ export * from "./autopilot/calls/index.js";
 
 export * from "./server/protocol.js";
 export * from "./server/protocol-review-rewrite.js";
+export * from "./server/design-wildcards.js";
 export * from "./server/client.js";
 
 export * from "./sync/files.js";

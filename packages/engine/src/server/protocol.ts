@@ -662,6 +662,7 @@ export function asksWildcards(policy: unknown): boolean {
   return (room as { design?: unknown }).design === true || (room as { plateau?: unknown }).plateau === true;
 }
 
+
 /** The fields of a review policy (or of a review of the book) that need `autopilot-review-targets`. */
 export const REVIEW_TARGET_FIELDS = ["readersTarget", "readerTargets", "readersExcluded"] as const;
 

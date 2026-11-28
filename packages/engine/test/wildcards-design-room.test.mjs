@@ -8,8 +8,8 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/t
 // only what it accepts goes on, into the step after it: the pitches, one more round of the design (the Brainstormer's rewrite), the review of the chapters, the proposals.
 
 const {
-  AutopilotSession, IDEAS_JOURNAL_FILE, designRoomPending, designRoomSection, keepDesignRoomIdeas, markDesignRoomAsked, normalizeDesignRoom,
-  normalizeReviewPolicy, parseAutopilotState, parseIdeasJournal, reviewWildcards, serializeOutlineChapter, wildcardsTakeDesignPlateau, writeOutlineBrief,
+  AutopilotSession, IDEAS_JOURNAL_FILE, asksDesignWildcards, designRoomPending, designRoomSection, keepDesignRoomIdeas, markDesignRoomAsked, normalizeDesignRoom,
+  normalizeReviewPolicy, parseAutopilotState, parseIdeasJournal, reviewWildcards, serializeOutlineChapter, serverSupportsDesignWildcards, wildcardsTakeDesignPlateau, writeOutlineBrief,
 } = engine;
 
 const STATE = "autopilot/state.json";
@@ -263,3 +263,37 @@ test("before «Review and complete» the creative room reads the author's chapte
   assert.equal(journalOf(store).entries[0].preset, "creative-room");
 });
 
+// ─── The personal server ────────────────────────────────────────────────────────────────────────
+
+test("a personal server is sent the room at the other points of a design only if it announces `autopilot-wildcards-design`", async () => {
+  assert.equal(asksDesignWildcards({ wildcards: { complete: true } }), true);
+  assert.equal(asksDesignWildcards({ wildcards: { design: true, plateau: true } }), false, "the pre-mortem and the plateau of the book are the feature they were");
+  assert.equal(asksDesignWildcards({ wildcards: null }), false, "taking it back is sent anywhere");
+  assert.equal(asksDesignWildcards("pitches"), false);
+  assert.equal(serverSupportsDesignWildcards({ features: ["autopilot-wildcards"] }), false);
+  assert.equal(serverSupportsDesignWildcards({ features: ["autopilot-wildcards", "autopilot-wildcards-design"] }), true);
+  const log = [];
+  const makeClient = (features) => new engine.NarrariumServerClient({
+    baseUrl: "http://127.0.0.1:24242",
+    token: "nrs_me",
+    fetch: async (input, init = {}) => {
+      const url = new URL(input);
+      if (url.pathname === "/api/v1/info") return Response.json({ serverId: "s", name: "Home", version: "0.1.30", protocol: 1, features });
+      log.push({ path: url.pathname, body: init.body ? JSON.parse(init.body) : undefined });
+      return Response.json({ state: null });
+    },
+  });
+  const older = ["autopilot", "autopilot-outline-brief", engine.SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, engine.SERVER_FEATURE_AUTOPILOT_DESIGN, engine.SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, engine.SERVER_FEATURE_AUTOPILOT_WILDCARDS];
+  assert.equal(engine.SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, "autopilot-wildcards-design");
+  await makeClient([...older, engine.SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN]).startAutopilot("b", { design: { reviewOnly: {} }, options: { review: { wildcards: { review: true, voices: 2 } } } });
+  assert.deepEqual(log[0].body.options.review, { wildcards: { review: true, voices: 2 } });
+  const client = makeClient(older);
+  await client.configureAutopilot("b", { options: { review: { wildcards: { design: true } } } });
+  const sent = log.length;
+  const refusal = (error) => error.code === "feature_unavailable" && error.status === 501 && /autopilot-wildcards-design/.test(error.message);
+  for (const wildcards of [{ pitches: true }, { designPlateau: true }, { review: true }, { complete: true, design: true }]) {
+    await assert.rejects(client.configureAutopilot("b", { options: { review: { wildcards } } }), refusal, JSON.stringify(wildcards));
+  }
+  await assert.rejects(client.startAutopilot("b", { design: { mode: "complete" }, options: { review: { wildcards: { complete: true } } } }), refusal);
+  assert.equal(log.length, sent, "nothing was sent to the server that would consult nobody there");
+});

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFakeAutopilotAi } from "narrarium-engine/testing";
-import { IDEAS_JOURNAL_FILE, SERVER_FEATURE_AUTOPILOT_WILDCARDS, parseAutopilotState, parseIdeasJournal, serverSupportsWildcards } from "narrarium-engine";
+import { IDEAS_JOURNAL_FILE, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, parseAutopilotState, parseIdeasJournal, serverSupportsDesignWildcards, serverSupportsWildcards } from "narrarium-engine";
 import { withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
 import { startOf } from "./hold.mjs";
@@ -69,5 +69,32 @@ test("the server takes on the stall of a review with the room when the policy tu
     assert.ok(review.rounds > 2, "the room took the review on: more rounds than the two of a stall");
     const corrections = ai.calls.filter((call) => call.label === "autopilot:book-corrections");
     assert.equal(corrections.filter((call) => /WHAT THE ROOM FOUND:\nIDEAS ACCEPTED FROM THE ROOM/.test(call.user)).length, 1, "the round the room made reads its accepted ideas");
+  }, { ai });
+});
+
+test("`info.features` announces `autopilot-wildcards-design`, and the options keep the room at the other points of a design", async () => {
+  await withServer(async (server, client) => {
+    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
+    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN));
+    assert.equal(serverSupportsDesignWildcards(info), true);
+    await seededBook(client, "b", { chapters: 1 });
+    await client.configureAutopilot("b", { options: { review: { wildcards: { pitches: true, designPlateau: true, review: true, complete: true, rounds: 2 } } } });
+    assert.deepEqual((await client.autopilot("b")).state.options.review, { wildcards: { pitches: true, designPlateau: true, review: true, complete: true, rounds: 2 } });
+  });
+});
+
+test("a design run on the server with the room before the pitches asks it there, and the pitches read what the director accepted", async () => {
+  const ai = createFakeAutopilotAi();
+  await withServer(async (_server, client) => {
+    await seededBook(client, "b", { chapters: 0 });
+    await client.startAutopilot("b", { brief: { idea: "A harbor town built on glass hides a lie that the tide will tell." }, design: { chapters: 3, workflow: { alternatives: 2 } }, options: { ...OPTIONS, review: { wildcards: { pitches: true, voices: 1 } } } });
+    const done = await finished(client, "b");
+    assert.equal(done.state.status, "paused", done.state.lastError?.message);
+    assert.deepEqual(done.activities.map((activity) => activity.task).slice(0, 2), ["wildcards", "design-pitches"], "the room before the pitches");
+    const [journal] = await client.readFiles("b", [IDEAS_JOURNAL_FILE]);
+    const [entry] = parseIdeasJournal(journal.content).entries;
+    assert.deepEqual([entry.by, entry.target.label, entry.preset], ["autopilot", "The author's idea (before the pitches)", "creative-room"]);
+    const pitches = ai.calls.find((call) => call.label === "autopilot:design-pitches");
+    assert.match(pitches.user, /THE ROOM'S IDEAS THE DIRECTOR ACCEPTED \(before the pitches\)/);
   }, { ai });
 });
