@@ -26,6 +26,8 @@ When everything is synced a service card says **All synced · last check 09:30**
 
 ## Settings
 
+**App and updates.** **Settings › App and updates** says which version this device runs, which one the site serves, what the app files are doing (installing, waiting for you, installed) and when it last checked; **Check for updates** looks now and answers in words, also when something went wrong: you are offline, the site did not answer, a file of the new version could not be installed (it names the file and tries again by itself) or the save before the update failed (then **Update anyway** goes on, and what is not saved stays in the working copy of the book on your device). When a new version waits, a small **Update** chip in the top bar brings back the prompt you closed. **Reinstall the app files** is the way out that always works: it deletes the app files your device keeps and loads them again from the site; your books and settings are not touched. The same button is on the page that appears when something fails to load.
+
 Configure AI Integrations, AI Router, Deep Search, Copilot tools, GitHub credentials, speech and local repository synchronization. Book-specific settings control branches, dedicated PATs, reader/export metadata and Drive export destinations.
 
 ## Migration and deletion
