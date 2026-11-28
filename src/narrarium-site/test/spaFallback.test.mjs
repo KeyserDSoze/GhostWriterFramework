@@ -157,10 +157,13 @@ test("Microsoft popup callback runs the MSAL redirect bridge outside the SPA", a
 });
 
 test("service-worker registration bypasses the HTTP cache for root and imported script updates", async () => {
-  const source = await readFile(new URL("../src/pwa.ts", import.meta.url), "utf8");
-  assert.equal((source.match(/updateViaCache: "none"/g) ?? []).length, 2);
+  const source = await readFile(new URL("../src/pwaManager.ts", import.meta.url), "utf8");
+  const registrations = (source.match(/serviceWorker\.register\(/g) ?? []).length;
+  assert.ok(registrations >= 2, "the first registration and the one of a new version");
+  assert.equal((source.match(/updateViaCache: "none"/g) ?? []).length, registrations, "every registration skips the HTTP cache");
   assert.match(source, /version\.json\?_=/);
-  assert.match(source, /fetch\(versionUrl, \{ cache: "no-store" \}\)/);
+  assert.match(source, /\{ cache: "no-store" \}/);
+  assert.match(await readFile(new URL("../src/pwa.ts", import.meta.url), "utf8"), /import\("@\/pwaManager"\)/, "the page starts it after load");
 });
 
 test("the install of a release is told to the pages, tolerates a slow connection, and holds the shell first", async () => {

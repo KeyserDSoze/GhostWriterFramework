@@ -1,6 +1,19 @@
 import { create } from "zustand";
+import type { InstallReport, UpdateCheckResult } from "@/lib/updateCheck";
+
+/** The backoff between the retries of an install that failed: it is tried again after these waits, and then the author decides (the check by hand starts over). */
+export const INSTALL_RETRY_DELAYS_MS: readonly number[] = [15_000, 60_000, 5 * 60_000, 15 * 60_000];
 
 const DISMISSED_UPDATE_KEY = "narrarium-dismissed-update-version";
+
+/** What stopped an update that the author asked for: the save that must come first failed (`detail`: what it said, when it said anything). */
+export interface UpdateBlock {
+  reason: "save-failed";
+  detail?: string;
+}
+
+/** The newest service worker of the registration, as the page sees it. */
+export type WorkerPhase = "none" | "installing" | "waiting" | "active" | "redundant";
 
 interface AppUpdateState {
   worker: ServiceWorker | null;
@@ -11,6 +24,19 @@ interface AppUpdateState {
    * version took over the app in another tab. Only a reload brings the new one, which the author chooses.
    */
   stale: boolean;
+  /** The author asked for the update in this tab: the new version taking over reloads it even while an autopilot runs here (they were told). */
+  updateRequested?: boolean;
+  /** An update that was asked for and did not start, and why. */
+  blocked: UpdateBlock | null;
+  /** The last check: when, what the site said it serves, what it found. */
+  checking?: boolean;
+  lastCheckAt?: number;
+  siteVersion?: string | null;
+  result?: UpdateCheckResult;
+  phase: WorkerPhase;
+  install?: InstallReport;
+  /** The retries of a failed install that are still to come: how many were made, and when the next one is (ms). */
+  retry: { made: number; at: number | null };
   setAvailable: (worker: ServiceWorker, version: string) => void;
   setStale: () => void;
   openPrompt: () => void;
@@ -22,12 +48,17 @@ export const useAppUpdateStore = create<AppUpdateState>((set, get) => ({
   version: null,
   promptOpen: false,
   stale: false,
+  blocked: null,
+  phase: "none",
+  retry: { made: 0, at: null },
   setAvailable: (worker, version) => {
     const current = get();
     if (current.worker === worker && current.version === version) return;
     set({
       worker,
       version,
+      phase: "waiting",
+      blocked: null,
       promptOpen: localStorage.getItem(DISMISSED_UPDATE_KEY) !== version,
     });
   },

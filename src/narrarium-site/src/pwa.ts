@@ -1,6 +1,5 @@
 import { APP_VERSION } from "@/config/version";
 import { useAppUpdateStore } from "@/store/appUpdateStore";
-import { isNewerAppVersion } from "@/lib/appVersion";
 import {
   beginUpdateDestinationNavigation,
   clearUpdateDestinationIntentThrough,
@@ -9,11 +8,9 @@ import {
   migrateLegacyUpdateDestinationIntent,
   patchNotesPhysicalUrl,
 } from "@/pwaUpdateIntent";
-import { triggerCurrentSave } from "@/store/saveStore";
+import { lastSaveFailure, triggerCurrentSave } from "@/store/saveStore";
 import { localRuns } from "@/autopilot/localRuns";
 import { noteStaleChunk } from "@/lib/staleBuild";
-
-const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 function workerVersion(worker: ServiceWorker, fallback: string): string {
   try {
@@ -23,21 +20,25 @@ function workerVersion(worker: ServiceWorker, fallback: string): string {
   }
 }
 
-function reportWaitingWorker(worker: ServiceWorker, fallbackVersion: string) {
-  useAppUpdateStore.getState().setAvailable(worker, workerVersion(worker, fallbackVersion));
+/**
+ * The save that must come first did not happen: the update waits, the prompt says why and offers to go on anyway (what is not saved stays in the local working copy of the book).
+ * Said, never silent: the author sees it wherever the update was asked for.
+ */
+function blockOnSave(): false {
+  const failure = lastSaveFailure();
+  useAppUpdateStore.setState({ blocked: { reason: "save-failed", ...(failure?.message ? { detail: failure.message } : {}) }, promptOpen: true });
+  return false;
 }
 
-/** The author asked for the update in this tab: the new version taking over reloads it even while an autopilot runs here (they were told). */
-let updateRequested = false;
-
-export async function activateAvailableUpdate(openPatchNotes: boolean): Promise<boolean> {
+/** `force`: go on although what is being edited could not be saved first (the author was told, and chose it). */
+export async function activateAvailableUpdate(openPatchNotes: boolean, options: { force?: boolean } = {}): Promise<boolean> {
   const { worker, version } = useAppUpdateStore.getState();
   if (!worker) return false;
-  if (!await triggerCurrentSave()) return false;
+  if (!options.force && !await triggerCurrentSave()) return blockOnSave();
   const targetVersion = version ?? workerVersion(worker, APP_VERSION);
   if (openPatchNotes) createUpdateDestinationIntent(targetVersion);
   else clearUpdateDestinationIntentThrough(targetVersion);
-  updateRequested = true;
+  useAppUpdateStore.setState({ updateRequested: true, blocked: null });
   worker.postMessage({ type: "SKIP_WAITING" });
   return true;
 }
@@ -46,11 +47,28 @@ export async function activateAvailableUpdate(openPatchNotes: boolean): Promise<
  * The update the author chose: the new version that waits takes over (and the page reloads with it), or, when it already took over or the page only
  * learnt that it is out of date (a part of it could not be loaded), the page reloads. What is being edited is saved first.
  */
-export async function applyUpdateNow(openPatchNotes = false): Promise<boolean> {
-  if (useAppUpdateStore.getState().worker) return activateAvailableUpdate(openPatchNotes);
-  if (!await triggerCurrentSave()) return false;
+export async function applyUpdateNow(openPatchNotes = false, options: { force?: boolean } = {}): Promise<boolean> {
+  if (useAppUpdateStore.getState().worker) return activateAvailableUpdate(openPatchNotes, options);
+  if (!options.force && !await triggerCurrentSave()) return blockOnSave();
+  useAppUpdateStore.setState({ blocked: null });
   window.location.reload();
   return true;
+}
+
+/**
+ * The way out when the app files cannot be trusted: the service worker is unregistered and the caches of the app (`narrarium-*`) are deleted, and the page reloads from the
+ * network. Books, settings and everything else stored on this device (IndexedDB, local storage) are not touched. It needs nothing but the browser, so the pages that say that
+ * something failed can offer it.
+ */
+export async function reinstallAppFiles(): Promise<void> {
+  try {
+    const registrations = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistrations() : [];
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+    const names = "caches" in window ? await caches.keys() : [];
+    await Promise.all(names.filter((name) => name.startsWith("narrarium-")).map((name) => caches.delete(name)));
+  } finally {
+    window.location.reload();
+  }
 }
 
 let appShellCachePromise: Promise<boolean> | null = null;
@@ -92,7 +110,7 @@ export function handleServiceWorkerControllerChange(
   tabStorage: Storage = sessionStorage,
   runsHere: () => boolean = () => localRuns().length > 0,
 ): "patch-notes" | "reload" | "ignored" | "deferred" {
-  if (!updateRequested && runsHere()) {
+  if (!useAppUpdateStore.getState().updateRequested && runsHere()) {
     useAppUpdateStore.getState().setStale();
     return "deferred";
   }
@@ -117,53 +135,8 @@ export function registerServiceWorker() {
     handleServiceWorkerControllerChange(import.meta.env.BASE_URL || "/");
   });
 
+  // The registration, the checks for a new version and the retries of an install that failed are a chunk of their own: the page does not carry them to start.
   window.addEventListener("load", () => {
-    const base = import.meta.env.BASE_URL || "/";
-    const swUrl = `${base.replace(/\/$/, "")}/sw.js?v=${encodeURIComponent(APP_VERSION)}`;
-    void navigator.serviceWorker.register(swUrl, { scope: base, updateViaCache: "none" }).then((registration) => {
-      let latestVersion = APP_VERSION;
-      let lastVersionCheck = 0;
-
-      if (registration.waiting) reportWaitingWorker(registration.waiting, latestVersion);
-
-      registration.addEventListener("updatefound", () => {
-        const worker = registration.installing;
-        if (!worker) return;
-        worker.addEventListener("statechange", () => {
-          if (worker.state === "installed" && navigator.serviceWorker.controller) {
-            reportWaitingWorker(worker, latestVersion);
-          }
-        });
-      });
-
-      async function checkForUpdate() {
-        if (navigator.onLine === false || registration.installing) return;
-        lastVersionCheck = Date.now();
-        try {
-          const versionUrl = `${base.replace(/\/$/, "")}/version.json?_=${Date.now()}`;
-          const response = await fetch(versionUrl, { cache: "no-store" });
-          if (!response.ok) return;
-          const payload = await response.json() as { version?: string };
-          if (!payload.version || !isNewerAppVersion(payload.version, APP_VERSION)) {
-            await registration.update();
-            return;
-          }
-          latestVersion = payload.version;
-          await navigator.serviceWorker.register(
-            `${base.replace(/\/$/, "")}/sw.js?v=${encodeURIComponent(latestVersion)}`,
-            { scope: base, updateViaCache: "none" },
-          );
-        } catch {
-          // Update checks are best-effort and must never interrupt the app.
-        }
-      }
-
-      void checkForUpdate();
-      const interval = window.setInterval(() => void checkForUpdate(), UPDATE_CHECK_INTERVAL_MS);
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && Date.now() - lastVersionCheck > 60_000) void checkForUpdate();
-      });
-      window.addEventListener("beforeunload", () => window.clearInterval(interval), { once: true });
-    }).catch(() => undefined);
+    void import("@/pwaManager").then((manager) => manager.startUpdateManager()).catch(() => undefined);
   });
 }

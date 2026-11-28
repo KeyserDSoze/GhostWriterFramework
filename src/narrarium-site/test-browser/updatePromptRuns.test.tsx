@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), save: vi.fn(async () => true) }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }), toast: mocks.toast }));
-vi.mock("@/store/saveStore", () => ({ triggerCurrentSave: mocks.save }));
+vi.mock("@/store/saveStore", () => ({ triggerCurrentSave: mocks.save, lastSaveFailure: () => null }));
 
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";

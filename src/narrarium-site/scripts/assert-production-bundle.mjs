@@ -46,6 +46,10 @@ const baseline = { entry: { rawBytes: 2_209_160, gzipBytes: 623_927 }, initialGr
 // costs them its route object, about 35. test/routePreload.test.mjs keeps the router to this list.
 const FIRST_VISIT_ROUTES = ["src/pages/public/PublicBasics.tsx", "src/pages/public/PublicDocs.tsx", "src/pages/public/McpPage.tsx", "src/routes/AuthProvidersRoute.tsx", "src/components/auth/LoginScreen.tsx", "src/pages/GitHubOAuthCallbackPage.tsx", "src/routes/AppShellRoute.tsx", "src/pages/BooksPage.tsx"];
 const APP_PAGES_MODULE = "src/routes/appPages.ts";
+// Not a route: the registration of the service worker, the checks for a new version and the retries of an install that failed (0.150.0). `pwa.ts` loads it once the page has been
+// drawn, from the entry, so its list (the entry's own vendor chunk, which is already there, and its file: a few dozen bytes) is the one list besides the routes. It used to be inside the
+// entry; out of it, the entry is smaller by what the checks of a phone that comes back from the background needed (src/pwaManager.ts).
+const PWA_MANAGER_MODULE = "src/pwaManager.ts";
 // The map and the lists of the entry: 6_289 raw bytes when the pages moved out (163 files, almost all in the closure of the shell of the app), and room
 // for about 40 more files in the closures of the routes of a first visit (each costs about 40 bytes, its name in the map and its index in a list).
 const ENTRY_PRELOAD_RAW_BUDGET = 8_000;
@@ -138,7 +142,7 @@ function preloadedWith(key) {
   visit(key);
   return files;
 }
-const allowedLists = new Map([...FIRST_VISIT_ROUTES, APP_PAGES_MODULE].map((source) => [manifestKeyOf(source), source]));
+const allowedLists = new Map([...FIRST_VISIT_ROUTES, APP_PAGES_MODULE, PWA_MANAGER_MODULE].map((source) => [manifestKeyOf(source), source]));
 const withList = [...new Set(manifest[entryKey]?.dynamicImports ?? [])].filter((key) => preloadedWith(key).size > 1);
 const strayLists = withList.filter((key) => !allowedLists.has(key)).map((key) => manifest[key]?.src ?? key);
 if (strayLists.length) throw new Error(`[production-bundle] The entry carries the preload list of ${strayLists.join(", ")}: the entry is in every route, so only the routes of a first visit (FIRST_VISIT_ROUTES) may be imported from it with their list. A page of the app is loaded through ${APP_PAGES_MODULE} (appPage("Name") in the router); anything else should be imported from a chunk that is not the entry.`);
@@ -201,7 +205,9 @@ report.budgets.routes = {
   // click and the Italian name of the Copilot's tool (its description shortened before raising). The page, the dialog, the room, their texts and the
   // documents themselves load when they are used. The entry of the Brainstormer in the Profiles group (119/37 bytes: its label in the two texts that are always loaded and its route) is
   // in the same figure.
-  mcp: { rawBytes: 796_500, gzipBytes: 255_000 }, // 795_439/254_630
+  // Raised in 0.150.0 by 500/500 bytes (the route is 796_618/255_097): the entry carries the way out of an app that does not update (reinstalling its files, in the page of a route
+  // that failed), what the page says when an update did not start, and the state of the install; the checks themselves left the entry for a chunk of their own (src/pwaManager.ts).
+  mcp: { rawBytes: 797_000, gzipBytes: 255_500 }, // 796_618/255_097
   login: { rawBytes: 940_000, gzipBytes: 292_500 }, // 929_737/289_244
   // Raised in 0.107.0 by the same margin (it was 2_703_000/819_500 for 2_675_530/810_894): the store of the shell follows the text of the step that runs
   // by the engine's own rule (applyLiveProgress, a chunk of 1_568/614 bytes it shares with the autopilot), so that no panel can disagree with the engine.

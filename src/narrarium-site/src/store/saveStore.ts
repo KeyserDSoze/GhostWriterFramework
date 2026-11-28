@@ -19,6 +19,12 @@ export const useSaveStore = create<SaveState>()((set) => ({
 }));
 
 let activeSave: Promise<boolean> | null = null;
+let failure: { message?: string } | null = null;
+
+/** Why the last save the app asked for did not happen: what it said when it threw, and nothing when it only answered that it did not save. `null` after a save that worked. */
+export function lastSaveFailure(): { message?: string } | null {
+  return failure;
+}
 
 /** Trigger the active page's save action (used by Ctrl+S and the context menu). */
 export async function triggerCurrentSave(): Promise<boolean> {
@@ -26,8 +32,8 @@ export async function triggerCurrentSave(): Promise<boolean> {
   if (!current || !current.dirty) return true;
   if (activeSave) return activeSave;
   activeSave = Promise.resolve(current.save())
-    .then((result) => result === true)
-    .catch(() => false)
+    .then((result) => { failure = result === true ? null : {}; return result === true; })
+    .catch((error: unknown) => { failure = { message: error instanceof Error ? error.message : String(error) }; return false; })
     .finally(() => { activeSave = null; });
   return activeSave;
 }
