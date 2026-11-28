@@ -53,3 +53,43 @@ export function roomForModel(result: Pick<WildcardRoomResult, "voices">): string
     return [`VOICE ${voice.persona.name} (${voice.persona.group}):`, ...voice.ideas.map((idea, index) => `  [${index + 1}] ${oneLine(idea.title)}: ${oneLine(idea.idea)}${idea.why ? ` Why: ${oneLine(idea.why)}.` : ""}${idea.changes.summary ? ` Changes: ${oneLine(idea.changes.summary)}.` : ""}${idea.risk ? ` Risk: ${oneLine(idea.risk)}.` : ""}`)].join("\n");
   }).join("\n");
 }
+
+const COST_WORDS = {
+  en: {
+    cost: (amount: string, asked: number) => `What the room cost: ${amount} for ${asked} ${asked === 1 ? "voice" : "voices"} asked, counted on the Costs page as «Wildcards' ideas».`,
+    unknown: (count: number) => `The cost of ${count} ${count === 1 ? "voice" : "voices"} is not known: its model has no price.`,
+    none: "The room has no price: its model has none, and its calls are counted on the Costs page as «Wildcards' ideas».",
+    cap: (amount: string) => `The room's money cap (${amount}) was reached.`,
+  },
+  it: {
+    cost: (amount: string, asked: number) => `Quanto è costata la stanza: ${amount} per ${asked} ${asked === 1 ? "voce interpellata" : "voci interpellate"}, contati nella pagina dei Costi come «Idee dei Fuori dal coro».`,
+    unknown: (count: number) => `Il costo di ${count} ${count === 1 ? "voce non è noto" : "voci non è noto"}: il suo modello non ha un prezzo.`,
+    none: "La stanza non ha un prezzo: il suo modello non ne ha, e le sue chiamate sono contate nella pagina dei Costi come «Idee dei Fuori dal coro».",
+    cap: (amount: string) => `È stato raggiunto il tetto di spesa della stanza (${amount}).`,
+  },
+};
+
+/**
+ * What a consultation cost, in one line for the chat and the model: the money of the voices that were asked (by currency, in the currency of the prices when a reply says
+ * none), the voices whose model has no price, and the money cap that stopped the others. `format` writes an amount (the app's money format).
+ */
+export function roomCostLine(result: Pick<WildcardRoomResult, "voices" | "capped">, input: { italian: boolean; currency: string; moneyCap?: number; format: (amount: number, currency: string) => string }): string {
+  const words = input.italian ? COST_WORDS.it : COST_WORDS.en;
+  const asked = result.voices.filter((voice) => voice.status !== "skipped");
+  const byCurrency = new Map<string, number>();
+  let unknown = 0;
+  for (const voice of asked) {
+    if (voice.costKnown === false || typeof voice.cost !== "number") {
+      unknown += 1;
+      continue;
+    }
+    const currency = voice.currency || input.currency;
+    byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + voice.cost);
+  }
+  const amounts = [...byCurrency].map(([currency, amount]) => input.format(amount, currency)).join(" + ");
+  return [
+    amounts ? words.cost(amounts, asked.length) : words.none,
+    amounts && unknown ? words.unknown(unknown) : "",
+    result.capped && input.moneyCap ? words.cap(input.format(input.moneyCap, input.currency)) : "",
+  ].filter(Boolean).join(" ");
+}

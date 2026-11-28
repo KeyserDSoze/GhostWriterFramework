@@ -206,12 +206,15 @@ describe("Ask the room", () => {
     }
     expect(outcome.kind).toBe("data");
     expect(outcome.text).toContain("VOICE The Subversive (provocateur):");
-    expect(outcome.text).toContain("Now synthesise for the author");
+    expect(outcome.text).toContain("Now weigh them for the author");
+    expect(calls[0].user).toContain("WHAT THE ROOM READS: book — The design of the book (the Synopsis)");
     expect(room).toHaveLength(1);
     expect(room[0]).toMatch(/^\*\*The room \(Fuori dal coro\): 3 voices\*\*/);
     expect(room[0]).toContain("> **The Subversive** · provocateur");
     expect(room[0]).toContain("> 1. **The Subversive: tell it from the tide** — Let the tide narrate the night of the flood.");
     expect(room[0]).toContain("_Advisory: never a score, and nothing is applied by itself._");
+    // What the three voices cost (the engine's fake prices each call at $0.001), after them.
+    expect(room[0]).toContain("_What the room cost: $0.003 for 3 voices asked, counted on the Costs page as «Wildcards' ideas»._");
   });
 
   it("keeps the Secrets Guardian out of Brainstorming's room, and says which voices it has", async () => {
@@ -223,6 +226,88 @@ describe("Ask the room", () => {
     const named = await runBrainstormTool({ tool: "ask_the_room", args: { question: "Why would it fail?", voices: ["The Naive", "antagonist"] } }, await env());
     expect(named.kind).toBe("data");
     expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["wildcards:naive", "wildcards:antagonist"]);
+  });
+
+  it("reads one chapter of the Synopsis with the entries beside it, the Synopsis in a line per entry around it, and no secret", async () => {
+    const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "Is this chapter strong enough?", target: "chapter", chapter: 2 } }, await env());
+    expect(outcome.kind).toBe("data");
+    const calls = (mocks.ai as Calls).calls;
+    expect(calls).toHaveLength(4);
+    for (const call of calls) {
+      expect(call.user).toContain("WHAT THE ROOM READS: chapter — Chapter 2: The key");
+      expect(call.user).toContain("THE CHAPTER THE ROOM READS:\nChapter 2 — The key");
+      expect(call.user).toContain("THE ENTRIES BESIDE IT:");
+      expect(call.user).toContain("Mira opens the vault.");
+      expect(call.user).toContain("SYNOPSIS:\nA harbor town built on glass hides a lie.\nChapter 1 — Arrival: Mira arrives at the glass harbor.");
+      expect(call.user).not.toContain("drowned");
+    }
+    expect(outcome.text).toContain("about Chapter 2: The key");
+  });
+
+  it("says when the chapter has no entry, and asks nobody", async () => {
+    const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "And this one?", target: "chapter", chapter: 9 } }, await env());
+    expect(outcome.kind).toBe("refused");
+    expect(outcome.text).toContain("Chapter 9 has no entry in the Synopsis (its entries: 1, 2, 3)");
+    expect((mocks.ai as Calls).calls).toHaveLength(0);
+    // A chapter target names its chapter, an idea target gives its idea: else nothing runs.
+    expect((await runBrainstormTool({ tool: "ask_the_room", args: { question: "?", target: "chapter" } }, await env())).kind).toBe("refused");
+    expect((await runBrainstormTool({ tool: "ask_the_room", args: { question: "?", target: "idea" } }, await env())).kind).toBe("refused");
+    expect((mocks.ai as Calls).calls).toHaveLength(0);
+  });
+
+  it("reads one idea of the conversation, with the Synopsis around it", async () => {
+    const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "Would this work?", target: "idea", idea: "The harbormaster is Mira's mother." } }, await env());
+    expect(outcome.kind).toBe("data");
+    for (const call of (mocks.ai as Calls).calls) {
+      expect(call.user).toContain("WHAT THE ROOM READS: conversation — An idea of the Brainstorming conversation");
+      expect(call.user).toContain("THE IDEA THE ROOM READS:\nThe harbormaster is Mira's mother.");
+      expect(call.user).toContain("Chapter 3 — The vault: Mira opens the vault.");
+    }
+  });
+
+  it("asks the narrative quality check without the voice that knows the secrets", async () => {
+    const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What does not hold?", preset: "quality-check" } }, await env());
+    expect(outcome.kind).toBe("data");
+    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["wildcards:ledger-keeper", "wildcards:continuity-keeper", "wildcards:domain-expert"]);
+  });
+
+  it("says what the room cost, in the chat and to the model, and keeps to the money cap the book's autopilot gives the room", async () => {
+    seed({ "autopilot/state.json": JSON.stringify({ ...STATE, options: { ...STATE.options, review: { wildcards: { moneyCap: 0.01 } } } }) });
+    const fake = createFakeAutopilotAi();
+    const asked: string[] = [];
+    mocks.ai = { complete: async (request: { label: string }) => { asked.push(request.label); return { ...(await fake.complete(request as never)), cost: 0.006, costKnown: true, currency: "EUR" }; } };
+    const room: string[] = [];
+    const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What would make it unforgettable?" } }, { ...(await env({ ...DEFAULT_SETTINGS, costCurrency: "EUR" })), room });
+    // One voice after the other: the third would start with €0.012 spent, over the cap of €0.01.
+    expect(asked).toEqual(["wildcards:subversive", "wildcards:cliche-hunter"]);
+    expect(room[0]).toContain("> **The Twist Engineer** · provocateur — not asked: the money cap of the room was reached");
+    expect(room[0]).toContain("_What the room cost: €0.012 for 2 voices asked, counted on the Costs page as «Wildcards' ideas». The room's money cap (€0.01) was reached._");
+    expect(outcome.text).toContain("What the room cost: €0.012 for 2 voices asked");
+  });
+
+  it("says when its model has no price, and in Italian", async () => {
+    const fake = createFakeAutopilotAi();
+    mocks.ai = { complete: async (request: never) => ({ ...(await fake.complete(request)), cost: undefined, costKnown: false }) };
+    const room: string[] = [];
+    await runBrainstormTool({ tool: "ask_the_room", args: { question: "Cosa ne pensate?" } }, { ...(await env()), italian: true, room });
+    expect(room[0]).toContain("_La stanza non ha un prezzo: il suo modello non ne ha, e le sue chiamate sono contate nella pagina dei Costi come «Idee dei Fuori dal coro»._");
+  });
+
+  it("is asked once in a turn: a second call is refused, and nobody is asked again", async () => {
+    const tools = { ...(await env()), room: [] as string[] };
+    expect((await runBrainstormTool({ tool: "ask_the_room", args: { question: "First?" } }, tools)).kind).toBe("data");
+    const calls = (mocks.ai as Calls).calls.length;
+    const again = await runBrainstormTool({ tool: "ask_the_room", args: { question: "Again?" } }, tools);
+    expect(again.kind).toBe("refused");
+    expect(again.text).toContain("The room was already asked in this turn");
+    expect((mocks.ai as Calls).calls).toHaveLength(calls);
+  });
+
+  it("is a helper Brainstorming may call on its own, at most once in a turn and never for small questions", () => {
+    const prompt = brainstormSystemPrompt("en");
+    expect(prompt).toContain("also on your own when a second opinion would really help");
+    expect(prompt).toContain("at most once in a turn, never for small questions");
+    expect(prompt).toContain("target chapter");
   });
 
   it("shows the voices before Brainstorming's synthesis in the turn's message", async () => {

@@ -7,6 +7,7 @@ import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTo
 import { isCopilotToolIdEnabled } from "@/assistant/tools/registry";
 import { BRAINSTORM_CANON_SECTIONS, brainstormContextText, summaryOf, type BrainstormContext } from "@/assistant/brainstorm/context";
 import { matchKey } from "@/lib/matchText";
+import { formatMoney } from "@/costs/money";
 import { heldLines } from "@/assistant/decisionHold";
 import { runScopedTool, scopedToolLines, toolData, toolRefused, type ScopedTool, type ScopedToolOutcome } from "@/assistant/scopedTools";
 import { filterEntries } from "@/outline/outlineModel";
@@ -338,20 +339,77 @@ const proposeBibleDecisions: BrainstormTool<{ decisions?: Array<z.infer<typeof d
 
 /** Voices of the room a request of Brainstorming may ask, at most and by default. */
 const ROOM_MAX_VOICES = 4;
+/** What the room reads: the whole design of the book (the Synopsis), one chapter of it, or one idea of the conversation. */
+const ROOM_TARGETS = ["design", "chapter", "idea"] as const;
+type RoomTarget = (typeof ROOM_TARGETS)[number];
+/** The presets Brainstorming may ask; the quality check is asked without the voices that know the secrets (Brainstorming sees none). */
+const ROOM_PRESETS = ["creative-room", "pre-mortem", "quality-check"] as const;
+/** The outline of the Synopsis the voices read beside a chapter or an idea: each entry in a line, so that they see where it sits. */
+const ROOM_OUTLINE_CHARS = 12_000;
+
+/** The Synopsis in one line per entry, for the voices that read one chapter or one idea: the book they belong to, at a glance. */
+function synopsisOutline(context: BrainstormContext): string {
+  const lines = context.synopsis.outline.chapters.map((entry) => `Chapter ${entry.number}${entry.title ? ` — ${entry.title}` : ""}: ${clipMiddle(entry.body.replace(/\s+/g, " ").trim(), 240) || "(no text yet)"}`);
+  return clipMiddle([context.description.trim(), ...lines].filter(Boolean).join("\n"), ROOM_OUTLINE_CHARS);
+}
+
+/** What the room reads for a target, and how it is named: the design whole, a chapter with the entries beside it, or an idea. `null`: the chapter has no entry. */
+function roomMaterial(context: BrainstormContext, args: { target?: RoomTarget; chapter?: number; idea?: string }, italian: boolean): { target: { kind: "book" | "chapter" | "conversation"; chapter?: number; label: string }; material: string; synopsis?: string } | null {
+  const target = args.target ?? "design";
+  if (target === "chapter") {
+    const entries = context.synopsis.outline.chapters;
+    const entry = entries.find((candidate) => candidate.number === args.chapter);
+    if (!entry) return null;
+    const beside = entries.filter((candidate) => candidate.number === entry.number - 1 || candidate.number === entry.number + 1);
+    const written = context.written.find((chapter) => chapter.number === entry.number);
+    const label = `${italian ? "Capitolo" : "Chapter"} ${entry.number}${entry.title ? `: ${entry.title}` : ""}`;
+    return {
+      target: { kind: "chapter", chapter: entry.number, label },
+      material: [
+        `THE CHAPTER THE ROOM READS:\n${entryText(entry, WHOLE_ENTRY_CHARS)}`,
+        written?.summary ? `ITS CHAPTER IS WRITTEN; ITS SUMMARY:\n${clipMiddle(written.summary, WHOLE_ENTRY_CHARS)}` : "",
+        beside.length ? `THE ENTRIES BESIDE IT:\n${beside.map((candidate) => entryText(candidate, LISTED_ENTRY_CHARS)).join("\n\n")}` : "",
+      ].filter(Boolean).join("\n\n"),
+      synopsis: synopsisOutline(context),
+    };
+  }
+  if (target === "idea") {
+    return {
+      target: { kind: "conversation", label: italian ? "Un'idea della conversazione di Brainstorming" : "An idea of the Brainstorming conversation" },
+      material: `THE IDEA THE ROOM READS:\n${args.idea!.trim()}`,
+      synopsis: synopsisOutline(context),
+    };
+  }
+  return { target: { kind: "book", label: italian ? "Il progetto del libro (la Sinossi)" : "The design of the book (the Synopsis)" }, material: brainstormContextText(context) };
+}
 
 /**
- * Ask the room: two to four wildcards («Fuori dal coro») read the Synopsis and the author's question, each in a call of its own, and answer as their own
- * characters with ideas, never a score. The chat shows them before the synthesis; the model reads them to synthesise, and turns the ideas the author likes
- * into a proposal of the Synopsis only as every proposal is made. Brainstorming never sees a secret, so no voice that knows them sits in its room.
+ * Ask the room: two to four wildcards («Fuori dal coro») read the whole design of the book, one chapter of it or one idea of the conversation, with the author's question, each
+ * in a call of its own, and answer as their own characters with ideas, never a score. The chat shows them, and what they cost, before the synthesis; the model reads them to
+ * weigh them, and turns the ideas the author likes into a proposal of the Synopsis only as every proposal is made. Brainstorming never sees a secret, so no voice that knows them
+ * sits in its room. The room's money cap is the one the book's autopilot gives its consultations (`review.wildcards.moneyCap`): with it, the voices are asked one at a time and
+ * none starts once the others cost that much. Once in a turn: a second call is refused, and the model synthesises what the room said.
  */
-const askTheRoom: BrainstormTool<{ question: string; voices?: string[]; preset?: "creative-room" | "pre-mortem" }> = {
+const askTheRoom: BrainstormTool<{ question: string; target?: RoomTarget; chapter?: number; idea?: string; voices?: string[]; preset?: (typeof ROOM_PRESETS)[number] }> = {
   id: "ask_the_room",
-  description: "asks 2 to 4 wildcards of the room («Fuori dal coro»: provocateurs such as subversive, devils-advocate, cliche-hunter, twist-engineer, genre-guest, naive, antagonist, chaos-maker, poet, or the author's own) about the Synopsis and a question; each answers as its own character with ideas, never a score. The author sees their answers in the chat; you get them back to synthesise: what they agree on, the strongest idea, the risks. Choose the voices by slug or name, or a preset (creative-room, pre-mortem); without either, the creative room",
-  args: '{"question":"what the author asks the room","voices"?:["subversive","antagonist"],"preset"?:"creative-room|pre-mortem"}',
-  schema: z.object({ question: z.string().trim().min(1).max(2_000), voices: z.array(z.string().trim().min(1).max(120)).max(ROOM_MAX_VOICES).optional(), preset: z.enum(["creative-room", "pre-mortem"]).optional() }).strict(),
+  description: "asks 2 to 4 wildcards of the room («Fuori dal coro»: provocateurs such as subversive, devils-advocate, cliche-hunter, twist-engineer, genre-guest, naive, antagonist, chaos-maker, poet; sentinels such as ledger-keeper, continuity-keeper, domain-expert; or the author's own) about the whole design (target design, the default), one chapter of the Synopsis (target chapter, with its number) or one idea of the conversation (target idea, with the idea in a few sentences), and a question; each answers as its own character with ideas or findings, never a score. The author sees their answers and what they cost in the chat; you get them back to weigh: what they agree on, the strongest idea, the risks. Choose the voices by slug or name, or a preset (creative-room, pre-mortem, quality-check); without either, the creative room. At most once in a turn",
+  args: '{"question":"what the room is asked","target"?:"design|chapter|idea","chapter"?:N,"idea"?:"the idea to put to the room","voices"?:["subversive","antagonist"],"preset"?:"creative-room|pre-mortem|quality-check"}',
+  schema: z.object({
+    question: z.string().trim().min(1).max(2_000),
+    target: z.enum(ROOM_TARGETS).optional(),
+    chapter: number.optional(),
+    idea: z.string().trim().min(1).max(4_000).optional(),
+    voices: z.array(z.string().trim().min(1).max(120)).max(ROOM_MAX_VOICES).optional(),
+    preset: z.enum(ROOM_PRESETS).optional(),
+  }).strict()
+    .refine((args) => args.target !== "chapter" || args.chapter !== undefined, { message: "a chapter target needs the number of the chapter (chapter)" })
+    .refine((args) => args.target !== "idea" || Boolean(args.idea), { message: "an idea target needs the idea (idea)" }),
   async run(args, env) {
     const { context, settings, italian } = env;
-    const [{ pickWildcardVoices, runWildcardRoom }, { rejectedFromJournal, roomAi, roomPanelOf, roomWindow }, { roomForModel, roomTranscript }] = await Promise.all([import("narrarium-engine"), import("@/wildcards/roomRunner"), import("@/wildcards/roomText")]);
+    if (env.room?.length) return refused("ask_the_room", "The room was already asked in this turn: weigh what it said, and ask it again in another turn if the author wants.");
+    const reads = roomMaterial(context, args, italian);
+    if (!reads) return refused("ask_the_room", `Chapter ${args.chapter} has no entry in the Synopsis (its entries: ${context.synopsis.outline.chapters.map((entry) => entry.number).join(", ") || "none"}), so the room was not asked.`);
+    const [{ pickWildcardVoices, runWildcardRoom }, { rejectedFromJournal, roomAi, roomPanelOf, roomWindow }, { roomCostLine, roomForModel, roomTranscript }] = await Promise.all([import("narrarium-engine"), import("@/wildcards/roomRunner"), import("@/wildcards/roomText")]);
     const files = context.source.readFolder ? await context.source.readFolder("wildcards/").catch(() => []) : [];
     // No voice that knows the secrets as the author does: Brainstorming keeps them out of its whole conversation.
     const panel = roomPanelOf(settings, context.language || settings.ui.language, files).filter((profile) => !(profile.group === "sentinel" && profile.secrets === "author"));
@@ -359,27 +417,38 @@ const askTheRoom: BrainstormTool<{ question: string; voices?: string[]; preset?:
     if (!voices.length) return refused("ask_the_room", `No wildcard of the room answers to ${args.voices?.length ? args.voices.map((voice) => `«${voice}»`).join(", ") : `the preset ${args.preset ?? "creative-room"}`} (the ones that are on: ${panel.filter((profile) => profile.enabled).map((profile) => profile.slug).join(", ")}).`);
     const journal = (await context.source.readFiles(["bible/ideas.yml"]).catch(() => []))[0]?.content;
     const window = roomWindow(settings);
+    const moneyCap = roomMoneyCap(context);
     const result = await runWildcardRoom({
       ai: roomAi({ settings, book: context.book, ...(env.accountScope !== undefined ? { accountScope: env.accountScope } : {}), ...(env.signal ? { signal: env.signal } : {}) }),
       voices,
-      target: { kind: "conversation", label: italian ? "La conversazione di Brainstorming" : "The Brainstorming conversation" },
-      material: brainstormContextText(context),
-      context: { title: context.title, language: context.language || settings.ui.language },
+      target: reads.target,
+      material: reads.material,
+      context: { title: context.title, language: context.language || settings.ui.language, ...(reads.synopsis ? { synopsis: reads.synopsis } : {}) },
       question: args.question,
       rejected: rejectedFromJournal(journal),
-      parallel: ROOM_MAX_VOICES,
+      // With a money cap the voices are asked one at a time, so that the cap is checked before each; without one, together.
+      parallel: moneyCap ? 1 : ROOM_MAX_VOICES,
+      ...(moneyCap ? { moneyCap } : {}),
       ...(window ? { windowTokens: window } : {}),
       cacheKey: `${context.book.id}/wildcards`,
       ...(env.signal ? { signal: env.signal } : {}),
     });
-    env.room?.push(roomTranscript(result, italian));
+    const cost = roomCostLine(result, { italian, currency: settings.costCurrency || "USD", ...(moneyCap ? { moneyCap } : {}), format: (amount, currency) => formatMoney(amount, currency, { locale: italian ? "it" : "en" }) });
+    env.room?.push(`${roomTranscript(result, italian)}\n\n_${cost}_`);
     return data("ask_the_room", [
-      `The room answered (${result.voices.filter((voice) => voice.status === "ok").length} of ${result.voices.length} voices); the author already sees each voice in the chat, so do not repeat them one by one.`,
+      `The room answered (${result.voices.filter((voice) => voice.status === "ok").length} of ${result.voices.length} voices) about ${reads.target.label}; the author already sees each voice and what the room cost in the chat, so do not repeat them one by one.`,
       roomForModel(result),
-      "Now synthesise for the author, briefly: what the voices agree on, the strongest idea and why, the risks, and what you would do. Offer to turn the ideas the author chooses into a proposal of the Synopsis; propose it only when the author asks or agrees.",
+      cost,
+      "Now weigh them for the author, briefly: what the voices agree on, the strongest idea and why, the risks, and what you would do. What they give is advisory: offer to turn the ideas the author chooses into a proposal of the Synopsis; propose it only when the author asks or agrees.",
     ].join("\n"));
   },
 };
+
+/** The money one consultation may spend: the cap the book's autopilot gives the room (`review.wildcards.moneyCap`), when it has one. */
+function roomMoneyCap(context: BrainstormContext): number | undefined {
+  const cap = context.state?.options?.review?.wildcards?.moneyCap;
+  return typeof cap === "number" && Number.isFinite(cap) && cap > 0 ? cap : undefined;
+}
 
 const TOOLS = [readSynopsis, readSynopsisEntry, readChapterSummary, readCanonEntry, proposeSynopsisEdits, importSynopsisText, checkSynopsis, saveBrainstormNotes, proposeBibleDecisions, askTheRoom] as const;
 
