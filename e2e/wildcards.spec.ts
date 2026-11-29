@@ -551,6 +551,68 @@ test("the design dialog asks the wildcards first: they read the plan before the 
   expect(openAi).toEqual([]);
 });
 
+test("the design dialog asks the wildcards before the pitches when the author ticks it: the creative room opens up the idea, and the Brainstormer's pitches read what the director accepted", async ({ page }) => {
+  test.setTimeout(240_000);
+  const github = watchGitHub(page);
+  const pitches: string[] = [];
+  const stub = await startProvider({ answers: { design_pitches: (user) => { pitches.push(user); return undefined; } } });
+  try {
+    const seeded = { ...(await describedBook()), id: "book-wildcards-pitches", repo: "e2e-local-wildcards-pitches" };
+    const { openAi } = await seed(page, settingsOf(stub.url, [seeded]), [seeded]);
+    await openApp(page);
+    await page.goto("app/books", { waitUntil: "domcontentloaded" });
+    await waitForAiSettings(page, stub.url);
+
+    // «Design the book» proposes pitches by default: the switch of the room before them is there, off; ticked, it says what a consultation adds.
+    await page.goto(`app/books/${seeded.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
+    const dialog = page.getByRole("dialog", { name: "Design the book" });
+    await dialog.getByLabel("Chapters", { exact: true }).fill("1");
+    const room = dialog.getByRole("checkbox", { name: "The wildcards open up the idea before the pitches", exact: true });
+    await expect(room).not.toBeChecked();
+    await room.check();
+    await expect(room).toHaveAccessibleDescription(/Before the Brainstormer proposes the pitches[\s\S]*One consultation \(4 voices and the director's triage\): 5–10 AI calls/);
+    // The switch goes away with the pitches, and comes back with them.
+    await dialog.getByRole("checkbox", { name: "Propose alternative pitches first", exact: true }).uncheck();
+    await expect(room).toHaveCount(0);
+    await dialog.getByRole("checkbox", { name: "Propose alternative pitches first", exact: true }).check();
+    await expect(room).toBeChecked();
+    // On a phone, and at 320 px, the dialog has no sideways scroll; the words of the switch are readable in both themes (WCAG 2.2 AA: 4.5).
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await overflowing(dialog), `what is wider than the dialog at ${width} px`).toEqual([]);
+      expect(await horizontalOverflow(dialog), `the dialog at ${width} px`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    for (const theme of ["light", "dark"] as const) {
+      await setTheme(page, theme);
+      expect(await contrast(dialog.getByText("The wildcards open up the idea before the pitches", { exact: true })), `the label in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
+      expect(await contrast(dialog.locator("[data-design-wildcards-estimate]")), `the estimate in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
+    }
+    await setTheme(page, "light");
+    await dialog.getByRole("button", { name: "Design 1 chapter", exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 20_000 });
+
+    // The run: the room first, once, then the pitches, which read what the director accepted.
+    const facts = await waitForAutopilot(page, seeded.repo, ["paused"], 180_000);
+    expect(facts.review, "the run's policy").toEqual({ wildcards: { pitches: true } });
+    const kinds = facts.done.map((step) => step.split(":")[0]);
+    expect(kinds.filter((kind) => kind === "wildcards"), facts.done.join(", ")).toHaveLength(1);
+    expect(kinds.indexOf("wildcards"), facts.done.join(", ")).toBe(kinds.indexOf("design-pitches") - 1);
+    expect(stub.asked.filter((tool) => tool === "wildcard_ideas"), stub.asked.join(", ")).toHaveLength(4);
+    expect(stub.asked.indexOf("wildcard_triage")).toBeLessThan(stub.asked.indexOf("design_pitches"));
+    expect(pitches).toHaveLength(1);
+    expect(pitches[0]).toContain("THE ROOM'S IDEAS THE DIRECTOR ACCEPTED (before the pitches):\nIDEAS ACCEPTED FROM THE ROOM (Fuori dal coro)");
+    const [journal] = await filesUnder(page, seeded.repo, "bible/ideas.yml");
+    expect(journal?.text).toContain("preset: creative-room");
+    expect(journal?.text).toContain("The author's idea (before the pitches)");
+    expect(github, "no request went to GitHub").toEqual([]);
+    expect(openAi).toEqual([]);
+  } finally {
+    await stub.close();
+  }
+});
+
 test("«Review the design» asks the wildcards first when the author ticks it: a pre-mortem of the design, triaged by the director, that the review of the chapters reads", async ({ page }) => {
   test.setTimeout(240_000);
   const github = watchGitHub(page);
@@ -646,6 +708,8 @@ test("a review of the book that stalls asks the room in the browser: two voices 
   const readable: Array<[string, ReturnType<Page["locator"]>]> = [
     ["the intro", part.locator("p").first()],
     ["a hint", part.locator(`[id$='-wildcards-plateau-hint']`)],
+    ["the name of a group of switches", part.locator("legend").first()],
+    ["a hint of the design", part.locator(`[id$='-wildcards-designPlateau-hint']`)],
     ["the note on the round for the whole book", part.locator("[data-wildcards-needs-book-round]")],
     ["the estimate", part.locator("[data-wildcards-estimate]")],
   ];
