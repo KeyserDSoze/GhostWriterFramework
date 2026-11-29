@@ -8,7 +8,8 @@ import { advanceRevisionCampaign, campaignChapter, chapterVote } from "./campaig
 import { readerGate, reviewMaxRounds, reviewReaderRounds, reviewWildcards, type ReaderTargets } from "./review-policy.js";
 import { blockersText, readerStanding } from "./review-readers.js";
 import { planBatchChapters } from "./design.js";
-import { nextDesignReview, nextPitchStep } from "./design-flow.js";
+import { nextPitchStep } from "./design-flow.js";
+import { nextDesignReview } from "./design-review-next.js";
 import { completionReadyMessage, describeCompletionTask, nextCompletionStep } from "./design-complete.js";
 import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
 import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./design-review-rounds.js";
