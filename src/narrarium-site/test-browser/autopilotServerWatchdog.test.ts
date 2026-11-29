@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AutopilotActivity, ServerBookSummary } from "narrarium-engine";
+import { ServerRequestError, type AutopilotActivity, type ServerBookSummary } from "narrarium-engine";
 import { FakeStreamServer } from "./helpers/fakeStreamServer";
 
 const mocks = vi.hoisted(() => ({ connect: null as null | ((options: unknown) => Promise<unknown>) }));
@@ -49,6 +49,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Reflect.deleteProperty(document, "visibilityState");
+  Reflect.deleteProperty(document, "hidden");
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   autopilotRuntime.ensureServerStream();
   useAutopilotStore.setState({ server: { ...IDLE }, views: {}, live: {}, summaries: {}, feed: [] });
@@ -135,6 +137,286 @@ describe("a live connection that went quiet", () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [SERVER_BOOK, LOCAL_BOOK] } });
     autopilotRuntime.ensureServerStream();
     await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(server.streams).toHaveLength(1);
+    expect(status()).toBe("disabled");
+  });
+});
+
+/** The screen of the phone locks and unlocks: the browser says the page is hidden, and then shown again. */
+function show(state: "visible" | "hidden") {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => state === "hidden" });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+/** What the status of the connection went through, in order. */
+function recordStatuses(): { seen: string[]; stop: () => void } {
+  const seen: string[] = [];
+  const stop = useAutopilotStore.subscribe((state) => {
+    if (seen[seen.length - 1] !== state.server.status) seen.push(state.server.status);
+  });
+  return { seen, stop };
+}
+
+const unreachable = () => new ServerRequestError("The personal server is not reachable at http://127.0.0.1:24242.", 0, "unreachable");
+const reachable = () => async () => ({ client: server.client("solo"), info: { serverId: "server-1", label: "Home server" }, fingerprint: PIN });
+/** A connection attempt that waits for a network that is away, until it is cancelled. */
+const hanging = (calls: { count: number }) => (options: unknown) => {
+  calls.count += 1;
+  const { signal } = options as { signal: AbortSignal };
+  return new Promise<never>((_resolve, reject) => signal.addEventListener("abort", () => reject(unreachable()), { once: true }));
+};
+
+describe("a page that comes back after being away", () => {
+  it("opens the connection again the moment the phone wakes, and says it is reconnecting meanwhile", async () => {
+    connect();
+    await settle();
+    const { seen, stop } = recordStatuses();
+    show("hidden");
+    // The screen is locked: nothing runs, nothing arrives, and the network drops the connection without a word.
+    vi.setSystemTime(Date.now() + 40_000);
+    show("visible");
+    await settle();
+    stop();
+
+    expect(seen).toEqual(["reconnecting", "online"]);
+    expect(server.streams[0].state).toBe("ended");
+    expect(server.streams).toHaveLength(2);
+    expect(server.snapshotRequests).toEqual([SERVER_BOOK.id]);
+  });
+
+  it("does not wait for the heartbeat limit even when the phone slept for a few seconds only", async () => {
+    connect();
+    await settle();
+    show("hidden");
+    vi.setSystemTime(Date.now() + 12_000);
+    show("visible");
+    await settle();
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("keeps a connection that the server went on talking to while the page was hidden", async () => {
+    server.startHeartbeats(15_000);
+    connect();
+    await settle();
+    show("hidden");
+    await vi.advanceTimersByTimeAsync(60_000);
+    show("visible");
+    await settle();
+    expect(server.streams).toHaveLength(1);
+    expect(server.snapshotRequests).toEqual([]);
+  });
+
+  it("keeps the connection when the page was hidden for a moment", async () => {
+    connect();
+    await settle();
+    show("hidden");
+    await vi.advanceTimersByTimeAsync(3_000);
+    show("visible");
+    await settle();
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    expect(server.streams).toHaveLength(1);
+  });
+
+  it("finds a hidden page whose connection went quiet when it is shown, without waiting for the limit", async () => {
+    connect();
+    await settle();
+    show("hidden");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(server.streams).toHaveLength(1);
+    show("visible");
+    await settle();
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("notices that a shown page was suspended (a laptop closed) from its own timers, without any event of the page", async () => {
+    connect();
+    await settle();
+    vi.setSystemTime(Date.now() + 30_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settle();
+    expect(server.streams[0].state).toBe("ended");
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("does not take a page that is hidden and slowed down for one that was suspended", async () => {
+    connect();
+    await settle();
+    show("hidden");
+    // A browser lets a hidden page's timers run once a minute, and the network goes on delivering.
+    vi.setSystemTime(Date.now() + 60_000);
+    server.push({ event: "heartbeat", data: { at: new Date().toISOString() } });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settle();
+    expect(server.streams).toHaveLength(1);
+  });
+
+  it("opens the connection again when the network comes back", async () => {
+    connect();
+    await settle();
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(server.streams[0].state).toBe("ended");
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("opens it again when the page is restored from the back/forward cache, and when it is resumed after a freeze, but not at an ordinary pageshow", async () => {
+    connect();
+    await settle();
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+    await settle();
+    expect(server.streams).toHaveLength(1);
+
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await settle();
+    expect(server.streams).toHaveLength(2);
+
+    document.dispatchEvent(new Event("resume"));
+    await settle();
+    expect(server.streams).toHaveLength(3);
+  });
+
+  it("looks again at a connection that was silent for longer than a heartbeat when the window gets the focus", async () => {
+    connect();
+    await settle();
+    await vi.advanceTimersByTimeAsync(10_000);
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    expect(server.streams).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    expect(server.streams[0].state).toBe("ended");
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("says offline when the network goes away, and connects again at once when it is back, whatever the pause had grown to", async () => {
+    connect();
+    await settle();
+    mocks.connect = async () => { throw unreachable(); };
+    window.dispatchEvent(new Event("offline"));
+    await vi.advanceTimersByTimeAsync(2_100);
+    await settle();
+    expect(status()).toBe("offline");
+    expect(useAutopilotStore.getState().server.message).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(4_100 + 8_100);
+    expect(status()).toBe("offline");
+
+    mocks.connect = reachable();
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(status()).toBe("online");
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("ends the pause between two attempts when the page is shown again after being away", async () => {
+    mocks.connect = async () => { throw unreachable(); };
+    connect();
+    await vi.advanceTimersByTimeAsync(2_100 + 4_100);
+    expect(status()).toBe("offline");
+    mocks.connect = reachable();
+    show("hidden");
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(status()).toBe("offline");
+    show("visible");
+    await settle();
+    expect(status()).toBe("online");
+  });
+
+  it("cancels an attempt that waits on a network that is away when the network comes back, and makes it again at once", async () => {
+    connect();
+    await settle();
+    const calls = { count: 0 };
+    mocks.connect = hanging(calls);
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(calls.count).toBe(1);
+    expect(status()).toBe("reconnecting");
+
+    mocks.connect = reachable();
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(status()).toBe("online");
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("makes an attempt again at once, with more time, when it stalls on a dead connection, and says offline only after three", async () => {
+    connect();
+    await settle();
+    const calls = { count: 0 };
+    mocks.connect = hanging(calls);
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(calls.count).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(calls.count).toBe(2);
+    expect(status()).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(7_900);
+    expect(calls.count).toBe(2);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(calls.count).toBe(3);
+    expect(status()).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(status()).toBe("offline");
+
+    mocks.connect = reachable();
+    await vi.advanceTimersByTimeAsync(2_100);
+    await settle();
+    expect(status()).toBe("online");
+  });
+
+  it("gives up a new connection that delivers nothing at all, not even the server's greeting, after twenty seconds", async () => {
+    server.sendsHello = false;
+    connect();
+    await settle();
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(server.streams).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    await settle();
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("opens again at once a connection that was alive and was reset under the read, and says reconnecting, not offline", async () => {
+    connect();
+    await settle();
+    await vi.advanceTimersByTimeAsync(20_000);
+    const { seen, stop } = recordStatuses();
+    server.open[0].fail(new TypeError("network error"));
+    await settle();
+    stop();
+
+    expect(seen).toEqual(["reconnecting", "online"]);
+    expect(useAutopilotStore.getState().server.message).toBeNull();
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("keeps the pause for a connection that breaks as soon as it is made", async () => {
+    connect();
+    await settle();
+    await vi.advanceTimersByTimeAsync(1_000);
+    server.open[0].fail(new TypeError("network error"));
+    await settle();
+    expect(status()).toBe("offline");
+    expect(server.streams).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_100);
+    await settle();
+    expect(server.streams).toHaveLength(2);
+  });
+
+  it("stops listening to the page once the connection is switched off", async () => {
+    connect();
+    await settle();
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [SERVER_BOOK, LOCAL_BOOK] } });
+    autopilotRuntime.ensureServerStream();
+    await settle();
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("resume"));
+    vi.setSystemTime(Date.now() + 60_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
     expect(server.streams).toHaveLength(1);
     expect(status()).toBe("disabled");
   });

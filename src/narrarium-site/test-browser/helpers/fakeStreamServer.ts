@@ -7,6 +7,8 @@ export interface OpenStream {
   push: (message: ServerStreamMessage) => void;
   /** The server closes the stream: the client's read ends. */
   end: () => void;
+  /** The connection breaks under the client's read (the system reset it): the read fails. */
+  fail: (error: unknown) => void;
 }
 
 const INFO: ServerInfo = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.0", engineVersion: "0.1.2", serverId: "server-1", label: "Home server", git: true, features: [] };
@@ -73,7 +75,7 @@ export class FakeStreamServer {
             reject(new ServerRequestError(`This client already holds ${server.streamLimit} live connections.`, 429, "too_many_streams"));
             return;
           }
-          const stream: OpenStream = { tab, state: "open", push: (message) => { if (stream.state === "open") onMessage(message); }, end: () => finish() };
+          const stream: OpenStream = { tab, state: "open", push: (message) => { if (stream.state === "open") onMessage(message); }, end: () => finish(), fail: (error) => finish(error) };
           server.streams.push(stream);
           const finish = (error?: unknown) => {
             if (stream.state === "open") stream.state = "ended";

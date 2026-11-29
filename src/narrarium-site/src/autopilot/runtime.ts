@@ -94,6 +94,7 @@ import {
   type SyncOutcomeKind,
 } from "@/autopilot/store";
 import { rememberLearnedModel } from "@/autopilot/learnedModels";
+import { isReturn, onPageEvent, pauseUntilReturn } from "@/autopilot/pageLife";
 import { StreamWatchdog } from "@/autopilot/streamWatchdog";
 import { budgetsApply, startWithBudgets } from "@/autopilot/startBudgets";
 import { latestSummary } from "@/autopilot/summary";
@@ -157,6 +158,21 @@ const RELAY_TIMEOUT_MS = 4000;
 const REFRESH_INTERVAL_WHILE_RUNNING_MS = 4000;
 /** The server sends a `heartbeat` every 15 seconds: a connection that delivered nothing for three times as long is dead. */
 const STREAM_IDLE_LIMIT_MS = 45_000;
+/** The pause after a connection to the server failed: it doubles up to the longest, and starts again when the connection holds. */
+const RECONNECT_FIRST_MS = 2000;
+const RECONNECT_LONGEST_MS = 30_000;
+/** A connection that lasted this long was a real one: when it breaks it is opened again at once, instead of waiting as for a server that keeps refusing. */
+const STEADY_CONNECTION_MS = 10_000;
+/**
+ * A request sent on a connection that the network dropped waits for its own timeout (the browser reuses the dead one): the attempt to connect again is given this long
+ * the first time, then longer, and made again at once when it stalls, since the abandoned request closed the dead connection and the next one opens a new one.
+ */
+const CONNECT_FIRST_LIMIT_MS = 4000;
+const CONNECT_LIMIT_MS = 10_000;
+/** After this many attempts that stalled in a row the server is not reachable: the author is told, and the pause begins. */
+const CONNECT_STALLS = 3;
+/** A new live connection that delivers nothing for this long (not even the server's `hello`) is dead before it began; the server's heartbeat comes every 15 seconds. */
+const STREAM_OPEN_LIMIT_MS = 20_000;
 /** A handover that waits for a run to end looks at it again this often, besides when the live events say it ended: a connection that lost an event must not hold the plan for ever. */
 const HANDOVER_POLL_MS = 5000;
 /** A run that cannot be seen this many times in a row is not waited for any longer: the plan fails and says why. */
@@ -271,23 +287,6 @@ function hashKey(value: string): string {
     second = (second ^ (second >>> 13)) >>> 0;
   }
   return first.toString(16).padStart(8, "0") + second.toString(16).padStart(8, "0");
-}
-
-/** Wait, but wake up when the signal aborts. */
-function sleep(milliseconds: number, signal: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const finish = () => {
-      window.clearTimeout(timer);
-      signal.removeEventListener("abort", finish);
-      resolve();
-    };
-    const timer = window.setTimeout(finish, milliseconds);
-    signal.addEventListener("abort", finish, { once: true });
-  });
 }
 
 /** Resolves when the signal aborts, and not before. */
@@ -1732,7 +1731,7 @@ export class BrowserAutopilotRuntime {
     const inner = new AbortController();
     const abortInner = () => inner.abort();
     outer.addEventListener("abort", abortInner, { once: true });
-    const watchdog = new StreamWatchdog(STREAM_IDLE_LIMIT_MS, abortInner);
+    const watchdog = new StreamWatchdog(STREAM_IDLE_LIMIT_MS, abortInner, STREAM_OPEN_LIMIT_MS);
     try {
       await client.stream((message) => {
         watchdog.touch();
@@ -1774,19 +1773,44 @@ export class BrowserAutopilotRuntime {
     void ensureCallsHost();
   }
 
+  /**
+   * Follow the server for as long as the stream is wanted: connect, read, and connect again when the connection ends, goes quiet, or the page comes back from
+   * being away (`pageLife`: a phone that slept lost it without a word). The first pause after a failure is short and grows to half a minute; it ends at once when
+   * the page comes back or the network does.
+   */
   private async followServer(stream: FollowedStream): Promise<void> {
     const { connection } = stream;
     const signal = stream.controller.signal;
-    let delay = 2000;
+    let delay = RECONNECT_FIRST_MS;
     // A tab that took the connection over from another one starts as if it had been connected before: there was a gap.
     let connectedBefore = stream.sawLeader;
     let lost = false;
+    let connectedAt: number | null = null;
+    let stalls = 0;
     while (!signal.aborted) {
       this.publish(stream, { status: lost ? "reconnecting" : "connecting" });
+      // What the attempt asks of the server is cancelled with the connection, and with an attempt that the page's coming back made stale: a request that was sent into a dead network waits for its own timeout.
+      const attempt = new AbortController();
+      const cancelAttempt = () => attempt.abort();
+      signal.addEventListener("abort", cancelAttempt, { once: true });
+      let returned = false;
+      let stalled = false;
+      const unwatch = onPageEvent((event) => {
+        if (!isReturn(event)) return;
+        returned = true;
+        cancelAttempt();
+      });
+      const stallTimer = setTimeout(() => {
+        stalled = true;
+        cancelAttempt();
+      }, Math.min(CONNECT_LIMIT_MS, CONNECT_FIRST_LIMIT_MS * (stalls + 1)));
       try {
         // The token is sent only to the server that proves the pinned identity.
-        const { client, info } = await this.connect({ connection, fresh: true, signal });
+        const { client, info } = await this.connect({ connection, fresh: true, signal: attempt.signal });
         const books = await client.listBooks();
+        unwatch();
+        clearTimeout(stallTimer);
+        stalls = 0;
         if (signal.aborted) return;
         this.publish(stream, { status: "online", info, message: null, books });
         void client.updates().then((updates) => {
@@ -1796,22 +1820,45 @@ export class BrowserAutopilotRuntime {
         this.copyHostedCalls(client, info, "open");
         if (connectedBefore) this.afterReconnect(stream);
         connectedBefore = true;
-        lost = false;
-        delay = 2000;
+        lost = true;
+        connectedAt = Date.now();
+        delay = RECONNECT_FIRST_MS;
         const ended = await this.readStream(stream, client);
         if (signal.aborted) return;
-        lost = true;
+        connectedAt = null;
         this.publish(stream, { status: "reconnecting", message: null });
         // A connection that went quiet is opened again at once; one the server closed gets the usual short pause.
         if (ended === "silent") continue;
       } catch (error) {
+        unwatch();
         if (signal.aborted) return;
         const fatal = (error instanceof ServerRequestError && error.status === 401) || error instanceof ServerIdentityError || error instanceof ServerAddressError;
+        const steady = connectedAt !== null && Date.now() - connectedAt >= STEADY_CONNECTION_MS;
+        connectedAt = null;
+        // The page came back while the attempt waited on a network that was away: the attempt is made again now.
+        if (returned) continue;
+        // The attempt waited too long on a connection that may be dead: again at once, with more time, and the author is told only when it keeps happening.
+        if (stalled) {
+          stalls += 1;
+          if (stalls < CONNECT_STALLS) continue;
+          stalls = 0;
+        }
+        // A connection that had been alive and was reset (the system closed it when the page woke up): it is opened again at once, and the author is told it is being done.
+        if (steady && !fatal) {
+          this.publish(stream, { status: "reconnecting", message: null });
+          continue;
+        }
         this.publish(stream, { status: fatal ? "error" : "offline", message: describeAutopilotError(error) });
         if (fatal) return;
+      } finally {
+        unwatch();
+        clearTimeout(stallTimer);
+        signal.removeEventListener("abort", cancelAttempt);
+        // The client of a connection that ended asks nothing more of the server.
+        attempt.abort();
       }
-      await sleep(delay, signal);
-      delay = Math.min(30000, delay * 2);
+      const paused = await pauseUntilReturn(delay, signal);
+      delay = paused === "returned" ? RECONNECT_FIRST_MS : Math.min(RECONNECT_LONGEST_MS, delay * 2);
     }
   }
 
