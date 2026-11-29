@@ -93,8 +93,10 @@ export function nextDesignReview(state: Pick<AutopilotState, "design">, snapshot
     const batch = nextChapterReview(state, snapshot);
     if (batch) return { kind: "design-chapter-review", ...batch };
   }
-  // The analysis of the whole structure, once the chapters are judged: again whenever the design changed.
-  if (flow.coherence && reviewableChapters(snapshot).length && state.design?.coherence?.sig !== coherenceSignature(snapshot)) return { kind: "design-coherence" };
-  if (flow.coherence && findingsWithoutSolution(state.design).length) return { kind: "design-finding-solutions" };
+  // The analysis of the whole structure, once the chapters are judged: again whenever the design changed. In a design run, findings asked to be fixed are analysed again
+  // whatever the workflow says (#134): the analysis that no longer finds them is what says they are fixed. A review on request keeps its own (none for chosen chapters).
+  const analysed = flow.coherence || (!state.design?.reviewing && Boolean(state.design?.coherence?.findings.some((finding) => finding.status === "fixing")));
+  if (analysed && reviewableChapters(snapshot).length && state.design?.coherence?.sig !== coherenceSignature(snapshot)) return { kind: "design-coherence" };
+  if (analysed && findingsWithoutSolution(state.design).length) return { kind: "design-finding-solutions" };
   return null;
 }

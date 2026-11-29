@@ -138,6 +138,37 @@ test("resolving together asks the director at once (the readers do not read the 
   assert.ok(room < order.indexOf("design_review"), "before the director's review");
 });
 
+test("findings a review on request found are resolved in a design whose workflow has no analysis: the structure is analysed again after the rewrite, and says they are fixed", async () => {
+  const now = clock();
+  const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: "The Glass Harbor" }));
+  await writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 200 });
+  const first = await run(store, createFakeAutopilotAi(), { design: { chapters: 6, workflow: { rubric: true } }, options: { readersOnPlan: false, pauseAfterPlan: false } }, now);
+  assert.equal(first.state.design.outcome, "target", first.state.lastError?.message);
+  const reviewed = await run(store, createFakeAutopilotAi({ coherence: () => ({ findings: [FERRY], summary: "One." }) }), { design: { reviewOnly: true } }, now);
+  const ferry = findingOf(reviewed.state, FERRY.text);
+  assert.equal(ferry.status, "open", reviewed.state.lastError?.message);
+  assert.equal(reviewed.state.design.workflow?.coherence, undefined, "the design's own workflow has no analysis");
+  const ai = createFakeAutopilotAi({ designReview: () => approve, coherence: () => ({ findings: [], summary: "The structure holds together." }) });
+  const made = await run(store, ai, { resolve: { findings: [ferry.id] } }, now);
+  const order = names(ai);
+  assert.ok(order.lastIndexOf("design_coherence") > order.indexOf("chapter_design"), `analysed after the rewrite: ${order.join(", ")}`);
+  assert.equal(findingOf(made.state, FERRY.text).status, "fixed");
+  assert.equal(made.state.design.outcome, "target", made.state.lastError?.message);
+  assert.equal(made.state.design.workflow?.coherence, undefined, "and its workflow is as it was");
+});
+
+test("a review on request of a chapter does not analyse the whole structure, even while findings wait to be fixed", async () => {
+  const now = clock();
+  const { store, state: before } = await designed(now);
+  const fixing = decideFinding(before, { id: findingOf(before, FERRY.text).id, action: "fix" }, now().toISOString());
+  await store.commit([{ path: STATE, content: serializeAutopilotState(fixing), expectedHash: (await store.read(STATE)).hash }], "A fix asked");
+  const ai = createFakeAutopilotAi({ coherence: () => ({ findings: [FERRY], summary: "Still." }) });
+  const made = await run(store, ai, { design: { reviewOnly: { chapters: [2] } } }, now);
+  assert.equal(made.state.status, "paused", made.state.lastError?.message);
+  assert.deepEqual([...new Set(names(ai))], ["design_chapter_review"], "the chapter asked, nothing else");
+  assert.equal(findingOf(made.state, FERRY.text).status, "fixing", "and the decision holds");
+});
+
 test("resolving together is refused for a finding of the author's entries only, for one the design does not have, and with anything else", async () => {
   const now = clock();
   const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: "The Glass Harbor" }));
