@@ -253,9 +253,10 @@ test("the author chooses among alternative pitches, the design is reviewed chapt
   await expect(finding).toContainText("Contradiction");
   await expect(finding).toContainText("Chapters 2, 3");
   await expect(finding).toContainText(FINDING);
-  await expect(finding).toContainText("What to do: Have Orrin hide what he knows until chapter 3.");
+  // What to do is the solution that stands (#134): the analysis' own here.
+  await expect(finding.locator("[data-finding-solution]")).toContainText("Have Orrin hide what he knows until chapter 3.");
   await expect(finding).toContainText("To fix it, revise: chapters 2, 3");
-  await expect(finding.getByRole("button")).toHaveText(["Ask the autopilot to fix it", "I'll handle it", "Not a problem"]);
+  await expect(finding.getByRole("button")).toHaveText(["Another solution", "Ask the autopilot to fix it", "I'll handle it", "Not a problem"]);
   await shoot(page, "studio-ready", page.locator("[data-design-reviews]"));
 
   // One click: the decision is saved and a design round rewrites the chapters the finding requires, judges them again, and the structure is analysed again.

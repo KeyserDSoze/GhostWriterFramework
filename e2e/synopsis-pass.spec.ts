@@ -66,8 +66,8 @@ test("a review that writes again what falls short rewrites the autopilot's chapt
   await expect.poll(async () => {
     const facts = await autopilotFacts(page, BOOK.repo);
     return facts?.status === "paused" && facts.done.some((step) => step.startsWith("design-coherence")) ? [...new Set(facts.done.map((step) => step.split(":")[0]))].sort() : null;
-  }, { timeout: 180_000 }).toEqual(["design-chapter-review", "design-coherence", "design-review-rewrite"]);
-  expect([...new Set(ai.asked)].sort(), "it judges, writes again and analyses: nothing is planned or written of the book").toEqual(["design_chapter_review", "design_coherence", "design_review_rewrite"]);
+  }, { timeout: 180_000 }).toEqual(["design-chapter-review", "design-coherence", "design-finding-solutions", "design-review-rewrite"]);
+  expect([...new Set(ai.asked)].sort(), "it judges, writes again, analyses and proposes solutions for what the analysis found (#134): nothing is planned or written of the book").toEqual(["design_chapter_review", "design_coherence", "design_finding_solutions", "design_review_rewrite"]);
 
   // The autopilot's chapter, written again in place; the author's, as they were.
   const two = await entryOf(page, 2);
