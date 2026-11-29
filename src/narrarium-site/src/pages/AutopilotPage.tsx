@@ -82,7 +82,6 @@ import { DesignChoiceNotice } from "@/components/autopilot/DesignChoiceNotice";
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { useContainerWidth } from "@/hooks/useContainerWidth";
 import { useReserveSpace } from "@/hooks/useReserveSpace";
-import { FloatingInBar } from "@/components/layout/FloatingInBar";
 import { useScrollToHash } from "@/hooks/useScrollToHash";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useSettings } from "@/drive/useSettings";
@@ -203,7 +202,6 @@ export function AutopilotPage() {
       framed={false}
       profileHintId={PROFILE_HINT_ID}
       condensed={layout !== "wide"}
-      tools={layout === "compact" ? <FloatingInBar /> : undefined}
       runExtra={chapterHref && closedChapter ? (
         <Button asChild size="sm" variant="outline">
           <Link to={chapterHref}><BookOpen className="h-4 w-4" aria-hidden="true" />{t("autopilot.actions.readChapter", { number: closedChapter.number })}</Link>

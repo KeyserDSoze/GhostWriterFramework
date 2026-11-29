@@ -24,6 +24,7 @@ const shellEn = {
   },
   shell: {
     navMenu: "Navigation menu",
+    tools: "Tools: book actions, autopilot, Copilot",
   },
   settingsBar: {
     label: "Saving the settings",

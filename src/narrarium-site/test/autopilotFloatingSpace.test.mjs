@@ -18,8 +18,8 @@ test("the scrolling page of the app keeps room at the bottom for the floating bu
   assert.match(main, /lg:pb-\[calc\([^\]]*var\(--bottom-reserve,0px\)\)\]/, "on a wide screen the launchers are alone");
   assert.doesNotMatch(main, /(^|\s)(sm:)?p-[46](\s|$)/, "a shorthand padding would take the room back at some width");
   const below = rem(/(?<![:\w-])pb-\[calc\(([\d.]+)rem/.exec(main)?.[1] ?? "0");
-  // The book actions button sits at 5rem and is 2.75rem tall: what is below the top of it cannot be reached by the last field.
-  assert.ok(below >= 7.75, `room for the floating buttons on a phone (saw ${below}rem)`);
+  // On a phone the floating buttons are ONE button (2.75rem tall) at 1rem from the bottom: what is below the top of it cannot be reached by the last field.
+  assert.ok(below >= 4.5, `room for the floating button on a phone (saw ${below}rem)`);
 });
 
 test("the page scrolls its anchors and its focused controls clear of a band that sticks to the top and of a bar that sticks to the bottom", async () => {
@@ -31,7 +31,7 @@ test("the page scrolls its anchors and its focused controls clear of a band that
   // for them at the end of the page; on a wide screen the launchers are alone.
   const narrow = /(?<![:\w-])scroll-pb-\[calc\(([\d.]+)rem\+var\(--bottom-reserve,0px\)\+var\(--dock-reserve,0px\)\)\]/.exec(main)?.[1];
   assert.ok(narrow, "on a phone the scroll padding adds what the page reserves and what the live panel takes");
-  assert.ok(rem(narrow) >= 7.75, `on a phone a focused control stops above the book actions button (5rem + 2.75rem): saw ${narrow}rem`);
+  assert.ok(rem(narrow) >= 4.5, `on a phone a focused control stops above the button of the floating tools (1rem + 2.75rem): saw ${narrow}rem`);
   const wide = /lg:scroll-pb-\[calc\(([\d.]+)rem\+var\(--bottom-reserve,0px\)\)\]/.exec(main)?.[1];
   assert.ok(wide, "on a wide screen the scroll padding adds what the page reserves");
   assert.ok(rem(wide) >= 4.25, `on a wide screen a focused control stops above the launchers (1.5rem + 2.75rem): saw ${wide}rem`);
@@ -47,13 +47,17 @@ test("the page of the app never scrolls as a whole: what its pages position with
   assert.doesNotMatch(main, /(^|\s)(transform|contain-|will-change-|filter)/, "nor a containing block for what is fixed: the bar of actions at the bottom of a phone is fixed to the window");
 });
 
-test("the floating layers sit above the bar of actions a page reserves at the bottom", async () => {
+test("the floating layers sit above the bar of actions a page reserves at the bottom: on a phone as one group, on a wide screen each in its corner", async () => {
+  const layers = await read("src/components/layout/FloatingLayers.tsx");
+  assert.match(layers, /max-lg:fixed max-lg:right-4 max-lg:z-40 max-lg:flex max-lg:flex-col-reverse/, "on a phone the group is one fixed box, and the button that opens it is the first of it, at the bottom");
+  assert.match(layers, /max-lg:bottom-\[calc\(1rem\+var\(--bottom-reserve,0px\)/, "above the bar of actions of the page");
+  assert.match(layers, /lg:contents/, "on a wide screen the group has no box: each launcher stands in its corner");
   const launcher = await read("src/components/assistant/AssistantLauncher.tsx");
-  assert.match(launcher, /bottom-\[calc\(1rem\+var\(--bottom-reserve,0px\)\)\]/);
-  assert.match(launcher, /lg:bottom-\[calc\(1\.5rem\+var\(--bottom-reserve,0px\)\)\]/);
+  assert.match(launcher, /lg:fixed lg:bottom-\[calc\(1\.5rem\+var\(--bottom-reserve,0px\)\)\] lg:right-6/);
+  assert.match(launcher, /group-data-\[tools-open\]\/tools:max-lg:flex max-lg:hidden/, "on a phone it is hidden until the group is open, and stays in the page");
   const actions = await read("src/components/layout/FloatingActions.tsx");
-  assert.match(actions, /bottom-\[calc\(5rem\+var\(--bottom-reserve,0px\)\)\]/);
-  assert.match(actions, /lg:bottom-\[calc\(6rem\+var\(--bottom-reserve,0px\)\)\]/);
+  assert.match(actions, /lg:fixed lg:bottom-\[calc\(6rem\+var\(--bottom-reserve,0px\)\)\] lg:right-6/);
+  assert.match(actions, /group-data-\[tools-open\]\/tools:max-lg:flex max-lg:hidden/);
 });
 
 test("the live panel is never above the buttons of the assistant: on a phone it sits over the book actions button, which is the highest of them", async () => {

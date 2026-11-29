@@ -12,12 +12,12 @@ export function AssistantLauncher() {
   const pageLauncher = useAssistantStore((state) => state.pageLauncher);
   if (hidden) return null;
   return (
-    <div className="fixed bottom-[calc(1rem+var(--bottom-reserve,0px))] right-4 z-40 flex items-center gap-2 lg:bottom-[calc(1.5rem+var(--bottom-reserve,0px))] lg:right-6">
+    <div data-tools-stack="assistant" className="flex flex-col items-end gap-2 group-data-[tools-open]/tools:max-lg:flex max-lg:hidden lg:fixed lg:bottom-[calc(1.5rem+var(--bottom-reserve,0px))] lg:right-6 lg:z-40 lg:flex-row lg:items-center">
       <AutopilotLauncher />
       {pageLauncher?.()}
       <div className="flex shrink-0 overflow-hidden rounded-full shadow-lg">
         <button type="button" className="flex items-center gap-2 bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90" onClick={() => launch("chat")}>
-          <Bot className="h-4 w-4" aria-hidden={pageLauncher ? true : undefined} /><span className={pageLauncher ? "sr-only sm:not-sr-only" : undefined}>{t("assistant.floatingButton")}</span>
+          <Bot className="h-4 w-4" aria-hidden="true" /><span>{t("assistant.floatingButton")}</span>
         </button>
         <span className="w-px self-stretch bg-primary-foreground/20" />
         <button type="button" className="flex items-center justify-center bg-primary px-3 py-2.5 text-primary-foreground transition hover:bg-primary/90" title={t("assistant.liveVoice")} onClick={() => launch("voice")}>

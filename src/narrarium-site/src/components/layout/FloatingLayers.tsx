@@ -1,5 +1,7 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { useFloatingBar } from "./FloatingInBar";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
+import { cn } from "@/lib/utils";
+import { ToolsToggle, useFloatingTools } from "./FloatingTools";
 
 /** The screens where the floating buttons step aside: the layout of a phone (narrow) and every touch screen, whose keyboard covers half of it. */
 const STEP_ASIDE_SCREENS = "(max-width: 1023px), (pointer: coarse)";
@@ -64,17 +66,61 @@ function useStepAside(): boolean {
   return aside;
 }
 
+/** The tools close when something outside them is tapped, when Escape is pressed, and when the page changes: the stack never stays over the next page. */
+function useCloseTools(wrapper: React.RefObject<HTMLElement | null>): boolean {
+  const open = useFloatingTools((state) => state.open);
+  const { pathname } = useLocation();
+  const close = () => useFloatingTools.setState({ open: false });
+  useEffect(close, [pathname]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target && (wrapper.current?.contains(target) || target.closest("[data-tools-toggle]"))) return;
+      close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("[role='dialog'][data-state='open'], [role='menu'][data-state='open']")) return;
+      close();
+      document.querySelector<HTMLElement>("[data-tools-toggle]")?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, wrapper]);
+  return open;
+}
+
 /**
- * The floating buttons of the app (the book actions, the Copilot, the autopilot and its mini-player), which step aside while the author writes
- * in a field of the page on a phone, and come back when the field is left. Aside they are transparent and let a tap through to the page, but they
- * stay in the order of the Tab key: reached with it, they come back. On a page whose bar of actions holds them, they are not drawn here.
+ * The floating buttons of the app (the book actions, the Copilot, the autopilot and its mini-player). On a wide screen each stands in its corner. On a phone they are ONE
+ * button, bottom right, that opens them in a stack above it (`group/tools`: each button hides itself below `lg` while the stack is closed, and stays in the page, so that what
+ * the autopilot's launcher follows goes on), and they stand above the bar of actions a page keeps at the bottom (`--bottom-reserve`), never over it. They step aside while the author writes in a field of the page on a phone, and come back when the field is left; aside they
+ * are transparent and let a tap through to the page, but they stay in the order of the Tab key: reached with it, they come back.
  */
 export function FloatingLayers({ children }: { children: ReactNode }) {
   const aside = useStepAside();
-  // A page that has its own bar of actions at the bottom of a phone holds them in it (`FloatingInBar`): here they are not drawn at all.
-  const inBar = useFloatingBar((state) => state.hosts > 0);
-  if (inBar) return <div data-floating-layers="" data-in-bar="" hidden>{children}</div>;
-  return aside
-    ? <div data-floating-layers="" data-stepped-aside="" style={ASIDE}>{children}</div>
-    : <div data-floating-layers="" className="contents">{children}</div>;
+  const wrapper = useRef<HTMLDivElement>(null);
+  const open = useCloseTools(wrapper);
+  return (
+    <div
+      ref={wrapper}
+      id="floating-tools"
+      data-floating-layers=""
+      data-stepped-aside={aside ? "" : undefined}
+      data-tools-open={open ? "" : undefined}
+      style={aside ? ASIDE : undefined}
+      className={cn(
+        "group/tools max-lg:fixed max-lg:right-4 max-lg:z-40 max-lg:flex max-lg:flex-col-reverse max-lg:items-end max-lg:gap-2",
+        // A box of its own while aside, so that the opacity and the pointer events it takes away reach what is in it.
+        aside ? "lg:block" : "lg:contents",
+        "max-lg:bottom-[calc(1rem+var(--bottom-reserve,0px)+env(safe-area-inset-bottom,0px))]",
+      )}
+    >
+      <ToolsToggle />
+      {children}
+    </div>
+  );
 }

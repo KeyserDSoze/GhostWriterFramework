@@ -16,7 +16,7 @@ import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { AssistantLauncher } from "@/components/assistant/AssistantLauncher";
 import { AutopilotDock } from "@/components/autopilot/AutopilotDock";
 import { AutopilotLauncher } from "@/components/autopilot/AutopilotLauncher";
-import { FloatingInBar } from "@/components/layout/FloatingInBar";
+import { useFloatingTools } from "@/components/layout/FloatingTools";
 import { FloatingLayers } from "@/components/layout/FloatingLayers";
 import { useBackGestureClose } from "@/components/layout/historyStep";
 import { useAssistantStore } from "@/assistant/store";
@@ -78,47 +78,101 @@ afterEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-describe("the floating buttons on a page that has its own bar of actions at the bottom", () => {
-  function Page({ withBar }: { withBar: boolean }) {
+describe("the floating buttons on a phone: one button that opens them", () => {
+  function Body({ withBar = false }: { withBar?: boolean }) {
     return (
-      <MemoryRouter initialEntries={["/app/books/book-1/autopilot"]}>
-        <main><p>The page</p>{withBar && <div data-autopilot-bottom-bar><button type="button">Pause after this step</button><FloatingInBar /></div>}</main>
+      <>
+        <main><p>The page</p>{withBar && <div data-autopilot-bottom-bar><button type="button">Pause after this step</button></div>}</main>
         <FloatingLayers><AssistantLauncher /></FloatingLayers>
-      </MemoryRouter>
+      </>
     );
   }
+  const Page = ({ withBar }: { withBar?: boolean }) => <MemoryRouter initialEntries={["/app/books/book-1/autopilot"]}><Body withBar={withBar} /></MemoryRouter>;
+  const toggle = () => screen.getByRole("button", { name: new RegExp(`^${t("shell.tools")}`) });
 
-  it("go into the bar: they do not float over the page any more, and the bar has the Copilot and the voice", () => {
+  beforeEach(() => { useFloatingTools.setState({ open: false }); });
+
+  it("is ONE button, closed, with a name that says what it opens: the Copilot and the others are inside the group it controls", () => {
     screenOf("phone");
-    render(<Page withBar />);
-    const copilot = screen.getAllByRole("button", { name: t("assistant.floatingButton") });
-    expect(copilot, "one Copilot button, in the bar").toHaveLength(1);
-    expect(copilot[0].closest("[data-autopilot-bottom-bar]")).not.toBeNull();
-    expect(screen.getByRole("button", { name: t("assistant.liveVoice") }).closest("[data-autopilot-bottom-bar]")).not.toBeNull();
-    fireEvent.click(copilot[0]);
+    render(<Page />);
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+    expect(toggle()).toHaveAttribute("aria-controls", "floating-tools");
+    const group = document.getElementById("floating-tools") as HTMLElement;
+    expect(group).not.toBeNull();
+    expect(within(group).getByRole("button", { name: t("assistant.floatingButton") }), "the Copilot is in the group, in the page, so that the order of the Tab key and what the launchers follow are kept").toBeInTheDocument();
+    expect(group).not.toHaveAttribute("data-tools-open");
+  });
+
+  it("opens the group on a press and closes it with the same button", () => {
+    screenOf("phone");
+    render(<Page />);
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById("floating-tools")).toHaveAttribute("data-tools-open");
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes with Escape, giving the focus back to its button, and with a tap outside the group, but not with a tap inside it", () => {
+    screenOf("phone");
+    render(<Page />);
+    fireEvent.click(toggle());
+    fireEvent.pointerDown(screen.getByRole("button", { name: t("assistant.floatingButton") }));
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+    expect(toggle()).toHaveFocus();
+    fireEvent.click(toggle());
+    fireEvent.pointerDown(screen.getByText("The page"));
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes when the page changes: the stack never stays over the next page", async () => {
+    screenOf("phone");
+    const router = createMemoryRouter([{ path: "*", element: <Body /> }], { initialEntries: ["/app/books/book-1"] });
+    render(<RouterProvider router={router} />);
+    fireEvent.click(toggle());
+    await act(async () => { await router.navigate("/app/books/book-1/autopilot"); });
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens the Copilot from inside the group", () => {
+    screenOf("phone");
+    render(<Page />);
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole("button", { name: t("assistant.floatingButton") }));
     expect(useAssistantStore.getState().open).toBe(true);
   });
 
-  it("are targets a thumb can hit in the bar", () => {
+  it("is a target a thumb can hit, and stands above the bar of actions a page keeps at the bottom, never over it", () => {
     screenOf("phone");
     render(<Page withBar />);
-    expect(screen.getByRole("button", { name: t("assistant.floatingButton") })).toHaveClass("h-11", "w-11");
+    expect(toggle()).toHaveClass("h-11", "w-11");
+    const group = document.getElementById("floating-tools") as HTMLElement;
+    expect(group.className).toContain("max-lg:bottom-[calc(1rem+var(--bottom-reserve,0px)");
+    expect(group.closest("[data-autopilot-bottom-bar]")).toBeNull();
   });
 
-  it("float again where the page has no bar", () => {
-    screenOf("phone");
-    const { rerender } = render(<Page withBar />);
-    rerender(<Page withBar={false} />);
-    const copilot = screen.getByRole("button", { name: t("assistant.floatingButton") });
-    expect(copilot.closest("[data-autopilot-bottom-bar]")).toBeNull();
-    expect(copilot).toBeVisible();
-  });
-
-  it("are not in the bar when the author hid the floating buttons", () => {
+  it("is not drawn when the author hid the floating buttons: neither the button that opens them nor what it opens", () => {
     screenOf("phone");
     useUiStore.setState({ floatingHidden: true });
-    render(<Page withBar />);
+    render(<Page />);
     expect(screen.queryByRole("button", { name: t("assistant.floatingButton") })).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${t("shell.tools")}`) })).toBeNull();
+  });
+
+  it("says in words, in its name, that an autopilot runs, and not with a colour alone", () => {
+    screenOf("phone");
+    seedRun({ status: "running", running: true });
+    render(<Page />);
+    expect(screen.getByRole("button", { name: new RegExp(`^${t("shell.tools")}: 1 autopilot running`) })).toBeInTheDocument();
+  });
+
+  it("is in Italian", async () => {
+    await i18n.changeLanguage("it");
+    screenOf("phone");
+    render(<Page />);
+    expect(screen.getByRole("button", { name: /^Strumenti: azioni del libro, autopilot, Copilot/ })).toBeInTheDocument();
   });
 });
 

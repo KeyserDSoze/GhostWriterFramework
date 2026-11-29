@@ -76,8 +76,7 @@ export function AutopilotLauncher() {
           <span className={cn("absolute -right-1 -top-1 h-2 w-2 rounded-full", counts.attention > 0 || (waiting && !current) ? "bg-amber-500" : "motion-safe:animate-pulse bg-emerald-500")} aria-hidden />
         )}
       </span>
-      {!onPage && <span data-launcher-label className="hidden max-w-[16rem] truncate sm:inline">{label}</span>}
-      {!onPage && counts.running > 1 && <span aria-hidden="true" className="flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-xs font-semibold tabular-nums text-white sm:hidden">{counts.running}</span>}
+      {!onPage && <span data-launcher-label className="max-w-[16rem] truncate">{label}</span>}
     </button>
   );
 }
