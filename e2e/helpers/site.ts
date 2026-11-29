@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -72,8 +72,10 @@ function filesBelow(directory: string): string[] {
 /**
  * The next release of a build: a copy of it whose version is `to`. The app says its version in its entry (the one the build defines), the site in `version.json`, the service worker's manifest in
  * `precache-manifest.js`: those are changed, and nothing else, so the copy is the same app one version later, which is what the author's phone meets after a deployment.
+ * With `renameAssets` every file of `assets/` also gets a new name (the hash of a build changes with its content), so that the files of the build it was made from are not there any more:
+ * what a deployment does to a phone that still runs the old pages.
  */
-export function nextRelease(source: string, to: string): string {
+export function nextRelease(source: string, to: string, options: { renameAssets?: boolean } = {}): string {
   const from = versionOf(source);
   const target = mkdtempSync(join(tmpdir(), "narrarium-next-"));
   cpSync(source, target, { recursive: true });
@@ -84,7 +86,26 @@ export function nextRelease(source: string, to: string): string {
     if (text.includes(from) && (file.endsWith("version.json") || file.endsWith("precache-manifest.js") || /assets\/index-[^/]+\.js$/.test(file))) writeFileSync(file, text.replace(literal, (_match, quote: string) => `${quote}${to}${quote}`));
   }
   if (versionOf(target) !== to) throw new Error(`The copy of the build says ${versionOf(target)}, not ${to}.`);
+  if (options.renameAssets) renameAssetFiles(target);
   return target;
+}
+
+/** Gives every file of `assets/` a new name, and every place that names it (the pages, the entry, the chunks, the style sheets, the manifests) the new one. */
+function renameAssetFiles(root: string): void {
+  const names = new Map<string, string>();
+  const assets = join(root, "assets");
+  for (const entry of readdirSync(assets)) {
+    const dot = entry.lastIndexOf(".");
+    names.set(entry, `${entry.slice(0, dot)}x${entry.slice(dot)}`);
+  }
+  const token = /[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|css|woff2?|png|svg|jpg|webp|json|ico|map|ttf|txt)/g;
+  for (const file of filesBelow(root)) {
+    if (!/\.(js|css|html|json|webmanifest)$/.test(file) || file.endsWith("sw.js")) continue;
+    const text = readFileSync(file, "utf8");
+    const next = text.replace(token, (match) => names.get(match) ?? match);
+    if (next !== text) writeFileSync(file, next);
+  }
+  for (const [from, to] of names) renameSync(join(assets, from), join(assets, to));
 }
 
 export const distOfE2e = (): string => resolve(__dirname, "../../src/narrarium-site/dist-e2e");
