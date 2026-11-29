@@ -1,5 +1,35 @@
 [
   {
+    "version": "0.156.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "Review the design to a target: the chapters that fall short are written again, yours come back as versions to choose, and one more pass from Before and after",
+      "summary": "«Review the design» can now write again the chapters it judges under a target: choose the target and how many times a chapter is judged, see what it costs, and start. The autopilot's chapters are rewritten from the version you had before the last run of the design and the chapter now, then judged again; yours are never rewritten: the review's version of each waits for you in «Before and after», to use or let go. There, «One more pass» runs that review from the version you are comparing with, and «Review again as last time» repeats the last review with one click.",
+      "changes": [
+        "In «Review the design», tick «Write again the chapters under the target»: choose the target (the director's approval score unless you choose another) and how many times a chapter is judged at most. The card says how many calls it takes and what it costs.",
+        "A chapter the review judges under the target is written again from both versions, the one kept before the last run of the design and the one now, with what the review said of it; then it is judged again, with the chapters beside it, until it reaches the target or its rounds are used. The structure of the whole design is checked once, at the end.",
+        "The autopilot's chapters are rewritten in the Synopsis: a version from before the review is kept, so «Before and after» shows what changed and lets you keep what you had. Your chapters are never rewritten: the review's version of each waits for you in «Before and after», next to your chapter, with the vote it got. «Use the review's version» makes it your chapter, «Let it go» keeps yours; a version made from a chapter you changed since is not offered.",
+        "In «Before and after», «One more pass» asks that review of the whole design from the version you are comparing with and the Synopsis now, after telling you what it costs.",
+        "«Review again as last time» asks the last review again, with the same chapters, target and rounds.",
+        "A review never writes the book. Once a review is over, Resume writes the book as you ask, even if you changed the Synopsis since; a review that was interrupted is still finished first.",
+        "On a personal server the reviews that write again come with the server 0.1.34; with an older one the Studio says so, and you can still review without them."
+      ]
+    },
+    "it": {
+      "title": "Rivedi il progetto con un obiettivo: i capitoli che restano sotto vengono riscritti, i tuoi tornano come versioni da scegliere, e un altro passaggio da Prima e dopo",
+      "summary": "«Rivedi il progetto» ora può riscrivere i capitoli che giudica sotto un obiettivo: scegli l'obiettivo e quante volte si giudica un capitolo, guarda quanto costa e avvia. I capitoli dell'autopilot vengono riscritti dalla versione che avevi prima dell'ultimo giro del progetto e dal capitolo di adesso, poi giudicati di nuovo; i tuoi non vengono mai riscritti: la versione della revisione di ciascuno ti aspetta in «Prima e dopo», da usare o lasciar perdere. Lì «Un altro passaggio» esegue questa revisione dalla versione con cui stai confrontando, e «Rivedi di nuovo come l'ultima volta» ripete l'ultima revisione con un clic.",
+      "changes": [
+        "In «Rivedi il progetto», spunta «Riscrivi i capitoli sotto l'obiettivo»: scegli l'obiettivo (il voto di approvazione del direttore, se non ne scegli un altro) e quante volte al massimo si giudica un capitolo. La scheda dice quante chiamate servono e quanto costa.",
+        "Un capitolo che la revisione giudica sotto l'obiettivo viene riscritto da entrambe le versioni, quella conservata prima dell'ultimo giro del progetto e quella di adesso, con ciò che la revisione ne ha detto; poi viene giudicato di nuovo, insieme ai capitoli accanto, finché raggiunge l'obiettivo o finiscono i suoi giri. La struttura di tutto il progetto si controlla una volta, alla fine.",
+        "I capitoli dell'autopilot vengono riscritti nella Sinossi: si conserva una versione di prima della revisione, così «Prima e dopo» mostra cosa è cambiato e ti lascia tenere quello che avevi. I tuoi capitoli non vengono mai riscritti: la versione della revisione di ciascuno ti aspetta in «Prima e dopo», accanto al tuo capitolo, con il voto che ha avuto. «Usa la versione della revisione» la rende il tuo capitolo, «Lasciala perdere» tiene il tuo; una versione fatta da un capitolo che hai cambiato nel frattempo non viene proposta.",
+        "In «Prima e dopo», «Un altro passaggio» chiede questa revisione di tutto il progetto dalla versione con cui stai confrontando e dalla Sinossi di adesso, dopo averti detto quanto costa.",
+        "«Rivedi di nuovo come l'ultima volta» chiede di nuovo l'ultima revisione, con gli stessi capitoli, obiettivo e giri.",
+        "Una revisione non scrive mai il libro. Finita una revisione, Riprendi scrive il libro come chiedi, anche se nel frattempo hai cambiato la Sinossi; una revisione interrotta viene comunque portata a termine prima.",
+        "Su un server personale le revisioni che riscrivono arrivano con il server 0.1.34; con uno più vecchio lo Studio lo dice, e puoi comunque rivedere senza riscrivere."
+      ]
+    }
+  },
+  {
     "version": "0.154.0",
     "date": "2026-11-29",
     "en": {
