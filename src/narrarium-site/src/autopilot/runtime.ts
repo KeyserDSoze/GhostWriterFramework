@@ -378,6 +378,8 @@ export class BrowserAutopilotRuntime {
   private readonly sessions = new Map<string, LocalSessionEntry>();
   private readonly timers = new Map<string, number>();
   private readonly downloads = new RefreshCoordinator<AutopilotSnapshot | null>((bookId) => this.loadSnapshot(bookId));
+  /** The downloads of the state of the books the server hosts that are in flight, by book: what a reconnection gives up (`abandonServerDownloads`). */
+  private readonly serverDownloads = new Map<string, AbortController>();
   private readonly operations = new BookOperations((bookId, operation) => useAutopilotStore.getState().patchView(bookId, { operation }));
   private readonly screen = new ScreenWakeLock();
   private stream: FollowedStream | null = null;
@@ -667,10 +669,20 @@ export class BrowserAutopilotRuntime {
     store.patchView(bookId, { loading: true });
     try {
       if (autopilotHostOf(book) === "server") {
-        const { client } = await this.requireServer();
-        const snapshot = await client.autopilot(book.id);
-        useAutopilotStore.getState().patchView(bookId, { snapshot, loading: false, error: null, busyInAnotherTab: false });
-        return snapshot;
+        const own = new AbortController();
+        this.serverDownloads.set(bookId, own);
+        try {
+          const { client } = await this.requireServer(own.signal);
+          const snapshot = await client.autopilot(book.id);
+          useAutopilotStore.getState().patchView(bookId, { snapshot, loading: false, error: null, busyInAnotherTab: false });
+          return snapshot;
+        } catch (error) {
+          // Given up because the connection it was sent on is dead (`abandonServerDownloads`): the download that takes its place says what the view shows.
+          if (own.signal.aborted) return null;
+          throw error;
+        } finally {
+          if (this.serverDownloads.get(bookId) === own) this.serverDownloads.delete(bookId);
+        }
       }
       const session = this.localSession(book, resolveBookBranch(book));
       const snapshot = await session.snapshot();
@@ -1267,10 +1279,10 @@ export class BrowserAutopilotRuntime {
    * The personal server, after it proved the identity pinned in the settings: the only way the runtime
    * talks to it. Every request carries the client token, and some carry secrets (AI keys, GitHub token).
    */
-  private async requireServer(): Promise<VerifiedServer> {
+  private async requireServer(signal?: AbortSignal): Promise<VerifiedServer> {
     const connection = this.currentConnection();
     if (!hasServer(connection)) throw new AutopilotSetupError("no-server");
-    return this.connect({ connection });
+    return this.connect({ connection, ...(signal ? { signal } : {}) });
   }
 
   /** Send a command to the tab that runs the book's autopilot: what it answers comes back (whether «Retry now» skipped a wait), or why it failed. */
@@ -1721,6 +1733,9 @@ export class BrowserAutopilotRuntime {
    * does it (a tab that is told of the reconnection by it passes no books).
    */
   private afterReconnect(stream: FollowedStream, heardBefore: ServerBookSummary[] = [], books: ServerBookSummary[] = []): void {
+    // A download that was in flight when the connection died waits on that connection for its own timeout (a minute), and the downloads are kept in order, one at a time: the
+    // one this reconnection asks for would wait behind it, and the page would show the state it had when the connection died. It is given up, and replaced.
+    this.abandonServerDownloads();
     const hosted = settings().books.filter((book) => autopilotHostOf(book) === "server").map((book) => book.id);
     const { live } = useAutopilotStore.getState();
     if (hosted.some((id) => live[id])) useAutopilotStore.setState({ live: { ...live, ...Object.fromEntries(hosted.map((id) => [id, null])) } });
@@ -1731,6 +1746,13 @@ export class BrowserAutopilotRuntime {
       if (was && now && was.revision !== now.revision) this.debounce(`server-sync:${id}`, 1500, () => void this.syncInBackground(id));
     }
     if (stream.shared && stream.leader) this.post({ kind: "server-reconnected", stream: stream.id });
+  }
+
+  /** Give up the downloads of the state of the books of the server that are in flight: their requests were sent on connections that the network may have dropped. */
+  private abandonServerDownloads(): void {
+    const abandoned = [...this.serverDownloads.values()];
+    this.serverDownloads.clear();
+    for (const download of abandoned) download.abort();
   }
 
   /** Read the live stream until it closes, or until nothing arrived for too long (`silent`). */
