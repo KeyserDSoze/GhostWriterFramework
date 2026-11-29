@@ -13,6 +13,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 /** Seconds per file, from the list reporter of CI run 46082478410 (2026-11-27). */
 export const E2E_SECONDS = {
   "e2e/paragraph-sync.spec.ts": 96,
+  "e2e/live-resume.spec.ts": 70,
   "e2e/ai-routing.spec.ts": 56,
   "e2e/local-first.spec.ts": 32,
   "e2e/autopilot-resume.spec.ts": 29,

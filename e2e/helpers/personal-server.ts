@@ -19,6 +19,8 @@ export interface PersonalServerOptions {
   githubConnection?: { deviceUrl: string; tokenUrl: string; apiUrl: string };
   /** The git remote of a GitHub book of the server: a bare repository on this machine stands in for GitHub. */
   githubRemoteUrl?: (owner: string, repo: string) => string;
+  /** The AI of the server's autopilot, as `startNarrariumServer` takes it (an `AiPort`: see `server-run.ts` for one that is slow). Without it the server has none of its own. */
+  ai?: unknown;
 }
 
 export interface TestPersonalServer {
@@ -49,6 +51,7 @@ export async function startPersonalServer(options: PersonalServerOptions = {}): 
     tunnel: { findBinary: () => undefined, detectOtherConnectors: async () => [] },
     ...(options.githubConnection ? { githubConnection: options.githubConnection } : {}),
     ...(options.githubRemoteUrl ? { githubRemoteUrl: options.githubRemoteUrl } : {}),
+    ...(options.ai ? { ai: options.ai } : {}),
   });
   const { token } = await server.auth.issue("e2e browser", ["read", "write", "run"]);
   const call = async (path: string) => (await fetch(`${server.url}/api/v1${path}`, { headers: { authorization: `Bearer ${token}` } })).json() as Promise<any>;
