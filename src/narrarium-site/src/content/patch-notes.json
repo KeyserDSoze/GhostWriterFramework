@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.159.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "The wildcards help the design of the book at more moments: before the pitches, when its reviews stall, before a review you ask for and before Review and complete",
+      "summary": "The room of the wildcards (Fuori dal coro) was asked only once in a design, before the director's first review. Now you can also ask it to open up your idea before the pitches, to take on the reviews of a design that stopped improving, to read the design before a review you ask for in the Studio, and to read your chapters before Review and complete. Each moment is a switch of its own, off until you turn it on, and says what a consultation costs; the director always decides which ideas go on.",
+      "changes": [
+        "Before the pitches: when a design proposes alternative pitches, tick «The wildcards open up the idea before the pitches» in «Design the book». A few voices from outside the choir suggest directions, inversions and genres for your idea, and the Brainstormer's pitches read the ideas the director accepts.",
+        "When the reviews of a design stall: tick «The wildcards take on a stall of the reviews». When two reviews in a row do not raise the vote, instead of ending the design there the creative room reads it, and the ideas the director accepts become one more round, which the Brainstormer rewrites into the chapters they name. With none accepted the design ends as before; it never goes past the reviews you allow.",
+        "Before a review you ask for: under «Review the design» in the Studio, tick «The wildcards read the design first». A pre-mortem of the design, or of the chapter you ask about, comes before the review, and the review of each chapter says what the accepted ideas would change.",
+        "Before Review and complete: with «Review and complete your Synopsis», tick «The wildcards read your chapters first». The creative room reads the chapters you wrote, and what is proposed for them uses the ideas the director accepts, never against what you wrote.",
+        "In the autopilot's configuration (the Review tab, Wildcards) the switches are grouped by the moment of the book, in the design and in the review of the book, each with a line that says what it does. Every switch of the Studio says what one consultation costs while it is on.",
+        "Advisory as always: the director adopts, adapts or rejects every idea with its reason, in the journal of the room, and the room never gives a score. On your personal server these moments need version 0.1.35 or later: an older one is not offered them, and the page says from which version it can."
+      ]
+    },
+    "it": {
+      "title": "I Fuori dal coro aiutano la progettazione del libro in più momenti: prima dei pitch, quando le revisioni si bloccano, prima di una revisione che chiedi tu e prima di Rivedi e completa",
+      "summary": "La stanza dei Fuori dal coro veniva consultata una sola volta in una progettazione, prima della prima valutazione del direttore. Ora puoi chiederle anche di aprire la tua idea prima dei pitch, di affrontare le revisioni di un progetto che non migliora più, di leggere il progetto prima di una revisione che chiedi nello Studio e di leggere i tuoi capitoli prima di Rivedi e completa. Ogni momento è un interruttore a sé, spento finché non lo attivi, e dice quanto costa una consultazione; decide sempre il direttore quali idee proseguono.",
+      "changes": [
+        "Prima dei pitch: quando una progettazione propone pitch alternativi, spunta «I Fuori dal coro aprono l'idea prima dei pitch» in «Progetta il libro». Alcune voci fuori dal coro suggeriscono direzioni, ribaltamenti e generi per la tua idea, e i pitch del Brainstormer leggono le idee che il direttore accoglie.",
+        "Quando le revisioni di un progetto si bloccano: spunta «I Fuori dal coro affrontano lo stallo delle revisioni». Quando due revisioni di fila non alzano il voto, invece di concludere lì la progettazione la stanza creativa legge il progetto, e le idee che il direttore accoglie diventano un giro in più, che il Brainstormer riscrive nei capitoli che indicano. Se non ne accoglie nessuna la progettazione si conclude come prima; non va mai oltre le revisioni che permetti.",
+        "Prima di una revisione che chiedi tu: sotto «Rivedi il progetto» nello Studio, spunta «I Fuori dal coro leggono prima il progetto». Un pre-mortem del progetto, o del capitolo che chiedi, viene prima della revisione, e la revisione di ogni capitolo dice che cosa cambierebbero le idee accolte.",
+        "Prima di Rivedi e completa: con «Rivedi e completa la tua Sinossi», spunta «I Fuori dal coro leggono prima i tuoi capitoli». La stanza creativa legge i capitoli che hai scritto, e ciò che viene proposto per loro usa le idee che il direttore accoglie, mai contro ciò che hai scritto.",
+        "Nella configurazione dell'autopilot (la scheda Revisione, Fuori dal coro) gli interruttori sono raggruppati per momento del libro, nella progettazione e nella revisione del libro, ognuno con una riga che dice che cosa fa. Ogni interruttore dello Studio dice quanto costa una consultazione finché è attivo.",
+        "Sempre come consiglio: il direttore accoglie, adatta o scarta ogni idea con il suo motivo, nel registro della stanza, e la stanza non dà mai un voto. Sul tuo server personale questi momenti richiedono la versione 0.1.35 o successiva: a uno più vecchio non vengono offerti, e la pagina dice da quale versione si può."
+      ]
+    }
+  },
+  {
     "version": "0.158.0",
     "date": "2026-11-29",
     "en": {
