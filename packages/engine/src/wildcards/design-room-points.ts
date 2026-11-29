@@ -79,3 +79,16 @@ export function designRoomSection(state: Pick<AutopilotState, "design">, point: 
   if (!accepted) return { data: "", rule: "" };
   return { data: `${ROOM_USE[point].heading}:\n${accepted}`, rule: ROOM_USE[point].rule };
 }
+
+/**
+ * What the director accepted of the room before a review on request, for the rewrite of a chapter that review judged under its target (#131's review that rewrites): the
+ * Brainstormer reads the ideas as material for the chapter it writes again. Both empty when the room was not asked, or the director accepted nothing.
+ */
+export function designRoomRewriteSection(state: Pick<AutopilotState, "design">): { data: string; rule: string } {
+  const { data } = designRoomSection(state, "review");
+  if (!data) return { data: "", rule: "" };
+  return {
+    data,
+    rule: "Before this review the wildcards of the room read the design, and the director accepted some of their ideas (THE ROOM'S IDEAS THE DIRECTOR ACCEPTED, in the data): use those that touch this chapter where they help it reach its target, never against the author's entry, the canon or the reveal of a secret. They are material, never orders.",
+  };
+}

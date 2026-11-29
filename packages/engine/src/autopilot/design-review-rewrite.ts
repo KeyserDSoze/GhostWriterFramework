@@ -14,6 +14,7 @@ import { readReviewRewrite } from "./design-review-rounds.js";
 import { rubricProposals, weakCriteria } from "./design-rubric.js";
 import { DESIGN_REVIEW_REWRITE_TOOL } from "./synopsis-merge-tool.js";
 import { authorRules, bookHeader, data, outlineOf, outputLimit, request, type TaskContext, type TaskResult } from "./tasks.js";
+import { designRoomRewriteSection } from "../wildcards/design-room-points.js";
 
 /**
  * A chapter a review on request judged under its target, written again (#131, `design-review-rewrite`, one chapter a step): the AI reads the entry as the version the
@@ -84,6 +85,8 @@ export async function runDesignReviewRewrite(ctx: TaskContext): Promise<TaskResu
   const proposals = rubricProposals(latest, 4);
   const findings = (design.coherence?.findings ?? []).filter((finding) => (finding.status === "open" || finding.status === "fixing") && (finding.chapters.includes(chapter) || finding.requires.includes(chapter))).slice(0, 6);
   const round = (rewrite.rewrites?.[key] ?? 0) + 1;
+  // What the director accepted of the room of the wildcards before this review (`WildcardsPolicy.review`), when it was asked: material for the chapter written again.
+  const room = designRoomRewriteSection(ctx.state);
   const judgement = [
     `THE REVIEW OF THE CHAPTER: ${review?.overall ?? "-"}/10, the vote to reach ${target}.`,
     review?.summary ? `What the review said: ${clipText(review.summary, 1200)}` : "",
@@ -98,12 +101,14 @@ export async function runDesignReviewRewrite(ctx: TaskContext): Promise<TaskResu
     user: `${request([
       `Write the entry of chapter ${chapter} again so that it reaches ${target}/10 (time ${round} of at most ${Math.max(1, rounds - 1)}), from THE VERSION BEFORE and THE VERSION NOW, in ${languageName(ctx.language)}.`,
       "Return the whole entry: its title, what happens, its design, and a note of what you changed.",
+      room.rule,
       authorRules(ctx),
     ])}\n\n${data([
       bookHeader(ctx),
       `THE VERSION BEFORE (the Synopsis the author had before the last run of the design):\n${before.read ? entryText(before.entry) : "(no earlier version: start from the version now)"}`,
       `THE VERSION NOW:\n${entryText(now)}`,
       neighbours(all, chapter),
+      room.data,
     ])}\n\n${judgement}`,
     json: DESIGN_REVIEW_REWRITE_TOOL,
     maxOutputTokens: outputLimit(ctx, 2600),
