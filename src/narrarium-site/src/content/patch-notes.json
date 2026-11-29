@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.157.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "A page stuck on «This page runs an older version» now gets out of it",
+      "summary": "On a phone that had the app installed, the dialog «This page runs an older version» could come back after every «Reload now», because the pages the device kept could no longer find the files of the new version. One press now ends on the new version.",
+      "changes": [
+        "«Reload now» (and the Update button) asks the site for the newest version and, if it does not arrive in a few seconds, reinstalls the app files by itself and says so. Your books and settings on the device are not touched.",
+        "If you are offline, nothing is deleted and the dialog tells you so. It never goes over an autopilot that runs in the tab or over what you have not saved: it asks first, as the normal update does.",
+        "A page that opens still on the same old version after an update was asked for is recognised as a loop and its app files are replaced, once.",
+        "The code that looks for new versions is now kept on the device with the rest of the app, and a new version is put over the one in use only when all its files have been downloaded; otherwise the page says which file is missing and offers to check again or to reinstall the app files.",
+        "A phone still on version 0.150.0 to 0.156.0 is brought to the new version by its next reload and one press of the dialog."
+      ]
+    },
+    "it": {
+      "title": "Una pagina bloccata su «Questa pagina usa una versione precedente» ora ne esce",
+      "summary": "Su un telefono con l'app installata, la finestra «Questa pagina usa una versione precedente» poteva ricomparire a ogni «Ricarica ora», perché le pagine conservate dal dispositivo non trovavano più i file della nuova versione. Ora una sola pressione porta alla nuova versione.",
+      "changes": [
+        "«Ricarica ora» (e il pulsante Aggiorna) chiede al sito la versione più recente e, se non arriva in pochi secondi, reinstalla da solo i file dell'app e lo dice. I tuoi libri e le impostazioni sul dispositivo non vengono toccati.",
+        "Se sei offline non viene cancellato nulla e la finestra te lo dice. Non passa mai sopra un autopilota che gira nella scheda o sopra ciò che non hai salvato: prima chiede, come fa l'aggiornamento normale.",
+        "Una pagina che si apre ancora sulla stessa vecchia versione dopo che era stato chiesto un aggiornamento viene riconosciuta come un ciclo e i suoi file dell'app vengono sostituiti, una volta.",
+        "Il codice che cerca le nuove versioni ora è conservato sul dispositivo insieme al resto dell'app, e una nuova versione viene messa al posto di quella in uso solo quando tutti i suoi file sono stati scaricati; altrimenti la pagina dice quale file manca e propone di controllare di nuovo o di reinstallare i file dell'app.",
+        "Un telefono ancora alla versione dalla 0.150.0 alla 0.156.0 arriva alla nuova versione con il prossimo ricaricamento e una pressione della finestra."
+      ]
+    }
+  },
+  {
     "version": "0.156.0",
     "date": "2026-11-29",
     "en": {

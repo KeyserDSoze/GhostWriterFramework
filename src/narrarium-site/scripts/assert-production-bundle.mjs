@@ -30,7 +30,11 @@ const forbidden = ["e2e-google-token", "e2e-google-user", "E2E builds use a dete
 // up as above.
 const INITIAL_ENTRY_RAW_BUDGET = 411_000;
 const INITIAL_ENTRY_GZIP_BUDGET = 134_000;
-const INITIAL_GRAPH_RAW_BUDGET = 647_000;
+// Raised in 0.157.0 from 647_000 to 648_000 (the graph is 647_502/211_223): a page that runs an older release than the site (its files are gone, and the service worker serves it its old pages
+// again at every reload) now mends itself or lets one press end on the new version: the way out (reinstalling the app files, once the site is known to serve a newer version, never over an
+// autopilot or an unsaved edit), the loop detection across a reload, what the prompt says it is doing, and its texts in two languages. It has to be in the entry, because the files that would
+// carry it are the old release's, the ones that are gone (#133); the checks that go through the service worker are a chunk of their own that every install holds.
+const INITIAL_GRAPH_RAW_BUDGET = 648_000;
 const INITIAL_GRAPH_GZIP_BUDGET = 212_500;
 // The text of each document is a chunk of its own (its source ends in `.md?raw`), loaded when the document is opened: the largest one has a limit of
 // its own, so that no page of the documentation grows unseen now that the docs route no longer carries the texts.
@@ -205,14 +209,16 @@ report.current.routes = routeGraphs;
 report.budgets.routes = {
   // Raised in 0.154.0 for the same reason as the initial graph (it was 718_000/237_500, set for 710_852/234_987): at /GhostWriterFramework/ the route is
   // 716_703/237_279 (716_583/237_206 at /), 1_297/221 bytes under the limit, and nothing of 0.154.0 is in it; the same rule gives the limit.
-  home: { rawBytes: 719_000, gzipBytes: 239_000 }, // 716_703/237_279 at /GhostWriterFramework/, 716_583/237_206 at /
+  // Raised in 0.157.0 by 1_000 (home), 2_000 (docs) and 2_000 (mcp) raw bytes, with the initial graph (see above): the public routes carry the entry, which grew by what a page of an older release needs
+  // to mend itself (2.3 KB raw, a part of it texts in two languages). Measured at /: home 718_862/237_846, docs 841_196/273_371, mcp 799_184/255_814.
+  home: { rawBytes: 720_000, gzipBytes: 239_000 }, // 716_703/237_279 at /GhostWriterFramework/, 716_583/237_206 at /
   // The index of the documents and the page, not their texts (1_363_407/446_811 with every text inside, before they were split out).
   // Raised in 0.153.0 (it was 839_000/273_000, set for 830_444/270_211): at /GhostWriterFramework/, the base of the build of the job Publish npm packages, the
   // route measured 839_037/272_770, 37 bytes over, and that stopped the publication of the engine 0.1.37 (site 0.152.0); the deploy's checks build it at /,
   // where it is 838_917/272_718, and passed. Nothing of this release is in it (0 raw bytes): it is the entry, the vendor of the framework, the page and its hero,
   // the index of the documents (their titles and summaries) and the Markdown renderer, and 5_134 of the 8_473 raw bytes it grew since the limit was set are the
   // entry's (see above). The limit is the larger of the two builds plus about 1_500 bytes, rounded up as above.
-  docs: { rawBytes: 841_000, gzipBytes: 274_500 }, // 839_037/272_770 at /GhostWriterFramework/, 838_917/272_718 at /
+  docs: { rawBytes: 843_000, gzipBytes: 274_500 }, // 839_037/272_770 at /GhostWriterFramework/, 838_917/272_718 at /
   // The page of the MCP: the list of the tools of a book's MCP and the texts of its section load with it and with no other page (849_032/274_452 with
   // every tool of the local package and the whole docs page in it, before it was split out of the docs route).
   // Raised in 0.142.0 (it was 794_000/254_500, and 0.141.0 left the route 793_612/254_184, 388/316 bytes under it): the wildcards put 1_827/446 bytes in it,
@@ -225,7 +231,7 @@ report.budgets.routes = {
   // that failed), what the page says when an update did not start, and the state of the install; the checks themselves left the entry for a chunk of their own (src/pwaManager.ts).
   // Raised in 0.153.0 for the same reason as the docs route (it was 797_000/255_500): at /GhostWriterFramework/ it measured 797_025/255_213, 25 bytes over (796_905/255_162
   // at /, where the deploy's checks build it); the same rule gives the limit.
-  mcp: { rawBytes: 799_000, gzipBytes: 257_000 }, // 797_025/255_213 at /GhostWriterFramework/, 796_905/255_162 at /
+  mcp: { rawBytes: 801_000, gzipBytes: 257_000 }, // 797_025/255_213 at /GhostWriterFramework/, 796_905/255_162 at /
   login: { rawBytes: 940_000, gzipBytes: 292_500 }, // 929_737/289_244
   // Raised in 0.107.0 by the same margin (it was 2_703_000/819_500 for 2_675_530/810_894): the store of the shell follows the text of the step that runs
   // by the engine's own rule (applyLiveProgress, a chunk of 1_568/614 bytes it shares with the autopilot), so that no panel can disagree with the engine.
