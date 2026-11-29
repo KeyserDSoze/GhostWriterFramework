@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.154.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "A prompt next to every chapter of Before and after, carried out by the AI with all your other actions",
+      "summary": "In «Before and after», next to a chapter you can now write a prompt: what the AI should make of the version you had and the one the run left. It is saved as you type. Run it at once, or say «Execute all the actions»: the chapters you keep as they were come back, and the AI carries out every prompt in one go, after telling you what it costs. Its versions wait for you: use them or let them go.",
+      "changes": [
+        "Next to every chapter of «Before and after», a third choice: «Use a prompt». Write what the AI should do with the two versions (merge them, take a part of each, change something); it is saved in the book as you type, after a short pause and when you leave the field, and it goes to GitHub with the normal sync, never at every keystroke.",
+        "«Run this prompt now» carries it out at once. «Execute all the actions» brings back the chapters you keep as they were and carries out every prompt that waits, in one run; before it starts it says how many calls it takes and what it costs, and the money cap of the book applies.",
+        "The AI never writes the Synopsis: its version of each chapter waits in «Before and after», with a line of what it did. «Use the AI's version» makes it the entry, yours from then on (the files as they were are kept in a version first); «Let it go» keeps what you had. «Use the AI's versions» uses all of them at once.",
+        "A version made from another prompt, or from versions of the chapter that changed since, says so and is not offered: run the prompt again.",
+        "The run of the prompts does nothing else: it never plans or writes the book, and a run cut short (a pause, a restart) is finished by the next start, never taken for the go-ahead to write.",
+        "On a personal server the prompts are carried out from the server 0.1.32; with an older one the Studio says so, and your prompts stay saved."
+      ]
+    },
+    "it": {
+      "title": "Un prompt accanto a ogni capitolo di Prima e dopo, eseguito dall'AI con tutte le altre tue azioni",
+      "summary": "In «Prima e dopo», accanto a un capitolo ora puoi scrivere un prompt: cosa l'AI deve fare della versione che avevi e di quella lasciata dal giro. Si salva mentre scrivi. Eseguilo subito, oppure di' «Esegui tutte le azioni»: i capitoli che tieni com'erano tornano, e l'AI esegue tutti i prompt in un colpo solo, dopo averti detto quanto costa. Le sue versioni ti aspettano: usale o lasciale perdere.",
+      "changes": [
+        "Accanto a ogni capitolo di «Prima e dopo», una terza scelta: «Usa un prompt». Scrivi cosa l'AI deve fare con le due versioni (unirle, prendere una parte di ciascuna, cambiare qualcosa); si salva nel libro mentre scrivi, dopo una breve pausa e quando lasci il campo, e va su GitHub con la sincronizzazione normale, mai a ogni tasto.",
+        "«Esegui ora questo prompt» lo esegue subito. «Esegui tutte le azioni» riporta i capitoli che tieni com'erano ed esegue ogni prompt che aspetta, in un'unica esecuzione; prima di partire dice quante chiamate servono e quanto costa, e vale il tetto di spesa del libro.",
+        "L'AI non scrive mai la Sinossi: la sua versione di ogni capitolo ti aspetta in «Prima e dopo», con una riga di cosa ha fatto. «Usa la versione dell'AI» la rende la voce, tua da quel momento (i file com'erano vengono prima conservati in una versione); «Lasciala perdere» tiene quello che avevi. «Usa le versioni dell'AI» le usa tutte insieme.",
+        "Una versione fatta da un altro prompt, o da versioni del capitolo cambiate nel frattempo, lo dice e non viene proposta: esegui di nuovo il prompt.",
+        "L'esecuzione dei prompt non fa altro: non pianifica né scrive mai il libro, e un'esecuzione interrotta (una pausa, un riavvio) viene finita dal successivo avvio, mai presa per il via libera a scrivere.",
+        "Su un server personale i prompt si eseguono dal server 0.1.32; con uno più vecchio lo Studio lo dice, e i tuoi prompt restano salvati."
+      ]
+    }
+  },
+  {
     "version": "0.153.0",
     "date": "2026-11-29",
     "en": {

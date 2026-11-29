@@ -22,10 +22,16 @@ const forbidden = ["e2e-google-token", "e2e-google-user", "E2E builds use a dete
 // is available in the shell instead of failing whole, and neither an update of the app nor that page reloads the tab over an autopilot that runs
 // in it (src/lib/staleBuild.ts, src/autopilot/localRuns.ts, the update prompt, the error of a route). That has to be in the entry, because the
 // files that would carry it are the old version's, the ones that are gone. What the prompt says while autopilots run comes with the shell.
+// On 0.154.0 the entry is 406_806/132_436 at /GhostWriterFramework/, the base of the build of the job Publish npm packages (406_686/132_354 at /): its limit
+// leaves it 4_194/1_564 bytes there, more than the 1_500 the limits keep for that build (below), and stays.
+// The initial graph was raised on 0.154.0 (it was 646_000/211_000): at /GhostWriterFramework/ it is 645_347/210_655 (645_227/210_573 at /), 653/345 bytes
+// under the limit, so a release that added a few hundred bytes to the entry or to what it preloads would pass the deploy's checks and stop the publication
+// of the packages, as the docs route did on 0.152.0. Nothing of 0.154.0 is in it (0 raw bytes): the limit is that size plus at least 1_500 bytes, rounded
+// up as above.
 const INITIAL_ENTRY_RAW_BUDGET = 411_000;
 const INITIAL_ENTRY_GZIP_BUDGET = 134_000;
-const INITIAL_GRAPH_RAW_BUDGET = 646_000;
-const INITIAL_GRAPH_GZIP_BUDGET = 211_000;
+const INITIAL_GRAPH_RAW_BUDGET = 647_000;
+const INITIAL_GRAPH_GZIP_BUDGET = 212_500;
 // The text of each document is a chunk of its own (its source ends in `.md?raw`), loaded when the document is opened: the largest one has a limit of
 // its own, so that no page of the documentation grows unseen now that the docs route no longer carries the texts.
 // The largest is the engine's README, the contract of the whole engine (183_102/60_198 as a chunk in 0.94.0); the limit leaves it a quarter more to grow, and a document
@@ -197,7 +203,9 @@ report.current.routes = routeGraphs;
 // By the rule above, from the sizes measured when the pages moved out of the entry (on 0.94.0), raw/gzip: about 17_210/4_150 bytes less than in
 // 0.94.0 for every public route and the sign-in, what the entry carried for the pages of the app.
 report.budgets.routes = {
-  home: { rawBytes: 718_000, gzipBytes: 237_500 }, // 710_852/234_987
+  // Raised in 0.154.0 for the same reason as the initial graph (it was 718_000/237_500, set for 710_852/234_987): at /GhostWriterFramework/ the route is
+  // 716_703/237_279 (716_583/237_206 at /), 1_297/221 bytes under the limit, and nothing of 0.154.0 is in it; the same rule gives the limit.
+  home: { rawBytes: 719_000, gzipBytes: 239_000 }, // 716_703/237_279 at /GhostWriterFramework/, 716_583/237_206 at /
   // The index of the documents and the page, not their texts (1_363_407/446_811 with every text inside, before they were split out).
   // Raised in 0.153.0 (it was 839_000/273_000, set for 830_444/270_211): at /GhostWriterFramework/, the base of the build of the job Publish npm packages, the
   // route measured 839_037/272_770, 37 bytes over, and that stopped the publication of the engine 0.1.37 (site 0.152.0); the deploy's checks build it at /,
