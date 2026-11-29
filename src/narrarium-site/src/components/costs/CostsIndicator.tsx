@@ -25,7 +25,7 @@ const spent = (totals: MoneyTotals) => Object.values(totals).some((value) => Num
  * The books that a personal server runs are in a part of their own, after the browser's («server $3.20»): the autopilot's count of them, over all their runs, which the server does not split by day or
  * month, so it is never added to the day and the month of this browser. The title and the screen reader say what it holds and what it does not.
  */
-export function CostsIndicator() {
+export function CostsIndicator({ wide = false }: { wide?: boolean } = {}) {
   const { t } = useTranslation();
   const money = useMoney();
   const file = useCostsStore((state) => state.file);
@@ -56,11 +56,11 @@ export function CostsIndicator() {
     >
       <Coins className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span className="sr-only">{t("costs.indicator.today")}</span>{" "}
-      <span aria-hidden="true" className="hidden lg:inline">{t("costs.indicator.todayShort")}</span>
-      <span data-costs-today className="sr-only lg:not-sr-only">{dayText}</span>
-      <span aria-hidden="true" className="hidden lg:inline">·</span>{" "}
+      <span aria-hidden="true" className={wide ? undefined : "hidden lg:inline"}>{t("costs.indicator.todayShort")}</span>
+      <span data-costs-today className={wide ? undefined : "sr-only lg:not-sr-only"}>{dayText}</span>
+      <span aria-hidden="true" className={wide ? undefined : "hidden lg:inline"}>·</span>{" "}
       <span className="sr-only">{t("costs.indicator.month")}</span>{" "}
-      <span aria-hidden="true" className="hidden lg:inline">{t("costs.indicator.monthShort")}</span>
+      <span aria-hidden="true" className={wide ? undefined : "hidden lg:inline"}>{t("costs.indicator.monthShort")}</span>
       <span data-costs-month className="truncate">{monthText}</span>{" "}
       {serverNote && <span data-costs-server-note className="sr-only">{serverNote}</span>}
       {serverSpent && (

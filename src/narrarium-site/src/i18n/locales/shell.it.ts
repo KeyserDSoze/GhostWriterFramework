@@ -24,6 +24,12 @@ const shellIt = {
   },
   shell: {
     navMenu: "Menu di navigazione",
+    moreLabel: "Altro: costi, ramo, repository, pannelli",
+    moreTitle: "Altro",
+    moreCosts: "Costi",
+    moreBranch: "Ramo",
+    moreRepository: "Repository",
+    morePanels: "Pannelli e strumenti",
     tools: "Strumenti: azioni del libro, autopilot, Copilot",
   },
   settingsBar: {

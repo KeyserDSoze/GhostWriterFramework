@@ -15,7 +15,8 @@ test("the spend in the top bar is a lazy chunk, mounted only after the page is d
   assert.deepEqual(staticallyImporting("@/components/costs/CostsIndicator"), [], "nothing imports the indicator in the initial graph");
   const bar = read("src/components/layout/Topbar.tsx");
   assert.match(bar, /const CostsIndicator = lazy\(\(\) => import\("@\/components\/costs\/CostsIndicator"\)/);
-  assert.match(bar, /\{costsShown && <Suspense fallback=\{null\}><CostsIndicator \/><\/Suspense>\}/, "no placeholder: the bar does not move for it");
+  assert.match(bar, /const costsNode = costsShown \? <Suspense fallback=\{null\}><CostsIndicator wide=\{phone\} \/><\/Suspense> : null;/, "no placeholder: the bar does not move for it");
+  assert.match(bar, /\{!phone && costsNode\}/, "on a phone it is in the sheet of what the bar keeps out, not in the bar");
   assert.match(bar, /requestIdleCallback\(show, \{ timeout: \d+ \}\)/);
   assert.match(bar, /window\.setTimeout\(show, \d+\)/, "a browser without idle callbacks waits a moment");
   assert.match(bar, /useState\(false\)/);

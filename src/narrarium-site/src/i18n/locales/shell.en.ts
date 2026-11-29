@@ -24,6 +24,12 @@ const shellEn = {
   },
   shell: {
     navMenu: "Navigation menu",
+    moreLabel: "More: costs, branch, repository, panels",
+    moreTitle: "More",
+    moreCosts: "Costs",
+    moreBranch: "Branch",
+    moreRepository: "Repository",
+    morePanels: "Panels and tools",
     tools: "Tools: book actions, autopilot, Copilot",
   },
   settingsBar: {

@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, RefreshCw, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Settings, Sun, UploadCloud, Volume2, Wand2 } from "lucide-react";
+import { Activity, ArrowLeftRight, RefreshCw, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Settings, Sun, UploadCloud, Volume2, Wand2, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +43,9 @@ import { triggerCurrentSave } from "@/store/saveStore";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { useGitHubRemoteAvailability } from "@/github/remoteAvailability";
 import "@/i18n/localFirst";
+import "@/i18n/shell";
+import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { adoptRememberedBranches, bookAutoSyncMode, recordOpenedBranch } from "@/branches/memory";
 import { useBranchAutoSync } from "@/branches/useBranchAutoSync";
 import { BranchButton } from "@/components/branches/BranchButton";
@@ -53,6 +56,8 @@ const RepositoryStatusDialog = lazy(() => import("@/components/repository/Reposi
 // The switcher of branches loads when it is opened, and what the automatic sync did when the menu of the pill opens: the top bar carries only the button.
 const BranchSwitcherDialog = lazy(() => import("@/components/branches/BranchSwitcherDialog").then((module) => ({ default: module.BranchSwitcherDialog })));
 const AutoSyncStatus = lazy(() => import("@/components/branches/AutoSyncStatus").then((module) => ({ default: module.AutoSyncStatus })));
+// What a phone keeps out of the top bar (the costs, the branch, the repository, the panels, the update) is one tap away in this sheet: its chrome loads when it is opened.
+const MoreSheet = lazy(() => import("@/components/layout/MoreSheet"));
 const CostsIndicator = lazy(() => import("@/components/costs/CostsIndicator").then((module) => ({ default: module.CostsIndicator })));
 // The resolver of the conflicts of a sync, its texts and its comparison of the two versions load when a sync finds files changed on both sides.
 const RepositorySyncConflictDialog = lazy(() => import("@/components/repository/RepositorySyncConflictDialog").then((module) => ({ default: module.RepositorySyncConflictDialog })));
@@ -123,6 +128,12 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const [repoDialogLoaded, setRepoDialogLoaded] = useState(false);
   if (repoDialogOpen && !repoDialogLoaded) setRepoDialogLoaded(true);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Below sm the bar holds the essentials only: the menu, the title, the one status indicator and «More», which opens the rest (glance, more, detail).
+  const phone = useMediaQuery("(max-width: 639px)");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreLoaded, setMoreLoaded] = useState(false);
+  if (moreOpen && !moreLoaded) setMoreLoaded(true);
+  useEffect(() => { if (!phone) setMoreOpen(false); }, [phone]);
   const syncConflict = useRepositorySyncStore((state) => state.conflict);
   const setSyncConflict = useRepositorySyncStore((state) => state.setConflict);
   useEffect(() => {
@@ -386,6 +397,101 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const visibleRepoStatus = currentBook ? shownPill(repoStatus, statusKey, t) : repoStatus;
   const pillLabel = pillText(visibleRepoStatus, { bookOnDevice: currentBookIsLocal, remote, token: currentToken }, t);
 
+  const closeMoreThen = (action: () => void) => () => { setMoreOpen(false); action(); };
+  const costsNode = costsShown ? <Suspense fallback={null}><CostsIndicator wide={phone} /></Suspense> : null;
+  const branchNode = currentBook && !currentBookIsLocal && currentBranch
+    ? <BranchButton bookId={currentBook.id} branch={currentBranch} pending={branchPending} mode={autoSyncMode} expanded={phone} onOpen={phone ? closeMoreThen(() => setBranchDialogOpen(true)) : () => setBranchDialogOpen(true)} />
+    : null;
+  const pillNode = currentBook && visibleRepoStatus.tone !== "none" ? (
+        <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            data-testid="repository-pill"
+            className={cn(
+              visibleRepoStatus.tone === "dirty"
+              ? `inline-flex min-w-0 items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs text-amber-800 dark:text-amber-300${pendingCurrentObject.pending ? " motion-safe:animate-pulse" : ""}`
+              : visibleRepoStatus.tone === "ahead"
+                ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-sky-500/50 bg-sky-500/10 px-2 py-1 text-xs text-sky-800 dark:text-sky-300"
+                : visibleRepoStatus.tone === "behind"
+                  ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-violet-500/50 bg-violet-500/10 px-2 py-1 text-xs text-violet-700 dark:text-violet-300"
+              : visibleRepoStatus.tone === "clean"
+                ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-emerald-500/50 bg-emerald-500/10 px-2 py-1 text-xs text-emerald-800 dark:text-emerald-300"
+                : "inline-flex min-w-0 items-center gap-1 rounded-full border px-2 py-1 text-xs text-muted-foreground",
+              phone && "min-h-9 px-3 text-sm",
+            )}
+            title={pillLabel}
+          >
+            <span className="h-2 w-2 shrink-0 rounded-full bg-current" />
+            <span className={phone ? "min-w-0" : "min-w-0 max-w-[34vw] truncate sm:max-w-none"}>{pillLabel}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64" aria-describedby={remote !== "ready" ? "repository-menu-github-hint" : undefined}>
+          <DropdownMenuLabel>{t("repoStatus.quickActions")}</DropdownMenuLabel>
+          <div className="p-2">
+            <Button className="w-full" size="sm" disabled={!repositoryTarget || !!repoActionBusy} onClick={() => void triggerCurrentRepositorySync()}>{repoActionBusy === "sync" ? <RefreshCcw className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCcw className="mr-1 h-4 w-4" />}{t("repoStatus.sync")}</Button>
+          </div>
+          <DropdownMenuSeparator />
+          {currentBook && !currentBookIsLocal && (
+            <>
+              <div className="max-w-64 space-y-1 px-2 py-1.5 text-xs text-muted-foreground">
+                <Suspense fallback={null}><AutoSyncStatus bookId={currentBook.id} mode={autoSyncMode} pending={branchPending} className="space-y-1" /></Suspense>
+              </div>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem onSelect={() => setRepoDialogOpen(true)}><Activity className="mr-2 h-4 w-4" />{t("repoStatus.viewStatus")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setRepoDialogOpen(true)}><Eye className="mr-2 h-4 w-4" />{t("repoStatus.viewChangedFiles")}</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {remote !== "ready" && <DropdownMenuLabel id="repository-menu-github-hint" className="max-w-64 text-xs font-normal text-muted-foreground">{t(remote === "local" ? "localFirst.repositoryMenuLocal" : remote === "offline" ? "localFirst.repositoryMenuOffline" : "localFirst.repositoryMenuNoCredential")}</DropdownMenuLabel>}
+          {remote === "no-credential" && <DropdownMenuItem onSelect={() => navigate("/app/settings/github")}><Github className="mr-2 h-4 w-4" />{t("localFirst.connectGitHub")}</DropdownMenuItem>}
+          <DropdownMenuItem disabled={remote !== "ready" || branchPending || !!repoActionBusy} onSelect={() => void runRepoAction("fetch", async () => {
+            const result = await fetchRemoteStatus({ ...repositoryTarget!, token: currentToken });
+            return result.changed ? t("repoStatus.remoteChanged") : t("repoStatus.remoteUpToDate");
+          })}><RefreshCcw className="mr-2 h-4 w-4" />{t("repoStatus.fetch")}</DropdownMenuItem>
+          <DropdownMenuItem disabled={remote !== "ready" || branchPending || !!repoActionBusy} onSelect={() => void runRepoAction("pull", async () => {
+            const result = await pullRemoteChanges({ ...repositoryTarget!, token: currentToken });
+            return t("repoStatus.pullDone", { count: result.updated });
+          })}><GitPullRequest className="mr-2 h-4 w-4" />{t("repoStatus.pull")}</DropdownMenuItem>
+          <DropdownMenuItem disabled={!repositoryTarget || !!repoActionBusy} onSelect={() => void runRepoAction("commit", async () => { await commitLocalChanges(repositoryTarget!, ""); return t("repoStatus.commitDone"); })}><GitCommit className="mr-2 h-4 w-4" />{t("repoStatus.commit")}</DropdownMenuItem>
+           <DropdownMenuItem disabled={remote !== "ready" || !repositoryTarget || !!repoActionBusy} onSelect={() => void triggerCurrentRepositorySync()}><UploadCloud className="mr-2 h-4 w-4" />{t("repoStatus.push")}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+  ) : null;
+  const dossierButton = (
+        <Button
+      variant="ghost"
+      size="icon"
+      className="shrink-0"
+      aria-label={t("dossier.title")}
+      title={t("dossier.title")}
+      onClick={() => {
+        const isMobile = window.matchMedia("(max-width: 1279px)").matches;
+        if (isMobile) setDossierSearchOpen(true);
+        else setDossierColumnHidden(!dossierColumnHidden);
+      }}
+    >
+      <PanelRight className="h-4 w-4" />
+    </Button>
+  );
+  const moreSections = [
+    { id: "costs", label: t("shell.moreCosts"), node: costsNode },
+    { id: "branch", label: t("shell.moreBranch"), node: branchNode },
+    { id: "repository", label: t("shell.moreRepository"), node: pillNode },
+    {
+      id: "panels",
+      label: t("shell.morePanels"),
+      node: (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={closeMoreThen(() => setDossierSearchOpen(true))}><PanelRight className="h-4 w-4" aria-hidden="true" />{t("dossier.title")}</Button>
+          {currentBook && <Button variant="outline" onClick={closeMoreThen(() => setNotesOpen(true))}><NotebookPen className="h-4 w-4" aria-hidden="true" />{t("notes.title")}</Button>}
+          <Button variant="outline" onClick={closeMoreThen(() => void handleReadPage())}><Volume2 className="h-4 w-4" aria-hidden="true" />{t("shell.readPage")}</Button>
+          <Button variant="outline" onClick={toggleFloating}>{floatingHidden ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}{floatingHidden ? t("shell.showFloating") : t("shell.hideFloating")}</Button>
+        </div>
+      ),
+    },
+  ].filter((section) => section.node !== null);
+
   return (
     <header className="flex h-14 items-center justify-between gap-2 border-b bg-background px-3 sm:px-4">
       {sidebarCollapsed && (
@@ -400,7 +506,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         </Button>
       )}
       {/* With large text (200%) the bar keeps its buttons on the screen: the name of the app and the status of the repository give up their room first. */}
-      <div className="flex min-w-0 items-center gap-2 lg:hidden">
+      <div className="flex min-w-0 items-center gap-2 max-sm:flex-1 lg:hidden">
         <Button
           variant="ghost"
           size="icon"
@@ -410,13 +516,13 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         >
           <Menu className="h-5 w-5" />
         </Button>
-        {/* On a phone the name of the app gives its room to the branch and the sync pill. */}
-        <span className="hidden min-w-0 truncate font-semibold min-[420px]:block">Narrarium</span>
+        {/* On a phone the title is the book that is open, in all the room the bar has; elsewhere, the name of the app. */}
+        <span data-topbar-title className="min-w-0 truncate font-semibold">{phone && currentBook ? currentBook.name : "Narrarium"}</span>
       </div>
 
       <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
         <UpdateChip />
-        {costsShown && <Suspense fallback={null}><CostsIndicator /></Suspense>}
+        {!phone && costsNode}
         {previousDocument && (
           <Button
             variant="outline"
@@ -430,62 +536,8 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             <span className="ml-1 text-xs text-muted-foreground">Ctrl+`</span>
           </Button>
         )}
-        {currentBook && !currentBookIsLocal && currentBranch && (
-          <BranchButton bookId={currentBook.id} branch={currentBranch} pending={branchPending} mode={autoSyncMode} onOpen={() => setBranchDialogOpen(true)} />
-        )}
-        {currentBook && visibleRepoStatus.tone !== "none" && (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                data-testid="repository-pill"
-                className={visibleRepoStatus.tone === "dirty"
-                  ? `inline-flex min-w-0 items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs text-amber-800 dark:text-amber-300${pendingCurrentObject.pending ? " motion-safe:animate-pulse" : ""}`
-                  : visibleRepoStatus.tone === "ahead"
-                    ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-sky-500/50 bg-sky-500/10 px-2 py-1 text-xs text-sky-800 dark:text-sky-300"
-                    : visibleRepoStatus.tone === "behind"
-                      ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-violet-500/50 bg-violet-500/10 px-2 py-1 text-xs text-violet-700 dark:text-violet-300"
-                  : visibleRepoStatus.tone === "clean"
-                    ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-emerald-500/50 bg-emerald-500/10 px-2 py-1 text-xs text-emerald-800 dark:text-emerald-300"
-                    : "inline-flex min-w-0 items-center gap-1 rounded-full border px-2 py-1 text-xs text-muted-foreground"}
-                title={pillLabel}
-              >
-                <span className="h-2 w-2 shrink-0 rounded-full bg-current" />
-                <span className="min-w-0 max-w-[34vw] truncate sm:max-w-none">{pillLabel}</span>
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64" aria-describedby={remote !== "ready" ? "repository-menu-github-hint" : undefined}>
-              <DropdownMenuLabel>{t("repoStatus.quickActions")}</DropdownMenuLabel>
-              <div className="p-2">
-                <Button className="w-full" size="sm" disabled={!repositoryTarget || !!repoActionBusy} onClick={() => void triggerCurrentRepositorySync()}>{repoActionBusy === "sync" ? <RefreshCcw className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCcw className="mr-1 h-4 w-4" />}{t("repoStatus.sync")}</Button>
-              </div>
-              <DropdownMenuSeparator />
-              {currentBook && !currentBookIsLocal && (
-                <>
-                  <div className="max-w-64 space-y-1 px-2 py-1.5 text-xs text-muted-foreground">
-                    <Suspense fallback={null}><AutoSyncStatus bookId={currentBook.id} mode={autoSyncMode} pending={branchPending} className="space-y-1" /></Suspense>
-                  </div>
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              <DropdownMenuItem onSelect={() => setRepoDialogOpen(true)}><Activity className="mr-2 h-4 w-4" />{t("repoStatus.viewStatus")}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setRepoDialogOpen(true)}><Eye className="mr-2 h-4 w-4" />{t("repoStatus.viewChangedFiles")}</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {remote !== "ready" && <DropdownMenuLabel id="repository-menu-github-hint" className="max-w-64 text-xs font-normal text-muted-foreground">{t(remote === "local" ? "localFirst.repositoryMenuLocal" : remote === "offline" ? "localFirst.repositoryMenuOffline" : "localFirst.repositoryMenuNoCredential")}</DropdownMenuLabel>}
-              {remote === "no-credential" && <DropdownMenuItem onSelect={() => navigate("/app/settings/github")}><Github className="mr-2 h-4 w-4" />{t("localFirst.connectGitHub")}</DropdownMenuItem>}
-              <DropdownMenuItem disabled={remote !== "ready" || branchPending || !!repoActionBusy} onSelect={() => void runRepoAction("fetch", async () => {
-                const result = await fetchRemoteStatus({ ...repositoryTarget!, token: currentToken });
-                return result.changed ? t("repoStatus.remoteChanged") : t("repoStatus.remoteUpToDate");
-              })}><RefreshCcw className="mr-2 h-4 w-4" />{t("repoStatus.fetch")}</DropdownMenuItem>
-              <DropdownMenuItem disabled={remote !== "ready" || branchPending || !!repoActionBusy} onSelect={() => void runRepoAction("pull", async () => {
-                const result = await pullRemoteChanges({ ...repositoryTarget!, token: currentToken });
-                return t("repoStatus.pullDone", { count: result.updated });
-              })}><GitPullRequest className="mr-2 h-4 w-4" />{t("repoStatus.pull")}</DropdownMenuItem>
-              <DropdownMenuItem disabled={!repositoryTarget || !!repoActionBusy} onSelect={() => void runRepoAction("commit", async () => { await commitLocalChanges(repositoryTarget!, ""); return t("repoStatus.commitDone"); })}><GitCommit className="mr-2 h-4 w-4" />{t("repoStatus.commit")}</DropdownMenuItem>
-               <DropdownMenuItem disabled={remote !== "ready" || !repositoryTarget || !!repoActionBusy} onSelect={() => void triggerCurrentRepositorySync()}><UploadCloud className="mr-2 h-4 w-4" />{t("repoStatus.push")}</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        {!phone && branchNode}
+        {!phone && pillNode}
         <SyncStatusIndicator />
         {/* Below sm the room is short: these three live in the menu of the account, and the bar does not spill over the edge of the screen. */}
         <Button variant="ghost" size="icon" className="hidden sm:inline-flex" aria-label={floatingHidden ? t("shell.showFloating") : t("shell.hideFloating")} onClick={toggleFloating}>
@@ -499,20 +551,12 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             <NotebookPen className="h-4 w-4" />
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="shrink-0"
-          aria-label={t("dossier.title")}
-          title={t("dossier.title")}
-          onClick={() => {
-            const isMobile = window.matchMedia("(max-width: 1279px)").matches;
-            if (isMobile) setDossierSearchOpen(true);
-            else setDossierColumnHidden(!dossierColumnHidden);
-          }}
-        >
-          <PanelRight className="h-4 w-4" />
-        </Button>
+        {!phone && dossierButton}
+        {phone && (
+          <Button variant="ghost" size="icon" className="shrink-0" data-topbar-more aria-haspopup="dialog" aria-expanded={moreOpen} aria-label={t("shell.moreLabel")} title={t("shell.moreLabel")} onClick={() => setMoreOpen(true)}>
+            <Ellipsis className="h-5 w-5" aria-hidden="true" />
+          </Button>
+        )}
 
           <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -539,21 +583,6 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
                 <DropdownMenuSeparator />
               </>
             )}
-            <DropdownMenuItem className="sm:hidden" onSelect={toggleFloating}>
-              {floatingHidden ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
-              {floatingHidden ? t("shell.showFloating") : t("shell.hideFloating")}
-            </DropdownMenuItem>
-            <DropdownMenuItem className="sm:hidden" onSelect={() => void handleReadPage()}>
-              <Volume2 className="mr-2 h-4 w-4" />
-              {t("shell.readPage")}
-            </DropdownMenuItem>
-            {currentBook && (
-              <DropdownMenuItem className="sm:hidden" onSelect={() => setNotesOpen(true)}>
-                <NotebookPen className="mr-2 h-4 w-4" />
-                {t("notes.title")}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator className="sm:hidden" />
             <DropdownMenuItem onSelect={(event) => { event.preventDefault(); toggleTheme(); }}>
               {theme === "dark" ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
               {theme === "dark" ? t("common.switchToLight") : t("common.switchToDark")}
@@ -634,6 +663,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
           <RepositorySyncConflictDialog conflicts={syncConflict.error.conflicts} onApply={applyConflictChoices} onClose={() => setSyncConflict(null)} onReload={() => window.location.reload()} />
         </Suspense>
       )}
+      {phone && moreLoaded && <Suspense fallback={null}><MoreSheet open={moreOpen} onOpenChange={setMoreOpen} sections={moreSections} /></Suspense>}
       <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </header>
   );

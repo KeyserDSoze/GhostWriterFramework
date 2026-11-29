@@ -80,13 +80,19 @@ test("the live panel does not cover the page for good: it asks for room at the b
   assert.match(page, /useReserveSpace\([^)]*"--bottom-reserve"/, "the bar of actions at the bottom tells the page and the floating layers how much room it takes");
 });
 
-test("the top bar of the app does not overflow on a phone: what does not fit moves to the menu of the account", async () => {
+test("the top bar of the app does not overflow on a phone: it holds the essentials, and what does not fit is one tap away in a sheet", async () => {
   const topbar = await read("src/components/layout/Topbar.tsx");
-  // The buttons that can wait, and the same actions in the menu for the widths where the buttons are not there.
-  for (const label of ["shell.hideFloating", "shell.readPage", "notes.title"]) {
+  // The buttons that can wait are in the sheet of «More» below sm, and in the bar from sm up.
+  for (const label of ["shell.hideFloating", "shell.readPage", "notes.title", "dossier.title"]) {
     assert.ok(topbar.includes(label), `${label} is still offered`);
   }
+  assert.match(topbar, /useMediaQuery\("\(max-width: 639px\)"\)/, "a phone is what is narrower than sm");
+  for (const part of ["{!phone && pillNode}", "{!phone && branchNode}", "{!phone && costsNode}", "{!phone && dossierButton}"]) {
+    assert.ok(topbar.includes(part), `${part}: the bar of a phone does not hold it`);
+  }
+  for (const section of ['id: "costs"', 'id: "branch"', 'id: "repository"', 'id: "panels"']) assert.ok(topbar.includes(section), `${section} is in the sheet`);
   assert.ok((topbar.match(/hidden sm:inline-flex/g) ?? []).length >= 3, "the buttons that can wait are hidden below sm");
-  assert.ok((topbar.match(/sm:hidden/g) ?? []).length >= 3, "the same actions are in the menu, only below sm");
   assert.match(topbar, /min-w-0/, "the right side of the bar can shrink instead of pushing the edge out");
+  const sheet = await read("src/components/layout/MoreSheet.tsx");
+  assert.match(sheet, /<DialogTitle[^>]*>\{t\("shell\.moreTitle"\)\}<\/DialogTitle>/, "the sheet is a dialog with a name");
 });

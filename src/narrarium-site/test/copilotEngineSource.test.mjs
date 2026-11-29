@@ -61,7 +61,8 @@ test("a call of the Copilot is recorded once, by the browser's AI port: no secon
 });
 
 test("every call that may cost is recorded through the one recorder, and only the recorder writes the costs of the account", () => {
-  assert.deepEqual(importing(/\brecordUsage\(\{/), ["src/assets/assetImages.ts", "src/assistant/speech.ts", "src/autopilot/browserAi.ts"]);
+  // The e2e bridge (a test-only door that the production build leaves out) records one measured call so that a spec can look at what the top bar shows as spent.
+  assert.deepEqual(importing(/\brecordUsage\(\{/), ["src/assets/assetImages.ts", "src/assistant/speech.ts", "src/autopilot/browserAi.ts", "src/e2eBridge.ts"]);
   assert.deepEqual(importing(/updateLocalAccountCosts\(/).filter((path) => !path.startsWith("src/account/")), ["src/costs/recordUsage.ts"]);
   assert.deepEqual(importing(/\.recordCurrent\(|saveLocalAccountCosts/), []);
 });
