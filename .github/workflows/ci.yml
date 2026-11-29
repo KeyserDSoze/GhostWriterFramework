@@ -41,3 +41,6 @@ jobs:
   checks:
     name: Checks
     uses: ./.github/workflows/checks.yml
+    with:
+      # The commit the author pushed, not the merge commit GitHub makes of it with main: what is checked is what is landed (scripts/land.mjs pushes this very commit).
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}

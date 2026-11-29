@@ -184,12 +184,18 @@ test("the publication: build and upload are never conditional, and only a run of
 
 test("the full checks: the same suites as before, the component tests and the E2E in shards that add up to the whole", async () => {
   const checks = await workflow("checks.yml");
-  assert.deepEqual(Object.keys(checks.jobs), ["policy", "packages", "server", "site-unit", "site-browser", "site-coverage", "e2e", "e2e-basename", "passed"]);
+  assert.deepEqual(Object.keys(checks.jobs), ["policy", "packages", "server", "publish-base", "site-unit", "site-browser", "site-coverage", "e2e", "e2e-basename", "passed"]);
   const { jobs } = checks;
   const runs = (name) => jobs[name].steps.map((entry) => entry.run).filter(Boolean).join("\n");
   assert.match(runs("policy"), /npm run dependency:check/);
   assert.match(runs("packages"), /npm run build\nnpm run validate\nnpm run test:libraries/);
   assert.match(runs("server"), /npm run test -w narrarium-server/);
+  // The publication builds the site at /GhostWriterFramework/, where every route is larger than at /: the pull request builds it there too, with the same budgets (it failed the publication twice).
+  const publishBuild = step(jobs["publish-base"], "Build the site at /GhostWriterFramework/ and assert its budgets");
+  assert.equal(publishBuild.run, "npm run build -w narrarium-site");
+  assert.deepEqual(publishBuild.env, { GITHUB_REPOSITORY: "KeyserDSoze/GhostWriterFramework" }, "no SITE_BASE: the base is the one vite.config.ts gives GitHub Actions");
+  assert.match(step(jobs["publish-base"], "Assert that this build is the publish base").run, /grep -q '\/GhostWriterFramework\/assets\/' src\/narrarium-site\/dist\/index\.html/);
+  assert.match(await read("src/narrarium-site/vite.config.ts"), /\(process\.env\.GITHUB_ACTIONS === "true" && repoName \? `\/\$\{repoName\}\/` : "\/"\)/);
   assert.equal(step(jobs.packages, "Build workspace").env.SITE_BASE, "/");
   assert.match(runs("site-unit"), /npm run test:typecheck -w narrarium-site\nnpm run test:unit -w narrarium-site/);
   assert.deepEqual(jobs["site-browser"].strategy.matrix.shard, [1, 2, 3, 4]);
@@ -200,7 +206,7 @@ test("the full checks: the same suites as before, the component tests and the E2
   assert.deepEqual(jobs.e2e.strategy.matrix.shard, [1, 2, 3]);
   assert.match(runs("e2e"), /npm run test:e2e:build\nnode scripts\/e2e-shards\.mjs run \$\{\{ matrix\.shard \}\} 3/);
   assert.match(runs("e2e-basename"), /npm run test:e2e:basename/);
-  assert.deepEqual([jobs.passed.needs, jobs.passed.if], [["policy", "packages", "server", "site-unit", "site-coverage", "e2e", "e2e-basename"], "${{ always() }}"]);
+  assert.deepEqual([jobs.passed.needs, jobs.passed.if], [["policy", "packages", "server", "publish-base", "site-unit", "site-coverage", "e2e", "e2e-basename"], "${{ always() }}"]);
   for (const [name, job] of Object.entries(jobs)) {
     assert.equal(job.if ?? "${{ always() }}", "${{ always() }}", `${name} is never skipped`);
     for (const entry of job.steps) assert.equal(entry.if, undefined, `${name}: ${entry.name} is never skipped`);
@@ -222,7 +228,8 @@ test("CI runs the same checks, for what the deploy does not check: the two path 
   assert.deepEqual(ci.on.push["paths-ignore"], deploy.on.push.paths);
   assert.deepEqual(ci.on.push.branches, deploy.on.push.branches);
   assert.ok("pull_request" in ci.on && "workflow_dispatch" in ci.on);
-  assert.deepEqual(ci.jobs, { checks: { name: "Checks", uses: "./.github/workflows/checks.yml" } });
+  // A pull request is checked on the commit its author pushed, not on the merge commit GitHub makes with main: that commit is the one that is landed (scripts/land.mjs).
+  assert.deepEqual(ci.jobs, { checks: { name: "Checks", uses: "./.github/workflows/checks.yml", with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}" } } });
   assert.ok(deploy.on.push.paths.includes(".github/workflows/book-management-system.yml") && deploy.on.push.paths.includes(".github/workflows/pages.yml"));
 });
 
