@@ -15,6 +15,7 @@ import type { ActiveBook } from "@/autopilot/activeBooks";
 import { useActiveBooks } from "@/autopilot/useActiveBooks";
 import { latestSummary } from "@/autopilot/summary";
 import { useTextDetail } from "@/autopilot/useLiveText";
+import { FollowActions } from "@/components/autopilot/follow/FollowActions";
 import { LastDone } from "@/components/autopilot/live/LastDone";
 import { LiveAnnouncer, TextDetailToggle } from "@/components/autopilot/live/LiveControls";
 import { StreamLines } from "@/components/autopilot/live/StreamLines";
@@ -327,6 +328,7 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
         <CampaignChip campaign={summary?.campaign} spent={summary?.stats} />
       </div>
       {model && (model.running ? <StepNow bookId={bookId} compact announce={announce} wait={model.wait} countdown /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null)}
+      {model && <FollowActions bookId={bookId} />}
       {text && model?.running && !model.wait && <StreamLines bookId={bookId} />}
       {model && !compact && <ProgressBars summary={model.summary} scenes={false} context={t("autopilot.dockTitle")} />}
       {text && <LastDone bookId={bookId} />}

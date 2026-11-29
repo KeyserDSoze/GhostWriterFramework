@@ -243,8 +243,10 @@ describe("«Last done»", () => {
     seedRun({ status: "paused", activities: steps });
     render(<Done />);
     const list = screen.getByRole("list", { name: t("autopilot.liveText.lastDone") });
-    const links = within(list).getAllByRole("link");
+    const links = within(list).getAllByRole("link").filter((link) => link.hasAttribute("data-last-done-item"));
     expect(links).toHaveLength(3);
+    // Each step also has its «Follow»: the page it concerned.
+    expect(within(list).getAllByRole("link", { name: /^Follow «.*»: open / })).toHaveLength(3);
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["s4", "s3", "s2"].map((id) => `/app/books/book-1/autopilot#task-${id}`));
     expect(links.map((link) => link.getAttribute("data-last-done-item"))).toEqual(["cancelled", "failed", "succeeded"]);
     expect(links[0]).toHaveTextContent(`${t("autopilot.activity.status.cancelled")}: Director's review of chapter 4`);
@@ -256,9 +258,10 @@ describe("«Last done»", () => {
   it("adds the steps the feed finished that the log does not have yet, and leaves out the one that runs", async () => {
     seedRun({ status: "running", running: true, live: { activity: LIVE, characters: 10, preview: "Something" }, activities: [done("s1", "Writing scene 1 of chapter 5", 10)] });
     render(<Done />);
-    expect(within(screen.getByRole("list")).getAllByRole("link")).toHaveLength(1);
+    const steps = () => within(screen.getByRole("list")).getAllByRole("link").filter((link) => link.hasAttribute("data-last-done-item"));
+    expect(steps()).toHaveLength(1);
     await ingest(finishedEvent(LIVE, 20));
-    const links = within(screen.getByRole("list")).getAllByRole("link");
+    const links = steps();
     expect(links[0]).toHaveTextContent(LIVE.title);
     expect(links).toHaveLength(2);
   });
@@ -274,7 +277,7 @@ describe("«Last done»", () => {
     seedRun({ status: "paused", activities: [done("s1", "Scrittura della scena 1", 100, { status: "failed" })] });
     render(<Done />);
     const list = screen.getByRole("list", { name: "Ultime cose fatte" });
-    expect(within(list).getByRole("link")).toHaveTextContent(`${t("autopilot.activity.status.failed")}: Scrittura della scena 1`);
+    expect(within(list).getAllByRole("link").filter((link) => link.hasAttribute("data-last-done-item"))[0]).toHaveTextContent(`${t("autopilot.activity.status.failed")}: Scrittura della scena 1`);
   });
 });
 

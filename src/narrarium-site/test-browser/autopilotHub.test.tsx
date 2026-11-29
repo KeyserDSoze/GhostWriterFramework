@@ -219,7 +219,7 @@ describe.each<Language>(["en", "it"])("the card of a book on the Autopilot page 
     render(<Hub />);
     const ours = card(harbor);
     expect(within(ours).getByText(t("autopilot.hub.state.paused"))).toBeInTheDocument();
-    const steps = within(within(ours).getByRole("list", { name: t("autopilot.liveText.lastDone") })).getAllByRole("link");
+    const steps = within(within(ours).getByRole("list", { name: t("autopilot.liveText.lastDone") })).getAllByRole("link").filter((link) => link.hasAttribute("data-last-done-item"));
     expect(steps).toHaveLength(2);
     expect(steps[0]).toHaveTextContent("Director's review of chapter 2");
     expect(steps[0]).toHaveTextContent(formatAgo(5 * 60_000));

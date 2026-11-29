@@ -127,7 +127,7 @@ describe("the live panel as a mini-player", () => {
     seedRun({ ...RUNNING, ...finished(5) });
     show("/app/books/book-1", "book");
     const list = within(open()).getByRole("list", { name: t("autopilot.liveText.lastDone") });
-    const links = within(list).getAllByRole("link");
+    const links = within(list).getAllByRole("link").filter((link) => link.hasAttribute("data-last-done-item"));
     expect(links.map((link) => link.textContent)).toEqual([expect.stringContaining("Writing scene 5 of chapter 4"), expect.stringContaining("Writing scene 4 of chapter 4"), expect.stringContaining("Writing scene 3 of chapter 4")]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["done-4", "done-3", "done-2"].map((id) => `/app/books/book-1/autopilot#task-${id}`));
     expect(screen.queryByText(/Writing scene 1 of chapter 4/)).not.toBeInTheDocument();

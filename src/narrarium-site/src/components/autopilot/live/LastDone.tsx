@@ -7,10 +7,11 @@ import { activityTitle, formatAgo } from "@/autopilot/format";
 import { useNow } from "@/autopilot/hooks";
 import { LAST_DONE, taskHref } from "@/autopilot/liveText";
 import { useLastDone } from "@/autopilot/useLiveText";
+import { TOUCH_TARGET } from "@/components/autopilot/live/touchTarget";
+import { FollowLink } from "@/components/autopilot/follow/FollowLink";
 import { cn } from "@/lib/utils";
 
-/** A target a finger can hit on a phone (44 px), and a pointer elsewhere (at least 24 px). */
-export const TOUCH_TARGET = "min-h-11 [@media(min-width:640px)_and_(pointer:fine)]:min-h-6";
+export { TOUCH_TARGET };
 
 /** How a step ended, as a shape (and a colour that only helps): the word is said beside it for a screen reader. */
 function OutcomeIcon({ status }: { status: ActivityStatus }) {
@@ -28,7 +29,7 @@ const DoneLink = memo(function DoneLink({ bookId, activity }: { bookId: string; 
     <Link
       to={taskHref(bookId, activity.id)}
       data-last-done-item={activity.status}
-      className={cn("flex items-start gap-2 rounded-md px-1.5 py-1 text-sm transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", TOUCH_TARGET)}
+      className={cn("flex min-w-0 flex-1 items-start gap-2 rounded-md px-1.5 py-1 text-sm transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", TOUCH_TARGET)}
     >
       <OutcomeIcon status={activity.status} />
       <span className="min-w-0 flex-1 break-words leading-5 [overflow-wrap:anywhere]">
@@ -42,7 +43,7 @@ const DoneLink = memo(function DoneLink({ bookId, activity }: { bookId: string; 
 
 /**
  * «Last done»: the last steps of a book that are over (three), the newest first, each with how it ended, its title in words and how long ago, and each
- * a link to the step on the Autopilot page, opened and focused there. Nothing when no step is over yet.
+ * a link to the step on the Autopilot page, opened and focused there, and «Follow», the page the step concerned. Nothing when no step is over yet.
  */
 export const LastDone = memo(function LastDone({ bookId, limit = LAST_DONE, className }: { bookId: string; limit?: number; className?: string }) {
   const { t } = useTranslation();
@@ -53,7 +54,7 @@ export const LastDone = memo(function LastDone({ bookId, limit = LAST_DONE, clas
     <div data-last-done className={cn("min-w-0", className)}>
       <p id={id} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("autopilot.liveText.lastDone")}</p>
       <ul aria-labelledby={id} className="-mx-1.5 mt-0.5 space-y-0.5">
-        {steps.map((activity) => <li key={activity.id}><DoneLink bookId={bookId} activity={activity} /></li>)}
+        {steps.map((activity) => <li key={activity.id} className="flex items-stretch gap-0.5"><DoneLink bookId={bookId} activity={activity} /><FollowLink bookId={bookId} activity={activity} /></li>)}
       </ul>
     </div>
   );

@@ -107,6 +107,9 @@ export interface WhereIntent {
   at: number;
 }
 
+/** Why the page stopped following by itself, or that the author said so: what the strip says before it goes. */
+export type FollowStop = "stopped" | "moved-away" | "ended";
+
 interface AutopilotStoreState {
   views: Record<string, BookAutopilotView>;
   /** Everything that happened, across books, oldest first (streaming previews excluded). */
@@ -121,6 +124,9 @@ interface AutopilotStoreState {
   /** The book the author chose to command from the live tab of the dock, among the ones that could be (null: the default). */
   dockFocusBook: string | null;
   whereIntent: WhereIntent | null;
+  /** The book whose autopilot the page follows along (`FollowAlong`), or null; `stopped` once it stopped by itself (the author went elsewhere, the run ended) and says so. Not saved: a visit starts without it. */
+  follow: { bookId: string; stopped?: FollowStop } | null;
+  setFollow: (follow: { bookId: string; stopped?: FollowStop } | null) => void;
   setDockOpen: (open: boolean) => void;
   setPageDockOpen: (open: boolean) => void;
   setDockTab: (tab: "live" | "book") => void;
@@ -211,6 +217,8 @@ export const useAutopilotStore = create<AutopilotStoreState>()((set) => ({
   dockTab: "book",
   dockFocusBook: null,
   whereIntent: null,
+  follow: null,
+  setFollow: (follow) => set({ follow }),
   setDockFocusBook: (bookId) => set({ dockFocusBook: bookId }),
   setWhereIntent: (intent) => set({ whereIntent: intent }),
   setDockOpen: (open) => {

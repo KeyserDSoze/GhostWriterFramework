@@ -50,6 +50,10 @@ const AssistantPanel = lazy(() =>
 const AutopilotDock = lazy(() =>
   withAutopilotTranslations(() => import("@/components/autopilot/AutopilotDock"))().then((module) => ({ default: module.AutopilotDock })),
 );
+// «Follow along» keeps the page where the autopilot works: its strip loads when the author turns it on.
+const FollowAlong = lazy(() =>
+  withAutopilotTranslations(() => import("@/components/autopilot/follow/FollowAlong"))().then((module) => ({ default: module.FollowAlong })),
+);
 const AskDirectorDialog = lazy(() =>
   withAutopilotTranslations(() => import("@/components/director/AskDirectorDialog"))().then((module) => ({ default: module.AskDirectorDialog })),
 );
@@ -74,6 +78,7 @@ export function Shell() {
   const assistantOpen = useAssistantStore((s) => s.open);
   const autopilotDockOpen = useAutopilotStore((s) => s.dockOpen);
   const autopilotPageDockOpen = useAutopilotStore((s) => s.pageDockOpen);
+  const follow = useAutopilotStore((s) => s.follow);
   const askDirectorOpen = useAskDirectorStore((s) => Boolean(s.request));
   const wildcardsOpen = useWildcardsDialogStore((s) => Boolean(s.request));
   // The live panel that cannot be loaded closes, and the page goes on: its launcher stays, and the runs with it.
@@ -207,6 +212,7 @@ export function Shell() {
         {/* relative: what a page positions in it without a box of its own (its hidden texts for screen readers) is placed and clipped here, not by the
             document, which would otherwise grow taller than the window and lift the whole app when <main> is scrolled to its end or to an anchor. */}
         <main className="relative flex-1 scroll-pb-[calc(5.5rem+var(--bottom-reserve,0px)+var(--dock-reserve,0px))] scroll-pt-[var(--top-reserve,0px)] overflow-y-auto px-4 pb-[calc(5.5rem+var(--bottom-reserve,0px)+var(--dock-reserve,0px))] pt-4 sm:px-6 sm:pt-6 lg:scroll-pb-[calc(4.5rem+var(--bottom-reserve,0px))] lg:pb-[calc(6rem+var(--bottom-reserve,0px))]">
+          {follow && <LazyPartBoundary onError={() => useAutopilotStore.getState().setFollow(null)}><Suspense fallback={null}><FollowAlong key={follow.bookId} bookId={follow.bookId} /></Suspense></LazyPartBoundary>}
           <Outlet />
         </main>
       </div>
