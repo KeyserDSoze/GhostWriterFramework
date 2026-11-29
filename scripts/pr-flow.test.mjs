@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { parse } from "yaml";
-import { LANDING_WORKFLOWS, MIN_BUDGET_ROOM, REQUIRED_CHECKS, budgetRooms, checkoutShaOf, checksVerdict, describeTight, landBlockers, landingStatus, pushPlan, tightBudgets, touchesSiteBuild } from "./pr-flow.mjs";
+import { LANDING_WORKFLOWS, isTransientGhFailure, MIN_BUDGET_ROOM, REQUIRED_CHECKS, budgetRooms, checkoutShaOf, checksVerdict, describeTight, landBlockers, landingStatus, pushPlan, tightBudgets, touchesSiteBuild } from "./pr-flow.mjs";
 
 const read = async (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -166,4 +166,9 @@ test("the flow is written where the sessions read it: AGENTS.md names the script
   assert.equal(scripts["pr:ready"], "node scripts/pr-ready.mjs");
   assert.equal(scripts["pr:land"], "node scripts/land.mjs");
   assert.match(scripts["dependency:check"], /scripts\/pr-flow\.test\.mjs/, "these tests run with the dependency check, as the lane tests do");
+});
+
+test("a failure of GitHub's own service is tried again, a refusal of the request is not", () => {
+  for (const text of ["GraphQL: Something went wrong while executing your query on 2026-11-29T19:30:42Z.", "HTTP 502: Bad Gateway", "Post \"https://api.github.com/graphql\": net/http: TLS handshake timeout", "read: connection reset by peer"]) assert.equal(isTransientGhFailure(text), true, text);
+  for (const text of ["GraphQL: Could not resolve to a PullRequest with the number of 99999.", "HTTP 422: Validation Failed", "a pull request for branch already exists", "gh: not logged in"]) assert.equal(isTransientGhFailure(text), false, text);
 });

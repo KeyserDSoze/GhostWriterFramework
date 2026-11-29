@@ -40,6 +40,7 @@ export const E2E_SECONDS = {
   "e2e/brainstorming.spec.ts": 3,
   "e2e/app-entry.spec.ts": 1,
   "e2e/google-scopes.spec.ts": 1,
+  "e2e/reader-visibility.spec.ts": 6,
 };
 export const DEFAULT_SECONDS = 15;
 
