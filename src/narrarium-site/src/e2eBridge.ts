@@ -66,6 +66,7 @@ export async function installE2eBridge(): Promise<void> {
       catch (cause) { return cause instanceof Error ? cause.message : String(cause); }
     },
     resumeForceRemoval: (target) => forceRemoveRepositoryWithoutBackup(target, `FORCE RECLONE ${target.owner}/${target.repo}#${target.branch}`),
+    markDirty: () => useSaveStore.getState().setCurrent({ dirty: true, save: () => true }),
     failNextSave: (message) => useSaveStore.getState().setCurrent({ dirty: true, save: () => Promise.reject(new Error(message)) }),
     inspectRepository: async (repoId, accountIdentity) => ({ repository: await getLocalRepositoryById(repoId, accountIdentity), files: await listAllLocalFiles(repoId) }),
   };

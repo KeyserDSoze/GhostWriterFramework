@@ -26,6 +26,11 @@ export function lastSaveFailure(): { message?: string } | null {
   return failure;
 }
 
+/** The page has changes that were not saved. */
+export function hasUnsavedEdits(): boolean {
+  return useSaveStore.getState().current?.dirty === true;
+}
+
 /** Trigger the active page's save action (used by Ctrl+S and the context menu). */
 export async function triggerCurrentSave(): Promise<boolean> {
   const current = useSaveStore.getState().current;

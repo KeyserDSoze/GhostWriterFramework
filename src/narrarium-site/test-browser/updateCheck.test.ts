@@ -10,6 +10,7 @@ function deps(over: Partial<UpdateCheckDeps> & { waiting?: boolean; installing?:
     fetchSiteVersion: async () => ({ ok: true, status: 200, version: "0.2.0" }),
     appVersion: "0.1.0",
     registration: () => state,
+    waitingVersion: () => (state.waiting ? over.waitingVersion?.() ?? "0.2.0" : null),
     register: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
     settle: vi.fn(async () => undefined),
@@ -57,6 +58,16 @@ describe("the outcome of a check for a new version", () => {
     const found = await runUpdateCheck(deps({ register, registration: () => ({ waiting, installing: false }) }));
     expect(register).toHaveBeenCalledWith("0.2.0");
     expect(found).toEqual({ kind: "waiting", siteVersion: "0.2.0" });
+  });
+
+  it("replaces a version that waits with a newer one on the site: the files of the one that waits may be gone", async () => {
+    let waiting = true;
+    let version = "0.1.5";
+    const register = vi.fn(async () => { version = "0.2.0"; });
+    const result = await runUpdateCheck(deps({ register, registration: () => ({ waiting, installing: false }), waitingVersion: () => (waiting ? version : null) }));
+    expect(register, "the newer version is registered over the one that waits").toHaveBeenCalledWith("0.2.0");
+    expect(result).toEqual({ kind: "waiting", siteVersion: "0.2.0" });
+    waiting = false;
   });
 
   it("does not register again a version that already waits", async () => {

@@ -22,6 +22,8 @@ interface Window {
     inspectRepository(repoId: string, accountIdentity: string): Promise<{ repository: unknown; files: unknown[] }>;
     /** The page has unsaved changes and its save fails with `message`: what an update does when what is being edited cannot be saved first. */
     failNextSave(message: string): void;
+    /** The page has unsaved changes and its save works: an update must not go over them by itself, and asks. */
+    markDirty(): void;
   };
 }
 

@@ -40,6 +40,9 @@ const pwaUpdateEn = {
       gaveUp: " It will not try again by itself: check for updates to start over.",
     },
     blocked: {
+      incomplete: "The new version has not finished downloading, so it was not put over this one.",
+      incompleteFile: "It could not get {{file}}.",
+      incompleteHint: "The site may have moved on to a newer one: check again, or reinstall the app files (your books and settings are not touched).",
       saveFailed: "What you are editing could not be saved first, so the update did not start.",
       detail: "It said: «{{detail}}».",
       hint: "If you update anyway, what is not saved stays in the working copy of the book on this device; nothing is lost from there.",

@@ -1,3 +1,4 @@
+import { healStalePage } from "@/lib/staleHeal";
 import { useAppUpdateStore } from "@/store/appUpdateStore";
 
 /**
@@ -13,12 +14,17 @@ export function isStaleChunkError(error: unknown): boolean {
 }
 
 /**
- * Says that this page runs an older version than the site: the update prompt offers to reload when the author chooses (never by itself, and never
- * silently over an autopilot that runs in this tab). Offline, a part that cannot be loaded is no sign of a new version: nothing is said.
+ * Says that this page runs an older version than the site: its app files are loaded anew by themselves when that is safe (`healStalePage`), else the update prompt offers it
+ * when the author chooses (never over an autopilot that runs in this tab, or what is being edited). Offline, a part that cannot be loaded is no sign of a new version: nothing is said.
  */
 export function noteStaleChunk(error: unknown): boolean {
   if (!isStaleChunkError(error)) return false;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
-  useAppUpdateStore.getState().setStale();
+  const store = useAppUpdateStore.getState();
+  if (store.stale) return true;
+  // The page cannot be mended by a reload (the service worker would serve it its old pages again): when nothing runs here and nothing is being edited its app files are loaded anew
+  // by themselves, once; otherwise the author is asked.
+  useAppUpdateStore.setState({ stale: true, staleReason: "chunk" });
+  void healStalePage(true).then((reloading) => { if (!reloading) useAppUpdateStore.getState().openPrompt(); });
   return true;
 }

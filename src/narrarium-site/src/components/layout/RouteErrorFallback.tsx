@@ -26,7 +26,7 @@ export function RouteErrorFallback({ inShell = false }: { inShell?: boolean }) {
     const runs = localRuns().length > 0;
     if (stale) {
       if (runs) useAppUpdateStore.getState().openPrompt();
-      else void applyUpdateNow(false);
+      else { useAppUpdateStore.getState().openPrompt(); void applyUpdateNow(false); }
     } else if (runs) navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true });
     else window.location.reload();
   };

@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), save: vi.fn(async () => true) }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }), toast: mocks.toast }));
-vi.mock("@/store/saveStore", () => ({ triggerCurrentSave: mocks.save, lastSaveFailure: () => null }));
+vi.mock("@/store/saveStore", () => ({ triggerCurrentSave: mocks.save, lastSaveFailure: () => null, hasUnsavedEdits: () => false }));
 
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
@@ -97,6 +97,9 @@ describe("the prompt of a new version", () => {
 });
 
 describe("a page of an older version whose files are gone", () => {
+  // The site cannot be asked here: the page is not healed by itself, and the author is.
+  beforeEach(() => { vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); })); });
+  afterEach(() => { vi.unstubAllGlobals(); });
   const stale = () => { throw new TypeError("Failed to fetch dynamically imported module: https://narrarium.net/assets/AutopilotHubPage-KerUr87E.js"); };
 
   function renderFailing(inShell: boolean) {

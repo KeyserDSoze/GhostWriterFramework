@@ -36,9 +36,11 @@ export function UpdatePrompt() {
   const worker = useAppUpdateStore((state) => state.worker);
   const version = useAppUpdateStore((state) => state.version);
   const stale = useAppUpdateStore((state) => state.stale);
+  const staleReason = useAppUpdateStore((state) => state.staleReason);
   const open = useAppUpdateStore((state) => state.promptOpen);
   const dismiss = useAppUpdateStore((state) => state.dismissPrompt);
   const blocked = useAppUpdateStore((state) => state.blocked);
+  const updating = useAppUpdateStore((state) => state.updating);
   const runs = useSyncExternalStore(subscribeLocalRuns, localRuns, localRuns);
 
   if (!worker && !stale) return null;
@@ -56,24 +58,26 @@ export function UpdatePrompt() {
         </DialogHeader>
         <div className="relative space-y-2">
           <DialogDescription>{t(worker ? "pwa.updateDescription" : "pwa.staleDescription")}</DialogDescription>
+          {!worker && staleReason === "chunk" && <p className="text-sm text-muted-foreground">{t("pwa.reinstallWhat")}</p>}
           {version && <p className="font-mono text-xs text-primary">v{version}</p>}
+          {updating && <p role="status" data-updating={updating} className="rounded-xl bg-muted/60 p-3 text-sm">{t(updating === "working" ? "pwa.updating" : updating === "reinstalling" ? "pwa.updatingFiles" : "pwa.updatingOffline")}</p>}
         </div>
         {blocked && BlockedView && <BlockedView />}
         {Runs ? <Runs runs={runs} /> : (
           <div className="relative flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             {worker ? (
               <>
-                <Button variant="outline" onClick={() => void activateAvailableUpdate(false)}>
+                <Button variant="outline" disabled={updating === "working" || updating === "reinstalling"} onClick={() => void activateAvailableUpdate(false)}>
                   <RefreshCw className="mr-2 h-4 w-4" />
                   {t("pwa.updateOnly")}
                 </Button>
-                <Button onClick={() => void activateAvailableUpdate(true)}>
+                <Button disabled={updating === "working" || updating === "reinstalling"} onClick={() => void activateAvailableUpdate(true)}>
                   <Sparkles className="mr-2 h-4 w-4" />
                   {t("pwa.updateAndViewChanges")}
                 </Button>
               </>
             ) : (
-              <Button onClick={() => void applyUpdateNow(false)}>
+              <Button disabled={updating === "working" || updating === "reinstalling"} onClick={() => void applyUpdateNow(false)}>
                 <RefreshCw className="mr-2 h-4 w-4" />
                 {t("pwa.reloadNow")}
               </Button>

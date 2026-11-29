@@ -1,5 +1,8 @@
 import { APP_VERSION } from "@/config/version";
+import { isNewerAppVersion } from "@/lib/appVersion";
 import { runUpdateCheck, type InstallReport, type UpdateCheckResult } from "@/lib/updateCheck";
+import { activateAvailableUpdate } from "@/pwa";
+import { healStalePage } from "@/lib/staleHeal";
 import { INSTALL_RETRY_DELAYS_MS, useAppUpdateStore, type WorkerPhase } from "@/store/appUpdateStore";
 
 /**
@@ -48,8 +51,11 @@ function clearRetry(): void {
   store().setState({ retry: { made: 0, at: null } });
 }
 
-/** An install that failed is tried again after a wait that grows (`INSTALL_RETRY_DELAYS_MS`), while the browser is online, and then it is left to the author's check. */
-function scheduleRetry(version: string): void {
+/**
+ * An install that failed is tried again after a wait that grows (`INSTALL_RETRY_DELAYS_MS`), while the browser is online, and then it is left to the author's check. What is tried is
+ * a check, not the same install again: the release that failed may be gone from the site by then, and the one that replaced it is what has to be installed.
+ */
+function scheduleRetry(): void {
   const { retry } = store().getState();
   const delay = INSTALL_RETRY_DELAYS_MS[retry.made];
   window.clearTimeout(retryTimer);
@@ -61,7 +67,7 @@ function scheduleRetry(version: string): void {
   retryTimer = window.setTimeout(() => {
     store().setState({ retry: { made: retry.made + 1, at: null } });
     if (navigator.onLine === false) return;
-    void navigator.serviceWorker.register(swUrl(version), { scope: base() + "/", updateViaCache: "none" }).then((next) => { registration = next; follow(next); }).catch(() => scheduleRetry(version));
+    void checkForUpdates().then((result) => { if (result.kind === "register-failed") scheduleRetry(); });
   }, delay);
 }
 
@@ -77,7 +83,11 @@ function onReport(data: unknown): void {
     const detail = { ...(message.url ? { url: message.url } : {}), ...(message.status !== undefined ? { status: message.status } : {}), ...(message.reason ? { reason: message.reason } : {}) };
     // What the page says follows what the service worker reports, also after the check that started the install has answered.
     store().setState({ install: { version, phase: "failed", ...detail }, phase: "redundant", result: { kind: "install-failed", siteVersion: version, ...detail } });
-    scheduleRetry(version);
+    scheduleRetry();
+  } else if (message.event === "activate-refused") {
+    // The release that waits was not put over this one: it had not finished downloading. A newer one may be on the site: look, and go to it (`moveToNewest`).
+    store().setState({ blocked: { reason: "incomplete", ...(message.url ? { detail: message.url } : {}) }, promptOpen: true, updateRequested: false });
+    if (!moving) void moveToNewest();
   }
 }
 
@@ -94,7 +104,8 @@ function follow(current: ServiceWorkerRegistration): void {
         installingSince = null;
         // The release is whole: the rest of its files are fetched while it waits (an update) or as it takes over (the first install).
         worker.postMessage({ type: "CACHE_REMAINING" });
-        if (navigator.serviceWorker.controller) {
+        // A worker that waits for the release that runs (a migration of the browser's own leaves one) is not a new version.
+        if (navigator.serviceWorker.controller && isNewerAppVersion(workerVersion(worker), APP_VERSION)) {
           store().getState().setAvailable(worker, workerVersion(worker));
           store().setState({ result: { kind: "waiting", siteVersion: workerVersion(worker) } });
         }
@@ -103,7 +114,7 @@ function follow(current: ServiceWorkerRegistration): void {
       setPhase(worker.state === "redundant" && !current.waiting && !current.installing ? "redundant" : undefined);
     });
   };
-  if (current.waiting) store().getState().setAvailable(current.waiting, workerVersion(current.waiting));
+  if (current.waiting && isNewerAppVersion(workerVersion(current.waiting), APP_VERSION)) store().getState().setAvailable(current.waiting, workerVersion(current.waiting));
   if (current.installing) watch(current.installing);
   current.addEventListener("updatefound", () => {
     if (current.installing) watch(current.installing);
@@ -155,7 +166,10 @@ export function checkForUpdates(options: { manual?: boolean; guard?: boolean } =
     fetchSiteVersion,
     appVersion: APP_VERSION,
     registration: () => (registration ? { waiting: Boolean(registration.waiting), installing: Boolean(registration.installing) } : null),
+    waitingVersion: () => (registration?.waiting ? workerVersion(registration.waiting) : null),
     register: async (version) => {
+      // What the worker said of an earlier try of this release is not what it will say of this one.
+      store().setState({ install: undefined });
       registration = await navigator.serviceWorker.register(swUrl(version), { scope: base() + "/", updateViaCache: "none" });
       follow(registration);
     },
@@ -195,4 +209,51 @@ export function startUpdateManager(): void {
   window.addEventListener("focus", soon);
   window.addEventListener("online", () => void checkForUpdates());
   window.addEventListener("beforeunload", () => { window.clearInterval(interval); channel?.close(); }, { once: true });
+}
+
+let moving = false;
+
+/** Resolves `true` as soon as `done()` is, `false` after `ms`; the update store is looked at when it changes. */
+function untilStore(done: () => boolean, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (done()) { resolve(true); return; }
+    const timer = window.setTimeout(() => { stop(); resolve(false); }, ms);
+    const stop = store().subscribe(() => { if (done()) { window.clearTimeout(timer); stop(); resolve(true); } });
+  });
+}
+
+/** How long a worker that was asked to take over is given before the app stops waiting for it. */
+const TAKE_OVER_MS = 20_000;
+
+/**
+ * One press ends on the new version. The service worker is asked for it: the site is looked at, the newest release is installed next to the one in use and, when it holds every file, takes over
+ * (the page reloads with it). If it does not come (no new worker installs in a short time while online, or it is refused because it could not be completed) the app files are taken away
+ * and loaded anew from the site (`healStalePage`: books and settings are not touched), and the page says what it is doing. Offline nothing is changed, and that is said. `true`: it was
+ * handled (the page is going away, or it said why it did nothing); `false`: nothing was done and the caller reloads.
+ */
+export async function moveToNewest(): Promise<boolean> {
+  if (moving) return true;
+  moving = true;
+  try {
+    if (navigator.onLine === false) {
+      store().setState({ updating: "offline", promptOpen: true });
+      return true;
+    }
+    store().setState({ updating: "working", promptOpen: true });
+    const found = await checkForUpdates({ manual: true });
+    if (found.kind === "offline") {
+      store().setState({ updating: "offline" });
+      return true;
+    }
+    if (found.kind === "waiting" && store().getState().worker) {
+      if (!await activateAvailableUpdate(false)) { store().setState({ updating: undefined }); return true; }
+      // The page reloads when the new version takes over; if it does not, or the version was refused, the files are replaced.
+      await untilStore(() => store().getState().blocked?.reason === "incomplete", TAKE_OVER_MS);
+    }
+    if (await healStalePage(false)) return true;
+    store().setState({ updating: undefined });
+    return false;
+  } finally {
+    moving = false;
+  }
 }

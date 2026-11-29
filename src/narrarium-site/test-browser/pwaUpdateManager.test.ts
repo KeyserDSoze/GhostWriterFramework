@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_VERSION } from "@/config/version";
 
+const mocks = vi.hoisted(() => ({ heal: vi.fn(async () => true), activate: vi.fn(async () => true) }));
+vi.mock("@/lib/staleHeal", async (original) => ({ ...(await original<typeof import("@/lib/staleHeal")>()), healStalePage: mocks.heal }));
+vi.mock("@/pwa", async (original) => ({ ...(await original<typeof import("@/pwa")>()), activateAvailableUpdate: mocks.activate }));
+
 // The registration of the service worker and its checks, with a service worker of the browser that is a fake: workers that change state when the test says, a registration that
 // registers what it is asked, a channel that carries what the worker reports. What the page learns of an install, and what it does about it, is what is under test.
 
@@ -49,6 +53,8 @@ const report = (data: object) => channels[0]!.onmessage?.({ data: { type: "NARRA
 const flush = async () => { for (let turn = 0; turn < 8; turn += 1) await Promise.resolve(); };
 
 beforeEach(async () => {
+  mocks.heal.mockReset().mockResolvedValue(true);
+  mocks.activate.mockReset().mockResolvedValue(true);
   vi.useFakeTimers();
   vi.stubEnv("PROD", true);
   track(window);
@@ -165,21 +171,34 @@ describe("a new version on the site", () => {
     expect(state.retry.made).toBe(0);
     expect(state.retry.at).toBe(Date.now() + 15_000);
 
-    const attempts = () => registered.filter((entry) => entry.url.includes(`v=${NEWER}`)).length;
-    const before = attempts();
+    // Each retry is a check (the release that failed may be gone from the site, and the one that replaced it is what must be installed): it asks the site for its version.
+    const asked = () => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+    const before = asked();
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(attempts()).toBe(before + 1);
+    expect(asked(), "the retry asked the site which version it serves").toBe(before + 1);
     expect(useAppUpdateStore.getState().retry.made).toBe(1);
     onRegister = installsAs("redundant");
-    // The next waits: 1 minute, 5 minutes, 15 minutes; then it stops.
-    for (const wait of [60_000, 5 * 60_000, 15 * 60_000]) {
+    // The next waits grow: 1 minute, 5 minutes, 15 minutes; then it stops.
+    for (const [made, wait] of [[1, 60_000], [2, 5 * 60_000], [3, 15 * 60_000]] as const) {
       report({ event: "install-failed", version: NEWER, url: "https://x.test/assets/a.js", status: 0, reason: "network" });
-      expect(useAppUpdateStore.getState().retry.at).toBe(Date.now() + wait);
+      expect(useAppUpdateStore.getState().retry).toEqual({ made, at: Date.now() + wait });
       await vi.advanceTimersByTimeAsync(wait);
     }
     report({ event: "install-failed", version: NEWER, url: "https://x.test/assets/a.js", status: 0, reason: "network" });
     state = useAppUpdateStore.getState();
     expect(state.retry).toEqual({ made: 4, at: null });
+  });
+
+  it("tries the newest release again, not the one that failed: the site has moved on", async () => {
+    onRegister = installsAs("redundant");
+    manager.startUpdateManager();
+    await flush();
+    await vi.advanceTimersByTimeAsync(20);
+    report({ event: "install-failed", version: NEWER, url: "https://x.test/assets/a.js", status: 404, reason: "http" });
+    const newest = "999.0.1";
+    site = { ok: true, status: 200, body: { version: newest } };
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(registered[registered.length - 1]?.url).toBe(`/sw.js?v=${newest}`);
   });
 
   it("does not try again while the browser is offline", async () => {
@@ -190,6 +209,20 @@ describe("a new version on the site", () => {
     const before = registered.length;
     await vi.advanceTimersByTimeAsync(15_000);
     expect(registered.length).toBe(before);
+  });
+
+  it("says that the new version was not put over this one when it had not finished downloading, and looks for a newer one", async () => {
+    onRegister = installsAs("installed");
+    manager.startUpdateManager();
+    await flush();
+    await vi.advanceTimersByTimeAsync(20);
+    const asked = () => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+    const before = asked();
+    useAppUpdateStore.setState({ promptOpen: false, updateRequested: true });
+    report({ event: "activate-refused", version: NEWER, url: "https://x.test/assets/a.js", status: 404, reason: "http", failed: 1 });
+    expect(useAppUpdateStore.getState()).toMatchObject({ blocked: { reason: "incomplete", detail: "https://x.test/assets/a.js" }, promptOpen: true, updateRequested: false });
+    await flush();
+    expect(asked(), "a newer release may be on the site: it asks").toBe(before + 1);
   });
 
   it("forgets the retries when the install worked", async () => {
@@ -208,6 +241,70 @@ describe("a new version on the site", () => {
     channels[0]!.onmessage?.({ data: { type: "other", event: "install-failed", version: NEWER } });
     channels[0]!.onmessage?.({ data: null });
     expect(useAppUpdateStore.getState().install).toBeUndefined();
+  });
+});
+
+describe("one press that must end on the new version", () => {
+  it("offline changes nothing and says so", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    expect(await manager.moveToNewest()).toBe(true);
+    expect(useAppUpdateStore.getState()).toMatchObject({ updating: "offline", promptOpen: true });
+    expect(mocks.heal).not.toHaveBeenCalled();
+    expect(registered).toEqual([]);
+  });
+
+  it("when the site cannot be asked, leaves it to the replacement of the files, which does nothing without the site's word", async () => {
+    site = "throw";
+    mocks.heal.mockResolvedValue(false);
+    expect(await manager.moveToNewest()).toBe(false);
+    expect(mocks.activate).not.toHaveBeenCalled();
+    expect(useAppUpdateStore.getState().updating).toBeUndefined();
+  });
+
+  it("asks the worker for the new version, and lets it take over: the page goes away with it, and the files are not touched", async () => {
+    site = { ok: true, status: 200, body: { version: NEWER } };
+    onRegister = installsAs("installed");
+    const pending = manager.moveToNewest();
+    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await pending).toBe(true);
+    expect(mocks.activate).toHaveBeenCalledWith(false);
+    expect(registered.map((entry) => entry.url)).toContain(`/sw.js?v=${NEWER}`);
+    // The worker did not take the page over in the time it was given: the files are replaced.
+    expect(mocks.heal).toHaveBeenCalledWith(false);
+  });
+
+  it("when no worker of the new version installs, replaces the app files, once the site is known to serve it", async () => {
+    site = { ok: true, status: 200, body: { version: NEWER } };
+    onRegister = installsAs("redundant");
+    const pending = manager.moveToNewest();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await pending).toBe(true);
+    expect(mocks.activate).not.toHaveBeenCalled();
+    expect(mocks.heal).toHaveBeenCalledWith(false);
+    expect(useAppUpdateStore.getState().updating).toBe("working");
+  });
+
+  it("says nothing is being done and lets the caller reload when the files cannot be replaced (nothing newer, or what runs here is not to be gone over)", async () => {
+    mocks.heal.mockResolvedValue(false);
+    expect(await manager.moveToNewest()).toBe(false);
+    expect(useAppUpdateStore.getState().updating).toBeUndefined();
+  });
+
+  it("is one press at a time", async () => {
+    mocks.heal.mockImplementation(() => new Promise(() => undefined));
+    void manager.moveToNewest();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await manager.moveToNewest()).toBe(true);
+    expect(mocks.heal).toHaveBeenCalledTimes(1);
+  });
+
+  it("a release that was refused for being incomplete is gone over by the same way", async () => {
+    manager.startUpdateManager();
+    await flush();
+    report({ event: "activate-refused", version: NEWER, url: "https://x.test/assets/a.js", status: 404, reason: "http", failed: 1 });
+    await vi.advanceTimersByTimeAsync(20);
+    expect(mocks.heal).toHaveBeenCalledWith(false);
   });
 });
 

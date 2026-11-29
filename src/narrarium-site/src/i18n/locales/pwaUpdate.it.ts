@@ -40,6 +40,9 @@ const pwaUpdateIt = {
       gaveUp: " Non si riproverà da soli: controlla gli aggiornamenti per ricominciare.",
     },
     blocked: {
+      incomplete: "La nuova versione non ha finito di scaricarsi, quindi non è stata messa al posto di questa.",
+      incompleteFile: "Non ha potuto prendere {{file}}.",
+      incompleteHint: "Il sito potrebbe essere passato a una più recente: controlla di nuovo, o reinstalla i file dell'app (i tuoi libri e le impostazioni non vengono toccati).",
       saveFailed: "Ciò che stai modificando non è stato salvato prima, quindi l'aggiornamento non è partito.",
       detail: "Ha risposto: «{{detail}}».",
       hint: "Se aggiorni comunque, ciò che non è salvato resta nella copia di lavoro del libro su questo dispositivo; da lì non si perde nulla.",

@@ -44,6 +44,8 @@ export interface UpdateCheckDeps {
   fetchSiteVersion: () => Promise<{ ok: boolean; status: number; version?: string }>;
   appVersion: string;
   registration: () => RegistrationView | null;
+  /** The version of the worker that waits, if one does: a newer version on the site replaces it. */
+  waitingVersion: () => string | null;
   /** Registers the service worker of `version` (the install starts); rejects when the browser refuses it. */
   register: (version: string) => Promise<void>;
   /** Asks the browser to look at the registered worker again; best effort. */
@@ -88,9 +90,13 @@ export async function runUpdateCheck(deps: UpdateCheckDeps): Promise<UpdateCheck
   if (!isNewerAppVersion(siteVersion, deps.appVersion)) {
     await deps.refresh().catch(() => undefined);
     // A version that waits (an earlier check found it) is still the thing to say: the author has not taken it yet.
-    return deps.registration()?.waiting ? { kind: "waiting", siteVersion } : { kind: "up-to-date", siteVersion };
+    // (A worker that waits for this very release, which a migration leaves behind, is not a new version.)
+    const waitingVersion = deps.waitingVersion();
+    return deps.registration()?.waiting && waitingVersion && isNewerAppVersion(waitingVersion, deps.appVersion) ? { kind: "waiting", siteVersion } : { kind: "up-to-date", siteVersion };
   }
-  if (registration?.waiting) return { kind: "waiting", siteVersion };
+  const waitingVersion = deps.waitingVersion();
+  // A version that waits is the one to take only while it is the newest: when the site has moved on, the new one replaces it (its files may be gone).
+  if (registration?.waiting && !(waitingVersion && isNewerAppVersion(siteVersion, waitingVersion))) return { kind: "waiting", siteVersion };
   if (registration?.installing) {
     await deps.settle(SETTLE_MS);
     return afterRegister(siteVersion, deps);

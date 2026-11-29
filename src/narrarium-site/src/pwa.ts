@@ -8,9 +8,12 @@ import {
   migrateLegacyUpdateDestinationIntent,
   patchNotesPhysicalUrl,
 } from "@/pwaUpdateIntent";
-import { lastSaveFailure, triggerCurrentSave } from "@/store/saveStore";
+import { hasUnsavedEdits, lastSaveFailure, triggerCurrentSave } from "@/store/saveStore";
 import { localRuns } from "@/autopilot/localRuns";
 import { noteStaleChunk } from "@/lib/staleBuild";
+import { checkUpdateAttempt, healStalePage, markUpdateAttempt, reinstallAppFiles } from "@/lib/staleHeal";
+
+export { reinstallAppFiles };
 
 function workerVersion(worker: ServiceWorker, fallback: string): string {
   try {
@@ -39,6 +42,7 @@ export async function activateAvailableUpdate(openPatchNotes: boolean, options: 
   if (openPatchNotes) createUpdateDestinationIntent(targetVersion);
   else clearUpdateDestinationIntentThrough(targetVersion);
   useAppUpdateStore.setState({ updateRequested: true, blocked: null });
+  markUpdateAttempt();
   worker.postMessage({ type: "SKIP_WAITING" });
   return true;
 }
@@ -51,24 +55,18 @@ export async function applyUpdateNow(openPatchNotes = false, options: { force?: 
   if (useAppUpdateStore.getState().worker) return activateAvailableUpdate(openPatchNotes, options);
   if (!options.force && !await triggerCurrentSave()) return blockOnSave();
   useAppUpdateStore.setState({ blocked: null });
+  // A page that could not load a part of itself is not mended by a reload (the service worker serves it its old pages again). One press ends on the new version: the service worker is
+  // asked for it, and if it does not come in a short time the app files are taken away and loaded anew (`moveToNewest`; without that chunk, at once).
+  if (useAppUpdateStore.getState().staleReason === "chunk") {
+    markUpdateAttempt();
+    try {
+      if (await (await import("@/pwaManager")).moveToNewest()) return true;
+    } catch {
+      if (await healStalePage(false)) return true;
+    }
+  }
   window.location.reload();
   return true;
-}
-
-/**
- * The way out when the app files cannot be trusted: the service worker is unregistered and the caches of the app (`narrarium-*`) are deleted, and the page reloads from the
- * network. Books, settings and everything else stored on this device (IndexedDB, local storage) are not touched. It needs nothing but the browser, so the pages that say that
- * something failed can offer it.
- */
-export async function reinstallAppFiles(): Promise<void> {
-  try {
-    const registrations = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistrations() : [];
-    await Promise.all(registrations.map((registration) => registration.unregister()));
-    const names = "caches" in window ? await caches.keys() : [];
-    await Promise.all(names.filter((name) => name.startsWith("narrarium-")).map((name) => caches.delete(name)));
-  } finally {
-    window.location.reload();
-  }
 }
 
 let appShellCachePromise: Promise<boolean> | null = null;
@@ -110,7 +108,8 @@ export function handleServiceWorkerControllerChange(
   tabStorage: Storage = sessionStorage,
   runsHere: () => boolean = () => localRuns().length > 0,
 ): "patch-notes" | "reload" | "ignored" | "deferred" {
-  if (!useAppUpdateStore.getState().updateRequested && runsHere()) {
+  // A version that takes over without being asked (the browser installed it) never reloads the tab over an autopilot that runs here or over what is being edited: the author is asked.
+  if (!useAppUpdateStore.getState().updateRequested && (runsHere() || hasUnsavedEdits())) {
     useAppUpdateStore.getState().setStale();
     return "deferred";
   }
@@ -127,6 +126,7 @@ export function handleServiceWorkerControllerChange(
 
 export function registerServiceWorker() {
   migrateLegacyUpdateDestinationIntent(APP_VERSION);
+  checkUpdateAttempt();
   // A part of the app that Vite could not preload (the files of this version are gone after a deployment): the page says that it is out of date.
   window.addEventListener("vite:preloadError", (event) => { noteStaleChunk((event as Event & { payload?: unknown }).payload); });
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;

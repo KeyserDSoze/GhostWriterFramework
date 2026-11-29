@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(async () => true),
   sync: vi.fn(async () => true),
 }));
-vi.mock("@/store/saveStore", () => ({ triggerCurrentSave: mocks.save, lastSaveFailure: () => mocks.failure }));
+vi.mock("@/store/saveStore", () => ({ triggerCurrentSave: mocks.save, lastSaveFailure: () => mocks.failure, hasUnsavedEdits: () => false }));
 vi.mock("@/store/repositorySyncStore", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/store/repositorySyncStore")>()), triggerCurrentRepositorySync: mocks.sync }));
 
 import i18n from "@/i18n";
@@ -115,6 +115,66 @@ describe("an update that cannot start because the save that comes first failed",
     expect(alert).toHaveTextContent("Ciò che stai modificando non è stato salvato prima, quindi l'aggiornamento non è partito.");
     expect(within(alert).getByRole("button", { name: "Aggiorna comunque" })).toBeInTheDocument();
     expect(within(alert).queryByRole("button", { name: "Apri la finestra del conflitto" })).toBeNull();
+  });
+});
+
+describe("the prompt of a page that could not load a part of itself", () => {
+  it("says what the reload does for it: the app files are loaded anew, and books and settings are not touched", () => {
+    useAppUpdateStore.setState({ stale: true, staleReason: "chunk", promptOpen: true });
+    render(<UpdatePrompt />);
+    const dialog = screen.getByRole("dialog", { name: t("pwa.updateTitle") });
+    expect(dialog).toHaveTextContent(t("pwa.staleDescription"));
+    expect(dialog).toHaveTextContent("Your books and settings on this device are not touched.");
+  });
+
+  it("does not say it for a page that another tab updated: a reload is only a reload", () => {
+    useAppUpdateStore.setState({ stale: true, staleReason: "took-over", promptOpen: true });
+    render(<UpdatePrompt />);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Your books and settings");
+  });
+});
+
+describe("what the prompt says it is doing while one press is carried out", () => {
+  it.each([
+    ["working", "Getting the new version…"],
+    ["reinstalling", "Reinstalling the app files from the site. Your books and settings are not touched."],
+    ["offline", "You are offline, so nothing was changed. Try again when you are connected."],
+  ] as const)("%s", (updating, words) => {
+    useAppUpdateStore.setState({ stale: true, staleReason: "chunk", promptOpen: true, updating });
+    render(<UpdatePrompt />);
+    expect(screen.getByRole("status")).toHaveTextContent(words);
+    expect(screen.getByRole("button", { name: "Reload now" }).hasAttribute("disabled")).toBe(updating !== "offline");
+  });
+
+  it("is in Italian", async () => {
+    await i18n.changeLanguage("it");
+    useAppUpdateStore.setState({ stale: true, staleReason: "chunk", promptOpen: true, updating: "reinstalling" });
+    render(<UpdatePrompt />);
+    expect(screen.getByRole("status")).toHaveTextContent("Reinstallo i file dell'app dal sito. I tuoi libri e le impostazioni non vengono toccati.");
+  });
+});
+
+describe("an update that was not put over the version in use because it did not finish downloading", () => {
+  it("says so with the file, and offers to check again and to reinstall the app files", async () => {
+    waitingWorker();
+    useAppUpdateStore.setState({ blocked: { reason: "incomplete", detail: "https://narrarium.net/assets/PublicDocs-abc.js" }, promptOpen: true });
+    render(<UpdatePrompt />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveAttribute("data-update-blocked", "incomplete");
+    expect(alert).toHaveTextContent("The new version has not finished downloading, so it was not put over this one. It could not get assets/PublicDocs-abc.js.");
+    expect(within(alert).getByRole("button", { name: "Check for updates" })).toBeInTheDocument();
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistrations: async () => [] } });
+    vi.stubGlobal("caches", { keys: async () => [], delete: async () => true });
+    fireEvent.click(within(alert).getByRole("button", { name: "Reinstall the app files" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it("is in Italian", async () => {
+    await i18n.changeLanguage("it");
+    waitingWorker();
+    useAppUpdateStore.setState({ blocked: { reason: "incomplete" }, promptOpen: true });
+    render(<UpdatePrompt />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("La nuova versione non ha finito di scaricarsi, quindi non è stata messa al posto di questa.");
   });
 });
 
