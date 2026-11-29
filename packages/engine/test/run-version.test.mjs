@@ -63,3 +63,31 @@ test("a run that is no run of the design keeps no version", async () => {
   await start(store, { options: { pauseAfterPlan: true, readersOnPlan: false } });
   assert.deepEqual(runVersions(store), []);
 });
+
+// #130 and #131 together: a review on request that was cut short is finished by the next start, whoever makes it, and that start begins nothing: the version kept when the review
+// began stays the one Before and after compares with.
+test("a review on request cut short keeps the version of its beginning, and the start that finishes it (the author's Resume, the server after a restart) keeps no other", async () => {
+  for (const resume of [{}, { afterRestart: true }]) {
+    let tick = Date.parse("2026-11-28T08:00:00.000Z");
+    const now = () => new Date((tick += 1000));
+    const store = new MemoryBookStore(bookFiles());
+    const session = (ai) => new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
+    const cut = session(createFakeAutopilotAi({ delayMs: 40 }));
+    await cut.start({ design: { reviewOnly: true } });
+    cut.pause("now");
+    await cut.waitForIdle();
+    const review = parseAutopilotState(store.files.get(STATE)).design.reviewing;
+    assert.ok(review, "the review was cut short");
+    const kept = runVersions(store);
+    assert.deepEqual(kept.map((path) => readDesignSnapshot(store.files.get(path)).run), [review.startedAt], "the version of its beginning");
+
+    const resumed = session(createFakeAutopilotAi());
+    const events = [];
+    resumed.subscribe((event) => events.push(event));
+    await resumed.start(resume);
+    await resumed.waitForIdle();
+    const label = JSON.stringify(resume);
+    assert.equal(events.filter((event) => event.type === "run-ended").at(-1)?.code, "designReviewed", `the start finished the review (${label})`);
+    assert.deepEqual(runVersions(store), kept, `and kept no other version (${label})`);
+  }
+});
