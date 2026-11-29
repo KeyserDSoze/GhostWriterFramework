@@ -20,6 +20,8 @@
     "docs:dev": "npm run dev -w narrarium-site",
     "build:prerequisites": "npm run build -w narrarium && npm run build -w narrarium-engine && npm run build:cli -w narrarium-astro-reader && npm run build -w create-narrarium-book",
     "check:quick": "node scripts/check-quick.mjs",
+    "pr:ready": "node scripts/pr-ready.mjs",
+    "pr:land": "node scripts/land.mjs",
     "release:lane": "node scripts/release-lane.mjs explain",
     "pack:all": "npm pack --dry-run -w narrarium && npm pack --dry-run -w narrarium-engine && npm pack --dry-run -w narrarium-sdk && npm pack --dry-run -w narrarium-mcp-server && npm pack --dry-run -w narrarium-astro-reader && npm pack --dry-run -w create-narrarium-book && npm pack --dry-run -w narrarium-server",
     "publish:all": "node scripts/publish-workspaces.mjs",
@@ -38,7 +40,7 @@
     "test:libraries": "npm run test -w narrarium && npm run test -w narrarium-engine && npm run test -w narrarium-sdk && npm run test -w narrarium-mcp-server && npm run test -w create-narrarium-book && npm run test -w narrarium-astro-reader",
     "test:packages": "npm run test:libraries && npm run test -w narrarium-server",
     "validate": "npm run validate -w narrarium --if-present && npm run validate -w narrarium-engine --if-present && npm run validate -w narrarium-sdk --if-present && npm run validate -w narrarium-server --if-present",
-    "dependency:check": "node --test scripts/workspace-publish.test.mjs scripts/fast-track.test.mjs && node scripts/check-dependency-policy.mjs && npm audit --audit-level=info && npm ls --depth=0"
+    "dependency:check": "node --test scripts/workspace-publish.test.mjs scripts/fast-track.test.mjs scripts/pr-flow.test.mjs && node scripts/check-dependency-policy.mjs && npm audit --audit-level=info && npm ls --depth=0"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1"

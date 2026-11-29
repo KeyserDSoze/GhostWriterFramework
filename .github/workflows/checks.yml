@@ -79,6 +79,35 @@ jobs:
       - name: Test the personal server
         run: npm run test -w narrarium-server
 
+  # The job Publish npm packages (npm run release:check) builds the site at the base GitHub Actions gives it, /GhostWriterFramework/, where every route has 120 to 250 raw bytes more
+  # than at /: a budget that holds at / can fail the publication (it did, twice). This job builds the site there, with the same budgets, so that the pull request catches it.
+  publish-base:
+    name: Bundle budgets at the publish base
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          # The site's release gate (scripts/check-patch-notes.mjs) compares with the parent commit.
+          fetch-depth: 0
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      # No SITE_BASE: the base is the one vite.config.ts takes from GITHUB_ACTIONS and GITHUB_REPOSITORY, written out here so that a fork does not change it.
+      - name: Build the site at /GhostWriterFramework/ and assert its budgets
+        env:
+          GITHUB_REPOSITORY: KeyserDSoze/GhostWriterFramework
+        run: npm run build -w narrarium-site
+
+      - name: Assert that this build is the publish base
+        run: |
+          if ! grep -q '/GhostWriterFramework/assets/' src/narrarium-site/dist/index.html; then
+            echo "::error title=Not the publish base::the site was not built at /GhostWriterFramework/: the budgets above are not the ones of the publication."
+            exit 1
+          fi
+
   site-unit:
     name: Site (typecheck, unit tests)
     runs-on: ubuntu-latest
@@ -228,7 +257,7 @@ jobs:
 
   passed:
     name: All checks passed
-    needs: [policy, packages, server, site-unit, site-coverage, e2e, e2e-basename]
+    needs: [policy, packages, server, publish-base, site-unit, site-coverage, e2e, e2e-basename]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
