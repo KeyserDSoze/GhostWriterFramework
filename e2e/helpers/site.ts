@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync,
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { extname, join, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
 // A static site as GitHub Pages serves one (a build of the app, `cache-control: max-age=600`, gzip, the 404 page for what is not a file) whose build can be switched while a browser
@@ -81,7 +81,7 @@ export function nextRelease(source: string, to: string, options: { renameAssets?
   cpSync(source, target, { recursive: true });
   const literal = new RegExp(`(["'\`])${from.replace(/\./g, "\\.")}\\1`, "g");
   for (const file of filesBelow(target)) {
-    if (!/\.(js|json|html)$/.test(file) || file.endsWith("sw.js")) continue;
+    if (!/\.(js|json|html)$/.test(file) || isServiceWorker(file)) continue;
     const text = readFileSync(file, "utf8");
     if (text.includes(from) && (file.endsWith("version.json") || file.endsWith("precache-manifest.js") || /assets\/index-[^/]+\.js$/.test(file))) writeFileSync(file, text.replace(literal, (_match, quote: string) => `${quote}${to}${quote}`));
   }
@@ -89,6 +89,9 @@ export function nextRelease(source: string, to: string, options: { renameAssets?
   if (options.renameAssets) renameAssetFiles(target);
   return target;
 }
+
+/** The service worker of the build (`sw.js` at its root), which keeps its name and what it says. A chunk whose hash happens to end in `sw` (`circle-check-BCX1KVsw.js`) is a chunk. */
+const isServiceWorker = (file: string): boolean => basename(file) === "sw.js";
 
 /** Gives every file of `assets/` a new name, and every place that names it (the pages, the entry, the chunks, the style sheets, the manifests) the new one. */
 function renameAssetFiles(root: string): void {
@@ -100,7 +103,7 @@ function renameAssetFiles(root: string): void {
   }
   const token = /[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|css|woff2?|png|svg|jpg|webp|json|ico|map|ttf|txt)/g;
   for (const file of filesBelow(root)) {
-    if (!/\.(js|css|html|json|webmanifest)$/.test(file) || file.endsWith("sw.js")) continue;
+    if (!/\.(js|css|html|json|webmanifest)$/.test(file) || isServiceWorker(file)) continue;
     const text = readFileSync(file, "utf8");
     const next = text.replace(token, (match) => names.get(match) ?? match);
     if (next !== text) writeFileSync(file, next);
