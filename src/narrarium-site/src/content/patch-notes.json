@@ -1,5 +1,35 @@
 [
   {
+    "version": "0.162.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "Every problem of the design has a solution: ask for another one, choose the one that stands, and resolve several problems together",
+      "summary": "In the Studio, every problem the analysis of the design finds now comes with a concrete solution, written by the Brainstormer with the director's taste. Ask for another one, see all of them, choose the one that stands or write your own; then select several problems, or all of them, and resolve them together in one design run, with what it costs and the money cap before it starts.",
+      "changes": [
+        "Every problem of «What does not hold together» shows its solution: what to change and in which chapters, in the language of the book, with who wrote it. The problems found by a check get one too, right after the analysis.",
+        "«Another solution» asks the Brainstormer for a different one; «All the solutions» lists every one so far, the newest first, to choose the one that stands, or «Write your own solution». The one that stands is what the director and the Brainstormer read when the problem is fixed.",
+        "Tick the problems the autopilot can fix, or «Select all», and «Resolve together»: before anything starts you see what each problem will use, the vote to reach, the reviews at most, the wildcards switch, the money cap of the book and what the run costs.",
+        "One design run resolves them: the director reads each problem with its solution, the Brainstormer rewrites the chapters they touch (never your entries: proposals for those), the structure is analysed again and the director judges the design again. The simulated readers do not read it before the first review.",
+        "A problem being resolved, or resolved, says which design run resolves it and with which solution, and a resolved one keeps everything that was proposed for it. «I'll handle it» and «Not a problem» work as before.",
+        "A problem you asked the autopilot to fix is now always analysed again after the rewrite, also in a design that does not analyse its structure: before, it could stay «to fix» for good.",
+        "On a personal server this needs release 0.1.36 or later: an older server says so and nothing starts. Everything works on a phone, in English and in Italian."
+      ]
+    },
+    "it": {
+      "title": "Ogni problema del progetto ha una soluzione: chiedine un'altra, scegli quella che vale e risolvi più problemi insieme",
+      "summary": "Nello Studio ogni problema che l'analisi del progetto trova ha ora una soluzione concreta, scritta dal Brainstormer con il gusto del direttore. Chiedine un'altra, vedile tutte, scegli quella che vale o scrivi la tua; poi seleziona più problemi, o tutti, e risolvili insieme in un solo giro di progettazione, con quanto costa e il tetto di spesa prima che parta.",
+      "changes": [
+        "Ogni problema di «Cosa non regge» mostra la sua soluzione: cosa cambiare e in quali capitoli, nella lingua del libro, con chi l'ha scritta. Anche i problemi trovati da un controllo ne ricevono una, subito dopo l'analisi.",
+        "«Un'altra soluzione» chiede al Brainstormer una proposta diversa; «Tutte le soluzioni» elenca tutte quelle avute finora, dalla più recente, per scegliere quella che vale, oppure «Scrivi la tua soluzione». Quella che vale è ciò che il direttore e il Brainstormer leggono quando il problema viene risolto.",
+        "Spunta i problemi che l'autopilot può risolvere, o «Seleziona tutti», e «Risolvi insieme»: prima che parta qualsiasi cosa vedi cosa userà ogni problema, il voto da raggiungere, le revisioni al massimo, l'interruttore dei Fuori dal coro, il tetto di spesa del libro e quanto costa il giro.",
+        "Un solo giro di progettazione li risolve: il direttore legge ogni problema con la sua soluzione, il Brainstormer riscrive i capitoli che toccano (mai le tue voci: per quelle, proposte), la struttura viene analizzata di nuovo e il direttore giudica di nuovo il progetto. I lettori simulati non lo leggono prima della prima revisione.",
+        "Un problema in corso di risoluzione, o risolto, dice quale giro di progettazione lo risolve e con quale soluzione, e quello risolto conserva tutto ciò che è stato proposto. «Me ne occupo io» e «Non è un problema» funzionano come prima.",
+        "Un problema che hai chiesto all'autopilot di risolvere viene ora sempre analizzato di nuovo dopo la riscrittura, anche in un progetto che non analizza la sua struttura: prima poteva restare «da risolvere» per sempre.",
+        "Su un server personale serve la versione 0.1.36 o successiva: un server più vecchio lo dice e non parte nulla. Tutto funziona da telefono, in italiano e in inglese."
+      ]
+    }
+  },
+  {
     "version": "0.161.0",
     "date": "2026-11-29",
     "en": {
