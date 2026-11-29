@@ -12,6 +12,7 @@ import { nextDesignReview, nextPitchStep } from "./design-flow.js";
 import { completionReadyMessage, describeCompletionTask, nextCompletionStep } from "./design-complete.js";
 import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
 import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./design-review-rounds.js";
+import { nextSolvingBatch, readDesignSolving, solutionsReadyMessage } from "./design-solutions.js";
 import { designActive } from "./state.js";
 import { designRoomPending } from "../wildcards/design-room-points.js";
 import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, DesignRoomPoint, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
@@ -162,7 +163,7 @@ function describeDesignTask(kind: AutopilotTaskKind, language: string, params: {
   }
 }
 
-export function describeTask(kind: AutopilotTaskKind, language: string, params: { chapter?: PlannedChapter; scene?: PlannedScene; readerName?: string; round?: number; chapters?: number; from?: number; to?: number; outline?: "changed" | "removed"; design?: boolean; reading?: "end" | "check"; room?: DesignRoomPoint }): Pick<TaskDescriptor, "title" | "reason" | "next"> {
+export function describeTask(kind: AutopilotTaskKind, language: string, params: { chapter?: PlannedChapter; scene?: PlannedScene; readerName?: string; round?: number; chapters?: number; from?: number; to?: number; outline?: "changed" | "removed"; design?: boolean; reading?: "end" | "check"; room?: DesignRoomPoint; another?: boolean }): Pick<TaskDescriptor, "title" | "reason" | "next"> {
   const chapter = params.chapter;
   const scene = params.scene;
   const c = chapter?.number ?? 0;
@@ -370,6 +371,14 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
     case "design-complete-reader":
     case "design-complete-review":
       return describeCompletionTask(kind, language, params)!;
+    case "design-finding-solutions":
+      return {
+        title: params.another
+          ? text(language, "The Brainstormer proposes another solution for the problems you asked", "Il Brainstormer propone un'altra soluzione per i problemi che hai chiesto")
+          : text(language, "The Brainstormer proposes a solution for the problems of the design", "Il Brainstormer propone una soluzione per i problemi del progetto"),
+        reason: text(language, "Every problem the analysis found gets a concrete solution, written with the director's taste: what to change, in which chapter. You choose the one that stands; nothing is written in the Synopsis.", "Ogni problema trovato dall'analisi riceve una soluzione concreta, scritta con il gusto del direttore: cosa cambiare, in quale capitolo. Scegli tu quella che vale; nella Sinossi non si scrive nulla."),
+        next: text(language, "Wait for you in the Studio, with the solutions.", "Aspettarti nello Studio, con le soluzioni."),
+      };
     case "design-review-rewrite":
       return {
         title: text(language, `Writing chapter ${params.from ?? c} of the design again`, `Riscrittura del capitolo ${params.from ?? c} del progetto`),
@@ -973,6 +982,11 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     if (chapter !== undefined) return { kind: "task", task: { ...descriptor("synopsis-merge", "plan", ctx, { from: chapter }), chapterNumber: chapter } };
     return { kind: "stop", status: "paused", message: mergeReadyMessage(state.merge, ctx.language), code: "mergeReady" };
   }
+  // Solutions the author asked for findings of the design (#134): a few findings a step, then the run stops. It does nothing else, whatever waits.
+  if (state.design?.solving) {
+    if (nextSolvingBatch(state).length) return { kind: "task", task: descriptor("design-finding-solutions", "plan", ctx, { another: true }) };
+    return { kind: "stop", status: "paused", message: solutionsReadyMessage(readDesignSolving(state.design.solving), ctx.language), code: "findingSolutionsReady" };
+  }
   // A review of the design on request (`AutopilotDesign.reviewing`): the chapters not judged as they are, then the analysis of the structure, and the run stops. It does nothing else, whatever waits.
   if (state.design?.reviewing) {
     // One that rewrites (#131) writes again a chapter it judged under the target before it judges anything else: the structure is analysed once, at the end.
@@ -981,7 +995,7 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     const review = nextDesignReview(state, ctx.snapshot);
     // The room of the wildcards reads the design before the review begins, when the policy asks for it (once in a review).
     if (review && designRoomPending(state) === "review") return { kind: "task", task: descriptor("wildcards", "plan", ctx, { room: "review" }) };
-    if (review?.kind === "design-coherence") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
+    if (review?.kind === "design-coherence" || review?.kind === "design-finding-solutions") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
     if (review) return { kind: "task", task: { ...descriptor(review.kind, "plan", ctx, { from: review.from, to: review.to }), chapterNumber: review.from } };
     const message = readReviewRewrite(state.design.reviewing.rewrite) ? reviewRewrittenMessage(state.design, ctx.language) : designReviewedMessage(state, italian);
     return { kind: "stop", status: "paused", message, code: "designReviewed" };
@@ -1069,7 +1083,7 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     }
     // The chapters of a design that changed since they were reviewed are reviewed, before the director looks at the whole.
     const review = designing ? nextDesignReview(state, ctx.snapshot) : null;
-    if (review?.kind === "design-coherence") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
+    if (review?.kind === "design-coherence" || review?.kind === "design-finding-solutions") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
     if (review) return { kind: "task", task: { ...descriptor(review.kind, "plan", ctx, { from: review.from, to: review.to }), chapterNumber: review.from } };
     // A design run asks the room of the wildcards once, right before the director's review of its plan, after the panel and the analysis of the structure, when the review policy turns it on: the director triages what it gives.
     if (designing && !plan.wildcardsDone && reviewWildcards(state).design) return { kind: "task", task: descriptor("wildcards", "plan", ctx, { design: true }) };

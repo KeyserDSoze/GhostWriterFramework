@@ -19,10 +19,11 @@ import {
   type DesignCoherence,
   type DesignPitch,
   type DesignPitchEvaluation,
+  type FindingSolving,
 } from "./design-review-types.js";
 import { normalizeRubrics } from "./design-rubric.js";
 import { isMergeVersion } from "./synopsis-merge-normalize.js";
-import type { AutopilotDesign, DesignReviewRequest, DesignReviewRewrite, DesignWorkflow } from "./types.js";
+import type { AutopilotDesign, DesignReviewRequest, DesignReviewRewrite, DesignSolving, DesignWorkflow } from "./types.js";
 
 /**
  * What the state of a design keeps of its reviews (`AutopilotDesign.workflow`, `rubric`…), read back from a file. A file that says something that is not what it should
@@ -199,6 +200,8 @@ function normalizeFinding(raw: unknown): CoherenceFinding | null {
     ...(decidedAt && (decision.by === "author" || decision.by === "director") ? { decision: { by: decision.by, ...(reason ? { reason } : {}), at: decidedAt } } : {}),
     round: asInteger(item.round, 1, 1, 1000),
     seen: asInteger(item.seen, 1, 1, 1000),
+    // Its solutions (#134), as the file has them: read where they are used (`readFindingSolving`).
+    ...(recordOf(item.solving) ? { solving: item.solving as FindingSolving } : {}),
   };
 }
 
@@ -219,9 +222,11 @@ export function normalizeDesignReviews(source: Record<string, unknown>): Partial
   const reviewing = normalizeReviewing(source.reviewing);
   // What the last review on request asked, as it asked it: a start that asks it again checks it (`normalizeDesignStart`).
   const lastReview = recordOf(source.lastReview) as DesignReviewRequest | undefined;
+  // A run of solutions for findings (#134), as the file has it: read where it is used (`readDesignSolving`).
+  const solving = recordOf(source.solving) as DesignSolving | undefined;
   const alternatives = normalizeAlternatives(source.alternatives);
   const coherence = normalizeCoherence(source.coherence);
-  return { ...(workflow ? { workflow } : {}), ...(rubric ? { rubric } : {}), ...(reviewed ? { reviewed } : {}), ...(reviewing ? { reviewing } : {}), ...(lastReview ? { lastReview } : {}), ...(alternatives ? { alternatives } : {}), ...(coherence ? { coherence } : {}) };
+  return { ...(workflow ? { workflow } : {}), ...(rubric ? { rubric } : {}), ...(reviewed ? { reviewed } : {}), ...(reviewing ? { reviewing } : {}), ...(lastReview ? { lastReview } : {}), ...(solving ? { solving } : {}), ...(alternatives ? { alternatives } : {}), ...(coherence ? { coherence } : {}) };
 }
 
 /** What a design does besides the plain design, every part resolved: off while the design says nothing of it. */

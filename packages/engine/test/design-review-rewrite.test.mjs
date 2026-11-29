@@ -125,7 +125,7 @@ test("a review that rewrites writes again, in place, the autopilot's chapter it 
   const made = await run(store, ai, { design: { reviewOnly: { rewrite: true, review: { targetScore: 8 } } } }, now);
   assert.equal(made.state.status, "paused", made.state.lastError?.message);
   assert.equal(ended(made.events), "designReviewed");
-  assert.deepEqual(names(ai), ["design_chapter_review", "design_review_rewrite", "design_chapter_review", "design_chapter_review", "design_coherence"], "chapter 3 written again as soon as it is judged under the target, judged again with its neighbours, the structure once, at the end");
+  assert.deepEqual(names(ai), ["design_chapter_review", "design_review_rewrite", "design_chapter_review", "design_chapter_review", "design_coherence", "design_finding_solutions"], "chapter 3 written again as soon as it is judged under the target, judged again with its neighbours, the structure once, at the end (and its finding gets a solution, #134)");
   const asked = ai.calls.filter((call) => call.json?.name === "design_chapter_review").map((call) => [...call.user.slice(call.user.indexOf("CHAPTERS UNDER REVIEW:")).matchAll(/^Chapter (\d+)[^\n]*:$/gm)].map((match) => Number(match[1])));
   assert.deepEqual(asked, [[1, 2, 3, 4], [2, 3, 4, 5], [6]]);
   const after = await entryOf(store, 3);
@@ -226,7 +226,7 @@ test("#130 with a review that rewrites: cut short with a chapter to write again,
     const resumed = await run(store, ai, resume, now);
     const label = JSON.stringify(resume);
     assert.equal(ended(resumed.events), "designReviewed", label);
-    assert.deepEqual(names(ai), ["design_review_rewrite", "design_chapter_review", "design_chapter_review", "design_coherence"], `the rewrite first, then what is left (${label})`);
+    assert.deepEqual(names(ai), ["design_review_rewrite", "design_chapter_review", "design_chapter_review", "design_coherence", "design_finding_solutions"], `the rewrite first, then what is left (${label})`);
     assert.deepEqual(resumed.state.plan, first.state.plan);
     assert.deepEqual(sceneFiles(store), []);
   }

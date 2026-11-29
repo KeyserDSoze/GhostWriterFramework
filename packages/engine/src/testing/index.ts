@@ -126,6 +126,8 @@ export interface FakeAiOptions {
    */
   designRubric?: (subject: string, round: number) => number | Record<string, number>;
   /** The scores of the criteria of the chapters the review of a design judges (`chapter` and the number of the review), as `designRubric`: a number for all, or one by criterion (default 7.5). */
+  /** The solutions of the problems of a design (`design_finding_solutions`); absent: one per problem asked, numbered after the ones it has. */
+  findingSolutions?: (user: string) => Record<string, unknown>;
   /** The entry a review on request writes again (`design_review_rewrite`); absent: a fixed one that says it was written again. */
   reviewRewrite?: (chapter: number, user: string) => Record<string, unknown>;
   /** The scores of a chapter in a review of the design; `entry` is the text of the chapter the panel reads, to judge a chapter written again differently. */
@@ -461,6 +463,17 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
         const chapter = Number(/Write the entry of chapter (\d+) again/.exec(user)?.[1] ?? "1");
         const time = Number(/\(time (\d+) of at most/.exec(user)?.[1] ?? "1");
         return options.reviewRewrite?.(chapter, user) ?? { title: `Chapter ${chapter}, written again`, body: `What happens in chapter ${chapter}, written again by the review${time > 1 ? ` (time ${time})` : ""}: the turn of the old version, the stakes of the new one.`, design: { goal: `The goal of chapter ${chapter}, sharper.` }, note: "The turn of the old version, the stakes of the new one." };
+      }
+      case "design_finding_solutions": {
+        // Every problem asked (`PROBLEM [id] (…; revise 4, 5…)`) gets a solution; one that lists solutions already gets a different one, numbered after them.
+        const problems = [...user.matchAll(/^PROBLEM \[([ac]-[0-9a-f]{8})\] \([^;]*; [^;]*; revise ([\d, -]*)[^)]*\): .*$((?:\n  .*)*)/gm)];
+        return options.findingSolutions?.(user) ?? {
+          solutions: problems.map((match) => {
+            const had = (match[3].match(/^  \d+\. /gm) ?? []).length;
+            const chapters = [...match[2].matchAll(/\d+/g)].map((entry) => Number(entry[0]));
+            return { id: match[1], text: `Solution ${had + 1} for ${match[1]}: change chapter ${chapters[0] ?? 1} so that the problem is gone.`, chapters };
+          }),
+        };
       }
       case "synopsis_merge": {
         const chapter = Number(/Write the entry of chapter (\d+)/.exec(user)?.[1] ?? "1");

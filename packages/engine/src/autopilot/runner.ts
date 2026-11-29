@@ -34,6 +34,7 @@ import { completionChapters, resumeCompletion } from "./design-complete.js";
 import { nextDesignReview } from "./design-flow.js";
 import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
 import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
+import { nextSolvingBatch, readSolutionsStart } from "./design-solutions.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
@@ -79,6 +80,15 @@ import {
   type QuestionAnswer,
   type StartOptions,
 } from "./types.js";
+
+/** What a start asks of the solutions of findings, checked (`readSolutionsStart`): anything that is not one is the author's request refused, `invalid_request`. */
+function asSolutionsStart(value: unknown): { findings: string[] } {
+  try {
+    return readSolutionsStart(value);
+  } catch (error) {
+    throw new AutopilotDesignError("invalid_request", error instanceof Error ? error.message : String(error));
+  }
+}
 
 /**
  * What a host gives the run. Which of the two `after…` hooks are called, and when, is decided by the engine from where the book is
@@ -1025,7 +1035,8 @@ export class AutopilotRun {
       loadReaderPanel(this.store, snapshot),
       readBody(this.store, STORY_DESIGN_FILE, 20000),
       loadEvaluationStyle(this.store),
-      designActive(state) ? loadBrainstormerProfile(this.store, language) : Promise.resolve(null),
+      // The Brainstormer writes the design, and the solutions of its findings (#134), after it too.
+      state.design ? loadBrainstormerProfile(this.store, language) : Promise.resolve(null),
       // The chapters of the book are the outline's: the last entry's number (read from the index, without reading an entry).
       outline.last,
       loadDecisions(this.store),
@@ -1210,6 +1221,8 @@ export class AutopilotRun {
     const design = normalizeDesignStart(start.design);
     const merge = start.merge === undefined ? undefined : readMergeStart(start.merge);
     if (merge && design !== undefined) throw new AutopilotDesignError("invalid_request", "merge stands alone: it takes no design.");
+    const solutions = start.solutions === undefined ? undefined : asSolutionsStart(start.solutions);
+    if (solutions && (design !== undefined || merge)) throw new AutopilotDesignError("invalid_request", "solutions stand alone: they take no design and no merge.");
     const stored = await readStoredAutopilot(store);
     assertStoredStateReadable(stored);
     const { brief, changes: briefChanges } = await readBrief(store, stored.state);
@@ -1222,6 +1235,14 @@ export class AutopilotRun {
     // author's go-ahead to anything that writes the book either. Both can wait at once (prompts asked after a review was cut short): the prompts come first (the
     // planner), and the start after them finishes the review.
     const finishesMerge = !merge && design === undefined && nextMergeChapter(state) !== undefined;
+    // Solutions asked for findings of the design (#134) that were cut short are finished in the same way, and are not the author's go-ahead either; asked now, every finding
+    // they name must be one the design has, not fixed.
+    if (solutions) {
+      const live = new Set((state.design?.coherence?.findings ?? []).filter((finding) => finding.status !== "fixed").map((finding) => finding.id));
+      const unknown = solutions.findings.filter((id) => !live.has(id));
+      if (unknown.length) throw new AutopilotDesignError("unknown_finding", `The design has no finding ${unknown.slice(0, 3).join(", ")} to solve, or it is fixed already.`);
+    }
+    const finishesSolving = !solutions && !merge && design === undefined && nextSolvingBatch(state).length > 0;
     // A run that starts is nobody's pause any more: what the server said of its stop goes, and so does the limit that stopped it (one still reached stops it
     // again, before its first step); a campaign held for the author goes on, and the rounds of a review it allows are counted again from here.
     const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(state)), startedAt);
@@ -1230,7 +1251,7 @@ export class AutopilotRun {
       brief,
       options: normalizeOptions(start.options ?? {}, state.options),
       // Starting is the author's go-ahead to a plan that waits for it; a review of the design on request, asked or finished, is not, and neither are the prompts of «Before and after».
-      plan: state.plan && !(design && design.reviewOnly) && !finishesReview && !merge && !finishesMerge ? { ...state.plan, awaitingAuthor: false } : state.plan,
+      plan: state.plan && !(design && design.reviewOnly) && !finishesReview && !merge && !finishesMerge && !solutions && !finishesSolving ? { ...state.plan, awaitingAuthor: false } : state.plan,
       status: "running",
       message: null,
       lastError: null,
@@ -1264,6 +1285,12 @@ export class AutopilotRun {
     else if (!finishesMerge && next.merge) {
       next = structuredClone(next);
       delete next.merge;
+    }
+    // The solutions asked for findings: asked now, they are the run; finished by a start, they go on; any other start leaves them.
+    if (solutions && next.design) next = { ...next, design: { ...next.design, solving: { findings: solutions.findings, done: [], startedAt } } };
+    else if (!finishesSolving && next.design?.solving) {
+      next = structuredClone(next);
+      delete next.design!.solving;
     }
     // A review on request ends with its run: any other start leaves it, but one that still has chapters to judge, which that start finishes.
     if (!(design && design.reviewOnly) && !finishesReview && next.design?.reviewing) {

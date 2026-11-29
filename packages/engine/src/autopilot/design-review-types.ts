@@ -154,7 +154,41 @@ export interface CoherenceFinding {
   /** The review that found it, and the last that still did. */
   round: number;
   seen: number;
+  /**
+   * The solutions proposed for it besides the analysis' own `proposal`, the one the author chose, and the run that applied one (#134). Kept as the file says it by the
+   * reader of the state: read it with `readFindingSolving`, which leaves out what is not of its shape.
+   */
+  solving?: FindingSolving;
 }
+
+/** A solution proposed for a finding (#134): what to change, and in which chapters. */
+export interface FindingSolution {
+  /** `s-` and eight hex digits; the analysis' own `proposal` is the solution `proposal`. */
+  id: string;
+  text: string;
+  /** The chapters it changes (none: the whole design). */
+  chapters: number[];
+  /** The Brainstormer with the director's taste (`ai`), or the author's own words (`author`). */
+  by: "ai" | "author";
+  at: string;
+}
+
+/** What was proposed for a finding, what the author chose, and the run that applied it. */
+export interface FindingSolving {
+  /** Oldest first; at most `FINDING_SOLUTIONS_KEPT`. */
+  solutions: FindingSolution[];
+  /** The solution that stands (an id of `solutions`, or `proposal`); absent: the newest. */
+  chosen?: string;
+  /** The run that was asked to apply it (`StartOptions.resolve`): when it began, when, and the solution it applied. */
+  applied?: { run: string; at: string; solution: string };
+}
+
+/** The limits of the solutions of a finding (#134): the text of one, how many a finding keeps, how many findings one call of the Brainstormer takes. */
+export const FINDING_SOLUTION_CHARACTERS = 700;
+export const FINDING_SOLUTIONS_KEPT = 8;
+export const FINDING_SOLUTIONS_PER_CALL = 6;
+/** The id of the analysis' own `proposal`, as a solution. */
+export const ANALYSIS_SOLUTION = "proposal";
 
 /** What the analysis of the structure of the design found, and what it was made of (`coherenceSignature`): the analysis is made again when the design changed. */
 export interface DesignCoherence {

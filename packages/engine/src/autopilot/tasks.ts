@@ -109,6 +109,7 @@ import { outlineDesignGaps } from "./outline-check.js";
 import { runDesignComplete, runDesignCompleteReader, runDesignCompleteReview } from "./design-complete-run.js";
 import { runSynopsisMerge } from "./synopsis-merge.js";
 import { runDesignReviewRewrite } from "./design-review-rewrite.js";
+import { runDesignFindingSolutions } from "./design-finding-solutions.js";
 import { chapterWritingContext, designLines, type ChapterWritingContext, type WritingContextKind } from "./writing-context.js";
 import { counterProposalOf, roundTexts } from "./design-texts.js";
 import {
@@ -3035,5 +3036,6 @@ export const TASK_EXECUTORS: Record<TaskDescriptor["kind"], (ctx: TaskContext) =
   "design-complete-review": runDesignCompleteReview,
   "synopsis-merge": runSynopsisMerge,
   "design-review-rewrite": runDesignReviewRewrite,
+  "design-finding-solutions": runDesignFindingSolutions,
   freeze: runFreeze,
 };

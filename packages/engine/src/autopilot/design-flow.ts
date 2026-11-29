@@ -3,6 +3,7 @@ import { outlineChapterPath } from "../book/paths.js";
 import type { BookSnapshot } from "../book/snapshot.js";
 import { DESIGN_REVIEW_BATCH_CHAPTERS } from "./design-review-types.js";
 import { designFlow } from "./design-state.js";
+import { findingsWithoutSolution } from "./design-solutions.js";
 import type { AutopilotState } from "./types.js";
 
 /**
@@ -82,8 +83,11 @@ export function nextPitchStep(state: Pick<AutopilotState, "design">): "pitches" 
   return flow.pitchChoice === "author" ? "choose" : "review";
 }
 
-/** The review the planner asks next in a design run, before the director's: `null` when the workflow asks for none or every part is up to date. */
-export function nextDesignReview(state: Pick<AutopilotState, "design">, snapshot: BookSnapshot): { kind: "design-chapter-review"; from: number; to: number } | { kind: "design-coherence" } | null {
+/**
+ * The review the planner asks next in a design run, before the director's: `null` when the workflow asks for none or every part is up to date. After the analysis of the
+ * structure, the findings it left without a solution get one (`design-finding-solutions`, #134).
+ */
+export function nextDesignReview(state: Pick<AutopilotState, "design">, snapshot: BookSnapshot): { kind: "design-chapter-review"; from: number; to: number } | { kind: "design-coherence" } | { kind: "design-finding-solutions" } | null {
   const flow = designFlow(state.design);
   if (flow.chapterReview) {
     const batch = nextChapterReview(state, snapshot);
@@ -91,5 +95,6 @@ export function nextDesignReview(state: Pick<AutopilotState, "design">, snapshot
   }
   // The analysis of the whole structure, once the chapters are judged: again whenever the design changed.
   if (flow.coherence && reviewableChapters(snapshot).length && state.design?.coherence?.sig !== coherenceSignature(snapshot)) return { kind: "design-coherence" };
+  if (flow.coherence && findingsWithoutSolution(state.design).length) return { kind: "design-finding-solutions" };
   return null;
 }

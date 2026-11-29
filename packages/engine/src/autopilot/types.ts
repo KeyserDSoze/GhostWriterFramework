@@ -52,6 +52,8 @@ export type AutopilotTaskKind =
   | "synopsis-merge"
   /** A chapter a review on request judged under its target, written again from the version it starts from and the entry now (`DesignReviewRequest.rewrite`, #131). */
   | "design-review-rewrite"
+  /** A solution for a few findings of the analysis of the design, by the Brainstormer with the director's taste: a first one, or another one asked by the author (#134). */
+  | "design-finding-solutions"
   /** Freezing, without the model: the chapters an older engine approved (once), and the changes the author marked as reviewed. */
   | "freeze";
 
@@ -1227,6 +1229,8 @@ export interface AutopilotDesign {
    * does only the review, and stops; any other start takes it away (one cut short is finished by the next start that asks nothing else).
    */
   reviewing?: DesignReviewing;
+  /** A run of solutions for findings (`StartOptions.solutions`, #134): read it with `readDesignSolving`. While it is there the run does only it, and stops. */
+  solving?: DesignSolving;
   /** What the last review on request asked (`DesignReviewRequest`), for the author to ask it again as it was. */
   lastReview?: DesignReviewRequest;
   /** The alternative pitches of the design, and the choice (`DesignAlternatives`). */
@@ -1394,6 +1398,13 @@ export interface DesignReviewing {
   rewrite?: DesignReviewRewrite;
   /** When it was done (the run stopped with `designReviewed`); absent while it goes on, or was cut short. */
   endedAt?: string;
+}
+
+/** A run of solutions for findings while it goes on (`AutopilotDesign.solving`): the findings asked, the ones done, and when it began. */
+export interface DesignSolving {
+  findings: string[];
+  done: string[];
+  startedAt: string;
 }
 
 /** What a review that rewrites was asked, settled when it began, and what it did. */
@@ -1608,7 +1619,8 @@ export type AutopilotMessageCode =
   | "designProposals"
   | "designReviewed"
   | "designCompletionReady"
-  | "mergeReady";
+  | "mergeReady"
+  | "findingSolutionsReady";
 
 /**
  * Which candidate of the route a call asks now, and how: what the `call-attempt` event says and `AutopilotLive.trying` keeps, so that a client shows it as the request is sent. Only
@@ -1926,4 +1938,9 @@ export interface StartOptions {
    * run stops. Nothing of the Synopsis or the book is written. Absent: a run of the prompts cut short is finished by this start.
    */
   merge?: { version: string; chapters: number[] };
+  /**
+   * Ask the Brainstormer, with the director's taste, for another solution of each of these findings of the analysis of the design (#134, their ids): it is kept with the
+   * solutions they have, for the author to choose, and the run stops. Nothing of the Synopsis or the book is written. Absent: a run of solutions cut short is finished by this start.
+   */
+  solutions?: { findings: string[] };
 }

@@ -234,7 +234,7 @@ test("the engine's client sends the prompts only to a personal server that annou
 
 // #130 and the prompts together: a review on request cut short is finished by the next start, whoever makes it, and so are the prompts. Both can wait at once: the prompts
 // come first, the start after them finishes the review, and no start of either is the go-ahead to the plan that waits.
-const writers = (ai) => ai.calls.filter((call) => !["design_chapter_review", "design_coherence", "synopsis_merge"].includes(call.json?.name));
+const writers = (ai) => ai.calls.filter((call) => !["design_chapter_review", "design_coherence", "design_finding_solutions", "synopsis_merge"].includes(call.json?.name));
 const ended = (events) => events.filter((event) => event.type === "run-ended").at(-1)?.code;
 const sceneFiles = (store) => [...store.files.keys()].filter((path) => /^chapters\/[^/]+\/[^/]+\.md$/.test(path) && !path.endsWith("/chapter.md"));
 

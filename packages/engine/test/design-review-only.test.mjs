@@ -198,7 +198,7 @@ test("a review is refused for a book with no chapters and while a design run goe
 
 // #130: the owner pressed «Review the whole design» and the autopilot planned scenes and wrote around it. A review is the only thing a start that asks for it does, and the only thing the
 // next start does when the review was cut short (a pause, the server stopping, the page closing): it goes on with the review, and the run stays stopped, as it was, for the author.
-const writers = (ai) => ai.calls.filter((call) => !["design_chapter_review", "design_coherence"].includes(call.json?.name));
+const writers = (ai) => ai.calls.filter((call) => !["design_chapter_review", "design_coherence", "design_finding_solutions"].includes(call.json?.name));
 
 test("#130: a review that was cut short is finished by the next start, whoever makes it (the author's Resume, the server after a restart): it plans no scene, writes nothing, approves nothing, and the run stays stopped", async () => {
   for (const start of [{ afterRestart: true }, {}]) {
@@ -261,7 +261,7 @@ const withFindings = (...findings) => ({ concept: { done: true }, design: { star
 const AT = "2026-11-28T10:00:00.000Z";
 
 test("the author decides about a finding: asks the autopilot to fix it, takes it herself, says it is not a problem, or takes the decision back", () => {
-  assert.deepEqual([...FINDING_ACTIONS], ["fix", "mine", "dismiss", "reopen"]);
+  assert.deepEqual([...FINDING_ACTIONS], ["fix", "mine", "dismiss", "reopen", "choose"], "choose: the solution that stands (#134)");
   const start = withFindings(finding({ id: "a-00000001" }), finding({ id: "a-00000002", owner: "both" }), finding({ id: "a-00000003", owner: "author" }));
   const by = (current, id) => current.design.coherence.findings.find((entry) => entry.id === id);
   const fix = decideFinding(start, { id: "a-00000001", action: "fix", reason: " Please. " }, AT);

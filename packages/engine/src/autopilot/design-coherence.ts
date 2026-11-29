@@ -18,11 +18,13 @@ import {
   COHERENCE_SEVERITIES,
   COHERENCE_TEXT_CHARACTERS,
   COHERENCE_WINDOW,
+  FINDING_SOLUTION_CHARACTERS,
   type CoherenceFinding,
   type CoherenceKind,
   type CoherenceSeverity,
 } from "./design-review-types.js";
 import { outlineDesignGaps } from "./outline-check.js";
+import { readFindingSolving, solutionId, solutionsOf, standingSolution, withSolution } from "./design-solutions.js";
 import { DESIGN_COHERENCE_ROLE, DESIGN_COHERENCE_TOOL, specialistsSystemPrompt } from "./prompts.js";
 import { bookHeader, briefBlock, data, designContext, outlineOf, outputLimit, request, type TaskContext, type TaskResult } from "./tasks.js";
 import type { AutopilotState } from "./types.js";
@@ -210,6 +212,8 @@ export function mergeCoherence(previous: readonly CoherenceFinding[], fresh: rea
       id: best.old.id,
       status: best.old.status === "fixed" ? "open" : best.old.status,
       ...(best.old.decision ? { decision: best.old.decision } : {}),
+      // What was proposed and chosen for it stays with it (#134).
+      ...(best.old.solving ? { solving: best.old.solving } : {}),
       round: best.old.round,
       seen: round,
     });
@@ -228,9 +232,10 @@ export function blockingFindings(findings: readonly CoherenceFinding[]): Coheren
   return findings.filter((finding) => finding.status === "fixing" || (finding.status === "open" && finding.severity === "critical"));
 }
 
-/** A finding as an instruction of a revision: what is wrong, and what to do. */
+/** A finding as an instruction of a revision: what is wrong, and what to do: the solution that stands (the author's choice, else the newest; #134). */
 export function findingNote(finding: CoherenceFinding): string {
-  return `${finding.text}${finding.proposal ? ` → ${finding.proposal}` : ""}`;
+  const solution = standingSolution(finding);
+  return `${finding.text}${solution ? ` → ${solution.text}` : ""}`;
 }
 
 /** The findings the director is told of, a line each, the ones that matter first: those still open or taken, with their id. At most `limit`; the rest are counted. */
@@ -285,15 +290,22 @@ export function applyFindingDecisions(findings: readonly CoherenceFinding[], dec
   return findings.map((finding) => (dismissed.has(finding.id) ? { ...finding, status: "dismissed" as const, decision: { by: "director" as const, reason: dismissed.get(finding.id)!, at } } : finding));
 }
 
-export const FINDING_ACTIONS = ["fix", "mine", "dismiss", "reopen"] as const;
+export const FINDING_ACTIONS = ["fix", "mine", "dismiss", "reopen", "choose"] as const;
 export type FindingAction = (typeof FINDING_ACTIONS)[number];
 
-/** What the author decides about a finding (`AutopilotSession.decideDesignFinding`): `fix` (ask the autopilot to fix it), `mine` (handle it herself), `dismiss` (it is not a problem), `reopen` (take the decision back). */
+/**
+ * What the author decides about a finding (`AutopilotSession.decideDesignFinding`): `fix` (ask the autopilot to fix it), `mine` (handle it herself), `dismiss` (it is not a
+ * problem), `reopen` (take the decision back), `choose` (#134: the solution that stands, `solution`, or her own, `text`).
+ */
 export interface FindingDecisionInput {
   id: string;
   action: FindingAction;
   /** Why, in the author's words (optional). */
   reason?: string;
+  /** `choose`: the id of one of its solutions (`proposal` for the analysis' own). */
+  solution?: string;
+  /** `choose`: a solution in the author's own words, kept as hers and chosen. */
+  text?: string;
 }
 
 /**
@@ -309,6 +321,11 @@ export function decideFinding(state: AutopilotState, input: FindingDecisionInput
   const finding = coherence.findings.find((entry) => entry.id === id);
   if (!finding) throw new AutopilotDesignError("unknown_finding", `There is no finding ${typeof input.id === "string" ? `«${input.id.slice(0, 20)}»` : "with that id"}.`);
   if (finding.status === "fixed") throw new AutopilotDesignError("unknown_finding", "That finding is fixed already: a later analysis does not find it any more.");
+  if (input.action === "choose") {
+    const next = structuredClone(state);
+    next.design!.coherence = { ...coherence, findings: coherence.findings.map((entry) => (entry.id === id ? chooseSolution(entry, input, at) : entry)) };
+    return next;
+  }
   if (input.action === "fix" && finding.owner === "author") {
     throw new AutopilotDesignError("not_fixable", "That finding concerns only the entries you wrote: the autopilot proposes for them and never rewrites them, so it is yours to handle.");
   }
@@ -319,6 +336,23 @@ export function decideFinding(state: AutopilotState, input: FindingDecisionInput
   const next = structuredClone(state);
   next.design!.coherence = { ...coherence, findings: coherence.findings.map((entry) => (entry.id === id ? decided : entry)) };
   return next;
+}
+
+/**
+ * The finding after the author chose its solution (`decideFinding`, action `choose`): one of the ones it has (`solution`: its id, or `proposal` for the analysis' own), or her
+ * own words (`text`), kept as a solution of hers and chosen. Throws `AutopilotDesignError` (`invalid_request`) for a solution it does not have, or words that are none.
+ */
+export function chooseSolution(finding: CoherenceFinding, input: { solution?: unknown; text?: unknown }, at: string): CoherenceFinding {
+  const text = typeof input.text === "string" ? input.text.trim() : "";
+  if (input.text !== undefined) {
+    if (!text) throw new AutopilotDesignError("invalid_request", "A solution of your own needs its words.");
+    if (text.length > FINDING_SOLUTION_CHARACTERS) throw new AutopilotDesignError("invalid_request", `A solution is at most ${FINDING_SOLUTION_CHARACTERS} characters long.`);
+    return withSolution(finding, { id: solutionId(finding.id, text, at), text, chapters: [...finding.requires], by: "author", at }, true);
+  }
+  const id = typeof input.solution === "string" ? input.solution.trim() : "";
+  if (!solutionsOf(finding).some((entry) => entry.id === id)) throw new AutopilotDesignError("invalid_request", "That finding has no such solution: choose one of the ones shown, or write your own.");
+  const solving = readFindingSolving(finding.solving) ?? { solutions: [] };
+  return { ...finding, solving: { ...solving, chosen: id } };
 }
 
 function hasText(entry: OutlineChapterEntry): boolean {
