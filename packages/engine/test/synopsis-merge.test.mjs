@@ -231,3 +231,79 @@ test("the engine's client sends the prompts only to a personal server that annou
   await current.client.startAutopilot("b", { merge });
   assert.deepEqual(current.log.at(-1), { method: "POST", path: "/api/v1/books/b/autopilot/start", body: { merge } });
 });
+
+// #130 and the prompts together: a review on request cut short is finished by the next start, whoever makes it, and so are the prompts. Both can wait at once: the prompts
+// come first, the start after them finishes the review, and no start of either is the go-ahead to the plan that waits.
+const writers = (ai) => ai.calls.filter((call) => !["design_chapter_review", "design_coherence", "synopsis_merge"].includes(call.json?.name));
+const ended = (events) => events.filter((event) => event.type === "run-ended").at(-1)?.code;
+const sceneFiles = (store) => [...store.files.keys()].filter((path) => /^chapters\/[^/]+\/[^/]+\.md$/.test(path) && !path.endsWith("/chapter.md"));
+
+async function reviewCutShort(store) {
+  const cut = session(store, createFakeAutopilotAi({ delayMs: 40 }));
+  await cut.session.start({ design: { reviewOnly: true } });
+  cut.session.pause("now");
+  await cut.session.waitForIdle();
+  assert.ok(stateOf(store).design.reviewing, "the review was cut short");
+}
+
+test("prompts asked while a review on request cut short waits are the run, and the next start, whoever makes it, finishes the review: neither plans or writes anything", async () => {
+  for (const resume of [{}, { afterRestart: true }]) {
+    const label = JSON.stringify(resume);
+    const store = await book({ 2: "Keep the new title, but the old goal.", 3: "Merge the two endings." });
+    await reviewCutShort(store);
+    const prompts = session(store);
+    await prompts.session.start({ merge: { version: VERSION, chapters: [2, 3] } });
+    await prompts.session.waitForIdle();
+    assert.deepEqual(prompts.ai.calls.map((call) => call.json?.name), ["synopsis_merge", "synopsis_merge"], "the prompts, and nothing else");
+    assert.equal(ended(prompts.events), "mergeReady");
+    assert.ok(stateOf(store).design.reviewing, "the review cut short still waits: the prompts did not leave it");
+    assert.equal(stateOf(store).plan.awaitingAuthor, true);
+
+    const resumed = session(store);
+    await resumed.session.start(resume);
+    await resumed.session.waitForIdle();
+    const state = stateOf(store);
+    assert.equal(ended(resumed.events), "designReviewed", `the start finished the review (${label})`);
+    assert.ok(resumed.ai.calls.some((call) => call.json?.name === "design_chapter_review"));
+    assert.deepEqual(writers(resumed.ai).map((call) => call.json?.name ?? call.label), [], `no scene is planned and nothing is written (${label})`);
+    assert.equal(resumed.ai.calls.filter((call) => call.json?.name === "synopsis_merge").length, 0, "the prompts were done: that start left them");
+    assert.equal(state.merge, undefined);
+    assert.equal(state.plan.awaitingAuthor, true, "the plan still waits for the author");
+    assert.deepEqual(sceneFiles(store), []);
+  }
+});
+
+test("prompts cut short after a review cut short: the next start finishes the prompts, the start after it the review, and a review asked while prompts wait leaves them", async () => {
+  const store = await book({ 2: "Keep the new title.", 3: "Merge the endings." });
+  await reviewCutShort(store);
+  const first = session(store);
+  await first.session.start({ merge: { version: VERSION, chapters: [2, 3] }, limits: { steps: 1 } });
+  await first.session.waitForIdle();
+  assert.deepEqual(stateOf(store).merge.done, [2], "the prompts were cut short too");
+  const again = session(store);
+  await again.session.start({ afterRestart: true });
+  await again.session.waitForIdle();
+  assert.deepEqual(again.ai.calls.map((call) => call.json?.name), ["synopsis_merge"], "the prompts first");
+  assert.equal(ended(again.events), "mergeReady");
+  assert.ok(stateOf(store).design.reviewing);
+  const then = session(store);
+  await then.session.start({});
+  await then.session.waitForIdle();
+  assert.equal(ended(then.events), "designReviewed", "then the review");
+  assert.deepEqual(writers(then.ai), []);
+  assert.equal(stateOf(store).plan.awaitingAuthor, true);
+  assert.deepEqual(sceneFiles(store), []);
+
+  // The other way round: a review asked while prompts wait is the run, and leaves them (they stay written in the choices, to be carried out again).
+  const other = await book({ 2: "Keep the new title.", 3: "Merge the endings." });
+  const cut = session(other);
+  await cut.session.start({ merge: { version: VERSION, chapters: [2, 3] }, limits: { steps: 1 } });
+  await cut.session.waitForIdle();
+  const review = session(other);
+  await review.session.start({ design: { reviewOnly: true } });
+  await review.session.waitForIdle();
+  assert.equal(ended(review.events), "designReviewed");
+  assert.equal(review.ai.calls.filter((call) => call.json?.name === "synopsis_merge").length, 0);
+  assert.equal(stateOf(other).merge, undefined, "the review left the prompts");
+  assert.equal(readOutlineChoice(other.files.get(outlineChoicePath(VERSION, 3))).prompt, "Merge the endings.", "the prompt is still there");
+});
