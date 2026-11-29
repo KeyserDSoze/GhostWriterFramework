@@ -79,6 +79,7 @@ import {
   type ServerMcpStatus,
   type UpdateMcpRequest,
 } from "./protocol.js";
+import { asksReviewRewrite, serverSupportsDesignReviewRewrite } from "./protocol-review-rewrite.js";
 
 export class ServerRequestError extends Error {
   /**
@@ -309,6 +310,10 @@ export class NarrariumServerClient {
     // The reviews of a design go only to a server that has them: an older one refuses a design with a key it does not know.
     if (asksDesignReview(options?.design) && !serverSupportsDesignReview(info)) {
       throw new ServerRequestError("This personal server does not have the reviews of a design (it does not announce the feature autopilot-design-review): it would refuse the design. Update the server, or leave the workflow and the review on request out.", 501, "feature_unavailable");
+    }
+    // A review on request with a target, rounds or a rewrite goes only to a server whose engine has them: an older one refuses them.
+    if (asksReviewRewrite(options?.design) && !serverSupportsDesignReviewRewrite(info)) {
+      throw new ServerRequestError("This personal server cannot review the design to a target nor write its chapters again (it does not announce the feature autopilot-design-review-rewrite). Update the server, or ask the review without them.", 501, "feature_unavailable");
     }
     // The prompts of «Before and after» go only to a server that carries them out: an older one would not know the key, and would start a run of the book.
     if (options?.merge !== undefined && !serverSupportsSynopsisMerge(info)) {

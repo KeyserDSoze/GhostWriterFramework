@@ -87,6 +87,8 @@ export * from "./autopilot/design-complete.js";
 export * from "./autopilot/synopsis-merge-state.js";
 export * from "./autopilot/synopsis-merge-tool.js";
 export * from "./autopilot/synopsis-merge-estimate.js";
+export * from "./autopilot/design-review-rounds.js";
+export * from "./autopilot/design-review-estimate.js";
 export * from "./autopilot/writing-context.js";
 export * from "./autopilot/design-texts.js";
 export { designProposalsChanges, findingNote as completionFindingNote, type DesignProposalsDecision, type DesignProposalsResult } from "./autopilot/design-complete-apply.js";
@@ -99,6 +101,7 @@ export * from "./autopilot/live.js";
 export * from "./autopilot/calls/index.js";
 
 export * from "./server/protocol.js";
+export * from "./server/protocol-review-rewrite.js";
 export * from "./server/client.js";
 
 export * from "./sync/files.js";

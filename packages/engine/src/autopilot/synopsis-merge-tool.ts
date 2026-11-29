@@ -1,7 +1,10 @@
 import type { AiJsonSchema } from "../ai/types.js";
 import { OUTLINE_DESIGN_FIELDS, OUTLINE_DESIGN_LABELS } from "../book/design.js";
 
-/** The reply of a step of the prompts of «Before and after» (#131, `synopsis-merge`): the whole entry the AI proposes for a chapter. Its own module: the estimate reads it too. */
+/**
+ * The reply of a step of the prompts of «Before and after» (#131, `synopsis-merge`), and of a chapter a review on request writes again (`design-review-rewrite`): the whole
+ * entry the AI proposes for a chapter. Its own module: the estimates read it too.
+ */
 
 const string = { type: "string" } as const;
 const strings = { type: "array", items: { type: "string" } } as const;
@@ -26,3 +29,10 @@ export const SYNOPSIS_MERGE_TOOL: AiJsonSchema = {
   },
 };
 
+
+/** The entry a review on request writes again (`design-review-rewrite`): the same entry, asked to reach the review's target. */
+export const DESIGN_REVIEW_REWRITE_TOOL: AiJsonSchema = {
+  ...SYNOPSIS_MERGE_TOOL,
+  name: "design_review_rewrite",
+  description: "The entry of the chapter written again so that it reaches the review's target, from the version before and the version now.",
+};

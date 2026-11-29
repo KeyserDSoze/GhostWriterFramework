@@ -50,6 +50,8 @@ export type AutopilotTaskKind =
   | "design-complete-review"
   /** The prompt the author wrote next to a chapter in «Before and after», carried out: the AI's version of the entry, from the two versions (#131). */
   | "synopsis-merge"
+  /** A chapter a review on request judged under its target, written again from the version it starts from and the entry now (`DesignReviewRequest.rewrite`, #131). */
+  | "design-review-rewrite"
   /** Freezing, without the model: the chapters an older engine approved (once), and the changes the author marked as reviewed. */
   | "freeze";
 
@@ -1208,9 +1210,11 @@ export interface AutopilotDesign {
   reviewed?: Record<string, DesignChapterReview>;
   /**
    * A review of the design on request (`DesignStartInput.reviewOnly`): the chapters it looks at (absent: the whole design), and when it began. While it is there the run
-   * does only the review, and stops; any other start takes it away.
+   * does only the review, and stops; any other start takes it away (one cut short is finished by the next start that asks nothing else).
    */
-  reviewing?: { chapters?: number[]; startedAt: string };
+  reviewing?: DesignReviewing;
+  /** What the last review on request asked (`DesignReviewRequest`), for the author to ask it again as it was. */
+  lastReview?: DesignReviewRequest;
   /** The alternative pitches of the design, and the choice (`DesignAlternatives`). */
   alternatives?: DesignAlternatives;
   /** The findings of the analysis of the whole structure (`DesignCoherence`). */
@@ -1330,11 +1334,51 @@ export interface DesignStartInput {
    * A review of the design that exists, on request, instead of a design run: the chapters of the Synopsis that are not written are judged chapter by chapter and, for the
    * whole design, its structure is analysed; nothing is designed, nothing is written, and the run stops. `chapters`: only those (absent: the whole design). It stands alone.
    */
-  reviewOnly?: { chapters?: number[] };
+  reviewOnly?: DesignReviewRequest;
   /** What the run does besides the plain design: a value sets it, `null` takes it back (`DesignWorkflow`). */
   workflow?: DesignWorkflow | null;
   /** `complete`: «Review and complete» the chapters the author wrote (`DesignMode`). Absent or `plan`: the design run as it always was. */
   mode?: DesignMode;
+}
+
+/**
+ * A review of the design on request (`DesignStartInput.reviewOnly`), as a start asks it. `chapters`: only those (absent: the whole design, its structure analysed too).
+ * `review`: the vote every chapter judged should reach (absent: the director's approval score) and how many times a chapter is judged at most. `rewrite` (#131): a chapter
+ * judged under the target is written again, from the version the review starts from (`from`, a version of the Synopsis; absent: the one kept before the last run of the
+ * design) and the entry now, and judged again, until it reaches the target or its rounds are used: the autopilot's entries in place, the author's only as a version for her
+ * to use or let go in «Before and after». Without `rewrite` nothing is rewritten, and a chapter is judged once.
+ */
+export interface DesignReviewRequest {
+  chapters?: number[];
+  review?: { targetScore?: number; maxRounds?: number };
+  rewrite?: true;
+  from?: string;
+}
+
+/** A review on request while it goes on (`AutopilotDesign.reviewing`): the chapters it looks at (absent: the whole design), when it began, and what it rewrote so far. */
+export interface DesignReviewing {
+  chapters?: number[];
+  startedAt: string;
+  /** The version of the Synopsis the review kept when it began (`history/design/<name>-run.json`): its versions of the author's entries are kept with its choices. */
+  version?: string;
+  /** A review that rewrites (`DesignReviewRequest.rewrite`): read it with `readReviewRewrite`, which leaves out what is not of its shape. */
+  rewrite?: DesignReviewRewrite;
+  /** When it was done (the run stopped with `designReviewed`); absent while it goes on, or was cut short. */
+  endedAt?: string;
+}
+
+/** What a review that rewrites was asked, settled when it began, and what it did. */
+export interface DesignReviewRewrite {
+  /** The vote every chapter it judges should reach (the director's approval score unless asked). */
+  targetScore: number;
+  /** How many times it judges a chapter at most. */
+  maxRounds: number;
+  /** The version it starts from (`DesignReviewRequest.from`, else the one kept when the last run of the design began; absent: none). */
+  from?: string;
+  /** How many times each chapter was written again, by its number. */
+  rewrites?: Record<string, number>;
+  /** The author's chapters it made a version of, which wait for her in «Before and after»: they are not written again nor judged again. */
+  proposed?: number[];
 }
 
 /** What a summary says of the design run (`AutopilotStateSummary.design`). */

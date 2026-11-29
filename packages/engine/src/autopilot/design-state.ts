@@ -21,7 +21,8 @@ import {
   type DesignPitchEvaluation,
 } from "./design-review-types.js";
 import { normalizeRubrics } from "./design-rubric.js";
-import type { AutopilotDesign, DesignWorkflow } from "./types.js";
+import { isMergeVersion } from "./synopsis-merge-normalize.js";
+import type { AutopilotDesign, DesignReviewRequest, DesignReviewRewrite, DesignWorkflow } from "./types.js";
 
 /**
  * What the state of a design keeps of its reviews (`AutopilotDesign.workflow`, `rubric`…), read back from a file. A file that says something that is not what it should
@@ -94,14 +95,28 @@ export function normalizeReviewed(value: unknown): Record<string, DesignChapterR
   return Object.keys(reviewed).length ? reviewed : undefined;
 }
 
-/** A review of the design on request, as a file says it: the chapters it looks at (none listed: all). */
+/**
+ * A review of the design on request, as a file says it: the chapters it looks at (none listed: all), when it began, the version it kept and when it was done. What a review
+ * that rewrites was asked and did (`rewrite`) is kept as the file has it, a record: it is read where it is used (`readReviewRewrite`), so that every reader of the state
+ * does not carry its rules.
+ */
 export function normalizeReviewing(value: unknown): AutopilotDesign["reviewing"] {
   const source = asRecord(value);
   const startedAt = moment(source.startedAt);
   if (!startedAt) return undefined;
   const chapters = [...new Set(asArray(source.chapters).filter((number): number is number => typeof number === "number" && Number.isInteger(number) && number >= 1 && number <= 1_000_000))].sort((left, right) => left - right);
-  return { startedAt, ...(chapters.length ? { chapters } : {}) };
+  const endedAt = moment(source.endedAt);
+  const rewrite = recordOf(source.rewrite);
+  return {
+    startedAt,
+    ...(chapters.length ? { chapters } : {}),
+    ...(isMergeVersion(source.version) ? { version: source.version } : {}),
+    ...(rewrite ? { rewrite: rewrite as unknown as DesignReviewRewrite } : {}),
+    ...(endedAt ? { endedAt } : {}),
+  };
 }
+
+const recordOf = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined);
 
 function text(value: unknown, limit: number): string {
   return typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -202,9 +217,11 @@ export function normalizeDesignReviews(source: Record<string, unknown>): Partial
   const rubric = normalizeRubrics(source.rubric);
   const reviewed = normalizeReviewed(source.reviewed);
   const reviewing = normalizeReviewing(source.reviewing);
+  // What the last review on request asked, as it asked it: a start that asks it again checks it (`normalizeDesignStart`).
+  const lastReview = recordOf(source.lastReview) as DesignReviewRequest | undefined;
   const alternatives = normalizeAlternatives(source.alternatives);
   const coherence = normalizeCoherence(source.coherence);
-  return { ...(workflow ? { workflow } : {}), ...(rubric ? { rubric } : {}), ...(reviewed ? { reviewed } : {}), ...(reviewing ? { reviewing } : {}), ...(alternatives ? { alternatives } : {}), ...(coherence ? { coherence } : {}) };
+  return { ...(workflow ? { workflow } : {}), ...(rubric ? { rubric } : {}), ...(reviewed ? { reviewed } : {}), ...(reviewing ? { reviewing } : {}), ...(lastReview ? { lastReview } : {}), ...(alternatives ? { alternatives } : {}), ...(coherence ? { coherence } : {}) };
 }
 
 /** What a design does besides the plain design, every part resolved: off while the design says nothing of it. */

@@ -126,7 +126,10 @@ export interface FakeAiOptions {
    */
   designRubric?: (subject: string, round: number) => number | Record<string, number>;
   /** The scores of the criteria of the chapters the review of a design judges (`chapter` and the number of the review), as `designRubric`: a number for all, or one by criterion (default 7.5). */
-  chapterRubric?: (chapter: number, round: number) => number | Record<string, number>;
+  /** The entry a review on request writes again (`design_review_rewrite`); absent: a fixed one that says it was written again. */
+  reviewRewrite?: (chapter: number, user: string) => Record<string, unknown>;
+  /** The scores of a chapter in a review of the design; `entry` is the text of the chapter the panel reads, to judge a chapter written again differently. */
+  chapterRubric?: (chapter: number, round: number, entry: string) => number | Record<string, number>;
   /** The scores of the criteria of a pitch (`id`: p1, p2…) by whom judges it (`director`, or the slug of a reader), as `designRubric` (default: the higher the number of the pitch, the higher the score). */
   pitchRubric?: (id: string, by: string) => number | Record<string, number>;
   /** The pitch the director recommends, among the ids (default: the one with the highest mean of the director's scores, the last of equals). */
@@ -352,7 +355,8 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
         const chapters = [...section.matchAll(/^Chapter (\d+)(?: \(the author's entry: binding\))?:$/gm)].map((match) => Number(match[1]));
         return {
           chapters: chapters.map((chapterNumber) => {
-            const asked = options.chapterRubric?.(chapterNumber, round) ?? 7.5;
+            const entry = section.slice(section.search(new RegExp(`^Chapter ${chapterNumber}(?: \\(the author's entry: binding\\))?:$`, "m"))).split(/\n(?=Chapter \d+(?: \(the author's entry: binding\))?:$)/m)[0] ?? "";
+            const asked = options.chapterRubric?.(chapterNumber, round, entry) ?? 7.5;
             const weak = Object.values(typeof asked === "number" ? { all: asked } : asked).some((score) => score < 7);
             return { chapterNumber, verdict: weak ? "revise" : "ok", summary: weak ? `Chapter ${chapterNumber} has weak points.` : `Chapter ${chapterNumber} holds.`, rubric: fakeRubric(asked, { applicable: true }) };
           }),
@@ -452,6 +456,11 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
       case "completion_review": {
         const round = Number(/\(review (\d+) of at most/.exec(user)?.[1] ?? "1");
         return options.completionReview?.(round, user) ?? { verdict: "approve", score: 8, summary: "The proposals fit the chapters.", findings: [{ chapterNumber: 1, severity: "critical", criterion: "coherence", issue: "Mira knows about the wall before anyone tells her.", suggestion: "Let her overhear it first." }], redo: [] };
+      }
+      case "design_review_rewrite": {
+        const chapter = Number(/Write the entry of chapter (\d+) again/.exec(user)?.[1] ?? "1");
+        const time = Number(/\(time (\d+) of at most/.exec(user)?.[1] ?? "1");
+        return options.reviewRewrite?.(chapter, user) ?? { title: `Chapter ${chapter}, written again`, body: `What happens in chapter ${chapter}, written again by the review${time > 1 ? ` (time ${time})` : ""}: the turn of the old version, the stakes of the new one.`, design: { goal: `The goal of chapter ${chapter}, sharper.` }, note: "The turn of the old version, the stakes of the new one." };
       }
       case "synopsis_merge": {
         const chapter = Number(/Write the entry of chapter (\d+)/.exec(user)?.[1] ?? "1");

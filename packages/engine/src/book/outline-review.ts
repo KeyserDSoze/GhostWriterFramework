@@ -376,6 +376,22 @@ export async function outlinePromptChapters(comparison: Pick<OutlineComparison, 
   return chapters;
 }
 
+/** The entry an AI's version of a chapter writes once the author uses it: hers now, keeping the keys of the entry it replaces, expecting it as it was read. */
+function authorEntryChange(difference: Pick<OutlineChapterDifference, "number" | "before" | "after">, entry: Pick<OutlineChoiceResult, "title" | "body" | "ghostwriter" | "design">): BookFileChange {
+  const after = difference.after;
+  const content = serializeOutlineChapter({
+    number: difference.number,
+    title: entry.title,
+    body: entry.body,
+    ...(entry.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}),
+    ...(entry.design ? { design: entry.design } : {}),
+    origin: "author",
+    ...(after ? { frontmatter: Object.fromEntries(Object.entries(after.frontmatter).filter(([key]) => key !== "design" && key !== "digest")) } : {}),
+  });
+  const path = after?.path ?? difference.before?.path ?? `outline/chapters/${formatOrdinal(difference.number)}.md`;
+  return { path, content, expectedHash: after?.hash ?? null };
+}
+
 /**
  * What putting the AI's version of a chapter in the Synopsis writes: the entry, the author's now (the author chose it), keeping the keys of the entry it replaces and
  * expecting it as it was read; and the choice, which says when. `null` when the version no longer holds.
@@ -383,19 +399,107 @@ export async function outlinePromptChapters(comparison: Pick<OutlineComparison, 
 export async function outlineResultChanges(difference: Pick<OutlineChapterDifference, "number" | "before" | "after">, choice: OutlineChoice, existing: { hash?: string } | null, now: string): Promise<BookFileChange[] | null> {
   const result = choice.result;
   if (!result || (await outlineResultState(difference, choice)) !== "proposed") return null;
-  const after = difference.after;
-  const content = serializeOutlineChapter({
-    number: difference.number,
-    title: result.title,
-    body: result.body,
-    ...(result.ghostwriter ? { ghostwriter: result.ghostwriter } : {}),
-    ...(result.design ? { design: result.design } : {}),
-    origin: "author",
-    ...(after ? { frontmatter: Object.fromEntries(Object.entries(after.frontmatter).filter(([key]) => key !== "design" && key !== "digest")) } : {}),
-  });
-  const path = after?.path ?? difference.before?.path ?? `outline/chapters/${formatOrdinal(difference.number)}.md`;
-  return [
-    { path, content, expectedHash: after?.hash ?? null },
-    outlineChoiceChange({ ...choice, applied: now, result: { ...result, applied: now } }, existing),
-  ];
+  return [authorEntryChange(difference, result), outlineChoiceChange({ ...choice, applied: now, result: { ...result, applied: now } }, existing)];
+}
+
+// ─── What a review on request that rewrites proposes (Phase 3) ──────────────
+
+/**
+ * The version a review on request that rewrites (`DesignReviewRequest.rewrite`) made of an entry of the author's, which it never rewrites: it is kept for her, against
+ * the version the review kept when it began, in a file of its own next to the choice of the chapter (`<NNN>.review.md`), and written in the Synopsis only when she uses
+ * it. It holds while the entry is the one it was made from.
+ */
+export interface OutlineReviewVersion {
+  /** The version the review kept when it began (`history/design/<when>-run.json`). */
+  version: string;
+  chapter: number;
+  at: string;
+  title: string;
+  body: string;
+  ghostwriter?: string;
+  design?: OutlineChapterDesign;
+  note?: string;
+  /** The vote the review gave the entry, and the one it was asked to reach. */
+  overall: number | null;
+  target: number;
+  /** The fingerprints of the entry in the version and of the entry it was made from. */
+  from: { before: string; after: string };
+  applied?: string;
+  discarded?: string;
+}
+
+/** Where the review's version of a chapter, against a version, is kept. */
+export function outlineReviewVersionPath(versionPath: string, chapter: number): string {
+  return `${outlineChoiceFolder(versionPath)}${formatOrdinal(chapter)}.review.md`;
+}
+
+export function serializeOutlineReviewVersion(entry: OutlineReviewVersion): string {
+  return renderMarkdown({
+    type: "outline-review-version",
+    format: 1,
+    compared_with: entry.version,
+    chapter: entry.chapter,
+    source: "review",
+    at: entry.at,
+    overall: entry.overall ?? undefined,
+    target: entry.target,
+    title: entry.title || undefined,
+    ghostwriter: entry.ghostwriter || undefined,
+    note: entry.note || undefined,
+    before_digest: entry.from.before || undefined,
+    after_digest: entry.from.after || undefined,
+    applied_at: entry.applied,
+    discarded_at: entry.discarded,
+    ...(entry.design ? { design: designMapping(entry.design) } : {}),
+  }, entry.body);
+}
+
+/** The review's version as its file says it, or `null` when the file is not one. */
+export function readOutlineReviewVersion(content: string | null | undefined): OutlineReviewVersion | null {
+  if (!content) return null;
+  const { frontmatter, body, error } = parseMarkdown(content);
+  if (error || frontmatter.type !== "outline-review-version" || frontmatter.format !== 1) return null;
+  const moment = (value: unknown) => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : value instanceof Date ? value.toISOString() : undefined);
+  const text = (key: string) => (typeof frontmatter[key] === "string" ? (frontmatter[key] as string).trim() : "");
+  const { chapter, compared_with: version, overall, target } = frontmatter;
+  const at = moment(frontmatter.at);
+  if (typeof chapter !== "number" || !Number.isSafeInteger(chapter) || chapter < 1 || typeof version !== "string" || !outlineReviewKey(version) || !at || !body.trim()) return null;
+  if (typeof target !== "number" || !Number.isFinite(target)) return null;
+  const design = frontmatter.design !== undefined ? readOutlineDesign(frontmatter.design).design : undefined;
+  const applied = moment(frontmatter.applied_at);
+  const discarded = moment(frontmatter.discarded_at);
+  return {
+    version,
+    chapter,
+    at,
+    title: text("title"),
+    body: body.trim(),
+    ...(text("ghostwriter") ? { ghostwriter: text("ghostwriter") } : {}),
+    ...(design ? { design } : {}),
+    ...(text("note") ? { note: text("note") } : {}),
+    overall: typeof overall === "number" && Number.isFinite(overall) ? overall : null,
+    target,
+    from: { before: text("before_digest"), after: text("after_digest") },
+    ...(applied ? { applied } : {}),
+    ...(discarded ? { discarded } : {}),
+  };
+}
+
+/** Where the review's version of a chapter stands (`OutlineResultState`): it holds while the entry in the version and the entry now are the ones it was made from. */
+export function outlineReviewVersionState(entries: { before: Pick<OutlineChapterEntry, "contentDigest"> | null; after: Pick<OutlineChapterEntry, "contentDigest"> | null }, entry: OutlineReviewVersion | undefined): OutlineResultState {
+  if (!entry) return "none";
+  if (entry.applied) return "applied";
+  if (entry.discarded) return "discarded";
+  return entry.from.before === (entries.before?.contentDigest ?? "") && entry.from.after === (entries.after?.contentDigest ?? "") ? "proposed" : "stale";
+}
+
+/** The change that writes the review's version in its file (`existing`: the file as it was read). */
+export function outlineReviewVersionChange(entry: OutlineReviewVersion, existing?: { hash?: string } | null): BookFileChange {
+  return { path: outlineReviewVersionPath(entry.version, entry.chapter), content: serializeOutlineReviewVersion(entry), expectedHash: existing?.hash ?? null };
+}
+
+/** What using the review's version writes: the entry, the author's, and the file of the version, which says when. `null` when it no longer holds. */
+export function outlineReviewVersionChanges(difference: Pick<OutlineChapterDifference, "number" | "before" | "after">, entry: OutlineReviewVersion, existing: { hash?: string } | null, now: string): BookFileChange[] | null {
+  if (outlineReviewVersionState(difference, entry) !== "proposed") return null;
+  return [authorEntryChange(difference, entry), outlineReviewVersionChange({ ...entry, applied: now }, existing)];
 }

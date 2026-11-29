@@ -15,7 +15,8 @@ import { readWorkflowInput } from "./design-state.js";
 import { newCompletion } from "./design-complete.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { MAX_BOOK_CHAPTERS, designActive, designMaxRounds } from "./state.js";
-import { DESIGN_BATCH_CHAPTERS, type AutopilotDesign, type AutopilotState, type DesignOutcome, type DesignPolicy, type DesignStartInput } from "./types.js";
+import { isMergeVersion } from "./synopsis-merge-normalize.js";
+import { DESIGN_BATCH_CHAPTERS, REVIEW_MAX_ROUNDS, type AutopilotDesign, type AutopilotState, type DesignOutcome, type DesignPolicy, type DesignReviewRequest, type DesignStartInput } from "./types.js";
 
 /**
  * The design run of the autopilot (`AutopilotDesign`): what a start asks of it, the rules of its reviews, how it ends. The steps are the autopilot's own (`concept`,
@@ -99,18 +100,56 @@ export function normalizeDesignStart(value: unknown): DesignStartInput | false |
   return input;
 }
 
-/** A review on request, checked: `true` (the whole design) or `{ chapters? }`, and nothing else beside it. */
+const REVIEW_REQUEST_KEYS = ["chapters", "review", "rewrite", "from"];
+
+/**
+ * A review on request, checked: `true` (the whole design) or `{ chapters?, review?, rewrite?, from? }` (`DesignReviewRequest`), and nothing else beside it. A target
+ * is a vote from 1 to 10 (one decimal), the rounds a whole number from 1 to `REVIEW_MAX_ROUNDS`; rounds above one and `from` are for a review that rewrites.
+ */
 function readReviewOnly(source: Record<string, unknown>): NonNullable<DesignStartInput["reviewOnly"]> {
   if (Object.keys(source).length > 1) throw new AutopilotDesignError("invalid_request", "design.reviewOnly stands alone: it takes no chapters, review or workflow of a design.");
   const value = source.reviewOnly;
   if (value === true) return {};
-  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).some((key) => key !== "chapters")) throw new AutopilotDesignError("invalid_request", "design.reviewOnly must be true or { chapters? }.");
-  const chapters = (value as { chapters?: unknown }).chapters;
-  if (chapters === undefined) return {};
-  if (!Array.isArray(chapters) || !chapters.length || chapters.length > DESIGN_MAX_CHAPTERS || chapters.some((number) => typeof number !== "number" || !Number.isSafeInteger(number) || number < 1)) {
-    throw new AutopilotDesignError("invalid_request", "design.reviewOnly.chapters must be a list of chapter numbers from 1.");
+  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).some((key) => !REVIEW_REQUEST_KEYS.includes(key))) {
+    throw new AutopilotDesignError("invalid_request", "design.reviewOnly must be true or { chapters?, review?, rewrite?, from? }.");
   }
-  return { chapters: [...new Set(chapters as number[])].sort((left, right) => left - right) };
+  const record = value as Record<string, unknown>;
+  const request: DesignReviewRequest = {};
+  if (record.chapters !== undefined) {
+    const chapters = record.chapters;
+    if (!Array.isArray(chapters) || !chapters.length || chapters.length > DESIGN_MAX_CHAPTERS || chapters.some((number) => typeof number !== "number" || !Number.isSafeInteger(number) || number < 1)) {
+      throw new AutopilotDesignError("invalid_request", "design.reviewOnly.chapters must be a list of chapter numbers from 1.");
+    }
+    request.chapters = [...new Set(chapters as number[])].sort((left, right) => left - right);
+  }
+  if (record.rewrite !== undefined) {
+    if (record.rewrite !== true) throw new AutopilotDesignError("invalid_request", "design.reviewOnly.rewrite must be true.");
+    request.rewrite = true;
+  }
+  if (record.review !== undefined) {
+    const review = record.review;
+    if (typeof review !== "object" || review === null || Array.isArray(review) || Object.keys(review).some((key) => key !== "targetScore" && key !== "maxRounds")) {
+      throw new AutopilotDesignError("invalid_request", "design.reviewOnly.review must be { targetScore?, maxRounds? }.");
+    }
+    const { targetScore, maxRounds } = review as { targetScore?: unknown; maxRounds?: unknown };
+    const policy: NonNullable<DesignReviewRequest["review"]> = {};
+    if (targetScore !== undefined) {
+      if (typeof targetScore !== "number" || !Number.isFinite(targetScore) || targetScore < 1 || targetScore > 10) throw new AutopilotDesignError("invalid_request", "design.reviewOnly.review.targetScore must be a vote from 1 to 10.");
+      policy.targetScore = Math.round(targetScore * 10) / 10;
+    }
+    if (maxRounds !== undefined) {
+      if (typeof maxRounds !== "number" || !Number.isSafeInteger(maxRounds) || maxRounds < 1 || maxRounds > REVIEW_MAX_ROUNDS) throw new AutopilotDesignError("invalid_request", `design.reviewOnly.review.maxRounds must be a whole number from 1 to ${REVIEW_MAX_ROUNDS}.`);
+      if (maxRounds > 1 && !request.rewrite) throw new AutopilotDesignError("invalid_request", "design.reviewOnly.review.maxRounds above 1 writes the chapters again: it asks rewrite.");
+      policy.maxRounds = maxRounds;
+    }
+    if (Object.keys(policy).length) request.review = policy;
+  }
+  if (record.from !== undefined) {
+    if (!request.rewrite) throw new AutopilotDesignError("invalid_request", "design.reviewOnly.from is the version a review that rewrites starts from: it asks rewrite.");
+    if (!isMergeVersion(record.from)) throw new AutopilotDesignError("invalid_request", "design.reviewOnly.from must be the path of a version of the Synopsis (history/design/<name>.json).");
+    request.from = record.from;
+  }
+  return request;
 }
 
 /** The chapters of the plan the autopilot has written prose for (the author's own, `imported`, do not count). */
@@ -212,6 +251,8 @@ export function beginDesignReview(state: AutopilotState, input: NonNullable<Desi
     ...(Object.keys(reviewed).length ? { reviewed } : {}),
     ...(coherence ? { coherence: input.chapters ? coherence : { ...coherence, sig: STALE_SIGNATURE } } : {}),
     reviewing: { startedAt: context.now, ...(input.chapters ? { chapters: input.chapters } : {}) },
+    // What the review asks, as it asks it: the author can ask it again with one click.
+    lastReview: structuredClone(input),
   };
   return next;
 }

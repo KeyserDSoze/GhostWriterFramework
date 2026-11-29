@@ -33,6 +33,7 @@ import { AutopilotDesignError, beginDesign, beginDesignReview, designPlaceholder
 import { completionChapters, resumeCompletion } from "./design-complete.js";
 import { nextDesignReview } from "./design-flow.js";
 import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
+import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
@@ -71,6 +72,8 @@ import {
   type AutopilotState,
   type AutopilotStateSummary,
   type AuthorIntervention,
+  type DesignReviewRequest,
+  type DesignReviewing,
   type InterventionInput,
   type PendingFrozenReview,
   type QuestionAnswer,
@@ -1162,6 +1165,38 @@ export class AutopilotRun {
     return designSnapshotChange(files.filter((file): file is BookFileContent => file !== null), { at, reason: "run", run: at });
   }
 
+  /**
+   * Whether a review on request was cut short with something left to do: a chapter to judge or the structure to analyse, or a chapter to write again (#131). One that was
+   * done (`reviewing.endedAt`) is over, whatever changed in the Synopsis since: the next start is the author's.
+   */
+  private async reviewGoesOn(state: AutopilotState): Promise<boolean> {
+    if (state.design?.reviewing?.endedAt) return false;
+    const snapshot = await loadBookSnapshot(this.store, this.cache);
+    return nextDesignReview(state, snapshot) !== null || nextReviewRewrite(state, snapshot) !== undefined;
+  }
+
+  /**
+   * What a review on request that begins keeps besides what it was asked (#131): the version of the Synopsis it keeps now (its versions of the author's entries go with
+   * it) and, for one that rewrites, the target (the director's approval score unless asked), its rounds, and the version it starts from: the one asked, which must be a
+   * version of the book, else the one kept when the last run of the design began. Throws `AutopilotDesignError` (`invalid_request`) for a version the book does not have.
+   */
+  private async settleReview(state: AutopilotState, request: DesignReviewRequest, at: string, language: string): Promise<AutopilotState> {
+    const reviewing = state.design?.reviewing;
+    if (!state.design || !reviewing) return state;
+    const version = designSnapshotPath(at, "run");
+    const settled: DesignReviewing = { ...reviewing, version };
+    if (request.rewrite) {
+      const [snapshot, director] = await Promise.all([loadBookSnapshot(this.store, this.cache), loadDirectorProfile(this.store, language)]);
+      if (request.from && !snapshot.files.has(request.from)) {
+        throw new AutopilotDesignError("invalid_request", isItalian(language) ? `${request.from} non è una versione della Sinossi di questo libro.` : `${request.from} is not a version of the Synopsis of this book.`);
+      }
+      const runs = [...snapshot.files.keys()].filter((path) => /^history\/design\/[^/]+-run\.json$/.test(path) && path < version).sort();
+      const from = request.from ?? runs[runs.length - 1];
+      settled.rewrite = { targetScore: request.review?.targetScore ?? director.approvalScore, maxRounds: request.review?.maxRounds ?? REVIEW_REWRITE_DEFAULT_ROUNDS, ...(from ? { from } : {}) };
+    }
+    return { ...state, design: { ...state.design, reviewing: settled } };
+  }
+
   /** The chapters the author wrote in the Synopsis, with their text: what «Review and complete» reviews (`completionChapters`). */
   private async authorChapters(): Promise<number[]> {
     const snapshot = await loadBookSnapshot(this.store, this.cache);
@@ -1182,7 +1217,7 @@ export class AutopilotRun {
     const startedAt = this.now().toISOString();
     // A review on request that was cut short (a pause, the server stopping, the page closing) is finished by the next start, whoever makes it: it is the only thing that start does, and it is not
     // the author's go-ahead to a plan that waits. Only a review that has nothing left to judge is left by a start (the author goes on), as is one that a design (or `design: false`) says.
-    const finishesReview = design === undefined && Boolean(state.design?.reviewing) && nextDesignReview(state, await loadBookSnapshot(store, this.cache)) !== null;
+    const finishesReview = design === undefined && Boolean(state.design?.reviewing) && (await this.reviewGoesOn(state));
     // Prompts of «Before and after» that were cut short are finished in the same way by the next start that asks no other prompts and no design; that start is not the
     // author's go-ahead to anything that writes the book either. Both can wait at once (prompts asked after a review was cut short): the prompts come first (the
     // planner), and the start after them finishes the review.
@@ -1207,7 +1242,7 @@ export class AutopilotRun {
     if (design && design.reviewOnly) {
       // A review of the design on request: nothing is designed or written, and the run stops when the chapters are judged.
       const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
-      next = beginDesignReview(next, design.reviewOnly, { now: startedAt, outlineChapters, language });
+      next = await this.settleReview(beginDesignReview(next, design.reviewOnly, { now: startedAt, outlineChapters, language }), design.reviewOnly, startedAt, language);
     } else if (design) {
       const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
       const begun = beginDesign(next, design, { now: startedAt, outlineChapters, idea: brief.idea, language, ...(design.mode === "complete" ? { authorChapters: await this.authorChapters() } : {}) });
@@ -1346,6 +1381,8 @@ export class AutopilotRun {
           step = nextStep(state, context.planner);
         }
         if (step.kind === "stop") {
+          // A review on request that is done says when: the Studio tells it from one that was cut short, which the next start finishes.
+          if (step.code === "designReviewed" && state.design?.reviewing && !state.design.reviewing.endedAt) state = { ...state, design: { ...state.design, reviewing: { ...state.design.reviewing, endedAt: this.now().toISOString() } } };
           state = await this.finish(state, step.status, step.message, step.code);
           break;
         }

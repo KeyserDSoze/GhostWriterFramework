@@ -11,6 +11,7 @@ import { planBatchChapters } from "./design.js";
 import { nextDesignReview, nextPitchStep } from "./design-flow.js";
 import { completionReadyMessage, describeCompletionTask, nextCompletionStep } from "./design-complete.js";
 import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
+import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./design-review-rounds.js";
 import { designActive } from "./state.js";
 import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
 
@@ -345,6 +346,12 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
     case "design-complete-reader":
     case "design-complete-review":
       return describeCompletionTask(kind, language, params)!;
+    case "design-review-rewrite":
+      return {
+        title: text(language, `Writing chapter ${params.from ?? c} of the design again`, `Riscrittura del capitolo ${params.from ?? c} del progetto`),
+        reason: text(language, "The review judged it under its target: it is written again from the version the review starts from and the entry now, then judged again. An entry of the author's is never rewritten: its new version waits for her in Before and after.", "La revisione l'ha giudicato sotto il suo obiettivo: viene riscritto dalla versione da cui parte la revisione e dalla voce di adesso, poi giudicato di nuovo. Una voce dell'autrice non viene mai riscritta: la sua nuova versione la aspetta in Prima e dopo."),
+        next: text(language, "Judge it again, then write the next chapter under the target.", "Giudicarlo di nuovo, poi riscrivere il prossimo capitolo sotto l'obiettivo."),
+      };
     case "synopsis-merge":
       return {
         title: text(language, `The AI carries out your prompt for chapter ${params.from ?? c}`, `L'AI esegue il tuo prompt per il capitolo ${params.from ?? c}`),
@@ -943,10 +950,14 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   }
   // A review of the design on request (`AutopilotDesign.reviewing`): the chapters not judged as they are, then the analysis of the structure, and the run stops. It does nothing else, whatever waits.
   if (state.design?.reviewing) {
+    // One that rewrites (#131) writes again a chapter it judged under the target before it judges anything else: the structure is analysed once, at the end.
+    const rewrite = nextReviewRewrite(state, ctx.snapshot);
+    if (rewrite !== undefined) return { kind: "task", task: { ...descriptor("design-review-rewrite", "plan", ctx, { from: rewrite }), chapterNumber: rewrite } };
     const review = nextDesignReview(state, ctx.snapshot);
     if (review?.kind === "design-coherence") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
     if (review) return { kind: "task", task: { ...descriptor(review.kind, "plan", ctx, { from: review.from, to: review.to }), chapterNumber: review.from } };
-    return { kind: "stop", status: "paused", message: designReviewedMessage(state, italian), code: "designReviewed" };
+    const message = readReviewRewrite(state.design.reviewing.rewrite) ? reviewRewrittenMessage(state.design, ctx.language) : designReviewedMessage(state, italian);
+    return { kind: "stop", status: "paused", message, code: "designReviewed" };
   }
   // A campaign held for the author (the rounds of a review of the book the author allowed are done): nothing goes on until the author starts the run again.
   if (state.campaign?.held && !state.revision && !state.review) {

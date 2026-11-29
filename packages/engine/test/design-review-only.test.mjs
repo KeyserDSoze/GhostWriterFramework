@@ -124,7 +124,8 @@ test("a review of the whole design on request judges every chapter again and ana
   assert.equal(made.state.design.outcome, "target");
   assert.equal(made.state.design.endedAt, first.state.design.endedAt);
   assert.deepEqual(made.state.plan, first.state.plan);
-  assert.deepEqual(made.state.design.reviewing, { startedAt: "2026-11-28T09:00:00.000Z" });
+  // What it was asked, and the version of the Synopsis it kept when it began (#131).
+  assert.deepEqual(made.state.design.reviewing, { startedAt: "2026-11-28T09:00:00.000Z", version: "history/design/2026-11-28T09-00-00-000Z-run.json", endedAt: "2026-11-28T09:00:00.000Z" });
   // What it found.
   assert.equal(made.state.design.reviewed["3"].verdict, "revise");
   assert.equal(made.state.design.reviewed["1"].verdict, "ok");
