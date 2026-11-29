@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { boxOf, expectNoOverlap, expectOnScreen, type Box } from "./helpers/layout";
 import { engineModule, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
 
 // #136: the phone in portrait. The pages the owner photographed (the autopilot's page with its bar of actions, the live panel, the findings of the Synopsis' Studio) at 390x844 and 360x740, in the
@@ -83,35 +84,6 @@ async function open(page: Page, path: string): Promise<void> {
 }
 
 const tools = (page: Page) => page.locator("[data-tools-toggle]");
-
-interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
-const boxOf = async (target: Locator): Promise<Box> => {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("not on the screen");
-  return { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height, width: box.width, height: box.height };
-};
-const overlap = (a: Box, b: Box) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
-const describe = (name: string, box: Box) => `${name} [${Math.round(box.left)},${Math.round(box.top)} ${Math.round(box.width)}x${Math.round(box.height)}]`;
-
-/** No two of the boxes cover each other: a control never hides another, whatever is fixed to the screen. */
-function expectNoOverlap(boxes: Array<[string, Box]>): void {
-  for (let first = 0; first < boxes.length; first += 1) {
-    for (let second = first + 1; second < boxes.length; second += 1) {
-      expect(overlap(boxes[first][1], boxes[second][1]), `${describe(boxes[first][0], boxes[first][1])} covers ${describe(boxes[second][0], boxes[second][1])}`).toBe(false);
-    }
-  }
-}
-
-/** Every box is entirely on the screen. */
-function expectOnScreen(page: Page, boxes: Array<[string, Box]>): void {
-  const size = page.viewportSize()!;
-  for (const [name, box] of boxes) {
-    expect(box.left, `${describe(name, box)} leaves the left edge`).toBeGreaterThanOrEqual(-0.5);
-    expect(box.right, `${describe(name, box)} leaves the right edge`).toBeLessThanOrEqual(size.width + 0.5);
-    expect(box.top, `${describe(name, box)} leaves the top`).toBeGreaterThanOrEqual(-0.5);
-    expect(box.bottom, `${describe(name, box)} leaves the bottom`).toBeLessThanOrEqual(size.height + 0.5);
-  }
-}
 
 /** The controls of the stack of floating tools, once it is open. */
 const stackControls = (page: Page) => page.locator("#floating-tools button:not([data-tools-toggle]):visible, #floating-tools a:visible");
@@ -226,11 +198,10 @@ for (const screen of SCREENS) {
     test("hiding the floating buttons takes the button of the tools away too, and showing them brings it back", async ({ page }) => {
       await open(page, `app/books/${BOOK.id}`);
       await expect(tools(page)).toBeVisible({ timeout: 30_000 });
-      await page.locator("header").getByRole("button", { name: /^[A-Z?]{1,2}$/ }).click();
-      await page.getByRole("menuitem", { name: "Hide floating buttons" }).click();
+      await page.getByRole("button", { name: /^More:/ }).click();
+      await page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Hide floating buttons" }).click();
       await expect(tools(page)).toHaveCount(0);
-      await page.locator("header").getByRole("button", { name: /^[A-Z?]{1,2}$/ }).click();
-      await page.getByRole("menuitem", { name: "Show floating buttons" }).click();
+      await page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Show floating buttons" }).click();
       await expect(tools(page)).toBeVisible();
     });
 

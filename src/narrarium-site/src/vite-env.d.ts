@@ -24,6 +24,8 @@ interface Window {
     failNextSave(message: string): void;
     /** The page has unsaved changes and its save works: an update must not go over them by itself, and asks. */
     markDirty(): void;
+    /** One measured call of `cost` (in USD) that the book on the screen paid for: what the top bar shows as spent. */
+    recordSpend(cost: number): Promise<void>;
   };
 }
 

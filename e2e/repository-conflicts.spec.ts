@@ -171,6 +171,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await seed(page, { repositoryId: `${ACCOUNT_IDENTITY}::keyserdsoze/jesus#test2`, owner: "KeyserDSoze", repo: "Jesus", branch: "test2", conflicts: true, book: { id: BOOK_ID, owner: "KeyserDSoze", repo: "Jesus", name: "Jesus", tokenIndex: null, activeBranch: "test2", addedAt: "2024-01-01T00:00:00.000Z" } });
     await page.goto(`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`);
     await expect(page.getByRole("button", { name: "Edit paragraph" })).toBeVisible({ timeout: 30_000 });
+    // On a phone the pill is in the sheet that «More» opens (the bar holds the essentials only).
+    if (viewport.width < 640) await page.getByRole("button", { name: /^More:/ }).click();
     const pill = page.getByTestId("repository-pill");
     await expect(pill).toHaveText("3 local changes", { timeout: 20_000 });
 
