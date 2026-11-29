@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.158.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "Brainstorming asks the wildcards about one chapter or one idea, on its own when it helps, and says what the room cost",
+      "summary": "The room of the wildcards (Fuori dal coro) becomes a real helper of Brainstorming: it can read the whole design, one chapter of the Synopsis or one idea you are discussing, Brainstorming may ask it on its own when a second opinion would really help, and under the voices the chat says what the consultation cost, within the money cap you give the room.",
+      "changes": [
+        "In Brainstorming (the Synopsis page) the room reads what you are talking about: the whole Synopsis, one chapter with the chapters beside it («what do the sentinels say of chapter 4?»), or one idea of the conversation. The narrative quality check can be asked too, still without the Secrets Guardian: Brainstorming never sees the secrets.",
+        "Brainstorming may also consult the room on its own when a second opinion would really help (you are stuck, you want alternatives, or it is about to propose a large change), at most once in an answer and never for small questions. The voices answer as their own characters, Brainstorming weighs them, and nothing they say is applied unless you choose it.",
+        "Under the voices the chat says what the consultation cost, or that the room's model has no price; the calls are counted on the Costs page as «Wildcards' ideas».",
+        "The money cap of a consultation you give the room in the autopilot's configuration (the Review tab, Wildcards) holds in Brainstorming too: the voices are asked one at a time, and none starts once the others cost that much."
+      ]
+    },
+    "it": {
+      "title": "Brainstorming chiede ai Fuori dal coro di un capitolo o di un'idea, di sua iniziativa quando serve, e dice quanto è costata la stanza",
+      "summary": "La stanza dei Fuori dal coro diventa un vero aiuto di Brainstorming: può leggere tutto il progetto, un capitolo della Sinossi o un'idea di cui state parlando, Brainstorming può consultarla di sua iniziativa quando un secondo parere aiuterebbe davvero, e sotto le voci la chat dice quanto è costata la consultazione, entro il tetto di spesa che dai alla stanza.",
+      "changes": [
+        "In Brainstorming (la pagina Sinossi) la stanza legge ciò di cui state parlando: tutta la Sinossi, un capitolo con i capitoli accanto («che cosa dicono le sentinelle del capitolo 4?»), o un'idea della conversazione. Si può chiedere anche il controllo di qualità narrativa, sempre senza il Guardiano dei segreti: Brainstorming non vede mai i segreti.",
+        "Brainstorming può anche consultare la stanza di sua iniziativa quando un secondo parere aiuterebbe davvero (sei bloccato, vuoi delle alternative, o sta per proporre un grande cambiamento), al massimo una volta per risposta e mai per domande piccole. Le voci rispondono come personaggi a sé, Brainstorming le soppesa, e nulla di ciò che dicono si applica se non lo scegli tu.",
+        "Sotto le voci la chat dice quanto è costata la consultazione, o che il modello della stanza non ha un prezzo; le chiamate sono contate nella pagina dei Costi come «Idee dei Fuori dal coro».",
+        "Il tetto di spesa di una consultazione che dai alla stanza nella configurazione dell'autopilot (la scheda Revisione, Fuori dal coro) vale anche in Brainstorming: le voci sono interpellate una alla volta, e nessuna parte quando le altre sono già costate tanto."
+      ]
+    }
+  },
+  {
     "version": "0.157.0",
     "date": "2026-11-29",
     "en": {
