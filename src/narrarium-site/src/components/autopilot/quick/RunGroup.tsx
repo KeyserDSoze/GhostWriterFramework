@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { ChevronDown, CircleHelp, Loader2, Pause, Play, Plus, SkipForward, Square, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { QUICK_CONTROLS_SERVER_VERSION } from "@/autopilot/quickControls";
 import { scalettaHref } from "@/autopilot/pageRoute";
@@ -180,7 +181,7 @@ function Stopped({ model, profileHintId, runExtra, trailing }: { model: QuickMod
   const main = extending ? t("autopilot.actions.writeNewChapters") : awaitingPlan ? t("autopilot.actions.approvePlan") : summary.status === "error" ? t("autopilot.actions.retry") : starting ? t("autopilot.actions.start") : t("autopilot.actions.resume");
   const described = [model.profileStop ? profileHintId : undefined, noAi ? ids.noAi : undefined].filter(Boolean).join(" ") || undefined;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={cn("flex flex-wrap items-center gap-2", variant === "dock" && "max-sm:grid max-sm:grid-cols-2 max-sm:items-stretch max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-9 max-sm:[&>button]:w-full max-sm:[&>button]:justify-center max-sm:[&>button]:whitespace-normal max-sm:[&>p]:col-span-2")}>
       <Button size="sm" aria-label={named(main)} aria-describedby={described} disabled={blocked} onClick={() => void commands.resume()}>
         {busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
         {main}
