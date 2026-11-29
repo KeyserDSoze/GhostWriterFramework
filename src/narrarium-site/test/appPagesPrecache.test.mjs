@@ -30,6 +30,7 @@ test("the loaders of the pages of the app are kept with the shell of the app, wh
     await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3" }));
     await writeFile(path.join(dist, "index.html"), "index");
     const manifest = {
+      "src/pwaManager.ts": { file: "assets/pwa-manager.js", src: "src/pwaManager.ts", isDynamicEntry: true },
       "index.html": { file: "assets/entry.js", src: "index.html", isEntry: true, imports: ["framework"] },
       framework: { file: "assets/framework.js" },
       "src/pages/public/PublicBasics.tsx": { file: "assets/home.js", src: "src/pages/public/PublicBasics.tsx", isDynamicEntry: true, imports: ["framework"] },
@@ -70,6 +71,8 @@ test("the install waits for the pages of the app and the entry with its imports 
     await mkdir(path.join(dist, "docs"), { recursive: true });
     await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3" }));
     const manifest = {
+      "src/pwaManager.ts": { file: "assets/pwa-manager.js", src: "src/pwaManager.ts", isDynamicEntry: true, imports: ["framework", "checks"] },
+      checks: { file: "assets/update-check.js" },
       "index.html": { file: "assets/entry.js", src: "index.html", isEntry: true, imports: ["framework"], css: ["assets/entry.css"] },
       framework: { file: "assets/framework.js" },
       "src/pages/public/PublicBasics.tsx": { file: "assets/home.js", src: "src/pages/public/PublicBasics.tsx", isDynamicEntry: true, imports: ["framework", "publicOnly"] },
@@ -93,7 +96,7 @@ test("the install waits for the pages of the app and the entry with its imports 
     const list = (name) => JSON.parse(new RegExp(`${name}=(\\[[^;]*\\])`).exec(source)?.[1] ?? "[]");
     const critical = list("__NARRARIUM_CRITICAL__");
     const precache = list("__NARRARIUM_PRECACHE__");
-    assert.deepEqual(critical, ["404.html", "app/books/index.html", "app/index.html", "assets/entry.css", "assets/entry.js", "assets/framework.js", "index.html", "site.webmanifest"], "the pages of the app, the manifest, the entry and what it imports");
+    assert.deepEqual(critical, ["404.html", "app/books/index.html", "app/index.html", "assets/entry.css", "assets/entry.js", "assets/framework.js", "assets/pwa-manager.js", "assets/update-check.js", "index.html", "site.webmanifest"], "the pages of the app, the manifest, the entry and what it imports, and the chunk that checks for a new version with its own: a page of a release the site has left must still be able to learn of the new one");
     assert.ok(critical.every((file) => precache.includes(file)), "every critical file is also in the precache");
     for (const later of ["assets/home.js", "assets/public-only.js", "docs/index.html", "favicon.svg"]) {
       assert.ok(precache.includes(later) && !critical.includes(later), `${later} follows the install`);

@@ -1,12 +1,29 @@
 const REQUESTED_RELEASE = new URL(self.location.href).searchParams.get("v") || "unknown";
 importScripts(`./precache-manifest.js?v=${encodeURIComponent(REQUESTED_RELEASE)}`);
 
-// The registration URL is authoritative. A stale imported manifest must never
-// relabel an old asset set as the newly requested release.
-const RELEASE = REQUESTED_RELEASE;
-if (self.__NARRARIUM_RELEASE__ && self.__NARRARIUM_RELEASE__ !== RELEASE) {
-  throw new Error(`Precache release mismatch: requested ${RELEASE}, received ${self.__NARRARIUM_RELEASE__}.`);
+function versionParts(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version || "");
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
+
+function isNewer(candidate, current) {
+  const next = versionParts(candidate);
+  const installed = versionParts(current);
+  if (!next || !installed) return false;
+  for (let index = 0; index < 3; index += 1) if (next[index] !== installed[index]) return next[index] > installed[index];
+  return false;
+}
+
+// The registration URL is authoritative. A stale imported manifest must never relabel an old asset set as the newly requested release: a manifest OLDER than the URL says is refused.
+// A manifest NEWER than it is the other way round: this is the browser looking again at a registration that was made for a release the site has since left (it looks again on every reload),
+// and the files of that release are gone. The worker then MIGRATES: it installs the release the manifest names, and takes over by itself once it holds it (see the install), because the
+// pages the old worker serves ask for files that no longer exist and cannot fetch the new ones themselves (#133).
+const MANIFEST_RELEASE = self.__NARRARIUM_RELEASE__;
+const MIGRATING = Boolean(MANIFEST_RELEASE) && MANIFEST_RELEASE !== REQUESTED_RELEASE && isNewer(MANIFEST_RELEASE, REQUESTED_RELEASE);
+if (MANIFEST_RELEASE && MANIFEST_RELEASE !== REQUESTED_RELEASE && !MIGRATING) {
+  throw new Error(`Precache release mismatch: requested ${REQUESTED_RELEASE}, received ${MANIFEST_RELEASE}.`);
+}
+const RELEASE = MIGRATING ? MANIFEST_RELEASE : REQUESTED_RELEASE;
 const PRECACHE_NAME = `narrarium-precache-${RELEASE}`;
 const RUNTIME_NAME = `narrarium-runtime-${RELEASE}`;
 const OWNED_CACHE_PREFIX = "narrarium-";
@@ -97,21 +114,23 @@ async function pool(items, task, width) {
   if (failure) throw failure;
 }
 
-/** The part of the precache that the install did not wait for: fetched one file at a time, the ones already held skipped, and never failing the release. */
+/** The part of the precache that the install did not wait for: fetched one file at a time, the ones already held skipped, and never failing the release. Answers the first file it could not have. */
 async function cacheRemaining() {
   const cache = await caches.open(PRECACHE_NAME);
   const held = new Set(CRITICAL);
   let failed = 0;
+  let first = null;
   await pool(PRECACHE.filter((path) => !held.has(path)).map(scopedUrl), async (url) => {
     if (await cache.match(url)) return;
     try {
       await fetchInto(cache, url);
-    } catch {
+    } catch (error) {
       failed += 1;
+      first ??= error;
     }
   }, 3);
-  report({ event: "background-done", failed });
-  return failed;
+  report({ event: "background-done", failed, ...(first ? { url: first.url, status: first.status, reason: first.reason } : {}) });
+  return { failed, first };
 }
 
 self.addEventListener("install", (event) => {
@@ -126,6 +145,11 @@ self.addEventListener("install", (event) => {
       throw error;
     }
     report({ event: "install-ok" });
+    if (MIGRATING) {
+      // The release in use is gone from the site: this one takes over as soon as it holds all its files (what cannot be had is not waited for: the old one cannot be used either).
+      await cacheRemaining().catch(() => undefined);
+      await self.skipWaiting();
+    }
   })());
 });
 
@@ -138,7 +162,13 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
-  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+  // A release takes over the pages only when it holds every file of its precache: the pages it serves to every reload must not ask the site for a file that the site no longer has.
+  // One that cannot complete (a file is gone: the site has moved on) is not put over the one that works, and the page is told.
+  if (event.data?.type === "SKIP_WAITING") {
+    event.waitUntil(cacheRemaining()
+      .then(({ failed, first }) => (failed === 0 ? self.skipWaiting() : report({ event: "activate-refused", failed, url: first?.url, status: first?.status, reason: first?.reason })))
+      .catch(() => report({ event: "activate-refused", failed: -1 })));
+  }
   // The page saw this release installed: the rest of the precache follows, while the release waits.
   if (event.data?.type === "CACHE_REMAINING") event.waitUntil(cacheRemaining().catch(() => undefined));
   if (event.data?.type === "CACHE_APP_SHELL_ASSETS") {

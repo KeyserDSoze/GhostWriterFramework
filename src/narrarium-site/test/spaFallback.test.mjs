@@ -83,6 +83,7 @@ test("precache generation includes application entry points, chunks, styles, and
     await writeFile(path.join(dist, "assets", "docx-index.js"), "docx");
     await writeFile(path.join(dist, ".vite", "manifest.json"), JSON.stringify({
       "../../node_modules/docx/dist/index.mjs": { file: "assets/docx-index.js", name: "index", isDynamicEntry: true },
+      "src/pwaManager.ts": { file: "assets/pwa-manager.js", src: "src/pwaManager.ts", isDynamicEntry: true },
       "src/main.tsx": { file: "assets/entry.js", src: "src/main.tsx", isEntry: true, imports: ["framework"] },
       framework: { file: "assets/framework.js" },
       "src/pages/public/PublicBasics.tsx": { file: "assets/home.js", src: "src/pages/public/PublicBasics.tsx", isDynamicEntry: true, imports: ["framework"] },
@@ -125,7 +126,7 @@ test("service worker uses release caches, precaches the generated manifest, and 
   const source = await readFile(new URL("../public/sw.js", import.meta.url), "utf8");
   assert.doesNotThrow(() => new Function(source));
   assert.match(source, /importScripts\(`\.\/precache-manifest\.js\?v=\$\{encodeURIComponent\(REQUESTED_RELEASE\)\}`\)/);
-  assert.match(source, /const RELEASE = REQUESTED_RELEASE/);
+  assert.match(source, /const RELEASE = MIGRATING \? MANIFEST_RELEASE : REQUESTED_RELEASE/);
   assert.match(source, /Precache release mismatch/);
   assert.match(source, /narrarium-precache-\$\{RELEASE\}/);
   // The install holds the shell of the app (the scope's own address) and the critical files of the release; each request skips the HTTP cache.
@@ -177,6 +178,8 @@ test("the install of a release is told to the pages, tolerates a slow connection
   assert.match(source, /transient\(error\)/, "a 404 is not retried, a dropped connection is");
   assert.match(source, /__NARRARIUM_CRITICAL__/);
   assert.match(source, /CACHE_REMAINING/);
+  // A release takes over the pages only when its precache is whole; one that cannot be completed is refused, and the page is told.
+  assert.match(source, /event\.data\?\.type === "SKIP_WAITING"[\s\S]*cacheRemaining\(\)[\s\S]*failed === 0 \? self\.skipWaiting\(\)[\s\S]*event: "activate-refused"/);
   assert.match(source, /PRECACHE\.filter\(\(path\) => !held\.has\(path\)\)/, "the rest of the precache is fetched after the install");
   assert.doesNotMatch(source, /cache\.addAll/, "no longer all or nothing for the whole precache");
 });
@@ -303,6 +306,7 @@ test("precache generation keeps choosing the application entry when another HTML
     await writeFile(path.join(dist, ".vite", "manifest.json"), JSON.stringify({
       "_modulepreload-polyfill.js": { file: "assets/polyfill.js", name: "modulepreload-polyfill" },
       "auth/microsoft-callback.html": { file: "assets/microsoft-callback.js", name: "microsoft-callback", src: "auth/microsoft-callback.html", isEntry: true, imports: ["_modulepreload-polyfill.js"] },
+      "src/pwaManager.ts": { file: "assets/pwa-manager.js", src: "src/pwaManager.ts", isDynamicEntry: true },
       "index.html": { file: "assets/entry.js", name: "index", src: "index.html", isEntry: true, imports: ["_modulepreload-polyfill.js", "framework"] },
       "msal-popup.html": { file: "assets/msal-popup.js", name: "msal-popup", src: "msal-popup.html", isEntry: true, imports: ["_modulepreload-polyfill.js"] },
       framework: { file: "assets/framework.js" },

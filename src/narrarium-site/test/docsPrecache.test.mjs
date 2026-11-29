@@ -23,6 +23,7 @@ test("the service worker precaches the text of every document, as it did when th
     await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3" }));
     await writeFile(path.join(dist, "index.html"), "index");
     const files = {
+      "src/pwaManager.ts": { file: "assets/pwa-manager.js", src: "src/pwaManager.ts", isDynamicEntry: true },
       "src/main.tsx": { file: "assets/entry.js", src: "src/main.tsx", isEntry: true },
       "src/pages/public/PublicBasics.tsx": { file: "assets/home.js", src: "src/pages/public/PublicBasics.tsx", isDynamicEntry: true },
       "src/pages/public/PublicDocs.tsx": { file: "assets/docs.js", src: "src/pages/public/PublicDocs.tsx", isDynamicEntry: true, dynamicImports: ["../../packages/server/README.md?raw", "src/content/guides/autopilot.it.md?raw"] },

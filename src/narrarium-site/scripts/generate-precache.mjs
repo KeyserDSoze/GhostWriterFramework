@@ -40,6 +40,13 @@ for (const source of sourceKeys) {
 for (const [key, entry] of Object.entries(manifest)) {
   if ((entry.src ?? key).endsWith(".md?raw")) addManifestEntry(key);
 }
+// The page that checks for a new version, and moves to it, is a chunk of the entry's own: an installed release must hold it, or a page served from the cache of a release that the site has left
+// cannot even learn that there is a newer one (its chunk is gone from the site) and ends in the stale dialog for good (#133). It is in the precache, and the install waits for it.
+const managerAssets = new Set();
+const managerKey = Object.keys(manifest).find((candidate) => manifest[candidate].src === "src/pwaManager.ts");
+if (!managerKey) throw new Error("The chunk with the checks for a new version (src/pwaManager.ts) was not found in the Vite manifest.");
+addManifestEntry(managerKey, managerAssets);
+for (const file of managerAssets) shellModuleAssets.add(file);
 const shellAssets = [
   "index.html",
   "404.html",
@@ -73,7 +80,7 @@ const entryAssets = new Set();
 const entryKey = manifest["index.html"] ? "index.html" : Object.keys(manifest).find((candidate) => manifest[candidate].isEntry);
 if (!entryKey) throw new Error("Entry of the app not found in the Vite manifest.");
 addManifestEntry(entryKey, entryAssets);
-const criticalAssets = ["index.html", "404.html", "app/index.html", "app/books/index.html", "app/patch-notes/index.html", "login/index.html", "site.webmanifest", ...entryAssets]
+const criticalAssets = ["index.html", "404.html", "app/index.html", "app/books/index.html", "app/patch-notes/index.html", "login/index.html", "site.webmanifest", ...entryAssets, ...managerAssets]
   .filter((asset, index, list) => shellAssets.includes(asset) && list.indexOf(asset) === index);
 const source = `self.__NARRARIUM_RELEASE__=${JSON.stringify(pkg.version)};self.__NARRARIUM_PRECACHE__=${JSON.stringify(shellAssets.sort())};self.__NARRARIUM_CRITICAL__=${JSON.stringify(criticalAssets.sort())};self.__NARRARIUM_APP_SHELL_ASSETS__=${JSON.stringify([...appShellAssets].sort())};self.__NARRARIUM_OPTIONAL_ASSETS__=${JSON.stringify(optionalAssets)};\n`;
 await writeFile(path.join(distRoot, "precache-manifest.js"), source);
