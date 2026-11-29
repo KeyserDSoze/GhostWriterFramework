@@ -92,6 +92,7 @@ export * from "./autopilot/synopsis-merge-tool.js";
 export * from "./autopilot/synopsis-merge-estimate.js";
 export * from "./autopilot/design-review-rounds.js";
 export * from "./autopilot/design-review-estimate.js";
+export * from "./autopilot/design-resolve-estimate.js";
 export * from "./autopilot/design-solutions.js";
 export { DESIGN_FINDING_SOLUTIONS_TOOL, readFindingSolutions } from "./autopilot/design-finding-solutions.js";
 export * from "./autopilot/writing-context.js";

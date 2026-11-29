@@ -80,7 +80,7 @@ import {
   type UpdateMcpRequest,
 } from "./protocol.js";
 import { asksReviewRewrite, serverSupportsDesignReviewRewrite } from "./protocol-review-rewrite.js";
-import { serverSupportsFindingsSolutions } from "./protocol-findings-solutions.js";
+import { serverSupportsFindingsResolve, serverSupportsFindingsSolutions } from "./protocol-findings-solutions.js";
 import { asksDesignWildcards, serverSupportsDesignWildcards } from "./design-wildcards.js";
 
 export class ServerRequestError extends Error {
@@ -320,6 +320,10 @@ export class NarrariumServerClient {
     // A review on request with a target, rounds or a rewrite goes only to a server whose engine has them: an older one refuses them.
     if (asksReviewRewrite(options?.design) && !serverSupportsDesignReviewRewrite(info)) {
       throw new ServerRequestError("This personal server cannot review the design to a target nor write its chapters again (it does not announce the feature autopilot-design-review-rewrite). Update the server, or ask the review without them.", 501, "feature_unavailable");
+    }
+    // Findings resolved together go only to a server whose engine resolves them (#134): an older one would not know the key, and would start a run of the book.
+    if (options?.resolve !== undefined && !serverSupportsFindingsResolve(info)) {
+      throw new ServerRequestError("This personal server cannot resolve the findings of the design together (it does not announce the feature autopilot-design-findings-resolve): it would start a run of the book. Update the server, or resolve them in the browser.", 501, "feature_unavailable");
     }
     // Solutions for findings go only to a server whose engine proposes them (#134): an older one would not know the key, and would start a run of the book.
     if (options?.solutions !== undefined && !serverSupportsFindingsSolutions(info)) {

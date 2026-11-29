@@ -34,7 +34,7 @@ import { completionChapters, resumeCompletion } from "./design-complete.js";
 import { nextDesignReview } from "./design-flow.js";
 import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
 import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
-import { nextSolvingBatch, readSolutionsStart } from "./design-solutions.js";
+import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindings } from "./design-solutions.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
@@ -75,19 +75,24 @@ import {
   type AuthorIntervention,
   type DesignReviewRequest,
   type DesignReviewing,
+  type DesignStartInput,
   type InterventionInput,
   type PendingFrozenReview,
   type QuestionAnswer,
   type StartOptions,
 } from "./types.js";
 
-/** What a start asks of the solutions of findings, checked (`readSolutionsStart`): anything that is not one is the author's request refused, `invalid_request`. */
-function asSolutionsStart(value: unknown): { findings: string[] } {
+/** What a start asks of the findings (their solutions, or resolving them), checked: anything that is not one is the author's request refused, `invalid_request`. */
+function asFindingsStart<T>(value: unknown, read: (value: unknown) => T): T {
   try {
-    return readSolutionsStart(value);
+    return read(value);
   } catch (error) {
     throw new AutopilotDesignError("invalid_request", error instanceof Error ? error.message : String(error));
   }
+}
+
+function asSolutionsStart(value: unknown): { findings: string[] } {
+  return asFindingsStart(value, readSolutionsStart);
 }
 
 /**
@@ -1218,16 +1223,28 @@ export class AutopilotRun {
     const { store } = this;
     this.limits = normalizeRunLimits(start.limits) ?? {};
     // A design that is not one is refused before anything is read or written, and so are prompts of «Before and after» that are not (they stand alone).
-    const design = normalizeDesignStart(start.design);
+    const asked = normalizeDesignStart(start.design);
     const merge = start.merge === undefined ? undefined : readMergeStart(start.merge);
-    if (merge && design !== undefined) throw new AutopilotDesignError("invalid_request", "merge stands alone: it takes no design.");
+    if (merge && asked !== undefined) throw new AutopilotDesignError("invalid_request", "merge stands alone: it takes no design.");
     const solutions = start.solutions === undefined ? undefined : asSolutionsStart(start.solutions);
-    if (solutions && (design !== undefined || merge)) throw new AutopilotDesignError("invalid_request", "solutions stand alone: they take no design and no merge.");
+    if (solutions && (asked !== undefined || merge)) throw new AutopilotDesignError("invalid_request", "solutions stand alone: they take no design and no merge.");
+    const resolve = start.resolve === undefined ? undefined : asFindingsStart(start.resolve, readResolveStart);
+    if (resolve && (asked !== undefined || merge || solutions)) throw new AutopilotDesignError("invalid_request", "resolve stands alone: it takes no design, no merge and no solutions.");
+    // Resolving findings together (#134) is a design run that begins, or goes on, as `design: { review }` asks it (the target and the rounds it changes, checked by the design's rule).
+    const design: DesignStartInput | false | undefined = resolve ? normalizeDesignStart(resolve.review ? { review: resolve.review } : {}) : asked;
     const stored = await readStoredAutopilot(store);
     assertStoredStateReadable(stored);
     const { brief, changes: briefChanges } = await readBrief(store, stored.state);
     let state = stored.state ?? createAutopilotState(this.now(), brief, start.options);
     const startedAt = this.now().toISOString();
+    // The findings to resolve together must be ones the design has, not fixed, and not only of the author's entries (the autopilot proposes for those, it never rewrites them).
+    if (resolve) {
+      const byId = new Map((state.design?.coherence?.findings ?? []).map((finding) => [finding.id, finding]));
+      const unknown = resolve.findings.filter((id) => !byId.has(id) || byId.get(id)!.status === "fixed");
+      if (unknown.length) throw new AutopilotDesignError("unknown_finding", `The design has no finding ${unknown.slice(0, 3).join(", ")} to resolve, or it is fixed already.`);
+      const hers = resolve.findings.filter((id) => byId.get(id)!.owner === "author");
+      if (hers.length) throw new AutopilotDesignError("not_fixable", `${hers.slice(0, 3).join(", ")} concern${hers.length === 1 ? "s" : ""} only the entries you wrote: the autopilot proposes for them and never rewrites them.`);
+    }
     // A review on request that was cut short (a pause, the server stopping, the page closing) is finished by the next start, whoever makes it: it is the only thing that start does, and it is not
     // the author's go-ahead to a plan that waits. Only a review that has nothing left to judge is left by a start (the author goes on), as is one that a design (or `design: false`) says.
     const finishesReview = design === undefined && Boolean(state.design?.reviewing) && (await this.reviewGoesOn(state));
@@ -1276,6 +1293,9 @@ export class AutopilotRun {
     }
     // A run of the design that begins now (a review on request always does; a design that goes on does not) keeps the Synopsis as it was, for the author to compare its end with.
     const goesOn = Boolean(design && !design.reviewOnly && state.design && !state.design.endedAt && state.design.startedAt === next.design?.startedAt);
+    // A design run that begins to resolve findings has the director review it at once: the simulated readers would read the design whose problems are known (they read it
+    // again after a rewrite when the design's policy gives them more reviews).
+    if (resolve && !goesOn && next.plan) next = { ...next, plan: { ...next.plan, readersDone: true } };
     if (design && next.design && !goesOn) {
       const version = await this.versionBeforeRun(startedAt);
       if (version) designChanges.unshift(version);
@@ -1286,6 +1306,8 @@ export class AutopilotRun {
       next = structuredClone(next);
       delete next.merge;
     }
+    // The findings resolved together: to be fixed, each with the solution that stands and the run that applies it.
+    if (resolve && next.design?.coherence) next = { ...next, design: { ...next.design, coherence: { ...next.design.coherence, findings: resolvingFindings(next.design.coherence.findings, resolve.findings, next.design.startedAt, startedAt) } } };
     // The solutions asked for findings: asked now, they are the run; finished by a start, they go on; any other start leaves them.
     if (solutions && next.design) next = { ...next, design: { ...next.design, solving: { findings: solutions.findings, done: [], startedAt } } };
     else if (!finishesSolving && next.design?.solving) {

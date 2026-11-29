@@ -179,8 +179,11 @@ export interface FindingSolving {
   solutions: FindingSolution[];
   /** The solution that stands (an id of `solutions`, or `proposal`); absent: the newest. */
   chosen?: string;
-  /** The run that was asked to apply it (`StartOptions.resolve`): when it began, when, and the solution it applied. */
-  applied?: { run: string; at: string; solution: string };
+  /**
+   * The run that was asked to apply it (`StartOptions.resolve`): when that design run began, when it was asked, and the solution that stood then (absent: it had none, and
+   * the director and the Brainstormer chose how).
+   */
+  applied?: { run: string; at: string; solution?: string };
 }
 
 /** The limits of the solutions of a finding (#134): the text of one, how many a finding keeps, how many findings one call of the Brainstormer takes. */

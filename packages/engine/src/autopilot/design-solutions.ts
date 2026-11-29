@@ -43,8 +43,8 @@ export function readFindingSolving(value: unknown): FindingSolving | undefined {
   const appliedRun = moment(applied.run);
   const appliedAt = moment(applied.at);
   const appliedSolution = typeof applied.solution === "string" && applied.solution.trim() ? applied.solution.trim().slice(0, 40) : undefined;
-  if (!kept.length && !chosen && !(appliedRun && appliedAt && appliedSolution)) return undefined;
-  return { solutions: kept, ...(chosen ? { chosen } : {}), ...(appliedRun && appliedAt && appliedSolution ? { applied: { run: appliedRun, at: appliedAt, solution: appliedSolution } } : {}) };
+  if (!kept.length && !chosen && !(appliedRun && appliedAt)) return undefined;
+  return { solutions: kept, ...(chosen ? { chosen } : {}), ...(appliedRun && appliedAt ? { applied: { run: appliedRun, at: appliedAt, ...(appliedSolution ? { solution: appliedSolution } : {}) } } : {}) };
 }
 
 /** A solution as a page shows it: the analysis' own `proposal` is one too (`by: "analysis"`, the chapters the finding revises), the first. */
@@ -105,6 +105,38 @@ export function readSolutionsStart(value: unknown): { findings: string[] } {
     throw new Error("solutions.findings must be a list of the ids of findings of the design (at most 80).");
   }
   return { findings: [...new Set(findings as string[])] };
+}
+
+/**
+ * What a start asks to resolve together: these findings (their ids, at most 80, each once), and the target and the rounds of the design run when it changes them (`review`:
+ * `targetScore`, `maxRounds`, whose values the design's own rule checks when the run begins). Throws for anything else.
+ */
+export function readResolveStart(value: unknown): { findings: string[]; review?: { targetScore?: number | null; maxRounds?: number | null } } {
+  const record = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  if (!record || Object.keys(record).some((key) => key !== "findings" && key !== "review")) throw new Error("resolve must be { findings: [the ids of the findings], review? }.");
+  const findings = record.findings;
+  if (!Array.isArray(findings) || !findings.length || findings.length > 80 || findings.some((id) => typeof id !== "string" || !FINDING_ID.test(id))) {
+    throw new Error("resolve.findings must be a list of the ids of findings of the design (at most 80).");
+  }
+  const review = record.review;
+  if (review !== undefined && (!review || typeof review !== "object" || Array.isArray(review) || Object.keys(review).some((key) => key !== "targetScore" && key !== "maxRounds"))) {
+    throw new Error("resolve.review takes targetScore and maxRounds.");
+  }
+  return { findings: [...new Set(findings as string[])], ...(review ? { review: review as { targetScore?: number | null; maxRounds?: number | null } } : {}) };
+}
+
+/**
+ * The findings after the author asked to resolve them together (`StartOptions.resolve`): each is to be fixed (`fixing`, decided by her), with the solution that stands for
+ * it and the run that applies it (`solving.applied`). The others are as they were.
+ */
+export function resolvingFindings(findings: readonly CoherenceFinding[], ids: readonly string[], run: string, at: string): CoherenceFinding[] {
+  return findings.map((finding) => {
+    if (!ids.includes(finding.id)) return finding;
+    const { decision: _decision, ...rest } = finding;
+    const solving = readFindingSolving(finding.solving) ?? { solutions: [] };
+    const standing = standingSolution(finding);
+    return { ...rest, status: "fixing", decision: { by: "author", at }, solving: { ...solving, applied: { run, at, ...(standing ? { solution: standing.id } : {}) } } };
+  });
 }
 
 /** A run of solutions as the state file says it; `undefined` for anything that is not one. */

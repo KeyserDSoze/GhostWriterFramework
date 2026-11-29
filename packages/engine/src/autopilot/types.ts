@@ -1943,4 +1943,12 @@ export interface StartOptions {
    * solutions they have, for the author to choose, and the run stops. Nothing of the Synopsis or the book is written. Absent: a run of solutions cut short is finished by this start.
    */
   solutions?: { findings: string[] };
+  /**
+   * Resolve these findings of the analysis of the design together (#134, their ids): each is asked to be fixed with the solution that stands for it, and a design run
+   * begins (or goes on) that rewrites the chapters they revise (never the author's entries: proposals for those) and has the director judge them again, with the design's
+   * target and rounds (`review` changes them, as `design.review` does) and the room of the wildcards as the review policy says. The simulated readers do not read the
+   * design before its first review (the problems are known); they read it after a rewrite when the design's policy gives them more reviews. It takes no `design`,
+   * `merge` or `solutions`.
+   */
+  resolve?: { findings: string[]; review?: Pick<ReviewPolicyUpdate, "targetScore" | "maxRounds"> };
 }
