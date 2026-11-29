@@ -848,6 +848,7 @@ const autopilotEn = {
       "design-complete-reader": "A reader reads your chapters and the proposals",
       "design-complete-review": "The director reviews your chapters and the proposals",
       "synopsis-merge": "The AI carries out your prompt for chapter {{number}}",
+      "design-review-rewrite": "The review writes chapter {{number}} of the design again, under the target",
       unknown: "Autopilot step",
     },
     designChoice: {

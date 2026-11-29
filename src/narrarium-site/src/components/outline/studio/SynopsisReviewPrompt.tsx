@@ -22,7 +22,8 @@ export interface SynopsisReviewPromptProps {
 /** Milliseconds after the last keystroke before the prompt is saved (in the book, on this device: the sync publishes it later, never a keystroke at a time). */
 export const PROMPT_SAVE_DELAY_MS = 1500;
 
-function ResultFields({ result }: { result: OutlineChoiceResult }) {
+/** The fields of a version the AI made of an entry (from a prompt, or a review that rewrites): the title, what happens, and the fields of the design it says. */
+export function ResultFields({ result }: { result: Pick<OutlineChoiceResult, "title" | "body" | "design"> }) {
   const { t } = useTranslation();
   const design = result.design ?? {};
   const value = (item: unknown) => (Array.isArray(item) ? item.join("; ") : typeof item === "boolean" ? t(item ? "synopsisReview.fields.cliffhangerYes" : "synopsisReview.fields.cliffhangerNo") : String(item));

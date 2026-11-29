@@ -209,7 +209,7 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
         </section>
       )}
 
-      <Suspense fallback={null}><SynopsisReview book={book} source={source} refresh={refresh} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} running={running} designRan={Boolean(state?.design)} onChanged={studioChanged} mergeQueue={state?.merge ? state.merge.chapters.filter((chapter) => !state.merge!.done.includes(chapter)) : []} /></Suspense>
+      <Suspense fallback={null}><SynopsisReview book={book} source={source} refresh={refresh} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} running={running} designRan={Boolean(state?.design)} onChanged={studioChanged} mergeQueue={state?.merge ? state.merge.chapters.filter((chapter) => !state.merge!.done.includes(chapter)) : []} designing={status.kind === "active"} /></Suspense>
 
       <Suspense fallback={null}><DesignHistory source={source} refresh={refresh} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} onChanged={studioChanged} /></Suspense>
 

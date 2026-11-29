@@ -848,6 +848,7 @@ const autopilotIt = {
       "design-complete-reader": "Un lettore legge i tuoi capitoli e le proposte",
       "design-complete-review": "Il direttore valuta i tuoi capitoli e le proposte",
       "synopsis-merge": "L'AI esegue il tuo prompt per il capitolo {{number}}",
+      "design-review-rewrite": "La revisione riscrive il capitolo {{number}} del progetto, sotto l'obiettivo",
       unknown: "Passo dell'autopilot",
     },
     designChoice: {

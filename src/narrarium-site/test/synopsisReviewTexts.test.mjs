@@ -7,6 +7,10 @@ import designEn from "../src/i18n/locales/design.en.ts";
 import designIt from "../src/i18n/locales/design.it.ts";
 import synopsisReviewEn from "../src/i18n/locales/synopsisReview.en.ts";
 import synopsisReviewIt from "../src/i18n/locales/synopsisReview.it.ts";
+import reviewRewriteEn from "../src/i18n/locales/reviewRewrite.en.ts";
+import reviewRewriteIt from "../src/i18n/locales/reviewRewrite.it.ts";
+import designReviewEn from "../src/i18n/locales/designReview.en.ts";
+import designReviewIt from "../src/i18n/locales/designReview.it.ts";
 
 // #131: the texts of the Synopsis before and after a run of the design, in both languages, with the section that shows them.
 
@@ -20,7 +24,7 @@ const source = (path) => readFileSync(new URL(path, SITE), "utf8");
 const english = new Map(leaves(synopsisReviewEn));
 const italian = new Map(leaves(synopsisReviewIt));
 const asked = (key) => english.has(key) || english.has(`${key}_one`) || english.has(`${key}_other`);
-const FILES = ["src/components/outline/studio/SynopsisReview.tsx", "src/components/outline/studio/SynopsisReviewChapter.tsx", "src/components/outline/studio/SynopsisReviewPrompt.tsx"];
+const FILES = ["src/components/outline/studio/SynopsisReview.tsx", "src/components/outline/studio/SynopsisReviewChapter.tsx", "src/components/outline/studio/SynopsisReviewPrompt.tsx", "src/components/outline/studio/SynopsisReviewVersions.tsx"];
 
 test("the texts of the comparison speak both languages, with the same keys and the same placeholders", () => {
   assert.deepEqual([...italian.keys()].sort(), [...english.keys()].sort());
@@ -54,7 +58,32 @@ test("every key the section asks for exists, with the forms composed from a valu
   for (const choice of ["old", "new", "prompt", "failed", "conflict"]) assert.ok(english.has(`synopsisReview.choice.${choice}`), choice);
   for (const outcome of ["kept", "thrown", "applied", "prompts", "used"]) assert.ok(asked(`synopsisReview.outcome.${outcome}`), outcome);
   for (const outcome of ["conflict", "failed", "discarded", "notStarted"]) assert.ok(english.has(`synopsisReview.outcome.${outcome}`), outcome);
-  for (const what of ["keepAll", "throwAll", "restore", "prompts", "useAll"]) assert.ok(asked(`synopsisReview.confirm.${what}`), what);
+  for (const what of ["keepAll", "throwAll", "restore", "prompts", "useAll", "useReview"]) assert.ok(asked(`synopsisReview.confirm.${what}`), what);
+  // Phase 3: one more pass, and the review's versions of the author's chapters.
+  for (const outcome of ["reviewUsed"]) assert.ok(asked(`synopsisReview.outcome.${outcome}`), outcome);
+  for (const outcome of ["reviewDiscarded", "passStarted", "passNotStarted"]) assert.ok(english.has(`synopsisReview.outcome.${outcome}`), outcome);
+  for (const reason of ["running", "designing", "server"]) assert.ok(english.has(`synopsisReview.pass.blocked.${reason}`), reason);
+});
+
+test("#131, Phase 3: the texts of a review that rewrites speak both languages, travel with the fields that ask for one, and every key asked exists", () => {
+  for (const [english, italian] of [[new Map(leaves(reviewRewriteEn)), new Map(leaves(reviewRewriteIt))], [new Map(leaves(designReviewEn.designReview.request)), new Map(leaves(designReviewIt.designReview.request))]]) {
+    assert.deepEqual([...italian.keys()].sort(), [...english.keys()].sort());
+    for (const [key, value] of english) {
+      assert.ok(String(value).trim(), key);
+      assert.deepEqual(placeholders(italian.get(key)), placeholders(value), `${key}: placeholders`);
+      if (/[a-z]{3}/i.test(String(value).replace(/\{\{[^}]*\}\}/g, ""))) assert.notEqual(italian.get(key), value, `${key} is written in Italian`);
+    }
+  }
+  for (const tree of [en, it]) assert.equal("reviewRewrite" in tree, false, "never with the shell");
+  const fields = "src/components/outline/studio/ReviewRewriteFields.tsx";
+  assert.match(source(fields), /import "@\/i18n\/reviewRewrite";/);
+  const rewrite = new Map(leaves(reviewRewriteEn));
+  const request = new Map(leaves(designReviewEn));
+  const has = (map, key) => map.has(key) || map.has(`${key}_one`) || map.has(`${key}_other`);
+  for (const file of [fields, "src/components/outline/studio/ReviewRequest.tsx", "src/components/outline/studio/StudioReviews.tsx"]) {
+    for (const match of source(file).matchAll(/"(reviewRewrite\.[A-Za-z.]+)"/g)) assert.ok(has(rewrite, match[1]), `${file}: ${match[1]}`);
+    for (const match of source(file).matchAll(/"(designReview\.request\.[A-Za-z.]+)"/g)) assert.ok(has(request, match[1]), `${file}: ${match[1]}`);
+  }
 });
 
 test("the list of the versions names the one kept when a run began, in both languages", () => {
