@@ -276,8 +276,10 @@ test("the author chooses among alternative pitches, the design is reviewed chapt
   await expect(findings.locator("[data-finding-group='open']")).toHaveCount(0);
   const fixedGroup = findings.locator("[data-finding-group='fixed']");
   await expect(fixedGroup).toContainText("Fixed (1)");
-  await fixedGroup.locator("summary").click();
+  await fixedGroup.getByText("Fixed (1)").click();
   await expect(fixedGroup.locator("[data-finding]")).toContainText(FINDING);
+  // A finding fixed keeps what was proposed for it (#134).
+  await expect(fixedGroup.locator("[data-finding-history-all]")).toContainText("What was proposed (1)");
   await shoot(page, "findings-fixed", findings);
 
   // A review on request of the whole design, and of one chapter: the design is judged as it is, nothing is designed, nothing is written, and the run stops.
