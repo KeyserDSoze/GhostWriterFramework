@@ -721,6 +721,7 @@ test("a linked book offline works from its working copy, saves on this device an
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`app/books/${BOOK_ID}`);
+  await page.locator("[data-tools-toggle]").click();
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await expect(page.getByText("You are offline: commit history and pull requests need GitHub.")).toBeVisible();
   expect(github).toEqual([]);
@@ -818,6 +819,7 @@ test("a GitHub book without a credential works from its working copy, saves as l
   // The actions of the book: the commit history and the pull requests need GitHub, and the panel offers to connect it.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(book);
+  await page.locator("[data-tools-toggle]").click();
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await expect(page.getByText("Commit history and pull requests need GitHub: connect GitHub to use them.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Connect GitHub" })).toBeVisible();

@@ -151,6 +151,7 @@ test("a book kept on this device works on every page without GitHub", async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(book);
   await expect(page.locator('[data-route-ready="BookPage"]')).toBeAttached();
+  await page.locator("[data-tools-toggle]").click();
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await expect(page.getByText("Commit history and pull requests need GitHub. Connect this book to GitHub from its settings to use them.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Commits" })).toHaveCount(0);
