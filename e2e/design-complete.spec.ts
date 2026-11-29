@@ -68,7 +68,7 @@ test("a book whose every chapter is the author's is reviewed and completed: the 
   await expect(dialog.getByRole("radio", { name: "Review and complete your Synopsis" })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: "Design the book" })).not.toBeChecked();
   await expect(dialog.locator("[data-design-mode-reason]")).toHaveText("Every chapter of the book (1 to 3) is written by you in the Synopsis: Review and complete reviews them and plans nothing again.");
-  await expect(dialog.getByLabel("Chapters")).toHaveCount(0);
+  await expect(dialog.getByLabel("Chapters", { exact: true })).toHaveCount(0);
   await expect(dialog.locator("[data-review-estimate]")).toContainText("Estimate of the design");
   expect(await autopilotFacts(page, BOOK.repo), "nothing started before the confirmation").toBeNull();
   await dialog.getByRole("button", { name: "Review and complete 3 chapters" }).click();

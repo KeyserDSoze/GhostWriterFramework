@@ -107,8 +107,8 @@ test("a book with only its description is designed from the Studio: the dialog, 
   // The dialog: the chapters, the review of the design, what it will cost. Nothing starts before the confirmation.
   await page.getByRole("button", { name: "Design the book with the autopilot" }).click();
   const dialog = page.getByRole("dialog", { name: "Design the book" });
-  await expect(dialog.getByLabel("Chapters")).toHaveValue("12");
-  await dialog.getByLabel("Chapters").fill("4");
+  await expect(dialog.getByLabel("Chapters", { exact: true })).toHaveValue("12");
+  await dialog.getByLabel("Chapters", { exact: true }).fill("4");
   await dialog.getByLabel("Score to reach").fill("8.5");
   await dialog.getByLabel("Reviews of the design").fill("3");
   await expect(dialog.locator("[data-review-estimate]")).toContainText("Estimate of the design");

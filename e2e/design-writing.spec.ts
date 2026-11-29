@@ -105,7 +105,7 @@ test("an approved design is written as designed: every chapter's design, its spo
   const dialog = page.getByRole("dialog", { name: "Design the book" });
   await expect(dialog.getByRole("radio", { name: "Design the book" })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: "Review and complete your Synopsis" })).toBeDisabled();
-  await dialog.getByLabel("Chapters").fill("2");
+  await dialog.getByLabel("Chapters", { exact: true }).fill("2");
   await dialog.getByRole("button", { name: "Design 2 chapters" }).click();
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   await waitForAutopilot(page, BOOK.repo, ["paused"], 180_000);
