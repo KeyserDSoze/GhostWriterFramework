@@ -1,5 +1,35 @@
 [
   {
+    "version": "0.153.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "Before and after: the Synopsis you had next to the one a run of the design left, and you choose chapter by chapter",
+      "summary": "When a run of the design begins (designing the book, Review and complete, a review on request), the Synopsis you had is now kept. In the Studio, «Before and after» shows it next to the Synopsis now, chapter by chapter and field by field: keep what you had or keep the new one for each chapter, then apply your choices; or keep everything new, or throw it all away.",
+      "changes": [
+        "Every run of the design keeps the Synopsis and the Bible as they were when it began: you find it among the versions of the Studio as «when a run of the design began».",
+        "Studio → «Before and after»: every chapter that changed, came or went since that version, with its fields side by side (title, what happens, ghostwriter, who wrote it, and the seventeen fields of the design), «Before» and «Now». On a phone they are one above the other. You can compare with any other version too.",
+        "For each chapter choose «Keep what I had» or «Keep the new one». The choice is saved at once in the book (in outline-review/), so it is still there after a reload, on another device and after a sync. A chapter that changed after you chose says so and asks you again.",
+        "«Apply my choices» brings back the chapters you want as they were; «Keep everything new» keeps the run's version for every chapter you have not decided; «Throw it all away» brings the whole Synopsis and the Bible back to the version. Each one asks first and lists what changes; the files as they are are kept in a version before anything is written, so you can take it back.",
+        "Characters, places and secrets a run added are not removed by «Throw it all away»: you find them in the canon.",
+        "On a personal server, the version at the start of a run is kept from the server 0.1.31; with an older one the Studio says so and lets you choose another version to compare with.",
+        "The personal server 0.1.31 also brings the fix of 0.152.0: a review of the design that was interrupted is finished when you resume, or when the server resumes after a restart, and never writes the book."
+      ]
+    },
+    "it": {
+      "title": "Prima e dopo: la Sinossi che avevi accanto a quella lasciata da un giro del progetto, e scegli capitolo per capitolo",
+      "summary": "Quando comincia un giro del progetto (progettare il libro, Rivedi e completa, una revisione su richiesta), ora la Sinossi che avevi viene conservata. Nello Studio, «Prima e dopo» la mostra accanto alla Sinossi di adesso, capitolo per capitolo e campo per campo: per ogni capitolo tieni quello che avevi o tieni il nuovo, poi applica le tue scelte; oppure tieni tutto il nuovo, o butta tutto.",
+      "changes": [
+        "Ogni giro del progetto conserva la Sinossi e la Bibbia com'erano quando è cominciato: la trovi tra le versioni dello Studio come «all'inizio di un giro del progetto».",
+        "Studio → «Prima e dopo»: ogni capitolo cambiato, arrivato o sparito da quella versione, con i suoi campi affiancati (titolo, cosa succede, ghostwriter, chi l'ha scritto, e i diciassette campi del progetto), «Prima» e «Adesso». Sul telefono stanno uno sopra l'altro. Puoi confrontare anche con qualsiasi altra versione.",
+        "Per ogni capitolo scegli «Tieni quello che avevo» o «Tieni il nuovo». La scelta si salva subito nel libro (in outline-review/), così resta dopo un ricaricamento, su un altro dispositivo e dopo una sincronizzazione. Un capitolo cambiato dopo che hai scelto lo dice e ti chiede di nuovo.",
+        "«Applica le mie scelte» riporta com'erano i capitoli che vuoi; «Tieni tutto il nuovo» tiene la versione del giro per ogni capitolo che non hai deciso; «Butta tutto» riporta tutta la Sinossi e la Bibbia alla versione. Ognuna chiede prima ed elenca cosa cambia; i file come sono vengono conservati in una versione prima di scrivere qualsiasi cosa, così puoi tornare indietro.",
+        "Personaggi, luoghi e segreti aggiunti da un giro non vengono tolti da «Butta tutto»: li trovi nel canone.",
+        "Su un server personale, la versione all'inizio di un giro si conserva dal server 0.1.31; con uno più vecchio lo Studio lo dice e ti lascia scegliere un'altra versione con cui confrontare.",
+        "Il server personale 0.1.31 porta anche la correzione della 0.152.0: una revisione del progetto interrotta viene portata a termine quando riprendi, o quando il server riprende dopo un riavvio, e non scrive mai il libro."
+      ]
+    }
+  },
+  {
     "version": "0.152.0",
     "date": "2026-11-28",
     "en": {

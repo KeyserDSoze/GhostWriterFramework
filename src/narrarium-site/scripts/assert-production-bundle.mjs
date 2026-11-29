@@ -14,6 +14,9 @@ const forbidden = ["e2e-google-token", "e2e-google-user", "E2E builds use a dete
 // on a route, and it no longer has to absorb the other pages of the app: they are kept out of the entry (FIRST_VISIT_ROUTES below), so a new page
 // costs the other routes only its route object, a few dozen bytes. Going over a limit is a finding, not a chore: look at what grew; if the growth is
 // wanted, raise the limit in the same commit to the new size plus the same margin, and say why next to it.
+// Each limit holds for the two builds of a release: the deploy's checks build the site at / (SITE_BASE=/), the job Publish npm packages (npm run release:check)
+// at the base GitHub Actions gives it, /GhostWriterFramework/ (vite.config.ts), whose longer addresses cost every route 120 to 183 raw and 51 to 252 gzip bytes
+// more (measured on 0.153.0). Measure a limit on the larger of the two.
 // Set when the pages moved out of the entry (on 0.94.0): entry 401_552/130_526, initial graph 639_596/208_627 raw/gzip bytes.
 // The entry was raised on 0.110.0, at 406_725/132_220: a page of an older version, whose files are gone after a deployment, says that a new version
 // is available in the shell instead of failing whole, and neither an update of the app nor that page reloads the tab over an autopilot that runs
@@ -196,7 +199,12 @@ report.current.routes = routeGraphs;
 report.budgets.routes = {
   home: { rawBytes: 718_000, gzipBytes: 237_500 }, // 710_852/234_987
   // The index of the documents and the page, not their texts (1_363_407/446_811 with every text inside, before they were split out).
-  docs: { rawBytes: 839_000, gzipBytes: 273_000 }, // 830_444/270_211
+  // Raised in 0.153.0 (it was 839_000/273_000, set for 830_444/270_211): at /GhostWriterFramework/, the base of the build of the job Publish npm packages, the
+  // route measured 839_037/272_770, 37 bytes over, and that stopped the publication of the engine 0.1.37 (site 0.152.0); the deploy's checks build it at /,
+  // where it is 838_917/272_718, and passed. Nothing of this release is in it (0 raw bytes): it is the entry, the vendor of the framework, the page and its hero,
+  // the index of the documents (their titles and summaries) and the Markdown renderer, and 5_134 of the 8_473 raw bytes it grew since the limit was set are the
+  // entry's (see above). The limit is the larger of the two builds plus about 1_500 bytes, rounded up as above.
+  docs: { rawBytes: 841_000, gzipBytes: 274_500 }, // 839_037/272_770 at /GhostWriterFramework/, 838_917/272_718 at /
   // The page of the MCP: the list of the tools of a book's MCP and the texts of its section load with it and with no other page (849_032/274_452 with
   // every tool of the local package and the whole docs page in it, before it was split out of the docs route).
   // Raised in 0.142.0 (it was 794_000/254_500, and 0.141.0 left the route 793_612/254_184, 388/316 bytes under it): the wildcards put 1_827/446 bytes in it,
@@ -207,7 +215,9 @@ report.budgets.routes = {
   // in the same figure.
   // Raised in 0.150.0 by 500/500 bytes (the route is 796_618/255_097): the entry carries the way out of an app that does not update (reinstalling its files, in the page of a route
   // that failed), what the page says when an update did not start, and the state of the install; the checks themselves left the entry for a chunk of their own (src/pwaManager.ts).
-  mcp: { rawBytes: 797_000, gzipBytes: 255_500 }, // 796_618/255_097
+  // Raised in 0.153.0 for the same reason as the docs route (it was 797_000/255_500): at /GhostWriterFramework/ it measured 797_025/255_213, 25 bytes over (796_905/255_162
+  // at /, where the deploy's checks build it); the same rule gives the limit.
+  mcp: { rawBytes: 799_000, gzipBytes: 257_000 }, // 797_025/255_213 at /GhostWriterFramework/, 796_905/255_162 at /
   login: { rawBytes: 940_000, gzipBytes: 292_500 }, // 929_737/289_244
   // Raised in 0.107.0 by the same margin (it was 2_703_000/819_500 for 2_675_530/810_894): the store of the shell follows the text of the step that runs
   // by the engine's own rule (applyLiveProgress, a chunk of 1_568/614 bytes it shares with the autopilot), so that no panel can disagree with the engine.
