@@ -439,6 +439,62 @@ describe("after the connection came back", () => {
     expect(live[LOCAL_BOOK.id]).toEqual(preview);
   });
 
+  describe("the files of a book that the server changed while the connection was away", () => {
+    const summary = (revision: string) => ({ bookId: SERVER_BOOK.id, title: SERVER_BOOK.name, revision }) as ServerBookSummary;
+    const syncs = () => vi.spyOn(autopilotRuntime as unknown as { syncInBackground: (bookId: string) => Promise<void> }, "syncInBackground").mockResolvedValue();
+    afterEach(() => vi.restoreAllMocks());
+
+    it("are brought to this browser a moment after the reconnection, once", async () => {
+      const sync = syncs();
+      server.books = [summary("r1")];
+      connect();
+      await settle();
+      server.books = [summary("r2")];
+      await vi.advanceTimersByTimeAsync(46_000);
+      await settle();
+      expect(server.streams).toHaveLength(2);
+      expect(sync).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(sync.mock.calls).toEqual([[SERVER_BOOK.id]]);
+    });
+
+    it("are left alone when the book is as it was, and at the first connection", async () => {
+      const sync = syncs();
+      server.books = [summary("r1")];
+      connect();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(sync).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(40_000);
+      await settle();
+      expect(server.streams).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(sync).not.toHaveBeenCalled();
+    });
+
+    it("count the changes that were heard before the connection went away: a book event already carried the new revision", async () => {
+      const sync = syncs();
+      server.books = [summary("r1")];
+      connect();
+      await settle();
+      server.push({ event: "book", data: summary("r2") });
+      server.books = [summary("r2")];
+      await vi.advanceTimersByTimeAsync(46_000);
+      await settle();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(sync).not.toHaveBeenCalled();
+    });
+
+    it("are not a tab's to bring when another tab holds the connection: it is told of the reconnection, and passes no books", async () => {
+      const sync = syncs();
+      connect();
+      await settle();
+      (autopilotRuntime as unknown as { afterReconnect: (stream: unknown) => void }).afterReconnect({ shared: true, leader: false, id: "other" });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(sync).not.toHaveBeenCalled();
+      expect(server.snapshotRequests).toEqual([SERVER_BOOK.id]);
+    });
+  });
+
   it("downloads once even when events pour in right after the reconnection", async () => {
     connect();
     await settle();

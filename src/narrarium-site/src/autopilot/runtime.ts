@@ -1716,12 +1716,20 @@ export class BrowserAutopilotRuntime {
   /**
    * The connection came back after a gap. Whatever the server did meanwhile was not heard: the previews of steps that may
    * have ended are cleared, and each book the server hosts is downloaded once (together with the other requests for it).
+   * The files of a book that the server changed while the connection was away (its `revision` is not the one last heard of)
+   * are brought to this browser too, as after a step it heard: the end of that step was one of the messages that were missed. Only the tab that holds the connection
+   * does it (a tab that is told of the reconnection by it passes no books).
    */
-  private afterReconnect(stream: FollowedStream): void {
+  private afterReconnect(stream: FollowedStream, heardBefore: ServerBookSummary[] = [], books: ServerBookSummary[] = []): void {
     const hosted = settings().books.filter((book) => autopilotHostOf(book) === "server").map((book) => book.id);
     const { live } = useAutopilotStore.getState();
     if (hosted.some((id) => live[id])) useAutopilotStore.setState({ live: { ...live, ...Object.fromEntries(hosted.map((id) => [id, null])) } });
     for (const id of hosted) this.downloads.schedule(id, { delay: 0, minInterval: 0 });
+    for (const id of hosted) {
+      const was = heardBefore.find((summary) => summary.bookId === id);
+      const now = books.find((summary) => summary.bookId === id);
+      if (was && now && was.revision !== now.revision) this.debounce(`server-sync:${id}`, 1500, () => void this.syncInBackground(id));
+    }
     if (stream.shared && stream.leader) this.post({ kind: "server-reconnected", stream: stream.id });
   }
 
@@ -1812,13 +1820,14 @@ export class BrowserAutopilotRuntime {
         clearTimeout(stallTimer);
         stalls = 0;
         if (signal.aborted) return;
+        const heardBefore = useAutopilotStore.getState().server.books;
         this.publish(stream, { status: "online", info, message: null, books });
         void client.updates().then((updates) => {
           if (!signal.aborted) this.publish(stream, { updates });
         }).catch(() => undefined);
         this.applyServerBooks(books);
         this.copyHostedCalls(client, info, "open");
-        if (connectedBefore) this.afterReconnect(stream);
+        if (connectedBefore) this.afterReconnect(stream, heardBefore, books);
         connectedBefore = true;
         lost = true;
         connectedAt = Date.now();
