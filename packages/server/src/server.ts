@@ -86,7 +86,7 @@ import { FROZEN_ACTIONS, FROZEN_EDITS_MODES, FrozenChapterError, SERVER_FEATURE_
 import { REVISION_CHAPTER_MODES, REVISION_REASONS, RevisionCampaignError, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, type ReviseChaptersInput } from "narrarium-engine";
 import { SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, type ReviseAnnotationsInput } from "narrarium-engine";
 import { BOOK_ROUND_MODES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, type BookCorrectionsDecision, type ReviewBookInput } from "narrarium-engine";
-import { AutopilotDesignError, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_SYNOPSIS_MERGE, normalizeDesignStart, readMergeStart, type DesignFindingRequest, type DesignPitchRequest, type DesignProposalsDecision } from "narrarium-engine";
+import { AutopilotDesignError, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_SYNOPSIS_MERGE, normalizeDesignStart, readMergeStart, readSolutionsStart, type DesignFindingRequest, type DesignPitchRequest, type DesignProposalsDecision } from "narrarium-engine";
 import { SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, registerWildcardsPlateauBreaker } from "narrarium-engine";
 
 /** Tuning of the server's own limits (the defaults are the ones to run with; tests shorten them). */
@@ -694,14 +694,35 @@ function asDesignPitchRequest(body: Record<string, unknown>): DesignPitchRequest
  */
 function asDesignFindingRequest(body: Record<string, unknown>): DesignFindingRequest {
   const refuse = (problem: string): never => {
-    throw new HttpError(400, "invalid_request", `${problem} A decision is { "id": the id of the finding, "action": "fix", "mine", "dismiss" or "reopen", "reason"?: why, in a few words }.`);
+    throw new HttpError(400, "invalid_request", `${problem} A decision is { "id": the id of the finding, "action": "fix", "mine", "dismiss", "reopen" or "choose", "reason"?: why, in a few words, and for "choose" "solution": the id of one of its solutions or "text": your own }.`);
   };
-  const unknown = Object.keys(body).filter((key) => key !== "id" && key !== "action" && key !== "reason");
+  const unknown = Object.keys(body).filter((key) => key !== "id" && key !== "action" && key !== "reason" && key !== "solution" && key !== "text");
   if (unknown.length) refuse(`${unknown.slice(0, 3).map(named).join(", ")} cannot be sent here.`);
   if (typeof body.id !== "string" || !body.id.trim() || body.id.length > 40) refuse("`id` is the id of the finding, a short text.");
-  if (body.action !== "fix" && body.action !== "mine" && body.action !== "dismiss" && body.action !== "reopen") refuse("`action` is `fix`, `mine`, `dismiss` or `reopen`.");
+  if (body.action !== "fix" && body.action !== "mine" && body.action !== "dismiss" && body.action !== "reopen" && body.action !== "choose") refuse("`action` is `fix`, `mine`, `dismiss`, `reopen` or `choose`.");
   if (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > 2000)) refuse("`reason` is a text of at most 2000 characters.");
-  return { id: body.id as string, action: body.action as DesignFindingRequest["action"], ...(typeof body.reason === "string" ? { reason: body.reason } : {}) };
+  // The solution that stands (#134): one the finding has, or the author's own words; only with `choose`, and one of the two.
+  if ((body.solution !== undefined || body.text !== undefined) && body.action !== "choose") refuse("`solution` and `text` go with `choose`.");
+  if (body.action === "choose" && (body.solution === undefined) === (body.text === undefined)) refuse("`choose` takes `solution` or `text`.");
+  if (body.solution !== undefined && (typeof body.solution !== "string" || !body.solution.trim() || body.solution.length > 40)) refuse("`solution` is the id of one of the solutions of the finding.");
+  if (body.text !== undefined && (typeof body.text !== "string" || body.text.length > 2000)) refuse("`text` is a solution of at most 2000 characters.");
+  return {
+    id: body.id as string,
+    action: body.action as DesignFindingRequest["action"],
+    ...(typeof body.reason === "string" ? { reason: body.reason } : {}),
+    ...(typeof body.solution === "string" ? { solution: body.solution } : {}),
+    ...(typeof body.text === "string" ? { text: body.text } : {}),
+  };
+}
+
+/** The solutions a start asks for findings (#134, `StartOptions.solutions`), checked by the engine's rule: one that is not is `400 invalid_request`. */
+function asSolutionsStart(value: unknown): { findings: string[] } | undefined {
+  if (value === undefined) return undefined;
+  try {
+    return readSolutionsStart(value);
+  } catch (error) {
+    throw new HttpError(400, "invalid_request", error instanceof Error ? error.message : "solutions must be { findings }.");
+  }
 }
 
 /** The proposals of «Review and complete» a decision may name at most (fields, findings and canon of every chapter of a long book). */
@@ -1038,7 +1059,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       serverId: data.config.serverId,
       label: publicLabel(data.config.label),
       git: gitAvailable,
-      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
+      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
       publicKey: data.publicKey,
       fingerprint: data.fingerprint,
       supervised,
@@ -1422,7 +1443,8 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           const limits = asLimits(body.limits);
           const design = normalizeDesignStart(body.design);
           const merge = asMergeStart(body.merge);
-          await books.startRun(runtime, { brief: body.brief as never, options: body.options as never, limits, force: body.force === true, ...(design !== undefined ? { design } : {}), ...(merge ? { merge } : {}) });
+          const solutions = asSolutionsStart(body.solutions);
+          await books.startRun(runtime, { brief: body.brief as never, options: body.options as never, limits, force: body.force === true, ...(design !== undefined ? { design } : {}), ...(merge ? { merge } : {}), ...(solutions ? { solutions } : {}) });
           return runtime.session.snapshot();
         },
       },
