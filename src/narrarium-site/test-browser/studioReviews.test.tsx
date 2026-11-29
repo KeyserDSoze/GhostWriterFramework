@@ -252,7 +252,9 @@ describe("the findings of the analysis of the structure", () => {
     expect(critical).toHaveTextContent("To fix it, revise: chapter 2");
     const major = finding_(MAJOR);
     expect(major).toHaveTextContent("Chapters 1, 3");
-    expect(major).toHaveTextContent("What to do: Keep the rule from chapter 1.");
+    // What to do is the solution that stands (#134): the analysis' own here.
+    expect(major.querySelector("[data-finding-solution]")).toHaveAttribute("data-finding-solution-by", "analysis");
+    expect(major.querySelector("[data-finding-solution]")).toHaveTextContent("Keep the rule from chapter 1.");
     expect(major).toHaveTextContent("To fix it, revise: chapters 1, 3");
     expect(finding_(MINOR)).toHaveTextContent(t("designReview.severity.minor"));
   });

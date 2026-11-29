@@ -3,8 +3,11 @@ import {
   DESIGN_ALTERNATIVES_MIN,
   DESIGN_CRITERIA,
   DESIGN_WEAK_SCORE,
+  readDesignSolving,
   rubricTrend,
   serverSupportsDesignReview,
+  solutionsOf,
+  standingSolution,
   type AutopilotDesign,
   type AutopilotState,
   type CoherenceFinding,
@@ -16,6 +19,7 @@ import {
   type DesignStartInput,
   type DesignWorkflow,
   type ServerInfo,
+  type SolutionView,
 } from "narrarium-engine";
 
 /**
@@ -243,6 +247,11 @@ export interface FindingView {
   canTake: boolean;
   canDismiss: boolean;
   canReopen: boolean;
+  /** Its solutions, the newest first (#134), and the one that stands. */
+  solutions: SolutionView[];
+  standing: SolutionView | undefined;
+  /** A run of solutions asks another one for it, and has not given it yet. */
+  asking: boolean;
 }
 
 export interface FindingsView {
@@ -262,7 +271,7 @@ export interface FindingsView {
 
 const ORDER: Record<CoherenceSeverity, number> = { critical: 0, major: 1, minor: 2 };
 
-function findingView(finding: CoherenceFinding): FindingView {
+function findingView(finding: CoherenceFinding, asking: ReadonlySet<string>): FindingView {
   return {
     finding,
     where: finding.chapters,
@@ -270,6 +279,9 @@ function findingView(finding: CoherenceFinding): FindingView {
     canTake: finding.status !== "mine" && finding.status !== "fixed",
     canDismiss: finding.status !== "dismissed" && finding.status !== "fixed",
     canReopen: finding.status === "mine" || finding.status === "dismissed" || finding.status === "fixing",
+    solutions: solutionsOf(finding).reverse(),
+    standing: standingSolution(finding),
+    asking: asking.has(finding.id),
   };
 }
 
@@ -277,7 +289,9 @@ function findingView(finding: CoherenceFinding): FindingView {
 export function findingsViewOf(state: Pick<AutopilotState, "design"> | null | undefined): FindingsView | null {
   const coherence = state?.design?.coherence;
   if (!coherence) return null;
-  const views = coherence.findings.map(findingView).sort((left, right) => ORDER[left.finding.severity] - ORDER[right.finding.severity] || (left.finding.chapters[0] ?? 0) - (right.finding.chapters[0] ?? 0));
+  const solving = readDesignSolving(state?.design?.solving);
+  const asking = new Set(solving ? solving.findings.filter((id) => !solving.done.includes(id)) : []);
+  const views = coherence.findings.map((finding) => findingView(finding, asking)).sort((left, right) => ORDER[left.finding.severity] - ORDER[right.finding.severity] || (left.finding.chapters[0] ?? 0) - (right.finding.chapters[0] ?? 0));
   const inStatus = (status: CoherenceFinding["status"]) => views.filter((view) => view.finding.status === status);
   const open = inStatus("open");
   return {

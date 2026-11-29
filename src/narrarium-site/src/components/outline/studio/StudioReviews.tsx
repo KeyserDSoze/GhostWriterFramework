@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { serverSupportsDesignReviewRewrite, type AutopilotState, type DesignReviewRequest, type OutlineChapterEntry } from "narrarium-engine";
+import { serverSupportsDesignReviewRewrite, serverSupportsFindingsSolutions, type AutopilotState, type DesignReviewRequest, type OutlineChapterEntry } from "narrarium-engine";
 import "@/i18n/design";
 import { useTranslation } from "react-i18next";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
@@ -8,6 +8,9 @@ import { useMoney } from "@/costs/useMoney";
 import { useSettingsStore } from "@/store/settingsStore";
 import { alternativesViewOf, findingsViewOf, reviewBlockOf, rubricViewOf, type FindingView, type PitchView } from "@/outline/designReviewModel";
 import { reviewEstimate } from "@/outline/reviewRewriteModel";
+
+/** The personal server from which the findings of a design have solutions (#134). */
+export const FINDINGS_SOLUTIONS_SERVER_VERSION = "0.1.36";
 import { WILDCARDS_DESIGN_SERVER_VERSION, roomChangeOf, serverHasDesignWildcards } from "@/autopilot/reviewPolicy";
 import { useRoomEstimateText } from "@/autopilot/useRoomEstimate";
 import type { DesignBlock } from "@/outline/designModel";
@@ -43,6 +46,7 @@ export default function StudioReviews({ book, state, entries, running, designing
   const settings = useSettingsStore((current) => current.settings);
   const serverInfo = useAutopilotStore((store) => store.server.info);
   const serverWithoutRewrite = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsDesignReviewRewrite(serverInfo);
+  const solutionsBlocked = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsFindingsSolutions(serverInfo) ? t("designReview.findings.solution.serverWithout", { version: FINDINGS_SOLUTIONS_SERVER_VERSION }) : null;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [message, setMessage] = useState("");
   const alternatives = alternativesViewOf(state);
@@ -73,6 +77,19 @@ export default function StudioReviews({ book, state, entries, running, designing
     if (action === "fix" && (await run("start", (runtime, id) => runtime.start(id, { design: {} })))) say(t("designReview.findings.started"));
   };
 
+  // The solutions of the findings (#134): another one asked of the Brainstormer, in a run of its own; the one that stands chosen, or the author's own, saved at once.
+  const another = async (view: FindingView) => {
+    if (await run("start", (runtime, id) => runtime.start(id, { solutions: { findings: [view.finding.id] } }))) say(t("designReview.findings.solution.asked"));
+  };
+  const chooseSolution = async (view: FindingView, solution: string) => {
+    if (await run("answer", (runtime, id) => runtime.decideDesignFinding(id, { id: view.finding.id, action: "choose", solution }))) say(t("designReview.findings.solution.chosen"));
+  };
+  const writeOwn = async (view: FindingView, text: string) => {
+    const saved = await run("answer", (runtime, id) => runtime.decideDesignFinding(id, { id: view.finding.id, action: "choose", text }));
+    if (saved) say(t("designReview.findings.solution.ownSaved"));
+    return saved;
+  };
+
   const review = async (request: DesignReviewRequest) => {
     const room = roomUnsupported ? undefined : roomChangeOf(roomBefore, { review: roomOn });
     if (await run("start", (runtime, id) => runtime.start(id, { design: { reviewOnly: request }, ...(room !== undefined ? { options: { review: { wildcards: room } } } : {}) }))) say(t("designReview.request.started"));
@@ -89,7 +106,19 @@ export default function StudioReviews({ book, state, entries, running, designing
   return (
     <div data-design-reviews className="flex flex-col gap-5">
       {alternatives && <AlternativesPanel view={alternatives} disabled={held} onChoose={(pitch) => void choose(pitch)} />}
-      {findings && <FindingsPanel ref={headingRef} view={findings} disabled={held} fixBlocked={designBlock !== null} onDecide={(view, action) => void decide(view, action)} />}
+      {findings && (
+        <FindingsPanel
+          ref={headingRef}
+          view={findings}
+          disabled={held}
+          fixBlocked={designBlock !== null}
+          onDecide={(view, action) => void decide(view, action)}
+          solutionsBlocked={solutionsBlocked}
+          onAnother={(view) => void another(view)}
+          onChoose={(view, solution) => void chooseSolution(view, solution)}
+          onWriteOwn={writeOwn}
+        />
+      )}
       {rubric && <RubricPanel view={rubric} state={state} titles={titles} pitchTitles={pitchTitles} canReview={block === null} disabled={held} onReviewChapter={(chapter) => void review({ chapters: [chapter] })} />}
       {entries.length > 0 && (
         <ReviewRequest

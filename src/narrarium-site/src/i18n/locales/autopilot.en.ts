@@ -803,6 +803,7 @@ const autopilotEn = {
       designReviewed: "The review of the design on request is done.",
       designCompletionReady: "Review and complete is done: its proposals wait for you in the Studio of the Synopsis.",
       mergeReady: "Your prompts are done: the AI's versions wait for you in Before and after, in the Studio of the Synopsis.",
+      findingSolutionsReady: "The new solutions wait for you in the problems of the design, in the Studio of the Synopsis: choose the one that stands.",
       budgetReached: "Money cap reached: {{used}} spent of {{limit}}. Raise the cap to go on.",
       tokenBudgetReached: "Token cap reached: {{used}} tokens of {{limit}}. Raise the cap to go on.",
       longRetryWait: "The step failed after the quick retries: retrying in {{wait}} (restart {{cycle}} of {{cycles}}).",
@@ -849,6 +850,7 @@ const autopilotEn = {
       "design-complete-review": "The director reviews your chapters and the proposals",
       "synopsis-merge": "The AI carries out your prompt for chapter {{number}}",
       "design-review-rewrite": "The review writes chapter {{number}} of the design again, under the target",
+      "design-finding-solutions": "The Brainstormer proposes solutions for the problems of the design",
       unknown: "Autopilot step",
     },
     designChoice: {

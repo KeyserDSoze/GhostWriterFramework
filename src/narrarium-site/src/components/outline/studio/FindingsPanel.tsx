@@ -4,6 +4,7 @@ import { Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/autopilot/format";
 import type { FindingView, FindingsView } from "@/outline/designReviewModel";
+import { FindingSolutions } from "@/components/outline/studio/FindingSolutions";
 
 export type FindingAction = "fix" | "mine" | "dismiss" | "reopen";
 
@@ -14,11 +15,18 @@ export interface FindingsPanelProps {
   /** The design cannot be made again (chapters are written): a fix is not offered. */
   fixBlocked: boolean;
   onDecide: (finding: FindingView, action: FindingAction) => void;
+  /** Why solutions cannot be asked or chosen here (a personal server without them), or `null` (#134). */
+  solutionsBlocked?: string | null;
+  onAnother?: (finding: FindingView) => void;
+  onChoose?: (finding: FindingView, solution: string) => void;
+  onWriteOwn?: (finding: FindingView, text: string) => Promise<boolean>;
 }
 
 const SEVERITY_STYLE = { critical: "border-red-600/60 text-red-800 dark:text-red-300", major: "border-amber-600/60 text-amber-900 dark:text-amber-300", minor: "border-layer text-muted-foreground" } as const;
 
-function Finding({ view, disabled, fixBlocked, onDecide }: { view: FindingView } & Pick<FindingsPanelProps, "disabled" | "fixBlocked" | "onDecide">) {
+type FindingProps = { view: FindingView } & Pick<FindingsPanelProps, "disabled" | "fixBlocked" | "onDecide" | "solutionsBlocked" | "onAnother" | "onChoose" | "onWriteOwn">;
+
+function Finding({ view, disabled, fixBlocked, onDecide, solutionsBlocked = null, onAnother, onChoose, onWriteOwn }: FindingProps) {
   const { t } = useTranslation();
   const { finding } = view;
   const chapters = finding.chapters.join(", ");
@@ -36,7 +44,9 @@ function Finding({ view, disabled, fixBlocked, onDecide }: { view: FindingView }
         <span className="text-xs text-muted-foreground">· {t(`designReview.findings.source.${finding.source}`)}</span>
       </p>
       <p className="text-sm">{finding.text}</p>
-      {finding.proposal && <p className="text-sm text-muted-foreground">{t("designReview.findings.proposal", { text: finding.proposal })}</p>}
+      {finding.status === "open" || finding.status === "fixing" || finding.status === "mine"
+        ? <FindingSolutions view={view} disabled={disabled} blocked={solutionsBlocked} onAnother={(entry) => onAnother?.(entry)} onChoose={(entry, solution) => onChoose?.(entry, solution)} onWriteOwn={(entry, text) => onWriteOwn?.(entry, text) ?? Promise.resolve(false)} />
+        : view.standing && <p className="text-sm text-muted-foreground">{t("designReview.findings.proposal", { text: view.standing.text })}</p>}
       {finding.requires.length > 0 && <p className="text-xs text-muted-foreground">{t(finding.requires.length === 1 ? "designReview.findings.reviseOne" : "designReview.findings.revise", { chapters: requires })}</p>}
       {finding.owner === "author" && <p className="text-xs font-medium">{t("designReview.findings.authors")}</p>}
       {finding.owner === "both" && <p className="text-xs font-medium">{t("designReview.findings.both")}</p>}
@@ -63,7 +73,7 @@ function Finding({ view, disabled, fixBlocked, onDecide }: { view: FindingView }
  * The findings of the analysis of the whole structure: what does not hold together, where, which chapters to revise and what to do; and what the author can do about each one,
  * with one click: ask the autopilot to fix it, handle it herself, or say it is not a problem. A finding that concerns only entries she wrote is hers: the autopilot only proposes.
  */
-export const FindingsPanel = forwardRef<HTMLHeadingElement, FindingsPanelProps>(function FindingsPanel({ view, disabled, fixBlocked, onDecide }, headingRef) {
+export const FindingsPanel = forwardRef<HTMLHeadingElement, FindingsPanelProps>(function FindingsPanel({ view, disabled, fixBlocked, onDecide, solutionsBlocked, onAnother, onChoose, onWriteOwn }, headingRef) {
   const { t } = useTranslation();
   const total = view.open.length + view.fixing.length + view.mine.length + view.dismissed.length + view.fixed.length;
   const groups: Array<{ key: "open" | "fixing" | "mine" | "dismissed" | "fixed"; collapsed: boolean }> = [
@@ -86,7 +96,7 @@ export const FindingsPanel = forwardRef<HTMLHeadingElement, FindingsPanelProps>(
       {groups.map(({ key, collapsed }) => {
         const list = view[key];
         if (!list.length) return null;
-        const items = <ul className="space-y-2">{list.map((entry) => <Finding key={entry.finding.id} view={entry} disabled={disabled} fixBlocked={fixBlocked} onDecide={onDecide} />)}</ul>;
+        const items = <ul className="space-y-2">{list.map((entry) => <Finding key={entry.finding.id} view={entry} disabled={disabled} fixBlocked={fixBlocked} onDecide={onDecide} solutionsBlocked={solutionsBlocked} onAnother={onAnother} onChoose={onChoose} onWriteOwn={onWriteOwn} />)}</ul>;
         return collapsed ? (
           <details key={key} data-finding-group={key} className="space-y-2">
             <summary className="cursor-pointer text-sm font-semibold">{t(`designReview.findings.groups.${key}`)} ({list.length})</summary>

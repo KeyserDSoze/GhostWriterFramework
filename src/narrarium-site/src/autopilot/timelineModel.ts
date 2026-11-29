@@ -48,6 +48,7 @@ const CATEGORY: Partial<Record<AutopilotTaskKind, StepCategory>> = {
   concept: "writing",
   "design-complete": "writing",
   "design-review-rewrite": "writing",
+  "design-finding-solutions": "writing",
   "summarize-imported": "writing",
   plan: "writing",
   replan: "writing",
@@ -220,6 +221,7 @@ const BOOK_LEVEL: Partial<Record<AutopilotTaskKind, GroupKind>> = {
   "design-complete-review": "plan",
   "synopsis-merge": "plan",
   "design-review-rewrite": "plan",
+  "design-finding-solutions": "plan",
   final: "final",
   // The director's corrections of the whole book are asked of the book's judgement: they are in the group of the review of the book.
   "book-corrections": "final",
