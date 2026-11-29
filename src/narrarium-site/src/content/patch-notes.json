@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.160.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "The ideas of the wildcards that the director accepts now reach the Brainstormer when it rewrites the chapters of a design, and of a review that writes them again",
+      "summary": "When the wildcards (Fuori dal coro) read a design before the director's first review, the ideas the director accepted went only into that review. Now, when the review asks for changes, the Brainstormer reads the same ideas while it rewrites the chapters; and a review you ask for in the Studio that writes again the chapters under its target writes them with the ideas the room gave before it.",
+      "changes": [
+        "With «The wildcards read the design first» on, the rewrite that the director's first review asks reads the ideas it accepted, as material for its changes and never as orders: in every group of chapters it rewrites, and only in that rewrite.",
+        "The other moments already reach the Brainstormer where it writes: the pitches, the round that a stall of the reviews adds, and the proposals of Review and complete, also when the director sends one back to be made again.",
+        "A review you ask for in the Studio, with «The wildcards read the design first» on and «Write again the chapters under the target» ticked, writes them again with the accepted ideas too, never against your entry. A review that only judges, or one that approves the design, rewrites nothing: what the room said goes into the review of the chapters.",
+        "The switch says it: «The wildcards read the design first» now says that the accepted ideas go into the director's review and into the Brainstormer's rewrite of the chapters. The guide of the wildcards says where each moment's ideas go.",
+        "On your personal server it arrives with its next release."
+      ]
+    },
+    "it": {
+      "title": "Le idee dei Fuori dal coro che il direttore accoglie ora arrivano al Brainstormer quando riscrive i capitoli di un progetto, e di una revisione che li riscrive",
+      "summary": "Quando i Fuori dal coro leggevano un progetto prima della prima valutazione del direttore, le idee che il direttore accoglieva entravano solo in quella valutazione. Ora, quando la valutazione chiede modifiche, il Brainstormer legge le stesse idee mentre riscrive i capitoli; e una revisione che chiedi nello Studio e che riscrive i capitoli sotto il suo obiettivo li riscrive con le idee che la stanza ha dato prima.",
+      "changes": [
+        "Con «I Fuori dal coro leggono prima il progetto» attivo, la riscrittura che la prima valutazione del direttore chiede legge le idee che ha accolto, come materiale per le sue modifiche e mai come ordini: in ogni gruppo di capitoli che riscrive, e solo in quella riscrittura.",
+        "Gli altri momenti arrivavano già al Brainstormer dove scrive: i pitch, il giro in più che aggiunge uno stallo delle revisioni, e le proposte di Rivedi e completa, anche quando il direttore ne rimanda indietro una da rifare.",
+        "Una revisione che chiedi nello Studio, con «I Fuori dal coro leggono prima il progetto» attivo e «Riscrivi i capitoli sotto l'obiettivo» spuntato, li riscrive anche con le idee accolte, mai contro la tua voce. Una revisione che giudica soltanto, o una valutazione che approva il progetto, non riscrive nulla: ciò che ha detto la stanza entra nella revisione dei capitoli.",
+        "Lo dice l'interruttore: «I Fuori dal coro leggono prima il progetto» ora dice che le idee accolte entrano nella valutazione del direttore e nella riscrittura dei capitoli del Brainstormer. La guida dei Fuori dal coro dice dove vanno le idee di ogni momento.",
+        "Sul tuo server personale arriva con il suo prossimo rilascio."
+      ]
+    }
+  },
+  {
     "version": "0.159.0",
     "date": "2026-11-29",
     "en": {
