@@ -86,7 +86,7 @@ import { FROZEN_ACTIONS, FROZEN_EDITS_MODES, FrozenChapterError, SERVER_FEATURE_
 import { REVISION_CHAPTER_MODES, REVISION_REASONS, RevisionCampaignError, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, type ReviseChaptersInput } from "narrarium-engine";
 import { SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, type ReviseAnnotationsInput } from "narrarium-engine";
 import { BOOK_ROUND_MODES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, type BookCorrectionsDecision, type ReviewBookInput } from "narrarium-engine";
-import { AutopilotDesignError, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_SYNOPSIS_MERGE, normalizeDesignStart, readMergeStart, readSolutionsStart, type DesignFindingRequest, type DesignPitchRequest, type DesignProposalsDecision } from "narrarium-engine";
+import { AutopilotDesignError, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_SYNOPSIS_MERGE, normalizeDesignStart, readMergeStart, readResolveStart, readSolutionsStart, type DesignFindingRequest, type DesignPitchRequest, type DesignProposalsDecision } from "narrarium-engine";
 import { SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, registerWildcardsPlateauBreaker } from "narrarium-engine";
 
 /** Tuning of the server's own limits (the defaults are the ones to run with; tests shorten them). */
@@ -715,13 +715,13 @@ function asDesignFindingRequest(body: Record<string, unknown>): DesignFindingReq
   };
 }
 
-/** The solutions a start asks for findings (#134, `StartOptions.solutions`), checked by the engine's rule: one that is not is `400 invalid_request`. */
-function asSolutionsStart(value: unknown): { findings: string[] } | undefined {
+/** The solutions a start asks for findings, or the findings it resolves together (#134, `StartOptions.solutions`, `resolve`), checked by the engine's rule: `400 invalid_request`. */
+function asFindingsStart<T>(value: unknown, read: (value: unknown) => T): T | undefined {
   if (value === undefined) return undefined;
   try {
-    return readSolutionsStart(value);
+    return read(value);
   } catch (error) {
-    throw new HttpError(400, "invalid_request", error instanceof Error ? error.message : "solutions must be { findings }.");
+    throw new HttpError(400, "invalid_request", error instanceof Error ? error.message : "It must be { findings }.");
   }
 }
 
@@ -1059,7 +1059,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       serverId: data.config.serverId,
       label: publicLabel(data.config.label),
       git: gitAvailable,
-      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
+      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
       publicKey: data.publicKey,
       fingerprint: data.fingerprint,
       supervised,
@@ -1443,8 +1443,9 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           const limits = asLimits(body.limits);
           const design = normalizeDesignStart(body.design);
           const merge = asMergeStart(body.merge);
-          const solutions = asSolutionsStart(body.solutions);
-          await books.startRun(runtime, { brief: body.brief as never, options: body.options as never, limits, force: body.force === true, ...(design !== undefined ? { design } : {}), ...(merge ? { merge } : {}), ...(solutions ? { solutions } : {}) });
+          const solutions = asFindingsStart(body.solutions, readSolutionsStart);
+          const resolve = asFindingsStart(body.resolve, readResolveStart);
+          await books.startRun(runtime, { brief: body.brief as never, options: body.options as never, limits, force: body.force === true, ...(design !== undefined ? { design } : {}), ...(merge ? { merge } : {}), ...(solutions ? { solutions } : {}), ...(resolve ? { resolve } : {}) });
           return runtime.session.snapshot();
         },
       },
