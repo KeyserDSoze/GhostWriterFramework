@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Loader2, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatDate } from "@/autopilot/format";
 import type { FindingView } from "@/outline/designReviewModel";
 
 export interface FindingSolutionsProps {
@@ -101,6 +102,41 @@ export function FindingSolutions({ view, disabled, blocked, onAnother, onChoose,
           </div>
         </div>
       </details>
+    </div>
+  );
+}
+
+/**
+ * What a finding being fixed, or fixed, keeps of its solutions (#134): the design run asked to resolve it, when it began and the solution that stood then; and, once it
+ * is fixed, every solution that was proposed, the one applied marked.
+ */
+export function FindingHistory({ view }: { view: FindingView }) {
+  const { t } = useTranslation();
+  const { applied, solutions, finding } = view;
+  const fixed = finding.status === "fixed";
+  if (!applied && !(fixed && solutions.length)) return null;
+  const by = (who: string) => t(`designReview.findings.solution.by.${who}`);
+  return (
+    <div data-finding-history="" className="space-y-1">
+      {applied && (
+        <p data-finding-applied={applied.solution?.id ?? ""} className="text-sm text-muted-foreground">
+          {t(fixed ? "designReview.findings.history.resolved" : "designReview.findings.history.resolving", { date: formatDate(applied.run) })}{" "}
+          {applied.solution ? t("designReview.findings.history.with", { text: applied.solution.text, by: by(applied.solution.by) }) : t("designReview.findings.history.without")}
+        </p>
+      )}
+      {fixed && solutions.length > 0 && (
+        <details data-finding-history-all="" className="rounded-lg border border-layer">
+          <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9">{t("designReview.findings.history.proposed", { count: solutions.length })}</summary>
+          <ul className="space-y-1.5 border-t px-3 pb-3 pt-2 text-sm">
+            {solutions.map((solution) => (
+              <li key={solution.id} data-finding-history-solution={solution.id} className="break-words">
+                {solution.text}
+                <span className="block text-xs text-muted-foreground">{[by(solution.by), solution.id === applied?.solution?.id ? t("designReview.findings.history.appliedMark") : ""].filter(Boolean).join(" · ")}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }

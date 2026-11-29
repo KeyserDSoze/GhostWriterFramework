@@ -4,6 +4,7 @@ import {
   DESIGN_CRITERIA,
   DESIGN_WEAK_SCORE,
   readDesignSolving,
+  readFindingSolving,
   rubricTrend,
   serverSupportsDesignReview,
   solutionsOf,
@@ -252,6 +253,8 @@ export interface FindingView {
   standing: SolutionView | undefined;
   /** A run of solutions asks another one for it, and has not given it yet. */
   asking: boolean;
+  /** The design run asked to resolve it (#134): when that run began, when it was asked, and the solution that stood then (none: it had none). */
+  applied: { run: string; at: string; solution: SolutionView | undefined } | undefined;
 }
 
 export interface FindingsView {
@@ -272,6 +275,8 @@ export interface FindingsView {
 const ORDER: Record<CoherenceSeverity, number> = { critical: 0, major: 1, minor: 2 };
 
 function findingView(finding: CoherenceFinding, asking: ReadonlySet<string>): FindingView {
+  const all = solutionsOf(finding);
+  const applied = readFindingSolving(finding.solving)?.applied;
   return {
     finding,
     where: finding.chapters,
@@ -279,9 +284,10 @@ function findingView(finding: CoherenceFinding, asking: ReadonlySet<string>): Fi
     canTake: finding.status !== "mine" && finding.status !== "fixed",
     canDismiss: finding.status !== "dismissed" && finding.status !== "fixed",
     canReopen: finding.status === "mine" || finding.status === "dismissed" || finding.status === "fixing",
-    solutions: solutionsOf(finding).reverse(),
+    solutions: [...all].reverse(),
     standing: standingSolution(finding),
     asking: asking.has(finding.id),
+    applied: applied ? { run: applied.run, at: applied.at, solution: all.find((solution) => solution.id === applied.solution) } : undefined,
   };
 }
 

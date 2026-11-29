@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { serverSupportsDesignReviewRewrite, serverSupportsFindingsSolutions, type AutopilotState, type DesignReviewRequest, type OutlineChapterEntry } from "narrarium-engine";
+import { serverSupportsDesignReviewRewrite, serverSupportsFindingsResolve, serverSupportsFindingsSolutions, type AutopilotState, type DesignReviewRequest, type OutlineChapterEntry, type StartOptions } from "narrarium-engine";
 import "@/i18n/design";
 import { useTranslation } from "react-i18next";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
@@ -8,16 +8,18 @@ import { useMoney } from "@/costs/useMoney";
 import { useSettingsStore } from "@/store/settingsStore";
 import { alternativesViewOf, findingsViewOf, reviewBlockOf, rubricViewOf, type FindingView, type PitchView } from "@/outline/designReviewModel";
 import { reviewEstimate } from "@/outline/reviewRewriteModel";
+import { FINDINGS_RESOLVE_SERVER_VERSION } from "@/outline/findingsResolveModel";
 
 /** The personal server from which the findings of a design have solutions (#134). */
 export const FINDINGS_SOLUTIONS_SERVER_VERSION = "0.1.36";
-import { WILDCARDS_DESIGN_SERVER_VERSION, roomChangeOf, serverHasDesignWildcards } from "@/autopilot/reviewPolicy";
+import { WILDCARDS_DESIGN_SERVER_VERSION, roomChangeOf, serverHasDesignWildcards, serverHasWildcards } from "@/autopilot/reviewPolicy";
 import { useRoomEstimateText } from "@/autopilot/useRoomEstimate";
 import type { DesignBlock } from "@/outline/designModel";
 import type { BookEntry } from "@/types/settings";
 import { AlternativesPanel } from "@/components/outline/studio/AlternativesPanel";
 import { FindingsPanel, type FindingAction } from "@/components/outline/studio/FindingsPanel";
 import { ReviewRequest } from "@/components/outline/studio/ReviewRequest";
+import { ResolveTogether } from "@/components/outline/studio/ResolveTogether";
 import { RoomSwitchField } from "@/components/outline/studio/RoomSwitchField";
 import { RubricPanel } from "@/components/outline/studio/RubricPanel";
 
@@ -47,6 +49,12 @@ export default function StudioReviews({ book, state, entries, running, designing
   const serverInfo = useAutopilotStore((store) => store.server.info);
   const serverWithoutRewrite = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsDesignReviewRewrite(serverInfo);
   const solutionsBlocked = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsFindingsSolutions(serverInfo) ? t("designReview.findings.solution.serverWithout", { version: FINDINGS_SOLUTIONS_SERVER_VERSION }) : null;
+  // Findings resolved together (#134) are a design run: not where a design cannot be made again, nor on a personal server that predates it.
+  const resolveBlocked = designBlock === "description" || designBlock === "written"
+    ? t(`design.studio.blocked.${designBlock}`)
+    : designBlock === "server" || (book.autopilotHost === "server" && serverInfo !== null && !serverSupportsFindingsResolve(serverInfo))
+      ? t("designReview.findings.resolve.serverWithout", { version: FINDINGS_RESOLVE_SERVER_VERSION })
+      : null;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [message, setMessage] = useState("");
   const alternatives = alternativesViewOf(state);
@@ -90,6 +98,15 @@ export default function StudioReviews({ book, state, entries, running, designing
     return saved;
   };
 
+  const resolve = async (start: StartOptions, count: number) => {
+    const started = await run("start", (runtime, id) => runtime.start(id, start));
+    if (started) {
+      headingRef.current?.focus();
+      say(t("designReview.findings.resolve.started", { count }));
+    }
+    return started;
+  };
+
   const review = async (request: DesignReviewRequest) => {
     const room = roomUnsupported ? undefined : roomChangeOf(roomBefore, { review: roomOn });
     if (await run("start", (runtime, id) => runtime.start(id, { design: { reviewOnly: request }, ...(room !== undefined ? { options: { review: { wildcards: room } } } : {}) }))) say(t("designReview.request.started"));
@@ -117,6 +134,19 @@ export default function StudioReviews({ book, state, entries, running, designing
           onAnother={(view) => void another(view)}
           onChoose={(view, solution) => void chooseSolution(view, solution)}
           onWriteOwn={writeOwn}
+          resolveTogether={(selection) => (
+            <ResolveTogether
+              {...selection}
+              disabled={held}
+              blocked={resolveBlocked}
+              state={state}
+              entries={entries}
+              server={book.autopilotHost === "server"}
+              roomUnsupported={book.autopilotHost === "server" && serverInfo !== null && !serverHasWildcards(serverInfo)}
+              starting={busy === "start"}
+              onResolve={resolve}
+            />
+          )}
         />
       )}
       {rubric && <RubricPanel view={rubric} state={state} titles={titles} pitchTitles={pitchTitles} canReview={block === null} disabled={held} onReviewChapter={(chapter) => void review({ chapters: [chapter] })} />}
