@@ -1,7 +1,9 @@
 // The delivery flow of a change (AGENTS.md, "Release lanes"): the pull request is the verification, and what it verified is what is landed.
 // This module holds what `scripts/pr-ready.mjs` (the author) and `scripts/land.mjs` (the coordinator) decide, as pure functions that scripts/pr-flow.test.mjs checks;
 // the two scripts only run git, npm and gh around them.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 /** The room (bytes) a budget must leave under BOTH builds of the site (at `/` and at the publish base `/GhostWriterFramework/`): the publication fails on the larger build. */
 export const MIN_BUDGET_ROOM = 1_500;
@@ -111,3 +113,25 @@ export const tryRun = (command, args) => {
   }
 };
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Build the site at both bases, the way the checks do (at `/`) and the way the publication does (at `/GhostWriterFramework/`: no SITE_BASE, the base vite.config.ts takes from GitHub Actions
+ * and the repository), each with its budgets asserted by the build, and answer the budgets that leave too little room: [{ base, rows }]. `say(title)` announces a build.
+ * Throws an Error with the name of the build that failed (a budget over its limit is in the build's own output).
+ */
+export function buildBothBases(root, say = () => undefined) {
+  const { SITE_BASE: _site, DOCS_BASE: _docs, ...clean } = process.env;
+  const win = process.platform === "win32";
+  const build = (title, env) => {
+    say(title);
+    const result = spawnSync("npm", ["run", "build", "-w", "narrarium-site"], { cwd: root, stdio: "inherit", env, shell: win });
+    if (result.status !== 0) throw new Error(`the build failed at "${title}": its output is above (a budget over its limit is told there)`);
+    return JSON.parse(readFileSync(path.join(root, "src/narrarium-site/dist/bundle-report.json"), "utf8"));
+  };
+  say("Prerequisites (core, engine, reader CLI, book scaffolder)");
+  if (spawnSync("npm", ["run", "build:prerequisites"], { cwd: root, stdio: "inherit", shell: win }).status !== 0) throw new Error("the prerequisites did not build");
+  return [
+    { base: "/", rows: tightBudgets(build("Site build at /, with its budgets", { ...clean, SITE_BASE: "/" })) },
+    { base: "/GhostWriterFramework/", rows: tightBudgets(build("Site build at the publish base /GhostWriterFramework/, with its budgets", { ...clean, CI: "true", GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "KeyserDSoze/GhostWriterFramework" })) },
+  ];
+}

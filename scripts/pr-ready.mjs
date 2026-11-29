@@ -6,10 +6,8 @@
 //   4. push, pull request, wait for the checks on exactly this commit, print the sha and the result
 // Options: --issue <n> (Refs #n in the body), --title <text>, --body <text>, --skip-build, --no-watch, --dry-run (stop after the gates), --interval <seconds>, --timeout <minutes>.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checksVerdict, describeTight, gh, git, sleep, tightBudgets, touchesSiteBuild, tryRun } from "./pr-flow.mjs";
+import { buildBothBases, checksVerdict, describeTight, gh, git, sleep, touchesSiteBuild, tryRun } from "./pr-flow.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 process.chdir(root);
@@ -49,21 +47,13 @@ if (gate.status !== 0) {
 }
 
 if (touchesSiteBuild(files) && !flag("skip-build")) {
-  const build = (title, env) => {
-    step(title);
-    const result = spawnSync("npm", ["run", "build", "-w", "narrarium-site"], { cwd: root, stdio: "inherit", env, shell: process.platform === "win32" });
-    if (result.status !== 0) fail(`the build failed at "${title}": its output is above (a budget over its limit is told there).`);
-    return JSON.parse(readFileSync(path.join(root, "src/narrarium-site/dist/bundle-report.json"), "utf8"));
-  };
-  step("Prerequisites (core, engine, reader CLI, book scaffolder)");
-  const prepared = spawnSync("npm", ["run", "build:prerequisites"], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
-  if (prepared.status !== 0) fail("the prerequisites did not build.");
-  const { SITE_BASE: _site, DOCS_BASE: _docs, ...clean } = process.env;
-  const tight = [
-    ...describeTight("at /", tightBudgets(build("Site build at /, with its budgets", { ...clean, SITE_BASE: "/" }))),
-    // What `npm run release:check` does in the job Publish npm packages: no SITE_BASE, the base vite.config.ts takes from GitHub Actions and the repository.
-    ...describeTight("at /GhostWriterFramework/", tightBudgets(build("Site build at the publish base /GhostWriterFramework/, with its budgets", { ...clean, CI: "true", GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "KeyserDSoze/GhostWriterFramework" }))),
-  ];
+  let built;
+  try {
+    built = buildBothBases(root, step);
+  } catch (error) {
+    fail(error.message);
+  }
+  const tight = built.flatMap(({ base, rows }) => describeTight(`at ${base}`, rows));
   if (tight.length) fail(`a budget leaves too little room; the publication builds at the larger of the two bases, and fails there:\n  ${tight.join("\n  ")}\nLook at what grew; if it is wanted, raise the limit in the release commit with a reason next to it (assert-production-bundle.mjs).`);
   console.log("\nEvery budget holds at both bases with room to spare.");
 } else console.log(`\nNo site build: ${flag("skip-build") ? "skipped (--skip-build)" : "nothing the site bundles changed"}.`);
