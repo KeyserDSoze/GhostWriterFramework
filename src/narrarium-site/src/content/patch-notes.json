@@ -1,5 +1,37 @@
 [
   {
+    "version": "0.161.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "The live view of a book that runs on your server catches up by itself when the phone wakes up",
+      "summary": "When a phone locks its screen, or the network changes, the live connection to your personal server is lost without a word, and the page went on showing the run as it was left until you refreshed it. Now the page notices when it is shown again, says it is reconnecting, and brings the run up to date by itself.",
+      "changes": [
+        "When you unlock the phone, bring the page back from the browser's back/forward cache, or the network comes back, the page checks its live connection at once instead of waiting up to 45 seconds for the server's heartbeat to be missed. It says «Reconnecting to your personal server…» meanwhile, and then shows the book as the server has it now, with no refresh.",
+        "The books that your server changed while the page was away are copied to this browser as soon as the connection is back, so the chapters and the pages show the work that was done meanwhile, not only the status.",
+        "A laptop that was closed with the page open is noticed in the same way, a few seconds after it wakes.",
+        "A page that was only in the background and kept hearing the server keeps its connection: switching tab for a few seconds costs nothing and shows no «Reconnecting».",
+        "A request that was sent on a connection the network had already dropped no longer holds the reconnection for ten seconds or more: it is made again after four seconds, on a new connection, and only after three of them in a row the page says that your server is not reachable.",
+        "While the network is away the page says so, and when it is back the page connects again at once, however long the pause between its attempts had grown.",
+        "A connection that the system reset while you were using it is opened again at once and shows «Reconnecting», not «not reachable»; a new connection that says nothing at all is given up after 20 seconds, not 45.",
+        "It works with the personal server you already have: nothing to update there."
+      ]
+    },
+    "it": {
+      "title": "La vista in diretta di un libro che gira sul tuo server si aggiorna da sola quando il telefono si risveglia",
+      "summary": "Quando un telefono blocca lo schermo, o la rete cambia, il collegamento in diretta al tuo server personale si perde senza dire nulla, e la pagina continuava a mostrare la corsa com'era rimasta finché non la ricaricavi. Ora la pagina se ne accorge quando viene mostrata di nuovo, dice che si sta riconnettendo e porta la corsa al presente da sola.",
+      "changes": [
+        "Quando sblocchi il telefono, riporti la pagina dalla cache avanti/indietro del browser, o la rete torna, la pagina controlla subito il collegamento in diretta invece di aspettare fino a 45 secondi che manchi il battito del server. Nel frattempo scrive «Riconnessione al tuo server personale in corso…», poi mostra il libro com'è ora sul server, senza ricaricare.",
+        "I libri che il tuo server ha cambiato mentre la pagina era via vengono copiati in questo browser appena il collegamento torna, così i capitoli e le pagine mostrano il lavoro fatto nel frattempo, non solo lo stato.",
+        "Un portatile chiuso con la pagina aperta viene riconosciuto allo stesso modo, pochi secondi dopo che si risveglia.",
+        "Una pagina che era solo in secondo piano e continuava a sentire il server mantiene il collegamento: cambiare scheda per qualche secondo non costa nulla e non mostra «Riconnessione».",
+        "Una richiesta partita su un collegamento che la rete aveva già fatto cadere non blocca più la riconnessione per dieci secondi o più: viene rifatta dopo quattro secondi, su un collegamento nuovo, e solo dopo tre di seguito la pagina dice che il tuo server non è raggiungibile.",
+        "Mentre la rete è assente la pagina lo dice, e quando torna si ricollega subito, per quanto fosse diventata lunga la pausa tra i suoi tentativi.",
+        "Un collegamento che il sistema ha azzerato mentre lo usavi viene riaperto subito e mostra «Riconnessione», non «non raggiungibile»; un collegamento nuovo che non dice proprio nulla viene abbandonato dopo 20 secondi, non 45.",
+        "Funziona con il server personale che hai già: lì non c'è nulla da aggiornare."
+      ]
+    }
+  },
+  {
     "version": "0.160.0",
     "date": "2026-11-29",
     "en": {
