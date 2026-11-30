@@ -74,7 +74,10 @@ class InstallError extends Error {
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const transient = (error) => error.reason !== "http" || error.status === 408 || error.status === 429 || error.status >= 500;
+const transient = (error) => (error.reason !== "retired" && error.reason !== "http") || error.status === 408 || error.status === 429 || error.status >= 500;
+
+/** Set by `RETIRE` (the page is taking the app files away): from then on this worker writes no cache, whatever it had under way (#133). */
+let retired = false;
 
 async function fetchInto(cache, url) {
   for (let attempt = 1; ; attempt += 1) {
@@ -84,6 +87,7 @@ async function fetchInto(cache, url) {
       const request = new Request(url, { cache: "reload" });
       const response = await fetch(request, { signal: controller.signal });
       if (!response.ok) throw new InstallError(url, response.status, "http");
+      if (retired) throw new InstallError(url, 0, "retired");
       await cache.put(request, response);
       return;
     } catch (cause) {
@@ -117,7 +121,7 @@ async function pool(items, task, width) {
 /** The part of the precache that the install did not wait for: fetched one file at a time, the ones already held skipped, and never failing the release. Answers the first file it could not have. */
 async function cacheRemaining() {
   // A worker whose precache is gone (the app files were taken away, `reinstallAppFiles`) does not make it again: it owns nothing and is on its way out.
-  if (!(await caches.has(PRECACHE_NAME))) return { failed: 0, first: null, absent: true };
+  if (retired || !(await caches.has(PRECACHE_NAME))) return { failed: 0, first: null, absent: true };
   const cache = await caches.open(PRECACHE_NAME);
   const held = new Set(CRITICAL);
   let failed = 0;
@@ -135,15 +139,21 @@ async function cacheRemaining() {
   return { failed, first };
 }
 
+/** The files without which the release cannot answer a page: fetched into the precache, all or nothing. */
+async function precacheCritical() {
+  if (retired) throw new InstallError("", 0, "retired");
+  const cache = await caches.open(PRECACHE_NAME);
+  await pool([scopeUrl(), ...CRITICAL.map(scopedUrl)], (url) => fetchInto(cache, url), 6);
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     report({ event: "install-started" });
     try {
-      const cache = await caches.open(PRECACHE_NAME);
-      await pool([scopeUrl(), ...CRITICAL.map(scopedUrl)], (url) => fetchInto(cache, url), 6);
+      await precacheCritical();
     } catch (error) {
-      // The install fails as a whole, and the pages are told which file it was.
-      report({ event: "install-failed", url: error.url, status: error.status, reason: error.reason || "other" });
+      // The install fails as a whole, and the pages are told which file it was. A worker retired by a reinstall (#133) is not a failed install: nothing is reported, so that nothing is retried.
+      if (error.reason !== "retired") report({ event: "install-failed", url: error.url, status: error.status, reason: error.reason || "other" });
       throw error;
     }
     report({ event: "install-ok" });
@@ -167,19 +177,31 @@ self.addEventListener("message", (event) => {
   // A release takes over the pages only when it holds every file of its precache: the pages it serves to every reload must not ask the site for a file that the site no longer has.
   // One that cannot complete (a file is gone: the site has moved on) is not put over the one that works, and the page is told.
   if (event.data?.type === "SKIP_WAITING") {
-    event.waitUntil(cacheRemaining()
-      .then(({ failed, first, absent }) => (absent ? undefined : failed === 0 ? self.skipWaiting() : report({ event: "activate-refused", failed, url: first?.url, status: first?.status, reason: first?.reason })))
-      .catch(() => report({ event: "activate-refused", failed: -1 })));
+    // `rebuild`: a page of this very release asks for the takeover of a worker that a reinstall retired and whose precache was taken away (the registration came back with it, and nothing installs again).
+    // That worker holds its files anew, all of them, before it takes over; it is never asked by a page of another release, and a retired worker is not brought back by anything else.
+    const rebuild = event.data.rebuild === true && event.data.version === RELEASE;
+    event.waitUntil((async () => {
+      if (rebuild && (retired || !(await caches.has(PRECACHE_NAME)))) {
+        retired = false;
+        await precacheCritical();
+      }
+      const { failed, first, absent } = await cacheRemaining();
+      if (absent) report({ event: "activate-refused", failed: -1, reason: "absent" });
+      else if (failed === 0) await self.skipWaiting();
+      else report({ event: "activate-refused", failed, url: first?.url, status: first?.status, reason: first?.reason });
+    })().catch(() => report({ event: "activate-refused", failed: -1 })));
   }
   // The page saw this release installed: the rest of the precache follows, while the release waits.
+  if (event.data?.type === "RETIRE") retired = true;
   if (event.data?.type === "CACHE_REMAINING") event.waitUntil(cacheRemaining().catch(() => undefined));
-  if (event.data?.type === "CACHE_APP_SHELL_ASSETS") {
-    event.waitUntil(caches.open(PRECACHE_NAME)
+  if (event.data?.type === "CACHE_APP_SHELL_ASSETS" && !retired) {
+    event.waitUntil(caches.has(PRECACHE_NAME).then((held) => { if (!held || retired) throw new Error("no precache"); return caches.open(PRECACHE_NAME); })
       .then((cache) => Promise.allSettled((self.__NARRARIUM_APP_SHELL_ASSETS__ || []).map((path) => cache.add(new Request(scopedUrl(path), { cache: "reload" })))))
       .then(async (results) => {
         event.ports[0]?.postMessage({ failed: results.filter((result) => result.status === "rejected").length });
         await cacheRemaining().catch(() => undefined);
-      }));
+      })
+      .catch(() => event.ports[0]?.postMessage({ failed: -1 })));
   }
 });
 
@@ -199,7 +221,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       // Without its precache this worker owns no pages: the network answers, and nothing is opened (`caches.open` would make the cache again).
-      caches.has(PRECACHE_NAME).then((held) => (held ? caches.open(PRECACHE_NAME) : null)).then(async (cache) => {
+      caches.has(PRECACHE_NAME).then((held) => (held && !retired ? caches.open(PRECACHE_NAME) : null)).then(async (cache) => {
         const cached = cache && await cache.match(request, { ignoreSearch: true, ignoreVary: true });
         if (cached) return cached;
         const shell = cache && await cache.match(scopeUrl());
@@ -217,8 +239,9 @@ self.addEventListener("fetch", (event) => {
     caches.match(request, { ignoreSearch: true, ignoreVary: true }).then(async (cached) => {
       if (cached) return cached;
       const response = await fetch(request);
-      if (response.ok && await caches.has(PRECACHE_NAME)) {
+      if (response.ok && !retired && await caches.has(PRECACHE_NAME)) {
         const runtime = await caches.open(RUNTIME_NAME);
+        if (retired) return response;
         await runtime.put(request, response.clone());
         await trimRuntimeCache(runtime);
       }

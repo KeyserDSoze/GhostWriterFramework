@@ -180,6 +180,61 @@ test("a worker whose caches were taken away owns nothing and makes none again: t
   assert.equal(worker.skipped(), 0, "a worker that owns nothing does not take over either");
 });
 
+test("a worker told to retire writes no cache from then on: the rest of its precache that was under way does not put back what the page took away (#133)", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await worker.dispatch("install");
+  await worker.caches.delete("narrarium-precache-0.5.0");
+  await worker.caches.open("narrarium-precache-0.5.0");
+  await worker.dispatch("message", { data: { type: "RETIRE" } });
+  await worker.caches.delete("narrarium-precache-0.5.0");
+  await worker.dispatch("message", { data: { type: "CACHE_REMAINING" } });
+  await worker.dispatch("message", { data: { type: "CACHE_APP_SHELL_ASSETS" } });
+  assert.equal(worker.caches.stores.has("narrarium-precache-0.5.0"), false, "no precache was made again");
+  const late = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await late.dispatch("message", { data: { type: "RETIRE" } });
+  await late.dispatch("install");
+  assert.deepEqual([...late.caches.stores.keys()], [], "an install that was retired first opens nothing");
+});
+
+test("a worker retired by a reinstall, whose precache was taken away and that a registration brought back as the one that waits, holds its files anew and takes over when a page of its release asks (#133)", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await worker.dispatch("install");
+  await worker.dispatch("message", { data: { type: "RETIRE" } });
+  await worker.caches.delete("narrarium-precache-0.5.0");
+  await worker.caches.delete("narrarium-runtime-0.5.0");
+  // Asked as any update is: nothing is rebuilt, nothing takes over, and the page is told (no silence).
+  worker.reports.length = 0;
+  await worker.dispatch("message", { data: { type: "SKIP_WAITING" } });
+  assert.equal(worker.skipped(), 0);
+  assert.equal(worker.reports.some((r) => r.event === "activate-refused" && r.reason === "absent"), true, "the refusal is reported");
+  assert.deepEqual([...worker.caches.stores.keys()], [], "a retired worker does not rebuild by itself");
+  // Asked by a page of another release: refused too, and nothing is made.
+  await worker.dispatch("message", { data: { type: "SKIP_WAITING", rebuild: true, version: "0.4.0" } });
+  assert.equal(worker.skipped(), 0);
+  assert.deepEqual([...worker.caches.stores.keys()], []);
+  // Asked by a page of its own release after a reinstall: all the files are held again, and then it takes over.
+  await worker.dispatch("message", { data: { type: "SKIP_WAITING", rebuild: true, version: "0.5.0" } });
+  assert.deepEqual(heldBy(worker, "narrarium-precache-0.5.0").sort(), ["/", ...CRITICAL, ...REST].sort());
+  assert.equal(worker.skipped(), 1, "and it takes over");
+});
+
+test("an install of a worker retired before it began fails without a report: nothing is retried and nothing is opened (#133)", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await worker.dispatch("message", { data: { type: "RETIRE" } });
+  worker.reports.length = 0;
+  await worker.dispatch("install");
+  assert.equal(worker.reports.some((r) => r.event === "install-failed"), false);
+  assert.deepEqual([...worker.caches.stores.keys()], []);
+});
+
+test("an app shell request does not make an absent precache again (#133)", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await worker.dispatch("install");
+  await worker.caches.delete("narrarium-precache-0.5.0");
+  await worker.dispatch("message", { data: { type: "CACHE_APP_SHELL_ASSETS" } });
+  assert.deepEqual([...worker.caches.stores.keys()], []);
+});
+
 test("a worker that holds its precache still answers from it and keeps what it fetches in its runtime cache", async () => {
   const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
   await worker.dispatch("install");

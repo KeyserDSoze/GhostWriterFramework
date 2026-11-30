@@ -145,7 +145,7 @@ test("service worker uses release caches, precaches the generated manifest, and 
   assert.match(source, /request\.mode === "navigate"/);
   assert.match(source, /caches\.open\(PRECACHE_NAME\)[\s\S]*cache\.match\(scopeUrl\(\)\)[\s\S]*return fetch\(request\)/);
   // A worker whose precache is gone opens nothing (#133): the cache is only opened when it is held.
-  assert.match(source, /caches\.has\(PRECACHE_NAME\)\.then\(\(held\) => \(held \? caches\.open\(PRECACHE_NAME\) : null\)\)/);
+  assert.match(source, /caches\.has\(PRECACHE_NAME\)\.then\(\(held\) => \(held && !retired \? caches\.open\(PRECACHE_NAME\) : null\)\)/);
   assert.doesNotMatch(source, /request\.mode === "navigate"[\s\S]*fetch\(request\)[\s\S]*cache\.match\(scopeUrl\(\)\)/);
 });
 
@@ -181,7 +181,7 @@ test("the install of a release is told to the pages, tolerates a slow connection
   assert.match(source, /__NARRARIUM_CRITICAL__/);
   assert.match(source, /CACHE_REMAINING/);
   // A release takes over the pages only when its precache is whole; one that cannot be completed is refused, and the page is told.
-  assert.match(source, /event\.data\?\.type === "SKIP_WAITING"[\s\S]*cacheRemaining\(\)[\s\S]*failed === 0 \? self\.skipWaiting\(\)[\s\S]*event: "activate-refused"/);
+  assert.match(source, /event\.data\?\.type === "SKIP_WAITING"[\s\S]*cacheRemaining\(\)[\s\S]*failed === 0\) await self\.skipWaiting\(\)[\s\S]*event: "activate-refused"/);
   assert.match(source, /PRECACHE\.filter\(\(path\) => !held\.has\(path\)\)/, "the rest of the precache is fetched after the install");
   assert.doesNotMatch(source, /cache\.addAll/, "no longer all or nothing for the whole precache");
 });
