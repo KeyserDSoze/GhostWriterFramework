@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { SERVER_SCOPES, type ServerScope } from "narrarium-engine";
+import { SERVER_SCOPES, type ServerScope } from "narrarium-engine/server-protocol";
 import { HttpError, retryAfter } from "./errors.js";
 import { DeviceStore, type DeviceGrant, type PublicDevice } from "./admin-devices.js";
 import { atomicJson, atomicWrite, readJson, readPrivateText } from "./files.js";

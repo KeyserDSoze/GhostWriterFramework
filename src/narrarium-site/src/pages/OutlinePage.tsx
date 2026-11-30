@@ -384,15 +384,15 @@ export function OutlinePage() {
 
       <Tabs value={tab} onValueChange={showTab} className="flex flex-col gap-5">
         <TabsList aria-label={t("outline.tabs.label")} className="grid h-auto w-full grid-cols-3 gap-1 rounded-2xl bg-muted/70 p-1">
-          <TabsTrigger value="synopsis" data-outline-tab="synopsis" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
+          <TabsTrigger value="synopsis" aria-label={t("outline.tabs.synopsis")} data-outline-tab="synopsis" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
             <span className="font-semibold">{t("outline.tabs.synopsis")}</span>
             <span className="hidden text-xs font-normal text-muted-foreground sm:block">{t("outline.tabs.synopsisHint")}</span>
           </TabsTrigger>
-          <TabsTrigger value="bible" data-outline-tab="bible" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
+          <TabsTrigger value="bible" aria-label={t("outline.tabs.bible")} data-outline-tab="bible" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
             <span className="font-semibold">{t("outline.tabs.bible")}</span>
             <span className="hidden text-xs font-normal text-muted-foreground sm:block">{t("outline.tabs.bibleHint")}</span>
           </TabsTrigger>
-          <TabsTrigger value="studio" data-outline-tab="studio" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
+          <TabsTrigger value="studio" aria-label={t("outline.tabs.studio")} data-outline-tab="studio" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
             <span className="font-semibold">{t("outline.tabs.studio")}</span>
             <span className="hidden text-xs font-normal text-muted-foreground sm:block">{t("outline.tabs.studioHint")}</span>
           </TabsTrigger>

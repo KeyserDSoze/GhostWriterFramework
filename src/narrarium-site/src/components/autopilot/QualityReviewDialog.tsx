@@ -44,7 +44,7 @@ export function QualityReviewDialog() {
   return (
     <Dialog open={Boolean(intent)} onOpenChange={(open) => { if (!open && !busy) close(); }}>
       <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto">
-        <DialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-amber-600" />{t(request?.kind === "book-quality" ? "autopilot.qualityContinue.bookTitle" : "autopilot.qualityContinue.chapterTitle", { number: request?.chapterNumber })}</DialogTitle>
+        <DialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-amber-700 dark:text-amber-300" />{t(request?.kind === "book-quality" ? "autopilot.qualityContinue.bookTitle" : "autopilot.qualityContinue.chapterTitle", { number: request?.chapterNumber })}</DialogTitle>
         <DialogDescription>{t("autopilot.qualityContinue.description")}</DialogDescription>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">

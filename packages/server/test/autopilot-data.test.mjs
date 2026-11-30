@@ -230,7 +230,7 @@ test("S5: the rounds of the review of a chapter are in the state as the engine w
   const rounds = done.snapshot.state.plan.chapters.map((chapter) => chapter.rounds);
   assert.ok(rounds.every((list) => Array.isArray(list) && list.length >= 1 && list.length <= MAX_CHAPTER_ROUNDS), JSON.stringify(rounds));
   for (const round of rounds.flat()) {
-    assert.ok(Object.keys(round).every((key) => ["director", "readers", "verdict", "accepted", "rejected"].includes(key)), JSON.stringify(round));
+    assert.ok(Object.keys(round).every((key) => ["contentDigest", "director", "readers", "readerVotes", "wildcardVotes", "wildcards", "round", "reading", "verdict", "accepted", "rejected"].includes(key)), JSON.stringify(round));
     assert.ok(typeof round.director === "number" && round.director >= 0 && round.director <= 10);
     assert.ok(round.verdict === "approve" || round.verdict === "revise", `the verdict of the round: ${JSON.stringify(round)}`);
   }

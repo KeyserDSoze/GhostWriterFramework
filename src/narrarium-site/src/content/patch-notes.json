@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.9",
+    "date": "2026-11-30",
+    "en": {
+      "title": "Planning links, help and review states stay consistent",
+      "summary": "The Planning workspace now keeps one canonical name and route across the menu, Autopilot shortcuts, help and keyboard navigation, while quality waits are shown as reviews instead of profile errors.",
+      "changes": [
+        "Planning tabs keep clear accessible names while their explanatory text remains visible.",
+        "Autopilot history, Follow and configuration links open the Planning route consistently.",
+        "Planning and quality waits now show the correct status, and help names the explicit review required before writing."
+      ]
+    },
+    "it": {
+      "title": "Collegamenti, aiuto e stati review della Pianificazione restano coerenti",
+      "summary": "Il workspace Pianificazione usa ora un nome e una rotta canonici in menu, scorciatoie Autopilot, aiuto e navigazione da tastiera; le attese di qualità compaiono come review, non come errori dei profili.",
+      "changes": [
+        "Le tab della Pianificazione mantengono nomi accessibili chiari mentre il testo esplicativo resta visibile.",
+        "Cronologia Autopilot, Segui e collegamenti di configurazione aprono tutti la rotta Pianificazione in modo coerente.",
+        "Le attese di pianificazione e qualità mostrano lo stato corretto e l’aiuto descrive la review esplicita richiesta prima della scrittura."
+      ]
+    }
+  },
+  {
     "version": "0.167.8",
     "date": "2026-11-30",
     "en": {

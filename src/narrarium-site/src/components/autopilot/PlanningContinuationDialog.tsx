@@ -98,7 +98,7 @@ export function PlanningContinuationDialog() {
               <ul className="space-y-2">
                 {checklist.map((item) => (
                   <li key={item.text} className="flex items-start gap-2 rounded-lg border p-3 text-sm">
-                    {item.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />}
+                    {item.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />}
                     <span>{item.text}</span>
                   </li>
                 ))}

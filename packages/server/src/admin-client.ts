@@ -2,7 +2,7 @@ import { createPublicKey, randomBytes, verify } from "node:crypto";
 import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { DEFAULT_ADMIN_PORT, serverIdentityMessage, type ServerScope } from "narrarium-engine";
+import { DEFAULT_ADMIN_PORT, serverIdentityMessage, type ServerScope } from "narrarium-engine/server-protocol";
 import { ADMIN_CODE_FILE, assertAdminCode, parseScopes } from "./auth.js";
 import { readJson, readPrivateText } from "./files.js";
 import type { ServerSpendStatus, SpendSettings } from "./spend.js";

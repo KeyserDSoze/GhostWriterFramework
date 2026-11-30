@@ -493,7 +493,7 @@ describe("a book that is finished", () => {
         <Routes>
           <Route path="/app/books/:bookId/autopilot" element={<AutopilotPage />} />
           <Route path="/app/books/:bookId/autopilot/settings" element={<AutopilotSettingsPage />} />
-          <Route path="/app/books/:bookId/outline" element={<p>The Scaletta page</p>} />
+          <Route path="/app/books/:bookId/planning" element={<p>The Scaletta page</p>} />
         </Routes>
       </MemoryRouter>,
     );

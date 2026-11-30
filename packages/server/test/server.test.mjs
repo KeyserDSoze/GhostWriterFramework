@@ -75,9 +75,11 @@ test("a local book is uploaded, written by the autopilot on the server and synce
     assert.ok(planned.some((message) => message.event === "autopilot" && message.data.type === "task-started"));
     let snapshot = await client.autopilot("book-1");
     assert.equal(snapshot.state.status, "paused");
-    assert.equal(snapshot.state.plan.awaitingAuthor, true);
+    const gate = snapshot.state.planning.gates["plan-approved"];
+    assert.equal(gate.status, "waiting-author");
 
     await client.intervene("book-1", { scope: "from_now", text: "Keep the harbor cold." });
+    await client.acknowledgeAutopilotPlanningGate("book-1", { gate: "plan-approved", revision: gate.revision, contentDigest: gate.contentDigest });
     await client.startAutopilot("book-1");
     await waitForStream(client, (message) => message.event === "autopilot" && message.data.type === "run-ended");
     snapshot = await client.autopilot("book-1");

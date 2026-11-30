@@ -49,10 +49,13 @@ function Where() {
   return null;
 }
 
-function Page({ path = "/app/books/book-1/outline" }: { path?: string }) {
+function Page({ path = "/app/books/book-1/planning" }: { path?: string }) {
   return (
     <MemoryRouter initialEntries={[path]}>
-      <Routes><Route path="/app/books/:bookId/outline" element={<><OutlinePage /><Where /></>} /></Routes>
+      <Routes>
+        <Route path="/app/books/:bookId/planning" element={<><OutlinePage /><Where /></>} />
+        <Route path="/app/books/:bookId/outline" element={<><OutlinePage /><Where /></>} />
+      </Routes>
     </MemoryRouter>
   );
 }
@@ -104,7 +107,7 @@ describe("the tabs of the Synopsis page", () => {
   it("opens on the Synopsis, keeps the tab in the address, and opens the Bible in its tab and the Synopsis again", async () => {
     await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) });
     const tabs = screen.getByRole("tablist", { name: t("outline.tabs.label") });
-    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(TAB_NAMES);
+    expect(within(tabs).getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual(TAB_NAMES);
     expect(within(tabs).getByRole("tab", { name: "Synopsis" })).toHaveAttribute("aria-selected", "true");
     fireEvent.mouseDown(within(tabs).getByRole("tab", { name: "Bible" }), { button: 0 });
     await screen.findByRole("heading", { name: t("design.bible.title") });

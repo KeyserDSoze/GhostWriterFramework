@@ -330,7 +330,8 @@ test("S4-1: a number that is not a whole number above zero is no limit, and is n
       await client.startAutopilot(bookId, { brief: brief(1), options: { ...FAST, pauseAfterPlan: true }, limits });
       const snapshot = await finished(client, bookId);
       assert.equal(snapshot.state.status, "paused", JSON.stringify(limits));
-      assert.match(snapshot.state.message, /The plan is ready/, `${JSON.stringify(limits)}: the run was not cut short`);
+      assert.equal(snapshot.state.planning.gates["plan-approved"].status, "waiting-author", `${JSON.stringify(limits)}: the run stopped only at the planning gate`);
+      assert.match(snapshot.state.message, /author review|intentionally continue/i, `${JSON.stringify(limits)}: the run was not cut short`);
       assert.equal(snapshot.state.stats.tasks, 3, JSON.stringify(limits));
     }
   }, { ai: fakeAi(1) });

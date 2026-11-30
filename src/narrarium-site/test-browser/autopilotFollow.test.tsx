@@ -83,7 +83,7 @@ describe("«Follow» on a step that is over", () => {
     render(<MemoryRouter><LastDone bookId={BOOK} /></MemoryRouter>);
 
     const follow = rows().getAllByRole("link", { name: /^Follow «.*»: open / });
-    expect(follow.map((link) => link.getAttribute("href"))).toEqual([`/app/books/${BOOK}/outline`, `/app/books/${BOOK}/chapters/002-low-tide`, `/app/books/${BOOK}/chapters/001-the-glass-harbor/paragraphs/002`]);
+    expect(follow.map((link) => link.getAttribute("href"))).toEqual([`/app/books/${BOOK}/planning`, `/app/books/${BOOK}/chapters/002-low-tide`, `/app/books/${BOOK}/chapters/001-the-glass-harbor/paragraphs/002`]);
     expect(follow.map((link) => link.getAttribute("aria-label"))).toEqual(["Follow «The plan»: open the Synopsis", "Follow «The director reviews chapter 2»: open chapter 2", "Follow «Scene 2 of chapter 1»: open scene 2 of chapter 1"]);
     // The step itself still leads to the Autopilot page.
     expect(rows().getAllByRole("link", { name: /The director reviews chapter 2/ })[0].getAttribute("href")).toContain("/autopilot#task-");
@@ -100,7 +100,7 @@ describe("«Follow» on a step that is over", () => {
   it("falls back to the entry of the chapter in the Synopsis while the book does not have the chapter", () => {
     seedRun({ activities: [done("scene", { chapterNumber: 3, sceneNumber: 1 })], live: null });
     render(<MemoryRouter><LastDone bookId={BOOK} /></MemoryRouter>);
-    expect(rows().getByRole("link", { name: /^Follow «.*»: open / }).getAttribute("href")).toBe(`/app/books/${BOOK}/outline#outline-chapter-3`);
+    expect(rows().getByRole("link", { name: /^Follow «.*»: open / }).getAttribute("href")).toBe(`/app/books/${BOOK}/planning#outline-chapter-3`);
   });
 });
 
@@ -167,7 +167,7 @@ describe("«Follow along»", () => {
   const said = () => strip().querySelector("p")?.textContent ?? "";
   const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(FOLLOW_LOOK_MS + 10); });
 
-  async function follow(start = `/app/books/${BOOK}/outline`, step: AutopilotActivity | null = WRITING_1) {
+  async function follow(start = `/app/books/${BOOK}/planning`, step: AutopilotActivity | null = WRITING_1) {
     vi.useFakeTimers();
     structure();
     seedRun({ status: "running", running: true, live: step ? { activity: step } : null });
@@ -198,22 +198,22 @@ describe("«Follow along»", () => {
   it("stays on a page that is already the one the step leads to, whatever its place in the page", async () => {
     await follow(SCENE_1);
     expect(log.map((entry) => entry.path)).toEqual([SCENE_1]);
-    await follow(`/app/books/${BOOK}/outline`, runningStep("plan", "Planning", { id: "live-plan" }));
+    await follow(`/app/books/${BOOK}/planning`, runningStep("plan", "Planning", { id: "live-plan" }));
     cleanup();
-    await follow(`/app/books/${BOOK}/outline`, runningStep("design-chapter-review", "Reviewing the entry", { id: "live-entry", chapterNumber: 1 }));
-    expect(log.map((entry) => entry.path)).toEqual([`/app/books/${BOOK}/outline`]);
+    await follow(`/app/books/${BOOK}/planning`, runningStep("design-chapter-review", "Reviewing the entry", { id: "live-entry", chapterNumber: 1 }));
+    expect(log.map((entry) => entry.path)).toEqual([`/app/books/${BOOK}/planning`]);
   });
 
   it("never moves a page that has changes that were not saved: it says so and offers to go, which the author does when they choose", async () => {
     useSaveStore.setState({ current: { dirty: true, save: () => true } });
     await follow();
-    expect(at()).toBe(`/app/books/${BOOK}/outline`);
+    expect(at()).toBe(`/app/books/${BOOK}/planning`);
     expect(within(strip()).getByText("You have unsaved changes here, so the page stays.")).toBeTruthy();
     const go = within(strip()).getByRole("button", { name: "Go to scene 1 of chapter 1" });
 
     // Time does not make it move; the author's tap does, and it is not taken for the author leaving.
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
-    expect(at()).toBe(`/app/books/${BOOK}/outline`);
+    expect(at()).toBe(`/app/books/${BOOK}/planning`);
     fireEvent.click(go);
     await settle();
     expect(at()).toBe(SCENE_1);
@@ -234,7 +234,7 @@ describe("«Follow along»", () => {
     const field = document.getElementById("note") as HTMLTextAreaElement;
     field.focus();
     await follow();
-    expect(at()).toBe(`/app/books/${BOOK}/outline`);
+    expect(at()).toBe(`/app/books/${BOOK}/planning`);
     expect(within(strip()).getByText("You are typing, so the page stays.")).toBeTruthy();
     expect(document.activeElement).toBe(field);
 
@@ -246,7 +246,7 @@ describe("«Follow along»", () => {
   it("does not move the page under a window that is open, and goes when it closes", async () => {
     document.body.insertAdjacentHTML("beforeend", "<div role='dialog' id='window'></div>");
     await follow();
-    expect(at()).toBe(`/app/books/${BOOK}/outline`);
+    expect(at()).toBe(`/app/books/${BOOK}/planning`);
     expect(within(strip()).getByText("A window is open, so the page stays.")).toBeTruthy();
     document.getElementById("window")?.remove();
     await settle();
@@ -254,11 +254,11 @@ describe("«Follow along»", () => {
   });
 
   it("leaves the page alone for a moment after the author touched it (a key, a pointer, a wheel, a finger), and does not say it is held", async () => {
-    await follow(`/app/books/${BOOK}/outline`, null);
+    await follow(`/app/books/${BOOK}/planning`, null);
     fireEvent.keyDown(document.body, { key: "a" });
     await running(WRITING_1);
     await act(async () => { await vi.advanceTimersByTimeAsync(FOLLOW_IDLE_MS - 600); });
-    expect(at()).toBe(`/app/books/${BOOK}/outline`);
+    expect(at()).toBe(`/app/books/${BOOK}/planning`);
     expect(within(strip()).queryByRole("button", { name: /^Go to/ })).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(1_200); });
     expect(at()).toBe(SCENE_1);
@@ -305,7 +305,7 @@ describe("«Follow along»", () => {
   });
 
   it("goes on when the author takes the link «Follow» of the panel to the page the autopilot works on: that is not going elsewhere", async () => {
-    await follow(`/app/books/${BOOK}/outline`, null);
+    await follow(`/app/books/${BOOK}/planning`, null);
     // The author has just touched the page, so it waits for them; they take the link of the panel to where the step leads.
     fireEvent.keyDown(document.body, { key: "a" });
     await running(WRITING_1);
@@ -337,10 +337,10 @@ describe("«Follow along»", () => {
   });
 
   it("says that it waits for the first step of a book that has not begun one", async () => {
-    await follow(`/app/books/${BOOK}/outline`, null);
+    await follow(`/app/books/${BOOK}/planning`, null);
     seedRun({ status: "running", live: null, activities: [] });
     expect(said()).toBe("Following the autopilot: it has not started a step yet.");
-    expect(at()).toBe(`/app/books/${BOOK}/outline`);
+    expect(at()).toBe(`/app/books/${BOOK}/planning`);
   });
 
   it("is named, in both languages, as the strip that follows the autopilot and as the way to stop it", async () => {

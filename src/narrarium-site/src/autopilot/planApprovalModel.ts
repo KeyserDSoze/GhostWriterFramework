@@ -13,10 +13,10 @@ import { parseVerdictLine } from "@/autopilot/bandModel";
  */
 export type PlanReviewMode = "approve" | "revise";
 
-export function planReviewMode(state: Pick<AutopilotState, "plan" | "status"> | null | undefined, running: boolean): PlanReviewMode | null {
+export function planReviewMode(state: Pick<AutopilotState, "plan" | "status" | "planning"> | null | undefined, running: boolean): PlanReviewMode | null {
   const plan = state?.plan;
   if (!plan || running || state.status === "running") return null;
-  if (plan.awaitingAuthor) return "approve";
+  if (plan.awaitingAuthor || state.planning?.gates["plan-approved"]?.status === "waiting-author") return "approve";
   if (state.status !== "paused" && state.status !== "idle") return null;
   if (plan.approved || pendingPlanChanges(plan).length === 0) return null;
   return "revise";

@@ -33,9 +33,9 @@ test("the Italian of the Synopsis is written in Italian, not copied from English
   const italian = new Map(italianTexts());
   const copied = englishTexts().filter(([key, value]) => !same.has(key) && italian.get(key) === value).map(([key]) => key);
   assert.deepEqual(copied, []);
-  // Changed on purpose: the Outline (Scaletta) is called the Synopsis (Sinossi) wherever the author reads it; its folder is still `outline/`.
-  assert.equal(outlineIt.outline.title, "Sinossi");
-  assert.equal(outlineEn.outline.title, "Synopsis");
+  // The page is the parent Planning workspace; Synopsis remains the first functional tab and the repository folder is still `outline/`.
+  assert.equal(outlineIt.outline.title, "Pianificazione");
+  assert.equal(outlineEn.outline.title, "Planning");
 });
 
 test("the app entry carries only the menu label of the Synopsis: its page brings the rest", () => {

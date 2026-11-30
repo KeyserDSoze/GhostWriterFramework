@@ -1,6 +1,6 @@
 {
   "name": "narrarium-engine",
-  "version": "0.1.46",
+  "version": "0.1.47",
   "type": "module",
   "description": "Shared Narrarium engine: autopilot, director, simulated readers, and personal-server sync. The same code runs in the browser app and in the npx server.",
   "license": "MIT",
@@ -19,6 +19,10 @@
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
+    },
+    "./server-protocol": {
+      "types": "./dist/server/protocol.d.ts",
+      "import": "./dist/server/protocol.js"
     },
     "./annotations": {
       "types": "./dist/annotations/index.d.ts",

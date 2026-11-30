@@ -1,5 +1,5 @@
 import { X509Certificate, createPublicKey, verify as verifySignature, type KeyObject } from "node:crypto";
-import { SERVER_PACKAGE_NAME, type ServerUpdateReason } from "narrarium-engine";
+import { SERVER_PACKAGE_NAME, type ServerUpdateReason } from "narrarium-engine/server-protocol";
 import { certificateExtensions, derGeneralNames, derUtf8String, plainText, type CertificateExtension } from "./der.js";
 
 export const NPM_SERVER_PACKAGE = SERVER_PACKAGE_NAME;

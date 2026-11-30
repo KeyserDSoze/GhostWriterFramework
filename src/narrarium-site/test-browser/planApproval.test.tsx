@@ -418,7 +418,7 @@ describe("in Italian", () => {
     seedWaiting({ plan: { readerReactions: READERS } });
     render(<Page />);
     expect(within(approval()).getByRole("heading", { level: 2, name: "Il piano è pronto" })).toBeInTheDocument();
-    expect(within(approval()).getByRole("button", { name: "Approva il piano e continua" })).toBeInTheDocument();
+    expect(within(approval()).getByRole("button", { name: "Rivedi la Pianificazione e continua" })).toBeInTheDocument();
     expect(within(chapterOf(2)).getByRole("button", { name: "Chiedi una modifica al capitolo 2" })).toBeInTheDocument();
     expect(region("Cosa ne pensano i lettori")).toHaveTextContent("Interesse 7/10");
     expect(region("Il voto del direttore")).toHaveTextContent("Approvato");

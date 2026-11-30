@@ -87,7 +87,7 @@ function Page({ path = SETTINGS }: { path?: string }) {
       <Routes>
         <Route path="/app/books/:bookId/autopilot/settings" element={<AutopilotSettingsPage />} />
         <Route path="/app/books/:bookId/autopilot" element={<p>The live page</p>} />
-        <Route path="/app/books/:bookId/outline" element={<p>The Scaletta page</p>} />
+        <Route path="/app/books/:bookId/planning" element={<p>The Planning page</p>} />
       </Routes>
       <Where />
     </MemoryRouter>
@@ -227,7 +227,7 @@ describe("the overview of the configuration", () => {
     expect(within(overview).getByText(/Chapter 1: the wall cracks\./)).toBeInTheDocument();
     expect(within(overview).queryAllByRole("textbox")).toEqual([]);
     expect(within(overview).queryAllByRole("spinbutton")).toEqual([]);
-    expect(within(overview).getByRole("link", { name: t("autopilot.config.overview.edit") })).toHaveAttribute("href", `${ROOT}/outline`);
+    expect(within(overview).getByRole("link", { name: t("autopilot.config.overview.edit") })).toHaveAttribute("href", `${ROOT}/planning`);
   });
 
   it("says that the entries of the Synopsis bind over the brief's plot, and «Use my Synopsis only» empties that plot once the author confirms (#125)", async () => {
@@ -359,7 +359,7 @@ describe("a Scaletta with no chapters", () => {
     await screen.findByText(IDEA);
     const overview = panel("overview");
     expect(within(overview).getByText(EMPTY)).toBeInTheDocument();
-    expect(within(overview).getAllByRole("link", { name: t("autopilot.config.overview.edit") })[0]).toHaveAttribute("href", `${ROOT}/outline`);
+    expect(within(overview).getAllByRole("link", { name: t("autopilot.config.overview.edit") })[0]).toHaveAttribute("href", `${ROOT}/planning`);
     const start = within(document.querySelector("[data-autopilot-start]") as HTMLElement).getByRole("button", { name: t("autopilot.actions.start") });
     expect(start).toBeDisabled();
     expect(document.getElementById(start.getAttribute("aria-describedby") ?? "")).toHaveTextContent(EMPTY);
@@ -621,11 +621,11 @@ describe("the profiles used", () => {
   const row = (key: string) => within(profiles()).getByRole("link", { name: t(key) }).closest("li") as HTMLElement;
   const status = (key: string) => row(key).querySelector("[data-profile-status]")?.getAttribute("data-profile-status");
 
-  it("lead to the director, the ghostwriters, the evaluation style and the simulated readers, with the state of each", async () => {
+  it("lead to the director, Brainstormer, ghostwriters, evaluation style and simulated readers, with the state of each", async () => {
     seedRun({ status: "paused" });
     render(<Page />);
     const links = within(profiles()).getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([`${ROOT}/director`, `${ROOT}/ghostwriters`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`]);
     await waitFor(() => expect(status("director.title")).toBe("present"));
     expect(within(row("director.title")).getByText(t("autopilot.config.profiles.status.present"))).toBeInTheDocument();
     expect(status("ghostwriters.title")).toBe("default");

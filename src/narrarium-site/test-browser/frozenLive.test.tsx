@@ -174,7 +174,7 @@ describe.each<Language>(["en", "it"])("a question about a change (%s)", (languag
     const card = await screen.findByRole("region", { name: t("autopilot.question.kinds.outline-change") });
     expect(within(card).getAllByRole("button").map((button) => button.textContent).slice(0, 3)).toEqual(["rewrite-to-outline", "keep-text", "mark-reviewed"].map((id) => t(`frozen.actions.${id}`)));
     expect(within(card).getByLabelText(t("autopilot.question.answer"))).toHaveAccessibleDescription(t("autopilot.question.freeTextOutline"));
-    expect(within(card).getByRole("link", { name: t("autopilot.question.openOutline") })).toHaveAttribute("href", `/app/books/${BOOK_ID}/outline`);
+    expect(within(card).getByRole("link", { name: t("autopilot.question.openOutline") })).toHaveAttribute("href", `/app/books/${BOOK_ID}/planning`);
   });
 
   it("is named for what it is about in the mini-player too", () => {

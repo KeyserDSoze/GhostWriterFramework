@@ -24,7 +24,7 @@ export function ReviewParticipationList({ state, target, contentDigest, chapterN
           <Badge variant="outline">{t(`autopilot.qualityContinue.roles.${participant.role === "evaluation-style" ? "evaluationStyle" : participant.role === "brainstormer" ? "brainstormer" : participant.role === "ghostwriter" ? "ghostwriter" : participant.role}`)}</Badge>
           <span className={participant.status === "required-missing" ? "font-medium text-destructive" : "text-muted-foreground"}>{t(`autopilot.qualityContinue.participationStatus.${participant.status}`)}</span>
           {participant.rating !== undefined && <span className="tabular-nums">{participant.rating}/10</span>}
-          {participant.path && <span className="w-full truncate text-[11px] text-muted-foreground">{participant.path}</span>}
+          {participant.path && <span className="w-full truncate text-xs text-muted-foreground">{participant.path}</span>}
         </li>
       ))}
     </ul>

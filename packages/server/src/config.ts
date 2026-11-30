@@ -2,7 +2,8 @@ import { createHash, createPrivateKey, generateKeyPairSync, randomUUID, sign, ty
 import * as fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { AI_CALL_BUDGETS, DEFAULT_ADMIN_PORT, DEFAULT_SERVER_PORT, pickAiRuntimeConfig, serverIdentityMessage, type AiRuntimeConfig, type ServerBookStorage } from "narrarium-engine";
+import { AI_CALL_BUDGETS, pickAiRuntimeConfig, type AiRuntimeConfig } from "narrarium-engine";
+import { DEFAULT_ADMIN_PORT, DEFAULT_SERVER_PORT, serverIdentityMessage, type ServerBookStorage } from "narrarium-engine/server-protocol";
 import { AI_CALLS_DIRECTORY } from "./ai-calls.js";
 import { HttpError } from "./errors.js";
 import { KeyedMutex } from "./fs-store.js";

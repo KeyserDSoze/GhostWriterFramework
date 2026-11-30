@@ -1,4 +1,5 @@
-import { SERVER_CALLS_MAX_PAGE_LIMIT, SERVER_CALLS_PAGE_LIMIT, SERVER_CALL_TEXT_MAX_BYTES, isSafeAiCallId, type AiCallField } from "narrarium-engine";
+import { SERVER_CALLS_MAX_PAGE_LIMIT, SERVER_CALLS_PAGE_LIMIT, SERVER_CALL_TEXT_MAX_BYTES } from "narrarium-engine/server-protocol";
+import { isSafeAiCallId, type AiCallField } from "narrarium-engine";
 import { AI_CALL_FIELD_MAX_BYTES } from "./ai-calls.js";
 import { HttpError } from "./errors.js";
 

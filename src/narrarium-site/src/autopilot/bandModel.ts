@@ -40,7 +40,7 @@ export function stageOfTask(kind: AutopilotTaskKind | undefined): CycleStage | "
   }
 }
 
-type CycleState = Pick<AutopilotState, "plan" | "review" | "options">;
+type CycleState = Pick<AutopilotState, "plan" | "review" | "options" | "planning">;
 
 /**
  * The chapter in progress and where it is in its cycle. The step that runs now says it first (it is newer than the saved state); with none,
@@ -50,7 +50,8 @@ type CycleState = Pick<AutopilotState, "plan" | "review" | "options">;
 export function chapterCycle(state: CycleState | null, live: Pick<AutopilotActivity, "task" | "chapterNumber"> | null | undefined): ChapterCycle | null {
   const plan = state?.plan;
   // A plan that waits for the author has no chapter in progress yet: nothing is written until it is approved.
-  const current = plan?.approved && !plan.awaitingAuthor ? plan.chapters.find((chapter) => chapter.status !== "done") : undefined;
+  const planning = Boolean(plan?.awaitingAuthor || state?.planning?.gates["plan-approved"]?.status === "waiting-author");
+  const current = plan?.approved && !planning ? plan.chapters.find((chapter) => chapter.status !== "done") : undefined;
   const review = state?.review && current && state.review.chapterNumber === current.number ? state.review : null;
   if (live) {
     const stage = stageOfTask(live.task);
@@ -107,8 +108,8 @@ export interface ClosedChapter {
  * The chapter the last step closed, for a run that paused right after it (“Chapter 4 approved: read it and resume”): the one the author is
  * asked to read. None while the run goes on, when the last step is not the closing of a chapter, or while the plan waits for the author.
  */
-export function closedChapterToRead(state: Pick<AutopilotState, "plan"> | null, activities: readonly AutopilotActivity[], status: AutopilotStatus | undefined): ClosedChapter | null {
-  if (!state || status !== "paused" || state.plan?.awaitingAuthor) return null;
+export function closedChapterToRead(state: Pick<AutopilotState, "plan" | "planning"> | null, activities: readonly AutopilotActivity[], status: AutopilotStatus | undefined): ClosedChapter | null {
+  if (!state || status !== "paused" || state.plan?.awaitingAuthor || state.planning?.gates["plan-approved"]?.status === "waiting-author") return null;
   const last = activities[activities.length - 1];
   if (!last || last.task !== "consolidate" || last.status !== "succeeded" || last.chapterNumber === undefined) return null;
   return { number: last.chapterNumber, slug: state.plan?.chapters.find((chapter) => chapter.number === last.chapterNumber)?.slug };

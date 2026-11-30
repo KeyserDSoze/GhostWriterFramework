@@ -28,8 +28,10 @@ const forbidden = ["e2e-google-token", "e2e-google-user", "E2E builds use a dete
 // under the limit, so a release that added a few hundred bytes to the entry or to what it preloads would pass the deploy's checks and stop the publication
 // of the packages, as the docs route did on 0.152.0. Nothing of 0.154.0 is in it (0 raw bytes): the limit is that size plus at least 1_500 bytes, rounded
 // up as above.
-const INITIAL_ENTRY_RAW_BUDGET = 412_000;
-const INITIAL_ENTRY_GZIP_BUDGET = 135_000;
+// Raised in 0.167.9: explicit Planning/quality continuation is mounted from the shell so any page can receive a Resume gate.
+// The dialogs remain lazy, but the two stores and state guards add about 4 KB raw to the entry. Entry 414_243 at the publish base.
+const INITIAL_ENTRY_RAW_BUDGET = 416_000;
+const INITIAL_ENTRY_GZIP_BUDGET = 136_500;
 // Raised in 0.157.0 from 647_000 to 648_000 (the graph is 647_502/211_223): a page that runs an older release than the site (its files are gone, and the service worker serves it its old pages
 // again at every reload) now mends itself or lets one press end on the new version: the way out (reinstalling the app files, once the site is known to serve a newer version, never over an
 // autopilot or an unsaved edit), the loop detection across a reload, what the prompt says it is doing, and its texts in two languages. It has to be in the entry, because the files that would
@@ -43,8 +45,8 @@ const INITIAL_ENTRY_GZIP_BUDGET = 135_000;
 // only, one reinstall at a time, and the order in which the workers are told to stop writing and awaited before the caches go. It is in the entry and in every route's closure because the files
 // that would carry it are the old release's, the ones that are gone. Entry 410_361 and initial graph 648_902/211_705 at /GhostWriterFramework/ (the base of the job that publishes the packages).
 // What the lifecycle costs is the lifecycle: nothing else is in it. Each limit is what it measures there plus at least 1_500 bytes, rounded up as above.
-const INITIAL_GRAPH_RAW_BUDGET = 651_000;
-const INITIAL_GRAPH_GZIP_BUDGET = 214_000;
+const INITIAL_GRAPH_RAW_BUDGET = 655_000;
+const INITIAL_GRAPH_GZIP_BUDGET = 216_000;
 // The text of each document is a chunk of its own (its source ends in `.md?raw`), loaded when the document is opened: the largest one has a limit of
 // its own, so that no page of the documentation grows unseen now that the docs route no longer carries the texts.
 // The largest is the engine's README, the contract of the whole engine (183_102/60_198 as a chunk in 0.94.0); the limit leaves it a quarter more to grow, and a document
@@ -223,7 +225,7 @@ report.budgets.routes = {
   // Raised in 0.158.0 with the entry (see above): at /GhostWriterFramework/ the route measures 719_003/237_912, 997/1_088 bytes under the limit (718_862/237_874 at /).
   // Raised in 0.163.0, only in gzip (it was 239_500): the entry carries the guard of the replacement of the app files against a worker that comes back (src/lib/staleHeal.ts, about 140 raw bytes in every route that loads
   // the entry); at /GhostWriterFramework/ the route measures 238_015 compressed, 1_485 under the limit, less than the 1_500 the limits keep for that build; the rule above gives the new one.
-  home: { rawBytes: 722_000, gzipBytes: 240_000 }, // 719_003/238_015 at /GhostWriterFramework/ (0.163.0), 718_862/237_874 at /
+  home: { rawBytes: 726_000, gzipBytes: 242_000 }, // 719_003/238_015 at /GhostWriterFramework/ (0.163.0); 0.167.9 adds the shell planning gates
   // The index of the documents and the page, not their texts (1_363_407/446_811 with every text inside, before they were split out).
   // Raised in 0.153.0 (it was 839_000/273_000, set for 830_444/270_211): at /GhostWriterFramework/, the base of the build of the job Publish npm packages, the
   // route measured 839_037/272_770, 37 bytes over, and that stopped the publication of the engine 0.1.37 (site 0.152.0); the deploy's checks build it at /,
@@ -232,7 +234,7 @@ report.budgets.routes = {
   // entry's (see above). The limit is the larger of the two builds plus about 1_500 bytes, rounded up as above.
   // Raised in 0.158.0, only in gzip, with the entry (see above): at /GhostWriterFramework/ the route measures 841_337/273_434, 1_066 compressed bytes under the limit (841_196/273_392 at /).
   // Raised in 0.163.0 (it was 843_000/275_000) with the entry, as the home route: at /GhostWriterFramework/ it measures 841_551/273_532, 1_449/1_468 bytes under the limit.
-  docs: { rawBytes: 845_000, gzipBytes: 275_500 }, // 0.167.0: 842_593 raw at /GhostWriterFramework/, the update manager and the reinstall lifecycle (below) are in every route; before it 841_551/273_532 at /GhostWriterFramework/ (0.163.0), 841_196/273_392 at /
+  docs: { rawBytes: 849_000, gzipBytes: 277_000 }, // 0.167.0: 842_593 raw at /GhostWriterFramework/; 0.167.9 adds the shell planning gates
   // The page of the MCP: the list of the tools of a book's MCP and the texts of its section load with it and with no other page (849_032/274_452 with
   // every tool of the local package and the whole docs page in it, before it was split out of the docs route).
   // Raised in 0.142.0 (it was 794_000/254_500, and 0.141.0 left the route 793_612/254_184, 388/316 bytes under it): the wildcards put 1_827/446 bytes in it,
@@ -249,10 +251,10 @@ report.budgets.routes = {
   // Raised in 0.163.0, only in raw bytes (it was 801_000), with the entry, as the home route: at /GhostWriterFramework/ it measures 799_539, 1_461 under the limit.
   // Raised in 0.165.0, only in gzip, by 500 bytes: the entry carries what the top bar of a phone needs to hold the essentials and keep the rest in a sheet (the media query and the title);
   // at /GhostWriterFramework/ the route measures 799_616/256_031, 1_469 compressed bytes under the old limit, and the limit keeps 1_969 bytes of room.
-  mcp: { rawBytes: 803_000, gzipBytes: 258_000 }, // 0.167.0: 800_581 raw at /GhostWriterFramework/ (the reinstall lifecycle, below); before it 799_616/256_031 at /GhostWriterFramework/ (0.165.0), 799_184/255_840 at /
+  mcp: { rawBytes: 807_000, gzipBytes: 259_500 }, // 0.167.0: 800_581 raw at /GhostWriterFramework/; 0.167.9 adds the shell planning gates
   // Raised in 0.158.0, only in gzip, with the entry (see above): at /GhostWriterFramework/ the sign-in measures 938_345/292_220, 280 compressed bytes under the limit (938_183/292_171 at /).
   // Raised in 0.163.0, only in raw bytes (it was 940_000), with the entry, as the home route: at /GhostWriterFramework/ the sign-in measures 938_558, 1_442 under the limit.
-  login: { rawBytes: 942_000, gzipBytes: 295_000 }, // 0.167.0: 939_604 raw and 292_590 gzip at /GhostWriterFramework/ (the reinstall lifecycle, below); before it 938_558 raw at /GhostWriterFramework/ (0.163.0), 938_183/292_171 at /
+  login: { rawBytes: 946_000, gzipBytes: 296_500 }, // 0.167.0: 939_604 raw and 292_590 gzip at /GhostWriterFramework/; 0.167.9 adds the shell planning gates
   // Raised in 0.107.0 by the same margin (it was 2_703_000/819_500 for 2_675_530/810_894): the store of the shell follows the text of the step that runs
   // by the engine's own rule (applyLiveProgress, a chunk of 1_568/614 bytes it shares with the autopilot), so that no panel can disagree with the engine.
   // Raised in 0.112.0 by the same rule (it was 2_718_000/829_000; 0.110.0 and 0.111.0 brought the shell to 2_688_636/823_284): the branch of the book in
@@ -281,7 +283,8 @@ report.budgets.routes = {
   // At /GhostWriterFramework/ the shell measures 2_745_934/857_025; the limit leaves 1_566 bytes of room.
   // Raised in 0.167.3, only in raw bytes: the compound-save registry and the workflow-wide Story Bible instructions add 3_614 raw bytes to the shell,
   // while gzip stays below its existing limit at 858_157. At /GhostWriterFramework/ the measured route graph is 2_749_548/858_157.
-  appShell: { rawBytes: 2_751_000, gzipBytes: 860_000 }, // 2_749_548/858_157 at /GhostWriterFramework/
+  // Raised in 0.167.9 with the entry: Planning and quality stores plus lazy continuation entry points add about 4 KB to every app-shell route.
+  appShell: { rawBytes: 2_756_000, gzipBytes: 862_000 }, // 2_749_548/858_157 at /GhostWriterFramework/ before 0.167.9
 };
 for (const [name, budget] of Object.entries(report.budgets.routes)) {
   const actual = routeGraphs[name];

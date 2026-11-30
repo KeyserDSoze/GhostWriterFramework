@@ -32,7 +32,9 @@ describe("editor review dirty transitions", () => {
 
   it("keeps the ghostwriter editor inside the mobile viewport", () => {
     const ghostwriters = readFileSync(resolve(process.cwd(), "src/pages/GhostwritersPage.tsx"), "utf8");
-    expect(ghostwriters).toContain("max-w-full gap-6 overflow-x-hidden lg:grid-cols-[300px_minmax(0,1fr)]");
+    const workspace = readFileSync(resolve(process.cwd(), "src/components/book/MasterDetailWorkspace.tsx"), "utf8");
+    expect(workspace).toContain("max-w-full gap-5 overflow-x-hidden lg:grid-cols-[18rem_minmax(0,1fr)]");
+    expect(ghostwriters).toContain("<MasterDetailWorkspace");
     expect(ghostwriters).toContain("flex min-w-0 flex-wrap items-center justify-between gap-2");
     expect(ghostwriters).toContain("min-w-0 truncate");
   });

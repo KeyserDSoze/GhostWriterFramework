@@ -49,10 +49,13 @@ function Where() {
   return null;
 }
 
-function Page({ path = "/app/books/book-1/outline" }: { path?: string }) {
+function Page({ path = "/app/books/book-1/planning" }: { path?: string }) {
   return (
     <MemoryRouter initialEntries={[path]}>
-      <Routes><Route path="/app/books/:bookId/outline" element={<><OutlinePage /><Where /></>} /></Routes>
+      <Routes>
+        <Route path="/app/books/:bookId/planning" element={<><OutlinePage /><Where /></>} />
+        <Route path="/app/books/:bookId/outline" element={<><OutlinePage /><Where /></>} />
+      </Routes>
     </MemoryRouter>
   );
 }

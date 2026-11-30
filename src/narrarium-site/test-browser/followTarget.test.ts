@@ -29,20 +29,20 @@ describe("the page a step leads to", () => {
   });
 
   it("is the entry of the chapter in the Synopsis while the book does not have the chapter yet", () => {
-    expect(target("write", { chapterNumber: 3, sceneNumber: 1 })).toEqual({ href: "/app/books/book%201/outline#outline-chapter-3", kind: "synopsis", chapter: 3 });
-    expect(target("scenes", { chapterNumber: 1 }, [])).toEqual({ href: "/app/books/book%201/outline#outline-chapter-1", kind: "synopsis", chapter: 1 });
+    expect(target("write", { chapterNumber: 3, sceneNumber: 1 })).toEqual({ href: "/app/books/book%201/planning#outline-chapter-3", kind: "synopsis", chapter: 3 });
+    expect(target("scenes", { chapterNumber: 1 }, [])).toEqual({ href: "/app/books/book%201/planning#outline-chapter-1", kind: "synopsis", chapter: 1 });
   });
 
   it("is the Synopsis for the concept and the plan, and the entry of the chapter for the design of one", () => {
     for (const task of ["concept", "plan", "plan-review", "replan", "plan-reader"] as const) {
-      expect(target(task), task).toEqual({ href: "/app/books/book%201/outline", kind: "synopsis" });
+      expect(target(task), task).toEqual({ href: "/app/books/book%201/planning", kind: "synopsis" });
     }
-    expect(target("design-chapter-review", { chapterNumber: 4 })).toEqual({ href: "/app/books/book%201/outline#outline-chapter-4", kind: "synopsis", chapter: 4 });
+    expect(target("design-chapter-review", { chapterNumber: 4 })).toEqual({ href: "/app/books/book%201/planning#outline-chapter-4", kind: "synopsis", chapter: 4 });
   });
 
   it("is the Studio of the Synopsis for the pitches, the coherence, the room of the wildcards and «Review and complete»", () => {
     for (const task of ["design-pitches", "design-pitch-review", "design-coherence", "wildcards", "design-complete", "design-complete-reader", "design-complete-review", "design-review-rewrite"] as const) {
-      expect(target(task, { chapterNumber: 2 }), task).toEqual({ href: "/app/books/book%201/outline?tab=studio", kind: "studio" });
+      expect(target(task, { chapterNumber: 2 }), task).toEqual({ href: "/app/books/book%201/planning?tab=studio", kind: "studio" });
     }
   });
 
@@ -63,8 +63,8 @@ describe("the page a step leads to", () => {
 
 describe("whether two addresses are the same page", () => {
   it("is so when only the place in the page differs", () => {
-    expect(samePage("/app/books/b/outline#outline-chapter-3", "/app/books/b/outline")).toBe(true);
-    expect(samePage("/app/books/b/outline?tab=studio", "/app/books/b/outline")).toBe(false);
+    expect(samePage("/app/books/b/planning#outline-chapter-3", "/app/books/b/planning")).toBe(true);
+    expect(samePage("/app/books/b/planning?tab=studio", "/app/books/b/planning")).toBe(false);
     expect(samePage("/app/books/b/chapters/001-a", "/app/books/b/chapters/002-b")).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_ADMIN_PORT, DEFAULT_SERVER_PORT } from "narrarium-engine";
+import { DEFAULT_ADMIN_PORT, DEFAULT_SERVER_PORT } from "narrarium-engine/server-protocol";
 import { readAdminCode, readAdminCodeFile, readLocalSpend, requestLocalClientToken, rotateLocalAdminCode, setLocalAdminCode, updateLocalSpend } from "./admin-client.js";
 import { autostartStatus, configureAutostart } from "./autostart.js";
 import { loadServerConfig } from "./config.js";

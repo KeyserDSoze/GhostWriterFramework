@@ -206,7 +206,7 @@ test("the author chooses among alternative pitches, the design is reviewed chapt
   await live.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });
   await expect(live.locator("[data-design-choice-notice]").getByRole("heading", { name: "Waiting for you: choose the pitch the book is designed from" })).toBeVisible({ timeout: 30_000 });
   await expect(live.getByText("there are problems in the profile files")).toHaveCount(0);
-  await expect(live.locator("[data-design-choice-notice]").getByRole("link", { name: "Choose the pitch in the Studio" })).toHaveAttribute("href", /\/outline\?tab=studio#studio-design-pitches$/);
+  await expect(live.locator("[data-design-choice-notice]").getByRole("link", { name: "Choose the pitch in the Studio" })).toHaveAttribute("href", /\/planning\?tab=studio#studio-design-pitches$/);
   await live.close();
 
   // She chooses another pitch than the director's, and goes on.
