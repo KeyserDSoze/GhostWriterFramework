@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.166.0",
+    "date": "2026-11-30",
+    "en": {
+      "title": "Follow the autopilot from the live panel: go to the page it works on, or let your page follow it",
+      "summary": "The live panel (the autopilot button at the bottom) now takes you to what the autopilot is doing. «Follow» opens the page of the step it does now, and every row of «Last done» has its own «Follow» for the page that step concerned. «Follow along» keeps your page in step with the run, without ever moving it under your hands.",
+      "changes": [
+        "«Follow», on the card of each book in the live panel, opens the page of the step the autopilot does now (or did last): the scene or the chapter it writes, the readers' notes on a chapter, the entry of the chapter in the Synopsis, the Studio of the Synopsis for the pitches and the wildcards, and the Autopilot page for the last judgement.",
+        "Every row of «Last done» has its own «Follow» (an icon, with the word where there is room) that opens the page that step concerned, besides the link to the step on the Autopilot page.",
+        "«Follow along», next to «Follow», keeps your page where the autopilot works: a strip at the top of the page says what it follows, and the page goes to the next scene, chapter or the Synopsis as the run moves on, as one step of the history first and then in its place.",
+        "It never takes the page from you: not while you type, not while you have changes that were not saved (the strip tells you, and offers «Go to…»; the app still asks before it leaves what you wrote), not while a window is open, and not just after you touched the page. It never moves the keyboard focus, and it says where it went to screen readers.",
+        "One tap on «Stop following» ends it. It also stops by itself, and says so, when you go to another page yourself (it would only pull you back) and when the autopilot is done.",
+        "It works for the books that run in this browser and on your personal server alike, in English and in Italian, and on a phone: the panel's sheet closes when «Follow» takes you somewhere, and the buttons are at least 44 px."
+      ]
+    },
+    "it": {
+      "title": "Segui l'autopilot dal pannello in diretta: vai alla pagina su cui lavora, o lascia che la tua pagina lo segua",
+      "summary": "Il pannello in diretta (il pulsante dell'autopilot in basso) ora ti porta dove l'autopilot sta lavorando. «Segui» apre la pagina del passo che sta facendo, e ogni riga di «Ultime cose fatte» ha il suo «Segui» per la pagina di cui quel passo si è occupato. «Segui in diretta» tiene la tua pagina al passo con la corsa, senza mai spostartela sotto le mani.",
+      "changes": [
+        "«Segui», sulla scheda di ogni libro nel pannello in diretta, apre la pagina del passo che l'autopilot sta facendo (o ha fatto per ultimo): la scena o il capitolo che scrive, le note dei lettori su un capitolo, la voce del capitolo nella Sinossi, lo Studio della Sinossi per i pitch e i Fuori dal coro, e la pagina dell'Autopilot per il giudizio finale.",
+        "Ogni riga di «Ultime cose fatte» ha il suo «Segui» (un'icona, con la parola dove c'è spazio) che apre la pagina di cui quel passo si è occupato, oltre al link al passo nella pagina dell'Autopilot.",
+        "«Segui in diretta», accanto a «Segui», tiene la tua pagina dove lavora l'autopilot: una striscia in cima alla pagina dice che cosa segue, e la pagina passa alla scena, al capitolo o alla Sinossi successivi man mano che la corsa avanza, prima come un passo della cronologia e poi al suo posto.",
+        "Non ti porta mai via la pagina: non mentre scrivi, non mentre hai modifiche non salvate (la striscia te lo dice e propone «Vai a…»; l'app chiede comunque conferma prima di lasciare ciò che hai scritto), non mentre c'è una finestra aperta e non subito dopo che hai toccato la pagina. Non sposta mai il focus della tastiera e dice dove è andata a chi usa uno screen reader.",
+        "Un tocco su «Smetti di seguire» lo ferma. Si ferma anche da solo, dicendolo, quando vai tu su un'altra pagina (ti riporterebbe solo indietro) e quando l'autopilot ha finito.",
+        "Funziona allo stesso modo per i libri che girano in questo browser e sul tuo server personale, in italiano e in inglese, e da telefono: il foglio del pannello si chiude quando «Segui» ti porta altrove, e i pulsanti sono alti almeno 44 px."
+      ]
+    }
+  },
+  {
     "version": "0.165.0",
     "date": "2026-11-29",
     "en": {
