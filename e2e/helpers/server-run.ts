@@ -53,3 +53,10 @@ export async function stopRunOnServer(server: TestPersonalServer, bookId: string
   // The last events of the run are told to whoever listens before the streams end.
   await new Promise((resolve) => setTimeout(resolve, 300));
 }
+
+/** The paths the server holds for a book under a folder (what its sync lists), sorted. */
+export async function serverPaths(server: TestPersonalServer, bookId: string, prefix: string): Promise<string[]> {
+  const response = await fetch(`${server.url}/api/v1/books/${encodeURIComponent(bookId)}/manifest`, { headers: { authorization: `Bearer ${server.pairing.token}` } });
+  const answer = await response.json() as { files?: Array<{ path: string }> };
+  return (answer.files ?? []).map((file) => file.path).filter((path) => path.startsWith(prefix)).sort();
+}
