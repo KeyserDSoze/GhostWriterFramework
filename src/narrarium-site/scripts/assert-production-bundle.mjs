@@ -271,7 +271,10 @@ report.budgets.routes = {
   // branch, the repository, the panels), which put about 2_700 raw bytes in the shell: the media query that tells a phone, the sections of the sheet and their words in the two languages
   // that are always loaded. The sheet itself (its dialog and its sections) is a chunk of its own, loaded when «More» is first pressed. At /GhostWriterFramework/ the shell measures
   // 2_745_364/856_799; the limit leaves 1_636 bytes of room.
-  appShell: { rawBytes: 2_747_000, gzipBytes: 860_000 }, // 2_745_364/856_799 at /GhostWriterFramework/
+  // Raised in 0.166.0, only in raw bytes, by 500 (the gzip limit of 860_000 stays, at 857_025 measured): «Follow along» (the page follows the autopilot) puts about 570 raw bytes in the shell: the
+  // state of the mode in the store of the autopilot and the entry of its strip in the layout. The strip itself, its policy and its words are chunks of their own, loaded when the mode is turned on.
+  // At /GhostWriterFramework/ the shell measures 2_745_934/857_025; the limit leaves 1_566 bytes of room.
+  appShell: { rawBytes: 2_747_500, gzipBytes: 860_000 }, // 2_745_934/857_025 at /GhostWriterFramework/
 };
 for (const [name, budget] of Object.entries(report.budgets.routes)) {
   const actual = routeGraphs[name];
