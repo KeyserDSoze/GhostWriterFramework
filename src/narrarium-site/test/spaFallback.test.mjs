@@ -141,9 +141,11 @@ test("service worker uses release caches, precaches the generated manifest, and 
   assert.match(source, /Promise\.allSettled/);
   assert.match(source, /url\.pathname === microsoftPopupPath/);
   assert.match(source, /fetch\(request, \{ cache: "no-store" \}\)/);
-  assert.ok(source.indexOf("url.pathname === microsoftPopupPath") < source.indexOf('if (request.mode === "navigate") {\n    event.respondWith(\n      caches.open'));
+  assert.ok(source.indexOf("url.pathname === microsoftPopupPath") < source.indexOf('if (request.mode === "navigate") {\n    event.respondWith('));
   assert.match(source, /request\.mode === "navigate"/);
   assert.match(source, /caches\.open\(PRECACHE_NAME\)[\s\S]*cache\.match\(scopeUrl\(\)\)[\s\S]*return fetch\(request\)/);
+  // A worker whose precache is gone opens nothing (#133): the cache is only opened when it is held.
+  assert.match(source, /caches\.has\(PRECACHE_NAME\)\.then\(\(held\) => \(held \? caches\.open\(PRECACHE_NAME\) : null\)\)/);
   assert.doesNotMatch(source, /request\.mode === "navigate"[\s\S]*fetch\(request\)[\s\S]*cache\.match\(scopeUrl\(\)\)/);
 });
 
@@ -248,7 +250,7 @@ function loadServiceWorker(scope) {
       URL, Promise, Array, Object, Set, Map,
       importScripts() {},
       fetch: async (request, init) => { network.push({ url: request.url, cache: init?.cache }); return { fromNetwork: true }; },
-      caches: { open: async () => cache, keys: async () => [], match: async () => undefined, delete: async () => true },
+      caches: { open: async () => cache, has: async () => true, keys: async () => [], match: async () => undefined, delete: async () => true },
     };
     sandbox.self = { location: new URL("sw.js?v=1.2.3", scope), registration: { scope }, addEventListener: (type, listener) => listeners.set(type, listener), clients: { claim: async () => undefined }, skipWaiting() {} };
     vm.runInNewContext(code, sandbox);

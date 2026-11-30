@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_VERSION } from "@/config/version";
 
-const mocks = vi.hoisted(() => ({ heal: vi.fn(async () => true), activate: vi.fn(async () => true) }));
-vi.mock("@/lib/staleHeal", async (original) => ({ ...(await original<typeof import("@/lib/staleHeal")>()), healStalePage: mocks.heal }));
+const mocks = vi.hoisted(() => ({ heal: vi.fn(async () => true), activate: vi.fn(async () => true), reinstalling: false }));
+vi.mock("@/lib/staleHeal", async (original) => ({ ...(await original<typeof import("@/lib/staleHeal")>()), healStalePage: mocks.heal, isReinstallingAppFiles: () => mocks.reinstalling }));
 vi.mock("@/pwa", async (original) => ({ ...(await original<typeof import("@/pwa")>()), activateAvailableUpdate: mocks.activate }));
 
 // The registration of the service worker and its checks, with a service worker of the browser that is a fake: workers that change state when the test says, a registration that
@@ -55,6 +55,7 @@ const flush = async () => { for (let turn = 0; turn < 8; turn += 1) await Promis
 beforeEach(async () => {
   mocks.heal.mockReset().mockResolvedValue(true);
   mocks.activate.mockReset().mockResolvedValue(true);
+  mocks.reinstalling = false;
   vi.useFakeTimers();
   vi.stubEnv("PROD", true);
   track(window);
@@ -125,6 +126,49 @@ describe("the start of the update manager", () => {
     manager.startUpdateManager();
     await flush();
     expect(useAppUpdateStore.getState().result).toMatchObject({ kind: "register-failed", detail: "SecurityError" });
+  });
+});
+
+describe("while the app files are being taken away (#133)", () => {
+  beforeEach(() => { site = { ok: true, status: 200, body: { version: NEWER } }; });
+
+  it("registers nothing, refreshes nothing and asks the site nothing: a worker registered now would bring back the registration that is being removed, with the old worker active", async () => {
+    site = { ok: true, status: 200, body: { version: APP_VERSION } };
+    manager.startUpdateManager();
+    await flush();
+    site = { ok: true, status: 200, body: { version: NEWER } };
+    registered.length = 0;
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockClear();
+    registration.update.mockClear();
+    mocks.reinstalling = true;
+    const before = useAppUpdateStore.getState().result;
+    await manager.checkForUpdates({ manual: true });
+    await manager.checkForUpdates();
+    await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
+    expect(registered).toEqual([]);
+    expect(registration.update).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(useAppUpdateStore.getState().result).toEqual(before);
+  });
+
+  it("a check that was already on its way when the files began to go registers nothing and refreshes nothing either", async () => {
+    let release: () => void = () => undefined;
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ ok: true, status: 200, json: async () => ({ version: NEWER }) }); }));
+    manager.startUpdateManager();
+    await flush();
+    registered.length = 0;
+    mocks.reinstalling = true;
+    release();
+    await flush();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(registered).toEqual([]);
+  });
+
+  it("does not start at all when it is loaded while the files are being taken away", async () => {
+    mocks.reinstalling = true;
+    manager.startUpdateManager();
+    await flush();
+    expect(registered).toEqual([]);
   });
 });
 

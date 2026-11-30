@@ -116,6 +116,8 @@ async function pool(items, task, width) {
 
 /** The part of the precache that the install did not wait for: fetched one file at a time, the ones already held skipped, and never failing the release. Answers the first file it could not have. */
 async function cacheRemaining() {
+  // A worker whose precache is gone (the app files were taken away, `reinstallAppFiles`) does not make it again: it owns nothing and is on its way out.
+  if (!(await caches.has(PRECACHE_NAME))) return { failed: 0, first: null, absent: true };
   const cache = await caches.open(PRECACHE_NAME);
   const held = new Set(CRITICAL);
   let failed = 0;
@@ -166,7 +168,7 @@ self.addEventListener("message", (event) => {
   // One that cannot complete (a file is gone: the site has moved on) is not put over the one that works, and the page is told.
   if (event.data?.type === "SKIP_WAITING") {
     event.waitUntil(cacheRemaining()
-      .then(({ failed, first }) => (failed === 0 ? self.skipWaiting() : report({ event: "activate-refused", failed, url: first?.url, status: first?.status, reason: first?.reason })))
+      .then(({ failed, first, absent }) => (absent ? undefined : failed === 0 ? self.skipWaiting() : report({ event: "activate-refused", failed, url: first?.url, status: first?.status, reason: first?.reason })))
       .catch(() => report({ event: "activate-refused", failed: -1 })));
   }
   // The page saw this release installed: the rest of the precache follows, while the release waits.
@@ -196,10 +198,11 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      caches.open(PRECACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
+      // Without its precache this worker owns no pages: the network answers, and nothing is opened (`caches.open` would make the cache again).
+      caches.has(PRECACHE_NAME).then((held) => (held ? caches.open(PRECACHE_NAME) : null)).then(async (cache) => {
+        const cached = cache && await cache.match(request, { ignoreSearch: true, ignoreVary: true });
         if (cached) return cached;
-        const shell = await cache.match(scopeUrl());
+        const shell = cache && await cache.match(scopeUrl());
         if (shell) return shell;
         return fetch(request);
       }),
@@ -214,7 +217,7 @@ self.addEventListener("fetch", (event) => {
     caches.match(request, { ignoreSearch: true, ignoreVary: true }).then(async (cached) => {
       if (cached) return cached;
       const response = await fetch(request);
-      if (response.ok) {
+      if (response.ok && await caches.has(PRECACHE_NAME)) {
         const runtime = await caches.open(RUNTIME_NAME);
         await runtime.put(request, response.clone());
         await trimRuntimeCache(runtime);
