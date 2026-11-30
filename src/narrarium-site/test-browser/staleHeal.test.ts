@@ -216,7 +216,7 @@ describe("healing a page whose files are gone", () => {
       held = ["narrarium-precache-1"];
       deleted = [];
       const stuck = Object.assign(new EventTarget(), { state: "installing", postMessage: vi.fn() });
-      live = [{ unregister: async () => { live = []; return true; }, installing: stuck }];
+      live = [{ unregister: async () => { live = []; return true; }, installing: stuck } as never];
       const capped = reinstallAppFiles();
       await vi.advanceTimersByTimeAsync(19_000);
       expect(deleted).toEqual([]);

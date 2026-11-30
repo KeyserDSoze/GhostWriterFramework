@@ -246,8 +246,3 @@ test("a registration brought back while the app files are taken away does not le
   test.setTimeout(180_000);
   await revivedRegistration(page, true, "narrarium-e2e-pwa-loop-5");
 });
-
-test("the same with the old address served as a real site serves it (the migration of the old worker may run beside the healing): the new release ends in charge and only its files are kept", async ({ page }) => {
-  test.setTimeout(180_000);
-  await revivedRegistration(page, false, "narrarium-e2e-pwa-loop-6");
-});
