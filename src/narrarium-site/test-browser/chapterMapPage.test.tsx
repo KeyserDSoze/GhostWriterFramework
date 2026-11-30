@@ -20,7 +20,7 @@ import { AutopilotPage } from "@/pages/AutopilotPage";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
-import { judgedPlan, longPlan, planOf } from "./helpers/autopilotFixtures";
+import { judgedPlan, longPlan, planOf, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { seedRun, stubWidth } from "./helpers/autopilotBand";
 import { LOCAL_BOOK, makeRuntime, t } from "./helpers/quickCommands";
 
@@ -89,7 +89,7 @@ describe("the map on the live page", () => {
 
   it("gives way to the approval while the plan waits for the author, and is not there before the plan", () => {
     const planned = longPlan(12, 0, () => "planned");
-    seedRun({ status: "paused", phase: "plan", chapters: planned, statePatch: { plan: { ...planOf(planned), awaitingAuthor: true } } });
+    seedRun({ status: "paused", phase: "plan", chapters: planned, statePatch: { plan: planOf(planned), planning: waitingPlanningOf() } });
     const view = render(<Page />);
     expect(mapCard()).toBeNull();
     view.unmount();

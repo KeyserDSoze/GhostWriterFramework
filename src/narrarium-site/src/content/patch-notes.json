@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.12",
+    "date": "2026-11-30",
+    "en": {
+      "title": "Planning has one workflow and one explicit approval state",
+      "summary": "Narrarium now uses the versioned Planning gates as the only transition from Synopsis work to prose, on browser and personal-server runs alike.",
+      "changes": [
+        "Resume no longer has a legacy path that can skip the Synopsis and plan review or reuse an old plan-wait flag.",
+        "Planning is available only at /planning, and its compact workspace uses the same gate state everywhere in the menu, Autopilot controls, Dashboard and Studio.",
+        "Every chapter and whole-book quality policy now includes the Director, readers and active Wildcards, with 9 / 8 / 8 strict defaults unless the author explicitly sets a policy."
+      ]
+    },
+    "it": {
+      "title": "La Pianificazione ha un solo flusso e un solo stato di approvazione",
+      "summary": "Narrarium usa ora i gate versionati della Pianificazione come unica transizione dal lavoro sulla Sinossi alla prosa, sia nel browser sia nel server personale.",
+      "changes": [
+        "Riprendi non ha più un percorso legacy che può saltare la review della Sinossi e del piano o riutilizzare il vecchio flag di attesa del piano.",
+        "La Pianificazione è disponibile solo su /planning e il workspace compatto usa lo stesso stato dei gate in menu, controlli Autopilot, Dashboard e Studio.",
+        "Ogni policy di qualità per capitolo e per libro include ora Direttore, lettori e Fuori dal coro attivi, con default rigorosi 9 / 8 / 8 salvo policy impostata esplicitamente dall’autore."
+      ]
+    }
+  },
+  {
     "version": "0.167.11",
     "date": "2026-11-30",
     "en": {

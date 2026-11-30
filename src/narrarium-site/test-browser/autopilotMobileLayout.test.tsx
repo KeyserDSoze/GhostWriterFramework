@@ -22,7 +22,7 @@ import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { activityOf, freezeClock, runningStep, seedRun, stubWidth } from "./helpers/autopilotBand";
-import { judgedPlan, longPlan, planOf } from "./helpers/autopilotFixtures";
+import { judgedPlan, longPlan, planOf, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { richHistory } from "./helpers/autopilotTimeline";
 import { LOCAL_BOOK, T0, makeRuntime, quickGroupName, quickName, t } from "./helpers/quickCommands";
 
@@ -244,7 +244,7 @@ describe("the page on a phone (390 px wide)", () => {
 
   it("opens on the Plan tab while the plan waits for the author, and keeps whatever tab the person picks afterwards", async () => {
     const planned = longPlan(12, 0, () => "planned");
-    seedRun({ status: "paused", chapters: planned, statePatch: { plan: { ...planOf(planned), awaitingAuthor: true } } });
+    seedRun({ status: "paused", chapters: planned, statePatch: { plan: planOf(planned), planning: waitingPlanningOf() } });
     render(<Page />);
     expect(tab(TABS[2])).toHaveAttribute("aria-selected", "true");
     // Changed on purpose (the approval of the plan): the tab holds the screen that approves the plan, in place of the card of the plan.

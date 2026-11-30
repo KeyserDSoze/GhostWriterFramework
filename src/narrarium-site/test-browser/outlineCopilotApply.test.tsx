@@ -106,7 +106,7 @@ afterEach(() => cleanup());
 
 describe("a proposal of the Copilot for the outline", () => {
   it("is applied whole where the Outline page saves, even while the page's saves wait to be published, and undone whole", async () => {
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     await screen.findByText("outline.copilot.applyTogether");
     expect(screen.queryByRole("button", { name: "assistant.applyThisFile" }), "one file of a move would leave two entries with one text").toBeNull();
     expect(screen.getByText("outline.copilot.deletes")).toBeInTheDocument();
@@ -144,7 +144,7 @@ describe("a proposal of the Copilot for the outline", () => {
   it("is not applied over an entry that changed after the proposal", async () => {
     const elsewhere = FIVE.replace("The fifth.", "The fifth, changed on the Outline page.");
     mocks.files.set("outline/chapters/005.md", elsewhere);
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "assistant.applyAllFiles" }));
     await screen.findByText(/005\.md · failed/);
     expect(mocks.save).not.toHaveBeenCalled();
@@ -162,7 +162,7 @@ describe("a proposal of the Copilot for the outline", () => {
       action: { kind: "apply-file-updates", bookId: "book", toolId: "edit-outline", owner: "local", repo: "book", branch: "main", updates: [{ path: "outline/chapters/006.md", content: SIX, reason: "Chapter 6 of the outline" }], sourceRevisions: { "outline/chapters/006.md": null }, sourceRevision: "unused", generatedAt: new Date().toISOString() },
     }];
     useAssistantStore.setState({ currentSession: session });
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "assistant.showDiff" }));
     expect(await screen.findByRole("button", { name: "assistant.hideDiff" })).toBeInTheDocument();
     expect(mocks.read).not.toHaveBeenCalled();
@@ -171,7 +171,7 @@ describe("a proposal of the Copilot for the outline", () => {
 
 describe("the Copilot on a phone", () => {
   it("still names its icon buttons when their labels are hidden", async () => {
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     await screen.findByText("outline.copilot.applyTogether");
     // Below 640 px these labels are not shown (`hidden sm:inline`) and the icons are hidden from assistive technology.
     for (const label of document.querySelectorAll<HTMLElement>(".sm\\:inline")) label.style.display = "none";

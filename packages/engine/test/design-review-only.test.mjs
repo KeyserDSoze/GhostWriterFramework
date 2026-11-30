@@ -96,6 +96,12 @@ async function run(store, ai, start) {
   return { ...made, state: made.state() };
 }
 
+async function acknowledgePlanning(session, state) {
+  for (const gate of Object.values(state.planning.gates)) {
+    await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+  }
+}
+
 const names = (ai) => ai.calls.map((call) => call.json?.name);
 const DESIGN = { design: { chapters: 6, workflow: { rubric: true, chapterReview: true, coherence: true } }, options: { readersOnPlan: false, pauseAfterPlan: false } };
 const FINDING = { severity: "major", kind: "timeline", chapters: [4, 5], requires: [5], text: "The ferry runs on a closed day.", proposal: "Move it a day." };
@@ -180,13 +186,18 @@ test("a review is refused for a book with no chapters and while a design run goe
   const ai = createFakeAutopilotAi();
   const reviewing = await run(store, ai, { design: { reviewOnly: true } });
   assert.ok(reviewing.state.design.reviewing);
-  // The author goes on: the review is over, and the run does what any run does after a design: it writes.
+  // The review finishes, but it is not the author's approval of the waiting plan.
   const next = makeSession(store, createFakeAutopilotAi());
   await next.session.start({ limits: { chapters: 1 } });
   await next.session.waitForIdle();
   assert.equal(next.state().design.reviewing, undefined);
   assert.equal(next.state().design.outcome, "target");
-  assert.equal(next.state().plan.chapters.filter((chapter) => chapter.status === "done").length, 1);
+  assert.equal(next.state().plan.chapters.filter((chapter) => chapter.status === "done").length, 0);
+  assert.equal(next.state().planning.gates["plan-approved"].status, "waiting-author");
+  await acknowledgePlanning(next.session, next.state());
+  const writing = createFakeAutopilotAi();
+  await run(store, writing, { limits: { chapters: 1 } });
+  assert.equal(parseAutopilotState(store.files.get(STATE)).plan.chapters.filter((chapter) => chapter.status === "done").length, 1);
   // A design run that goes on refuses a review.
   const running = await describedBook();
   const half = makeSession(running, createFakeAutopilotAi({ delayMs: 10 }));
@@ -204,7 +215,7 @@ test("#130: a review that was cut short is finished by the next start, whoever m
   for (const start of [{ afterRestart: true }, {}]) {
     const { store } = await designed();
     const before = parseAutopilotState(store.files.get(STATE));
-    assert.equal(before.plan.awaitingAuthor, true, "the design waits for the author's approval");
+    assert.equal(before.planning.gates["plan-approved"].status, "waiting-author", "the design waits for the author's approval");
     const cut = makeSession(store, createFakeAutopilotAi({ delayMs: 40 }));
     await cut.session.start({ design: { reviewOnly: true } });
     cut.session.pause("now");
@@ -217,10 +228,11 @@ test("#130: a review that was cut short is finished by the next start, whoever m
     assert.deepEqual(writers(ai).map((call) => call.json?.name ?? call.label), [], `no scene is planned and nothing is written (${label})`);
     assert.equal(resumed.state.status, "paused", resumed.state.lastError?.message);
     assert.equal(resumed.events.filter((event) => event.type === "run-ended").at(-1).code, "designReviewed", label);
-    assert.equal(resumed.state.plan.awaitingAuthor, true, "the plan still waits for the author: a review is not her go-ahead");
+    assert.equal(resumed.state.planning.gates["plan-approved"].status, "waiting-author", "the plan still waits for the author: a review is not her go-ahead");
     assert.deepEqual(resumed.state.plan.chapters, before.plan.chapters, "the plan is as it was: no scene planned, nothing approved");
     assert.equal([...store.files.keys()].some((path) => /^chapters\/[^/]+\/[^/]+\.md$/.test(path) && !path.endsWith("/chapter.md")), false, "no scene file exists");
-    // The review is over: the author's next start is hers, and goes on to write.
+    // The review is over: only an explicit approval of both gates permits writing.
+    await acknowledgePlanning(resumed.session, resumed.state);
     const after = createFakeAutopilotAi();
     await run(store, after, { limits: { steps: 1 } });
     assert.ok(writers(after).length > 0, "a start after a finished review is the author's go-ahead");

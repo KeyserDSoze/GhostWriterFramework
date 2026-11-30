@@ -49,7 +49,6 @@ const session = new AutopilotSession({
 session.subscribe((event) => console.log(event.type, event));
 await session.start({
   brief: { idea: "A harbor town built on glass hides a lie.", wordsPerScene: 1400 }, // the chapters are the outline's entries
-  options: { pauseAfterPlan: true },
 });
 await session.waitForIdle();
 ```
@@ -58,11 +57,11 @@ Every step is one atomic commit of the book files plus `autopilot/state.json` an
 
 ### Planning and quality gates
 
-Planning approval is not an overload of Resume. The state has versioned `planning.gates` for `synopsis-consolidated` and `plan-approved`; each gate keeps a revision, a stable content digest, the `reviewRequestId`, and author acknowledgement metadata. `reviewRequests` keep `baseline`, `proposal`, votes/blockers, a custom prompt and the final author decision for a later old/new/merge UI. Old `schemaVersion: 1` states (or an old plan with `awaitingAuthor: true`) normalize to an unresolved plan gate, so normal browser/server Resume cannot start scenes or prose.
+Planning approval is not an overload of Resume. The state has versioned `planning.gates` for `synopsis-consolidated` and `plan-approved`; each gate keeps a revision, a stable content digest, the `reviewRequestId`, and author acknowledgement metadata. `reviewRequests` keep `baseline`, `proposal`, votes/blockers, a custom prompt and the final author decision for the old/new/merge UI. Any plan ready for writing must have both gates acknowledged; a state that lacks them is stopped and receives the unresolved contract before scenes or prose can run.
 
 Cross a gate only with `AutopilotSession.acknowledgePlanningGate({ gate, revision, contentDigest, note?, actor? })`, or by supplying the same object as `StartOptions.acknowledgePlanningGate`. A changed revision or digest raises `AuthorReviewTransitionError("review_changed")`. A normal `start()`, browser auto-resume and server restart resume leave the gate untouched.
 
-`ReviewPolicy.quality` is a versioned `{ chapter, book }` policy. Each scope can set `directorMinimum`, reader `averageMinimum` / `participantMinimum` / per-participant minima / required participants / required count, and wildcard voting participants with the same semantics. The integrated Planning default is Director 9 and reader average/per-reader 8, with every selected reader required, per chapter and for the book (`DEFAULT_REVIEW_QUALITY_POLICY`). At the automatic round limit an unmet target creates a `chapter-quality` or `book-quality` review request and stops: it is not marked done. `AutopilotSession.continueQualityReview` (or `StartOptions.continueQualityReview`) takes an exact `requestId/revision/contentDigest` and either grants one `retry` (with an optional `customPrompt`) or records an explicit author `override`.
+`ReviewPolicy.quality` is a versioned `{ chapter, book }` policy. Each scope can set `directorMinimum`, reader `averageMinimum` / `participantMinimum` / per-participant minima / required participants / required count, and wildcard voting participants with the same semantics. The integrated Planning default is Director 9, reader average/per-reader 8, and wildcard average/per-voter 8, with every selected participant required, per chapter and for the book (`DEFAULT_REVIEW_QUALITY_POLICY`). At the automatic round limit an unmet target creates a `chapter-quality` or `book-quality` review request and stops: it is not marked done. `AutopilotSession.continueQualityReview` (or `StartOptions.continueQualityReview`) takes an exact `requestId/revision/contentDigest` and either grants one `retry` (with an optional `customPrompt`) or records an explicit author `override`.
 
 Every review also keeps `state.participation`: the Director, design Brainstormer, prose Ghostwriter, Evaluation Style, Readers and voting/advisory Wildcards that actually took part. A missing required participant is recorded as `required-missing` and stops for the author/profile failure rather than disappearing from the vote.
 

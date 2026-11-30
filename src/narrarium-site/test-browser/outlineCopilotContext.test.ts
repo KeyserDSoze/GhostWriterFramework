@@ -28,7 +28,7 @@ describe("the Copilot on the Outline page", () => {
 
   it("reads the description and the entries around the one the author is working on, each cut to a few lines", async () => {
     useOutlineFocusStore.getState().focus("book", 30);
-    const context = await loadWriterContext("/app/books/book/outline", settings, [book], { book: structure as never }, { book: "main" }, "main", read as never);
+    const context = await loadWriterContext("/app/books/book/planning", settings, [book], { book: structure as never }, { book: "main" }, "main", read as never);
     const paths = context.relevantFiles.map((file) => file.path).filter((path) => path.startsWith("outline/"));
     expect(paths).toEqual(["outline/book.md", ...Array.from({ length: 11 }, (_, index) => `outline/chapters/0${25 + index}.md`)]);
     const thirty = context.relevantFiles.find((file) => file.path === "outline/chapters/030.md")!;

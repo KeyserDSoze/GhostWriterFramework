@@ -335,7 +335,7 @@ test("revisions: chapters already rewritten survive a new rewrite request, and o
   const state = {
     ...base,
     concept: { done: true, generated: true, secrets: [] },
-    plan: { chapters: [chapter(1, [true]), chapter(2, [true]), chapter(3, [true, false])], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false },
+    plan: { chapters: [chapter(1, [true]), chapter(2, [true]), chapter(3, [true, false])], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true },
     revision: { id: "r1", instruction: "First", createdAt: "x", targets: [{ chapterNumber: 1, sceneNumber: 1, instruction: "a" }, { chapterNumber: 2, sceneNumber: 1, instruction: "b" }], cursor: 1 },
   };
   const next = applyIntervention(state, { scope: "rewrite", text: "Second" }, new Date(), "test");

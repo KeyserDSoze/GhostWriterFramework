@@ -109,7 +109,7 @@ test("the vote of a chapter's text as it is: the last reading, current while it 
 // ─── What a state keeps ─────────────────────────────────────────────────────
 
 const chapterOf = (number, extra = {}) => ({ number, title: `T${number}`, slug: `00${number}-chapter-title-${number}`, summary: "s", goal: "g", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [], ...extra });
-const stateWith = (chapters, extra = {}) => ({ ...engine.createAutopilotState(clock()), plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false }, ...extra });
+const stateWith = (chapters, extra = {}) => ({ ...engine.createAutopilotState(clock()), plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true }, ...extra });
 const roundtrip = (state) => engine.parseAutopilotState(engine.serializeAutopilotState(state));
 
 test("a state keeps the rounds with the votes of each reader, a reading of its own, and the review that waits for the readers; what cannot be read is dropped", () => {

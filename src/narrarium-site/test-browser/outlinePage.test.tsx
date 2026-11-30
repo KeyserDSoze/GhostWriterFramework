@@ -43,8 +43,8 @@ async function autopilot(number: number, title: string, body: string) {
 
 function Page() {
   return (
-    <MemoryRouter initialEntries={["/app/books/book-1/outline"]}>
-      <Routes><Route path="/app/books/:bookId/outline" element={<OutlinePage />} /></Routes>
+    <MemoryRouter initialEntries={["/app/books/book-1/planning"]}>
+      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }
@@ -144,7 +144,7 @@ describe("an outline of mixed entries", () => {
       files[outlineChapterPath(number)] = number % 3 === 0 ? author(number, `Mine ${number}`, `I wrote ${number}.`) : await autopilot(number, `Planned ${number}`, `The plan says ${number}.`);
     }
     const state = createAutopilotState(new Date("2026-11-21T00:00:00.000Z"), { idea: "Glass" });
-    state.plan = { chapters: [{ number: 1, title: "Planned 1", slug: "001-planned-1", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] } as PlannedChapter], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+    state.plan = { chapters: [{ number: 1, title: "Planned 1", slug: "001-planned-1", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] } as PlannedChapter], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
     files["autopilot/state.json"] = JSON.stringify(state);
     return open(files, [{ slug: "001-planned-1", title: "Planned 1", paragraphs: [{}] }]);
   }
@@ -262,7 +262,7 @@ describe("what changed", () => {
       const state = createAutopilotState(new Date("2026-11-20T00:00:00.000Z"), { idea: "Glass" });
       state.plan = {
         chapters: ENTRIES.map(([number, title]) => ({ number, title, slug: `00${number}-${title.toLowerCase()}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", outlineDigest: digests.get(number), scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], revisions: 0, status: "reviewed" }] }) as PlannedChapter),
-        approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false,
+        approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true,
       };
       files["autopilot/state.json"] = JSON.stringify(state);
     }

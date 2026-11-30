@@ -39,11 +39,10 @@ const MAX_CHAPTERS = 100_000;
 const PUBLISH_MODES: readonly AutopilotPublishMode[] = ["step", "chapter", "off"];
 
 /** The switches of the review: whether the run can change them while it goes on is said by `live`. */
-const REVIEW_SWITCHES: Array<{ key: "readers" | "readersOnPlan" | "specialists" | "pauseAfterPlan" | "pauseAfterEachChapter"; live?: boolean }> = [
+const REVIEW_SWITCHES: Array<{ key: "readers" | "readersOnPlan" | "specialists" | "pauseAfterEachChapter"; live?: boolean }> = [
   { key: "readers" },
   { key: "readersOnPlan" },
   { key: "specialists" },
-  { key: "pauseAfterPlan" },
   { key: "pauseAfterEachChapter", live: true },
 ];
 
@@ -245,7 +244,8 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
     ? t("autopilot.actions.start")
     : extending
       ? t("autopilot.actions.writeNewChapters")
-      : state?.plan?.awaitingAuthor || (state?.plan?.approved && state?.planning?.gates["plan-approved"]?.status === "waiting-author")
+      : state?.planning?.gates["synopsis-consolidated"]?.status === "waiting-author"
+        || state?.planning?.gates["plan-approved"]?.status === "waiting-author"
         ? t("autopilot.actions.approvePlan")
         : state?.status === "error"
           ? t("autopilot.actions.retry")

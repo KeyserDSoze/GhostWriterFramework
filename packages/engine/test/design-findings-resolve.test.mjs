@@ -110,7 +110,7 @@ test("findings resolved together: a design run has the director read each with t
   const kept = readFindingSolving(findingOf(made.state, ORRIN.text).solving);
   assert.equal(kept.solutions.at(-1).text, OWN, "what was proposed and chosen stays");
   assert.equal(kept.chosen, standingSolution(orrin).id);
-  assert.equal(made.state.plan.awaitingAuthor, true, "the design waits for the author, as every design does");
+  assert.equal(made.state.planning.gates["plan-approved"].status, "waiting-author", "the design waits for the author, as every design does");
 });
 
 test("resolving together takes the target and the rounds the author gives, and keeps them as the design's", async () => {

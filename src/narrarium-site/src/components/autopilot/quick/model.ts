@@ -1,7 +1,7 @@
 import { useId, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { effectivePublish, type AutopilotLimitsSummary, type AutopilotPausePending, type AutopilotPublishMode, type AutopilotState, type AutopilotStateSummary } from "narrarium-engine";
+import { effectivePublish, pendingPlanningGate, type AutopilotLimitsSummary, type AutopilotPausePending, type AutopilotPublishMode, type AutopilotState, type AutopilotStateSummary } from "narrarium-engine";
 import { useSettings } from "@/drive/useSettings";
 import { useBookAutopilotView } from "@/autopilot/hooks";
 import type { HandoverPlan, HandoverRequest, HandoverSide } from "@/autopilot/handover";
@@ -114,7 +114,7 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
     acting: busy !== null,
     pausing: busy === "pause" || busy === "stop" || busy === "cancel-pause",
     unreachable,
-    awaitingPlan: Boolean(state?.plan?.awaitingAuthor || (state?.plan?.approved && state?.planning?.gates["plan-approved"]?.status === "waiting-author")),
+    awaitingPlan: Boolean(state && pendingPlanningGate(state)),
     completed: summary.status === "completed",
     noAi: host === "browser" && settings.aiIntegrations.length === 0,
     profileStop: isProfileProblemStop(summary),

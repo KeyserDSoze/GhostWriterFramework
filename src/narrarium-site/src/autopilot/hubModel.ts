@@ -52,9 +52,14 @@ function classify({ status, question, retry, awaitingPlan, choosePitch, reviewKi
 }
 
 /** The state of a book whose summary was worked out (the card has it: `useAutopilotControl`). */
-export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "design" | "reviewRequest"> | null, state: Pick<AutopilotState, "plan"> | null): HubState {
+export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "design" | "reviewRequest"> | null, state: Pick<AutopilotState, "plan" | "planning"> | null): HubState {
   if (!summary) return "new";
-  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: Boolean(state?.plan?.awaitingAuthor), choosePitch: summary.design?.choosePitch, reviewKind: summary.reviewRequest?.kind });
+  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: planningWaits(state), choosePitch: summary.design?.choosePitch, reviewKind: summary.reviewRequest?.kind });
+}
+
+function planningWaits(state: Pick<AutopilotState, "plan" | "planning"> | null): boolean {
+  return state?.planning?.gates["synopsis-consolidated"]?.status === "waiting-author"
+    || (state?.plan?.approved === true && state.planning?.gates["plan-approved"]?.status === "waiting-author");
 }
 
 /**
@@ -68,7 +73,7 @@ export function hubStateOf(state: AutopilotState | null, live: AutopilotStateSum
     status: fresh?.status ?? state.status,
     question: fresh ? fresh.question : state.question,
     retry: fresh?.retry,
-    awaitingPlan: Boolean(state.plan?.awaitingAuthor),
+    awaitingPlan: planningWaits(state),
     choosePitch: fresh ? fresh.design?.choosePitch : summarizeDesign(state.design)?.choosePitch,
     reviewKind: fresh?.reviewRequest?.kind ?? state.reviewRequests?.find((request) => request.id === state.review?.qualityReviewId || request.id === state.bookQualityReviewId)?.kind,
   });

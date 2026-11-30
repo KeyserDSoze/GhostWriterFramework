@@ -52,7 +52,7 @@ afterEach(() => cleanup());
 /** A request whose first model failed, and whose fallbacks a routing limit kept out: what the router ends with. */
 const leftOut = (budget: { limit: "tokens" | "cost"; estimated: number; allowed: number }) => Object.assign(new AiProviderError("HTTP 503: down.", 503), { budget });
 
-const panel = () => render(<MemoryRouter initialEntries={["/app/books/book-1/outline"]}><AssistantPanel /></MemoryRouter>);
+const panel = () => render(<MemoryRouter initialEntries={["/app/books/book-1/planning"]}><AssistantPanel /></MemoryRouter>);
 const composer = () => document.querySelector<HTMLTextAreaElement>("textarea")!;
 const send = () => fireEvent.keyDown(composer(), { key: "Enter", shiftKey: true });
 

@@ -460,7 +460,7 @@ test("reconcileAuthorChanges: a heartbeat is nothing, a rewrite lands on the sta
   ]) assert.equal(reconcileAuthorChanges(base, base, change(base)).foreign, true, name);
 
   const at = new Date("2026-03-01T10:05:00.000Z");
-  const written = (state) => ({ ...state, plan: { chapters: [{ number: 1, title: "A", slug: "001-a", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "reviewed", revisions: 0 }] }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false }, finalDone: true });
+  const written = (state) => ({ ...state, plan: { chapters: [{ number: 1, title: "A", slug: "001-a", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "reviewed", revisions: 0 }] }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true }, finalDone: true });
   const writtenBase = written(base);
   const stored = applyIntervention(writtenBase, { scope: "rewrite", text: "Make Orrin kinder." }, at, "a step");
   assert.ok(stored.revision && stored.finalDone === false);
@@ -571,7 +571,7 @@ test("the steps that write accept notes; the closing of a chapter, the repair an
   const state = (extra = {}, chapters = [chapter("review", "written")]) => ({
     ...createAutopilotState(new Date(0), { idea: "x", targetChapters: 1 }),
     concept: { done: true, generated: false, secrets: [] },
-    plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false },
+    plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true },
     ...extra,
   });
   const next = (value) => {
@@ -595,7 +595,7 @@ test("the steps that write accept notes; the closing of a chapter, the repair an
   for (const [kind, value] of [
     ["specialists", state({ review: { ...review, specialistsDone: false, directorDone: false } })],
     ["director-review", state({ review: { ...review, directorDone: false } })],
-    ["plan-review", state({ plan: { chapters: [chapter("planned")], approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false } })],
+    ["plan-review", state({ plan: { chapters: [chapter("planned")], approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true } })],
     ["impact", state({ revision: { id: "r", instruction: "x", createdAt: "x", targets: null, cursor: 0 } }, [chapter("done", "reviewed")])],
     ["final", state({}, [chapter("done", "reviewed")])],
   ]) assert.deepEqual([next(value).kind, next(value).acceptsNotes], [kind, false], kind);

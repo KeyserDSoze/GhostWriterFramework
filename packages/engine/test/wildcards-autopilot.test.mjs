@@ -34,7 +34,7 @@ test("the room in the review policy: off unless turned on, each number in its ra
 });
 
 test("the plan remembers that the room was asked about its design, and what the director accepted, through a save", () => {
-  const plan = { chapters: [], approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false, wildcardsDone: true, wildcardsMaterial: "IDEAS ACCEPTED…" };
+  const plan = { chapters: [], approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, wildcardsDone: true, wildcardsMaterial: "IDEAS ACCEPTED…" };
   const state = parseAutopilotState(JSON.stringify({ ...engine.createAutopilotState(clock()), plan }));
   assert.equal(state.plan.wildcardsDone, true);
   assert.equal(state.plan.wildcardsMaterial, "IDEAS ACCEPTED…");

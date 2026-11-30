@@ -52,7 +52,7 @@ import { DEFAULT_SETTINGS } from "@/types/settings";
 const TARGET: BrainstormingTarget = { bookId: "book", title: "Brainstorming · The Glass Harbor" };
 
 function panel() {
-  return render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
 }
 
 function chat(title: string, text: string, brainstorm?: { bookId: string }) {

@@ -30,7 +30,7 @@ import { useAutopilotStore } from "@/autopilot/store";
 import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
-import { chapter, longPlan, planOf, scene } from "./helpers/autopilotFixtures";
+import { chapter, longPlan, planOf, scene, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { activityOf, seedRun, stubWidth } from "./helpers/autopilotBand";
 import { LOCAL_BOOK, T0, makeRuntime, quickName, t } from "./helpers/quickCommands";
 
@@ -86,7 +86,8 @@ function seedWaiting({ chapters = CHAPTERS, plan = {}, activities = [CONCEPT, PL
     statePatch: {
       brief: base.brief,
       concept: { done: true, generated: true, secrets: [], logline: LOGLINE },
-      plan: { ...planOf(chapters), approved: true, awaitingAuthor: true, readerReactions: [], ...plan },
+      plan: { ...planOf(chapters), approved: true, readerReactions: [], ...plan },
+      planning: waitingPlanningOf(),
     },
   });
 }
@@ -350,7 +351,7 @@ describe("a plan that was reopened with changes", () => {
   const NOTE = "Chapter 2 «The wall»: The wall should crack in chapter 3 instead.";
 
   it("stays on the screen with the changes it will be made again with, and the way to do it", async () => {
-    seedWaiting({ plan: { approved: false, awaitingAuthor: false, revisionNotes: [NOTE] } });
+    seedWaiting({ plan: { approved: false, revisionNotes: [NOTE] } });
     render(<Page />);
     expect(within(approval()).getByRole("heading", { level: 2, name: t("autopilot.approval.reviseTitle") })).toBeInTheDocument();
     expect(within(approval()).getByRole("list", { name: t("autopilot.approval.changes") })).toHaveTextContent(NOTE);
@@ -445,7 +446,7 @@ describe("the other states in Italian", () => {
     expect(await within(chapterOf(1)).findByText("Dalla tua Sinossi", undefined, { timeout: 20_000 })).toBeInTheDocument();
     expect(await within(chapterOf(2)).findByText("Sinossi scritta dall'autopilot", undefined, { timeout: 20_000 })).toBeInTheDocument();
     view.unmount();
-    seedWaiting({ plan: { approved: false, awaitingAuthor: false, revisionNotes: ["Capitolo 2 «The wall»: il muro crolla dopo."] } });
+    seedWaiting({ plan: { approved: false, revisionNotes: ["Capitolo 2 «The wall»: il muro crolla dopo."] } });
     render(<Page />);
     expect(within(approval()).getByRole("heading", { level: 2, name: "Il piano sarà rifatto" })).toBeInTheDocument();
     expect(within(approval()).getByRole("list", { name: "Le modifiche per il piano" })).toHaveTextContent("il muro crolla dopo.");

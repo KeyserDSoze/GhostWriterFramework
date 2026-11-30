@@ -300,7 +300,7 @@ function planState(chapters) {
   return {
     ...createAutopilotState(new Date(0), { idea: "x", targetChapters: chapters.length, scenesPerChapter: 1 }, FAST),
     concept: { done: true, generated: false, secrets: [] },
-    plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false },
+    plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true },
   };
 }
 

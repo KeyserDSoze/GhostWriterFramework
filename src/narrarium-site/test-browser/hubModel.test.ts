@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createAutopilotState, summarizeAutopilotState, type AutopilotActivity, type AutopilotState, type PlannedChapter } from "narrarium-engine";
 import { chapterProgress, filterBooks, hubRank, hubState, hubStateOf, lastStep, lastVote, orderBooks } from "@/autopilot/hubModel";
+import { waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const T0 = "2026-11-22T09:00:00.000Z";
 const T1 = "2026-11-22T10:00:00.000Z";
 const state = (patch: Partial<AutopilotState> = {}): AutopilotState => ({ ...createAutopilotState(new Date(T0)), updatedAt: T0, ...patch } as AutopilotState);
 const chapter = (number: number, patch: Partial<PlannedChapter> = {}) => ({ number, title: `C${number}`, slug: `${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [], ...patch }) as PlannedChapter;
-const plan = (chapters: PlannedChapter[], awaitingAuthor = false) => ({ chapters, approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor });
+const plan = (chapters: PlannedChapter[]) => ({ chapters, approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true });
 const QUESTION = { id: "q", kind: "director" as const, question: "?", context: "", options: [], askedAt: T0 };
 
 describe("the state a card says", () => {
@@ -14,7 +15,7 @@ describe("the state a card says", () => {
     expect(hubState(null, null)).toBe("new");
     expect(hubState(summarizeAutopilotState(state({ status: "idle" })), null)).toBe("new");
     expect(hubState({ ...summarizeAutopilotState(state({ status: "running" })), retry: { at: T1, attempt: 1, retries: 3 } }, null)).toBe("retrying");
-    expect(hubState(summarizeAutopilotState(state({ status: "paused" })), state({ plan: plan([], true) }))).toBe("plan");
+    expect(hubState(summarizeAutopilotState(state({ status: "paused" })), state({ plan: plan([]), planning: waitingPlanningOf() }))).toBe("plan");
     expect(hubState(summarizeAutopilotState(state({ status: "waiting-author", question: QUESTION })), null)).toBe("question");
     expect(hubState(summarizeAutopilotState(state({ status: "waiting-author" })), null)).toBe("profiles");
     const quality = state({ status: "waiting-author", bookQualityReviewId: "review-1", reviewRequests: [{ id: "review-1", kind: "book-quality", status: "waiting-author" }] as never });

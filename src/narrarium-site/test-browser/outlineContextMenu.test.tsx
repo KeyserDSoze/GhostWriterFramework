@@ -51,8 +51,8 @@ async function open() {
   });
   mocks.structure = structure();
   render(
-    <MemoryRouter initialEntries={["/app/books/book-1/outline"]}>
-      <Routes><Route path="/app/books/:bookId/outline" element={<><OutlinePage /><GlobalContextMenu /></>} /></Routes>
+    <MemoryRouter initialEntries={["/app/books/book-1/planning"]}>
+      <Routes><Route path="/app/books/:bookId/planning" element={<><OutlinePage /><GlobalContextMenu /></>} /></Routes>
     </MemoryRouter>,
   );
   await waitFor(() => expect(screen.getByLabelText(t("outline.entry.body", { number: 2 }))).toBeInTheDocument());
@@ -151,7 +151,7 @@ describe("the context menu on a text area of the outline", () => {
 describe("the target of a custom action on the outline", () => {
   it("is the book, with the outline's description as its file", () => {
     const settings = { ...DEFAULT_SETTINGS, books: [BOOK] };
-    const target = resolveCustomActionTarget({ pathname: "/app/books/book-1/outline", settings, books: settings.books, structures: { "book-1": structure() as never }, workingBranches: { "book-1": "main" } });
+    const target = resolveCustomActionTarget({ pathname: "/app/books/book-1/planning", settings, books: settings.books, structures: { "book-1": structure() as never }, workingBranches: { "book-1": "main" } });
     expect(target).toMatchObject({ type: "book", filePath: "outline/book.md" });
   });
 });

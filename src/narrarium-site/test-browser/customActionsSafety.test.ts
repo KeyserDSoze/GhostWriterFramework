@@ -79,7 +79,7 @@ describe("custom action execution safety", () => {
     ["research", "/app/books/book-1/research", "book", "book.md"],
     ["research-detail", "/app/books/book-1/research/source", "book", "book.md"],
     ["book-settings", "/app/books/book-1/settings", "book", "book.md"],
-    ["outline", "/app/books/book-1/outline", "book", "outline/book.md"],
+    ["outline", "/app/books/book-1/planning", "book", "outline/book.md"],
     ["chapter", "/app/books/book-1/chapters/001-start", "chapter", "chapters/001-start/chapter.md"],
     ["chapter draft", "/app/books/book-1/chapters/001-start/workspace/draft", "chapter", "drafts/001-start/chapter.md"],
     ["chapter resume", "/app/books/book-1/chapters/001-start/workspace/resume", "chapter", "resumes/chapters/001-start.md"],

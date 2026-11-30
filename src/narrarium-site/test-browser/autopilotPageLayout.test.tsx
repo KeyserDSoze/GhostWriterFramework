@@ -25,7 +25,7 @@ import { AutopilotDock } from "@/components/autopilot/AutopilotDock";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
-import { judgedPlan, longPlan, planOf } from "./helpers/autopilotFixtures";
+import { judgedPlan, longPlan, planOf, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { activityOf, eventOf, finishedEvent, runningStep, seedRun, stubWidth } from "./helpers/autopilotBand";
 import { richHistory } from "./helpers/autopilotTimeline";
 import { LOCAL_BOOK, T0, makeRuntime, quickName, t } from "./helpers/quickCommands";
@@ -131,7 +131,7 @@ describe("what used to be on the page twice", () => {
       status: "paused",
       chapters,
       message: "The plan is ready: read it and resume when you want.",
-      statePatch: { plan: { ...planOf(chapters), awaitingAuthor: true } },
+      statePatch: { plan: planOf(chapters), planning: waitingPlanningOf() },
     });
     render(<Page />);
     expect(screen.getAllByText(/^The plan is ready/)).toHaveLength(1);
@@ -177,7 +177,7 @@ describe("what used to be on the page twice", () => {
 
   const SCENES: Array<[string, Parameters<typeof seedRun>[0]]> = [
     ["a run in the middle of a chapter", { status: "running", running: true, live: { activity: LIVE, characters: PREVIEW.length, preview: PREVIEW }, ...history() }],
-    ["a plan that waits for the author", { status: "paused", message: "The plan is ready: read it and resume when you want.", chapters: longPlan(12, 0, () => "planned"), statePatch: { plan: { ...planOf(longPlan(12, 0, () => "planned")), awaitingAuthor: true } } }],
+    ["a plan that waits for the author", { status: "paused", message: "The approved plan is ready for author review.", chapters: longPlan(12, 0, () => "planned"), statePatch: { plan: planOf(longPlan(12, 0, () => "planned")), planning: waitingPlanningOf() } }],
     ["a question from the director", { status: "waiting-author", message: "The director has a question for you.", question: { id: "q-1", kind: "director", question: "Keep the ending open?", context: "The readers disagree.", options: ["Yes", "No"], askedAt: T0 } }],
     ["a chapter that was just closed", { status: "paused", message: "Chapter 4 approved: read it and resume.", activities: [activityOf("consolidate", { chapterNumber: 4, title: "Closing chapter 4" })] }],
     ["an error", { status: "error", message: "The provider answered 429: rate limit exceeded.", statePatch: { lastError: { message: "The provider answered 429: rate limit exceeded.", at: T0, task: "write" } } }],

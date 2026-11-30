@@ -29,10 +29,8 @@ describe("planning readiness", () => {
 
   it("requires both a populated Synopsis and the author's plan acknowledgement", () => {
     const outline = snapshot([{ number: 1, body: "Mara reaches the harbor." }, { number: 2, body: "The wall fails." }]);
-    const waiting = { plan: { approved: true, awaitingAuthor: true, chapters: [{ number: 1 }, { number: 2 }] }, status: "waiting-author" } as never;
-    const waitingGate = { plan: { approved: true, awaitingAuthor: false, chapters: [{ number: 1 }, { number: 2 }] }, status: "waiting-author", planning: { gates: { "plan-approved": { status: "waiting-author" } } } } as never;
-    const approved = { plan: { approved: true, awaitingAuthor: false, chapters: [{ number: 1 }, { number: 2 }] }, status: "running" } as never;
-    expect(planningReadinessOf(outline, waiting)).toMatchObject({ synopsisComplete: true, planApproved: false, stage: "review", readyForWriting: false });
+    const waitingGate = { plan: { approved: true, chapters: [{ number: 1 }, { number: 2 }] }, status: "waiting-author", planning: { gates: { "synopsis-consolidated": { status: "waiting-author" }, "plan-approved": { status: "waiting-author" } } } } as never;
+    const approved = { plan: { approved: true, chapters: [{ number: 1 }, { number: 2 }] }, status: "running", planning: { gates: { "synopsis-consolidated": { status: "acknowledged" }, "plan-approved": { status: "acknowledged" } } } } as never;
     expect(planningReadinessOf(outline, waitingGate)).toMatchObject({ synopsisComplete: true, planApproved: false, stage: "review", readyForWriting: false });
     expect(planningReadinessOf(outline, approved)).toMatchObject({ synopsisComplete: true, planApproved: true, stage: "writing", readyForWriting: true });
   });

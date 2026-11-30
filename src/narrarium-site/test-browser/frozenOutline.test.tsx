@@ -57,7 +57,7 @@ interface BookShape {
 /** The state of an autopilot as the page reads it from `autopilot/state.json`: an approved plan, and what the autopilot has in its hands. */
 function stateOf({ plan = [], mode, revision, pendingReviews }: Pick<BookShape, "plan" | "mode" | "revision" | "pendingReviews">): AutopilotState {
   const state = createAutopilotState(new Date("2026-11-21T00:00:00.000Z"), { idea: "Glass" });
-  state.plan = { chapters: plan, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters: plan, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   if (mode) state.options = { ...state.options, frozenEdits: mode };
   if (revision) state.revision = revision;
   if (pendingReviews) state.pendingReviews = pendingReviews;
@@ -77,8 +77,8 @@ function bookFiles({ chapters, frozen = [], plan = [], mode, revision, pendingRe
 
 function Page() {
   return (
-    <MemoryRouter initialEntries={["/app/books/book-1/outline"]}>
-      <Routes><Route path="/app/books/:bookId/outline" element={<OutlinePage />} /></Routes>
+    <MemoryRouter initialEntries={["/app/books/book-1/planning"]}>
+      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }

@@ -517,8 +517,7 @@ export interface ReviewPolicy {
   bookRound?: BookRoundMode;
   /**
    * The quality contract for a run. `chapter` is applied before a chapter is closed and `book` before the run is complete.
-   * Absent: an older run keeps the legacy director/reader behaviour. A planning gate seeds the strict defaults on a run that
-   * has none.
+   * The runner installs the strict Planning defaults when the host has not supplied an explicit policy.
    */
   quality?: ReviewQualityPolicy;
   /**
@@ -730,7 +729,7 @@ export interface PlannedChapter {
  * `verdict` with no number is no round.
  */
 export interface ChapterRound {
-  /** Quality content digest of the chapter revision this vote belongs to. Absent on legacy rounds. */
+  /** Quality content digest of the chapter revision this vote belongs to. */
   contentDigest?: string;
   /** The director's vote. */
   director?: number;
@@ -802,8 +801,6 @@ export interface AutopilotPlan {
   readersDone: boolean;
   /** Readers whose reaction stayed incomplete after a retry: they are not asked again. */
   skippedReaders?: string[];
-  /** Approved plan waiting for the author because of `pauseAfterPlan`, the director's autonomy, or an unacknowledged versioned planning gate. */
-  awaitingAuthor: boolean;
   /**
    * Chapters taken out of the plan, before they were written, because the author deleted their entry of the outline. The next
    * chapters keep their numbers, and these count among the chapters of the book, so that it is not extended to replace them.
@@ -1684,7 +1681,7 @@ export interface AutopilotState {
    * any more (its chapters were extended, or a rewrite reopened it): nobody has judged it as it is now.
    */
   finalReview?: AutopilotFinalReview;
-  /** Human planning checkpoints. Absent from legacy states until a gate is needed or a legacy `awaitingAuthor` plan is migrated. */
+  /** Versioned author checkpoints that gate the transition from planning to prose. */
   planning?: AutopilotPlanning;
   /** Current and recent human review requests, including old/new baseline references and quality decisions. */
   reviewRequests?: AuthorReviewRequest[];

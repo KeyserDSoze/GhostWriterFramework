@@ -19,7 +19,7 @@ import {
 } from "narrarium-engine";
 import { REST_WARNING_CODES, estimateRest, groupWarnings, restProblems, restScenesPerChapter, type EstimateSources } from "@/autopilot/runEstimate";
 import { activityOf } from "./helpers/autopilotBand";
-import { chapter, planOf, scene } from "./helpers/autopilotFixtures";
+import { chapter, planOf, scene, waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const CLOUD: AiIntegrationConfig = {
   id: "cloud", name: "Cloud", provider: "openai", endpoint: "https://api.example.test/v1", apiKey: "sk-secret",
@@ -49,7 +49,8 @@ function stateOf(chapters: PlannedChapter[], patch: Patch = {}): AutopilotState 
     phase: "plan",
     concept: { ...base.concept, done: true, generated: true, logline: "A keeper counts what never comes." },
     options: { ...base.options, ...patch.options },
-    plan: { ...planOf(chapters), approved: true, awaitingAuthor: true, ...patch.plan },
+    plan: { ...planOf(chapters), approved: true, ...patch.plan },
+    planning: waitingPlanningOf(),
     version: 7,
   };
 }
@@ -156,7 +157,7 @@ describe("the estimate of the rest of a plan", () => {
     expect(approved.steps.concept.calls.max).toBe(0);
     expect(approved.steps.plan.calls.max).toBe(0);
     expect(approved.steps["plan-review"].calls.max).toBe(0);
-    const reopened = estimateRest(sourcesOf(), stateOf(chaptersOf(12), { plan: { approved: false, awaitingAuthor: false, revisionNotes: ["Chapter 3: make it darker."] } })).estimate;
+    const reopened = estimateRest(sourcesOf(), stateOf(chaptersOf(12), { plan: { approved: false, revisionNotes: ["Chapter 3: make it darker."] } })).estimate;
     expect(reopened.steps.concept.calls.max).toBe(0);
     expect(reopened.steps.plan.calls.max).toBeGreaterThan(0);
     expect(reopened.steps["plan-review"].calls.max).toBeGreaterThan(0);

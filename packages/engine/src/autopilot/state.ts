@@ -11,7 +11,7 @@ import { roundTexts } from "./design-texts.js";
 import { normalizeMerge } from "./synopsis-merge-normalize.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
-import { authorReviewRequest, migrateLegacyPlanning, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
+import { authorReviewRequest, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
 import { AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, DESIGN_DEFAULT_ROUNDS, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, LONG_RETRY_MAX_CYCLES, LONG_RETRY_MAX_MINUTES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
 import type {
   AutopilotActivity,
@@ -525,7 +525,6 @@ function normalizePlan(value: unknown): AutopilotPlan | null {
     }).filter((reaction) => reaction.slug),
     readersDone: asBoolean(source.readersDone, false),
     ...(skippedReaders.length ? { skippedReaders } : {}),
-    awaitingAuthor: asBoolean(source.awaitingAuthor, false),
     ...(removedChapters.length ? { removedChapters } : {}),
     ...(source.wildcardsDone === true ? { wildcardsDone: true } : {}),
     ...(typeof source.wildcardsMaterial === "string" && source.wildcardsMaterial.trim() ? { wildcardsMaterial: source.wildcardsMaterial.slice(0, BOOK_MATERIAL_CHARACTERS) } : {}),
@@ -1385,7 +1384,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
     updatedAt: asString(source.updatedAt) || base.updatedAt,
     version: asInteger(source.version, 0, 0, Number.MAX_SAFE_INTEGER),
   };
-  return migrateLegacyPlanning(state, state.updatedAt || now.toISOString());
+  return state;
 }
 
 export function parseAutopilotState(raw: string | null | undefined, now = new Date()): AutopilotState | null {

@@ -21,7 +21,7 @@ export async function slowAi(delayMs: number, chapters = 1) {
 }
 
 /** The options that keep a run to the director's plan and the prose: no readers, no specialists, no stop after the plan. */
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } };
 
 /** Register a book of `chapters` chapter entries on the server and start its autopilot there; resolves once it was started. */
 export async function startRunOnServer(server: TestPersonalServer, bookId: string, title: string, chapters = 1): Promise<void> {
@@ -32,6 +32,21 @@ export async function startRunOnServer(server: TestPersonalServer, bookId: strin
   const files = Object.entries({ ...testing.seedBookFiles(), ...testing.outlineEntryFiles(chapters) }).map(([path, content]) => ({ path, content }));
   await client.commitFiles(bookId, files, "seed");
   await client.startAutopilot(bookId, { brief: { idea: "A harbor of glass", targetChapters: chapters, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST });
+  const started = Date.now();
+  while (Date.now() - started < 180_000) {
+    const snapshot = await client.autopilot(bookId);
+    const gates = (Object.values(snapshot.state?.planning?.gates ?? {}) as Array<{ kind: "synopsis-consolidated" | "plan-approved"; status: string; revision: number; contentDigest: string }>)
+      .filter((gate) => gate.status === "waiting-author");
+    if (gates.length) {
+      for (const gate of gates) {
+        await client.acknowledgeAutopilotPlanningGate(bookId, { gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+      }
+      await client.startAutopilot(bookId);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`The planning gates for ${bookId} were not created`);
 }
 
 /** What the server says of the run of a book now: `running`, `completed`… (`unknown` before it knows the book). */

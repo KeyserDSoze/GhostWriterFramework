@@ -175,9 +175,10 @@ test("a limit never takes the place of the reason the run stops anyway", async (
   await run(autopilot, { limits: { steps: 1 } });
   const state = stateOf(store);
   assert.equal(state.stats.tasks, 3, "concept, plan, review of the plan");
-  assert.equal(state.plan.awaitingAuthor, true);
-  assert.equal(state.message, "The plan is ready: read it and resume when you want.", "the plan waits for the author: that is what the run says");
-  assert.equal(runEnded(events).at(-1).code, undefined);
+  assert.equal(state.planning.gates["synopsis-consolidated"].status, "waiting-author");
+  assert.equal(state.planning.gates["plan-approved"].status, "waiting-author");
+  assert.match(state.message, /ready for author review|pronto per la revisione/i, "the plan waits for the author: that is what the run says");
+  assert.equal(runEnded(events).at(-1).code, "planningGate");
 
   const finished = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const { session: last } = session(finished, fakeAi({ chapters: 1 }));

@@ -259,7 +259,7 @@ describe("the card «Review» of the configuration", () => {
   });
 
   it("says, for a finished book, that nothing is left for a run: the values are for the chapters to come and for a review of the book", async () => {
-    const finished = { ...existing(), finalDone: true, plan: { approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false, chapters: [1, 2, 3, 4].map((number) => ({ number, title: `C${number}`, slug: `00${number}-c`, summary: "", goal: "", keyEvents: [], reveals: [], status: "done", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "reviewed", revisions: 0 }] })) } } as unknown as AutopilotState;
+    const finished = { ...existing(), finalDone: true, plan: { approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, chapters: [1, 2, 3, 4].map((number) => ({ number, title: `C${number}`, slug: `00${number}-c`, summary: "", goal: "", keyEvents: [], reveals: [], status: "done", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "reviewed", revisions: 0 }] })) } } as unknown as AutopilotState;
     mocks.estimateState = finished;
     render(<MemoryRouter><SetupCard book={BOOK} state={finished} {...FORM} running={false} busy={false} disabled={false} run={run as never} branch="main" /></MemoryRouter>);
     await drawn();

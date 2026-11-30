@@ -74,7 +74,6 @@ export const router = createBrowserRouter([
       { path: "books/:bookId", lazy: appPage("BookPage") },
       { path: "books/:bookId/dashboard", lazy: appPage("BookDashboardPage") },
       { path: "books/:bookId/planning", lazy: appPage("OutlinePage") },
-      { path: "books/:bookId/outline", lazy: appPage("OutlinePage") },
       { path: "books/:bookId/autopilot", lazy: appPage("AutopilotPage") },
       { path: "books/:bookId/autopilot/settings", lazy: appPage("AutopilotSettingsPage") },
       { path: "books/:bookId/director", lazy: appPage("DirectorPage") },

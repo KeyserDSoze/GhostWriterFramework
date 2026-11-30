@@ -8,7 +8,7 @@ const { AI_CAPABILITIES, AutopilotSession, createAutopilotState, parseAutopilotS
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } };
 const SIX = { idea: "x", targetChapters: 6, scenesPerChapter: 1, wordsPerScene: 300 };
 
 const slugOf = (number) => `00${number}-part-${number}`;
@@ -70,13 +70,24 @@ async function run(files, ai, start = { brief: SIX, options: FAST }, extra = {})
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();
+  if (start.options?.pauseAfterPlan !== true) await continuePlanning(session, store);
   return { store, session, events, state: parseAutopilotState(store.files.get(STATE)) };
 }
 
 async function resume(context, start) {
   await context.session.start(start);
   await context.session.waitForIdle();
+  if (start?.options?.pauseAfterPlan !== true) await continuePlanning(context.session, context.store);
   return parseAutopilotState(context.store.files.get(STATE));
+}
+
+async function continuePlanning(session, store) {
+  const state = parseAutopilotState(store.files.get(STATE));
+  const gates = Object.values(state?.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
+  for (const gate of gates) await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+  if (!gates.length) return;
+  await session.start();
+  await session.waitForIdle();
 }
 
 const summaryOf = (store, number) => parseMarkdown(store.files.get(chapterPath(number))).frontmatter.summary;
@@ -296,7 +307,7 @@ function plannedChapter(number, status, imported) {
 test("a plan saved before the summaries existed is completed with them before the next chapter is written", async () => {
   const state = createAutopilotState(new Date(0), { idea: "x", targetChapters: 3, scenesPerChapter: 1, wordsPerScene: 300 }, FAST);
   state.concept = { done: true, generated: false, secrets: [] };
-  state.plan = { chapters: [plannedChapter(1, "done", true), plannedChapter(2, "done", true), { ...plannedChapter(3, "planned", false), title: "Part 3" }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters: [plannedChapter(1, "done", true), plannedChapter(2, "done", true), { ...plannedChapter(3, "planned", false), title: "Part 3" }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   const files = { ...manuscript({ chapters: 2 }), [STATE]: serializeAutopilotState(state) };
   const ai = summarizing();
   const { store, state: after } = await run(files, ai, { brief: { targetChapters: 3 }, options: FAST });
@@ -313,7 +324,7 @@ test("a plan saved before the summaries existed is completed with them before th
 test("a summary the author adds to chapter.md reaches a plan that was saved without it, with no call to the model", async () => {
   const state = createAutopilotState(new Date(0), { idea: "x", targetChapters: 3, scenesPerChapter: 1, wordsPerScene: 300 }, FAST);
   state.concept = { done: true, generated: false, secrets: [] };
-  state.plan = { chapters: [plannedChapter(1, "done", true), plannedChapter(2, "done", true), plannedChapter(3, "planned", false)], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters: [plannedChapter(1, "done", true), plannedChapter(2, "done", true), plannedChapter(3, "planned", false)], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   const files = { ...manuscript({ chapters: 2, summaries: { 1: "The author wrote this one.", 2: "And this one." } }), [STATE]: serializeAutopilotState(state) };
   const ai = summarizing();
   const { state: after } = await run(files, ai, { brief: { targetChapters: 3 }, options: FAST });
@@ -326,7 +337,7 @@ test("a summary the author adds to chapter.md reaches a plan that was saved with
 test("a book that is complete is not summarized when it is resumed", async () => {
   const state = createAutopilotState(new Date(0), { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, FAST);
   state.concept = { done: true, generated: false, secrets: [] };
-  state.plan = { chapters: [plannedChapter(1, "done", true), plannedChapter(2, "done", true)], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters: [plannedChapter(1, "done", true), plannedChapter(2, "done", true)], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   state.finalDone = true;
   state.status = "completed";
   const ai = summarizing();

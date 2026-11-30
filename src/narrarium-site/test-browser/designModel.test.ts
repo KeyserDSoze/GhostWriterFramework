@@ -42,7 +42,7 @@ describe("the design run as the Studio reads it", () => {
 
   it("cannot begin without a description, once the autopilot wrote a chapter, or on a personal server that does not design", () => {
     expect(designBlockOf({ description: " ", state: null })).toBe("description");
-    const written = stateWith({ plan: { chapters: [{ number: 1, title: "One", slug: "001-one", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "writing", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "written", revisions: 0 }] }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false } });
+    const written = stateWith({ plan: { chapters: [{ number: 1, title: "One", slug: "001-one", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "writing", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "written", revisions: 0 }] }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true } });
     expect(designBlockOf({ description: "An idea.", state: written })).toBe("written");
     expect(designBlockOf({ description: "An idea.", state: null, serverWithoutDesign: true })).toBe("server");
     expect(designBlockOf({ description: "An idea.", state: null })).toBeNull();

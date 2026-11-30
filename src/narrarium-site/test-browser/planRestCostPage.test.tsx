@@ -41,7 +41,7 @@ import { useAutopilotStore } from "@/autopilot/store";
 import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
-import { chapter, planOf } from "./helpers/autopilotFixtures";
+import { chapter, planOf, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { activityOf, seedRun } from "./helpers/autopilotBand";
 import { LOCAL_BOOK, T0, makeRuntime, t } from "./helpers/quickCommands";
 import { CLOUD, withAi } from "./helpers/setupEstimate";
@@ -60,7 +60,7 @@ const CONCEPT = activityOf("concept", { id: "concept", phase: "concept", summary
 const PLANNED = activityOf("plan", { id: "plan", phase: "plan", summary: "1. The key; 2. The wall; 3. The light", startedAt: at(30), endedAt: at(60) });
 const APPROVED = activityOf("plan-review", { id: "review-100", phase: "plan", summary: "approve 8/10 — A solid plan.", startedAt: at(100), endedAt: at(120) });
 
-function seedWaiting({ chapters = CHAPTERS, plan = {}, activities = [CONCEPT, PLANNED, APPROVED] }: { chapters?: PlannedChapter[]; plan?: Partial<AutopilotPlan>; activities?: AutopilotActivity[] } = {}) {
+function seedWaiting({ chapters = CHAPTERS, plan = {}, activities = [CONCEPT, PLANNED, APPROVED], waiting = true }: { chapters?: PlannedChapter[]; plan?: Partial<AutopilotPlan>; activities?: AutopilotActivity[]; waiting?: boolean } = {}) {
   const base = createAutopilotState(new Date(T0), { idea: IDEA });
   return seedRun({
     status: "paused",
@@ -71,7 +71,8 @@ function seedWaiting({ chapters = CHAPTERS, plan = {}, activities = [CONCEPT, PL
     statePatch: {
       brief: base.brief,
       concept: { done: true, generated: true, secrets: [], logline: LOGLINE },
-      plan: { ...planOf(chapters), approved: true, awaitingAuthor: true, readerReactions: [], ...plan },
+      plan: { ...planOf(chapters), approved: true, readerReactions: [], ...plan },
+      ...(waiting ? { planning: waitingPlanningOf() } : {}),
     },
   });
 }
@@ -169,7 +170,7 @@ describe("what the rest will cost, on the screen that approves the plan", () => 
   });
 
   it("stays at the end of the screen of a plan that is to be made again, and says so", async () => {
-    seedWaiting({ plan: { approved: false, awaitingAuthor: false, revisionNotes: ["Chapter 2 «The wall»: The wall should crack in chapter 3 instead."] } });
+    seedWaiting({ plan: { approved: false, revisionNotes: ["Chapter 2 «The wall»: The wall should crack in chapter 3 instead."] } });
     withAi([CLOUD]);
     render(<Page />);
     await ready();
@@ -179,7 +180,7 @@ describe("what the rest will cost, on the screen that approves the plan", () => 
   });
 
   it("is not there when no plan waits for the author", async () => {
-    seedWaiting({ plan: { awaitingAuthor: false } });
+    seedWaiting({ waiting: false });
     withAi([CLOUD]);
     render(<Page />);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 150)); });

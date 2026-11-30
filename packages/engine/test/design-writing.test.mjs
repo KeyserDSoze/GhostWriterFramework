@@ -35,6 +35,13 @@ async function run(store, ai, start) {
   return stateOf(store);
 }
 
+async function acknowledgePlanning(store, state) {
+  const session = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  for (const gate of Object.values(state.planning.gates)) {
+    await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+  }
+}
+
 const LEDGER = {
   slug: "the-wall-is-failing",
   name: "The Wall Is Failing",
@@ -117,8 +124,9 @@ async function designedBook() {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: "The Glass Harbor" }));
   await writeOutlineBrief(store, { idea: "A harbor town built on glass hides a lie that the tide will tell.", genre: "mystery", audience: "adults", wordsPerScene: 200 });
   const ai = createFakeAutopilotAi();
-  const state = await run(store, ai, { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false, readers: false } });
+  const state = await run(store, ai, { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false, readers: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } });
   assert.equal(state.design.outcome, "target", state.lastError?.message);
+  await acknowledgePlanning(store, state);
   return { store, state };
 }
 
@@ -164,7 +172,9 @@ test("a design nobody approved is followed as a proposal, the reveal chapter is 
   // A book of the author's without designs, secrets or a Bible: none of it.
   const plain = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
   const plainAi = createFakeAutopilotAi();
-  await run(plain, plainAi, { brief: { idea: "A plain book.", wordsPerScene: 200 }, limits: { chapters: 1 }, options: { readers: false, specialists: false, pauseAfterPlan: false } });
+  const planned = await run(plain, plainAi, { brief: { idea: "A plain book.", wordsPerScene: 200 }, options: { readers: false, specialists: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } });
+  await acknowledgePlanning(plain, planned);
+  await run(plain, plainAi, { limits: { chapters: 1 }, options: { readers: false, specialists: false } });
   const asked = plainAi.calls.find((entry) => entry.label === "autopilot:scenes:1");
   assert.doesNotMatch(asked.user, /THE DESIGN OF CHAPTER|SPOILER GUARDS|RULES OF THE WORLD/);
   assert.match(asked.user, /THE CHAPTER AFTER IN THE SYNOPSIS \(set it up, do not tell it\) — Chapter 2 «Chapter Title 2»:\nEvent 2 happens and the story turns\./, "the entries around it reach the plan of the scenes");
@@ -173,8 +183,9 @@ test("a design nobody approved is followed as a proposal, the reveal chapter is 
 test("a replan after a change of the design carries the design forward: the new entry's design is in the request, and what the reply leaves out of the plan the design says", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 3 }));
   const ai = createFakeAutopilotAi();
-  await run(store, ai, { brief: { idea: "A book.", wordsPerScene: 200 }, options: { pauseAfterPlan: true } });
+  const first = await run(store, ai, { brief: { idea: "A book.", wordsPerScene: 200 }, options: { pauseAfterPlan: true } });
   assert.equal(stateOf(store).plan.approved, true);
+  await acknowledgePlanning(store, first);
   // The author designs chapter 3 in the Synopsis: its entry changes, and nothing of it is written.
   const { entry } = await readOutlineChapter(entryPath(3), 3, store.files.get(entryPath(3)));
   await store.commit([{ path: entryPath(3), content: serializeOutlineChapter({ number: 3, title: entry.title, body: entry.body, design: { goal: "Mira chooses the town.", pov: ["Orrin Hale"], events: ["Orrin opens the sluice"], reveals: ["The Wall Is Failing"] }, origin: "author", frontmatter: entry.frontmatter }), expectedHash: entry.hash }], "The author designs chapter 3");

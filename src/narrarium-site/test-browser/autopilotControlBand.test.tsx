@@ -18,7 +18,7 @@ import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useUiStore } from "@/store/uiStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
-import { longPlan } from "./helpers/autopilotFixtures";
+import { longPlan, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { eventOf, finishedEvent, freezeClock, ingest, runningStep, seedRun, stubWidth } from "./helpers/autopilotBand";
 import { LOCAL_BOOK, T0, makeRuntime, quickGroupName, quickName, t } from "./helpers/quickCommands";
 
@@ -419,7 +419,7 @@ describe("what the author can do: the one main action changes with the state", (
   it.each<[string, Parameters<typeof seedRun>[0], string]>([
     ["pause, while it runs", RUNNING, "autopilot.actions.pause"],
     ["resume, when it is paused", { status: "paused" }, "autopilot.actions.resume"],
-    ["approve the plan, when the plan waits for the author", { status: "paused", chapters: waitingPlan, statePatch: { plan: { chapters: waitingPlan, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true } } }, "autopilot.actions.approvePlan"],
+    ["approve the plan, when the plan waits for the author", { status: "paused", chapters: waitingPlan, statePatch: { plan: { chapters: waitingPlan, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true }, planning: waitingPlanningOf() } }, "autopilot.actions.approvePlan"],
     ["answer the question, when the director asked one", { status: "waiting-author", question: { id: "q", kind: "director", question: "Keep the ending open?", context: "", options: [], askedAt: T0 } }, "autopilot.quick.run.answer"],
     ["retry, when it stopped with an error", { status: "error", statePatch: { lastError: { message: "The provider failed.", at: T0, task: "write" } } }, "autopilot.actions.retry"],
   ])("is %s", (_name, seed, key) => {
@@ -477,4 +477,3 @@ describe("the band in Italian", () => {
     expect(within(band).getByRole("button", { name: "Pausa dopo questo passo — The Glass Harbor" })).toBeInTheDocument();
   });
 });
-

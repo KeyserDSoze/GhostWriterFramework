@@ -235,7 +235,7 @@ test("the rounds of a chapter go on being there when the author raises the numbe
 // ─── Old plans, odd plans ───────────────────────────────────────────────────
 
 const CHAPTER = { number: 1, title: "One", slug: "001-one", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] };
-const planWith = (chapters) => ({ ...createAutopilotState(new Date(0)), plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false } });
+const planWith = (chapters) => ({ ...createAutopilotState(new Date(0)), plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true } });
 const readRounds = (rounds) => parseAutopilotState(JSON.stringify(planWith([{ ...CHAPTER, rounds }]))).plan.chapters[0];
 
 test("a plan saved before the rounds existed is read as it was: chapters with no rounds, and no empty list made up", () => {

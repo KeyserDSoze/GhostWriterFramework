@@ -37,7 +37,7 @@ function bookFiles(): Record<string, string> {
     status: "paused",
     phase: "write",
     frozenSince: "2026-11-21T10:00:00.000Z",
-    plan: { chapters: [{ number: 1, title: "The key", slug: SLUG, summary: "Mira finds the key under the pier.", goal: "Find the key.", pov: [], keyEvents: ["Mira finds the key"], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false },
+    plan: { chapters: [{ number: 1, title: "The key", slug: SLUG, summary: "Mira finds the key under the pier.", goal: "Find the key.", pov: [], keyEvents: ["Mira finds the key"], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true },
   } as AutopilotState;
   state.options = { ...state.options, readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
   return {

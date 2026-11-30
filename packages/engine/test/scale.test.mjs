@@ -55,7 +55,6 @@ test("chapters 998..1203 survive normalizeAutopilotState round trips, with their
       revisionNotes: [],
       readerReactions: [],
       readersDone: true,
-      awaitingAuthor: false,
     },
     review: { chapterNumber: 1100, round: 1, readersPending: [], readerScores: [], readersSummaryDone: false, findings: [], specialistsDone: false, directorDone: false, decisions: [], repairQueue: [], previousFixes: [], history: [] },
     question: { id: "q1", kind: "director", question: "Which ending?", context: "", options: [], chapterNumber: 1101, askedAt: "2026-01-01T00:00:00.000Z" },
@@ -107,7 +106,7 @@ test("a chapter folder numbered 1000 is chapter 1000 for the snapshot, even with
 test("a run goes through chapters 998..1001 without folding them onto chapter 999", async () => {
   const state = createAutopilotState(new Date(0), { idea: "x", wordsPerScene: 300 }, { ...FAST, chaptersPerRun: 4 });
   state.concept = { done: true, generated: false, secrets: [] };
-  state.plan = { chapters: Array.from({ length: 6 }, (_, index) => plannedChapter(998 + index)), approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters: Array.from({ length: 6 }, (_, index) => plannedChapter(998 + index)), approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   const store = new MemoryBookStore({ ...seedBookFiles(), [STATE]: serializeAutopilotState(state) });
   const ai = createFakeAutopilotAi({ reviewVerdict: () => "approve" });
   const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
@@ -164,7 +163,7 @@ function richChapter(number, extra = {}) {
 }
 
 function planOf(chapters) {
-  return { chapters, approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: false, awaitingAuthor: false };
+  return { chapters, approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: false };
 }
 
 function rich(count, extra = () => ({})) {
@@ -642,7 +641,7 @@ test("the planner plans the first chapter missing from the plan, and the batches
   assert.deepEqual(taskOf(next(planningState(150, 140))), ["plan", "Planning chapters 141-150", 141]);
   assert.equal(next(planningState(60, 60)).task.kind, "plan-review", "a complete plan goes to its review");
   assert.deepEqual(taskOf(next(planningState(12))), ["plan", "Planning 12 chapters", undefined], "a single batch keeps today's task");
-  assert.equal(next(planningState(60, 60, { plan: { approved: true, awaitingAuthor: false } })).task.kind, "scenes", "an approved plan is never planned again");
+  assert.equal(next(planningState(60, 60, { plan: { approved: true } })).task.kind, "scenes", "an approved plan is never planned again");
 
   const revising = (batches) => planningState(60, 60, { plan: { rounds: 1, revisionNotes: ["Chapter 45: darker."], ...(batches ? { revisionBatches: batches } : {}) } });
   assert.deepEqual(taskOf(next(revising([21, 41]))), ["plan", "Planning chapters 21-40", 21]);

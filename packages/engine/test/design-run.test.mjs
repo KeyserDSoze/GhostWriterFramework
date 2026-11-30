@@ -37,6 +37,12 @@ async function run(store, ai, start) {
   return { ...made, state: stateOf(store) };
 }
 
+async function acknowledgePlanning(session, state) {
+  for (const gate of Object.values(state.planning.gates)) {
+    await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+  }
+}
+
 /** The fake AI with a director whose reviews of the design follow a script (the last repeated), and the requests of each step kept. */
 function scriptedAi(reviews = [], options = {}) {
   const asked = [];
@@ -57,13 +63,14 @@ test("a book with only a description is designed: entries with their design, the
   const { ai } = scriptedAi();
   const { state, events } = await run(store, ai, { design: { chapters: 8 }, options: { readersOnPlan: true, maxReaders: 2, pauseAfterPlan: false } });
   assert.equal(state.status, "paused", state.lastError?.message);
-  assert.equal(ended(events).code, "designReady");
-  assert.equal(state.message, "The design of the book is ready: 8 chapters. Approve it, or start the autopilot to write.");
+  assert.equal(ended(events).code, "planningGate");
+  assert.match(state.message, /consolidated Synopsis is ready for author review/i);
   assert.equal(state.design.outcome, "target");
   assert.equal(state.design.chapters, 8);
   assert.deepEqual(state.design.rounds.map((round) => [round.round, round.score, round.verdict, round.readers]), [[1, 8, "approve", 7]]);
   assert.equal(state.plan.approved, true);
-  assert.equal(state.plan.awaitingAuthor, true);
+  assert.equal(state.planning.gates["synopsis-consolidated"].status, "waiting-author");
+  assert.equal(state.planning.gates["plan-approved"].status, "waiting-author");
   assert.equal(state.options.pauseAfterPlan, false, "the author's setting is given back when the design ends");
   // The steps of a design, and none of a run that writes.
   const kinds = ai.calls.map((call) => call.json?.name ?? "prose");
@@ -185,7 +192,7 @@ test("the money cap stops a design like any run, a start after it goes on with t
   const { ai: later } = scriptedAi();
   const resumed = await run(store, later, { options: { budgetLimit: 0 }, afterRestart: true });
   assert.equal(resumed.state.design.outcome, "target", resumed.state.lastError?.message);
-  assert.equal(ended(resumed.events).code, "designReady");
+  assert.equal(ended(resumed.events).code, "planningGate");
   assert.equal(later.calls.filter((call) => !["chapter_design", "design_review"].includes(call.json?.name)).length, 0, "the concept was done: only the design of the chapters and its review");
   assert.deepEqual([...store.files.keys()].filter((path) => PROSE.test(path)), []);
 });
@@ -193,7 +200,8 @@ test("the money cap stops a design like any run, a start after it goes on with t
 test("once the design is ready a start writes the book; a design is refused once chapters are written, and for a book with no description", async () => {
   const store = await describedBook();
   const { ai } = scriptedAi();
-  await run(store, ai, { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false, readers: false, specialists: false } });
+  const designed = await run(store, ai, { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false, readers: false, specialists: false } });
+  await acknowledgePlanning(designed.session, designed.state);
   const writing = await run(store, ai, { limits: { chapters: 1 } });
   assert.notEqual(writing.state.status, "error", writing.state.lastError?.message);
   assert.ok([...store.files.keys()].some((path) => PROSE.test(path)), "the writing autopilot writes");

@@ -284,7 +284,8 @@ describe("the review, the save and the reset", () => {
     render(<Page />);
     choose("review");
     const review = panel("review");
-    for (const key of ["readers", "readersOnPlan", "specialists", "pauseAfterPlan", "pauseAfterEachChapter", "fillOutline"]) expect(within(review).getByRole("switch", { name: t(`autopilot.setup.${key}`) }), key).toBeInTheDocument();
+    for (const key of ["readers", "readersOnPlan", "specialists", "pauseAfterEachChapter", "fillOutline"]) expect(within(review).getByRole("switch", { name: t(`autopilot.setup.${key}`) }), key).toBeInTheDocument();
+    expect(within(review).queryByRole("switch", { name: t("autopilot.setup.pauseAfterPlan") })).not.toBeInTheDocument();
     for (const key of ["maxReaders", "chaptersPerRun"]) expect(within(review).getByLabelText(t(`autopilot.setup.${key}`)), key).toBeInTheDocument();
     // The card of the review is a chunk of its own: its fields are there once it is drawn.
     expect(await within(review).findByLabelText(t("autopilot.review.target.label"))).toBeInTheDocument();

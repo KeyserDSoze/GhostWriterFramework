@@ -34,8 +34,8 @@ const BOOK_MD = serializeOutlineBook({ body: IDEA, origin: "author" });
 
 function Page() {
   return (
-    <MemoryRouter initialEntries={["/app/books/book-1/outline"]}>
-      <Routes><Route path="/app/books/:bookId/outline" element={<OutlinePage />} /></Routes>
+    <MemoryRouter initialEntries={["/app/books/book-1/planning"]}>
+      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }

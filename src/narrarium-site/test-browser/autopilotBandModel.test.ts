@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createAutopilotState, type AutopilotActivity, type AutopilotFinalReview, type AutopilotState, type PlannedChapter } from "narrarium-engine";
 import { bandPhases, budgetUse, chapterCycle, closedChapterToRead, cycleItems, finalReviewOf, finalVerdict, stageOfTask, stepSpendOf, workedSince, workedTime } from "@/autopilot/bandModel";
-import { chapter, planOf } from "./helpers/autopilotFixtures";
+import { chapter, planOf, waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const T0 = "2026-11-21T10:00:00.000Z";
 
@@ -102,7 +102,7 @@ describe("the chapter in progress and where it is in its cycle", () => {
     expect(chapterCycle(null, null)).toBeNull();
     expect(chapterCycle(stateOf([chapter(1, "done")]), null)).toBeNull();
     expect(chapterCycle(stateOf(chapters, { plan: { ...planOf(chapters), approved: false } }), null)).toBeNull();
-    expect(chapterCycle(stateOf(chapters, { plan: { ...planOf(chapters), awaitingAuthor: true } }), null)).toBeNull();
+    expect(chapterCycle(stateOf(chapters, { planning: waitingPlanningOf() }), null)).toBeNull();
     expect(chapterCycle(stateOf(chapters, { plan: null }), null)).toBeNull();
   });
 
@@ -151,7 +151,7 @@ describe("the chapter that was just closed and can be read now", () => {
   });
 
   it("is none while the plan waits for the author: there is nothing to read yet", () => {
-    const waiting = stateOf(chapters, { status: "paused", plan: { ...planOf(chapters), awaitingAuthor: true } });
+    const waiting = stateOf(chapters, { status: "paused", planning: waitingPlanningOf() });
     expect(closedChapterToRead(waiting, [activityOf("consolidate", { chapterNumber: 2 })], "paused")).toBeNull();
   });
 

@@ -21,7 +21,7 @@ const planned = (number: number, extra: Partial<PlannedChapter> = {}) => ({ numb
 
 function stateWith(chapters: PlannedChapter[], extra: Partial<AutopilotState> = {}): AutopilotState {
   const state = createAutopilotState(new Date("2026-11-20T00:00:00.000Z"), { idea: "Glass" });
-  state.plan = { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   return { ...state, ...extra };
 }
 

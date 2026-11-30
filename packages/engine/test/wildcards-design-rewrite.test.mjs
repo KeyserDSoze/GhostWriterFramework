@@ -88,7 +88,7 @@ test("a design without the room, or whose first review approves it, rewrites not
 });
 
 test("what the state keeps of the ideas for a revision is read back through a save, and a blank one is none", () => {
-  const plan = { chapters: [], approved: false, rounds: 1, revisionNotes: ["Chapter 2: Raise the stakes."], readerReactions: [], readersDone: true, awaitingAuthor: false, revisionRoom: "IDEAS ACCEPTED…" };
+  const plan = { chapters: [], approved: false, rounds: 1, revisionNotes: ["Chapter 2: Raise the stakes."], readerReactions: [], readersDone: true, revisionRoom: "IDEAS ACCEPTED…" };
   assert.equal(parseAutopilotState(JSON.stringify({ ...engine.createAutopilotState(clock()), plan })).plan.revisionRoom, "IDEAS ACCEPTED…");
   assert.equal(parseAutopilotState(JSON.stringify({ ...engine.createAutopilotState(clock()), plan: { ...plan, revisionRoom: "  " } })).plan.revisionRoom, undefined);
 });

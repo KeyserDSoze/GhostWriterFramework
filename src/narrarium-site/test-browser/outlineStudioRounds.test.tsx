@@ -35,6 +35,7 @@ import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { useAutopilotStore } from "@/autopilot/store";
 import { OutlinePage } from "@/pages/OutlinePage";
 import type { BookEntry } from "@/types/settings";
+import { waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -43,8 +44,8 @@ const at = "2026-11-26T09:00:00.000Z";
 
 function Page() {
   return (
-    <MemoryRouter initialEntries={["/app/books/book-1/outline?tab=studio"]}>
-      <Routes><Route path="/app/books/:bookId/outline" element={<OutlinePage />} /></Routes>
+    <MemoryRouter initialEntries={["/app/books/book-1/planning?tab=studio"]}>
+      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }
@@ -61,7 +62,8 @@ async function open(files: Record<string, string>) {
 function readyState(): AutopilotState {
   const state = createAutopilotState(new Date(at), { idea: IDEA });
   state.concept = { done: true, generated: true, secrets: [] };
-  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, slug: `00${number}-chapter-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }) as PlannedChapter), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true };
+  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, slug: `00${number}-chapter-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }) as PlannedChapter), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true };
+  state.planning = waitingPlanningOf();
   state.design = {
     startedAt: at, chapters: 2, endedAt: at, outcome: "target", review: { targetScore: 8 },
     rounds: [
@@ -116,4 +118,3 @@ describe("the reviews of the design", () => {
     expect(document.querySelector("[data-round-texts='2']")).toHaveTextContent(t("design.studio.rounds.said", { round: 2 }));
   });
 });
-

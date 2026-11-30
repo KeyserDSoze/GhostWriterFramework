@@ -19,9 +19,23 @@ function session(store, ai, extra = {}) {
   return { session: instance, events };
 }
 
-async function runToEnd(instance, options) {
-  await instance.start(options);
+const TEST_REVIEW_QUALITY = { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } };
+
+async function runToEnd(instance, options, acknowledge = true) {
+  const requested = options && options.options?.review === undefined
+    ? { ...options, options: { ...options.options, review: { quality: TEST_REVIEW_QUALITY } } }
+    : options;
+  await instance.start(requested);
   await instance.waitForIdle();
+  if (acknowledge) {
+    const state = (await instance.snapshot()).state;
+    const gates = Object.values(state?.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
+    for (const gate of gates) await instance.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+    if (gates.length) {
+      await instance.start();
+      await instance.waitForIdle();
+    }
+  }
   return (await instance.snapshot()).state;
 }
 
@@ -30,10 +44,11 @@ test("the autopilot writes a whole book from an idea, with readers and the direc
   const ai = createFakeAutopilotAi();
   const { session: autopilot, events } = session(store, ai);
 
-  let state = await runToEnd(autopilot, { brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 2, scenesPerChapter: 2, wordsPerScene: 300 }, options: { maxReaders: 2, review: { quality: { version: 1, chapter: { directorMinimum: 7, readers: { averageMinimum: 1, participantMinimum: 1, requiredCount: "all" } }, book: { directorMinimum: 1 } } } } });
+  let state = await runToEnd(autopilot, { brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 2, scenesPerChapter: 2, wordsPerScene: 300 }, options: { maxReaders: 2, review: { quality: { version: 1, chapter: { directorMinimum: 7, readers: { averageMinimum: 1, participantMinimum: 1, requiredCount: "all" } }, book: { directorMinimum: 1 } } } } }, false);
   assert.equal(state.status, "paused", "pauses when the plan is ready");
   assert.equal(state.plan.approved, true);
-  assert.equal(state.plan.awaitingAuthor, true);
+  assert.equal(state.planning.gates["synopsis-consolidated"].status, "waiting-author");
+  assert.equal(state.planning.gates["plan-approved"].status, "waiting-author");
   assert.equal(state.plan.readerReactions.length, 2);
   assert.ok(store.files.has("characters/mira-vale.md"));
   assert.ok(store.files.has("secrets/the-wall-is-failing.md"));
@@ -42,8 +57,9 @@ test("the autopilot writes a whole book from an idea, with readers and the direc
   assert.match(store.files.get("story-design.md"), /Mira, a glassmaker's daughter/);
   assert.ok(store.files.has("autopilot/plan.md"));
 
-  const gate = state.planning.gates["plan-approved"];
-  await autopilot.acknowledgePlanningGate({ gate: "plan-approved", revision: gate.revision, contentDigest: gate.contentDigest });
+  for (const gate of Object.values(state.planning.gates)) {
+    await autopilot.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+  }
   state = await runToEnd(autopilot);
   assert.equal(state.status, "completed", state.lastError?.message);
   assert.equal(state.phase, "completed");
@@ -83,11 +99,12 @@ test("author interventions reach the next writing step and permanent rules reach
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi();
   const { session: autopilot } = session(store, ai);
-  const planned = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } });
+  const planned = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } }, false);
   await autopilot.intervene({ scope: "next_step", text: "Mira must lose her glove in the first scene." });
   await autopilot.intervene({ scope: "from_now", text: "Never use the word suddenly." });
-  const plannedGate = planned.planning.gates["plan-approved"];
-  await autopilot.acknowledgePlanningGate({ gate: "plan-approved", revision: plannedGate.revision, contentDigest: plannedGate.contentDigest });
+  for (const gate of Object.values(planned.planning.gates)) {
+    await autopilot.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+  }
   const state = await runToEnd(autopilot);
   assert.equal(state.status, "completed");
   const scenes = ai.calls.find((call) => call.label === "autopilot:scenes:1");

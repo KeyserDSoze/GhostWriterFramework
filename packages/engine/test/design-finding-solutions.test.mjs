@@ -178,7 +178,7 @@ test("another solution is a run of its own: one call for the findings asked, a s
   assert.deepEqual(names(ai), ["design_finding_solutions"], "one call, nothing else");
   assert.equal(ended(made.events), "findingSolutionsReady");
   assert.equal(made.state.message, "New solutions for 2 problems wait for you in the Studio: choose the one that stands for each problem.");
-  assert.equal(made.state.plan.awaitingAuthor, first.state.plan.awaitingAuthor, "not the go-ahead to the plan");
+  assert.equal(made.state.planning.gates["plan-approved"].status, first.state.planning.gates["plan-approved"].status, "not the go-ahead to the plan");
   assert.match(ai.calls[0].user, /Solutions it has \(propose a different one\):\n  1\. Move it a day\./, "the solutions it has are told");
   assert.deepEqual(solutionsOf(findingOf(made.state, FERRY.text)).map((entry) => entry.by), ["analysis", "ai"]);
   assert.equal(standingSolution(findingOf(made.state, ORRIN.text)).text.startsWith("Solution 2 for"), true, "the newest stands");
@@ -215,7 +215,7 @@ test("#130 with the solutions: a run of solutions cut short is finished by the n
     const resumed = await run(store, ai, resume, now);
     assert.equal(ended(resumed.events), "findingSolutionsReady", JSON.stringify(resume));
     assert.deepEqual(names(ai), ["design_finding_solutions"], "the solutions, and nothing else");
-    assert.equal(resumed.state.plan.awaitingAuthor, first.state.plan.awaitingAuthor);
+    assert.equal(resumed.state.planning.gates["plan-approved"].status, first.state.planning.gates["plan-approved"].status);
   }
 });
 

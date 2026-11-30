@@ -94,7 +94,7 @@ import { wildcardsTakeDesignPlateau } from "../wildcards/design-room-points.js";
 import { chapterLines, layoutChapters, listSection, outlineList, type ChapterFormat } from "./outline.js";
 import { legacyChapters, queuedMarkReviewed, startedReview } from "./frozen.js";
 import { readerGate, reviewBookRound, reviewMaxRounds, reviewQualityPolicy, reviewReaderTargets, reviewTarget, type ReaderTargets } from "./review-policy.js";
-import { openPlanningGate, reconcilePlanningDigest } from "./author-review.js";
+import { reconcilePlanningGates } from "./author-review.js";
 import { assessBookQuality, chapterQualityDigest, qualityBlockerSummary } from "./quality-gate.js";
 import { openQualityReview, planningReviewPrompt, qualityRetryPrompt } from "./author-review.js";
 import { recordMissingParticipation } from "./participation.js";
@@ -672,11 +672,7 @@ export function renderPlanMarkdown(state: AutopilotState, language: string): str
 
 async function planFileChange(ctx: TaskContext): Promise<BookFileChange | null> {
   const plan = ctx.state.plan;
-  const qualityGated = Boolean(reviewQualityPolicy(ctx.state, "chapter") || reviewQualityPolicy(ctx.state, "book"));
-  if (qualityGated && plan?.approved && (plan.awaitingAuthor || ctx.state.planning?.gates["plan-approved"])) {
-    if (ctx.state.design?.endedAt) reconcilePlanningDigest(ctx.state, "synopsis-consolidated", ctx.now().toISOString()) ?? openPlanningGate(ctx.state, "synopsis-consolidated", ctx.now().toISOString());
-    reconcilePlanningDigest(ctx.state, "plan-approved", ctx.now().toISOString()) ?? openPlanningGate(ctx.state, "plan-approved", ctx.now().toISOString());
-  }
+  if (plan?.approved) reconcilePlanningGates(ctx.state, ctx.now().toISOString());
 
   const content = renderPlanMarkdown(ctx.state, ctx.language);
   const file = await ctx.store.read(AUTOPILOT_PLAN_FILE);
@@ -685,9 +681,7 @@ async function planFileChange(ctx: TaskContext): Promise<BookFileChange | null> 
 }
 
 function qualityContentDigest(ctx: TaskContext, chapter: PlannedChapter): string | undefined {
-  return reviewQualityPolicy(ctx.state, "chapter") || reviewQualityPolicy(ctx.state, "book")
-    ? chapterQualityDigest(chapter, ctx.state, ctx.snapshot)
-    : undefined;
+  return chapterQualityDigest(chapter, ctx.state, ctx.snapshot);
 }
 
 async function renderPlot(ctx: TaskContext): Promise<BookFileChange | null> {
@@ -1140,7 +1134,6 @@ async function runPlan(ctx: TaskContext): Promise<TaskResult> {
     readerReactions: previous?.readerReactions ?? [],
     readersDone: previous?.readersDone ?? false,
     ...(previous?.skippedReaders?.length ? { skippedReaders: previous.skippedReaders } : {}),
-    awaitingAuthor: false,
     ...(previous?.removedChapters?.length ? { removedChapters: previous.removedChapters } : {}),
     // The room of the wildcards was asked about this design (and what the director accepted waits for its review): a revision of the plan keeps it so.
     ...(previous?.wildcardsDone ? { wildcardsDone: true } : {}),
@@ -1445,7 +1438,6 @@ async function runPlanReview(ctx: TaskContext): Promise<TaskResult> {
     plan.approved = true;
     plan.revisionNotes = [];
     delete plan.revisionBatches;
-    plan.awaitingAuthor = ctx.state.options.pauseAfterPlan || ctx.director.autonomy === "ask-always";
     ctx.state.directorNotes = mergeNotes(ctx.state.directorNotes, [...guidance, ...(lastRound ? changesRequested : [])]);
     changes.push(...await approvedPlanChanges(ctx, plan));
     ctx.insight("ok", isItalian(ctx.language) ? `Piano approvato dal direttore (${score}/10)` : `Plan approved by the director (${score}/10)`, summaryText);
@@ -1651,8 +1643,6 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     plan.approved = true;
     plan.revisionNotes = [];
     delete plan.revisionBatches;
-    // The design waits for the author, always: approving it, or starting to write, is the author's.
-    plan.awaitingAuthor = true;
     const left = outcome === "rounds" || outcome === "plateau" ? [...criticalNotes, ...changesRequested] : [];
     ctx.state.directorNotes = mergeNotes(ctx.state.directorNotes, [...guidance, ...left]);
     design.rounds[design.rounds.length - 1].verdict = "approve";

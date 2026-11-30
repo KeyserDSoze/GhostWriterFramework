@@ -25,7 +25,7 @@ async function bookWithHistory(): Promise<SeedBook> {
   const version = engine.designSnapshotChange(files, { at: "2026-11-27T10:00:00.000Z", reason: "request" });
   const state = engine.createAutopilotState(new Date(at), { idea: IDEA });
   state.concept = { done: true, generated: true, secrets: [] };
-  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `The Tide ${number}`, slug: `00${number}-the-tide-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] })), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true };
+  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `The Tide ${number}`, slug: `00${number}-the-tide-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] })), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true };
   state.design = {
     startedAt: at, chapters: 2, endedAt: at, outcome: "target", review: { targetScore: 8 },
     rounds: [
@@ -33,6 +33,8 @@ async function bookWithHistory(): Promise<SeedBook> {
       { round: 2, score: 8.5, verdict: "approve", readers: 7.5, critical: 0, findings: 0, at, texts: { summary: "Now the reveal hurts." } },
     ],
   };
+  engine.openPlanningGate(state, "synopsis-consolidated", at);
+  engine.openPlanningGate(state, "plan-approved", at);
   state.status = "paused";
   await store.commit([
     { ...first, content: engine.serializeOutlineChapter({ number: 1, title: "The Tide 1", body: "Mira finds the crack, and tells nobody.", origin: "author" }), expectedHash: null },

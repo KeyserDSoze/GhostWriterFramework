@@ -220,7 +220,7 @@ export function beginDesign(state: AutopilotState, input: DesignStartInput, cont
   if (!going && next.plan) {
     // A new design: the plan is reviewed again from its first round (a plan approved before is reopened; nothing of it is written).
     const { revisionBatches: _batches, ...plan } = next.plan;
-    next.plan = { ...plan, approved: false, awaitingAuthor: false, rounds: 0, readersDone: false, readerReactions: [], revisionNotes: plan.approved ? [] : plan.revisionNotes };
+    next.plan = { ...plan, approved: false, rounds: 0, readersDone: false, readerReactions: [], revisionNotes: plan.approved ? [] : plan.revisionNotes };
     delete next.plan.skippedReaders;
     // The room of the wildcards looks at a new design again, before its first review.
     delete next.plan.wildcardsDone;

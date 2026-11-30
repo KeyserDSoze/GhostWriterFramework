@@ -816,7 +816,7 @@ test("where a book is comes from its state: the chapters done, the chapters in t
   assert.deepEqual(estimateProgressFromState(state), { chaptersDone: 0, planned: 0, conceptDone: false, finalDone: false, withoutSummary: 0 });
   assert.deepEqual(estimateProgressFromState(null), { chaptersDone: 0, planned: 0, conceptDone: false, finalDone: false, withoutSummary: 0 });
   const chapter = (number, status, extra = {}) => ({ number, title: `T${number}`, slug: `00${number}-t${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status, scenes: [], ...extra });
-  const planned = { ...state, concept: { ...state.concept, done: true }, plan: { chapters: [chapter(1, "done", { imported: true }), chapter(2, "done", { imported: true, summary: "Seen." }), chapter(3, "done"), chapter(4, "writing"), chapter(5, "planned")], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false } };
+  const planned = { ...state, concept: { ...state.concept, done: true }, plan: { chapters: [chapter(1, "done", { imported: true }), chapter(2, "done", { imported: true, summary: "Seen." }), chapter(3, "done"), chapter(4, "writing"), chapter(5, "planned")], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true } };
   assert.deepEqual(estimateProgressFromState(planned), { chaptersDone: 3, planned: 5, conceptDone: true, finalDone: false, withoutSummary: 1 });
   const waiting = { ...planned, plan: { ...planned.plan, approved: false } };
   assert.equal(estimateProgressFromState(waiting).planned, 0, "a plan that is not approved is not a plan to go on from");
@@ -849,7 +849,7 @@ test("what the state knows of the words of the prompts: the author's rules alway
   const state = createAutopilotState(new Date("2026-01-01T00:00:00Z"));
   assert.deepEqual(estimateContextFromState(state), { rulesWords: 0 }, "a book with no plan has no notes of the director: the estimate takes the typical ones");
   assert.deepEqual(estimateContextFromState(null), { rulesWords: 0 });
-  const approved = { ...state, constraints: ["Never kill the dog.", "Keep the chapters short and the dialogue sharp."], directorNotes: ["Keep Orrin calm on the surface."], plan: { chapters: [], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false } };
+  const approved = { ...state, constraints: ["Never kill the dog.", "Keep the chapters short and the dialogue sharp."], directorNotes: ["Keep Orrin calm on the surface."], plan: { chapters: [], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true } };
   assert.deepEqual(estimateContextFromState(approved), { rulesWords: 12, notesWords: 6 });
   assert.deepEqual(estimateContextFromState({ ...approved, constraints: [3, null, "One two"], directorNotes: "text" }), { rulesWords: 2, notesWords: 0 }, "what is not a list of texts says nothing");
   const told = estimate(NOVELLA, { context: estimateContextFromState(approved) });

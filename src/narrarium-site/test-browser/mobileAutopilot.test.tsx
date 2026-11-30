@@ -27,7 +27,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useUiStore } from "@/store/uiStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { AutopilotPage } from "@/pages/AutopilotPage";
-import { longPlan, planOf } from "./helpers/autopilotFixtures";
+import { longPlan, planOf, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { runningStep, seedRun, stubWidth } from "./helpers/autopilotBand";
 import { LOCAL_BOOK, makeRuntime, t } from "./helpers/quickCommands";
 
@@ -319,7 +319,7 @@ describe("the tab chosen on the Live page of a phone", () => {
     await flush();
     expect(screen.getByRole("tab", { name: t("autopilot.tabs.rules") })).toHaveAttribute("aria-selected", "true");
     mocks.book = other;
-    seedRun({ book: other, status: "paused", statePatch: { plan: { ...planOf(longPlan(6, 0)), awaitingAuthor: true } } });
+    seedRun({ book: other, status: "paused", statePatch: { plan: planOf(longPlan(6, 0)), planning: waitingPlanningOf() } });
     await act(async () => { await router.navigate("/app/books/book-2/autopilot"); });
     await flush();
     expect(screen.getByRole("tab", { name: t("autopilot.tabs.plan") })).toHaveAttribute("aria-selected", "true");

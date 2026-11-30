@@ -1,4 +1,4 @@
-import type { AutopilotPlan, ChapterRound, PlannedChapter } from "narrarium-engine";
+import type { AutopilotPlan, AutopilotPlanning, ChapterRound, PlannedChapter } from "narrarium-engine";
 
 export type ChapterStatus = PlannedChapter["status"];
 
@@ -21,7 +21,21 @@ export function longPlan(count: number, done: number, override: (number: number)
   });
 }
 
-export const planOf = (chapters: PlannedChapter[]): AutopilotPlan => ({ chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false });
+export const planOf = (chapters: PlannedChapter[]): AutopilotPlan => ({ chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true });
+
+export const waitingPlanningOf = (): AutopilotPlanning => ({
+  version: 1,
+  gates: {
+    "synopsis-consolidated": { version: 1, kind: "synopsis-consolidated", status: "waiting-author", revision: 1, contentDigest: "1111111111111111", reviewRequestId: "review-synopsis", requestedAt: "2026-11-21T10:00:00.000Z" },
+    "plan-approved": { version: 1, kind: "plan-approved", status: "waiting-author", revision: 1, contentDigest: "2222222222222222", reviewRequestId: "review-plan", requestedAt: "2026-11-21T10:00:00.000Z" },
+  },
+});
+
+export const approvedPlanningOf = (): AutopilotPlanning => {
+  const planning = waitingPlanningOf();
+  for (const gate of Object.values(planning.gates)) gate.status = "acknowledged";
+  return planning;
+};
 
 /** The same chapters, but every read of a title is counted: a chapter row reads its title each time it is drawn. */
 export function countTitleReads(chapters: PlannedChapter[], reads: Map<number, number>): PlannedChapter[] {

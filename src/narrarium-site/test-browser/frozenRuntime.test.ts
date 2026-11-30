@@ -44,7 +44,7 @@ function state(): AutopilotState {
     ...base,
     status: "paused",
     frozenSince: "2026-11-21T10:00:00.000Z",
-    plan: { chapters: [{ number: 1, title: "The key", slug: SLUG, summary: "Mira finds the key.", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false },
+    plan: { chapters: [{ number: 1, title: "The key", slug: SLUG, summary: "Mira finds the key.", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true },
   } as AutopilotState;
 }
 

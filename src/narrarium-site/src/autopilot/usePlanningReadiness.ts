@@ -31,13 +31,15 @@ export function planningReadinessOf(snapshot: OutlineSnapshot | null, state: Aut
     planningGates["synopsis-consolidated"]?.status === "waiting-author"
     || planningGates["plan-approved"]?.status === "waiting-author"
   ));
-  const planApproved = state?.plan?.approved === true && state.plan.awaitingAuthor !== true && !gateWaiting;
+  const planApproved = state?.plan?.approved === true
+    && planningGates?.["synopsis-consolidated"]?.status === "acknowledged"
+    && planningGates?.["plan-approved"]?.status === "acknowledged";
   const readyForWriting = synopsisComplete && planApproved;
   const stage: PlanningReadinessStage = !readable || entries.length === 0
     ? "missing"
     : !synopsisComplete
       ? "draft"
-      : state?.plan?.awaitingAuthor === true || gateWaiting
+      : (state?.plan?.approved === true && !planApproved) || gateWaiting
         ? "review"
         : readyForWriting
           ? (state?.status === "completed" ? "approved" : "writing")

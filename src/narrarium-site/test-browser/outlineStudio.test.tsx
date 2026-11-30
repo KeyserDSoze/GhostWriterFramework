@@ -36,6 +36,7 @@ import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { useAutopilotStore } from "@/autopilot/store";
 import { OutlinePage } from "@/pages/OutlinePage";
 import type { BookEntry } from "@/types/settings";
+import { waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -54,7 +55,7 @@ function Page({ path = "/app/books/book-1/planning" }: { path?: string }) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/app/books/:bookId/planning" element={<><OutlinePage /><Where /></>} />
-        <Route path="/app/books/:bookId/outline" element={<><OutlinePage /><Where /></>} />
+        <Route path="/app/books/:bookId/planning" element={<><OutlinePage /><Where /></>} />
       </Routes>
     </MemoryRouter>
   );
@@ -79,7 +80,8 @@ async function designed(number: number, title: string) {
 function readyState(): AutopilotState {
   const state = createAutopilotState(new Date(at), { idea: IDEA });
   state.concept = { done: true, generated: true, secrets: [{ slug: "the-wall", title: "The Wall Is Failing", revealChapter: 2 }] };
-  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, slug: `00${number}-chapter-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }) as PlannedChapter), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true };
+  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, slug: `00${number}-chapter-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }) as PlannedChapter), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true };
+  state.planning = waitingPlanningOf();
   state.design = { startedAt: at, chapters: 2, rounds: [{ round: 1, score: 7, verdict: "revise", critical: 1, findings: 2, at }, { round: 2, score: 8.5, verdict: "approve", critical: 0, findings: 0, at }], endedAt: at, outcome: "target" };
   state.status = "paused";
   return state;
@@ -155,7 +157,7 @@ describe("the design of an entry in its card", () => {
 
 describe("the Studio", () => {
   it("cannot design a book without a description, and says why", async () => {
-    await open({}, "/app/books/book-1/outline?tab=studio");
+    await open({}, "/app/books/book-1/planning?tab=studio");
     const button = await screen.findByRole("button", { name: t("design.studio.start") });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(t("design.studio.blocked.description"));
@@ -164,14 +166,14 @@ describe("the Studio", () => {
   it("cannot design a book on a personal server that does not announce it, and says from which version it can", async () => {
     mocks.book = { ...BOOK, autopilotHost: "server" };
     useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { serverId: "s", name: "Home", version: "0.1.19", protocol: 1, features: ["autopilot", "autopilot-review-policy"] } as never } }));
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/planning?tab=studio");
     const button = await screen.findByRole("button", { name: t("design.studio.start") });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription("Your personal server is older than 0.1.20 and cannot design a book: update it to do this from here.");
   });
 
   it("starts a design run with the chapters and the policy of the dialog, and nothing that writes", async () => {
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/planning?tab=studio");
     fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
     const dialog = await screen.findByRole("dialog", { name: t("design.dialog.title") });
     expect(within(dialog).getByLabelText(t("design.dialog.chapters.label"))).toHaveValue("12");
@@ -186,7 +188,7 @@ describe("the Studio", () => {
   });
 
   it("asks the wildcards first when the author ticks it: the run's policy gets the room before the review of the design, and the dialog says what a consultation adds", async () => {
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/planning?tab=studio");
     fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
     const dialog = await screen.findByRole("dialog", { name: t("design.dialog.title") });
     const room = within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.label") });
@@ -203,7 +205,7 @@ describe("the Studio", () => {
   it("keeps the room the run has at a stall when the author leaves the design without it, and offers nothing of it to a personal server that predates it", async () => {
     const state = createAutopilotState(new Date(at), { idea: IDEA });
     state.options = { ...state.options, review: { wildcards: { design: true, plateau: true, voices: 3 } } };
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "autopilot/state.json": JSON.stringify(state) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "autopilot/state.json": JSON.stringify(state) }, "/app/books/book-1/planning?tab=studio");
     fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
     const dialog = await screen.findByRole("dialog", { name: t("design.dialog.title") });
     const room = within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.label") });
@@ -217,7 +219,7 @@ describe("the Studio", () => {
     mocks.book = { ...BOOK, autopilotHost: "server" };
     useAutopilotStore.setState((current) => ({ server: { ...current.server, info: { serverId: "s", name: "Home", version: "0.1.23", protocol: 1, features: ["autopilot", "autopilot-review-policy", "autopilot-design", "autopilot-outline-brief"] } as never } }));
     mocks.runtime.start.mockClear();
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/planning?tab=studio");
     fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
     const old = await screen.findByRole("dialog", { name: t("design.dialog.title") });
     const off = within(old).getByRole("checkbox", { name: t("design.dialog.wildcards.label") });
@@ -226,7 +228,7 @@ describe("the Studio", () => {
   });
 
   it("asks the wildcards before the pitches and at a stall of the reviews when the author ticks them, each saying what a consultation adds", async () => {
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/planning?tab=studio");
     fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
     const dialog = await screen.findByRole("dialog", { name: t("design.dialog.title") });
     const pitches = within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.pitches.label") });
@@ -246,7 +248,7 @@ describe("the Studio", () => {
     const state = createAutopilotState(new Date(at), { idea: IDEA });
     state.concept = { done: true, generated: true, secrets: [] };
     state.options = { ...state.options, review: { wildcards: { design: true, pitches: true, rounds: 2 } } };
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "autopilot/state.json": JSON.stringify(state) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "autopilot/state.json": JSON.stringify(state) }, "/app/books/book-1/planning?tab=studio");
     fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
     const dialog = await screen.findByRole("dialog", { name: t("design.dialog.title") });
     await waitFor(() => expect(within(dialog).getByRole("checkbox", { name: t("design.dialog.wildcards.label") })).toBeChecked());
@@ -257,7 +259,7 @@ describe("the Studio", () => {
     mocks.book = { ...BOOK, autopilotHost: "server" };
     useAutopilotStore.setState((current) => ({ server: { ...current.server, info: { serverId: "s", name: "Home", version: "0.1.30", protocol: 1, features: ["autopilot", "autopilot-review-policy", "autopilot-design", "autopilot-design-review", "autopilot-outline-brief", "autopilot-wildcards"] } as never } }));
     mocks.runtime.start.mockClear();
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) }, "/app/books/book-1/planning?tab=studio");
     fireEvent.click(await screen.findByRole("button", { name: t("design.studio.start") }));
     const old = await screen.findByRole("dialog", { name: t("design.dialog.title") });
     for (const key of ["pitches", "designPlateau"] as const) {
@@ -280,7 +282,7 @@ describe("the Studio", () => {
     state.design!.rounds = state.design!.rounds.slice(0, 1);
     state.plan!.approved = false;
     state.message = "Budget reached: raise the limit to continue.";
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "autopilot/state.json": JSON.stringify(state) }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "autopilot/state.json": JSON.stringify(state) }, "/app/books/book-1/planning?tab=studio");
     const progress = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-design-progress]");
       if (!found) throw new Error("no progress yet");
@@ -302,7 +304,7 @@ describe("the Studio", () => {
       "secrets/the-wall.md": "---\ntype: secret\ntitle: The Wall Is Failing\n---\n\nThe sea wall cracked.",
       "locations/glass-harbor.md": "---\ntype: location\nname: Glass Harbor\n---\n",
       "items/the-ledger.md": "---\ntype: item\nname: The Ledger\n---\n",
-    }, "/app/books/book-1/outline?tab=studio");
+    }, "/app/books/book-1/planning?tab=studio");
     const ready = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-design-ready]");
       if (!found) throw new Error("not ready yet");
@@ -334,7 +336,7 @@ describe("the Bible", () => {
       "secrets/the-wall.md": "---\ntype: secret\ntitle: The Wall Is Failing\nclues:\n  - chapter: 1\n    note: Salt in the cellar\nlearned_by:\n  - character: character:mira-vale\n    chapter: 3\n---\n\n# The Wall Is Failing\n\nThe sea wall cracked years ago.",
       "bible/world.md": serializeBibleWorld({ rules: ["Glass remembers"] }),
       "story-design.md": "---\ntype: note\ntitle: Story Design\n---\n\n> A harbor that lies.\n\n# Story Design\n\nThree movements.",
-    }, "/app/books/book-1/outline?tab=bible");
+    }, "/app/books/book-1/planning?tab=bible");
     const bible = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-bible]");
       if (!found) throw new Error("not read yet");

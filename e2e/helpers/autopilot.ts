@@ -459,6 +459,10 @@ export async function waitForAutopilot(page: Page, repo: string, statuses: strin
   while (Date.now() - started < timeout) {
     facts = await autopilotFacts(page, repo);
     if (facts && statuses.includes(facts.status)) return facts;
+    if (statuses.includes("completed") && facts?.status === "paused") {
+      const approve = page.getByRole("button", { name: "Approve and start writing" });
+      if (await approve.isVisible().catch(() => false)) await approve.click();
+    }
     if (facts?.status === "error" && !statuses.includes("error")) break;
     await page.waitForTimeout(200);
   }
@@ -486,11 +490,11 @@ export async function waitForAiSettings(page: Page, providerUrl: string): Promis
   }).catch(() => null), { timeout: 20_000, message: "The settings of the account never had the AI integration's endpoint" }).toBe(providerUrl);
 }
 
-/** Turns off what the specs do not need (readers, specialists, the pause after the plan) and starts the autopilot of the book from its configuration. */
+/** Turns off the optional reviewers and starts the autopilot of the book from its configuration. Planning itself always requires an explicit gate review. */
 export async function startAutopilot(page: Page, bookId: string): Promise<void> {
   await page.goto(`app/books/${bookId}/autopilot/settings`, { waitUntil: "domcontentloaded" });
   await page.locator("#autopilot-tab-review").click();
-  for (const name of [/Simulated readers read every chapter/, /Simulated readers react to the plan/, /Specialists check continuity/, /Pause when the plan is ready/]) {
+  for (const name of [/Simulated readers read every chapter/, /Simulated readers react to the plan/, /Specialists check continuity/]) {
     const toggle = page.getByRole("switch", { name });
     if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
   }

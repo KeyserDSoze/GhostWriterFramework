@@ -69,7 +69,7 @@ describe("the files of the outline in the local working copy", () => {
 describe("the plan the page compares the outline with", () => {
   it("is read from the autopilot's state, and is nothing for a book that never started or a state that cannot be read", async () => {
     const state = createAutopilotState(new Date("2026-11-21T00:00:00.000Z"), { idea: "x" });
-    state.plan = { chapters: [{ number: 1, title: "Wake", slug: "001-wake", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+    state.plan = { chapters: [{ number: 1, title: "Wake", slug: "001-wake", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
     expect((await storeOutlineSource(new MemoryBookStore({ "autopilot/state.json": JSON.stringify(state) })).readState())?.plan?.chapters[0].status).toBe("done");
     expect(await storeOutlineSource(new MemoryBookStore({})).readState()).toBeNull();
     expect(await storeOutlineSource(new MemoryBookStore({ "autopilot/state.json": "{ not json" })).readState()).toBeNull();

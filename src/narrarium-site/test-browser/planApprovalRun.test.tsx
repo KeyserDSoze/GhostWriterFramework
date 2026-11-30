@@ -123,7 +123,6 @@ describe("the approval of a plan the engine made in this browser", () => {
     await vi.waitFor(() => {
       const state = stored();
       expect(state.plan?.approved).toBe(false);
-      expect(state.plan?.awaitingAuthor).toBe(false);
       expect(state.plan?.revisionNotes).toEqual([note]);
       expect(state.constraints).toContain(note);
       expect(state.interventions[state.interventions.length - 1]).toMatchObject({ scope: "rewrite", text: note, status: "applied" });

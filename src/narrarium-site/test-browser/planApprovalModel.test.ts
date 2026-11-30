@@ -1,35 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { createAutopilotState, outlineEntryDigest, serializeOutlineChapter, type AutopilotPlan, type AutopilotState } from "narrarium-engine";
 import { castMember, castPaths, changeEffect, outlineOrigins, pendingPlanChanges, planReviewMode, planReviews, premiseOf } from "@/autopilot/planApprovalModel";
-import { chapter, longPlan, planOf, scene } from "./helpers/autopilotFixtures";
+import { chapter, longPlan, planOf, scene, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { activityOf } from "./helpers/autopilotBand";
 
 const T0 = "2026-11-21T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(T0) + seconds * 1000).toISOString();
 
-function stateWith(plan: Partial<AutopilotPlan> | null, status: AutopilotState["status"] = "paused"): AutopilotState {
-  return { ...createAutopilotState(new Date(T0)), status, plan: plan ? { ...planOf(longPlan(3, 0, () => "planned")), ...plan } : null };
+function stateWith(plan: Partial<AutopilotPlan> | null, status: AutopilotState["status"] = "paused", waiting = false): AutopilotState {
+  return { ...createAutopilotState(new Date(T0)), status, plan: plan ? { ...planOf(longPlan(3, 0, () => "planned")), ...plan } : null, ...(waiting ? { planning: waitingPlanningOf() } : {}) };
 }
 
 const NOTE = "Chapter 2 «Title 2»: the harbor master must not appear before the storm.";
 
 describe("what the plan waits for", () => {
   it("waits for the author's approval while it awaits the author and nothing runs", () => {
-    expect(planReviewMode(stateWith({ awaitingAuthor: true }), false)).toBe("approve");
+    expect(planReviewMode(stateWith({}, "paused", true), false)).toBe("approve");
     // A question of the director does not hide the plan: the author answers it and reads the plan in the same place.
-    expect(planReviewMode({ ...stateWith({ awaitingAuthor: true }), status: "waiting-author" }, false)).toBe("approve");
+    expect(planReviewMode({ ...stateWith({}, "paused", true), status: "waiting-author" }, false)).toBe("approve");
   });
 
   it("waits to be made again when it was reopened with changes, and nothing runs", () => {
-    expect(planReviewMode(stateWith({ approved: false, awaitingAuthor: false, revisionNotes: [NOTE] }), false)).toBe("revise");
-    expect(planReviewMode(stateWith({ approved: false, awaitingAuthor: false, revisionNotes: [NOTE] }, "idle"), false)).toBe("revise");
+    expect(planReviewMode(stateWith({ approved: false, revisionNotes: [NOTE] }), false)).toBe("revise");
+    expect(planReviewMode(stateWith({ approved: false, revisionNotes: [NOTE] }, "idle"), false)).toBe("revise");
   });
 
   it("waits for nothing while a run goes on, for an approved plan, for a plan without changes, for an extension of the book or after an error", () => {
-    expect(planReviewMode(stateWith({ awaitingAuthor: true }), true)).toBeNull();
+    expect(planReviewMode(stateWith({}, "paused", true), true)).toBeNull();
     expect(planReviewMode(stateWith({ approved: false, revisionNotes: [NOTE] }, "running"), false)).toBeNull();
-    expect(planReviewMode(stateWith({ approved: true, awaitingAuthor: false }), false)).toBeNull();
-    expect(planReviewMode(stateWith({ approved: false, awaitingAuthor: false, revisionNotes: [] }), false)).toBeNull();
+    expect(planReviewMode(stateWith({ approved: true }), false)).toBeNull();
+    expect(planReviewMode(stateWith({ approved: false, revisionNotes: [] }), false)).toBeNull();
     expect(planReviewMode(stateWith({ approved: false, revisionNotes: ["Extend the book to 20 chapters, continuing from the chapters already written."] }), false)).toBeNull();
     expect(planReviewMode(stateWith({ approved: false, revisionNotes: [NOTE] }, "error"), false)).toBeNull();
     expect(planReviewMode(stateWith(null), false)).toBeNull();

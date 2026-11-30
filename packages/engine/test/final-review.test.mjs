@@ -7,7 +7,7 @@ import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFile
 const { AutopilotSession, applyIntervention, clipText, createAutopilotState, parseAutopilotState, parseMarkdown, serializeAutopilotState, summarizeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } };
 const TWO = { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 function reply(json, extra = {}) {
@@ -47,7 +47,22 @@ async function run(ai, start = TWO, extra = {}) {
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();
+  await continuePlanning(session);
   return { state: (await session.snapshot()).state, events, store, session };
+}
+
+async function acknowledgePlanning(session) {
+  const state = (await session.snapshot()).state;
+  const gates = Object.values(state?.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
+  if (!gates.length) return false;
+  for (const gate of gates) await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+  return true;
+}
+
+async function continuePlanning(session) {
+  if (!await acknowledgePlanning(session)) return;
+  await session.start();
+  await session.waitForIdle();
 }
 
 const stateOf = (store) => parseAutopilotState(store.files.get(STATE));
@@ -151,6 +166,7 @@ test("raising the number of chapters of a finished book takes the final review a
   assert.equal("finalReview" in summaries(events).at(-1), false, "nor does its summary say so");
   assert.equal(first.store.files.get(STATE).includes("finalReview"), false, "the file has nothing of it");
 
+  await acknowledgePlanning(first.session);
   await first.session.start({ options: { pauseAfterPlan: false } });
   await first.session.waitForIdle();
   const done = stateOf(first.store);
@@ -160,7 +176,7 @@ test("raising the number of chapters of a finished book takes the final review a
 
 test("a rewrite of what is written reopens the book and takes the final review away, and a note or a rule does not", async () => {
   const written = { ...createAutopilotState(new Date(0)), finalDone: true, finalReview: { verdict: "approve", score: 8, text: "Fine.", at: "2026-02-01T08:00:00.000Z" } };
-  written.plan = { chapters: [{ number: 1, title: "One", slug: "001-one", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "reviewed", revisions: 0 }] }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  written.plan = { chapters: [{ number: 1, title: "One", slug: "001-one", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "reviewed", revisions: 0 }] }], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   const at = new Date("2026-02-02T00:00:00.000Z");
   for (const scope of ["next_step", "from_now"]) {
     const next = applyIntervention(written, { scope, text: "Keep the sea cold." }, at, "paused");

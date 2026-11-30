@@ -67,7 +67,7 @@ async function book(prompts, state = {}) {
   const version = designSnapshotChange(Object.entries(BEFORE).map(([path, content]) => ({ path, content })), { at: RUN_AT, reason: "run", run: RUN_AT });
   const base = createAutopilotState(new Date(RUN_AT), { idea: "A harbor town built on glass hides a lie." });
   base.design = { startedAt: RUN_AT, chapters: 4, endedAt: RUN_AT, outcome: "target", rounds: [] };
-  base.plan = { chapters: [], approved: false, awaitingAuthor: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true };
+  base.plan = { chapters: [], approved: false, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true };
   base.status = "paused";
   const files = { ...seedBookFiles({ chapters: 0, title: "The Glass Harbor" }), ...AFTER, [version.path]: version.content, ...(await choices(prompts)).files, [STATE]: serializeAutopilotState({ ...base, ...state }) };
   return new MemoryBookStore(files);
@@ -147,7 +147,7 @@ test("a run of the prompts carries them out one chapter a step and stops: nothin
   const state = stateOf(store);
   assert.equal(state.status, "paused");
   assert.deepEqual(state.merge.done, [2, 3]);
-  assert.equal(state.plan.awaitingAuthor, true, "a run of the prompts is not the go-ahead to the plan");
+  assert.equal(state.planning.gates["synopsis-consolidated"].status, "waiting-author", "a run of the prompts is not the go-ahead to the plan");
   const asked = ai.calls.map((call) => call.json?.name);
   assert.deepEqual(asked, ["synopsis_merge", "synopsis_merge"], "two calls, of the prompts only");
   assert.ok(ai.calls[0].user.includes("THE AUTHOR'S PROMPT"));
@@ -175,7 +175,7 @@ test("a run of the prompts cut short is finished by the next start, whoever make
   await second.session.waitForIdle();
   const state = stateOf(store);
   assert.deepEqual(state.merge.done, [2, 3], "the resume finished it");
-  assert.equal(state.plan.awaitingAuthor, true);
+  assert.equal(state.planning.gates["synopsis-consolidated"].status, "waiting-author");
   assert.deepEqual(second.ai.calls.map((call) => call.json?.name), ["synopsis_merge"]);
   // Done, the next start leaves it.
   const third = session(store);
@@ -257,7 +257,7 @@ test("prompts asked while a review on request cut short waits are the run, and t
     assert.deepEqual(prompts.ai.calls.map((call) => call.json?.name), ["synopsis_merge", "synopsis_merge"], "the prompts, and nothing else");
     assert.equal(ended(prompts.events), "mergeReady");
     assert.ok(stateOf(store).design.reviewing, "the review cut short still waits: the prompts did not leave it");
-    assert.equal(stateOf(store).plan.awaitingAuthor, true);
+    assert.equal(stateOf(store).planning.gates["synopsis-consolidated"].status, "waiting-author");
 
     const resumed = session(store);
     await resumed.session.start(resume);
@@ -268,7 +268,7 @@ test("prompts asked while a review on request cut short waits are the run, and t
     assert.deepEqual(writers(resumed.ai).map((call) => call.json?.name ?? call.label), [], `no scene is planned and nothing is written (${label})`);
     assert.equal(resumed.ai.calls.filter((call) => call.json?.name === "synopsis_merge").length, 0, "the prompts were done: that start left them");
     assert.equal(state.merge, undefined);
-    assert.equal(state.plan.awaitingAuthor, true, "the plan still waits for the author");
+    assert.equal(state.planning.gates["synopsis-consolidated"].status, "waiting-author", "the Synopsis still waits for the author");
     assert.deepEqual(sceneFiles(store), []);
   }
 });
@@ -291,7 +291,7 @@ test("prompts cut short after a review cut short: the next start finishes the pr
   await then.session.waitForIdle();
   assert.equal(ended(then.events), "designReviewed", "then the review");
   assert.deepEqual(writers(then.ai), []);
-  assert.equal(stateOf(store).plan.awaitingAuthor, true);
+  assert.equal(stateOf(store).planning.gates["synopsis-consolidated"].status, "waiting-author");
   assert.deepEqual(sceneFiles(store), []);
 
   // The other way round: a review asked while prompts wait is the run, and leaves them (they stay written in the choices, to be carried out again).

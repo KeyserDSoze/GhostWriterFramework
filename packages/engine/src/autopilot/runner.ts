@@ -36,9 +36,10 @@ import { nextDesignReview } from "./design-review-next.js";
 import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
 import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
 import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindings } from "./design-solutions.js";
-import { acknowledgePlanningGate, continueQualityReview, reconcilePlanningDigest } from "./author-review.js";
+import { acknowledgePlanningGate, continueQualityReview, reconcilePlanningGates } from "./author-review.js";
 import { loadWildcardPanel } from "../wildcards/context.js";
 import { recordTaskParticipation, recordTaskParticipationProblems } from "./participation.js";
+import { withDefaultReviewQuality } from "./review-policy.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
@@ -240,7 +241,7 @@ function applyRewrite(next: AutopilotState, text: string, at: string): void {
   } else if (next.plan) {
     // A new note concerns the whole book: the batches an earlier revision still had to regenerate are no longer the only ones.
     const { revisionBatches: _batches, ...plan } = next.plan;
-    next.plan = { ...plan, approved: false, awaitingAuthor: false, revisionNotes: [...next.plan.revisionNotes, text].slice(-MAX_REVISION_NOTES) };
+    next.plan = { ...plan, approved: false, revisionNotes: [...next.plan.revisionNotes, text].slice(-MAX_REVISION_NOTES) };
   }
 }
 
@@ -316,7 +317,7 @@ function withoutAuthorParts(state: AutopilotState): unknown {
   return {
     ...rest,
     options: withoutLiveOptions(options),
-    plan: plan ? (({ approved: _approved, awaitingAuthor: _awaitingAuthor, revisionNotes: _notes, revisionBatches: _batches, ...others }) => others)(plan) : plan,
+    plan: plan ? (({ approved: _approved, revisionNotes: _notes, revisionBatches: _batches, ...others }) => others)(plan) : plan,
     runner: runner ? (({ heartbeatAt: _heartbeatAt, ...others }) => others)(runner) : runner,
   };
 }
@@ -1284,19 +1285,16 @@ export class AutopilotRun {
     let acknowledged = start.acknowledgePlanningGate
       ? acknowledgePlanningGate(state, start.acknowledgePlanningGate, startedAt)
       : state;
-    if (acknowledged.planning?.gates["synopsis-consolidated"]) {
+    if (acknowledged.plan?.approved) {
       acknowledged = structuredClone(acknowledged);
-      reconcilePlanningDigest(acknowledged, "synopsis-consolidated", startedAt);
-    }
-    if (acknowledged.planning?.gates["plan-approved"]) {
-      acknowledged = structuredClone(acknowledged);
-      reconcilePlanningDigest(acknowledged, "plan-approved", startedAt);
+      reconcilePlanningGates(acknowledged, startedAt);
     }
     const continued = start.continueQualityReview
       ? continueQualityReview(acknowledged, start.continueQualityReview, startedAt)
       : acknowledged;
     const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(continued)), startedAt);
     const startOptions = normalizeOptions(start.options ?? {}, state.options);
+    startOptions.review = withDefaultReviewQuality(startOptions.review);
     let next: AutopilotState = {
       ...fresh,
       brief,
@@ -1443,6 +1441,7 @@ export class AutopilotRun {
         bookLength = bookChapters(context.planner.outline);
         state = extendPlanIfNeeded(state, bookLength);
         state = advanceState(state, context.planner);
+        reconcilePlanningGates(state, this.now().toISOString());
         // Before a chapter is started: an entry of the outline the author changed or deleted since the plan followed it.
         const outlineStatus = await outlinePlanStatus(context.outline, state, context.planner.language);
         for (const note of outlineStatus.notes) this.announce(note);
@@ -1457,6 +1456,7 @@ export class AutopilotRun {
         // A decision about a change may start now (the chapter goes back to review, before the plan). Advancing is idempotent: it is done
         // again only when there is something new for it.
         if (settled.state !== state || settled.state.pendingReviews?.some((entry) => !entry.started) || campaignGoesOn(settled.state)) state = advanceState(settled.state, context.planner);
+        reconcilePlanningGates(state, at);
         let step = nextStep(state, context.planner);
         if (this.queue.length) {
           // Interventions recorded during the previous step steer the choice of this one.

@@ -20,7 +20,7 @@ const planned = (number: number, extra: Partial<PlannedChapter> = {}) => ({ numb
 /** The state of the autopilot as the page reads it, with this plan. */
 function autopilotWith(...chapters: PlannedChapter[]) {
   const state = createAutopilotState(new Date("2026-11-21T00:00:00.000Z"), { idea: "Glass" });
-  state.plan = { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   return state;
 }
 

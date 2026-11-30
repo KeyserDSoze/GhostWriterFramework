@@ -18,10 +18,12 @@ function lowQuality() {
 }
 
 async function finishPlanning(instance, state) {
-  const gate = state.planning?.gates["plan-approved"];
-  assert.ok(gate, "the approved plan has a planning gate");
-  const acknowledged = await instance.acknowledgePlanningGate({ gate: "plan-approved", revision: gate.revision, contentDigest: gate.contentDigest, actor: { id: "author:test", name: "Test Author" } });
-  assert.equal(acknowledged.planning.gates["plan-approved"].status, "acknowledged");
+  const gates = Object.values(state.planning?.gates ?? {});
+  assert.equal(gates.length, 2, "the approved plan has both planning gates");
+  for (const gate of gates) {
+    const acknowledged = await instance.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest, actor: { id: "author:test", name: "Test Author" } });
+    assert.equal(acknowledged.planning.gates[gate.kind].status, "acknowledged");
+  }
   await instance.start();
   await instance.waitForIdle();
 }
@@ -37,7 +39,7 @@ test("planning has versioned CAS gates; ordinary Resume never clears an approved
   let state = run.state();
   assert.equal(state.status, "paused");
   assert.equal(state.schemaVersion, 2);
-  assert.equal(state.plan.awaitingAuthor, true);
+  assert.equal(state.planning.gates["synopsis-consolidated"].status, "waiting-author");
   const gate = state.planning.gates["plan-approved"];
   const request = state.reviewRequests.find((entry) => entry.id === gate.reviewRequestId);
   assert.equal(gate.status, "waiting-author");
@@ -50,7 +52,7 @@ test("planning has versioned CAS gates; ordinary Resume never clears an approved
   await run.session.start();
   await run.session.waitForIdle();
   state = run.state();
-  assert.equal(state.plan.awaitingAuthor, true, "Resume is not an acknowledgement");
+  assert.equal(state.planning.gates["plan-approved"].status, "waiting-author", "Resume is not an acknowledgement");
   assert.equal(run.ai.calls.filter((call) => call.label.startsWith("autopilot:write:")).length, writes);
 
   await assert.rejects(
@@ -60,7 +62,6 @@ test("planning has versioned CAS gates; ordinary Resume never clears an approved
   await finishPlanning(run.session, state);
   state = run.state();
   assert.equal(state.status, "completed", state.lastError?.message);
-  assert.equal(state.plan.awaitingAuthor, false);
   assert.equal(state.planning.gates["plan-approved"].status, "acknowledged");
   assert.equal(state.reviewRequests.find((entry) => entry.id === gate.reviewRequestId).decision.by, "author");
   assert.equal(state.options.review.quality.chapter.directorMinimum, 1, "an explicit policy wins over the strict default");
@@ -94,7 +95,7 @@ test("a design persists Synopsis consolidation before plan approval, and a norma
   assert.equal(run.state().status, "completed", run.state().lastError?.message);
 });
 
-test("legacy awaitingAuthor states migrate to an unresolved planning gate and do not resume into prose", async () => {
+test("an approved plan with no author contract is upgraded to unresolved gates and does not resume into prose", async () => {
   const files = seedBookFiles({ chapters: 1 });
   const legacy = engine.createAutopilotState(NOW(), { idea: "legacy", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 100 });
   legacy.status = "paused";
@@ -102,7 +103,7 @@ test("legacy awaitingAuthor states migrate to an unresolved planning gate and do
   legacy.concept = { done: true, generated: false, secrets: [] };
   legacy.plan = {
     chapters: [{ number: 1, title: "One", slug: "001-one", summary: "One.", goal: "Arrive.", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [], imported: false }],
-    approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true,
+    approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true,
   };
   const raw = JSON.parse(engine.serializeAutopilotState(legacy));
   raw.schemaVersion = 1;
@@ -112,9 +113,9 @@ test("legacy awaitingAuthor states migrate to an unresolved planning gate and do
   await run.session.start();
   await run.session.waitForIdle();
   const state = run.state();
-  assert.ok(state.planning.gates["plan-approved"], "migration is performed on read");
-  assert.equal(state.plan.awaitingAuthor, true);
-  assert.equal(state.options.review?.quality, undefined, "an old state keeps its legacy quality behaviour until explicitly reconfigured");
+  assert.equal(state.planning.gates["synopsis-consolidated"].status, "waiting-author");
+  assert.equal(state.planning.gates["plan-approved"].status, "waiting-author");
+  assert.deepEqual(state.options.review?.quality, engine.DEFAULT_REVIEW_QUALITY_POLICY, "every resumed state receives the canonical review contract");
   assert.equal(run.ai.calls.some((call) => call.label.startsWith("autopilot:scenes:")), false);
 });
 
@@ -122,6 +123,7 @@ test("strict chapter quality waits at the limit, keeps a baseline, accepts a cus
   assert.deepEqual(engine.DEFAULT_REVIEW_QUALITY_POLICY.chapter, {
     directorMinimum: 9,
     readers: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
+    wildcards: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
   });
   assert.equal(engine.asksReviewQuality({ quality: { version: 1 } }), true);
   assert.equal(engine.serverSupportsPlanningGates({ features: ["autopilot-planning-gates"] }), true);

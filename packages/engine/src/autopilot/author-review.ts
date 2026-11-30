@@ -259,7 +259,6 @@ export function openPlanningGate(
   state.reviewRequests = [...(state.reviewRequests ?? []), request].slice(-MAX_AUTHOR_REVIEW_REQUESTS);
   const gate: PlanningGate = { version: 1, kind, status: "waiting-author", revision, contentDigest, reviewRequestId: id, requestedAt: at };
   state.planning = { version: 1, gates: { ...(state.planning?.gates ?? {}), [kind]: gate } };
-  if (kind === "plan-approved" && state.plan) state.plan.awaitingAuthor = true;
   return gate;
 }
 
@@ -291,29 +290,9 @@ export function acknowledgePlanningGate(state: AutopilotState, input: Acknowledg
   request.decision = decision;
   gate.status = "acknowledged";
   gate.acknowledgement = decision;
-  if (input.gate === "plan-approved" && next.plan) next.plan.awaitingAuthor = false;
   next.status = "paused";
   next.message = null;
   next.lastError = null;
-  return next;
-}
-
-/** Migrate an old `plan.awaitingAuthor` state without making an unacknowledged plan writable by a normal start. */
-export function migrateLegacyPlanning(state: AutopilotState, at: string): AutopilotState {
-  if (!state.plan?.awaitingAuthor) return state;
-  const next = structuredClone(state);
-  if (next.planning?.gates["plan-approved"]?.status === "acknowledged") {
-    next.plan!.awaitingAuthor = false;
-    return next;
-  }
-  if (next.design?.endedAt && !next.planning?.gates["synopsis-consolidated"]) {
-    const digest = synopsisReviewDigest(next);
-    openPlanningGate(next, "synopsis-consolidated", at, { contentDigest: digest, requestId: `legacy-synopsis-${digest}` });
-  }
-  if (!next.planning?.gates["plan-approved"]) {
-    const digest = planReviewDigest(next.plan);
-    openPlanningGate(next, "plan-approved", at, { contentDigest: digest, requestId: `legacy-plan-${digest}` });
-  }
   return next;
 }
 
@@ -323,6 +302,13 @@ export function reconcilePlanningDigest(state: AutopilotState, kind: PlanningGat
   if (!gate) return undefined;
   const digest = kind === "plan-approved" ? planReviewDigest(state.plan) : synopsisReviewDigest(state);
   return gate.contentDigest === digest ? gate : openPlanningGate(state, kind, at, { contentDigest: digest });
+}
+
+/** Every approved plan crosses the same two author checkpoints, even when imported or produced without a design task. */
+export function reconcilePlanningGates(state: AutopilotState, at: string): void {
+  const synopsisReady = state.plan?.approved === true || Boolean(state.design?.endedAt);
+  if (synopsisReady) reconcilePlanningDigest(state, "synopsis-consolidated", at) ?? openPlanningGate(state, "synopsis-consolidated", at);
+  if (state.plan?.approved) reconcilePlanningDigest(state, "plan-approved", at) ?? openPlanningGate(state, "plan-approved", at);
 }
 
 export function recordAuthorReviewRequest(state: AutopilotState, request: AuthorReviewRequest): void {

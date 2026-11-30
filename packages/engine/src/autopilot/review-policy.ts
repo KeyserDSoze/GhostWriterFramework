@@ -119,20 +119,22 @@ function qualityTargetOf(value: unknown, base?: ReviewQualityTarget): ReviewQual
   return Object.keys(target).length ? target : undefined;
 }
 
-/** The strict default chosen by the integrated Planning workflow. Legacy non-planning states do not acquire it implicitly. */
+/** The strict quality contract of every Planning-to-writing transition. */
 export const DEFAULT_REVIEW_QUALITY_POLICY: ReviewQualityPolicy = {
   version: 1,
   chapter: {
     directorMinimum: 9,
     readers: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
+    wildcards: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
   },
   book: {
     directorMinimum: 9,
     readers: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
+    wildcards: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
   },
 };
 
-/** Persist the strict defaults on a newly human-gated plan while preserving any explicit review policy fields. */
+/** Persist the strict defaults on a run while preserving any explicit review policy fields. */
 export function withDefaultReviewQuality(policy: ReviewPolicy | undefined): ReviewPolicy {
   return { ...(policy ?? {}), quality: structuredClone(policy?.quality ?? DEFAULT_REVIEW_QUALITY_POLICY) };
 }

@@ -115,7 +115,7 @@ const t = (key: string) => key;
 describe("a proposal of the Copilot held by a locked decision", () => {
   it("is not applied when it touches the entry of a locked chapter: the author is told which decision, applies it anyway or leaves it", async () => {
     mocks.files.set("bible/decisions.md", lockedLog([5]));
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "assistant.applyAllFiles" }));
     const hold = await screen.findByRole("group", { name: t("bibleStudio.hold.region") });
     expect(hold).toHaveTextContent("This change touches the entry of chapter 5, which the locked decision d-001 covers: «Chapter 5 stays as it is.».");
@@ -131,7 +131,7 @@ describe("a proposal of the Copilot held by a locked decision", () => {
 
   it("is left as it was when the author leaves it: nothing is changed, and the proposal can be applied later", async () => {
     mocks.files.set("bible/decisions.md", lockedLog([5]));
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "assistant.applyAllFiles" }));
     const hold = await screen.findByRole("group", { name: t("bibleStudio.hold.region") });
     fireEvent.click(within(hold).getByRole("button", { name: t("bibleStudio.hold.leave") }));
@@ -143,7 +143,7 @@ describe("a proposal of the Copilot held by a locked decision", () => {
 
   it("is applied at once when no locked decision covers what it touches, and when the decision is only open", async () => {
     mocks.files.set("bible/decisions.md", lockedLog([9]));
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "assistant.applyAllFiles" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("group", { name: t("bibleStudio.hold.region") })).toBeNull();
@@ -155,7 +155,7 @@ describe("a proposal of the Copilot held by a locked decision", () => {
     const session = createEmptyAssistantSession("Outline");
     session.messages = [{ id: "ask", role: "user", text: "again" }, await proposal()];
     useAssistantStore.setState({ currentSession: session });
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "assistant.applyAllFiles" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
   });
@@ -163,7 +163,7 @@ describe("a proposal of the Copilot held by a locked decision", () => {
   it("says what is held in Italian when the interface is in Italian", async () => {
     useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, ui: { ...useSettingsStore.getState().settings.ui, language: "it" } } });
     mocks.files.set("bible/decisions.md", lockedLog([5]));
-    render(<MemoryRouter initialEntries={["/app/books/book/outline"]}><AssistantPanel /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "assistant.applyAllFiles" }));
     const hold = await screen.findByRole("group", { name: t("bibleStudio.hold.region") });
     expect(hold).toHaveTextContent("Questa modifica tocca la voce del capitolo 5, coperto dalla decisione bloccata d-001");

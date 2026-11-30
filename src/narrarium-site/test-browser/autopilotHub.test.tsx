@@ -33,6 +33,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useUiStore } from "@/store/uiStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { makeRuntime } from "./helpers/quickCommands";
+import { waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 type Language = "en" | "it";
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
@@ -133,7 +134,7 @@ describe.each<Language>(["en", "it"])("the card of a book on the Autopilot page 
     const harbor = book(1, "The Glass Harbor");
     seedHub([{
       book: harbor, running: true,
-      state: { status: "running", plan: { chapters: chapters(12, 4), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false }, options: { ...createAutopilotState(new Date(T0)).options, budgetLimit: 5 }, stats: { ...createAutopilotState(new Date(T0)).stats, cost: 1.2, currency: "EUR" } },
+      state: { status: "running", plan: { chapters: chapters(12, 4), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true }, options: { ...createAutopilotState(new Date(T0)).options, budgetLimit: 5 }, stats: { ...createAutopilotState(new Date(T0)).stats, cost: 1.2, currency: "EUR" } },
       live: { activity: activity({ status: "running", title: "Writing scene 2 of chapter 5" }), characters: 120, preview: "The tide came in" },
     }]);
     render(<Hub />);
@@ -154,7 +155,7 @@ describe.each<Language>(["en", "it"])("the card of a book on the Autopilot page 
     const harbor = book(1, "The Glass Harbor");
     seedHub([{
       book: harbor,
-      state: { status: "waiting-author", question: QUESTION, plan: { chapters: chapters(12, 3, [{ director: 6, readers: 6.8, verdict: "revise" }, { director: 7.5, verdict: "approve" }]), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false } },
+      state: { status: "waiting-author", question: QUESTION, plan: { chapters: chapters(12, 3, [{ director: 6, readers: 6.8, verdict: "revise" }, { director: 7.5, verdict: "approve" }]), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true } },
     }]);
     render(<Hub />);
     const ours = card(harbor);
@@ -166,7 +167,7 @@ describe.each<Language>(["en", "it"])("the card of a book on the Autopilot page 
 
   it("of a plan that waits to be approved, with the approval as its action", () => {
     const harbor = book(1, "The Glass Harbor");
-    seedHub([{ book: harbor, state: { status: "paused", phase: "plan", plan: { chapters: chapters(8, 0), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true } } }]);
+    seedHub([{ book: harbor, state: { status: "paused", phase: "plan", plan: { chapters: chapters(8, 0), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true }, planning: waitingPlanningOf() } }]);
     render(<Hub />);
     const ours = card(harbor);
     expect(within(ours).getByText(t("autopilot.hub.state.plan"))).toBeInTheDocument();
@@ -189,7 +190,7 @@ describe.each<Language>(["en", "it"])("the card of a book on the Autopilot page 
 
   it("of a finished book: the director's vote on the whole book, and the way to the result", () => {
     const harbor = book(1, "The Glass Harbor");
-    seedHub([{ book: harbor, state: { status: "completed", phase: "completed", brief: { ...createAutopilotState(new Date(T0)).brief }, plan: { chapters: chapters(6, 6), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false }, finalDone: true, finalReview: { verdict: "approve", score: 8, text: "Good.", at: T0 } } }]);
+    seedHub([{ book: harbor, state: { status: "completed", phase: "completed", brief: { ...createAutopilotState(new Date(T0)).brief }, plan: { chapters: chapters(6, 6), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true }, finalDone: true, finalReview: { verdict: "approve", score: 8, text: "Good.", at: T0 } } }]);
     render(<Hub />);
     const ours = card(harbor);
     expect(within(ours).getByText(t("autopilot.hub.state.completed"))).toBeInTheDocument();
@@ -249,7 +250,7 @@ describe("the cards of the Autopilot page", () => {
       { book: book(3, "Question"), state: { status: "waiting-author", question: QUESTION } },
       { book: book(4, "Finished"), state: { status: "completed" } },
       { book: book(5, "Error"), state: { status: "error", lastError: { message: "boom", at: T0, task: "write" } } },
-      { book: book(6, "Plan"), state: { status: "paused", plan: { chapters: chapters(3, 0), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true } } },
+      { book: book(6, "Plan"), state: { status: "paused", plan: { chapters: chapters(3, 0), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true }, planning: waitingPlanningOf() } },
       { book: book(7, "Never"), state: null },
     ]);
     render(<Hub />);
@@ -307,7 +308,7 @@ describe("the cards of the Autopilot page", () => {
 
   it("stay light with 50 books: the text a run streams draws again only its own card, and no state is summarized again for it", () => {
     const books = Array.from({ length: 50 }, (_, index) => book(index + 1, `Book ${index + 1}`));
-    seedHub(books.map((entry, index) => ({ book: entry, running: index === 0, state: { status: index === 0 ? "running" : "paused", plan: { chapters: chapters(300, 120), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false } } })));
+    seedHub(books.map((entry, index) => ({ book: entry, running: index === 0, state: { status: index === 0 ? "running" : "paused", plan: { chapters: chapters(300, 120), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true } } })));
     render(<Hub />);
     expect(screen.getAllByRole("article")).toHaveLength(50);
     mocks.summarize.calls = 0;

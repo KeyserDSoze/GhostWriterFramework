@@ -82,7 +82,7 @@ export function parseAppRoute(pathname: string): AppRouteContext {
   match = /^\/app\/books\/([^/]+)\/dashboard$/.exec(clean);
   if (match) return { kind: "book-dashboard", bookId: decodeURIComponent(match[1]) };
 
-  match = /^\/app\/books\/([^/]+)\/(?:planning|outline)$/.exec(clean);
+  match = /^\/app\/books\/([^/]+)\/planning$/.exec(clean);
   if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]) };
 
   match = /^\/app\/books\/([^/]+)\/autopilot$/.exec(clean);

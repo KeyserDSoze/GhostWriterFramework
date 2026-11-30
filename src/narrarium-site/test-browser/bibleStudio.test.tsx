@@ -38,6 +38,7 @@ import { useAutopilotStore } from "@/autopilot/store";
 import { triggerCurrentSave, useSaveStore } from "@/store/saveStore";
 import { OutlinePage } from "@/pages/OutlinePage";
 import type { BookEntry } from "@/types/settings";
+import { waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -54,7 +55,7 @@ function Page({ path = "/app/books/book-1/planning" }: { path?: string }) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/app/books/:bookId/planning" element={<><OutlinePage /><Where /></>} />
-        <Route path="/app/books/:bookId/outline" element={<><OutlinePage /><Where /></>} />
+        <Route path="/app/books/:bookId/planning" element={<><OutlinePage /><Where /></>} />
       </Routes>
     </MemoryRouter>
   );
@@ -79,7 +80,8 @@ async function designed(number: number, title: string) {
 function readyState(): AutopilotState {
   const state = createAutopilotState(new Date(at), { idea: IDEA });
   state.concept = { done: true, generated: true, secrets: [{ slug: "the-wall", title: "The Wall Is Failing", revealChapter: 2 }] };
-  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, slug: `00${number}-chapter-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }) as PlannedChapter), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true };
+  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, slug: `00${number}-chapter-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }) as PlannedChapter), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true };
+  state.planning = waitingPlanningOf();
   state.design = { startedAt: at, chapters: 2, rounds: [{ round: 1, score: 7, verdict: "revise", critical: 1, findings: 2, at }, { round: 2, score: 8.5, verdict: "approve", critical: 0, findings: 0, at }], endedAt: at, outcome: "target" };
   state.status = "paused";
   return state;
@@ -108,7 +110,7 @@ afterEach(() => {
 });
 
 const NOW = new Date("2026-11-28T08:00:00.000Z");
-const BIBLE = "/app/books/book-1/outline?tab=bible";
+const BIBLE = "/app/books/book-1/planning?tab=bible";
 
 async function bible(files: Record<string, string>, path = BIBLE) {
   await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), ...files }, path);
@@ -413,7 +415,7 @@ describe("the findings of the checks and the spoilers in written text", () => {
 
 describe("the Studio says what the book has agreed", () => {
   it("counts the locked decisions, the open questions and the findings, and opens the Bible", async () => {
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "bible/decisions.md": log() }, "/app/books/book-1/outline?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "bible/decisions.md": log() }, "/app/books/book-1/planning?tab=studio");
     const agreed = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-studio-agreed]");
       if (!found) throw new Error("not read yet");

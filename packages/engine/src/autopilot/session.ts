@@ -401,7 +401,7 @@ export class AutopilotSession {
    * (pause after that many steps or chapters; see `AutopilotRunLimits`): they are not saved, and the next run starts without them.
    * `afterRestart` is the host's own, never a request's: the server resumes the run by itself after it started again
    * (`options.resumeAfterRestart`), and the run says so first (a `resumedAfterRestart` insight). Any start takes away what the server
-   * said of its stop (`stoppedBy`). `start()` itself never acknowledges `plan.awaitingAuthor` or a planning/quality gate;
+   * said of its stop (`stoppedBy`). `start()` itself never acknowledges a planning/quality gate;
    * the author must send the exact acknowledgement/continuation command (or the matching `StartOptions` input).
    */
   async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {

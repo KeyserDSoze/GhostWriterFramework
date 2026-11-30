@@ -85,7 +85,7 @@ test("the verdict of a round is in the plan at once, with the round, and survive
 });
 
 const CHAPTER = { number: 1, title: "One", slug: "001-one", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] };
-const planWith = (chapters) => ({ ...createAutopilotState(new Date(0)), plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false } });
+const planWith = (chapters) => ({ ...createAutopilotState(new Date(0)), plan: { chapters, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true } });
 const readRounds = (rounds) => parseAutopilotState(JSON.stringify(planWith([{ ...CHAPTER, rounds }]))).plan.chapters[0];
 
 test("a verdict read from a file is approve or revise (the way the final review's is) and any other value is dropped, never made up", () => {

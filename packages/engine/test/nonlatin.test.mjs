@@ -344,7 +344,7 @@ test("a name with no letters at all still becomes a file, and nothing in the con
 
 test("a chapter of the plan whose title is in another script gets a folder name that is never empty, and the planner fills a missing one the same way", () => {
   const empty = { number: 1, title: "海辺の朝", slug: "", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] };
-  const state = { ...createAutopilotState(new Date(0), { idea: "x", targetChapters: 3 }, FAST), concept: { done: true, generated: false, secrets: [] }, plan: { chapters: [empty, { ...empty, number: 2, title: "Тихая гавань" }, { ...empty, number: 3, title: "★★★" }], approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: false, awaitingAuthor: false } };
+  const state = { ...createAutopilotState(new Date(0), { idea: "x", targetChapters: 3 }, FAST), concept: { done: true, generated: false, secrets: [] }, plan: { chapters: [empty, { ...empty, number: 2, title: "Тихая гавань" }, { ...empty, number: 3, title: "★★★" }], approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: false } };
   const snapshot = { files: new Map(), book: { title: "B", language: "ja", description: "" }, chapters: [], canon: [], personaPaths: [], ghostwriterSlugs: [], hasDirector: false };
   const next = engine.advanceState(state, { snapshot, director: defaultDirector("ja"), readers: [], language: "ja", storyDesignThin: false });
   assert.deepEqual(next.plan.chapters.map((chapter) => chapter.slug), ["001-chapter", "002-tikhaya-gavan", "003-chapter"]);
@@ -433,7 +433,7 @@ test("a book started by an older engine, whose chapter folder is `001-` and whos
   state.concept = { done: true, generated: false, secrets: [] };
   state.plan = {
     chapters: [{ number: 1, title: "海辺の朝", slug: "001-", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "review", scenes: [{ number: 1, title: "波", goal: "g", beats: [], characters: [], status: "written", slug: "001-", path: "chapters/001-/001-.md", words: 80, revisions: 0 }] }],
-    approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false,
+    approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true,
   };
   const prose = "波の音が聞こえた。".repeat(30);
   const store = new MemoryBookStore({
@@ -902,7 +902,7 @@ test("a Chinese book at chapter 1200: the chapters are numbered, named and read 
   state.concept = { done: true, generated: false, secrets: [] };
   state.plan = {
     chapters: Array.from({ length: 6 }, (_, index) => ({ number: first + index, title: ZH.chapters[index % ZH.chapters.length], slug: "", summary: ZH.sentences[0], goal: "", pov: [ZH.characters[0]], keyEvents: [], reveals: [], status: "planned", scenes: [] })),
-    approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false,
+    approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true,
   };
   const store = new MemoryBookStore({ ...seedBookFiles({ language: "zh", title: ZH.title }), ...(await intactEntries(1203)), [STATE]: serializeAutopilotState(state) });
   const ai = scriptAi(ZH);

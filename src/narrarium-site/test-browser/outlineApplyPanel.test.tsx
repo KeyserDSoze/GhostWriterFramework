@@ -46,8 +46,8 @@ const scene = { number: 1, title: "S", goal: "", beats: [], characters: [], revi
 
 function Page() {
   return (
-    <MemoryRouter initialEntries={["/app/books/book-1/outline"]}>
-      <Routes><Route path="/app/books/:bookId/outline" element={<OutlinePage />} /></Routes>
+    <MemoryRouter initialEntries={["/app/books/book-1/planning"]}>
+      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }
@@ -74,7 +74,7 @@ async function open(extra: { campaign?: unknown; status?: string } = {}) {
     { chapter: 5, change: "created", title: "Return", after: after.get(5)!, summary: "" },
   ] }] });
   const state = createAutopilotState(new Date("2026-11-20T00:00:00.000Z"), { idea: "Glass" });
-  state.plan = { chapters: ENTRIES.map(([number, title]) => ({ number, title, slug: slug(number), summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", outlineDigest: digests.get(number), scenes: [scene] }) as PlannedChapter), approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters: ENTRIES.map(([number, title]) => ({ number, title, slug: slug(number), summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", outlineDigest: digests.get(number), scenes: [scene] }) as PlannedChapter), approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   state.status = (extra.status ?? "completed") as typeof state.status;
   files["autopilot/state.json"] = JSON.stringify({ ...state, ...(extra.campaign ? { campaign: extra.campaign } : {}) });
   mocks.store = new MemoryBookStore(files);

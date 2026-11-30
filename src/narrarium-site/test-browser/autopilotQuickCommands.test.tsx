@@ -17,9 +17,10 @@ import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { GITHUB_BOOK, LOCAL_BOOK, T0, makeRuntime, openMenu, quickGroupName, quickName, seedBar, t } from "./helpers/quickCommands";
+import { waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const QUESTION = { id: "q-1", kind: "plan-approval" as const, question: "Approve this plan?", context: "", options: ["Yes", "No"], askedAt: T0 };
-const awaitingPlan = { chapters: [], approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: true } as unknown as AutopilotPlan;
+const awaitingPlan = { chapters: [], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true } as AutopilotPlan;
 
 function Where() {
   const location = useLocation();
@@ -198,7 +199,7 @@ describe("the limits of a run", () => {
 
 describe("what the autopilot waits for", () => {
   it("says to approve the plan when the plan waits for the author, and runs from there", async () => {
-    seedBar({ status: "waiting-author", statePatch: { plan: awaitingPlan } });
+    seedBar({ status: "waiting-author", statePatch: { plan: awaitingPlan, planning: waitingPlanningOf() } });
     renderBar();
     expect(button("autopilot.actions.approvePlan")).toBeEnabled();
     expect(maybeButton("autopilot.actions.resume")).not.toBeInTheDocument();

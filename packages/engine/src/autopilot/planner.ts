@@ -893,7 +893,7 @@ export function advanceState(input: AutopilotState, ctx: PlannerContext): Autopi
   if (!state.plan && state.concept.done) {
     const imported = importedChapters(snapshot);
     if (imported.length && imported.reduce((highest, chapter) => Math.max(highest, chapter.number), 0) >= bookChapters(ctx.outline)) {
-      state.plan = { chapters: imported, approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+      state.plan = { chapters: imported, approved: imported.every((chapter) => Boolean(chapter.summary.trim())), rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
     }
   }
 
@@ -1215,6 +1215,15 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   const plan = state.plan;
   const designing = designActive(state);
   const batchSize = planBatchChapters(state, PLAN_BATCH_CHAPTERS);
+  const synopsisGate = pendingPlanningGate(state);
+  if (synopsisGate?.kind === "synopsis-consolidated") {
+    return {
+      kind: "stop",
+      status: "paused",
+      code: "planningGate",
+      message: text(ctx.language, "The consolidated Synopsis is ready for author review. Review it and intentionally continue; Resume does not approve it.", "La Sinossi consolidata è pronta per la revisione dell'autore. Rivedila e continua intenzionalmente: Riprendi non la approva."),
+    };
+  }
   if (!plan || !plan.approved) {
     // Before anything is planned after them, the chapters the author wrote get the summaries the story so far is made of.
     const unsummarized = nextImportedWithoutSummary(state, ctx.snapshot);
@@ -1252,11 +1261,6 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
         ? text(ctx.language, "The consolidated Synopsis is ready for author review. Review it and intentionally continue; Resume does not approve it.", "La Sinossi consolidata è pronta per la revisione dell'autore. Rivedila e continua intenzionalmente: Riprendi non la approva.")
         : text(ctx.language, "The approved plan is ready for author review. Review it and intentionally continue; Resume does not approve it.", "Il piano approvato è pronto per la revisione dell'autore. Rivedilo e continua intenzionalmente: Riprendi non lo approva."),
     };
-  }
-
-  if (plan.awaitingAuthor) {
-    if (state.design?.endedAt && state.design.outcome !== "author" && state.design.mode !== "complete") return { kind: "stop", status: "paused", message: designReadyMessage(state, italian), code: "designReady" };
-    return { kind: "stop", status: "paused", message: italian ? "Il piano è pronto: rileggilo e riprendi quando vuoi." : "The plan is ready: read it and resume when you want." };
   }
 
   const chapter = plan.chapters.find((entry) => entry.status !== "done");

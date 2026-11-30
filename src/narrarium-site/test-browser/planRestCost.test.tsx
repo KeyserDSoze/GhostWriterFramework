@@ -100,7 +100,7 @@ import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { activityOf } from "./helpers/autopilotBand";
-import { chapter, planOf, scene } from "./helpers/autopilotFixtures";
+import { chapter, planOf, scene, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { LOCAL_BOOK, seedBar, t } from "./helpers/quickCommands";
 import { CLOUD, HOME, measuredStep, structureOf, withAi, withModels } from "./helpers/setupEstimate";
 
@@ -131,7 +131,8 @@ function waiting(chapters: PlannedChapter[], patch: Patch = {}): AutopilotState 
     phase: "plan",
     concept: { ...base.concept, done: true, generated: true, logline: "A glassmaker's daughter exposes a lie." },
     options: { ...base.options, ...patch.options },
-    plan: { ...planOf(chapters), approved: true, awaitingAuthor: true, ...patch.plan },
+    plan: { ...planOf(chapters), approved: true, ...patch.plan },
+    planning: waitingPlanningOf(),
     version: patch.version ?? 7,
   };
 }
@@ -541,7 +542,7 @@ describe("what it reads", () => {
 
 describe("when the plan is to be made again", () => {
   it("counts the plan made again and says so: the changes asked make the director review it before anything is written", async () => {
-    const state = waiting(chaptersOf(12), { plan: { approved: false, awaitingAuthor: false, revisionNotes: ["Chapter 3: make it darker."] } });
+    const state = waiting(chaptersOf(12), { plan: { approved: false, revisionNotes: ["Chapter 3: make it darker."] } });
     await show(state, { mode: "revise" });
     const again = engineSays(state, {});
     expect(again.steps.plan.calls.max).toBeGreaterThan(0);

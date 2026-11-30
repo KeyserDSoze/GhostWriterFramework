@@ -51,6 +51,13 @@ async function run(store, ai, start) {
   return { session, events, state: stateOf(store) };
 }
 
+async function acknowledgePlanning(store, state) {
+  const { session } = newSession(store, createFakeAutopilotAi());
+  for (const gate of Object.values(state.planning.gates)) {
+    await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+  }
+}
+
 async function outlineOf(store) {
   const paths = (await store.list()).filter((file) => file.path.startsWith("outline/"));
   return engine.parseOutline(await Promise.all(paths.map((file) => store.read(file.path))));
@@ -121,6 +128,7 @@ test("the plan follows the author's outline: its chapters, its order, its titles
   assert.equal("ghostwriter" in frontmatterOf(store, "chapters/003-chapter-title-3/chapter.md"), false, "a ghostwriter that does not exist is not written: the book's writes");
   for (const path of ["outline/book.md", "outline/chapters/001.md", "outline/chapters/002.md", "outline/chapters/003.md"]) assert.equal(store.files.get(path), files[path], `${path} is the author's: never touched`);
 
+  await acknowledgePlanning(store, state);
   const done = await run(store, ai, { options: { ...FAST } });
   assert.equal(done.state.status, "completed", done.state.lastError?.message);
   const second = call(ai, "autopilot:write:2.1");
@@ -173,6 +181,7 @@ test("a ghostwriter the outline named before it existed writes the chapter once 
   assert.equal(planned.state.plan.chapters[1].ghostwriter, undefined, "it does not exist yet: the book's");
   assert.deepEqual(insights(planned.events, "outlineGhostwriter").map((event) => [event.chapterNumber, event.ghostwriter]), [[2, "noir"], [3, "ghost-of-nobody"]]);
   store.write("ghostwriters/noir.md", NOIR);
+  await acknowledgePlanning(store, planned.state);
   const done = await run(store, ai, { options: { ...FAST } });
   assert.equal(done.state.status, "completed", done.state.lastError?.message);
   assert.equal(done.state.plan.chapters[1].ghostwriter, "noir");
@@ -277,6 +286,7 @@ async function plannedBook(chapters = 3, extra = {}) {
   const ai = createFakeAutopilotAi();
   const { state } = await run(store, ai, { brief: { idea: "x", targetChapters: chapters, scenesPerChapter: 1, wordsPerScene: 300 }, options: { ...FAST, pauseAfterPlan: true, ...extra } });
   assert.equal(state.status, "paused", state.lastError?.message);
+  await acknowledgePlanning(store, state);
   return { store, ai };
 }
 
@@ -284,7 +294,11 @@ test("an entry the author changed is planned again before its chapter is written
   const { store, ai } = await plannedBook();
   await editOutline(store, { kind: "update", number: 2, entry: { title: "The Flood", body: "A flood takes the harbor. NEW-ENTRY-MARK", ghostwriter: "noir" } });
   const mark = ai.calls.length;
-  const { state, events } = await run(store, ai, { options: { ...FAST } });
+  const revised = await run(store, ai, { options: { ...FAST } });
+  await acknowledgePlanning(store, revised.state);
+  const finished = await run(store, ai, { options: { ...FAST } });
+  const { state } = finished;
+  const events = [...revised.events, ...finished.events];
   assert.equal(state.status, "completed", state.lastError?.message);
   const after = labels(ai).slice(mark);
   assert.ok(after.indexOf("autopilot:replan:2") >= 0 && after.indexOf("autopilot:replan:2") < after.indexOf("autopilot:scenes:2"), after.join(", "));
@@ -307,7 +321,11 @@ test("an entry the author deleted takes its unwritten chapter out of the plan, a
   const { store, ai } = await plannedBook();
   await editOutline(store, { kind: "remove", number: 2 });
   const mark = ai.calls.length;
-  const { state, events } = await run(store, ai, { options: { ...FAST } });
+  const revised = await run(store, ai, { options: { ...FAST } });
+  await acknowledgePlanning(store, revised.state);
+  const finished = await run(store, ai, { options: { ...FAST } });
+  const { state } = finished;
+  const events = [...revised.events, ...finished.events];
   assert.equal(state.status, "completed", state.lastError?.message);
   assert.deepEqual(state.plan.chapters.map((chapter) => [chapter.number, chapter.status]), [[1, "done"], [3, "done"]]);
   assert.ok(!labels(ai).slice(mark).some((label) => /^autopilot:(?:plan|scenes:2|write:2)/.test(label)), "no chapter 2, and nothing planned to replace it");
@@ -324,6 +342,8 @@ test("a plan saved by an engine that did not know the outline does not plan its 
   for (const chapter of state.plan.chapters) delete chapter.outlineDigest;
   store.write(STATE, engine.serializeAutopilotState(state));
   const mark = ai.calls.length;
+  const revised = await run(store, ai, { options: { ...FAST } });
+  await acknowledgePlanning(store, revised.state);
   const { state: done } = await run(store, ai, { options: { ...FAST } });
   assert.equal(done.status, "completed", done.lastError?.message);
   assert.ok(!labels(ai).slice(mark).some((label) => label.startsWith("autopilot:replan")), labels(ai).slice(mark).join(", "));
@@ -362,6 +382,8 @@ test("the outline of a chapter already written that changed is said once, and th
 test("an entry that changes while its chapter is being written has a code of its own; once the chapter is closed, the notice of a written chapter has its own", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi({ reviewVerdict: () => "approve" });
+  const planned = await run(store, ai, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 2, wordsPerScene: 300 }, options: { ...FAST, frozenEdits: "notify", pauseAfterPlan: true } });
+  await acknowledgePlanning(store, planned.state);
   const { session, events } = newSession(store, ai);
   let paused = false;
   session.subscribe((event) => {
@@ -369,7 +391,7 @@ test("an entry that changes while its chapter is being written has a code of its
     paused = true;
     session.pause("after-step");
   });
-  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 2, wordsPerScene: 300 }, options: { ...FAST, frozenEdits: "notify" } });
+  await session.start({ options: { ...FAST, frozenEdits: "notify" } });
   await session.waitForIdle();
   assert.equal(stateOf(store).plan.chapters[0].status, "writing", "(the first scene is written, the second is not)");
   await editOutline(store, { kind: "update", number: 1, entry: { body: "The author changes the chapter while it is being written." } });
@@ -385,10 +407,14 @@ test("an entry that changes while its chapter is being written has a code of its
 test("an entry the author adds after the last chapter extends a finished book, following the entry", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
   const ai = createFakeAutopilotAi();
-  const first = await run(store, ai, { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1 }, options: { ...FAST } });
+  const planned = await run(store, ai, { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  await acknowledgePlanning(store, planned.state);
+  const first = await run(store, ai, { options: { ...FAST } });
   assert.equal(first.state.status, "completed", first.state.lastError?.message);
   await editOutline(store, { kind: "append", entry: { title: "The Return", body: "Mira comes back years later. APPENDED-MARK" } });
   const mark = ai.calls.length;
+  const extendedPlan = await run(store, ai, { options: { ...FAST } });
+  await acknowledgePlanning(store, extendedPlan.state);
   const { state } = await run(store, ai, { options: { ...FAST } });
   assert.equal(state.status, "completed", state.lastError?.message);
   assert.deepEqual(state.plan.chapters.map((chapter) => [chapter.number, chapter.title]), [[1, "Chapter Title 1"], [2, "Chapter Title 2"], [3, "The Return"]]);
@@ -409,7 +435,7 @@ test("the planner counts the chapters of the outline, and plans again a chapter 
   assert.equal(engine.bookChapters({ lastChapter: 5 }), 5);
   assert.equal(engine.bookChapters(null), 0);
   const chapter = (number) => ({ number, title: `T${number}`, slug: engine.chapterSlug(number, `T${number}`), summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] });
-  state.plan = { chapters: [chapter(1), chapter(2)], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true, awaitingAuthor: false };
+  state.plan = { chapters: [chapter(1), chapter(2)], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   assert.equal(engine.nextStep(state, context).task.kind, "scenes");
   const replan = engine.nextStep(state, { ...context, outline: { lastChapter: 0, changed: new Map([[1, "changed"]]) } }).task;
   assert.deepEqual([replan.kind, replan.chapterNumber, replan.phase, replan.acceptsNotes], ["replan", 1, "write", true]);
