@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.167.0",
+    "date": "2026-11-30",
+    "en": {
+      "title": "After the app replaces its own files, the new version is the one in charge",
+      "summary": "When the installed app mends its own files after the site moved on, the page that opens next could still find the old version registered, with the new one waiting behind it: the files were the new ones but the old version kept answering until you closed the app. Now that page asks the new version to take over as soon as it holds all its files, so the app ends on the new version by itself.",
+      "changes": [
+        "After the app replaced its files, the new version asks to take over from an older one that came back, once it has downloaded everything it needs. Until then nothing changes on screen.",
+        "The takeover follows the usual protections: an autopilot that runs in the tab, or what you are editing and has not been saved, is never reloaded over; the app says a new version is ready and waits for you.",
+        "It only happens on the page that opens right after the app replaced its files, and only when the version in charge is older than the page: an ordinary update still waits for your choice.",
+        "Your books, settings and everything else stored on the device are not touched.",
+        "When the app mends its own files, the old version is told to stop saving files first, so it cannot put back the ones that were just taken away."
+      ]
+    },
+    "it": {
+      "title": "Dopo che l'app sostituisce i propri file, la versione nuova è quella che comanda",
+      "summary": "Quando l'app installata ripara i propri file dopo che il sito è andato avanti, la pagina che si apre subito dopo poteva ancora trovare registrata la versione vecchia, con la nuova in attesa dietro: i file erano quelli nuovi ma la versione vecchia continuava a rispondere finché non chiudevi l'app. Ora quella pagina chiede alla versione nuova di prendere il comando appena ha tutti i suoi file, così l'app finisce da sola sulla versione nuova.",
+      "changes": [
+        "Dopo che l'app ha sostituito i suoi file, la versione nuova chiede di subentrare a una più vecchia tornata in vita, una volta scaricato tutto ciò che le serve. Fino ad allora sullo schermo non cambia nulla.",
+        "Il passaggio segue le protezioni di sempre: un autopilot che gira nella scheda, o ciò che stai modificando e non è salvato, non viene mai ricaricato; l'app dice che una versione nuova è pronta e aspetta te.",
+        "Succede solo nella pagina che si apre subito dopo la sostituzione dei file e solo quando la versione che comanda è più vecchia della pagina: un aggiornamento normale aspetta ancora la tua scelta.",
+        "I tuoi libri, le impostazioni e tutto il resto che è salvato sul dispositivo non vengono toccati.",
+        "Quando l'app ripara i propri file, la versione vecchia viene prima avvisata di smettere di salvare file, così non rimette quelli appena tolti."
+      ]
+    }
+  },
+  {
     "version": "0.166.0",
     "date": "2026-11-30",
     "en": {

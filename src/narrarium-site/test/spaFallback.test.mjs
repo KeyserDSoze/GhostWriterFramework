@@ -145,7 +145,7 @@ test("service worker uses release caches, precaches the generated manifest, and 
   assert.match(source, /request\.mode === "navigate"/);
   assert.match(source, /caches\.open\(PRECACHE_NAME\)[\s\S]*cache\.match\(scopeUrl\(\)\)[\s\S]*return fetch\(request\)/);
   // A worker whose precache is gone opens nothing (#133): the cache is only opened when it is held.
-  assert.match(source, /caches\.has\(PRECACHE_NAME\)\.then\(\(held\) => \(held \? caches\.open\(PRECACHE_NAME\) : null\)\)/);
+  assert.match(source, /caches\.has\(PRECACHE_NAME\)\.then\(\(held\) => \(held && !retired \? caches\.open\(PRECACHE_NAME\) : null\)\)/);
   assert.doesNotMatch(source, /request\.mode === "navigate"[\s\S]*fetch\(request\)[\s\S]*cache\.match\(scopeUrl\(\)\)/);
 });
 
