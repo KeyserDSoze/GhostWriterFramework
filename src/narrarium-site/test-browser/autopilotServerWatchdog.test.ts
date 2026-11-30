@@ -495,6 +495,54 @@ describe("after the connection came back", () => {
     });
   });
 
+  describe("a download that was in flight when the connection died", () => {
+    /** The connection hands its signal to the client, as the real one does: every request of the client ends when it aborts. */
+    const withSignals = () => {
+      mocks.connect = async (options) => ({ client: server.client("solo", (options as { signal?: AbortSignal }).signal), info: { serverId: "server-1", label: "Home server" }, fingerprint: PIN });
+    };
+    const view = () => useAutopilotStore.getState().views[SERVER_BOOK.id];
+    // The downloads are kept in order by the runtime for the whole run of the tests: one that nobody answers must not hold the next test's up.
+    afterEach(() => (autopilotRuntime as unknown as { abandonServerDownloads?: () => void }).abandonServerDownloads?.());
+
+    it("is given up when the connection is opened again, and the download that replaces it is made at once: it does not wait behind it for the minute its own timeout takes", async () => {
+      withSignals();
+      connect();
+      await settle();
+      // A step ended and its download was sent; the connection died with the request on it, and nothing answers.
+      server.holdSnapshots = true;
+      void autopilotRuntime.refresh(SERVER_BOOK.id);
+      await settle();
+      expect(server.snapshotRequests).toEqual([SERVER_BOOK.id]);
+      expect(view().loading).toBe(true);
+
+      // The phone sleeps and wakes up: the connection is opened again, and the book is downloaded again.
+      server.holdSnapshots = false;
+      show("hidden");
+      vi.setSystemTime(Date.now() + 40_000);
+      show("visible");
+      await settle();
+      expect(server.abandonedSnapshots).toBe(1);
+      expect(server.snapshotRequests).toEqual([SERVER_BOOK.id, SERVER_BOOK.id]);
+      expect(view().snapshot).not.toBeNull();
+      expect(view().loading).toBe(false);
+      // What was given up is not an error of the book: the download that took its place says what the view shows.
+      expect(view().error).toBeNull();
+    });
+
+    it("is left alone while the connection is alive", async () => {
+      withSignals();
+      server.startHeartbeats(15_000);
+      connect();
+      await settle();
+      server.holdSnapshots = true;
+      void autopilotRuntime.refresh(SERVER_BOOK.id);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(server.abandonedSnapshots).toBe(0);
+      expect(server.snapshotRequests).toEqual([SERVER_BOOK.id]);
+      expect(server.streams).toHaveLength(1);
+    });
+  });
+
   it("downloads once even when events pour in right after the reconnection", async () => {
     connect();
     await settle();

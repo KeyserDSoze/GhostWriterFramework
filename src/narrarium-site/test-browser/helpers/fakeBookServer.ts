@@ -184,8 +184,26 @@ export class FakeBookServer {
     this.store = new MemoryBookStore(initial);
   }
 
-  private async serve(name: string): Promise<void> {
+  /** The nth call (1-based) of a method that never gets an answer, until the signal of the client that sent it aborts (a request on a connection the network dropped). */
+  private readonly hangs = new Map<string, number>();
+
+  hang(name: string, nth = 1): void {
+    this.hangs.set(name, nth);
+  }
+
+  /** How many calls were given up: their client's signal aborted while they waited. */
+  abandoned = 0;
+
+  private async serve(name: string, signal?: AbortSignal): Promise<void> {
     this.calls.push(name);
+    if (this.hangs.get(name) === this.count(name)) {
+      this.hangs.delete(name);
+      await new Promise<never>((_resolve, reject) => {
+        const abort = () => { this.abandoned += 1; reject(new DOMException("The operation was aborted.", "AbortError")); };
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+      });
+    }
     await this.gates[name];
     const failure = this.failures[name];
     if (failure) throw failure;
@@ -462,23 +480,24 @@ export class FakeBookServer {
   }
 
   /** What `verifiedServer` returns. */
-  verified() {
-    return { client: this.client(), info: this.info(), fingerprint: PIN };
+  verified(signal?: AbortSignal) {
+    return { client: this.client(signal), info: this.info(), fingerprint: PIN };
   }
 
-  client(): NarrariumServerClient {
+  /** `signal` is what the runtime gave the connection: every request of the client ends when it aborts. */
+  client(signal?: AbortSignal): NarrariumServerClient {
     const server = this;
     const fake = {
       async manifest(_bookId: string) {
-        await server.serve("manifest");
+        await server.serve("manifest", signal);
         return { revision: "r1", files: await server.store.list() };
       },
       async readFiles(_bookId: string, paths: string[]) {
-        await server.serve("readFiles");
+        await server.serve("readFiles", signal);
         return server.store.readMany(paths);
       },
       async commitFiles(_bookId: string, changes: Parameters<MemoryBookStore["commit"]>[0], message: string) {
-        await server.serve("commitFiles");
+        await server.serve("commitFiles", signal);
         try {
           return await server.store.commit(changes, message);
         } catch (error) {

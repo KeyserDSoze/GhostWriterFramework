@@ -30,6 +30,10 @@ export class FakeStreamServer {
   sendsHello = true;
   /** The state a snapshot reports. */
   running = false;
+  /** A snapshot is asked for and never answered (the connection it was sent on is dead), until the signal of the client that asked for it aborts. */
+  holdSnapshots = false;
+  /** The snapshots that were asked for and given up (their client's signal aborted). */
+  abandonedSnapshots = 0;
   /** The step a snapshot says runs, with what it wrote so far. */
   live: AutopilotLive | null = null;
 
@@ -53,8 +57,8 @@ export class FakeStreamServer {
     for (const stream of this.streams) if (stream.tab === tab && stream.state === "open") stream.state = "dropped";
   }
 
-  /** A client for a tab. */
-  client(tab: string): NarrariumServerClient {
+  /** A client for a tab; `signal` is what the runtime gave the connection (every request of the client ends when it aborts). */
+  client(tab: string, signal?: AbortSignal): NarrariumServerClient {
     const server = this;
     const fake = {
       async listBooks() {
@@ -67,6 +71,13 @@ export class FakeStreamServer {
       },
       async autopilot(bookId: string): Promise<AutopilotSnapshot> {
         server.snapshotRequests.push(bookId);
+        if (server.holdSnapshots) {
+          await new Promise<never>((_resolve, reject) => {
+            const abort = () => { server.abandonedSnapshots += 1; reject(new DOMException("The operation was aborted.", "AbortError")); };
+            if (signal?.aborted) abort();
+            else signal?.addEventListener("abort", abort, { once: true });
+          });
+        }
         return { bookId, state: createAutopilotState(new Date("2026-11-21T10:00:00.000Z")), activities: [], live: server.live, running: server.running, host: "server" };
       },
       stream(onMessage: (message: ServerStreamMessage) => void, signal: AbortSignal): Promise<void> {
