@@ -22,7 +22,7 @@ import { browserOutlineSource } from "@/outline/outlineSource";
 import { autoResumeOn, setAutoResume } from "@/autopilot/resume";
 import { policyUpdate, policyWithoutBookRound, policyWithoutDesignWildcards, policyWithoutReaderTargets, policyWithoutWildcards, readReviewForm, reviewFormOf, samePolicy, type ReviewForm } from "@/autopilot/reviewPolicy";
 import type { ReviewCardHandle } from "@/components/autopilot/config/ReviewCard";
-import { useRegisterPageSave } from "@/store/saveStore";
+import { markCurrentPageSaveClean, useRegisterPageSave } from "@/store/saveStore";
 import "@/i18n/autopilotCallsSettings";
 
 // The tab of the AI calls is a chunk of its own: nothing of it is loaded until the tab is drawn.
@@ -260,18 +260,11 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
       await runtime.start(id);
     }).then((ok) => {
       if (!ok) return;
-      if (dirty) {
-        navigateAfterSave.current = true;
-        setDirty(false);
-      } else onStarted?.();
+      setDirty(false);
+      markCurrentPageSaveClean();
+      onStarted?.();
     });
   };
-  const navigateAfterSave = useRef(false);
-  useEffect(() => {
-    if (dirty || !navigateAfterSave.current) return;
-    navigateAfterSave.current = false;
-    onStarted?.();
-  }, [dirty, onStarted]);
 
   const [callsOpened, setCallsOpened] = useState(tab === "calls");
   useEffect(() => { if (tab === "calls") setCallsOpened(true); }, [tab]);
