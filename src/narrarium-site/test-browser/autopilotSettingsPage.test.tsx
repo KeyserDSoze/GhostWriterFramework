@@ -318,6 +318,7 @@ describe("the review, the save and the reset", () => {
   it("registers unsaved review options for Ctrl+S and the navigation guard", async () => {
     seedRun({ status: "paused" });
     render(<Page />);
+    await screen.findByText(IDEA);
     choose("review");
     fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.specialists") }));
     await waitFor(() => expect(useSaveStore.getState().current?.dirty).toBe(true));

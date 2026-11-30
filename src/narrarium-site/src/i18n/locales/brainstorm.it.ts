@@ -59,6 +59,8 @@ const brainstormIt = {
       status: { pending: "da applicare", applied: "applicato", failed: "non applicato" },
       confirmTitle: "Applicare queste modifiche alla Sinossi?",
       confirmBody: "Ogni voce viene scritta come tua, in un solo commit del libro che puoi annullare. Nient'altro del libro cambia adesso: l'autopilot fa ciò che è detto qui quando lavora di nuovo.",
+      confirmBibleTitle: "Applicare queste modifiche alla Bibbia?",
+      confirmBibleBody: "Questi vincoli condivisi vengono scritti insieme in un solo commit del libro, che puoi annullare. Da quel momento guidano Brainstorming, il progetto e la scrittura.",
       confirm: "Applica",
       cancel: "Annulla",
       outcome: {

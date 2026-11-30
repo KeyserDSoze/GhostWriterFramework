@@ -12,6 +12,13 @@ describe("the page that opens a file of the book", () => {
     ["book.md", `${root}`],
     ["director.md", `${root}/director`],
     ["brainstormer.md", `${root}/brainstormer`],
+    ["story-design.md", `${root}/outline?tab=bible#bible-premise`],
+    ["context.md", `${root}/outline?tab=bible#bible-premise`],
+    ["bible/decisions.md", `${root}/outline?tab=bible#bible-decisions`],
+    ["bible/themes.md", `${root}/outline?tab=bible#bible-themes`],
+    ["bible/world.md", `${root}/outline?tab=bible#bible-world`],
+    ["bible/threads.md", `${root}/outline?tab=bible#bible-threads`],
+    ["guidelines/voice.md", `${root}/outline?tab=bible#bible-guidelines`],
     ["ghostwriters/night-owl.md", `${root}/ghostwriters`],
     ["personas/standard-general.md", `${root}/simulated-readers`],
     ["characters/ada-lovelace.md", `${root}/canon/characters/ada-lovelace`],
@@ -47,7 +54,7 @@ describe("the page that opens a file of the book", () => {
   });
 
   it("has no page for what the site does not open, and invents none", () => {
-    for (const path of ["plot.md", "resumes/total.md", "context.md", "story-design.md", "autopilot/state.json", "autopilot/plan.md", "evaluations/director/book.md", "assets/book/cover.png", "chapters/001-x/drafts/001.md", "chapters/001-x/notes.md", "characters/sub/dir.md", "characters/.md", ""]) {
+    for (const path of ["plot.md", "resumes/total.md", "autopilot/state.json", "autopilot/plan.md", "evaluations/director/book.md", "assets/book/cover.png", "chapters/001-x/drafts/001.md", "chapters/001-x/notes.md", "characters/sub/dir.md", "characters/.md", ""]) {
       expect(bookFileRoute(BOOK, path), path).toBeNull();
     }
   });

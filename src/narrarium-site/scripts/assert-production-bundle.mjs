@@ -279,7 +279,9 @@ report.budgets.routes = {
   // Raised in 0.166.0, only in raw bytes, by 500 (the gzip limit of 860_000 stays, at 857_025 measured): «Follow along» (the page follows the autopilot) puts about 570 raw bytes in the shell: the
   // state of the mode in the store of the autopilot and the entry of its strip in the layout. The strip itself, its policy and its words are chunks of their own, loaded when the mode is turned on.
   // At /GhostWriterFramework/ the shell measures 2_745_934/857_025; the limit leaves 1_566 bytes of room.
-  appShell: { rawBytes: 2_748_500, gzipBytes: 860_000 }, // 2_745_934/857_025 at /GhostWriterFramework/
+  // Raised in 0.167.3, only in raw bytes: the compound-save registry and the workflow-wide Story Bible instructions add 3_614 raw bytes to the shell,
+  // while gzip stays below its existing limit at 858_157. At /GhostWriterFramework/ the measured route graph is 2_749_548/858_157.
+  appShell: { rawBytes: 2_751_000, gzipBytes: 860_000 }, // 2_749_548/858_157 at /GhostWriterFramework/
 };
 for (const [name, budget] of Object.entries(report.budgets.routes)) {
   const actual = routeGraphs[name];

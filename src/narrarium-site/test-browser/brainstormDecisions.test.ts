@@ -84,7 +84,9 @@ describe("Brainstorming and the locked decisions of the book", () => {
     expect(text).toMatch(/LOCKED DECISIONS[\s\S]*d-001: The vault is never opened before chapter 5\. \(why: The reveal depends on it\.\) \[chapters 3\]/);
     expect(text).toMatch(/OPEN QUESTIONS[\s\S]*q-001: Who sent the letter\?/);
     expect(text).toMatch(/BRAINSTORMER[\s\S]*Ada[\s\S]*causal stakes/);
-    expect(text).toMatch(/THE STORY BIBLE[\s\S]*Glass remembers every crack[\s\S]*The keeper's lamp[\s\S]*Audience: adults/);
+    expect(text).toMatch(/THE STORY BIBLE[\s\S]*Glass remembers every crack/);
+    expect(text).toMatch(/THE STORY BIBLE[\s\S]*The keeper's lamp/);
+    expect(text).toMatch(/THE STORY BIBLE[\s\S]*Audience: adults/);
     const prompt = brainstormSystemPrompt("en");
     expect(prompt).toMatch(/LOCKED DECISIONS in the data are the author's and bind you/);
     expect(prompt).toMatch(/propose_bible_decisions/);

@@ -198,7 +198,7 @@ export function BrainstormProposal({ action, book, branch, busy, enabled, onAppl
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {pending && (
-          <Button size="sm" onClick={() => (notes || bible ? onApply() : setConfirming(true))} disabled={busy || !enabled || readFailed} data-brainstorm-apply="">
+          <Button size="sm" onClick={() => (notes ? onApply() : setConfirming(true))} disabled={busy || !enabled || readFailed} data-brainstorm-apply="">
             <Check className="h-4 w-4" aria-hidden="true" />{notes ? t("brainstorm.proposal.saveNotes") : bible ? t("brainstorm.proposal.applyBible") : t("brainstorm.proposal.apply")}
           </Button>
         )}
@@ -210,12 +210,14 @@ export function BrainstormProposal({ action, book, branch, busy, enabled, onAppl
       </div>
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent className="brainstorm-accent">
-          <DialogTitle>{t("brainstorm.proposal.confirmTitle")}</DialogTitle>
-          <DialogDescription>{t("brainstorm.proposal.confirmBody")}</DialogDescription>
-          <div className="space-y-1 text-sm">
-            <p className="font-medium">{t("brainstorm.proposal.consequences")}</p>
-            {consequenceList}
-          </div>
+          <DialogTitle>{t(bible ? "brainstorm.proposal.confirmBibleTitle" : "brainstorm.proposal.confirmTitle")}</DialogTitle>
+          <DialogDescription>{t(bible ? "brainstorm.proposal.confirmBibleBody" : "brainstorm.proposal.confirmBody")}</DialogDescription>
+          {!bible && (
+            <div className="space-y-1 text-sm">
+              <p className="font-medium">{t("brainstorm.proposal.consequences")}</p>
+              {consequenceList}
+            </div>
+          )}
           <div className="flex flex-wrap justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setConfirming(false)}>{t("brainstorm.proposal.cancel")}</Button>
             <Button onClick={() => { setConfirming(false); onApply(); }} disabled={busy || !enabled} data-brainstorm-confirm="">{t("brainstorm.proposal.confirm")}</Button>

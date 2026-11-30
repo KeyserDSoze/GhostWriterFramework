@@ -321,7 +321,7 @@ const outlineIt = {
     },
     workflow: {
       label: "Come lavorano insieme Sinossi, Bibbia e autopilot",
-      synopsisTitle: "Questo è il piano che l'autopilot segue",
+      synopsisTitle: "Progetta il libro con l'autopilot",
       synopsisBody: "Modifica qui cosa succede. L'autopilot può riempire una voce vuota, ma non sovrascrive mai le tue parole senza chiedere; nello Studio può progettare e migliorare prima l'intero libro.",
       bibleTitle: "La Bibbia è l'insieme condiviso dei vincoli",
       bibleBody: "Temi, tono, pubblico, regole del mondo, decisioni e fili guidano progettazione, scrittura e Brainstorming. Qui modifichi i valori strutturati; le voci del canone si aprono dove vivono.",

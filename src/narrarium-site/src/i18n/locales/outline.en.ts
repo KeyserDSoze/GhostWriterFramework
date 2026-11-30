@@ -321,7 +321,7 @@ const outlineEn = {
     },
     workflow: {
       label: "How the Synopsis, Bible and Autopilot work together",
-      synopsisTitle: "This is the plan that the Autopilot follows",
+      synopsisTitle: "Design the book with the autopilot",
       synopsisBody: "Edit what happens here. The Autopilot can fill an empty entry, but it never silently overwrites your words; it can design the whole book first in the Studio.",
       bibleTitle: "The Bible is the shared set of constraints",
       bibleBody: "Themes, tone, audience, world rules, decisions and threads guide the design, the writing and Brainstorming. Edit structured values here; open canon entries where they live.",

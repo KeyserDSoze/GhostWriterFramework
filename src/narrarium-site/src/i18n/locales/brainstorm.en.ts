@@ -59,6 +59,8 @@ const brainstormEn = {
       status: { pending: "to apply", applied: "applied", failed: "not applied" },
       confirmTitle: "Apply these changes to the Synopsis?",
       confirmBody: "Every entry is written as yours, in one commit of the book that you can undo. Nothing else in the book changes now: the autopilot does what is said here when it runs next.",
+      confirmBibleTitle: "Apply these changes to the Story Bible?",
+      confirmBibleBody: "These shared constraints are written together in one commit of the book that you can undo. They will guide Brainstorming, the design and the writing from then on.",
       confirm: "Apply",
       cancel: "Cancel",
       outcome: {

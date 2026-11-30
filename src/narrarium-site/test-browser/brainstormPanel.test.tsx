@@ -246,6 +246,8 @@ describe("a proposal of Brainstorming", () => {
       const card = await screen.findByRole("region", { name: "brainstorm.proposal.bibleTitle" });
       expect(card).toHaveAttribute("data-brainstorm-proposal", "bible");
       fireEvent.click(within(card).getByRole("button", { name: "brainstorm.proposal.applyBible" }));
+      const dialog = await screen.findByRole("dialog", { name: "brainstorm.proposal.confirmBibleTitle" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "brainstorm.proposal.confirm" }));
       await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(1));
       expect(mocks.commit.mock.calls[0][0]).toEqual([{ path: BIBLE_THEMES_FILE, content: after, expectedHash: await sha256Hex(before) }]);
       await within(card).findByText("brainstorm.proposal.applied");

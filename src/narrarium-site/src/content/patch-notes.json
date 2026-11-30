@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.167.3",
+    "date": "2026-11-30",
+    "en": {
+      "title": "The shared design workflow is safer and easier to follow through",
+      "summary": "The follow-up to the unified Synopsis, Bible and Studio workflow keeps the useful shortcuts while restoring the final confirmation and the explanations around each consequential action.",
+      "changes": [
+        "Story Bible proposals now require the same explicit final confirmation as Synopsis proposals, while notes still save with one press.",
+        "The Synopsis keeps a clear «Design the book with the autopilot» entry point, and the pitch shortcut takes you directly to the choice in the Studio.",
+        "Help pages now include the dedicated locked-decision stop and explain the Bible as a shared source for every assistant.",
+        "The route and save protections for Story Bible files remain intact when an error, conflict or external refresh interrupts an action."
+      ]
+    },
+    "it": {
+      "title": "Il flusso condiviso di progetto è più sicuro e più semplice da seguire",
+      "summary": "Il completamento del flusso unificato tra Sinossi, Bibbia e Studio mantiene le scorciatoie utili e ripristina la conferma finale e le spiegazioni attorno a ogni azione importante.",
+      "changes": [
+        "Le proposte per la Bibbia ora richiedono la stessa conferma finale esplicita delle proposte per la Sinossi, mentre gli appunti continuano a salvarsi con un solo gesto.",
+        "La Sinossi mantiene un accesso chiaro a «Progetta il libro con l'autopilot», e la scorciatoia per il pitch porta direttamente alla scelta nello Studio.",
+        "Le guide includono ora lo stop dedicato alle decisioni bloccate e spiegano che la Bibbia è la fonte condivisa di tutti gli assistenti.",
+        "Le protezioni di navigazione e salvataggio dei file della Bibbia restano attive quando un errore, un conflitto o un aggiornamento esterno interrompe l'azione."
+      ]
+    }
+  },
+  {
     "version": "0.167.2",
     "date": "2026-11-30",
     "en": {
