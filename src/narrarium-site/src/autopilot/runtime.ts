@@ -1,6 +1,7 @@
 import { AUTOPILOT_LOCK_PREFIX } from "@/branches/locks";
 import {
   AutopilotBusyError,
+  DEFAULT_REVIEW_QUALITY_POLICY,
   AutopilotSession,
   ServerRequestError,
   asksReviewBookRound,
@@ -729,6 +730,7 @@ export class BrowserAutopilotRuntime {
   }
 
   async start(bookId: string, options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
+    let requested = options;
     if (!options.afterRestart && !options.acknowledgePlanningGate && !options.continueQualityReview) {
       const snapshot = await this.refresh(bookId, { join: true }).catch(() => null);
       const state = snapshot?.state ?? null;
@@ -739,7 +741,22 @@ export class BrowserAutopilotRuntime {
         || Boolean(state?.merge)
         || Boolean(state?.design && !state.design.endedAt)
         || Boolean(state?.design?.reviewing || state?.design?.solving);
-      if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
+      const freshPlanningState = !state || (!state.plan && state.stats.tasks === 0 && !state.planning);
+      const reviewUpdate = options.options?.review;
+      const explicitlyRemovesQuality = reviewUpdate === null || (reviewUpdate && typeof reviewUpdate === "object" && "quality" in reviewUpdate);
+      requested = freshPlanningState && !explicitlyRemovesQuality && !options.merge && !options.solutions && !options.resolve
+        ? {
+          ...options,
+          options: {
+            ...options.options,
+            review: {
+              ...(reviewUpdate && typeof reviewUpdate === "object" ? reviewUpdate : {}),
+              quality: state?.options.review?.quality ?? DEFAULT_REVIEW_QUALITY_POLICY,
+            },
+          },
+        }
+        : options;
+      if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, requested));
       const waiting = state?.planning?.gates;
       if (waiting && (
         waiting["synopsis-consolidated"]?.status === "waiting-author"
@@ -772,7 +789,7 @@ export class BrowserAutopilotRuntime {
                 ...(decision.prompt && gate === "plan-approved" ? { customPrompt: decision.prompt } : {}),
               });
             }
-            await this.start(bookId, { ...options, options: { ...options.options, review: { ...(options.options?.review && typeof options.options.review === "object" ? options.options.review : {}), quality } } });
+            await this.start(bookId, { ...requested, options: { ...requested.options, review: { ...(requested.options?.review && typeof requested.options.review === "object" ? requested.options.review : {}), quality } } });
             return true;
           },
         });
@@ -794,14 +811,14 @@ export class BrowserAutopilotRuntime {
               ...(decision.note ? { note: decision.note } : {}),
               ...(decision.prompt ? { customPrompt: decision.prompt } : {}),
             });
-            await this.start(bookId, { ...options });
+            await this.start(bookId, { ...requested });
             return true;
           },
         });
         return;
       }
     }
-    return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
+    return this.operations.run(bookId, "start", () => this.startNow(bookId, requested));
   }
 
   /** Persist an exact planning acknowledgement without starting the next phase. */

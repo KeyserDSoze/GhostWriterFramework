@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.11",
+    "date": "2026-11-30",
+    "en": {
+      "title": "Planning gates apply without changing legacy runs",
+      "summary": "Fresh Narrarium runs receive the explicit Planning and quality workflow, while an existing run keeps the policy and review history it already had.",
+      "changes": [
+        "A legacy run does not acquire a new gate or altered review history merely because it is resumed.",
+        "Fresh browser and server-assisted app runs still use the Director 9 / participants 8 Planning defaults.",
+        "The app keeps the full profile and review workspace while existing workflows remain backward compatible."
+      ]
+    },
+    "it": {
+      "title": "I gate di Pianificazione arrivano senza cambiare le corse legacy",
+      "summary": "Le nuove corse Narrarium ricevono il flusso esplicito di Pianificazione e qualità, mentre una corsa esistente conserva policy e cronologia già presenti.",
+      "changes": [
+        "Una corsa legacy non riceve un nuovo gate né una cronologia di review modificata solo perché viene ripresa.",
+        "Le nuove corse dell’app, anche con server personale, mantengono i default Pianificazione Direttore 9 / partecipanti 8.",
+        "L’app conserva il workspace completo di profili e review senza rompere i flussi esistenti."
+      ]
+    }
+  },
+  {
     "version": "0.167.10",
     "date": "2026-11-30",
     "en": {

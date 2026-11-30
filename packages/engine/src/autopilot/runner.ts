@@ -39,7 +39,6 @@ import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindin
 import { acknowledgePlanningGate, continueQualityReview, reconcilePlanningDigest } from "./author-review.js";
 import { loadWildcardPanel } from "../wildcards/context.js";
 import { recordTaskParticipation, recordTaskParticipationProblems } from "./participation.js";
-import { withDefaultReviewQuality } from "./review-policy.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
@@ -1298,10 +1297,6 @@ export class AutopilotRun {
       : acknowledged;
     const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(continued)), startedAt);
     const startOptions = normalizeOptions(start.options ?? {}, state.options);
-    const freshPlanningState = !stored.state || (!state.plan && state.stats.tasks === 0 && !state.planning);
-    if (design !== false && (design !== undefined || state.design && !state.design.endedAt || (startOptions.pauseAfterPlan && freshPlanningState))) {
-      startOptions.review = withDefaultReviewQuality(startOptions.review);
-    }
     let next: AutopilotState = {
       ...fresh,
       brief,

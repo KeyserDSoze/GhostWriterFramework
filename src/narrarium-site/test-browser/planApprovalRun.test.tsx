@@ -43,6 +43,7 @@ const chapterOf = (number: number) => approval().querySelector<HTMLElement>(`[da
 /** The run stops by itself: the plan waits for the author, as `pauseAfterPlan` asks. */
 async function untilThePlanWaits(): Promise<void> {
   await vi.waitFor(() => {
+    expect(stored().plan?.approved).toBe(true);
     expect(stored().planning?.gates["plan-approved"]?.status).toBe("waiting-author");
     expect(runtime.isRunningHere(BOOK.id)).toBe(false);
   }, { timeout: 20_000, interval: 20 });

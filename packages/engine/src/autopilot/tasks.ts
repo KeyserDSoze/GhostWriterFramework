@@ -672,14 +672,22 @@ export function renderPlanMarkdown(state: AutopilotState, language: string): str
 
 async function planFileChange(ctx: TaskContext): Promise<BookFileChange | null> {
   const plan = ctx.state.plan;
-  if (plan?.approved && (plan.awaitingAuthor || ctx.state.planning?.gates["plan-approved"])) {
+  const qualityGated = Boolean(reviewQualityPolicy(ctx.state, "chapter") || reviewQualityPolicy(ctx.state, "book"));
+  if (qualityGated && plan?.approved && (plan.awaitingAuthor || ctx.state.planning?.gates["plan-approved"])) {
     if (ctx.state.design?.endedAt) reconcilePlanningDigest(ctx.state, "synopsis-consolidated", ctx.now().toISOString()) ?? openPlanningGate(ctx.state, "synopsis-consolidated", ctx.now().toISOString());
     reconcilePlanningDigest(ctx.state, "plan-approved", ctx.now().toISOString()) ?? openPlanningGate(ctx.state, "plan-approved", ctx.now().toISOString());
   }
+
   const content = renderPlanMarkdown(ctx.state, ctx.language);
   const file = await ctx.store.read(AUTOPILOT_PLAN_FILE);
   if (file?.content === content) return null;
   return { path: AUTOPILOT_PLAN_FILE, content, expectedHash: file?.hash ?? null };
+}
+
+function qualityContentDigest(ctx: TaskContext, chapter: PlannedChapter): string | undefined {
+  return reviewQualityPolicy(ctx.state, "chapter") || reviewQualityPolicy(ctx.state, "book")
+    ? chapterQualityDigest(chapter, ctx.state, ctx.snapshot)
+    : undefined;
 }
 
 async function renderPlot(ctx: TaskContext): Promise<BookFileChange | null> {
@@ -2173,7 +2181,7 @@ async function runWildcardRating(ctx: TaskContext): Promise<TaskResult> {
     recordChapterRound(chapter, wildcardReadingRound({
       votes: Object.fromEntries(review.wildcardScores.map((score) => [score.slug, score.rating])),
       round: review.round,
-      contentDigest: chapterQualityDigest(chapter, ctx.state, ctx.snapshot),
+      contentDigest: qualityContentDigest(ctx, chapter),
     }));
   }
   ctx.insight(output.score >= 8 ? "ok" : output.score >= 6 ? "info" : "warning", `${profile.name}: ${output.score}/10`, output.mainProblem || output.generalImpression);
@@ -2243,7 +2251,7 @@ async function runReadersSummary(ctx: TaskContext): Promise<TaskResult> {
   // A reading of their own (the closing one, or a check of their vote) is a round of the chapter: it has no director's vote, and says its round.
   const reading = review.reading && !review.readRecorded ? readingOf(ctx, review) : undefined;
   if (reading && review.reading) {
-    recordChapterRound(chapter, readingRound({ ...reading, reading: review.reading, contentDigest: chapterQualityDigest(chapter, ctx.state, ctx.snapshot) }));
+    recordChapterRound(chapter, readingRound({ ...reading, reading: review.reading, contentDigest: qualityContentDigest(ctx, chapter) }));
     review.readRecorded = true;
   }
   ctx.insight(overall >= 7 ? "ok" : overall >= 5 ? "info" : "warning", isItalian(ctx.language) ? `Lettori: ${overall}/10` : `Readers: ${overall}/10`, asStringList(output.consensus, 2).join(" · "));
@@ -2491,7 +2499,7 @@ async function runDirectorReview(ctx: TaskContext): Promise<TaskResult> {
     accepted: accepted.length,
     rejected: rejected.length,
     ...(reading ? { reading } : {}),
-    contentDigest: chapterQualityDigest(chapter, ctx.state, ctx.snapshot),
+    contentDigest: qualityContentDigest(ctx, chapter),
   }));
   review.history = [...review.history, { round: review.round, verdict, score, accepted: accepted.length, rejected: rejected.length }];
   ctx.state.directorNotes = mergeNotes(ctx.state.directorNotes, asStringList(output.guidance, 6));
