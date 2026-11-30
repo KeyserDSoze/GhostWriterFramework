@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.167.5",
+    "date": "2026-11-30",
+    "en": {
+      "title": "Starting the Autopilot leaves the configuration cleanly",
+      "summary": "Starting a run with edited options now clears the unsaved-state guard before opening the live page, so the run and all of its commands are immediately available.",
+      "changes": [
+        "The options used to start the Autopilot are no longer treated as unsaved after the run has accepted them.",
+        "Navigation to the live page waits for the save guard to clear, so its More menu and handover actions do not get stranded behind the configuration page."
+      ]
+    },
+    "it": {
+      "title": "Avviare l'autopilot esce pulitamente dalla configurazione",
+      "summary": "Avviare una corsa con opzioni modificate ora rimuove il guardia delle modifiche non salvate prima di aprire la pagina in diretta, così la corsa e tutti i suoi comandi sono subito disponibili.",
+      "changes": [
+        "Le opzioni usate per avviare l'autopilot non vengono più trattate come non salvate dopo che la corsa le ha accettate.",
+        "Il passaggio alla pagina in diretta aspetta che il guardia venga tolto, così il menu Altro e le azioni di passaggio non restano bloccati dietro la configurazione."
+      ]
+    }
+  },
+  {
     "version": "0.167.4",
     "date": "2026-11-30",
     "en": {

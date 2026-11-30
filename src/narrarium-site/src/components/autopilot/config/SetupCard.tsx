@@ -260,10 +260,18 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
       await runtime.start(id);
     }).then((ok) => {
       if (!ok) return;
-      setDirty(false);
-      onStarted?.();
+      if (dirty) {
+        navigateAfterSave.current = true;
+        setDirty(false);
+      } else onStarted?.();
     });
   };
+  const navigateAfterSave = useRef(false);
+  useEffect(() => {
+    if (dirty || !navigateAfterSave.current) return;
+    navigateAfterSave.current = false;
+    onStarted?.();
+  }, [dirty, onStarted]);
 
   const [callsOpened, setCallsOpened] = useState(tab === "calls");
   useEffect(() => { if (tab === "calls") setCallsOpened(true); }, [tab]);
