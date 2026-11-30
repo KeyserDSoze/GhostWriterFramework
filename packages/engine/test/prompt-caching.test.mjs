@@ -337,7 +337,7 @@ test("the autopilot names the scope of each of its calls: this book and this tas
   assert.deepEqual(["autopilot:specialists:3", "autopilot:write:2.1", "reader-evaluation:mara", "reader-evaluation-summary", "autopilot:plan-review", "director:final"].map(promptTaskOf), ["autopilot:specialists", "autopilot:write", "reader-evaluation", "reader-evaluation-summary", "autopilot:plan-review", "director"]);
   const scopes = async (bookId) => {
     const ai = createFakeAutopilotAi();
-    const session = new AutopilotSession({ bookId, store: new MemoryBookStore(seedBookFiles({ chapters: 2 })), ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+    const session = new TestingAutopilotSession({ bookId, store: new MemoryBookStore(seedBookFiles({ chapters: 2 })), ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
     await session.start({ brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: true, maxReaders: 1, readersOnPlan: false, specialists: true, pauseAfterPlan: false } });
     await session.waitForIdle();
     return ai.calls.map((call) => [call.label, call.cacheKey]);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, fakeRubric, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, fakeRubric, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The alternatives of a design run: before the book is designed the Brainstormer proposes several pitches from the idea, the readers and the director judge each on the rubric, one
 // is chosen with its reason (by the director, or by the author when the design asks for it), and the concept is made of it.
@@ -175,7 +175,7 @@ async function describedBook() {
 
 function makeSession(store, ai) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   return { session, events, state: () => parseAutopilotState(store.files.get(STATE)) };
 }

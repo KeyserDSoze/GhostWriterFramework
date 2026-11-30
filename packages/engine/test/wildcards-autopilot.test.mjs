@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { FAST, finishedBook, insights, newSession, run as runReview } from "./review-fakes.mjs";
 import { bookRoundAi } from "./book-round-fakes.mjs";
 
@@ -54,7 +54,7 @@ async function describedBook() {
 
 async function design(store, ai, options = {}) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   await session.start({ design: { chapters: 3 }, options: { readersOnPlan: false, pauseAfterPlan: false, ...options } });
   await session.waitForIdle();

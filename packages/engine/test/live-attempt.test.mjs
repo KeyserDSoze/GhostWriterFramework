@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 import { normalizeAttempt } from "../dist/autopilot/attempt.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { ASK, integration, recording } from "./transport-fakes.mjs";
 
 // Which candidate of the route the call of the running step asks now, said while it runs: the `call-attempt` event, which the session and every client merge into the live part
@@ -253,7 +253,7 @@ function routedRun({ config, alphaFails = false, onRequest, records = false, ste
     },
   };
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...(records ? { calls: new MemoryAiCallStore(), callsSecrets: () => [KEY] } : {}) });
+  session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...(records ? { calls: new MemoryAiCallStore(), callsSecrets: () => [KEY] } : {}) });
   const events = [];
   session.subscribe((event) => events.push(event));
   const run = async () => {
@@ -348,7 +348,7 @@ test("a host whose AI reports an attempt without saying which candidate it is (a
     },
   };
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   const events = [];
   session.subscribe((event) => events.push(event));
   await session.start({ ...BOOK, limits: { steps: 1 } });

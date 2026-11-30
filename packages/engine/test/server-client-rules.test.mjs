@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const {
@@ -184,7 +184,7 @@ test("the codes of the rule errors are one list the engine, the server and the h
   for (const code of ["maintenance", "scope", "not_found", "book_not_found", "rule", "", undefined, null, 4, {}]) assert.equal(isAutopilotRuleErrorCode(code), false, JSON.stringify(code));
 
   const store = new MemoryBookStore(seedBookFiles());
-  const session = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.configure({ options: { pauseAfterPlan: false } });
   await session.intervene({ scope: "from_now", text: "Never use the word suddenly." });
   await session.intervene({ scope: "from_now", text: "Write in the first person." });

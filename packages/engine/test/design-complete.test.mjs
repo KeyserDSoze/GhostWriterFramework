@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // «Review and complete» (#125): the design run of a book whose chapters the author has written in the Synopsis. It never plans the book again and never writes an
 // entry: it proposes what each chapter's design lacks, what does not hold together, and the canon the chapters need, reviewed by the readers and the director; the run
@@ -50,7 +50,7 @@ async function writtenBook(count = 8, extra = {}) {
 
 function session(store, ai) {
   const events = [];
-  const created = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const created = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   created.subscribe((event) => events.push(event));
   return { session: created, events };
 }

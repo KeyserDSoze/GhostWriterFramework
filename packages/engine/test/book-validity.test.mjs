@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { doctorBook, validateBook } from "narrarium";
 import { AutopilotSession, askDirector } from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 async function writeBook(store) {
   const root = await mkdtemp(path.join(os.tmpdir(), "narrarium-autopilot-book-"));
@@ -20,7 +20,7 @@ async function writeBook(store) {
 test("the files written by the autopilot and the director form a valid Narrarium book", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2, language: "it" }));
   const ai = createFakeAutopilotAi();
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start({ brief: { idea: "Un porto di vetro", targetChapters: 2, scenesPerChapter: 2 }, options: { maxReaders: 2, pauseAfterPlan: false } });
   await session.waitForIdle();
   assert.equal((await session.snapshot()).state.status, "completed");

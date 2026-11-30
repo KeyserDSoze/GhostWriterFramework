@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The rewrite of a weak design: what the reviews found weak (a chapter the panel judged under par, a major finding of the analysis, a critical one) is the input of a round, the
 // chapters it names are the ones designed again, the loop is bounded by the rounds of its policy and stops at a plateau, and the entries of the author are never rewritten: what
@@ -104,7 +104,7 @@ async function describedBook(extra = {}) {
 
 function makeSession(store, ai) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   return { session, events, state: () => parseAutopilotState(store.files.get(STATE)) };
 }

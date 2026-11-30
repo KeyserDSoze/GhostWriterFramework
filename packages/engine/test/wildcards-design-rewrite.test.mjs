@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The ideas of the room of the wildcards feed the Brainstormer's rewrite of the chapters, not only the director's review (#132, point 3). The pre-mortem of a design (`wildcards.design`)
 // is read by the director's first review, as it always was; when that review asks for changes, the revision it asks (the Brainstormer's rewrite of the chapters) reads the same ideas
@@ -22,7 +22,7 @@ async function describedBook() {
 }
 
 async function design(store, ai, chapters, options = {}) {
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   const states = [];
   session.subscribe((event) => { if (event.type === "task-finished") states.push({ task: event.activity.task, plan: stateOf(store)?.plan }); });
   await session.start({ design: { chapters }, options: { readersOnPlan: false, pauseAfterPlan: false, ...options } });
@@ -104,7 +104,7 @@ test("in «Review and complete» the proposals the director sends back are made 
       ? { verdict: "revise", score: 6, summary: "One proposal misses.", findings: [], redo: [{ chapterNumber: 2, instruction: "The setting must be the lighthouse." }] }
       : { verdict: "approve", score: 8.5, summary: "Now they fit.", findings: [], redo: [] },
   });
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   await session.start({ design: { mode: "complete", review: { targetScore: 8, maxRounds: 3 } }, options: { readersOnPlan: false, pauseAfterPlan: false, review: { wildcards: { complete: true, voices: 1 } } } });
   await session.waitForIdle();
   const state = stateOf(store);
@@ -122,7 +122,7 @@ test("a review on request that writes again the chapters under its target writes
   const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: "The Glass Harbor" }));
   await writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 200 });
   const start = async (ai, begin) => {
-    const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
+    const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
     await session.start(begin);
     await session.waitForIdle();
     return stateOf(store);

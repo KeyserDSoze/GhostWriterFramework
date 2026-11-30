@@ -3,7 +3,7 @@
 // which scenes the director has repaired in each, and whether the director asks for changes to the plan.
 
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 export const CAPABILITIES = ["autopilot", "director", "reader-evaluation", "reader-evaluation-summary", "review", "simple-tasks"];
 
@@ -229,7 +229,7 @@ export function addOutlineChapters(store, count) {
 
 export async function runBook({ brief, options = {}, ai, maxReviewRounds = 2, language = "en", files, start }) {
   const store = new MemoryBookStore(files ?? bookFiles({ language, maxReviewRounds, chapters: brief.targetChapters }));
-  const session = new engine.AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start(start ?? { brief: { idea: "A harbor town built on glass hides a lie.", ...brief }, options: { pauseAfterPlan: false, ...options } });
   await session.waitForIdle();
   const snapshot = await session.snapshot();

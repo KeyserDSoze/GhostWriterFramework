@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 const { AiProviderError, AiReplyRejectedError, AutopilotSession, askDirector, cleanProse, createFetchAi, parseStructuredText, pickAiRuntimeConfig, splitReasoningBlock, structuredFromReply, structuredReply } = engine;
 
@@ -130,7 +130,7 @@ const ONE_SCENE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, 
 async function runOver(host, cfg, start = ONE_SCENE, extra = {}) {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const emitted = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai: createFetchAi(cfg, { fetch: host.fetch }), host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFetchAi(cfg, { fetch: host.fetch }), host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
   session.subscribe((event) => emitted.push(event));
   await session.start(start);
   await session.waitForIdle();
@@ -209,7 +209,7 @@ function scripted(script, options = {}) {
 async function runWith(ai, start = ONE_SCENE) {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const emitted = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => emitted.push(event));
   await session.start(start);
   await session.waitForIdle();

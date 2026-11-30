@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // What a client shows of the step that runs while its model answers, as the events of a real run replay it: one rule (`applyLiveProgress`) for the
 // session's `snapshot().live` and for the web app. The text shown never goes back to nothing within a call, its count never goes down within an
@@ -218,7 +218,7 @@ async function runWith(steps) {
     const live = (await session.snapshot()).live;
     if (live) seen.push({ label: request.label, live });
   });
-  session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock.now });
+  session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock.now });
   const events = [];
   session.subscribe((event) => events.push(event));
   await session.start({ ...BOOK, limits: { steps } });
@@ -279,7 +279,7 @@ test("a JSON that starts again is said at once, however soon after the last one"
       return base.complete({ ...request, onStructuredText: undefined });
     },
   };
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock.now });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock.now });
   const events = [];
   session.subscribe((event) => events.push(event));
   await session.start({ ...BOOK, limits: { steps: 1 } });

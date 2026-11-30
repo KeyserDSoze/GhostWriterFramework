@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 const { AiProviderError, AutopilotSession, createFetchAi, pickAiRuntimeConfig } = engine;
 
@@ -829,7 +829,7 @@ test("a whole book runs through the client with the site's defaults for the priv
     routingExecution: { maxCandidates: 4, maxTotalDurationMs: 180_000, maxTokenAttempts: 200_000, maxEstimatedCost: 5 },
   });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  const session = new AutopilotSession({ bookId: "book", store, ai: createFetchAi(cfg, { fetch }), host: "browser", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFetchAi(cfg, { fetch }), host: "browser", hostLabel: "test", retryDelayMs: 0 });
   await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
   await session.waitForIdle();
   const state = (await session.snapshot()).state;

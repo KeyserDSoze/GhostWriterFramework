@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { JSON_ASK, integration, recording } from "./transport-fakes.mjs";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
@@ -41,7 +41,7 @@ test("the same words whatever the time zone and the language of the machine", ()
 async function changedFrozenBook(language, options = {}) {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1, language }));
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi({ reviewVerdict: () => "approve" }), host: "server", hostLabel: "test", retryDelayMs: 0, now: () => new Date("2026-01-01T00:00:00.000Z") });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi({ reviewVerdict: () => "approve" }), host: "server", hostLabel: "test", retryDelayMs: 0, now: () => new Date("2026-01-01T00:00:00.000Z") });
   session.subscribe((event) => events.push(event));
   await session.start({ brief: BRIEF, options: { ...FAST, ...options } });
   await session.waitForIdle();
@@ -89,7 +89,7 @@ test("stats.workedMsPartial says that the count of the working time began on a b
   const older = engine.createAutopilotState(new Date("2025-12-01T00:00:00.000Z"), BRIEF, FAST);
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   store.write(STATE, engine.serializeAutopilotState({ ...older, stats: { ...older.stats, tasks: 5 } }));
-  const resumed = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const resumed = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
   await resumed.start();
   await resumed.waitForIdle();
   const stats = parseAutopilotState(store.files.get(STATE)).stats;
@@ -97,7 +97,7 @@ test("stats.workedMsPartial says that the count of the working time began on a b
   assert.equal(stats.workedMsPartial, true, "after five steps it did not see");
 
   const fresh = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  const session = new AutopilotSession({ bookId: "book", store: fresh, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store: fresh, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start({ brief: BRIEF, options: FAST });
   await session.waitForIdle();
   assert.equal(parseAutopilotState(fresh.files.get(STATE)).stats.workedMsPartial, undefined, "a count born with the book is whole");

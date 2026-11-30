@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotRun, AutopilotSession, MAX_CONSTRAINTS, applyIntervention, createAutopilotState, parseAutopilotState, readStoredAutopilot } = engine;
@@ -15,7 +15,7 @@ const TWO_CHAPTERS_STORM = { brief: TWO_CHAPTERS.brief, options: FAST };
 
 function session(store, ai, extra = {}) {
   const events = [];
-  const instance = new AutopilotSession({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", hostId: "server-1", retryDelayMs: 0, ...extra });
+  const instance = new TestingAutopilotSession({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", hostId: "server-1", retryDelayMs: 0, ...extra });
   instance.subscribe((event) => events.push(event));
   return { session: instance, events };
 }
@@ -117,7 +117,7 @@ test("an intervention made during a step is in the saved state before the step e
   assert.ok(saved.runner, "and so is its runner");
   assert.equal(ai.calls.length, 0, "the request of the step is still being held");
 
-  const reader = new AutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "Browser", hostId: "device-1" });
+  const reader = new TestingAutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "Browser", hostId: "device-1" });
   const seen = (await reader.snapshot()).state;
   assert.deepEqual(seen.constraints, ["Never use the word suddenly."], "another session reads it from the book");
   assert.equal(seen.status, "running");
@@ -358,7 +358,7 @@ test("a change of anything other than the author's parts during a step is still 
   const { session: autopilot, events } = session(store, ai);
   await autopilot.start(ONE_CHAPTER);
   await reached;
-  const other = new AutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test-host", hostId: "server-1" });
+  const other = new TestingAutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test-host", hostId: "server-1" });
   await other.configure({ options: { budgetLimit: 77 } });
   gate.resolve();
   await autopilot.waitForIdle();
@@ -649,7 +649,7 @@ test("a rule changed in the meantime is not overwritten or removed: the stale te
   assert.equal(store.files.get(STATE), before);
 
   // Two people edit the same rule: whoever saved first wins, the other is told.
-  const other = new AutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "Browser", hostId: "device-1" });
+  const other = new TestingAutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "Browser", hostId: "device-1" });
   await other.updateRule(0, "Never use the word abruptly.", "Never use the word suddenly.");
   await assert.rejects(() => autopilot.updateRule(0, "Mine.", "Never use the word suddenly."), ruleError("rule_changed", /changed/i));
   assert.deepEqual(stateOf(store).constraints, ["Never use the word abruptly.", "No adverbs."]);

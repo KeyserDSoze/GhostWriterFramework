@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { integration } from "./transport-fakes.mjs";
 
 const { AiProviderError, AutopilotSession, SYNC_MAX_FILE_BYTES, autopilotErrorFields, classifyAutopilotError, createAutopilotState, createFetchAi, defaultDirector, normalizeErrorDetail, parseAutopilotState, readStoredAutopilot, serializeAutopilotState, serializeDirector, summarizeAutopilotState } = engine;
@@ -51,7 +51,7 @@ const withDirector = (chapters = 0) => ({ ...seedBookFiles({ chapters }), "direc
 
 async function run(ai, chapters, options = READERS) {
   const store = new MemoryBookStore(withDirector(chapters));
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start({ brief: brief(chapters), options });
   await session.waitForIdle();
   return { state: stateOf(store), store, session };
@@ -166,7 +166,7 @@ async function failingRun(fetch) {
   const ai = createFetchAi({ aiIntegrations: [integration({ id: "main" })] }, { fetch });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => events.push(event));
   await session.start(ONE);
   await session.waitForIdle();
@@ -241,7 +241,7 @@ function slowAi(clock, milliseconds) {
 
 function sessionFor(store, ai, clock) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock.now });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock.now });
   session.subscribe((event) => events.push(event));
   return { session, events };
 }

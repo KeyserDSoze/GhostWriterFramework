@@ -23,7 +23,7 @@ import {
   sameCanonEntity,
   storySoFarBefore,
 } from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
 
@@ -49,7 +49,7 @@ function scripted(script, options = {}) {
 
 async function run(store, ai, start) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();

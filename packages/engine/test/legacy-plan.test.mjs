@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // A state written before the brief lived in the Scaletta: the brief carries `targetChapters` and `scenesPerChapter`, and the
 // plan has as many chapters as the book had. These tests are about what such a state does now: it runs to the end of its plan,
@@ -42,7 +42,7 @@ function legacyState(brief, chapters, extra = {}) {
 }
 
 function session(store, ai) {
-  return new engine.AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock });
+  return new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock });
 }
 
 const stateOf = (store) => engine.parseAutopilotState(store.files.get(STATE));

@@ -1,7 +1,55 @@
 import type { AiPort, AiRequest, AiResponse } from "../ai/types.js";
+import { AutopilotSession, type AutopilotSessionConfig } from "../autopilot/session.js";
+import type { StartOptions } from "../autopilot/types.js";
 import { DESIGN_CRITERIA } from "../autopilot/design-review-types.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
 import { sha256Hex } from "../util/hash.js";
+
+const TEST_QUALITY = { version: 1 as const, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } };
+
+export interface TestingAutopilotSessionConfig extends AutopilotSessionConfig {
+  /** Keep Planning gates manual in a test that asserts the real planning contract. */
+  manualPlanning?: boolean;
+}
+
+/**
+ * Test-only session for runs whose subject is not author approval. It crosses the real CAS gates explicitly and uses permissive
+ * quality thresholds so the test can exercise later work without weakening production behavior.
+ */
+export class TestingAutopilotSession extends AutopilotSession {
+  private autoPlanning: boolean;
+  private pausedAfterPlan = false;
+
+  constructor(config: TestingAutopilotSessionConfig) {
+    const { manualPlanning, ...session } = config;
+    super(session);
+    this.autoPlanning = manualPlanning !== true;
+  }
+
+  override async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
+    if (typeof options.options?.pauseAfterPlan === "boolean") this.pausedAfterPlan = options.options.pauseAfterPlan;
+    const review = options.options?.review;
+    const requested = review === null
+      ? options
+      : review && typeof review === "object" && review.quality
+        ? options
+        : { ...options, options: { ...options.options, review: { ...(review && typeof review === "object" ? review : {}), quality: TEST_QUALITY } } };
+    await super.start(requested);
+  }
+
+  override async waitForIdle(): Promise<void> {
+    await super.waitForIdle();
+    if (!this.autoPlanning || this.pausedAfterPlan) return;
+    for (;;) {
+      const state = (await super.snapshot()).state;
+      const gates = Object.values(state?.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
+      if (!gates.length) return;
+      for (const gate of gates) await super.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+      await super.start();
+      await super.waitForIdle();
+    }
+  }
+}
 
 /** In-memory `BookStore` with the same compare-and-swap rules as the real hosts. */
 export class MemoryBookStore implements BookStore {

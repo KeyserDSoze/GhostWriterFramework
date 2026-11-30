@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The idea of the book is the description of the book: the body of `outline/book.md`, and nowhere else. `outline/_brief.md` keeps the
 // genre, the audience, the words of a scene and the synopsis. These tests are about where each text lives, what a write refuses, and what a
@@ -133,7 +133,7 @@ function legacyState(idea) {
 
 async function startWith(store, state) {
   store.files.set(STATE, engine.serializeAutopilotState(state));
-  const session = new engine.AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi({ reviewVerdict: () => "approve" }), host: "server", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi({ reviewVerdict: () => "approve" }), host: "server", hostLabel: "test", retryDelayMs: 0, now: clock });
   await session.start({ options: FAST });
   await session.waitForIdle();
   return engine.parseAutopilotState(store.files.get(STATE));

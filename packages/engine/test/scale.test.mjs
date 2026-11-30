@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, chapterNumberFromSlug, createAutopilotState, loadBookSnapshot, normalizeBrief, normalizeOptions, parseAutopilotState, serializeAutopilotState, slugToTitle } = engine;
@@ -109,7 +109,7 @@ test("a run goes through chapters 998..1001 without folding them onto chapter 99
   state.plan = { chapters: Array.from({ length: 6 }, (_, index) => plannedChapter(998 + index)), approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
   const store = new MemoryBookStore({ ...seedBookFiles(), [STATE]: serializeAutopilotState(state) });
   const ai = createFakeAutopilotAi({ reviewVerdict: () => "approve" });
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start();
   await session.waitForIdle();
   const saved = stateOf(store);
@@ -336,7 +336,7 @@ function stopAfterTheFirstCall() {
 
 async function firstRequest(store, start = {}) {
   const ai = stopAfterTheFirstCall();
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start(start);
   await session.waitForIdle();
   assert.ok(ai.calls.length >= 1, "the run reached an AI call");
@@ -512,7 +512,7 @@ function requestedRange(call) {
 
 function newSession(store, ai, extra = {}) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
   session.subscribe((event) => events.push(event));
   return { session, events };
 }

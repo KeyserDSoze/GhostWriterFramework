@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, fakeRubric, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, fakeRubric, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The rubric of a design: twelve criteria that the director, the simulated readers and the review of every chapter score the same way. A reply is read strictly (a criterion
 // that is missing, twice, unknown, without a score or with a text over its limits rejects the reply, which is asked again), what is judged keeps its scores round after round,
@@ -233,7 +233,7 @@ async function describedBook(extra = {}) {
 
 async function run(store, ai, start) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();

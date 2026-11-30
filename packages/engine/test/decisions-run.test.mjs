@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The locked decisions of a book (`bible/decisions.md`) bind the autopilot: every request carries them as the author's instructions, and a step whose result touches what
 // one covers is not committed: it is repeated once with the reason, and then the run stops and says so. Open decisions and open questions bind nobody.
@@ -22,7 +22,7 @@ async function describedBook(decisions) {
 
 async function run(store, ai, start) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();
@@ -93,7 +93,7 @@ test("the director's question about the story is an open question of the book, a
   assert.match(value.questions[0].question, /critical inconsistency/);
   assert.equal(engine.decisionsBlock(value).includes("OPEN QUESTIONS"), true, "the agents are told it is not theirs to settle");
 
-  const second = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const second = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   await second.answer({ questionId: first.state.question.id, answer: "Let Orrin learn it in chapter 2.", accept: false });
   await second.start({});
   await second.waitForIdle();

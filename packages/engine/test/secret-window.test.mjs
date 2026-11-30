@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, SECRET_RULES_MAX_CHARS, SECRET_WINDOW_CHAPTERS, loadBookSnapshot, parseAutopilotState, readBody, referencedChapterNumber, secretRules } = engine;
@@ -168,7 +168,7 @@ test("a long book keeps every prompt that carries the secrets under the limit, a
   const files = secretFiles(1200, (index) => (index % 60) + 1, () => "A truth for the writer alone. ".repeat(10));
   const store = new MemoryBookStore({ ...seedBookFiles({ chapters: 2 }), ...files });
   const ai = createFakeAutopilotAi({ reviewVerdict: () => "approve" });
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start({ brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: { ...FAST, specialists: true } });
   await session.waitForIdle();
   const state = parseAutopilotState(store.files.get("autopilot/state.json"));

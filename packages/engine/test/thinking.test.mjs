@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { ASK, SCHEMA, integration, recording } from "./transport-fakes.mjs";
 
 const { AiProviderError, AutopilotSession, buildChatRequest, createFetchAi, parseAutopilotState, pickAiRuntimeConfig, redactAiRuntimeConfig, resolveAiCandidates } = engine;
@@ -223,7 +223,7 @@ test("a run whose model refuses its level stops at once, once, saying what to ch
   const ai = createFetchAi(WITH_LEVEL, { fetch });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => events.push(event));
   await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
   await session.waitForIdle();

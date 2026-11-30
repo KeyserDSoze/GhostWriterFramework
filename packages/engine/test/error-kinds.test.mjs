@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const {
@@ -64,7 +64,7 @@ async function waitFor(predicate, what, timeoutMs = 4000) {
 async function run(ai, start = ONE, files = seedBookFiles({ chapters: 1 }), extra = {}) {
   const store = new MemoryBookStore(files);
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();
@@ -307,7 +307,7 @@ test("a step the author paused is cancelled, not failed: it has no kind of error
     },
   };
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start(ONE);
   await waiting;
   session.pause("now");
@@ -339,7 +339,7 @@ test("a run that goes round and round until the engine's own ceiling of steps st
   };
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => events.push(event));
   await session.start(ONE);
   const ceiling = engine.runStepCeiling({ plan: null }, 1);
@@ -457,7 +457,7 @@ test("while the run waits for a retry the summary says when the next attempt is,
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = scripted((request, seen) => (request.label === "autopilot:concept" && seen < 2 ? unavailable() : undefined));
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 200, random: () => 0.5, now: () => new Date(NOW) });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 200, random: () => 0.5, now: () => new Date(NOW) });
   session.subscribe((event) => events.push(event));
   assert.equal((await session.snapshot()).summary, null, "no state, no summary");
   await session.start(ONE);
@@ -494,7 +494,7 @@ test("the retry is gone when the run ends before the wait does: a pause, or the 
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const events = [];
   const ai = scripted((request) => (request.label === "autopilot:concept" ? unavailable() : undefined));
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 60_000, random: () => 0.5 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 60_000, random: () => 0.5 });
   session.subscribe((event) => events.push(event));
   try {
     await session.start(ONE);

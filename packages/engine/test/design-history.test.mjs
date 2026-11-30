@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // Phase 4 of #108: the versions of the Synopsis and the Bible, kept in the book, compared with the files as they are, and restored only as a proposal that says what changes.
 
@@ -12,7 +12,7 @@ const clock = () => new Date("2026-11-28T08:00:00.000Z");
 const stateOf = (store) => parseAutopilotState(store.files.get(STATE));
 
 async function run(store, ai, start) {
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   await session.start(start);
   await session.waitForIdle();
   return { session, state: stateOf(store) };

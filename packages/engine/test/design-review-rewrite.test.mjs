@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // #131, Phase 3: a review of the design on request with a target and rounds, that writes again the chapters it judges under the target, from the version it starts from and
 // the entry now. The autopilot's entries are rewritten in place and judged again; the author's are never rewritten: their version waits for her in «Before and after».
@@ -44,7 +44,7 @@ function clock(start = "2026-11-28T09:00:00.000Z") {
 
 function makeSession(store, ai, now) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
   session.subscribe((event) => events.push(event));
   return { session, events, state: () => parseAutopilotState(store.files.get(STATE)) };
 }

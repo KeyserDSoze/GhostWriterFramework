@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AiProviderError, AiReplyRejectedError, AutopilotSession, parseAutopilotState } = engine;
@@ -39,7 +39,7 @@ const conceptFails = (times, error = () => down()) => scripted((request, seen) =
 
 function newSession(store, ai, extra = {}) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, random: () => 0.5, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, random: () => 0.5, ...extra });
   session.subscribe((event) => events.push(event));
   return { session, events };
 }
@@ -352,7 +352,7 @@ test("a host that takes the book over ends a long wait at the next heartbeat: th
       return fake.complete(request);
     },
   };
-  const other = new AutopilotSession({ bookId: "book", store, ai: held, host: "browser", hostLabel: "another device", hostId: "device-2", retryDelayMs: 0 });
+  const other = new TestingAutopilotSession({ bookId: "book", store, ai: held, host: "browser", hostLabel: "another device", hostId: "device-2", retryDelayMs: 0 });
   // A heartbeat of the waiting run can land between the start's read and its commit: a host tries again.
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -467,7 +467,7 @@ test("«Retry later» turned off on another device reaches a run that waits with
   await session.start({ brief: BRIEF, options: { ...FAST, longRetry: { everyMinutes: 60, cycles: 3 } } });
   await waitFor(() => insights(events, "longRetryWait").length === 1, "the long wait");
   // Another tab saves the options: it writes the file, and this session is not told.
-  const other = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "another tab", hostId: "tab-2", retryDelayMs: 0 });
+  const other = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "another tab", hostId: "tab-2", retryDelayMs: 0 });
   await other.updateOptions({ longRetry: null });
   const started = Date.now();
   await session.waitForIdle();
@@ -510,7 +510,7 @@ test("an hours-long wait keeps the book: the heartbeat is saved, and another hos
     await sleep(400);
     const stored = parseAutopilotState(store.files.get(STATE));
     const activity = engine.runnerActivity(stored, clock());
-    const other = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "another device", hostId: "device-2", retryDelayMs: 0, now: clock });
+    const other = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "another device", hostId: "device-2", retryDelayMs: 0, now: clock });
     const takeover = activity === "active" ? await other.start().then(() => "started", (error) => error.name) : null;
     const stillWaiting = Date.now() - waitStarted < 7_000;
     session.retryNow();

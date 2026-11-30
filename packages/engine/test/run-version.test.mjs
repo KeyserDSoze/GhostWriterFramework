@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // #131: a run of the design keeps, in the commit that starts it, the Synopsis and the Bible as they were before it began: the version the author compares its end with.
 
@@ -19,7 +19,7 @@ function bookFiles() {
 }
 
 async function start(store, input) {
-  const session = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   await session.start(input);
   await session.waitForIdle();
   return parseAutopilotState(store.files.get(STATE));
@@ -71,7 +71,7 @@ test("a review on request cut short keeps the version of its beginning, and the 
     let tick = Date.parse("2026-11-28T08:00:00.000Z");
     const now = () => new Date((tick += 1000));
     const store = new MemoryBookStore(bookFiles());
-    const session = (ai) => new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
+    const session = (ai) => new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
     const cut = session(createFakeAutopilotAi({ delayMs: 40 }));
     await cut.start({ design: { reviewOnly: true } });
     cut.pause("now");

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // ─── A book without an outline and without an evaluation style asks the model exactly what it always asked ──────────────
 // Three runs that go through every kind of step the outline and the evaluation style touch (the concept, a plan made in two
@@ -77,7 +77,7 @@ const { AutopilotSession, parseAutopilotState } = engine;
 async function run(files, ai, start, prepare) {
   const store = new MemoryBookStore(files);
   await prepare?.(store);
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock });
   await session.start(start);
   await session.waitForIdle();
   const state = parseAutopilotState(store.files.get(STATE));

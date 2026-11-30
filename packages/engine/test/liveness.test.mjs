@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, BookConflictError, RUNNER_STALE_MINUTES, parseAutopilotState, runnerActivity, runnerHeartbeatAgeMs } = engine;
@@ -15,13 +15,13 @@ const TWO_CHAPTERS = { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 
 
 function session(store, ai, extra = {}) {
   const events = [];
-  const instance = new AutopilotSession({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", hostId: "server-1", retryDelayMs: 0, ...extra });
+  const instance = new TestingAutopilotSession({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", hostId: "server-1", retryDelayMs: 0, ...extra });
   instance.subscribe((event) => events.push(event));
   return { session: instance, events };
 }
 
 function otherHost(store, now) {
-  return new AutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "Browser", hostId: "device-1", retryDelayMs: 0, ...(now ? { now } : {}) });
+  return new TestingAutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "Browser", hostId: "device-1", retryDelayMs: 0, ...(now ? { now } : {}) });
 }
 
 function stateOf(store) {

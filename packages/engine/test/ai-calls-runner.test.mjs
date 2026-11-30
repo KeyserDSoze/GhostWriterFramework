@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The records of the AI calls of a run, through the real runner: one record per AI call of a task, the reply as it streamed, the provider attempts,
 // the task headers, the events (ids, sizes and times, never text), and what a failing store does to the run (it goes on without records).
@@ -106,7 +106,7 @@ function countingStore(store) {
 
 function sessionFor(store, ai, extra = {}) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
   session.subscribe((event) => events.push(event));
   return { session, events };
 }

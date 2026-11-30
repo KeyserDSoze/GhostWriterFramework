@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The analysis of the whole structure of a design: a specialist reads every chapter together for what does not hold together and says where it is, which chapters must be
 // revised to fix it, and what to do; its findings are merged with the checks that need no model under one id each, so that a decision about a finding holds when the analysis
@@ -347,7 +347,7 @@ async function describedBook() {
 
 async function run(store, ai, start) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();

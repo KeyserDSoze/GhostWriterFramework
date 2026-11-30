@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // Campaigns: «revise THESE chapters now, for THIS reason, in order, then go on with the plan», for the reason `outline-change` (the author applies the Synopsis
 // to the book): exactly the chapters the author chose are rewritten, one after the other, kept ones are kept, the ones left for later are neither asked about nor
@@ -36,7 +36,7 @@ function rewritingAi() {
 
 function newSession(store, ai) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   return { session, events };
 }

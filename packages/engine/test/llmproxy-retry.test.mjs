@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { WORDS_TEXT, startFakeLlmProxy } from "./llmproxy-fake.mjs";
 
 // What the run does with a stream that was cut: it is a failure of the moment, so it is repeated as one (the same words twice do not stop it), the
@@ -54,7 +54,7 @@ function scripted(script) {
 async function run(ai) {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const emitted = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 20, random: () => 0.5 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 20, random: () => 0.5 });
   session.subscribe((event) => emitted.push(event));
   await session.start(ONE_SCENE);
   await session.waitForIdle();

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 const { AiProviderError, AiReplyRejectedError, AutopilotSession, createFetchAi, pickAiRuntimeConfig } = engine;
 
@@ -104,7 +104,7 @@ function scripted(script, options = {}) {
 async function run(ai, start = ONE_SCENE, extra = {}) {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const emitted = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 40, random: () => 0.5, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 40, random: () => 0.5, ...extra });
   session.subscribe((event) => emitted.push(event));
   await session.start(start);
   await session.waitForIdle();
@@ -177,7 +177,7 @@ test("without retryDelayMs the delays are the real ones: 4 s, 12 s, 36 s", async
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const emitted = [];
   const ai = scripted((request, seen) => request.label === "autopilot:concept" && seen === 0 ? unavailable() : undefined);
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", random: () => 0.5 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", random: () => 0.5 });
   session.subscribe((event) => emitted.push(event));
   await session.start(ONE_SCENE);
   await waitFor(() => retriesOf(emitted).length === 1);
@@ -273,7 +273,7 @@ test("Pause now interrupts a long wait between retries", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const emitted = [];
   const ai = scripted((request) => request.label === "autopilot:concept" ? unavailable() : undefined);
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 60_000, random: () => 0.5 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 60_000, random: () => 0.5 });
   session.subscribe((event) => emitted.push(event));
   await session.start(ONE_SCENE);
   await waitFor(() => retriesOf(emitted).length === 1);
@@ -292,7 +292,7 @@ test("Pause after the step also ends the wait instead of sitting through it", as
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const emitted = [];
   const ai = scripted((request) => request.label === "autopilot:concept" ? unavailable() : undefined);
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 60_000, random: () => 0.5 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 60_000, random: () => 0.5 });
   session.subscribe((event) => emitted.push(event));
   await session.start(ONE_SCENE);
   await waitFor(() => retriesOf(emitted).length === 1);
@@ -303,7 +303,7 @@ test("Pause after the step also ends the wait instead of sitting through it", as
   assert.equal((await session.snapshot()).state.status, "paused");
   assert.equal(concepts(ai).length, 1);
 
-  const resumed = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const resumed = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
   await resumed.start();
   await resumed.waitForIdle();
   assert.equal((await resumed.snapshot()).state.status, "completed", "and the run resumes from where it was");
@@ -312,7 +312,7 @@ test("Pause after the step also ends the wait instead of sitting through it", as
 test("a retry that was waiting is cancelled cleanly when the run is stopped before the wait starts", async () => {
   const ai = scripted((request) => request.label === "autopilot:concept" ? unavailable() : undefined);
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 60_000 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 60_000 });
   await session.start(ONE_SCENE);
   session.pause("now");
   await session.waitForIdle();

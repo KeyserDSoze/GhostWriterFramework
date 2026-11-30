@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, SYNC_MAX_FILE_BYTES, createAutopilotState, defaultDirector, parseAutopilotState, serializeAutopilotState, serializeDirector } = engine;
@@ -66,7 +66,7 @@ function scriptedAi(script, readers = {}) {
 
 async function run(ai, start, files = filesWith(3, start.brief?.targetChapters ?? 7)) {
   const store = new MemoryBookStore(files);
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start(start);
   await session.waitForIdle();
   return { state: (await session.snapshot()).state, store, session };
@@ -123,7 +123,7 @@ test("a book of three chapters with one to three rounds each: every round that c
 test("the history agrees with the review cycle in the state while it runs, which is the one in progress and is left as it is", async () => {
   const ai = scriptedAi(SCRIPT, READER_SCORES);
   const store = new MemoryBookStore(filesWith(3, 3));
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   let paused = false;
   session.subscribe((event) => {
     if (!paused && event.type === "task-finished" && event.activity.task === "director-review" && event.activity.chapterNumber === 2) {
@@ -161,7 +161,7 @@ test("the history survives the closing of the chapters and every resume: a run c
   let state = null;
   let runs = 0;
   for (; runs < 400; runs += 1) {
-    const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: runs % 2 ? "other" : "test", retryDelayMs: 0 });
+    const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: runs % 2 ? "other" : "test", retryDelayMs: 0 });
     await session.start(runs === 0 ? { ...THREE, limits: { steps: 1 } } : { limits: { steps: 1 } });
     await session.waitForIdle();
     state = stateOf(store);
@@ -359,7 +359,7 @@ test("a long book whose chapters are all judged twice keeps its steps as quick a
   const script = Object.fromEntries(Array.from({ length: chapters }, (_, index) => [index + 1, [["revise", 6, true], ["approve", 8, false]]]));
   const ai = scriptedAi(script);
   const store = new MemoryBookStore(filesWith(2, chapters));
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   const finished = [];
   session.subscribe((event) => {
     if (event.type === "task-finished" && event.activity.status === "succeeded") finished.push(performance.now());

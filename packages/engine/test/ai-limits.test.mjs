@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 const { AiProviderError, AutopilotSession, createFetchAi, estimateCost, parseAutopilotState, pickAiRuntimeConfig } = engine;
 
@@ -144,7 +144,7 @@ const limitOf = (body) => body.max_tokens ?? body.max_completion_tokens;
 async function runOver(host, cfg, start, extra = {}) {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const emitted = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai: createFetchAi(cfg, { fetch: host.fetch }), host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFetchAi(cfg, { fetch: host.fetch }), host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
   session.subscribe((event) => emitted.push(event));
   await session.start(start);
   await session.waitForIdle();
@@ -308,7 +308,7 @@ function flagged(flags, options = {}) {
 async function runWith(ai, start, extra = {}, files = seedBookFiles({ chapters: 1 })) {
   const store = new MemoryBookStore(files);
   const emitted = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
   session.subscribe((event) => emitted.push(event));
   await session.start(start);
   await session.waitForIdle();
@@ -339,7 +339,7 @@ test("a state saved before these fields existed loads and keeps running", async 
   assert.equal(state.options.budgetTokens ?? 0, 0);
   const ai = flagged((request) => request.label === "autopilot:plan" ? { costKnown: false } : {});
   const store = new MemoryBookStore({ ...seedBookFiles({ chapters: 1 }), "autopilot/state.json": JSON.stringify({ ...old, status: "paused" }) });
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start(ONE_SCENE);
   await session.waitForIdle();
   const resumed = (await session.snapshot()).state;

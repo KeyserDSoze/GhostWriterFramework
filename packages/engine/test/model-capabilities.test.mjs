@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { ASK, DONE, JSON_ASK, SCHEMA, call, content, finish, integration, jsonStream, recording, sse } from "./transport-fakes.mjs";
 
 const { AiProviderError, AutopilotSession, buildChatRequest, createFetchAi, parseAutopilotState, pickAiRuntimeConfig, planAttempts, redactAiRuntimeConfig, requestOutputLimit, resolveAiCandidates } = engine;
@@ -253,7 +253,7 @@ test("in a whole run: a declared reasoning model that spends its limit before it
     };
     const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
     const events = [];
-    const session = new AutopilotSession({ bookId: "book", store, ai: createFetchAi(pickAiRuntimeConfig(withModel(flags)), { fetch }), host: "server", hostLabel: "test", retryDelayMs: 0 });
+    const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFetchAi(pickAiRuntimeConfig(withModel(flags)), { fetch }), host: "server", hostLabel: "test", retryDelayMs: 0 });
     session.subscribe((event) => events.push(event));
     await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST, limits: { steps: 1 } });
     await session.waitForIdle();

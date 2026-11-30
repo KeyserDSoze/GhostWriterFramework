@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { ASK, JSON_ASK, integration, recording } from "./transport-fakes.mjs";
 
 // What a provider says when it refuses a request, read the same whatever its shape and shown whole; and the one refusal that the engine handles by itself: a provider that refuses a thinking level
@@ -489,7 +489,7 @@ function sessionRun({ language, steps = 2, extra = {}, name = "gpt-5.6-sol" } = 
       return client.complete(request);
     },
   };
-  const session = new AutopilotSession({ bookId: "book", store: new MemoryBookStore(seedBookFiles({ chapters: 1, ...(language ? { language } : {}) })), ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store: new MemoryBookStore(seedBookFiles({ chapters: 1, ...(language ? { language } : {}) })), ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
   const events = [];
   session.subscribe((event) => events.push(event));
   return {

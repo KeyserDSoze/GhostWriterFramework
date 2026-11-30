@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { estimateTexts } from "../dist/autopilot/estimate-texts.js";
 import { CAPABILITIES, KINDS, countByKind, uniform } from "./estimate-fakes.mjs";
 
@@ -89,7 +89,7 @@ async function describedBook() {
 
 async function runDesign(ai) {
   const store = await describedBook();
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: () => new Date("2026-11-28T09:00:00.000Z") });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: () => new Date("2026-11-28T09:00:00.000Z") });
   await session.start({ design: { chapters: 12, review: { maxRounds: 3, readerRounds: 1 }, workflow: WORKFLOW }, options: OPTIONS });
   await session.waitForIdle();
   return parseAutopilotState(store.files.get("autopilot/state.json"));

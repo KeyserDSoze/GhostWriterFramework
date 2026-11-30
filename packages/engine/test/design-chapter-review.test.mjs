@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, fakeRubric, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, fakeRubric, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The review of the design of the chapters, chapter by chapter: a panel judges every chapter with the chapters beside it on the twelve criteria, a few in a call. What it keeps says
 // which chapters were judged as they are, so that only the ones that changed (or whose neighbours changed) are judged again, and what it said goes to the director.
@@ -107,7 +107,7 @@ async function describedBook() {
 
 async function run(store, ai, start) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();

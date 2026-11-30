@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 import { designArchitectSystem } from "../dist/autopilot/prompts.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // The Brainstormer of a design run (`brainstormer.md`): a profile like the director's (a personality, a boldness, what it refuses), read softly, kept by the author, and used by
 // the steps of a design run that generate and revise (the foundation, the design of the chapters); a file that cannot be read stops a design run, and no other.
@@ -123,7 +123,7 @@ async function describedBook(files = {}) {
 
 async function design(store, ai, start = { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false } }) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();

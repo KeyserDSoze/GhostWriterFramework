@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotBusyError, AutopilotSession, createAutopilotState, normalizeAutopilotState, parseAutopilotState, serializeAutopilotState } = engine;
@@ -23,7 +23,7 @@ const insights = (events, code) => events.filter((event) => event.type === "insi
 
 function newSession(store, ai, extra = {}) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test server", hostId: "server-1", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test server", hostId: "server-1", retryDelayMs: 0, ...extra });
   session.subscribe((event) => events.push(event));
   return { session, events };
 }

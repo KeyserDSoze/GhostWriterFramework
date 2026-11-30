@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { ASK, DONE, JSON_ASK, call, content, finish, integration, recording, sse, usage } from "./transport-fakes.mjs";
 
 const { AiProviderError, AiReplyRejectedError, AutopilotSession, classifyAutopilotError, createFetchAi, parseAutopilotState, pickAiRuntimeConfig, redactAiRuntimeConfig } = engine;
@@ -272,7 +272,7 @@ test("a run whose only model cannot call a function stops at once as a configura
   const ai = createFetchAi({ aiIntegrations: [integration({ chatModels: [{ id: "m", name: "plain", capabilities: ["default"], ...NO_TOOLS }] })] }, { fetch });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => events.push(event));
   await session.start(ONE);
   await session.waitForIdle();
@@ -293,7 +293,7 @@ test("the same book with Tools only off runs on the same model (the schema goes 
   const { fetch, calls } = recording(() => text("Nothing JSON about this."));
   const ai = createFetchAi({ aiIntegrations: [integration({ chatModels: [{ id: "m", name: "plain", capabilities: ["default"], ...NO_TOOLS }] })], toolsOnly: false }, { fetch });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start(ONE);
   await session.waitForIdle();
   assert.ok(calls.length > 0, "the provider was asked");

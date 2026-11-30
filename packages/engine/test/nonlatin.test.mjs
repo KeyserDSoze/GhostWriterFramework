@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { doctorBook, validateBook } from "narrarium";
 import { slugCode, slugifyAny } from "narrarium/slug";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, TASK_EXECUTORS, createAutopilotState, defaultDirector, importedChapters, loadBookSnapshot, parseAutopilotState, parseMarkdown, serializeAutopilotState, syncBookStores } = engine;
@@ -43,7 +43,7 @@ function stateOf(store) {
 
 async function runSession(store, ai, { brief, options = {}, hostLabel = "test", now } = {}) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel, retryDelayMs: 0, ...(now ? { now } : {}) });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel, retryDelayMs: 0, ...(now ? { now } : {}) });
   session.subscribe((event) => events.push(event));
   await session.start({ brief, options: { maxReaders: 2, pauseAfterPlan: false, ...options } });
   await session.waitForIdle();

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, NarrariumServerClient, ServerRequestError, parseAutopilotState } = engine;
@@ -123,7 +123,7 @@ test("a run whose book conflicts with GitHub stops at once, with the kind and th
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   let pulls = 0;
   const events = [];
-  const session = new AutopilotSession({
+  const session = new TestingAutopilotSession({
     bookId: "book", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0,
     hooks: { beforeStep: async () => {
       pulls += 1;

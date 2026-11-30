@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import ts from "typescript";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // A run that «Retry later» stopped says so in its state, not only in the `run-ended` event: a page opened after the run, or another device,
 // reads `state.lastError.code` (and `summary.lastError.code`) and can say that the retries were used up, or turned off. The code is optional, read
@@ -40,7 +40,7 @@ const conceptFails = (times, error = () => down()) => scripted((request, seen) =
 
 function newSession(store, ai, extra = {}) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, random: () => 0.5, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, random: () => 0.5, ...extra });
   session.subscribe((event) => events.push(event));
   return { session, events };
 }

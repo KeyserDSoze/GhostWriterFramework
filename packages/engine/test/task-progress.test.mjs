@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { DONE, call, eventStream, finish, integration, live, usage } from "./transport-fakes.mjs";
 
 const { AutopilotSession, NarrariumServerClient, ServerSentEventParser, createFetchAi, encodeServerSentEvent, parseAutopilotState } = engine;
@@ -39,7 +39,7 @@ function streamingAi(clock, { reports = 40, every = 250, bytes = 1000, character
 
 function sessionFor(store, ai, clock) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock.now });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: clock.now });
   session.subscribe((event) => events.push(event));
   return { session, events };
 }
@@ -166,7 +166,7 @@ test("through the engine's own client: a streamed function call reaches the run 
   });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => events.push(event));
   await session.start({ ...BOOK, limits: { steps: 1 } });
   await session.waitForIdle();
@@ -193,7 +193,7 @@ test("a provider that does not stream says nothing in between: its reply comes w
   });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => events.push(event));
   await session.start({ ...BOOK, limits: { steps: 1 } });
   await session.waitForIdle();

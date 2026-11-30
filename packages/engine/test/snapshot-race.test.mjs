@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 const { AutopilotSession, parseAutopilotState } = engine;
 
@@ -64,7 +64,7 @@ function holdingFirstRequest() {
 }
 
 function newSession(store, ai) {
-  return new AutopilotSession({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", hostId: "server-1", retryDelayMs: 0 });
+  return new TestingAutopilotSession({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", hostId: "server-1", retryDelayMs: 0 });
 }
 
 const stateOf = (store) => parseAutopilotState(store.files.get(STATE));

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
 // What the autopilot does when the author changes the entry of a chapter of the outline (`changeOfWritten`), written once, as a pure function that the web app's
 // Outline page and the personal server's MCP both use to tell the author. The rule itself is the engine's, in `outlinePlanStatus` (outline-check.ts) and
@@ -133,7 +133,7 @@ const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAf
 async function finishedBook() {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 3 }));
   const ai = createFakeAutopilotAi({ chapters: 3, scenes: 1, reviewVerdict: () => "approve" });
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: () => new Date(NOW) });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: () => new Date(NOW) });
   await session.start({ brief: { idea: "x", targetChapters: 3, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST });
   await session.waitForIdle();
   const state = parseAutopilotState(store.files.get(STATE));
