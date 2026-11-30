@@ -1,4 +1,4 @@
-import { parseMarkdown, renderMarkdown } from "../markdown/frontmatter.js";
+import { assertFrontmatterReadable, FrontmatterError, parseMarkdown, renderMarkdown } from "../markdown/frontmatter.js";
 import { clipText, isItalian, truncate } from "../util/text.js";
 import { designFingerprint, ledgerChapter } from "./design.js";
 import { chapterNumberFromSlug } from "./paths.js";
@@ -101,6 +101,42 @@ function chaptersOf(value: unknown): number[] {
   return [...new Set(numbers)].sort((left, right) => left - right).slice(0, LIST_MAX);
 }
 
+function fieldListProblem(raw: Record<string, unknown>, key: string): string | null {
+  const value = raw[key];
+  if (key === "chapters") {
+    if (value === undefined || value === null) return null;
+    const items = Array.isArray(value) ? value : [value];
+    if (items.length > LIST_MAX) return `chapters contains more than ${LIST_MAX} entries`;
+    return items.every((item) => {
+      const chapter = ledgerChapter(item);
+      return chapter !== undefined && chapter > 0;
+    }) ? null : "chapters contains a value that is not a chapter";
+  }
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string") {
+    const items = value.split("\n").map((item) => item.replace(/^[-*•]\s+/, "").trim()).filter(Boolean);
+    if (items.length > LIST_MAX) return `${key} contains more than ${LIST_MAX} entries`;
+    return items.some((item) => item.length > BIBLE_TEXT_MAX_CHARS) ? `${key} contains text longer than ${BIBLE_TEXT_MAX_CHARS} characters` : null;
+  }
+  if (!Array.isArray(value)) return `${key} must be a list or text`;
+  if (value.length > LIST_MAX) return `${key} contains more than ${LIST_MAX} entries`;
+  if (!value.every((item) => typeof item === "string" || typeof item === "number")) return `${key} contains a value that is not text`;
+  return value.some((item) => lineOf(item).length > BIBLE_TEXT_MAX_CHARS) ? `${key} contains text longer than ${BIBLE_TEXT_MAX_CHARS} characters` : null;
+}
+
+function enumProblem(raw: Record<string, unknown>, key: string, allowed: readonly string[]): string | null {
+  const value = raw[key];
+  if (value === undefined || value === null || value === "") return null;
+  const item = lineOf(value);
+  return item && allowed.includes(item.toLowerCase()) ? null : `${key} must be one of ${allowed.join(", ")}`;
+}
+
+function textProblem(raw: Record<string, unknown>, key: string, required = false): string | null {
+  const item = lineOf(raw[key]);
+  if (required && !item) return `${key} is required`;
+  return item.length > BIBLE_TEXT_MAX_CHARS ? `${key} is longer than ${BIBLE_TEXT_MAX_CHARS} characters` : null;
+}
+
 /** A day as the files say it: `YYYY-MM-DD` from a text or from a date the YAML parser made of one. */
 function dayOf(value: unknown): string {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
@@ -130,6 +166,17 @@ function readDecision(raw: unknown, problems: string[]): BibleDecision | null {
     problems.push(`a decision has no ${id ? "decision" : "id"}: it is not read`);
     return null;
   }
+  for (const problem of [
+    enumProblem(raw, "status", ["open", "locked"]),
+    enumProblem(raw, "by", DECISION_AUTHORS),
+    fieldListProblem(raw, "chapters"),
+    fieldListProblem(raw, "files"),
+    fieldListProblem(raw, "secrets"),
+    fieldListProblem(raw, "avoid"),
+    textProblem(raw, "id", true),
+    textProblem(raw, "decision", true),
+    textProblem(raw, "reason"),
+  ]) if (problem) problems.push(`the decision ${id} ${problem}`);
   return {
     id,
     date: dayOf(raw.date),
@@ -156,6 +203,14 @@ function readQuestion(raw: unknown, problems: string[]): BibleQuestion | null {
     return null;
   }
   const answer = lineOf(raw.answer);
+  for (const problem of [
+    enumProblem(raw, "status", ["open", "answered"]),
+    enumProblem(raw, "by", DECISION_AUTHORS),
+    fieldListProblem(raw, "chapters"),
+    textProblem(raw, "id", true),
+    textProblem(raw, "question", true),
+    textProblem(raw, "answer"),
+  ]) if (problem) problems.push(`the question ${id} ${problem}`);
   return {
     id,
     date: dayOf(raw.date),
@@ -181,6 +236,8 @@ export function readBibleDecisions(content: string | null | undefined): { value:
   const rawQuestions = document.frontmatter.questions;
   if (rawDecisions !== undefined && rawDecisions !== null && !Array.isArray(rawDecisions)) problems.push("decisions must be a list: it is not read");
   if (rawQuestions !== undefined && rawQuestions !== null && !Array.isArray(rawQuestions)) problems.push("questions must be a list: it is not read");
+  if (Array.isArray(rawDecisions) && rawDecisions.length > BIBLE_ITEMS_MAX) problems.push(`decisions contains more than ${BIBLE_ITEMS_MAX} entries`);
+  if (Array.isArray(rawQuestions) && rawQuestions.length > BIBLE_ITEMS_MAX) problems.push(`questions contains more than ${BIBLE_ITEMS_MAX} entries`);
   const seen = new Set<string>();
   const decisions: BibleDecision[] = [];
   for (const item of Array.isArray(rawDecisions) ? rawDecisions.slice(0, BIBLE_ITEMS_MAX) : []) {
@@ -206,6 +263,13 @@ export function readBibleDecisions(content: string | null | undefined): { value:
     questions.push(question);
   }
   return { value: { decisions, questions, notes: document.body }, problems };
+}
+
+/** The decisions as a constraint a tool may trust: a malformed item is a refusal, never an empty log. */
+export function requireBibleDecisions(content: string | null | undefined, language?: string): BibleDecisions {
+  const reading = readBibleDecisions(content);
+  if (reading.problems.length) throw new FrontmatterError(BIBLE_DECISIONS_FILE, reading.problems.join("; "), undefined, language);
+  return reading.value;
 }
 
 function decisionMapping(decision: BibleDecision): Record<string, unknown> {
@@ -238,7 +302,9 @@ function questionMapping(question: BibleQuestion): Record<string, unknown> {
 
 /** `bible/decisions.md` with these decisions and questions, in the order they have (the log: the oldest first); the keys of `existing` the format does not manage are kept. */
 export function serializeBibleDecisions(value: Partial<BibleDecisions>, existing?: string | null): string {
+  requireBibleDecisions(existing);
   const document = parseMarkdown(existing ?? "");
+  assertFrontmatterReadable(BIBLE_DECISIONS_FILE, document);
   const decisions = (value.decisions ?? []).slice(0, BIBLE_ITEMS_MAX);
   const questions = (value.questions ?? []).slice(0, BIBLE_ITEMS_MAX);
   return renderMarkdown({
@@ -539,6 +605,11 @@ function readPoint(value: unknown): ThreadPoint | undefined {
   return { chapter, note: clipLine(lineOf(value.note)) };
 }
 
+function threadPointProblem(value: unknown, key: string): string | null {
+  if (value === undefined || value === null) return null;
+  return isMapping(value) && ledgerChapter(value.chapter) !== undefined ? null : `${key} must contain a valid chapter`;
+}
+
 /** The threads of `bible/threads.md` (empty when the file has none), and what could not be read of it (in English). */
 export function readBibleThreads(content: string | null | undefined): { value: BibleThreads; problems: string[] } {
   const problems: string[] = [];
@@ -546,6 +617,7 @@ export function readBibleThreads(content: string | null | undefined): { value: B
   if (document.error) problems.push(`the frontmatter cannot be read: ${document.error}`);
   const raw = document.frontmatter.threads;
   if (raw !== undefined && raw !== null && !Array.isArray(raw)) problems.push("threads must be a list: it is not read");
+  if (Array.isArray(raw) && raw.length > BIBLE_ITEMS_MAX) problems.push(`threads contains more than ${BIBLE_ITEMS_MAX} entries`);
   const threads: BibleThread[] = [];
   const seen = new Set<string>();
   for (const item of Array.isArray(raw) ? raw.slice(0, BIBLE_ITEMS_MAX) : []) {
@@ -567,14 +639,32 @@ export function readBibleThreads(content: string | null | undefined): { value: B
     const status = lineOf(item.status).toLowerCase();
     const setup = readPoint(item.setup);
     const payoff = readPoint(item.payoff);
+    for (const problem of [
+      enumProblem(item, "status", ["open", "paid", "dropped"]),
+      threadPointProblem(item.setup, "setup"),
+      threadPointProblem(item.payoff, "payoff"),
+      textProblem(item, "id", true),
+      textProblem(item, "title", true),
+      ...(isMapping(item.setup) ? [textProblem(item.setup, "note")] : []),
+      ...(isMapping(item.payoff) ? [textProblem(item.payoff, "note")] : []),
+    ]) if (problem) problems.push(`the thread ${id} ${problem}`);
     threads.push({ id, title: clipLine(title), ...(setup ? { setup } : {}), ...(payoff ? { payoff } : {}), status: status === "paid" || status === "dropped" ? status : "open" });
   }
   return { value: { threads, notes: document.body }, problems };
 }
 
+/** The threads of setup and payoff as trusted constraints; malformed data is never read as an empty list. */
+export function requireBibleThreads(content: string | null | undefined, language?: string): BibleThreads {
+  const reading = readBibleThreads(content);
+  if (reading.problems.length) throw new FrontmatterError(BIBLE_THREADS_FILE, reading.problems.join("; "), undefined, language);
+  return reading.value;
+}
+
 /** `bible/threads.md` with these threads; the keys of `existing` the format does not manage are kept. */
 export function serializeBibleThreads(value: Partial<BibleThreads>, existing?: string | null): string {
+  requireBibleThreads(existing);
   const document = parseMarkdown(existing ?? "");
+  assertFrontmatterReadable(BIBLE_THREADS_FILE, document);
   const threads = (value.threads ?? []).slice(0, BIBLE_ITEMS_MAX);
   const point = (value: ThreadPoint | undefined) => (value ? { chapter: value.chapter, note: value.note || undefined } : undefined);
   return renderMarkdown({

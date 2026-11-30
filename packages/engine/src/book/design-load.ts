@@ -1,5 +1,5 @@
 import { parseMarkdown } from "../markdown/frontmatter.js";
-import { BIBLE_DECISIONS_FILE, BIBLE_THREADS_FILE, emptyBibleDecisions, readBibleDecisions, readBibleThreads, type BibleDecisions, type BibleThread } from "./bible.js";
+import { BIBLE_DECISIONS_FILE, BIBLE_THREADS_FILE, emptyBibleDecisions, requireBibleDecisions, requireBibleThreads, type BibleDecisions, type BibleThread } from "./bible.js";
 import { ledgerChapter, readSecretLedger, type DesignCheckSecret, type DesignCheckTimelineEvent } from "./design.js";
 import { referencedChapterNumber } from "./context.js";
 import { spoilerChecks, type SpoilerSecret, type WrittenChapter } from "./spoilers.js";
@@ -44,7 +44,7 @@ export async function loadTimelineEvents(store: BookStore, snapshot: BookSnapsho
 /** The threads of `bible/threads.md` (none when the file is not there). */
 export async function loadThreads(store: BookStore): Promise<BibleThread[]> {
   const file = await store.read(BIBLE_THREADS_FILE);
-  return file ? readBibleThreads(file.content).value.threads : [];
+  return file ? requireBibleThreads(file.content).threads : [];
 }
 
 /** The text of the written chapters: the body of each of their scenes in order, without the frontmatter, for the chapters named (all of them when none is). */
@@ -76,7 +76,7 @@ export async function loadSpoilerSecrets(store: BookStore, snapshot: BookSnapsho
 /** The decisions and the open questions of `bible/decisions.md` (none when the file is not there): what every agent that works on the book is told. */
 export async function loadDecisions(store: BookStore): Promise<BibleDecisions> {
   const file = await store.read(BIBLE_DECISIONS_FILE);
-  return file ? readBibleDecisions(file.content).value : emptyBibleDecisions();
+  return file ? requireBibleDecisions(file.content) : emptyBibleDecisions();
 }
 
 /**

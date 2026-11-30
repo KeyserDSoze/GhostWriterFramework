@@ -9,6 +9,7 @@ import { Card } from "@/components/autopilot/Card";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { RULES_SERVER_VERSION, ruleErrorCode } from "@/autopilot/rules";
 import type { useAutopilotActions } from "@/autopilot/useAutopilotActions";
+import { useRegisterPageSavePart } from "@/store/saveStore";
 
 type RunAction = ReturnType<typeof useAutopilotActions>["run"];
 
@@ -61,7 +62,7 @@ export function RulesEditor({ bookId, rules, readOnly, busy, run, liveHref }: { 
   };
 
   const save = async () => {
-    if (!editing || tooLong || !editing.text.trim()) return;
+    if (!editing || tooLong || !editing.text.trim()) return false;
     const { index, original, text } = editing;
     setMessage(null);
     const ok = await run("configure", (runtime, id) => runtime.updateRule(id, index, text, original), t("autopilot.config.rules.saved"), refused);
@@ -69,7 +70,13 @@ export function RulesEditor({ bookId, rules, readOnly, busy, run, liveHref }: { 
       setEditing(null);
       setFocusAfter(index);
     }
+    return ok;
   };
+  useRegisterPageSavePart(`autopilot-rules:${bookId}`, {
+    dirty: Boolean(editing && editing.text !== editing.original),
+    enabled: !readOnly,
+    onSave: save,
+  });
 
   const remove = async (index: number, text: string) => {
     if (!window.confirm(t("autopilot.config.rules.removeConfirm"))) return;

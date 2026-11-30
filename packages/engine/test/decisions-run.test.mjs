@@ -58,6 +58,7 @@ test("a result that touches what a locked decision covers is not committed: the 
   const { state, events } = await run(store, ai, DESIGN);
   assert.notEqual(state.status, "running");
   assert.match(state.lastError?.message ?? "", /locked decision of the author and was not applied/);
+  assert.equal(state.lastError?.errorKind, "locked_decision");
   assert.match(state.lastError?.message ?? "", /entry of chapter 2[\s\S]*locked decision d-001[\s\S]*The sea is never named/);
   assert.equal(store.files.has("outline/chapters/002.md") && /Chapter Title 2/.test(store.files.get("outline/chapters/002.md")), false, "nothing of the held step was committed");
   const designCalls = ai.calls.filter((call) => call.json?.name === "chapter_design");

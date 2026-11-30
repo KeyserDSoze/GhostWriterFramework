@@ -119,8 +119,8 @@ describe("the tabs of the Synopsis page", () => {
     await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) });
     const tabs = screen.getByRole("tablist", { name: t("outline.tabs.label") });
     const cta = document.querySelector<HTMLElement>("[data-design-cta]")!;
-    expect(within(cta).getByRole("heading", { name: t("outline.designCta.title") })).toBeInTheDocument();
-    fireEvent.click(within(cta).getByRole("button", { name: t("outline.designCta.open") }));
+    expect(within(cta).getByRole("heading", { name: t("outline.workflow.synopsisTitle") })).toBeInTheDocument();
+    fireEvent.click(within(cta).getByRole("link", { name: t("outline.workflow.openStudio") }));
     await screen.findByRole("heading", { name: t("design.studio.title") });
     expect(search).toBe("?tab=studio");
     expect(within(tabs).getByRole("tab", { name: "Studio" })).toHaveAttribute("aria-selected", "true");

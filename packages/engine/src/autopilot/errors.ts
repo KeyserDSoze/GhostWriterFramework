@@ -52,6 +52,7 @@ function wordsOf(error: unknown): string {
 function kindOf(error: unknown): AutopilotErrorKind {
   if (isBookConflictError(error)) return "conflict";
   const source = record(error);
+  if (source.name === "LockedDecisionError" || source.code === "locked_decision") return "locked_decision";
   // The server's commits and GitHub's changed the same files: the author chooses, and repeating the step cannot settle it.
   if (source.code === GITHUB_CONFLICT_CODE) return "conflict";
   if (source.code === "frontmatter_invalid" || isA(error, "FrontmatterError", FrontmatterError)) return "profile";

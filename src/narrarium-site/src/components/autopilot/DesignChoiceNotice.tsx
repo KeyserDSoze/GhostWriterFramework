@@ -14,7 +14,7 @@ export function DesignChoiceNotice({ bookId }: { bookId: string }) {
     <section aria-labelledby="design-choice-title" data-design-choice-notice className="space-y-2 rounded-2xl border border-primary/40 bg-primary/5 p-4 sm:p-5">
       <h2 id="design-choice-title" className="flex items-start gap-2 text-base font-semibold"><Lightbulb className="mt-1 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span>{t("autopilot.designChoice.title")}</span></h2>
       <p className="text-sm">{t("autopilot.designChoice.body")}</p>
-      <Button asChild size="sm"><Link to={studioHref(bookId)}>{t("autopilot.designChoice.open")}</Link></Button>
+      <Button asChild size="sm"><Link to={`${studioHref(bookId)}#studio-design-pitches`}>{t("autopilot.designChoice.open")}</Link></Button>
     </section>
   );
 }

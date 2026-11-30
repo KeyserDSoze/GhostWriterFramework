@@ -22,7 +22,8 @@ import { ConvertSynopsisDialog, DeleteEntryDialog } from "@/components/outline/O
 import { draftChanged, useOutlineEditor } from "@/components/outline/useOutlineEditor";
 import { OutlineBodyAssist, OutlineAssistDialog, useOutlineAssist, useOutlineDescriptionAssist } from "@/components/outline/OutlineAssist";
 import { useAutopilotStore } from "@/autopilot/store";
-import { autopilotSettingsHref } from "@/autopilot/pageRoute";
+import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
+import { autopilotLiveHref, autopilotSettingsHref } from "@/autopilot/pageRoute";
 import { OUTLINE_BRIEF_FILE } from "@/autopilot/outlineBrief";
 import { formatCount } from "@/autopilot/format";
 import { useBookStructure } from "@/hooks/useBookStructure";
@@ -31,9 +32,9 @@ import { browserOutlineSource } from "@/outline/outlineSource";
 import { convertSynopsis, entryStatus, filterEntries, frozenChapterSlugs, isToldOutcome, missingNumbers, warningsByPath, writtenChapters, type ConvertedSynopsis, type StatusContext, type ToldOutcome } from "@/outline/outlineModel";
 import { whatChanged } from "@/outline/whatChanged";
 import { useOutlineFocusStore } from "@/store/outlineFocusStore";
-import { useRegisterPageSave } from "@/store/saveStore";
+import { triggerCurrentSave, useRegisterPageSave, useSaveStore } from "@/store/saveStore";
+import { useBooksStore } from "@/store/booksStore";
 import { BrainstormPageButton, useBrainstormLauncher } from "@/components/assistant/brainstorm/BrainstormLauncher";
-import { designBlockOf, designStatusOf } from "@/outline/designModel";
 import { withAutopilotTranslations } from "@/i18n/autopilot";
 
 // The Bible and the Studio load when their tab is opened: the Synopsis opens as fast as it always did.
@@ -61,7 +62,13 @@ export function OutlinePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const tab: OutlineTab = TABS.includes(requestedTab as OutlineTab) ? (requestedTab as OutlineTab) : "synopsis";
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<OutlineTab>>(() => new Set([tab]));
+  useEffect(() => setVisitedTabs((current) => current.has(tab) ? current : new Set([...current, tab])), [tab]);
   const showTab = useCallback((next: string) => {
+    if (TABS.includes(next as OutlineTab)) setVisitedTabs((current) => {
+      if (current.has(next as OutlineTab)) return current;
+      return new Set([...current, next as OutlineTab]);
+    });
     setSearchParams((current) => {
       const params = new URLSearchParams(current);
       if (next === "synopsis") params.delete("tab");
@@ -71,6 +78,7 @@ export function OutlinePage() {
   }, [setSearchParams]);
   const { branch, ready } = useWorkingBranch(bookId);
   const { book, structure, error, reload: reloadStructure, loading: structureLoading } = useBookStructure(bookId);
+  const structureGeneration = useBooksStore((state) => state.structureGenerations[bookId] ?? 0);
   const loaded = Boolean(structure);
   // The settings are replaced whenever they reload, so the `book` object is new each time: the source changes only for another book or branch.
   const bookKey = book ? `${book.id}|${book.owner}/${book.repo}` : "";
@@ -88,18 +96,27 @@ export function OutlinePage() {
     .map((group) => t(`outline.written.${group.outcome}`, { count: group.numbers.length, numbers: group.numbers.map(formatCount) }))
     .join(" "), [t]);
   const editor = useOutlineEditor({ source, ghostwriters: ghostwriterSlugs, describe, afterSave, language: structure?.language });
+  const autopilotControl = useAutopilotControl(bookId);
+  const liveActivity = useAutopilotStore((state) => state.live[bookId]?.activity ?? null);
   const { entries, byNumber, drafts, busy } = editor;
   // The brief of the book is a file of the outline: it is read with the outline and saved with its commits, and what it says is the author's.
   const briefEditor = useOutlineBriefEditor({ file: editor.snapshot?.files.get(OUTLINE_BRIEF_FILE), source, refresh: editor.refresh });
+  const [bibleSave, setBibleSave] = useState<{ dirty: boolean; save: () => Promise<boolean> } | null>(null);
+  const extraSaveDirty = useSaveStore((state) => Object.values(state.parts).some((part) => part.dirty));
   // What the brief's own save refused or failed to write, said above the page until the next save (the outline's own refusals are its `failure`).
   const [briefFailure, setBriefFailure] = useState<string | null>(null);
-  // «Save all» (and Ctrl+S): the book and its entries through the outline's commit, then the brief's fields through the brief's commit. Each part says what it did.
-  const saveAll = async (): Promise<boolean> => {
+  // «Save the book» writes only the card's fields and the entries. The page's global Save also includes drafts of the Bible.
+  const saveBook = async (): Promise<boolean> => {
     const outlineSaved = await editor.saveAll();
     const result = await briefEditor.save();
     setBriefFailure(result.status === "conflict" ? "" : result.status === "failed" ? result.message ?? "" : null);
     if (result.status === "saved") editor.announce(t("outline.brief.result.saved"));
     return outlineSaved && (result.status === "saved" || result.status === "unchanged");
+  };
+  const saveAll = async (): Promise<boolean> => {
+    const bookSaved = await saveBook();
+    const bibleSaved = bibleSave?.dirty ? await bibleSave.save() : true;
+    return bookSaved && bibleSaved;
   };
 
   // The outline changes outside the page too: the autopilot fills it, the Copilot edits it, another tab saves it. Read again what changed when
@@ -123,7 +140,7 @@ export function OutlinePage() {
   }, [refresh]);
 
   useRegisterPageSave({
-    dirty: editor.dirty || briefEditor.dirty,
+    dirty: editor.dirty || briefEditor.dirty || bibleSave?.dirty === true,
     enabled: Boolean(editor.snapshot),
     onSave: saveAll,
   });
@@ -335,8 +352,6 @@ export function OutlinePage() {
   const gapText = gaps.slice(0, LISTED_GAPS).map(([from, to]) => (from === to ? formatCount(from) : `${formatCount(from)}–${formatCount(to)}`)).join(", ") + (gaps.length > LISTED_GAPS ? ", …" : "");
   const windowed = filtered.length > OUTLINE_PAGE_SIZE;
   const rangeText = t("outline.window.range", { from: formatCount(visible[0]?.number ?? 0), to: formatCount(visible[visible.length - 1]?.number ?? 0), total: formatCount(filtered.length) });
-  const designStatus = designStatusOf(editor.autopilot);
-  const designBlock = designBlockOf({ description: bookBody, state: editor.autopilot });
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
@@ -358,8 +373,8 @@ export function OutlinePage() {
         {/* The actions take at most half the width, a line each when they need it, so that the introduction keeps its lines. */}
         <div className="flex flex-wrap gap-2 sm:max-w-[50%] sm:justify-end">
           <BrainstormPageButton target={brainstormTarget} />
-          {editor.dirty && (
-            <Button onClick={() => void editor.saveAll()} disabled={busy}>
+          {(editor.dirty || briefEditor.dirty || bibleSave?.dirty || extraSaveDirty) && (
+            <Button onClick={() => void triggerCurrentSave()} disabled={busy}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{t("outline.actions.saveAll")}
             </Button>
           )}
@@ -373,10 +388,19 @@ export function OutlinePage() {
           <TabsTrigger value="bible" data-outline-tab="bible" className="min-h-9">{t("outline.tabs.bible")}</TabsTrigger>
           <TabsTrigger value="studio" data-outline-tab="studio" className="min-h-9">{t("outline.tabs.studio")}</TabsTrigger>
         </TabsList>
+        <OutlineWorkflowNotice
+          tab={tab}
+          bookId={bookId}
+          running={autopilotControl.running}
+          designActive={autopilotControl.summary?.design?.active === true}
+          designChoice={autopilotControl.summary?.design?.choosePitch === true}
+          step={liveActivity?.title}
+        />
         <TabsContent value="synopsis" className="mt-0 flex flex-col gap-5 focus-visible:ring-offset-0">
           {editor.changedElsewhere && <FileChangedNotice message={t("outline.changedElsewhere")} reloadLabel={t("outline.reload")} onReload={() => void editor.reload()} />}
           {editor.failure && <Alert variant="destructive"><AlertDescription><span className="font-medium">{t("outline.saveFailed")}</span> {editor.failure}</AlertDescription></Alert>}
-          {briefFailure !== null && <Alert variant="destructive"><AlertDescription><span className="font-medium">{t("outline.brief.saveFailed")}</span> {briefFailure || t("outline.brief.result.conflict")}</AlertDescription></Alert>}
+          {briefEditor.changedElsewhere && <FileChangedNotice message={t("outline.brief.changedElsewhere")} reloadLabel={t("outline.brief.reload")} onReload={() => { setBriefFailure(null); void briefEditor.reload(); }} />}
+          {briefFailure !== null && !briefEditor.changedElsewhere && <Alert variant="destructive"><AlertDescription><span className="font-medium">{t("outline.brief.saveFailed")}</span> {briefFailure}</AlertDescription></Alert>}
           {editor.loadFailed && !snapshot && (
             <Alert variant="destructive">
               <AlertDescription className="flex flex-wrap items-center gap-3"><span>{t("outline.loadFailed")}</span><Button size="sm" variant="outline" onClick={() => void editor.reload()}>{t("common.retry")}</Button></AlertDescription>
@@ -412,19 +436,9 @@ export function OutlinePage() {
                 onTitle={(title) => editor.editBook({ title })}
                 onIdea={(body) => editor.editBook({ body })}
                 onBrief={briefEditor.edit}
-                onSave={() => void saveAll()}
+                onOpenBible={() => showTab("bible")}
+                onSave={() => void saveBook()}
               />
-
-              {designStatus.kind === "none" && designBlock !== "written" && (
-                <section aria-labelledby="outline-design-cta" data-design-cta className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
-                  <Compass className="hidden h-6 w-6 shrink-0 text-primary sm:block" aria-hidden="true" />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <h2 id="outline-design-cta" className="text-base font-semibold">{t("outline.designCta.title")}</h2>
-                    <p className="text-sm text-muted-foreground">{t("outline.designCta.body")}</p>
-                  </div>
-                  <Button type="button" variant="outline" className="shrink-0" onClick={() => showTab("studio")}>{t("outline.designCta.open")}</Button>
-                </section>
-              )}
 
               {entries.length === 0 ? (
                 <section aria-labelledby="outline-empty-title" className="space-y-3 rounded-2xl border border-dashed border-layer p-5 sm:p-6">
@@ -492,27 +506,30 @@ export function OutlinePage() {
             </>
           )}
         </TabsContent>
-        <TabsContent value="bible" className="mt-0 focus-visible:ring-offset-0">
+        <TabsContent value="bible" forceMount hidden={tab !== "bible"} className="mt-0 focus-visible:ring-offset-0">
           <Suspense fallback={<TabLoading />}>
-            {tab === "bible" && (
+            {visitedTabs.has("bible") && (
               <BibleTab
+                key={`${bookId}|${branch}`}
                 bookId={bookId}
                 book={book}
                 branch={branch}
                 source={source}
                 entries={entries}
                 state={editor.autopilot}
-                refreshKey={`${finishedSteps}|${lastSync}|${focusCount}`}
+                refreshKey={`${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`}
                 onShowEntry={(number) => { showTab("synopsis"); reveal(number, "entry"); }}
                 onShowSynopsis={() => showTab("synopsis")}
+                onSaveState={setBibleSave}
               />
             )}
           </Suspense>
         </TabsContent>
-        <TabsContent value="studio" className="mt-0 focus-visible:ring-offset-0">
+        <TabsContent value="studio" forceMount hidden={tab !== "studio"} className="mt-0 focus-visible:ring-offset-0">
           <Suspense fallback={<TabLoading />}>
-            {tab === "studio" && (
+            {visitedTabs.has("studio") && (
               <StudioTab
+                key={`${bookId}|${branch}`}
                 book={book}
                 branch={branch}
                 structure={structure}
@@ -522,7 +539,7 @@ export function OutlinePage() {
                 description={bookBody}
                 entries={entries}
                 refresh={editor.refresh}
-                refreshKey={`${finishedSteps}|${lastSync}|${focusCount}`}
+                refreshKey={`${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`}
                 brainstormTarget={brainstormTarget}
                 onShowTab={showTab}
               />
@@ -580,4 +597,42 @@ function WindowNav({ label, range, first, total, onMove }: { label: string; rang
 function TabLoading() {
   const { t } = useTranslation();
   return <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("outline.tabs.loading")}</p>;
+}
+
+function OutlineWorkflowNotice({ tab, bookId, running, designActive, designChoice, step }: {
+  tab: OutlineTab;
+  bookId: string;
+  running: boolean;
+  designActive: boolean;
+  designChoice: boolean;
+  step?: string;
+}) {
+  const { t } = useTranslation();
+  const studioHref = `/app/books/${encodeURIComponent(bookId)}/outline?tab=studio`;
+  const pitchHref = `${studioHref}#studio-design-pitches`;
+  const liveHref = autopilotLiveHref(bookId);
+  const tone = designActive ? "design" : running ? "writing" : "idle";
+  const idleSynopsis = !designActive && !running && tab === "synopsis";
+  return (
+    <section data-outline-workflow={tone} data-design-cta={idleSynopsis ? "" : undefined} aria-label={t("outline.workflow.label")} className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
+      <Compass className="hidden h-5 w-5 shrink-0 text-primary sm:block" aria-hidden="true" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <h2 className="text-sm font-semibold">
+          {designChoice ? t("outline.workflow.choiceTitle") : designActive ? t("outline.workflow.designTitle") : running ? t("outline.workflow.writingTitle") : t(`outline.workflow.${tab}Title`)}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {designChoice
+            ? t("outline.workflow.choiceBody")
+            : designActive
+              ? t("outline.workflow.designBody", { step: step || t("outline.workflow.designFallback") })
+              : running
+                ? t("outline.workflow.writingBody", { step: step || t("outline.workflow.writingFallback") })
+                : t(`outline.workflow.${tab}Body`)}
+        </p>
+      </div>
+      <Button asChild size="sm" variant="outline" className="shrink-0">
+        <Link to={designChoice ? pitchHref : idleSynopsis || designActive ? studioHref : liveHref}>{t(designChoice ? "outline.workflow.choose" : designActive ? "outline.workflow.followDesign" : running ? "outline.workflow.followWriting" : idleSynopsis ? "outline.workflow.openStudio" : "outline.workflow.openLive")}</Link>
+      </Button>
+    </section>
+  );
 }

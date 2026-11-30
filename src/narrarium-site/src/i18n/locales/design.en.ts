@@ -11,9 +11,11 @@ const designEn = {
     },
     bible: {
       title: "The Bible of the book",
-      intro: "Everything the book knows of its story, composed from its own files: the story design, the world, the cast, the places, the factions, the items and the secrets with their ledger. Each part is edited where it lives; the themes, the tone and the rules of the world are kept in bible/.",
+      intro: "The shared constraints of the story. Themes, tone, audience, world rules and locked decisions guide every design step, every chapter the autopilot writes, the Copilot and Brainstorming. Edit structured values here; open characters, places and secrets on their own pages. The checks compare this Bible with the Synopsis.",
       loading: "Reading the Bible…",
       failed: "The Bible could not be read.",
+      staleFailed: "The Bible could not be refreshed. The version on screen is the last one that was read; retry before editing.",
+      unreadableTitle: "These Bible files cannot be safely read or rewritten",
       noFolder: "The Bible reads the working copy of the book in this browser, which is not available here.",
       nav: "Parts of the Bible",
       sections: {
@@ -53,6 +55,8 @@ const designEn = {
       },
       saved: "Saved.",
       conflict: "The file changed elsewhere and was not saved over: read the Bible again.",
+      changedElsewhere: "This Bible file changed elsewhere. Your draft is still here and was not overwritten. Reload this editor to use the newer file; reloading discards the draft.",
+      reloadDraft: "Reload this editor",
       saveFailed: "It could not be saved.",
       open: "Open {{name}}",
       fields: {
@@ -116,6 +120,7 @@ const designEn = {
         step: "Now: {{step}}",
         paused: "The design is paused.",
         waiting: "The design waits for your answer to a question of the director.",
+        choosePitch: "Choose the pitch now",
         answer: "Answer on the autopilot page",
         resume: "Go on with the design",
         pause: "Pause after this step",

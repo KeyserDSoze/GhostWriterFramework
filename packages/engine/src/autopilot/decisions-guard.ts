@@ -10,6 +10,7 @@ import { StructuredReplyError } from "../util/json.js";
  * says so to the author, who unlocks the decision or changes the request. Nothing is applied, nothing is lost.
  */
 export class LockedDecisionError extends StructuredReplyError {
+  readonly code = "locked_decision";
   readonly conflicts: readonly DecisionConflict[];
 
   constructor(message: string, conflicts: readonly DecisionConflict[]) {

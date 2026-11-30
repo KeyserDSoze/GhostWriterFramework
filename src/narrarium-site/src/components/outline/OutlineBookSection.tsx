@@ -19,14 +19,15 @@ export interface OutlineBookSectionProps {
   onTitle: (title: string) => void;
   onIdea: (idea: string) => void;
   onBrief: (patch: Partial<OutlineBriefFields>) => void;
+  onOpenBible: () => void;
   onSave: () => void;
 }
 
 /**
  * The book, at the top of the Scaletta, in one card: its working title, its idea (the description of the book, which is the idea, promise or pitch of
- * it), and the brief the autopilot writes from (genre, audience, words per scene, synopsis). One «Save» (and Ctrl+S) saves all of it.
+ * it), and the brief the autopilot writes from (genre, words per scene, synopsis). The audience belongs to the Bible; this card only links there.
  */
-export function OutlineBookSection({ workingTitle, idea, brief, dirty, busy, ideaRef, onTitle, onIdea, onBrief, onSave }: OutlineBookSectionProps) {
+export function OutlineBookSection({ workingTitle, idea, brief, dirty, busy, ideaRef, onTitle, onIdea, onBrief, onOpenBible, onSave }: OutlineBookSectionProps) {
   const { t } = useTranslation();
   return (
     <section aria-labelledby="outline-book-title" className="space-y-4 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
@@ -52,13 +53,13 @@ export function OutlineBookSection({ workingTitle, idea, brief, dirty, busy, ide
         <p id="outline-idea-help" className="text-xs text-muted-foreground">{t("outline.book.ideaHelp")}</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="outline-brief-genre" className="text-xs">{t("outline.brief.genre")}</Label><Input id="outline-brief-genre" className="h-9" value={brief.genre} onChange={(event) => onBrief({ genre: event.target.value })} /></div>
-        <div className="space-y-1"><Label htmlFor="outline-brief-audience" className="text-xs">{t("outline.brief.audience")}</Label><Input id="outline-brief-audience" className="h-9" value={brief.audience} onChange={(event) => onBrief({ audience: event.target.value })} /></div>
         <div className="space-y-1">
           <NumberField id="outline-brief-words" label={t("outline.brief.words")} value={brief.wordsPerScene} min={WORDS_PER_SCENE.min} max={WORDS_PER_SCENE.max} step={WORDS_PER_SCENE.step} describedBy="outline-brief-words-hint" fill={false} onChange={(value) => onBrief({ wordsPerScene: value })} />
           <p id="outline-brief-words-hint" className="text-xs text-muted-foreground">{t("outline.brief.wordsHint")}</p>
         </div>
+        <p className="text-xs text-muted-foreground sm:col-span-2">{t("outline.book.audienceInBible")} <button type="button" className="inline-flex min-h-6 items-center font-medium underline underline-offset-4" onClick={onOpenBible}>{t("outline.book.openBible")}</button></p>
       </div>
 
       <div className="space-y-1.5">

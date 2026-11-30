@@ -1,4 +1,28 @@
-import { BIBLE_DECISIONS_FILE, chapterFilePath, clipMiddle, decisionsBlock, emptyBibleDecisions, parseMarkdown, readBibleDecisions, type AutopilotState, type BibleDecisions, type ParsedOutline, type PlannedChapter } from "narrarium-engine";
+import {
+  BIBLE_DECISIONS_FILE,
+  BIBLE_THREADS_FILE,
+  BIBLE_THEMES_FILE,
+  BIBLE_WORLD_FILE,
+  BRAINSTORMER_FILE,
+  CONTEXT_FILE,
+  STORY_DESIGN_FILE,
+  brainstormerPrompt,
+  chapterFilePath,
+  clipMiddle,
+  decisionsBlock,
+  emptyBibleDecisions,
+  parseBrainstormer,
+  parseMarkdown,
+  requireBibleDecisions,
+  requireBibleThemes,
+  requireBibleThreads,
+  requireBibleWorld,
+  type AutopilotState,
+  type BibleDecisions,
+  type BrainstormerProfile,
+  type ParsedOutline,
+  type PlannedChapter,
+} from "narrarium-engine";
 import { OUTLINE_BRIEF_FILE } from "@/autopilot/outlineBrief";
 import { frozenChapterSlugs, snapshotOf, writtenChapters, type OutlineSnapshot } from "@/outline/outlineModel";
 import { browserOutlineSource, type OutlineSource } from "@/outline/outlineSource";
@@ -6,9 +30,9 @@ import type { BookStructure } from "@/types/book";
 import type { BookEntry } from "@/types/settings";
 
 /**
- * What Brainstorming knows of the book, and nothing else: the Synopsis (the description of the book and every chapter entry), the description of
- * `book.md` and the brief, the chapters already written (their summaries and whether they are approved, frozen or imported) and the names of the
- * canon. No text of a chapter, no note, no secret: the scope is the big design of the book, and it is decided here, not by the model.
+ * What Brainstorming knows of the book, and nothing else: the Synopsis, the brief, summaries and state of written chapters, canon names, the
+ * Brainstormer profile and the shared Story Bible (design, themes, audience, tone, rules, decisions and threads). No chapter prose or secret truth
+ * body is loaded: the scope is the big design of the book, and it is decided here, not by the model.
  */
 
 /** The canon whose names Brainstorming knows. The secrets are not among them: their names can give away what the book keeps for later. */
@@ -49,6 +73,18 @@ export interface BrainstormContext {
   state: AutopilotState | null;
   /** The decisions and the open questions of the book (`bible/decisions.md`): the locked ones bind Brainstorming too. */
   decisions: BibleDecisions;
+  /** The co-author profile the design run uses: Brainstorming speaks and reasons with the same creative contract. */
+  brainstormer: BrainstormerProfile;
+  bible: {
+    storyDesign: string;
+    worldContext: string;
+    themes: string[];
+    tone: string;
+    audience: string;
+    rules: string[];
+    threads: Array<{ title: string; setup?: number; payoff?: number; status: string }>;
+    guidelines: Array<{ path: string; text: string }>;
+  };
   source: OutlineSource;
 }
 
@@ -57,13 +93,39 @@ const READ_CHAPTERS = 300;
 
 export async function loadBrainstormContext(input: { book: BookEntry; branch: string; structure: BookStructure | undefined; source?: OutlineSource }): Promise<BrainstormContext> {
   const source = input.source ?? browserOutlineSource(input.book, input.branch);
-  const [files, state, decisionFiles] = await Promise.all([source.files(), source.readState().catch(() => null), source.readFiles([BIBLE_DECISIONS_FILE]).catch((): Array<{ path: string; content: string }> => [])]);
+  const biblePaths = [BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, BIBLE_THREADS_FILE, BRAINSTORMER_FILE, STORY_DESIGN_FILE, CONTEXT_FILE];
+  const [files, state, sharedFiles, guidelineFiles] = await Promise.all([
+    source.files(),
+    source.readState().catch(() => null),
+    source.readFiles(biblePaths),
+    source.readFolder ? source.readFolder("guidelines/") : Promise.resolve([]),
+  ]);
+  const shared = new Map(sharedFiles.map((file) => [file.path, file.content]));
+  const language = input.structure?.language ?? "";
+  const decisions = shared.has(BIBLE_DECISIONS_FILE) ? requireBibleDecisions(shared.get(BIBLE_DECISIONS_FILE), language) : emptyBibleDecisions();
+  const brainstormer = parseBrainstormer(shared.get(BRAINSTORMER_FILE) ?? "", language);
+  if (brainstormer.warnings?.length) throw new Error(brainstormer.warnings.join("\n"));
+  const themes = requireBibleThemes(shared.get(BIBLE_THEMES_FILE), language);
+  const world = requireBibleWorld(shared.get(BIBLE_WORLD_FILE), language);
+  const threads = requireBibleThreads(shared.get(BIBLE_THREADS_FILE), language);
+  const storyDesign = parseMarkdown(shared.get(STORY_DESIGN_FILE) ?? "");
+  const worldContext = parseMarkdown(shared.get(CONTEXT_FILE) ?? "");
+  if (storyDesign.error || worldContext.error) {
+    throw new Error([storyDesign.error ? `${STORY_DESIGN_FILE}: ${storyDesign.error}` : "", worldContext.error ? `${CONTEXT_FILE}: ${worldContext.error}` : ""].filter(Boolean).join("\n"));
+  }
+  const guidelines = guidelineFiles.filter((file) => file.path !== "guidelines/images.md").map((file) => {
+    const document = parseMarkdown(file.content);
+    if (document.error) throw new Error(`${file.path}: ${document.error}`);
+    return { path: file.path, text: document.body.trim() };
+  }).filter((file) => file.text);
   const synopsis = await snapshotOf(files);
   const written = [...writtenChapters(input.structure?.chapters ?? [])].sort(([left], [right]) => left - right);
   const chapterFiles = await source.readFiles(written.slice(0, READ_CHAPTERS).map(([, chapter]) => chapterFilePath(chapter.slug))).catch((): Array<{ path: string; content: string }> => []);
   const byPath = new Map<string, string>(chapterFiles.map((file): [string, string] => [file.path, file.content]));
   const frozen = frozenChapterSlugs(chapterFiles);
   const planned = new Map<number, PlannedChapter>((state?.plan?.chapters ?? []).map((chapter): [number, PlannedChapter] => [chapter.number, chapter]));
+  const outlineBrief = briefOf(synopsis);
+  const audience = themes.audience || outlineBrief?.audience || "";
   return {
     book: input.book,
     branch: input.branch,
@@ -71,7 +133,7 @@ export async function loadBrainstormContext(input: { book: BookEntry; branch: st
     title: input.structure?.title || input.book.name,
     description: input.structure?.description ?? "",
     synopsis,
-    brief: briefOf(synopsis),
+    brief: outlineBrief ? { ...outlineBrief, audience } : audience ? { genre: "", audience, plot: "" } : null,
     written: written.map(([number, chapter]) => {
       const plan = planned.get(number);
       const states: WrittenState[] = [];
@@ -84,7 +146,18 @@ export async function loadBrainstormContext(input: { book: BookEntry; branch: st
     canon: canonNames(input.structure),
     ghostwriters: (input.structure?.ghostwriters ?? []).map((ghostwriter) => ghostwriter.slug),
     state,
-    decisions: decisionFiles[0] ? readBibleDecisions(decisionFiles[0].content).value : emptyBibleDecisions(),
+    decisions,
+    brainstormer,
+    bible: {
+      storyDesign: storyDesign.body,
+      worldContext: worldContext.body,
+      themes: themes.themes,
+      tone: themes.tone,
+      audience,
+      rules: world.rules,
+      threads: threads.threads.map((thread) => ({ title: thread.title, ...(thread.setup ? { setup: thread.setup.chapter } : {}), ...(thread.payoff ? { payoff: thread.payoff.chapter } : {}), status: thread.status })),
+      guidelines,
+    },
     source,
   };
 }
@@ -184,9 +257,24 @@ export function brainstormContextText(context: BrainstormContext): string {
       ? `BRIEF: genre ${context.brief.genre || "(none)"}; audience ${context.brief.audience || "(none)"}${context.brief.plot ? `\nChapter-by-chapter plot of the brief (where the entries say nothing):\n${clipMiddle(context.brief.plot, LIMITS.description)}` : ""}`
       : "",
     `GHOSTWRITERS OF THE BOOK (slugs an entry may name; none: the book's own writes it): ${context.ghostwriters.join(", ") || "(none)"}`,
+    `BRAINSTORMER (this is Brainstorming's voice and creative method):\n${brainstormerPrompt(context.brainstormer)}`,
     decisionsBlock(context.decisions),
+    bibleLines(context),
     entryLines(outline),
     writtenLines(context.written),
     canonLines(context.canon),
   ].filter(Boolean).join("\n\n");
+}
+
+function bibleLines(context: BrainstormContext): string {
+  const bible = context.bible;
+  const lines = [
+    bible.storyDesign.trim() ? `Story design:\n${clipMiddle(bible.storyDesign.trim(), 5000)}` : "",
+    bible.worldContext.trim() ? `World context:\n${clipMiddle(bible.worldContext.trim(), 3000)}` : "",
+    bible.themes.length || bible.tone || bible.audience ? `Themes: ${bible.themes.join("; ") || "(none)"}\nTone: ${bible.tone || "(none)"}\nAudience: ${bible.audience || "(none)"}` : "",
+    bible.rules.length ? `Rules of the world:\n${bible.rules.map((rule) => `- ${rule}`).join("\n")}` : "",
+    bible.threads.length ? `Setups and payoffs:\n${bible.threads.map((thread) => `- ${thread.title}: ${thread.setup ? `setup in chapter ${thread.setup}` : "no setup"}; ${thread.payoff ? `payoff in chapter ${thread.payoff}` : thread.status}`).join("\n")}` : "",
+    bible.guidelines.length ? `Writing guidelines:\n${bible.guidelines.slice(0, 12).map((file) => `- ${file.path}: ${clipMiddle(file.text, 500)}`).join("\n")}` : "",
+  ].filter(Boolean);
+  return lines.length ? `THE STORY BIBLE (shared constraints of the design, the writing and this conversation):\n${lines.join("\n\n")}` : "";
 }

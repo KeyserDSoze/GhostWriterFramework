@@ -1,10 +1,10 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { parseMarkdown, renderMarkdown } from "narrarium-engine";
+import { assertFrontmatterReadable, parseMarkdown, renderMarkdown } from "narrarium-engine";
 import "@/i18n/bibleStudio";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Label } from "@/components/ui/label";
-import { SaveRow, useBibleSave, useFollowingForm } from "@/components/outline/bible/bibleParts";
+import { BibleChangedNotice, SaveRow, useBibleSave, useFollowingForm, useRegisterBibleSave } from "@/components/outline/bible/bibleParts";
 import type { BibleData, BibleGuideline } from "@/outline/bibleModel";
 import type { OutlineFile } from "@/outline/outlineModel";
 import type { OutlineSource } from "@/outline/outlineSource";
@@ -26,17 +26,22 @@ function GuidelineEditor({ guideline, file, source, onSaved }: { guideline: Bibl
   const { t } = useTranslation();
   const id = useId();
   const initial = file ? parseMarkdown(file.content).body : "";
-  const [text, setText] = useFollowingForm(initial);
-  const { busy, message, save } = useBibleSave(source, onSaved);
+  const [text, setText, baseHash, reset] = useFollowingForm(initial, file?.hash ?? null);
+  const { busy, message, saveRendered } = useBibleSave(source, onSaved);
   const submit = () => {
-    if (!file) return;
+    if (!file) return Promise.resolve(false);
     const document = parseMarkdown(file.content);
-    void save(guideline.path, renderMarkdown(document.frontmatter, text.trim()), file.hash, guideline.slug);
+    return saveRendered(guideline.path, () => {
+      assertFrontmatterReadable(guideline.path, document);
+      return renderMarkdown(document.frontmatter, text.trim());
+    }, baseHash, guideline.slug);
   };
+  useRegisterBibleSave(`${guideline.path}:${id}`, text !== initial, submit);
   return (
     <details data-guideline={guideline.slug} className="rounded-xl border p-3">
       <summary className="cursor-pointer text-sm font-medium">{guideline.title}</summary>
       <form className="mt-3 space-y-2" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <BibleChangedNotice changed={text !== initial && baseHash !== (file?.hash ?? null)} onReload={reset} />
         <div className="space-y-1">
           <Label htmlFor={`${id}-text`} className="text-xs font-medium">{t("bibleStudio.guidelines.text", { title: guideline.title })}</Label>
           <AutoTextarea id={`${id}-text`} value={text} minRows={4} maxHeight={420} disabled={busy || !file} onChange={(event) => setText(event.target.value)} className="text-sm" />

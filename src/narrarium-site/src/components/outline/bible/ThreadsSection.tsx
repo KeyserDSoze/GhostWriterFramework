@@ -6,7 +6,7 @@ import "@/i18n/bibleStudio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SaveRow, useBibleSave, useFollowingForm } from "@/components/outline/bible/bibleParts";
+import { BibleChangedNotice, SaveRow, useBibleSave, useFollowingForm, useRegisterBibleSave } from "@/components/outline/bible/bibleParts";
 import type { BibleData } from "@/outline/bibleModel";
 import type { OutlineSource } from "@/outline/outlineSource";
 
@@ -30,8 +30,8 @@ export function ThreadsSection({ data, source, onSaved }: { data: BibleData; sou
   const { t } = useTranslation();
   const id = useId();
   const initial = rowsOf(data.threads.threads);
-  const [rows, setRows] = useFollowingForm(initial);
-  const { busy, message, save } = useBibleSave(source, onSaved);
+  const [rows, setRows, baseHash, reset] = useFollowingForm(initial, data.threadsFile?.hash ?? null);
+  const { busy, message, saveRendered } = useBibleSave(source, onSaved);
   const changed = JSON.stringify(rows) !== JSON.stringify(initial);
   const update = (index: number, patch: Partial<Row>) => setRows(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
 
@@ -56,12 +56,14 @@ export function ThreadsSection({ data, source, onSaved }: { data: BibleData; sou
         ...(payoff ? { payoff: { chapter: payoff, note: before?.payoff?.note ?? "" } } : {}),
       });
     }
-    void save(BIBLE_THREADS_FILE, serializeBibleThreads({ threads, notes: data.threads.notes }, data.threadsFile?.content), data.threadsFile?.hash ?? null, "threads");
+    return saveRendered(BIBLE_THREADS_FILE, () => serializeBibleThreads({ threads, notes: data.threads.notes }, data.threadsFile?.content), baseHash, "threads");
   };
+  useRegisterBibleSave(`${BIBLE_THREADS_FILE}:${id}`, changed, submit);
 
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("bibleStudio.threads.intro")}</p>
+      <BibleChangedNotice changed={changed && baseHash !== (data.threadsFile?.hash ?? null)} onReload={reset} />
       {rows.length === 0 && <p className="text-sm text-muted-foreground">{t("bibleStudio.threads.empty")}</p>}
       <ul data-bible-threads className="space-y-2">
         {rows.map((row, index) => (

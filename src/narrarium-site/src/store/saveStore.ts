@@ -10,12 +10,21 @@ export interface PageSaveRegistration {
 
 interface SaveState {
   current: PageSaveRegistration | null;
+  parts: Record<string, PageSaveRegistration>;
   setCurrent: (registration: PageSaveRegistration | null) => void;
+  setPart: (id: string, registration: PageSaveRegistration | null) => void;
 }
 
 export const useSaveStore = create<SaveState>()((set) => ({
   current: null,
+  parts: {},
   setCurrent: (registration) => set({ current: registration }),
+  setPart: (id, registration) => set((state) => {
+    const parts = { ...state.parts };
+    if (registration) parts[id] = registration;
+    else delete parts[id];
+    return { parts };
+  }),
 }));
 
 let activeSave: Promise<boolean> | null = null;
@@ -28,16 +37,30 @@ export function lastSaveFailure(): { message?: string } | null {
 
 /** The page has changes that were not saved. */
 export function hasUnsavedEdits(): boolean {
-  return useSaveStore.getState().current?.dirty === true;
+  const state = useSaveStore.getState();
+  return state.current?.dirty === true || Object.values(state.parts).some((part) => part.dirty);
 }
 
 /** Trigger the active page's save action (used by Ctrl+S and the context menu). */
 export async function triggerCurrentSave(): Promise<boolean> {
-  const current = useSaveStore.getState().current;
-  if (!current || !current.dirty) return true;
+  const state = useSaveStore.getState();
+  const saves = [state.current, ...Object.values(state.parts)].filter((part): part is PageSaveRegistration => Boolean(part?.dirty));
+  if (!saves.length) return true;
   if (activeSave) return activeSave;
-  activeSave = Promise.resolve(current.save())
-    .then((result) => { failure = result === true ? null : {}; return result === true; })
+  activeSave = (async () => {
+    let result = true;
+    let firstError: unknown;
+    for (const part of saves) {
+      try {
+        if (!(await part.save())) result = false;
+      } catch (error) {
+        result = false;
+        firstError ??= error;
+      }
+    }
+    failure = result ? null : firstError ? { message: firstError instanceof Error ? firstError.message : String(firstError) } : {};
+    return result;
+  })()
     .catch((error: unknown) => { failure = { message: error instanceof Error ? error.message : String(error) }; return false; })
     .finally(() => { activeSave = null; });
   return activeSave;
@@ -63,4 +86,20 @@ export function useRegisterPageSave(registration: { dirty: boolean; enabled?: bo
       useSaveStore.setState((state) => (state.current?.save === save ? { current: null } : state));
     };
   }, [dirty, enabled]);
+}
+
+/** A second save surface on the same page, for an editor that owns a separate file or action (for example an Autopilot rule). */
+export function useRegisterPageSavePart(id: string, registration: { dirty: boolean; enabled?: boolean; onSave: () => boolean | Promise<boolean> }) {
+  const { dirty, enabled = true, onSave } = registration;
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  useEffect(() => {
+    if (!enabled) {
+      useSaveStore.getState().setPart(id, null);
+      return;
+    }
+    const save = () => onSaveRef.current();
+    useSaveStore.getState().setPart(id, { dirty, save });
+    return () => useSaveStore.getState().setPart(id, null);
+  }, [dirty, enabled, id]);
 }

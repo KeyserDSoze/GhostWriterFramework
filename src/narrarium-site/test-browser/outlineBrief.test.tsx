@@ -82,7 +82,8 @@ describe("the book on the Scaletta, in one card", () => {
     expect(field(t("outline.book.idea"))).toHaveValue(IDEA);
     expect(within(card()).getByText(t("outline.book.ideaHelp"))).toBeInTheDocument();
     expect(field(t("outline.brief.genre"))).toHaveValue("mystery");
-    expect(field(t("outline.brief.audience"))).toHaveValue("adults");
+    expect(screen.queryByLabelText(t("outline.brief.audience"))).not.toBeInTheDocument();
+    expect(within(card()).getByRole("button", { name: t("outline.book.openBible") })).toBeInTheDocument();
     expect(field(t("outline.brief.words"))).toHaveValue(1400);
     expect(field(t("outline.brief.words"))).toHaveAttribute("min", "200");
     expect(field(t("outline.brief.words"))).toHaveAttribute("max", "8000");
@@ -114,10 +115,10 @@ describe("the book on the Scaletta, in one card", () => {
 
   it("saves the same with Ctrl+S, the page's save", async () => {
     await open({ [OUTLINE_BOOK_FILE]: BOOK_MD, [OUTLINE_BRIEF_FILE]: BRIEF });
-    fireEvent.change(field(t("outline.brief.audience")), { target: { value: "young adults" } });
+    fireEvent.change(field(t("outline.brief.synopsis")), { target: { value: "Chapter 1: the missing ship." } });
     await waitFor(() => expect(useSaveStore.getState().current?.dirty ?? false).toBe(true));
     await act(async () => { await useSaveStore.getState().current?.save(); });
-    await waitFor(() => expect(fieldsOnDisk().audience).toBe("young adults"));
+    await waitFor(() => expect(fieldsOnDisk().synopsis).toBe("Chapter 1: the missing ship."));
   });
 
   it("refuses an idea too long to be kept whole, says so, and writes nothing: the text is never cut", async () => {
@@ -140,6 +141,23 @@ describe("the book on the Scaletta, in one card", () => {
     fireEvent.change(field(t("outline.brief.genre")), { target: { value: "my own genre" } });
     // Another tab writes the brief first: the file no longer has the version the page was read at.
     mocks.store.files.set(OUTLINE_BRIEF_FILE, serializeOutlineBrief({ genre: "written elsewhere", audience: "", wordsPerScene: 1400, synopsis: "" }));
+    saveAll();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(t("outline.brief.result.conflict")));
+    expect(fieldsOnDisk().genre).toBe("written elsewhere");
+    expect(field(t("outline.brief.genre"))).toHaveValue("my own genre");
+    fireEvent.click(screen.getByRole("button", { name: t("outline.brief.reload") }));
+    await waitFor(() => expect(field(t("outline.brief.genre"))).toHaveValue("written elsewhere"));
+  });
+
+  it("keeps the brief hash from when the edit began, even after the page refreshes another tab's version", async () => {
+    await open({ [OUTLINE_BOOK_FILE]: BOOK_MD, [OUTLINE_BRIEF_FILE]: BRIEF });
+    fireEvent.change(field(t("outline.brief.genre")), { target: { value: "my own genre" } });
+    mocks.store.files.set(OUTLINE_BRIEF_FILE, serializeOutlineBrief({ genre: "written elsewhere", audience: "", wordsPerScene: 1400, synopsis: "" }));
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     saveAll();
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(t("outline.brief.result.conflict")));
     expect(fieldsOnDisk().genre).toBe("written elsewhere");

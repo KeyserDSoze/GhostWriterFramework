@@ -42,6 +42,7 @@ import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { AutopilotSettingsPage } from "@/pages/AutopilotSettingsPage";
 import { emptyView, useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
+import { triggerCurrentSave, useSaveStore } from "@/store/saveStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { runningStep, seedRun } from "./helpers/autopilotBand";
 import { SERVER_INFO } from "./helpers/fakeBookServer";
@@ -131,6 +132,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   useAutopilotStore.setState({ views: {}, summaries: {}, live: {}, feed: [], dockOpen: false, pageDockOpen: false, dockTab: "live", whereIntent: null, server: { status: "disabled", info: null, message: null, books: [], updates: null, connection: null } });
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+  useSaveStore.setState({ current: null, parts: {} });
   await i18n.changeLanguage("en");
 });
 
@@ -311,6 +313,17 @@ describe("the review, the save and the reset", () => {
     expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.objectContaining({ idea: IDEA, genre: "mystery", wordsPerScene: 1400 }), options: expect.objectContaining({ specialists: false }) });
     expect(mocks.runtime.updateOptions).not.toHaveBeenCalled();
     await waitFor(() => expect(within(bar()).getByRole("button", { name: t("autopilot.setup.save") })).toBeDisabled());
+  });
+
+  it("registers unsaved review options for Ctrl+S and the navigation guard", async () => {
+    seedRun({ status: "paused" });
+    render(<Page />);
+    choose("review");
+    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.specialists") }));
+    await waitFor(() => expect(useSaveStore.getState().current?.dirty).toBe(true));
+    await act(async () => { await triggerCurrentSave(); });
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
+    expect(useSaveStore.getState().current?.dirty).toBe(false);
   });
 
   it("resets the autopilot from the bar with the same question as the danger zone, and does nothing when the question is refused", async () => {
@@ -514,6 +527,16 @@ describe("the permanent rules", () => {
     fireEvent.click(within(rules()).getByRole("button", { name: t("autopilot.config.rules.save") }));
     await waitFor(() => expect(mocks.runtime.updateRule).toHaveBeenCalledWith("book-1", 1, "Never name the ledger before chapter 10.", RULES[1]));
     await waitFor(() => expect(document.activeElement).toBe(edit(2)));
+  });
+
+  it("registers an open rule as a separate save part for the page-wide save", async () => {
+    withRules();
+    render(<Page />);
+    fireEvent.click(edit(1));
+    fireEvent.change(editor(1), { target: { value: "Keep the tone dry and precise." } });
+    await waitFor(() => expect(Object.values(useSaveStore.getState().parts).some((part) => part.dirty)).toBe(true));
+    await act(async () => { await triggerCurrentSave(); });
+    await waitFor(() => expect(mocks.runtime.updateRule).toHaveBeenCalledWith("book-1", 0, "Keep the tone dry and precise.", RULES[0]));
   });
 
   it("are removed after a question, with the same guard", async () => {

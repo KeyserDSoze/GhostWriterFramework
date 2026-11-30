@@ -8,7 +8,7 @@ import JSZip from "jszip";
 import { DEFAULT_BOOK_EXPORT_SETTINGS } from "@/types/settings";
 
 beforeEach(() => {
-  useSaveStore.setState({ current: null });
+  useSaveStore.setState({ current: null, parts: {} });
   useRepositorySyncStore.setState({ current: null, conflict: null });
 });
 
@@ -41,6 +41,21 @@ describe("editor persistence coordination", () => {
 
     await expect(triggerCurrentRepositorySync()).resolves.toBe(true);
     expect(order).toEqual(["save", "sync"]);
+  });
+
+  it("saves every dirty part of a compound page in order and refuses sync when one part fails", async () => {
+    const order: string[] = [];
+    useSaveStore.setState({
+      current: { dirty: true, save: () => { order.push("outline"); return true; } },
+      parts: {
+        bible: { dirty: true, save: () => { order.push("bible"); return true; } },
+        rules: { dirty: true, save: () => { order.push("rules"); return false; } },
+      },
+    });
+    useRepositorySyncStore.setState({ current: { busy: false, sync: vi.fn() } });
+
+    await expect(triggerCurrentRepositorySync()).resolves.toBe(false);
+    expect(order).toEqual(["outline", "bible", "rules"]);
   });
 
   it("binds conflict choices to the original book, branch, and account", () => {

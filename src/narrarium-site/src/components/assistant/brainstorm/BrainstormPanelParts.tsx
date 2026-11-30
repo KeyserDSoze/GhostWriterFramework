@@ -112,9 +112,8 @@ type FileUpdates = Extract<AssistantAction, { kind: "apply-file-updates" | "undo
 const CHAPTER_FILE = /^outline\/chapters\/(\d+)\.md$/;
 
 /**
- * A proposal of Brainstorming: what the autopilot will do about each chapter it touches (the engine's rule, `groupOutlineChanges`, said with the words
- * the Synopsis page says it with) and the difference of every file, shown before anything is applied; applying asks once more. The notes of a brainstorm
- * are saved with one press: they are not entries, and the autopilot does not follow them.
+ * A proposal of Brainstorming: Synopsis consequences, or the shared Bible changes it proposes, and the difference of every file shown before anything
+ * is applied. The notes of a brainstorm are saved with one press: they are not entries, and the autopilot does not follow them.
  */
 export function BrainstormProposal({ action, book, branch, busy, enabled, onApply, onUndo, onIncludeOptional }: {
   action: FileUpdates;
@@ -129,20 +128,27 @@ export function BrainstormProposal({ action, book, branch, busy, enabled, onAppl
 }) {
   const { t } = useTranslation();
   const [current, setCurrent] = useState<{ files: Map<string, string>; state: AutopilotState | null } | null>(null);
+  const [readFailed, setReadFailed] = useState(false);
+  const [readAttempt, setReadAttempt] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const notes = action.updates.every((update) => update.path === OUTLINE_BRAINSTORM_FILE);
+  const bible = action.updates.every((update) => update.path.startsWith("bible/"));
+  const proposalKind = notes ? "notes" : bible ? "bible" : "synopsis";
+  const title = notes ? t("brainstorm.proposal.notesTitle") : bible ? t("brainstorm.proposal.bibleTitle") : t("brainstorm.proposal.title");
   const where = action.branch || branch;
   const paths = action.updates.map((update) => update.path).join("\n");
 
   useEffect(() => {
     if (!book) return;
     let active = true;
+    setCurrent(null);
+    setReadFailed(false);
     const source = browserOutlineSource(book, where);
-    void Promise.all([source.files(), source.readState().catch(() => null)])
-      .then(([files, state]) => { if (active) setCurrent({ files: new Map(files.map((file) => [file.path, file.content])), state }); })
-      .catch(() => { if (active) setCurrent({ files: new Map(), state: null }); });
+    void Promise.all([source.files(), source.readFiles(action.updates.map((update) => update.path)), source.readState().catch(() => null)])
+      .then(([files, proposedFiles, state]) => { if (active) setCurrent({ files: new Map([...files, ...proposedFiles].map((file) => [file.path, file.content])), state }); })
+      .catch(() => { if (active) { setCurrent({ files: new Map(), state: null }); setReadFailed(true); } });
     return () => { active = false; };
-  }, [book, where, paths]);
+  }, [book, where, paths, readAttempt]);
 
   const applied = action.updates.some((update) => update.status === "applied");
   const pending = action.updates.some((update) => update.status !== "applied");
@@ -164,14 +170,20 @@ export function BrainstormProposal({ action, book, branch, busy, enabled, onAppl
       : <p className="text-muted-foreground">{t("brainstorm.proposal.noneTouched")}</p>;
 
   return (
-    <section className="mt-2 space-y-3 rounded-xl border border-primary/60 bg-muted/30 p-3 text-xs" aria-label={notes ? t("brainstorm.proposal.notesTitle") : t("brainstorm.proposal.title")} data-brainstorm-proposal={notes ? "notes" : "synopsis"}>
-      <p className="flex items-center gap-1.5 font-medium text-foreground"><FileText className="h-3.5 w-3.5" aria-hidden="true" />{notes ? t("brainstorm.proposal.notesTitle") : t("brainstorm.proposal.title")}<span className="font-normal text-muted-foreground">· {t("brainstorm.proposal.files", { count: action.updates.length })}</span></p>
+    <section className="mt-2 space-y-3 rounded-xl border border-primary/60 bg-muted/30 p-3 text-xs" aria-label={title} data-brainstorm-proposal={proposalKind}>
+      <p className="flex items-center gap-1.5 font-medium text-foreground"><FileText className="h-3.5 w-3.5" aria-hidden="true" />{title}<span className="font-normal text-muted-foreground">· {t("brainstorm.proposal.files", { count: action.updates.length })}</span></p>
       {/* A proposal of many chapters (a pasted synopsis) has its table: every chapter, whether it is new, updated or the author's and left as it is. */}
       {action.review && <PageChangesTable page={action.review.page} rows={action.review.rows} />}
-      {notes ? <p className="text-muted-foreground">{t("brainstorm.proposal.notesHint")}</p> : (
+      {notes ? <p className="text-muted-foreground">{t("brainstorm.proposal.notesHint")}</p> : bible ? <p className="text-muted-foreground">{t("brainstorm.proposal.bibleHint")}</p> : (
         <div className="space-y-1" data-brainstorm-consequences="">
           <p className="font-medium text-foreground">{t("brainstorm.proposal.consequences")}</p>
           {consequenceList}
+        </div>
+      )}
+      {readFailed && (
+        <div role="alert" className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-destructive">
+          <p>{t("brainstorm.proposal.readFailed")}</p>
+          <Button size="sm" variant="outline" onClick={() => setReadAttempt((attempt) => attempt + 1)}>{t("brainstorm.proposal.readAgain")}</Button>
         </div>
       )}
       <div className="space-y-2">
@@ -179,15 +191,15 @@ export function BrainstormProposal({ action, book, branch, busy, enabled, onAppl
           <details key={update.path} className="rounded border bg-background p-2" open={action.updates.length <= 3}>
             <summary className="cursor-pointer break-all"><span className="font-mono">{update.path}</span> · {update.reason ?? ""} · {t(`brainstorm.proposal.status.${update.status ?? "pending"}`)}</summary>
             {update.content === null && <p className="mt-2 text-muted-foreground">{t("outline.copilot.deletes")}</p>}
-            {current ? <FileDiff previous={update.previousContent ?? current.files.get(update.path) ?? ""} next={update.content ?? ""} className="mt-2 max-h-64" /> : null}
+            {!readFailed && current ? <FileDiff previous={update.previousContent ?? current.files.get(update.path) ?? ""} next={update.content ?? ""} className="mt-2 max-h-64" /> : null}
             {update.error && <p className="mt-2 break-words text-destructive">{update.error}</p>}
           </details>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {pending && (
-          <Button size="sm" onClick={() => (notes ? onApply() : setConfirming(true))} disabled={busy || !enabled} data-brainstorm-apply="">
-            <Check className="h-4 w-4" aria-hidden="true" />{notes ? t("brainstorm.proposal.saveNotes") : t("brainstorm.proposal.apply")}
+          <Button size="sm" onClick={() => (notes || bible ? onApply() : setConfirming(true))} disabled={busy || !enabled || readFailed} data-brainstorm-apply="">
+            <Check className="h-4 w-4" aria-hidden="true" />{notes ? t("brainstorm.proposal.saveNotes") : bible ? t("brainstorm.proposal.applyBible") : t("brainstorm.proposal.apply")}
           </Button>
         )}
         {pending && !applied && onIncludeOptional && (action.review?.optional?.rows.length ?? 0) > 0 && (

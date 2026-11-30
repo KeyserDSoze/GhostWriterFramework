@@ -22,6 +22,7 @@ import { browserOutlineSource } from "@/outline/outlineSource";
 import { autoResumeOn, setAutoResume } from "@/autopilot/resume";
 import { policyUpdate, policyWithoutBookRound, policyWithoutDesignWildcards, policyWithoutReaderTargets, policyWithoutWildcards, readReviewForm, reviewFormOf, samePolicy, type ReviewForm } from "@/autopilot/reviewPolicy";
 import type { ReviewCardHandle } from "@/components/autopilot/config/ReviewCard";
+import { useRegisterPageSave } from "@/store/saveStore";
 import "@/i18n/autopilotCallsSettings";
 
 // The tab of the AI calls is a chunk of its own: nothing of it is loaded until the tab is drawn.
@@ -215,21 +216,24 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
     return false;
   };
 
-  const save = () => {
-    if (!running && !ready) return;
-    if (!retryReady()) return;
-    if (!running && !reviewReady()) return;
+  const save = async (): Promise<boolean> => {
+    if (!running && !ready) return false;
+    if (!retryReady()) return false;
+    if (!running && !reviewReady()) return false;
     const changes = liveChanges();
     // During a run only the settings that can change are sent, and nothing when they are as they were (a server refuses an empty change).
     if (running && Object.keys(changes).length === 0) {
       setDirty(false);
-      return;
+      return true;
     }
     const action = running
       ? run("options", (runtime, id) => runtime.updateOptions(id, changes), t("autopilot.setup.saved"))
       : run("configure", (runtime, id) => runtime.configure(id, { brief, options: sentOptions() }), t("autopilot.setup.saved"));
-    void action.then((ok) => { if (ok) setDirty(false); });
+    const ok = await action;
+    if (ok) setDirty(false);
+    return ok;
   };
+  useRegisterPageSave({ dirty, onSave: save });
 
   const completed = state?.status === "completed";
   // The Scaletta asks for more chapters than the plan has: resuming extends the plan, so the button says it writes them.
@@ -411,7 +415,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
       {!fresh && (
         <div data-autopilot-bar className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 border-b bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="flex flex-wrap items-center gap-2">
-            <Button disabled={busy || !dirty || (!running && !ready) || outlineBriefUnsupported} aria-describedby={outlineBriefUnsupported ? OUTLINE_BRIEF_NOTICE_ID : undefined} onClick={save}>
+            <Button disabled={busy || !dirty || (!running && !ready) || outlineBriefUnsupported} aria-describedby={outlineBriefUnsupported ? OUTLINE_BRIEF_NOTICE_ID : undefined} onClick={() => void save()}>
               <Save className="h-4 w-4" aria-hidden="true" />{t("autopilot.setup.save")}
             </Button>
             {state && !running && (

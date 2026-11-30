@@ -287,14 +287,21 @@ export async function loadWriterContext(
         break;
       case "book-autopilot":
       case "book-autopilot-settings":
+      case "book-outline": {
         await pushFile("book.md");
+        await pushFile("story-design.md");
+        await pushFile("context.md");
+        await pushFile("brainstormer.md");
+        await pushFile("bible/decisions.md");
+        await pushFile("bible/themes.md");
+        await pushFile("bible/world.md");
+        await pushFile("bible/threads.md");
+        const guidelines = (structure.searchableFiles ?? []).filter((file) => /^guidelines\/[^/]+\.md$/.test(file.path)).slice(0, 8);
+        await Promise.all(guidelines.map((file) => pushFile(file.path)));
         await pushFile(structure.plotPath);
         await pushOutline(relevantFiles, loaded, (path) => readFile(token, book.owner, book.repo, path, readBranch, signal), book.id, signal);
         break;
-      case "book-outline":
-        await pushFile("book.md");
-        await pushOutline(relevantFiles, loaded, (path) => readFile(token, book.owner, book.repo, path, readBranch, signal), book.id, signal);
-        break;
+      }
       case "book-brainstormer":
         if (structure.rootFiles?.some((file) => file.path === "brainstormer.md")) await pushFile("brainstormer.md");
         await pushFile("book.md");

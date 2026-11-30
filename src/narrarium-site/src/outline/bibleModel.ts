@@ -5,6 +5,8 @@ import {
   BIBLE_WORLD_FILE,
   CONTEXT_FILE,
   STORY_DESIGN_FILE,
+  bibleThemesProblems,
+  bibleWorldProblems,
   designFindings,
   outlineDesignGaps,
   readBibleDecisions,
@@ -95,6 +97,7 @@ export interface BibleData {
   /** The events of the timeline, in the order of their dates (those without a date last, by title). */
   timeline: BibleTimelineEvent[];
   guidelines: BibleGuideline[];
+  fileProblems: Array<{ path: string; message: string }>;
   canon: Record<BibleSection, BibleCanonEntry[]>;
   secrets: BibleSecret[];
   /** The findings of the checks of the design (the secrets and the entries), and the designs that lack a key field. */
@@ -165,7 +168,8 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
   const lastEntry = entries.reduce((highest, entry) => Math.max(highest, entry.number), 0);
   const threadsFile = byPath.get(BIBLE_THREADS_FILE);
   const decisionsFile = byPath.get(BIBLE_DECISIONS_FILE);
-  const threads = readBibleThreads(threadsFile?.content).value;
+  const threadsReading = readBibleThreads(threadsFile?.content);
+  const threads = threadsReading.value;
   const decisions = readBibleDecisions(decisionsFile?.content);
   const timeline = timelineOf(input.files);
   const findings = [
@@ -182,6 +186,17 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
   ];
   const themesFile = byPath.get(BIBLE_THEMES_FILE);
   const worldFile = byPath.get(BIBLE_WORLD_FILE);
+  const problemOf = (file: OutlineFile | undefined): { path: string; message: string } | null => {
+    if (!file) return null;
+    const problem = parseMarkdown(file.content).error;
+    return problem ? { path: file.path, message: problem } : null;
+  };
+  const fileProblems = [
+    ...(threadsFile ? threadsReading.problems.map((message) => ({ path: threadsFile.path, message })) : []),
+    ...(themesFile ? bibleThemesProblems(themesFile.content).map((message) => ({ path: themesFile.path, message })) : []),
+    ...(worldFile ? bibleWorldProblems(worldFile.content).map((message) => ({ path: worldFile.path, message })) : []),
+    ...input.files.filter((file) => file.path !== BIBLE_THREADS_FILE && file.path !== BIBLE_THEMES_FILE && file.path !== BIBLE_WORLD_FILE).map(problemOf),
+  ].filter((problem): problem is { path: string; message: string } => problem !== null);
   return {
     storyDesign: parseMarkdown(byPath.get(STORY_DESIGN_FILE)?.content ?? "").body,
     context: parseMarkdown(byPath.get(CONTEXT_FILE)?.content ?? "").body,
@@ -196,6 +211,7 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
     ...(threadsFile ? { threadsFile } : {}),
     timeline,
     guidelines: guidelinesOf(input.files),
+    fileProblems,
     canon,
     secrets,
     findings,

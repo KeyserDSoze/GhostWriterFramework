@@ -1,9 +1,10 @@
 import { referencedChapterNumber } from "../book/context.js";
-import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, OUTLINE_DESIGN_FIELDS, OUTLINE_DESIGN_LABELS, isLedgerEmpty, readBibleThemes, readBibleWorld, readSecretLedger, type OutlineChapterDesign, type OutlineDesignKey, type SecretLedger } from "../book/design.js";
+import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, OUTLINE_DESIGN_FIELDS, OUTLINE_DESIGN_LABELS, isLedgerEmpty, requireBibleThemes, requireBibleWorld, readSecretLedger, type OutlineChapterDesign, type OutlineDesignKey, type SecretLedger } from "../book/design.js";
+import { BIBLE_THREADS_FILE, requireBibleThreads } from "../book/bible.js";
 import type { OutlineChapterEntry, OutlineReader } from "../book/outline.js";
 import type { BookSnapshot } from "../book/snapshot.js";
 import type { BookStore } from "../book/store.js";
-import { parseMarkdown } from "../markdown/frontmatter.js";
+import { assertFrontmatterReadable, parseMarkdown } from "../markdown/frontmatter.js";
 import { truncate } from "../util/text.js";
 import type { AutopilotState } from "./types.js";
 
@@ -42,7 +43,7 @@ export function designApproved(approval: DesignApproval | null, state: Pick<Auto
 /** Characters of the design of a chapter, of the spoiler guards, of the constraints of the Bible and of an entry beside it, as a prompt gives them at most. */
 export const WRITING_DESIGN_CHARS = 6000;
 export const WRITING_GUARDS_CHARS = 3500;
-export const WRITING_BIBLE_CHARS = 2500;
+export const WRITING_BIBLE_CHARS = 5000;
 export const WRITING_NEIGHBOUR_CHARS = 3000;
 export const WRITING_OTHERS_CHARS = 6000;
 
@@ -197,15 +198,29 @@ export function chapterSpoilerGuards(ledgers: readonly BookSecretLedger[], numbe
 // ─── The Bible, as constraints ───────────────────────────────────────────────
 
 /** The rules of the world and the themes, the tone and the audience of `bible/`, as the constraints of every step that writes or judges prose. Empty without them. */
-export async function bibleConstraints(store: BookStore, maxChars = WRITING_BIBLE_CHARS): Promise<string> {
-  const [themesFile, worldFile] = await Promise.all([store.read(BIBLE_THEMES_FILE).catch(() => null), store.read(BIBLE_WORLD_FILE).catch(() => null)]);
-  const themes = readBibleThemes(themesFile?.content);
-  const world = readBibleWorld(worldFile?.content);
+export async function bibleConstraints(store: BookStore, snapshotOrLimit?: BookSnapshot | number, limit = WRITING_BIBLE_CHARS): Promise<string> {
+  const snapshot = typeof snapshotOrLimit === "number" ? undefined : snapshotOrLimit;
+  const maxChars = typeof snapshotOrLimit === "number" ? snapshotOrLimit : limit;
+  const [themesFile, worldFile, threadsFile] = await Promise.all([store.read(BIBLE_THEMES_FILE), store.read(BIBLE_WORLD_FILE), store.read(BIBLE_THREADS_FILE)]);
+  const language = snapshot?.book.language;
+  const themes = requireBibleThemes(themesFile?.content, language);
+  const world = requireBibleWorld(worldFile?.content, language);
+  const threads = requireBibleThreads(threadsFile?.content, language);
+  const guidelinePaths = [...(snapshot?.files.keys() ?? [])].filter((path) => /^guidelines\/[^/]+\.md$/.test(path) && path !== "guidelines/images.md").sort().slice(0, 12);
+  const guidelines = await Promise.all(guidelinePaths.map(async (path) => {
+    const file = await store.read(path);
+    if (!file) return null;
+    const document = parseMarkdown(file.content);
+    assertFrontmatterReadable(path, document, language);
+    return document.body.trim() ? `${path}: ${document.body.trim()}` : null;
+  }));
   const parts = [
     world.rules.length ? `RULES OF THE WORLD (never break them):\n${world.rules.map((rule) => `- ${rule}`).join("\n")}` : "",
     themes.themes.length || themes.tone || themes.audience
       ? `THEMES, TONE AND AUDIENCE (serve them):\n${[themes.themes.length ? `Themes: ${themes.themes.join("; ")}` : "", themes.tone ? `Tone: ${themes.tone}` : "", themes.audience ? `Audience: ${themes.audience}` : ""].filter(Boolean).join("\n")}`
       : "",
+    threads.threads.length ? `SETUPS AND PAYOFFS (respect their chapter order):\n${threads.threads.map((thread) => `- ${thread.title}: ${thread.setup ? `setup in chapter ${thread.setup.chapter}` : "no setup"}; ${thread.payoff ? `payoff in chapter ${thread.payoff.chapter}` : thread.status === "open" ? "payoff still open" : thread.status}`).join("\n")}` : "",
+    guidelines.some(Boolean) ? `WRITING GUIDELINES (serve these):\n${guidelines.filter(Boolean).join("\n\n")}` : "",
   ].filter(Boolean);
   return parts.length ? truncate(parts.join("\n\n"), maxChars) : "";
 }
@@ -232,7 +247,7 @@ export async function chapterWritingContext(input: { store: BookStore; snapshot:
     outline.empty ? Promise.resolve([] as OutlineChapterEntry[]) : outline.chapters(),
     outline.empty ? Promise.resolve(null) : outline.book(),
     loadSecretLedgers(store, snapshot, new Map(state.concept.secrets.map((secret) => [secret.slug, secret.revealChapter]))),
-    bibleConstraints(store),
+    bibleConstraints(store, snapshot),
   ]);
   const entry = entries.find((item) => item.number === number);
   const approved = designApproved(readDesignApproval(book?.frontmatter), state);

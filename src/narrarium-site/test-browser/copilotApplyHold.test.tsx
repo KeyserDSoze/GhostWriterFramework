@@ -27,7 +27,7 @@ vi.mock("@/outline/outlineSource", async (original) => ({
     files: async () => Promise.all([...mocks.files].map(async ([path, content]) => ({ path, content, hash: await sha256Hex(content) }))),
     commit: mocks.save,
     readState: async () => null,
-    readFiles: async (paths: string[]) => paths.filter((path) => mocks.files.has(path)).map((path) => ({ path, content: mocks.files.get(path)! })),
+    readFiles: async (paths: string[]) => Promise.all(paths.filter((path) => mocks.files.has(path)).map(async (path) => ({ path, content: mocks.files.get(path)!, hash: await sha256Hex(mocks.files.get(path)!) }))),
   }),
 }));
 // The Outline page saves in the working copy and the proposal goes there too, not through the usual path (a book kept on this device has nowhere to publish).

@@ -620,6 +620,11 @@ const autopilotEn = {
           explain: "A file of the book that the autopilot would rewrite cannot be read as it is written.",
           short: "File problem",
         },
+        locked_decision: {
+          title: "A locked decision was contradicted",
+          explain: "The result would change something the author locked in the Bible. Nothing was applied. Open the Bible to change or unlock the decision, then resume.",
+          short: "Locked decision",
+        },
         config: {
           title: "The AI configuration needs fixing",
           explain: "“Tools only” is on, and no model this step can use is able to call a function, so nothing was sent. Turn on “Forced tool calls” for the model in AI Integrations, or turn off “Tools only” in the AI Router.",
@@ -714,6 +719,7 @@ const autopilotEn = {
         retry: "Retry now",
         integrations: "Open AI Integrations",
         copy: "Copy diagnostics",
+        openBible: "Open the Bible",
         copied: "Diagnostics copied.",
         copyFailed: "The diagnostics were not copied: your browser did not allow it.",
         details: "Technical details",

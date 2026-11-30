@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateAssistantAction, sourceRevisionFromFiles } from "@/assistant/actionValidation";
+import { isBibleProposal, isValidAssistantActionShape, isWholeProposal, validateAssistantAction, sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { isMediaOperationOwned } from "@/assistant/mediaOwnership";
 import { isExplicitNavigationPrompt, matchesToolKeyword } from "@/assistant/orchestratorRules";
 import { isAssistantRequestOwned } from "@/assistant/sessionOwnership";
@@ -98,6 +98,32 @@ describe("Copilot critical paths", () => {
     };
     expect(validateAssistantAction({ action, owner: "owner", repo: "repo", branch: "draft", expectedToolId: "multi-file-edit", toolEnabled: true, sourceRevision: sourceRevisionFromFiles(revisions) })).toBeNull();
     expect(validateAssistantAction({ action: { ...action, sourceRevisions: { "chapters/a.md": "sha-a" } }, owner: "owner", repo: "repo", branch: "draft", expectedToolId: "multi-file-edit", toolEnabled: true, sourceRevision: action.sourceRevision })).toBe("invalid-action");
+  });
+
+  it("treats Story Bible constraints as one local, reviewable transaction", () => {
+    const action = {
+      kind: "apply-file-updates" as const,
+      bookId: "book",
+      updates: [
+        { path: "bible/themes.md", content: "themes" },
+        { path: "bible/world.md", content: "world" },
+      ],
+      toolId: "edit-outline",
+      owner: "owner",
+      repo: "repo",
+      branch: "draft",
+      sourceRevision: sourceRevisionFromFiles({ "bible/themes.md": null, "bible/world.md": "sha" }),
+      sourceRevisions: { "bible/themes.md": null, "bible/world.md": "sha" },
+      generatedAt: new Date().toISOString(),
+    };
+    expect(isBibleProposal(action)).toBe(true);
+    expect(isWholeProposal(action)).toBe(true);
+    expect(isBibleProposal({ ...action, updates: [{ path: "bible/unknown.md", content: "unknown" }] })).toBe(false);
+    expect(isValidAssistantActionShape({
+      ...action,
+      updates: [{ path: "bible/themes.md", content: null }],
+      sourceRevisions: { "bible/themes.md": "sha" },
+    } as never)).toBe(false);
   });
 
   it("routes read-only plot questions to contextual answering without weakening update intent", async () => {

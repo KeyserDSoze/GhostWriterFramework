@@ -2445,8 +2445,8 @@ const it = {
       },
       "edit-outline": {
         name: "Modifica la Sinossi",
-        description: "Propone modifiche alla Sinossi (idea del libro, voci dei capitoli, aggiunte, spostamenti, eliminazioni). Nulla è scritto finché non applichi.",
-        output: "Proposta per la Sinossi",
+        description: "Propone modifiche alla Sinossi (idea del libro, voci dei capitoli, aggiunte, spostamenti, eliminazioni). In Brainstorming copre anche le proposte per la Bibbia condivisa: decisioni aperte, temi, tono, pubblico, regole del mondo e preparazioni/chiusure. Nulla è scritto finché non applichi.",
+        output: "Proposta per il progetto della storia",
       },
       "create-script": {
         name: "Crea script",

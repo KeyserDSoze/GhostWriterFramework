@@ -98,6 +98,12 @@ export function bookFileRoute(bookId: string, path: string | null | undefined): 
   if (path === "brainstormer.md") return `${root}/brainstormer`;
   if (path === "evaluation-guidelines.md") return `${root}/evaluation-style`;
   if (path === "outline/book.md") return `${root}/outline`;
+  if (path === "story-design.md" || path === "context.md") return `${root}/outline?tab=bible#bible-premise`;
+  if (path === "bible/decisions.md") return `${root}/outline?tab=bible#bible-decisions`;
+  if (path === "bible/themes.md") return `${root}/outline?tab=bible#bible-themes`;
+  if (path === "bible/world.md") return `${root}/outline?tab=bible#bible-world`;
+  if (path === "bible/threads.md") return `${root}/outline?tab=bible#bible-threads`;
+  if (/^guidelines\/[^/]+\.md$/.test(path)) return `${root}/outline?tab=bible#bible-guidelines`;
   if (/^ghostwriters\/[^/]+\.md$/.test(path)) return `${root}/ghostwriters`;
   if (/^personas\/[^/]+\.md$/.test(path)) return `${root}/simulated-readers`;
   let match: RegExpExecArray | null;

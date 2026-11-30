@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { bookChapters } from "narrarium-engine";
+import { BIBLE_THEMES_FILE, bookChapters, requireBibleThemes } from "narrarium-engine";
 import { EMPTY_OUTLINE_BRIEF, briefOfFiles, type OutlineBrief } from "@/autopilot/outlineBrief";
 import { browserOutlineSource } from "@/outline/outlineSource";
 import { snapshotOf } from "@/outline/outlineModel";
@@ -32,11 +32,15 @@ export function useOutlineBriefOf(book: BookEntry | undefined, branch: string | 
   useEffect(() => {
     if (!book || !branch) return undefined;
     let current = true;
-    browserOutlineSource(book, branch).files()
-      .then(async (files) => {
+    const source = browserOutlineSource(book, branch);
+    Promise.all([source.files(), source.readFiles([BIBLE_THEMES_FILE])])
+      .then(async ([files, bibleFiles]) => {
         const snapshot = await snapshotOf(files);
         // The idea is the description of the book, composed with the fields of the brief as the engine composes them.
-        const brief = (await briefOfFiles(files)).brief;
+        const legacy = (await briefOfFiles(files)).brief;
+        const themes = bibleFiles.find((file) => file.path === BIBLE_THEMES_FILE);
+        const audience = requireBibleThemes(themes?.content).audience;
+        const brief = { ...legacy, ...(audience ? { audience } : {}) };
         if (current) setState({ brief, chapters: snapshot.outline.chapters.length, lastChapter: bookChapters({ lastChapter: Math.max(0, ...snapshot.outline.chapters.map((entry) => entry.number)) }), readable: true, loaded: true });
       })
       .catch(() => {

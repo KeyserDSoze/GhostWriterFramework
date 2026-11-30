@@ -55,8 +55,6 @@ import {
   designText,
   mergeSecretLedger,
   normalizeDesignPatch,
-  readBibleThemes,
-  readBibleWorld,
   readSecretLedger,
   secretLedgerDigest,
   secretLedgerFrontmatter,
@@ -110,7 +108,7 @@ import { runDesignComplete, runDesignCompleteReader, runDesignCompleteReview } f
 import { runSynopsisMerge } from "./synopsis-merge.js";
 import { runDesignReviewRewrite } from "./design-review-rewrite.js";
 import { runDesignFindingSolutions } from "./design-finding-solutions.js";
-import { chapterWritingContext, designLines, type ChapterWritingContext, type WritingContextKind } from "./writing-context.js";
+import { bibleConstraints, chapterWritingContext, designLines, type ChapterWritingContext, type WritingContextKind } from "./writing-context.js";
 import { counterProposalOf, roundTexts } from "./design-texts.js";
 import {
   CHAPTER_REVIEW_TOOL,
@@ -181,6 +179,8 @@ export interface TaskContext {
   outline?: OutlineReader;
   /** The decisions and the open questions of the book (`bible/decisions.md`): the locked ones bind every step (`authorRules`). Absent: the book has none. */
   decisions?: BibleDecisions;
+  /** Audience from the Story Bible: it is the source of truth when both the Bible and the legacy brief say one. */
+  bibleAudience?: string;
 }
 
 export interface TaskResult {
@@ -196,7 +196,7 @@ export function bookHeader(ctx: TaskContext): string {
     `BOOK: ${ctx.snapshot.book.title}`,
     `LANGUAGE: ${languageName(ctx.language)}`,
     brief.genre ? `GENRE: ${brief.genre}` : "",
-    brief.audience ? `AUDIENCE: ${brief.audience}` : "",
+    (ctx.bibleAudience || brief.audience) ? `AUDIENCE: ${ctx.bibleAudience || brief.audience}` : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -865,7 +865,7 @@ async function runConcept(ctx: TaskContext): Promise<TaskResult> {
     // The themes, the tone and the rules of the world have no other home: `bible/` gets them when it has none.
     const themes = asStringList(output.themes, 12);
     const tone = asString(output.tone);
-    if ((themes.length || tone) && !ctx.snapshot.files.has(BIBLE_THEMES_FILE)) changes.push({ path: BIBLE_THEMES_FILE, content: serializeBibleThemes({ themes, tone }), expectedHash: null });
+    if ((themes.length || tone || ctx.state.brief.audience) && !ctx.snapshot.files.has(BIBLE_THEMES_FILE)) changes.push({ path: BIBLE_THEMES_FILE, content: serializeBibleThemes({ themes, tone, audience: ctx.state.brief.audience }), expectedHash: null });
     const rules = asStringList(output.worldRules, 20);
     if (rules.length && !ctx.snapshot.files.has(BIBLE_WORLD_FILE)) changes.push({ path: BIBLE_WORLD_FILE, content: serializeBibleWorld({ rules }), expectedHash: null });
   }
@@ -1168,18 +1168,14 @@ const DESIGN_ENTRIES_CHARS = 16_000;
  * who will write the book (so that the design fits a voice it can be written in).
  */
 export async function designContext(ctx: TaskContext): Promise<{ sections: string[] }> {
-  const [themesFile, worldFile, secrets, ghostwriter] = await Promise.all([
-    ctx.store.read(BIBLE_THEMES_FILE),
-    ctx.store.read(BIBLE_WORLD_FILE),
+  const [bible, secrets, ghostwriter] = await Promise.all([
+    bibleConstraints(ctx.store, ctx.snapshot),
     secretsLedgerBlock(ctx),
     loadGhostwriter(ctx.store, ctx.snapshot).catch(() => null),
   ]);
-  const themes = readBibleThemes(themesFile?.content);
-  const world = readBibleWorld(worldFile?.content);
   return {
     sections: [
-      themes.themes.length || themes.tone ? `THEMES AND TONE:\n${[themes.themes.length ? `Themes: ${themes.themes.join("; ")}` : "", themes.tone ? `Tone: ${themes.tone}` : ""].filter(Boolean).join("\n")}` : "",
-      world.rules.length ? `RULES OF THE WORLD (never broken):\n${bulletList(world.rules)}` : "",
+      bible,
       secrets ? `SECRETS AND THEIR LEDGER:\n${secrets}` : "",
       ghostwriter ? `GHOSTWRITER WHO WILL WRITE THE BOOK (design what this voice can write well):\n${truncate(ghostwriterBlock(ghostwriter), 1500)}` : "",
     ].filter(Boolean),

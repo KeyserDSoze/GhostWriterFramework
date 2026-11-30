@@ -56,7 +56,7 @@ const panel = () => document.querySelector<HTMLElement>("[data-autopilot-error]"
 const alerts = () => screen.queryAllByRole("alert");
 const title = (kind: AutopilotErrorKind) => t(`autopilot.failure.kind.${kind}.title`);
 const fact = (label: string) => within(panel() as HTMLElement).getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
-const KINDS: AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "config", "provider", "unknown"];
+const KINDS: AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "unknown"];
 
 function show() {
   return render(<MemoryRouter><ErrorPanel bookId="book-1" /></MemoryRouter>);
@@ -134,6 +134,14 @@ describe("a run that stopped on an error", () => {
     failing({ kind: "auth", count: 1, message: "401 Unauthorized", detail: { status: 401 } });
     show();
     expect(within(panel() as HTMLElement).queryByText(/in a row/)).not.toBeInTheDocument();
+  });
+
+  it("explains a locked-decision failure and links the author to the Bible instead of presenting it as a provider error", () => {
+    failing({ kind: "locked_decision", message: "The entry of chapter 3 conflicts with locked decision d-001.", detail: {} });
+    show();
+    expect(within(panel() as HTMLElement).getByRole("heading", { name: t("autopilot.failure.kind.locked_decision.title") })).toBeInTheDocument();
+    expect(within(panel() as HTMLElement).getByRole("link", { name: t("autopilot.failure.actions.openBible") })).toHaveAttribute("href", "/app/books/book-1/outline?tab=bible#bible-decisions");
+    expect(within(panel() as HTMLElement).queryByText(t("autopilot.failure.kind.provider.title"))).not.toBeInTheDocument();
   });
 
   it("says where it happened: the step, the endpoint, the model, the provider, the integration by its name, the status and which retry", () => {

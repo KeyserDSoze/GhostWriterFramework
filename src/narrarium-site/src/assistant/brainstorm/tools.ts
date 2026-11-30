@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BIBLE_DECISIONS_FILE, OUTLINE_BRAINSTORM_FILE, OutlineReader, decisionConflicts, sha256Hex, type DecisionConflict, changeOfWritten, chapterFilePath, clipMiddle, designFindingText, designText, outlineDesignGaps, outlinePlanStatus, unescapePromptDataDeep, type BookStore, type OutlineChangeOutcome, type OutlineChapterEntry } from "narrarium-engine";
+import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, OUTLINE_BRAINSTORM_FILE, OutlineReader, decisionConflicts, nextThreadId, requireBibleThemes, requireBibleThreads, requireBibleWorld, serializeBibleThemes, serializeBibleThreads, serializeBibleWorld, sha256Hex, type BibleThread, type DecisionConflict, changeOfWritten, chapterFilePath, clipMiddle, designFindingText, designText, outlineDesignGaps, outlinePlanStatus, unescapePromptDataDeep, type BookStore, type OutlineChangeOutcome, type OutlineChapterEntry } from "narrarium-engine";
 import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { composeOutlineProposal, modelOutlineEditSchema, outlineProposalMessage, toOutlineEdits } from "@/assistant/outlineProposal";
 import type { AssistantMessage } from "@/assistant/store";
@@ -21,7 +21,7 @@ import type { SynopsisSections } from "@/assistant/synopsisImport";
  * Copilot: this registry is its own, the Copilot's is never asked, and a call to anything else is refused here, in code, whatever the model writes.
  */
 
-export const BRAINSTORM_TOOL_IDS = ["read_synopsis", "read_synopsis_entry", "read_chapter_summary", "read_canon_entry", "propose_synopsis_edits", "import_synopsis_text", "check_synopsis", "save_brainstorm_notes", "propose_bible_decisions", "ask_the_room"] as const;
+export const BRAINSTORM_TOOL_IDS = ["read_synopsis", "read_synopsis_entry", "read_chapter_summary", "read_canon_entry", "propose_synopsis_edits", "import_synopsis_text", "check_synopsis", "save_brainstorm_notes", "propose_bible_edits", "propose_bible_decisions", "ask_the_room"] as const;
 export type BrainstormToolId = (typeof BRAINSTORM_TOOL_IDS)[number];
 
 /** What Brainstorming's tools work on: the context of the request (the book as Brainstorming knows it) and the settings of the author. */
@@ -142,12 +142,12 @@ const readCanonEntry: BrainstormTool<{ name: string }> = {
 };
 
 /** Whether the author lets the assistant change the Synopsis: the Copilot's «Edit the Synopsis» in Settings > Tools for Copilot says it for both modes. */
-function synopsisEditsEnabled(settings: AppSettings): boolean {
+function brainstormEditsEnabled(settings: AppSettings): boolean {
   ensureBuiltinCopilotToolsRegistered();
   return isCopilotToolIdEnabled(settings, "edit-outline");
 }
 
-const disabledEdits = (tool: BrainstormToolId) => refused(tool, "Changes of the Synopsis by the assistant are turned off (Settings > Tools for Copilot, «Edit the Synopsis»): say so to the author, and describe the change instead.");
+const disabledEdits = (tool: BrainstormToolId) => refused(tool, "Changes to the book design (Synopsis and shared Story Bible) by the assistant are turned off (Settings > Tools for Copilot, «Edit the Synopsis»): say so to the author, and describe the change instead.");
 
 const proposeSynopsisEdits: BrainstormTool<{ summary?: string; edits: Array<z.infer<typeof modelOutlineEditSchema>> }> = {
   id: "propose_synopsis_edits",
@@ -155,7 +155,7 @@ const proposeSynopsisEdits: BrainstormTool<{ summary?: string; edits: Array<z.in
   args: '{"summary":"one sentence for the author","edits":[…]}',
   schema: z.object({ summary: z.string().max(4_000).optional(), edits: z.array(modelOutlineEditSchema).min(1).max(60) }).strict(),
   async run(args, { context, settings, italian }) {
-    if (!synopsisEditsEnabled(settings)) return disabledEdits("propose_synopsis_edits");
+    if (!brainstormEditsEnabled(settings)) return disabledEdits("propose_synopsis_edits");
     const edits = toOutlineEdits(unescapePromptDataDeep(args.edits));
     const proposal = await composeOutlineProposal(context.synopsis, edits, context.ghostwriters, unescapePromptDataDeep(args.summary ?? "").trim());
     const message = outlineProposalMessage(proposal, { italian, book: context.book, branch: context.branch });
@@ -181,7 +181,7 @@ const importSynopsisText: BrainstormTool<Record<string, never>> = {
   args: "{}",
   schema: z.object({}).strict(),
   async run(_args, env) {
-    if (!synopsisEditsEnabled(env.settings)) return disabledEdits("import_synopsis_text");
+    if (!brainstormEditsEnabled(env.settings)) return disabledEdits("import_synopsis_text");
     if (!env.sections) return refused("import_synopsis_text", "The author pasted no synopsis of several chapters with this request: there is nothing to import. Say so, or propose the edits yourself.");
     const { importSynopsis } = await import("@/assistant/synopsisImport");
     const message = await importSynopsis({
@@ -278,7 +278,7 @@ const saveBrainstormNotes: BrainstormTool<{ title?: string; notes: string }> = {
   args: '{"title":"…","notes":"- …"}',
   schema: z.object({ title: z.string().max(200).optional(), notes: z.string().trim().min(1).max(NOTES_CHARS) }).strict(),
   async run(args, { context, settings, italian, now }) {
-    if (!synopsisEditsEnabled(settings)) return disabledEdits("save_brainstorm_notes");
+    if (!brainstormEditsEnabled(settings)) return disabledEdits("save_brainstorm_notes");
     const before = context.synopsis.files.get(OUTLINE_BRAINSTORM_FILE);
     const content = appendBrainstormNotes(before?.content ?? "", { title: unescapePromptDataDeep(args.title ?? ""), notes: unescapePromptDataDeep(args.notes), at: now?.() ?? new Date() });
     const sourceRevisions = { [OUTLINE_BRAINSTORM_FILE]: before?.hash ?? null };
@@ -318,7 +318,7 @@ const proposeBibleDecisions: BrainstormTool<{ decisions?: Array<z.infer<typeof d
   args: '{"decisions":[{"decision":"…","reason":"…","chapters":[3],"avoid":["…"]}],"questions":[{"question":"…","chapters":[5]}]}',
   schema: z.object({ decisions: z.array(decisionFields).max(20).optional(), questions: z.array(z.object({ question: z.string().trim().min(1).max(1_200), chapters: z.array(number).max(40).optional() }).strict()).max(20).optional() }).strict(),
   async run(args, { context, settings, italian }) {
-    if (!synopsisEditsEnabled(settings)) return disabledEdits("propose_bible_decisions");
+    if (!brainstormEditsEnabled(settings)) return disabledEdits("propose_bible_decisions");
     const current = context.synopsis.files.get(BIBLE_DECISIONS_FILE) ?? (await context.source.readFiles([BIBLE_DECISIONS_FILE]))[0];
     const outcome = (await import("@/assistant/decisionCapture")).decisionCaptureProposal({
       book: context.book,
@@ -334,6 +334,92 @@ const proposeBibleDecisions: BrainstormTool<{ decisions?: Array<z.infer<typeof d
     });
     if ("problem" in outcome) return refused("propose_bible_decisions", `Nothing to capture: ${outcome.problem}. Give at least one decision or one question.`);
     return { tool: "propose_bible_decisions", kind: "proposal", message: outcome.message, text: `Proposed to the author: ${outcome.decisions} decision(s) and ${outcome.questions} open question(s) for the Bible. Nothing is written until the author confirms.` };
+  },
+};
+
+const BIBLE_TEXT_MAX = 1_200;
+
+const threadAddition = z.object({
+  title: z.string().trim().min(1).max(BIBLE_TEXT_MAX),
+  setup: number.optional(),
+  payoff: number.optional(),
+  status: z.enum(["open", "paid", "dropped"]).optional(),
+}).strict();
+
+const proposeBibleEdits: BrainstormTool<{ themes?: string[]; tone?: string; audience?: string; rules?: string[]; addThreads?: Array<z.infer<typeof threadAddition>> }> = {
+  id: "propose_bible_edits",
+  description: "proposes agreed changes to the Story Bible that guide both the design and the writing: themes, tone, audience, world rules and new setup/payoff threads. Existing threads are never removed or rewritten by this tool.",
+  args: '{"themes"?:[…],"tone"?:"…","audience"?:"…","rules"?:[…],"addThreads"?:[{"title":"…","setup":2,"payoff":8,"status":"open"}]}',
+  schema: z.object({
+    themes: z.array(z.string().trim().min(1).max(BIBLE_TEXT_MAX)).max(40).optional(),
+    tone: z.string().max(BIBLE_TEXT_MAX).optional(),
+    audience: z.string().max(BIBLE_TEXT_MAX).optional(),
+    rules: z.array(z.string().trim().min(1).max(BIBLE_TEXT_MAX)).max(100).optional(),
+    addThreads: z.array(threadAddition).max(20).optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0, "at least one Bible field is required"),
+  async run(args, { context, italian, settings }) {
+    if (!brainstormEditsEnabled(settings)) return disabledEdits("propose_bible_edits");
+    const files = await context.source.readFiles([BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, BIBLE_THREADS_FILE]);
+    const byPath = new Map(files.map((file) => [file.path, file]));
+    const updates: Array<{ path: string; content: string; reason: string }> = [];
+    const revisions: Record<string, string | null> = {};
+    const add = (path: string, content: string, reason: string) => {
+      const before = byPath.get(path);
+      if (before?.content === content) return;
+      updates.push({ path, content, reason });
+      revisions[path] = before?.hash ?? null;
+    };
+    if (args.themes !== undefined || args.tone !== undefined || args.audience !== undefined) {
+      const file = byPath.get(BIBLE_THEMES_FILE);
+      const current = requireBibleThemes(file?.content, context.language);
+      add(BIBLE_THEMES_FILE, serializeBibleThemes({
+        ...current,
+        ...(args.themes !== undefined ? { themes: args.themes } : {}),
+        ...(args.tone !== undefined ? { tone: args.tone } : {}),
+        ...(args.audience !== undefined ? { audience: args.audience } : {}),
+      }, file?.content), italian ? "Temi, tono e pubblico stabiliti con Brainstorming" : "Themes, tone and audience agreed in Brainstorming");
+    }
+    if (args.rules !== undefined) {
+      const file = byPath.get(BIBLE_WORLD_FILE);
+      add(BIBLE_WORLD_FILE, serializeBibleWorld({ ...requireBibleWorld(file?.content, context.language), rules: args.rules }, file?.content), italian ? "Regole del mondo stabilite con Brainstorming" : "World rules agreed in Brainstorming");
+    }
+    if (args.addThreads?.length) {
+      const file = byPath.get(BIBLE_THREADS_FILE);
+      const current = requireBibleThreads(file?.content, context.language);
+      const threads: BibleThread[] = [...current.threads];
+      for (const item of args.addThreads) {
+        const id = nextThreadId(threads);
+        threads.push({
+          id,
+          title: item.title,
+          status: item.status ?? "open",
+          ...(item.setup !== undefined ? { setup: { chapter: item.setup, note: "" } } : {}),
+          ...(item.payoff !== undefined ? { payoff: { chapter: item.payoff, note: "" } } : {}),
+        });
+      }
+      add(BIBLE_THREADS_FILE, serializeBibleThreads({ threads, notes: current.notes }, file?.content), italian ? "Preparazioni aggiunte con Brainstorming" : "Setups and payoffs added in Brainstorming");
+    }
+    if (!updates.length) return data("propose_bible_edits", "The Story Bible already says this: nothing changed.");
+    const message: AssistantMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      text: italian
+        ? `Propongo ${updates.length} modifiche alla Bibbia condivisa. Nulla viene scritto finché non le confermi.`
+        : `I propose ${updates.length} changes to the shared Story Bible. Nothing is written until you confirm.`,
+      action: {
+        kind: "apply-file-updates",
+        bookId: context.book.id,
+        toolId: "edit-outline",
+        owner: context.book.owner,
+        repo: context.book.repo,
+        branch: context.branch,
+        sourceRevision: sourceRevisionFromFiles(revisions),
+        sourceRevisions: revisions,
+        generatedAt: new Date().toISOString(),
+        updates,
+      },
+    };
+    return { tool: "propose_bible_edits", kind: "proposal", message, text: `Proposed ${updates.length} Story Bible file(s). Nothing is written until the author confirms.` };
   },
 };
 
@@ -450,7 +536,7 @@ function roomMoneyCap(context: BrainstormContext): number | undefined {
   return typeof cap === "number" && Number.isFinite(cap) && cap > 0 ? cap : undefined;
 }
 
-const TOOLS = [readSynopsis, readSynopsisEntry, readChapterSummary, readCanonEntry, proposeSynopsisEdits, importSynopsisText, checkSynopsis, saveBrainstormNotes, proposeBibleDecisions, askTheRoom] as const;
+const TOOLS = [readSynopsis, readSynopsisEntry, readChapterSummary, readCanonEntry, proposeSynopsisEdits, importSynopsisText, checkSynopsis, saveBrainstormNotes, proposeBibleEdits, proposeBibleDecisions, askTheRoom] as const;
 
 /** Brainstorming's registry: these tools, in this order, and nothing else. */
 export const brainstormToolRegistry: ReadonlyMap<string, BrainstormTool<never>> = new Map(TOOLS.map((tool) => [tool.id, tool as unknown as BrainstormTool<never>]));

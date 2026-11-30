@@ -36,6 +36,8 @@ function safePath(path: unknown): path is string {
 
 /** The files of the outline (the Synopsis): its description, its entries and the notes of Brainstorming. */
 export const OUTLINE_FILE = /^outline\/(?:book\.md|brainstorm\.md|chapters\/\d+\.md)$/;
+/** Structured files of the Story Bible that Brainstorming may propose as one transaction. */
+export const BIBLE_FILE = /^bible\/(?:decisions|themes|threads|world)\.md$/;
 /** Files a proposal may change. An edit of the outline moves entries (inserting one shifts the ones after it), so it may touch more of them. */
 const MAX_FILE_UPDATES = 8;
 const MAX_OUTLINE_UPDATES = 100;
@@ -51,7 +53,7 @@ export const WILDCARD_FILE = /^wildcards\/[^/]+\.md$/;
  * The files whose proposals are applied whole: the outline (moving an entry rewrites the ones it passes) and the files of a page's batch (readers created,
  * turned off and removed together, as the author reviewed them). Such a proposal may touch up to 100 files, and delete files.
  */
-const WHOLE_PROPOSAL_FILES = [OUTLINE_FILE, PERSONA_FILE, GHOSTWRITER_FILE, WILDCARD_FILE];
+const DELETABLE_WHOLE_PROPOSAL_FILES = [OUTLINE_FILE, PERSONA_FILE, GHOSTWRITER_FILE, WILDCARD_FILE];
 
 function updatesOf(updates: unknown[], files: RegExp): boolean {
   return updates.every((update) => Boolean(update) && typeof update === "object" && typeof (update as { path?: unknown }).path === "string" && files.test((update as { path: string }).path));
@@ -62,7 +64,11 @@ function outlineUpdates(updates: unknown[]): boolean {
 }
 
 function wholeUpdates(updates: unknown[]): boolean {
-  return WHOLE_PROPOSAL_FILES.some((files) => updatesOf(updates, files));
+  return updatesOf(updates, BIBLE_FILE) || DELETABLE_WHOLE_PROPOSAL_FILES.some((files) => updatesOf(updates, files));
+}
+
+function deletableWholeUpdates(updates: unknown[]): boolean {
+  return DELETABLE_WHOLE_PROPOSAL_FILES.some((files) => updatesOf(updates, files));
 }
 
 /**
@@ -73,7 +79,12 @@ export function isOutlineProposal(action: AssistantAction): boolean {
   return (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") && Array.isArray(action.updates) && action.updates.length > 0 && outlineUpdates(action.updates);
 }
 
-/** A proposal that is applied whole: the outline's, or a page's batch (see `WHOLE_PROPOSAL_FILES`). */
+/** A proposal made only of structured Story Bible files, applied whole so linked constraints stay consistent. */
+export function isBibleProposal(action: AssistantAction): boolean {
+  return (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") && Array.isArray(action.updates) && action.updates.length > 0 && updatesOf(action.updates, BIBLE_FILE);
+}
+
+/** A proposal applied whole: linked outline entries, structured Bible constraints, or a page's batch of files. */
 export function isWholeProposal(action: AssistantAction): boolean {
   return (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") && Array.isArray(action.updates) && action.updates.length > 0 && wholeUpdates(action.updates);
 }
@@ -81,11 +92,12 @@ export function isWholeProposal(action: AssistantAction): boolean {
 function validUpdates(updates: unknown): boolean {
   if (!Array.isArray(updates) || updates.length === 0) return false;
   const whole = wholeUpdates(updates);
+  const deletable = deletableWholeUpdates(updates);
   if (updates.length > (whole ? MAX_OUTLINE_UPDATES : MAX_FILE_UPDATES)) return false;
   return updates.every((update) => (
     update && typeof update === "object"
     && safePath((update as { path?: unknown }).path)
-    && (typeof (update as { content?: unknown }).content === "string" || (whole && (update as { content?: unknown }).content === null))
+    && (typeof (update as { content?: unknown }).content === "string" || (deletable && (update as { content?: unknown }).content === null))
   ));
 }
 

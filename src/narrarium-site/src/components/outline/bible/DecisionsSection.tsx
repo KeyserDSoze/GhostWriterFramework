@@ -8,7 +8,7 @@ import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useBibleSave } from "@/components/outline/bible/bibleParts";
+import { useBibleSave, useRegisterBibleSave, type BibleSaveBatch } from "@/components/outline/bible/bibleParts";
 import type { BibleData } from "@/outline/bibleModel";
 import type { OutlineSource } from "@/outline/outlineSource";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,7 @@ interface Props {
 
 const numbersOf = (text: string): number[] => [...new Set(text.split(/[\s,;]+/).map((item) => Number(item)).filter((value) => Number.isSafeInteger(value) && value > 0))];
 const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter(Boolean);
+type DraftBatch = (apply: (content: string | null) => string | null, afterSave: () => void) => BibleSaveBatch;
 
 function Status({ message }: { message: { tone: "ok" | "error"; text: string } | null }) {
   return <p role="status" className={cn("min-h-4 text-xs", message?.tone === "error" ? "font-medium text-destructive" : "text-muted-foreground")}>{message?.text ?? ""}</p>;
@@ -31,13 +32,20 @@ function Status({ message }: { message: { tone: "ok" | "error"; text: string } |
 /** The decisions of the book (the log of `bible/decisions.md`): read, captured, locked by the author; and the open questions the agents add and the author answers. */
 export function DecisionsSection({ data, source, onSaved, serverWithoutDecisions = false }: Props) {
   const { t } = useTranslation();
-  const { busy, message, save } = useBibleSave(source, onSaved);
+  const { busy, message, saveRendered } = useBibleSave(source, onSaved);
   const [filter, setFilter] = useState<"all" | "locked" | "open">("all");
   const filterId = useId();
   const file = data.decisionsFile;
   const content = file?.content ?? null;
   const decisions = data.decisions.decisions.filter((decision) => filter === "all" || decision.status === filter);
-  const write = (next: string | null, label: string, ok?: string) => (next === null ? Promise.resolve(false) : save(BIBLE_DECISIONS_FILE, next, file?.hash ?? null, label, ok));
+  const write = (next: () => string | null, label: string, ok?: string) => saveRendered(BIBLE_DECISIONS_FILE, next, file?.hash ?? null, label, ok);
+  const draftBatch: DraftBatch = (apply, afterSave) => ({
+    key: `${BIBLE_DECISIONS_FILE}:${file?.hash ?? "missing"}`,
+    content,
+    apply,
+    commit: (next) => saveRendered(BIBLE_DECISIONS_FILE, () => next, file?.hash ?? null, "decision drafts"),
+    afterSave,
+  });
 
   return (
     <div className="space-y-4">
@@ -57,21 +65,27 @@ export function DecisionsSection({ data, source, onSaved, serverWithoutDecisions
         : (
           <ul data-bible-decisions className="space-y-2">
             {decisions.map((decision) => (
-              <DecisionRow key={decision.id} decision={decision} busy={busy} onToggle={() => void write(setDecisionStatus(content, decision.id, decision.status === "locked" ? "open" : "locked"), `${decision.status === "locked" ? "open" : "lock"} ${decision.id}`, t(decision.status === "locked" ? "bibleStudio.decisions.unlocking" : "bibleStudio.decisions.locking", { id: decision.id }))} />
+              <DecisionRow key={decision.id} decision={decision} busy={busy} onToggle={() => void write(() => setDecisionStatus(content, decision.id, decision.status === "locked" ? "open" : "locked"), `${decision.status === "locked" ? "open" : "lock"} ${decision.id}`, t(decision.status === "locked" ? "bibleStudio.decisions.unlocking" : "bibleStudio.decisions.locking", { id: decision.id }))} />
             ))}
           </ul>
         )}
-      <CaptureForm busy={busy} onCapture={(input, lock) => {
-        const captured = captureDecision(content, { ...input, by: "author", status: lock ? "locked" : "open" }, new Date());
-        return "content" in captured ? write(captured.content, `decision ${captured.decision.id}`) : Promise.resolve(false);
+      <CaptureForm busy={busy} batch={draftBatch} onCapture={(input, lock) => {
+        return write(() => {
+          const captured = captureDecision(content, { ...input, by: "author", status: lock ? "locked" : "open" }, new Date());
+          return "content" in captured ? captured.content : null;
+        }, "decision");
       }} />
       <Status message={message} />
-      <QuestionsBlock questions={data.decisions.questions} busy={busy} onAsk={(text) => {
-        const asked = askQuestion(content, { question: text, by: "author" }, new Date());
-        return "content" in asked ? write(asked.content, `question ${asked.question.id}`) : Promise.resolve(false);
+      <QuestionsBlock questions={data.decisions.questions} busy={busy} batch={draftBatch} onAsk={(text) => {
+        return write(() => {
+          const asked = askQuestion(content, { question: text, by: "author" }, new Date());
+          return "content" in asked ? asked.content : null;
+        }, "question");
       }} onAnswer={(question, answer, asDecision) => {
-        const answered = answerQuestion(content, question.id, answer, new Date(), asDecision ? { status: "locked" } : undefined);
-        return "content" in answered ? write(answered.content, `answer ${question.id}`, t("bibleStudio.questions.closed", { id: question.id })) : Promise.resolve(false);
+        return write(() => {
+          const answered = answerQuestion(content, question.id, answer, new Date(), asDecision ? { status: "locked" } : undefined);
+          return "content" in answered ? answered.content : null;
+        }, `answer ${question.id}`, t("bibleStudio.questions.closed", { id: question.id }));
       }} />
     </div>
   );
@@ -108,14 +122,20 @@ function DecisionRow({ decision, busy, onToggle }: { decision: BibleDecision; bu
   );
 }
 
-function CaptureForm({ busy, onCapture }: { busy: boolean; onCapture: (input: { decision: string; reason: string; chapters: number[]; avoid: string[] }, lock: boolean) => Promise<boolean> }) {
+function CaptureForm({ busy, onCapture, batch }: { busy: boolean; batch: DraftBatch; onCapture: (input: { decision: string; reason: string; chapters: number[]; avoid: string[] }, lock: boolean) => Promise<boolean> }) {
   const { t } = useTranslation();
   const id = useId();
   const [form, setForm] = useState({ decision: "", reason: "", chapters: "", avoid: "" });
   const submit = async (lock: boolean) => {
-    if (!form.decision.trim()) return;
-    if (await onCapture({ decision: form.decision, reason: form.reason, chapters: numbersOf(form.chapters), avoid: linesOf(form.avoid) }, lock)) setForm({ decision: "", reason: "", chapters: "", avoid: "" });
+    if (!form.decision.trim()) return false;
+    const saved = await onCapture({ decision: form.decision, reason: form.reason, chapters: numbersOf(form.chapters), avoid: linesOf(form.avoid) }, lock);
+    if (saved) setForm({ decision: "", reason: "", chapters: "", avoid: "" });
+    return saved;
   };
+  useRegisterBibleSave(`${id}-capture`, Object.values(form).some(Boolean), () => submit(false), batch((content) => {
+    const captured = captureDecision(content, { decision: form.decision, reason: form.reason, chapters: numbersOf(form.chapters), avoid: linesOf(form.avoid), by: "author", status: "open" }, new Date());
+    return "content" in captured ? captured.content : null;
+  }, () => setForm({ decision: "", reason: "", chapters: "", avoid: "" })));
   return (
     <form className="space-y-3 rounded-xl border border-dashed p-3" aria-labelledby={`${id}-title`} onSubmit={(event) => { event.preventDefault(); void submit(false); }}>
       <h4 id={`${id}-title`} className="text-sm font-semibold">{t("bibleStudio.decisions.add.title")}</h4>
@@ -147,18 +167,28 @@ function CaptureForm({ busy, onCapture }: { busy: boolean; onCapture: (input: { 
   );
 }
 
-function QuestionsBlock({ questions, busy, onAsk, onAnswer }: { questions: readonly BibleQuestion[]; busy: boolean; onAsk: (text: string) => Promise<boolean>; onAnswer: (question: BibleQuestion, answer: string, asDecision: boolean) => Promise<boolean> }) {
+function QuestionsBlock({ questions, busy, onAsk, onAnswer, batch }: { questions: readonly BibleQuestion[]; busy: boolean; batch: DraftBatch; onAsk: (text: string) => Promise<boolean>; onAnswer: (question: BibleQuestion, answer: string, asDecision: boolean) => Promise<boolean> }) {
   const { t } = useTranslation();
   const id = useId();
   const [asking, setAsking] = useState("");
+  const ask = async () => {
+    if (!asking.trim()) return false;
+    const saved = await onAsk(asking);
+    if (saved) setAsking("");
+    return saved;
+  };
+  useRegisterBibleSave(`${id}-ask`, Boolean(asking.trim()), ask, batch((content) => {
+    const asked = askQuestion(content, { question: asking, by: "author" }, new Date());
+    return "content" in asked ? asked.content : null;
+  }, () => setAsking("")));
   return (
     <div className="space-y-3 border-t pt-4">
       <h4 className="text-sm font-semibold">{t("design.bible.sections.questions")}</h4>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("bibleStudio.questions.intro")}</p>
       {questions.length === 0
         ? <p className="text-sm text-muted-foreground">{t("bibleStudio.questions.empty")}</p>
-        : <ul data-bible-questions className="space-y-2">{questions.map((question) => <QuestionRow key={question.id} question={question} busy={busy} onAnswer={onAnswer} />)}</ul>}
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (asking.trim()) void onAsk(asking).then((ok) => { if (ok) setAsking(""); }); }}>
+        : <ul data-bible-questions className="space-y-2">{questions.map((question) => <QuestionRow key={question.id} question={question} busy={busy} batch={batch} onAnswer={onAnswer} />)}</ul>}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
         <div className="min-w-0 flex-1 space-y-1">
           <Label htmlFor={`${id}-ask`} className="text-xs font-medium">{t("bibleStudio.questions.askLabel")}</Label>
           <Input id={`${id}-ask`} value={asking} disabled={busy} onChange={(event) => setAsking(event.target.value)} className="h-9" />
@@ -169,19 +199,29 @@ function QuestionsBlock({ questions, busy, onAsk, onAnswer }: { questions: reado
   );
 }
 
-function QuestionRow({ question, busy, onAnswer }: { question: BibleQuestion; busy: boolean; onAnswer: (question: BibleQuestion, answer: string, asDecision: boolean) => Promise<boolean> }) {
+function QuestionRow({ question, busy, onAnswer, batch }: { question: BibleQuestion; busy: boolean; batch: DraftBatch; onAnswer: (question: BibleQuestion, answer: string, asDecision: boolean) => Promise<boolean> }) {
   const { t } = useTranslation();
   const id = useId();
   const [answer, setAnswer] = useState("");
   const [asDecision, setAsDecision] = useState(false);
   const open = question.status === "open";
+  const submit = async () => {
+    if (!open || !answer.trim()) return false;
+    const saved = await onAnswer(question, answer, asDecision);
+    if (saved) setAnswer("");
+    return saved;
+  };
+  useRegisterBibleSave(`${id}-answer`, open && Boolean(answer.trim()), submit, batch((content) => {
+    const answered = answerQuestion(content, question.id, answer, new Date(), asDecision ? { status: "locked" } : undefined);
+    return "content" in answered ? answered.content : null;
+  }, () => setAnswer("")));
   return (
     <li data-question={question.id} data-question-status={question.status} className="space-y-1.5 rounded-xl border p-3">
       <p className="text-sm font-medium"><span className="text-xs font-normal text-muted-foreground">{question.id}</span> {question.question}</p>
       <p className="text-xs text-muted-foreground">{[question.date, t("bibleStudio.decisions.by", { who: t(`bibleStudio.decisions.who.${question.by}`) }), t(open ? "bibleStudio.questions.openLabel" : "bibleStudio.questions.answered")].filter(Boolean).join(" · ")}</p>
       {!open && <p className="text-sm">{t("bibleStudio.questions.answeredWith", { answer: question.answer })}</p>}
       {open && (
-        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (answer.trim()) void onAnswer(question, answer, asDecision); }}>
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <div className="space-y-1">
             <Label htmlFor={`${id}-answer`} className="text-xs font-medium">{t("bibleStudio.questions.answerFor", { id: question.id })}</Label>
             <AutoTextarea id={`${id}-answer`} value={answer} minRows={2} maxHeight={200} disabled={busy} onChange={(event) => setAnswer(event.target.value)} className="text-sm" />

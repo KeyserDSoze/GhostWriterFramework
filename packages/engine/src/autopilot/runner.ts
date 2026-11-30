@@ -16,6 +16,7 @@ import { StructuredReplyError } from "../util/json.js";
 import type { BibleDecisions } from "../book/bible.js";
 import { loadDecisions } from "../book/design-load.js";
 import { guardLockedDecisions, syncDirectorQuestions } from "./decisions-guard.js";
+import { BIBLE_THEMES_FILE, requireBibleThemes } from "../book/design.js";
 import { currentRequest, unescapePromptDataDeep } from "../prompt/trust.js";
 import { isItalian, languageCode, tail, truncate } from "../util/text.js";
 import { RunCalls, schemaHashOf, statusOf, type CallEndInfo } from "./calls/run-calls.js";
@@ -755,6 +756,7 @@ function resumedAfterRestartTitle(italian: boolean): string {
 interface StepContext {
   /** The decisions and the open questions of the book (`bible/decisions.md`). */
   decisions: BibleDecisions;
+  bibleAudience: string;
   planner: PlannerContext;
   director: DirectorProfile;
   panel: ReaderPersonaProfile[];
@@ -1035,7 +1037,7 @@ export class AutopilotRun {
     const language = languageCode(snapshot.book.language);
     this.language = language;
     const outline = OutlineReader.of(this.store, snapshot, this.outlineCache);
-    const [director, panel, design, evaluationStyle, brainstormer, lastChapter, decisions] = await Promise.all([
+    const [director, panel, design, evaluationStyle, brainstormer, lastChapter, decisions, themesFile] = await Promise.all([
       loadDirectorProfile(this.store, language),
       loadReaderPanel(this.store, snapshot),
       readBody(this.store, STORY_DESIGN_FILE, 20000),
@@ -1045,10 +1047,12 @@ export class AutopilotRun {
       // The chapters of the book are the outline's: the last entry's number (read from the index, without reading an entry).
       outline.last,
       loadDecisions(this.store),
+      this.store.read(BIBLE_THEMES_FILE),
     ]);
     const readers = activeReaders(panel, director, state.options.maxReaders).map((reader) => ({ slug: reader.slug, name: reader.name }));
     return {
       decisions,
+      bibleAudience: requireBibleThemes(themesFile?.content, language).audience,
       planner: { snapshot, director, readers, language, storyDesignThin: isThinDocument(design), report: (note) => this.announce(note), outline: { lastChapter } },
       director,
       panel,
@@ -1619,6 +1623,9 @@ export class AutopilotRun {
           return response.json === undefined ? response : { ...response, json: unescapePromptDataDeep(response.json) };
         };
         const working = structuredClone(state);
+        if (context.bibleAudience && working.brief.audience !== context.bibleAudience) {
+          working.brief = { ...working.brief, audience: context.bibleAudience };
+        }
         const taskContext: TaskContext = {
           bookId: this.config.bookId,
           store,
@@ -1648,6 +1655,7 @@ export class AutopilotRun {
           brainstormer: context.brainstormer,
           outline: context.outline,
           decisions: context.decisions,
+          bibleAudience: context.bibleAudience,
         };
         const result = await TASK_EXECUTORS[task.kind](taskContext);
         // A locked decision of the author binds the step: a change that contradicts one is not committed (the step is repeated once with the reason).

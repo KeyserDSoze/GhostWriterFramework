@@ -1,4 +1,4 @@
-import { Suspense, lazy, useId, useMemo } from "react";
+import { Suspense, lazy, useEffect, useId, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookMarked, Loader2 } from "lucide-react";
@@ -13,7 +13,7 @@ import { DecisionsSection } from "@/components/outline/bible/DecisionsSection";
 import { GuidelinesSection } from "@/components/outline/bible/GuidelinesSection";
 import { ThreadsSection } from "@/components/outline/bible/ThreadsSection";
 import { TimelineSection } from "@/components/outline/bible/TimelineSection";
-import { FindingIcon, SaveRow, Section, useBibleSave, useFollowingForm } from "@/components/outline/bible/bibleParts";
+import { BibleChangedNotice, BibleSaveProvider, FindingIcon, SaveRow, Section, useBibleSave, useBibleSaveRegistry, useFollowingForm, useRegisterBibleSave } from "@/components/outline/bible/bibleParts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useBibleFiles } from "@/components/outline/bible/useBibleFiles";
@@ -37,6 +37,8 @@ export interface BibleTabProps {
   /** Show an entry of the Synopsis (its tab, the entry in view), or the Synopsis itself. */
   onShowEntry: (number: number) => void;
   onShowSynopsis: () => void;
+  /** Exposes dirty/save state to the Synopsis page, for one global Save and navigation guard. */
+  onSaveState?: (state: { dirty: boolean; save: () => Promise<boolean> } | null) => void;
 }
 
 const SECTION_IDS = { premise: "bible-premise", themes: "bible-themes", decisions: "bible-decisions", world: "bible-world", cast: "bible-cast", places: "bible-places", factions: "bible-factions", items: "bible-items", secrets: "bible-secrets", threads: "bible-threads", timeline: "bible-timeline", table: "bible-table", guidelines: "bible-guidelines", checks: "bible-checks" } as const;
@@ -46,9 +48,10 @@ const SECTION_IDS = { premise: "bible-premise", themes: "bible-themes", decision
  * tone and the rules of the world are edited here (`bible/`); every entry of the canon opens its page; the findings of the checks of the design point to their
  * chapter.
  */
-export function BibleTab({ bookId, book, branch = "main", source, entries, state, refreshKey, onShowEntry, onShowSynopsis }: BibleTabProps) {
+export function BibleTab({ bookId, book, branch = "main", source, entries, state, refreshKey, onShowEntry, onShowSynopsis, onSaveState }: BibleTabProps) {
   const { t, i18n } = useTranslation();
   const { files, failure, reload } = useBibleFiles(source, refreshKey);
+  const saves = useBibleSaveRegistry();
   const data = useMemo(() => (files ? composeBible({ files, entries, state }) : null), [files, entries, state]);
   const language = i18n.resolvedLanguage ?? i18n.language;
   const names = useMemo(() => new Map((data?.canon.characters ?? []).flatMap((entry) => [[`character:${entry.slug}`, entry.name], [entry.slug, entry.name]] as const)), [data]);
@@ -58,6 +61,10 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
   const serverWithoutDecisions = book?.autopilotHost === "server" && serverInfo !== null && !serverSupportsDecisions(serverInfo);
   const shownChapters = useMemo(() => new Set(entries.map((entry) => entry.number)), [entries]);
   const fileMap = useMemo(() => new Map((files ?? []).map((file) => [file.path, file])), [files]);
+  useEffect(() => {
+    onSaveState?.({ dirty: saves.dirty, save: saves.saveAll });
+    return () => onSaveState?.(null);
+  }, [onSaveState, saves.dirty, saves.saveAll]);
 
   if (failure === "folder") return <Alert><AlertDescription>{t("design.bible.noFolder")}</AlertDescription></Alert>;
   if (failure === "read" && !data) return <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3">{t("design.bible.failed")}<Button size="sm" variant="outline" onClick={reload}>{t("common.retry")}</Button></AlertDescription></Alert>;
@@ -66,6 +73,7 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
   const secretFindings = (slug: string) => data.findings.filter((finding) => finding.secret?.slug === slug);
 
   return (
+    <BibleSaveProvider value={saves.value}>
     <div data-bible className="flex flex-col gap-5">
       <header className="space-y-2">
         <h2 className="flex items-center gap-2 text-xl font-semibold"><BookMarked className="h-5 w-5 text-primary" aria-hidden="true" />{t("design.bible.title")}</h2>
@@ -77,6 +85,15 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
             ))}
           </ul>
         </nav>
+        {failure === "read" && <Alert variant="destructive"><AlertDescription>{t("design.bible.staleFailed")}</AlertDescription></Alert>}
+        {data.fileProblems.length > 0 && (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>
+              <p className="font-medium">{t("design.bible.unreadableTitle")}</p>
+              <ul className="mt-1 list-disc pl-5 text-sm">{data.fileProblems.map((problem) => <li key={problem.path}><code className="break-all">{problem.path}</code>: {problem.message}</li>)}</ul>
+            </AlertDescription>
+          </Alert>
+        )}
       </header>
 
       <Section id={SECTION_IDS.premise} title={t("design.bible.sections.premise")}>
@@ -136,6 +153,7 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
         <ChecksSection findings={data.findings} language={language} shownChapters={shownChapters} onShowEntry={onShowEntry} book={book} branch={branch} state={state} />
       </Section>
     </div>
+    </BibleSaveProvider>
   );
 }
 
@@ -224,11 +242,14 @@ function ThemesEditor({ data, source, onSaved }: { data: BibleData; source: Outl
   const { t } = useTranslation();
   const id = useId();
   const initial = { themes: data.themes.themes.join("\n"), tone: data.themes.tone, audience: data.themes.audience };
-  const [form, setForm] = useFollowingForm(initial);
-  const { busy, message, save } = useBibleSave(source, onSaved);
+  const [form, setForm, baseHash, reset] = useFollowingForm(initial, data.themesFile?.hash ?? null);
+  const { busy, message, saveRendered } = useBibleSave(source, onSaved);
   const changed = form.themes !== initial.themes || form.tone !== initial.tone || form.audience !== initial.audience;
+  const saveAll = () => saveRendered(BIBLE_THEMES_FILE, () => serializeBibleThemes({ themes: linesOf(form.themes), tone: form.tone, audience: form.audience }, data.themesFile?.content), baseHash, "themes and tone");
+  useRegisterBibleSave(`${BIBLE_THEMES_FILE}:${id}`, changed, saveAll);
   return (
-    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void save(BIBLE_THEMES_FILE, serializeBibleThemes({ themes: linesOf(form.themes), tone: form.tone, audience: form.audience }, data.themesFile?.content), data.themesFile?.hash ?? null, "themes and tone"); }}>
+    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void saveAll(); }}>
+      <BibleChangedNotice changed={changed && baseHash !== (data.themesFile?.hash ?? null)} onReload={reset} />
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor={`${id}-themes`} className="text-xs font-medium">{t("design.bible.themes.themes")}</Label>
@@ -254,10 +275,13 @@ function WorldEditor({ data, source, onSaved }: { data: BibleData; source: Outli
   const { t } = useTranslation();
   const id = useId();
   const initial = data.world.rules.join("\n");
-  const [rules, setRules] = useFollowingForm(initial);
-  const { busy, message, save } = useBibleSave(source, onSaved);
+  const [rules, setRules, baseHash, reset] = useFollowingForm(initial, data.worldFile?.hash ?? null);
+  const { busy, message, saveRendered } = useBibleSave(source, onSaved);
+  const saveAll = () => saveRendered(BIBLE_WORLD_FILE, () => serializeBibleWorld({ rules: linesOf(rules) }, data.worldFile?.content), baseHash, "rules of the world");
+  useRegisterBibleSave(`${BIBLE_WORLD_FILE}:${id}`, rules !== initial, saveAll);
   return (
-    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void save(BIBLE_WORLD_FILE, serializeBibleWorld({ rules: linesOf(rules) }, data.worldFile?.content), data.worldFile?.hash ?? null, "rules of the world"); }}>
+    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void saveAll(); }}>
+      <BibleChangedNotice changed={rules !== initial && baseHash !== (data.worldFile?.hash ?? null)} onReload={reset} />
       <div className="space-y-1">
         <Label htmlFor={`${id}-rules`} className="text-xs font-medium">{t("design.bible.world.rules")}</Label>
         <AutoTextarea id={`${id}-rules`} aria-describedby={`${id}-rules-hint`} value={rules} minRows={3} maxHeight={320} disabled={busy} onChange={(event) => setRules(event.target.value)} className="text-sm" />
@@ -267,4 +291,3 @@ function WorldEditor({ data, source, onSaved }: { data: BibleData; source: Outli
     </form>
   );
 }
-

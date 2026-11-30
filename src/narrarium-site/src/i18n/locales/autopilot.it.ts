@@ -625,6 +625,11 @@ const autopilotIt = {
           explain: "Un file del libro che l'autopilot dovrebbe riscrivere non si legge così com'è scritto.",
           short: "Problema nel file",
         },
+        locked_decision: {
+          title: "Una decisione bloccata è stata contraddetta",
+          explain: "Il risultato cambierebbe qualcosa che hai bloccato nella Bibbia. Non è stato applicato niente. Apri la Bibbia per cambiare o riaprire la decisione, poi riprendi.",
+          short: "Decisione bloccata",
+        },
         provider: {
           title: "Errore del provider",
           explain: "Il provider ha risposto con un errore. Il suo messaggio è nei dettagli tecnici. Può essere temporaneo: riprova oppure scegli un altro modello.",
@@ -714,6 +719,7 @@ const autopilotIt = {
         retry: "Riprova ora",
         integrations: "Apri le integrazioni AI",
         copy: "Copia la diagnostica",
+        openBible: "Apri la Bibbia",
         copied: "Diagnostica copiata.",
         copyFailed: "La diagnostica non è stata copiata: il browser non l'ha permesso.",
         details: "Dettagli tecnici",

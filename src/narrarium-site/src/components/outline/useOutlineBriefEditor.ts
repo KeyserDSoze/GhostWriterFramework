@@ -14,28 +14,46 @@ export type OutlineBriefSaveResult = { status: "saved" | "unchanged" | "conflict
  */
 export function useOutlineBriefEditor({ file, source, refresh }: { file: OutlineFile | undefined; source: OutlineSource | null; refresh: () => Promise<void> }) {
   const saved: OutlineBriefFields = parseOutlineBrief(file?.content).brief;
-  const [draft, setDraft] = useState<OutlineBriefFields | null>(null);
-  const brief = draft ?? saved;
-  const dirty = draft !== null && !sameBriefFields(draft, saved);
+  const [draft, setDraft] = useState<{ fields: OutlineBriefFields; baseHash: string | null } | null>(null);
+  const [saveConflict, setSaveConflict] = useState(false);
+  const brief = draft?.fields ?? saved;
+  const dirty = draft !== null && !sameBriefFields(draft.fields, saved);
+  const changedElsewhere = Boolean(draft && (saveConflict || draft.baseHash !== (file?.hash ?? null)));
 
   const edit = useCallback((patch: Partial<OutlineBriefFields>) => {
-    setDraft((current) => ({ ...(current ?? parseOutlineBrief(file?.content).brief), ...patch }));
-  }, [file?.content]);
+    setDraft((current) => ({
+      fields: { ...(current?.fields ?? parseOutlineBrief(file?.content).brief), ...patch },
+      baseHash: current?.baseHash ?? (file?.hash ?? null),
+    }));
+  }, [file?.content, file?.hash]);
 
   const save = useCallback(async (): Promise<OutlineBriefSaveResult> => {
     if (!source || !draft) return { status: "unchanged" };
-    if (sameBriefFields(draft, saved) && file) return { status: "unchanged" };
-    const change: BookFileChange = { path: OUTLINE_BRIEF_FILE, content: serializeOutlineBrief(draft), expectedHash: file ? file.hash : null };
+    if (sameBriefFields(draft.fields, saved) && file) {
+      setDraft(null);
+      return { status: "unchanged" };
+    }
+    const change: BookFileChange = { path: OUTLINE_BRIEF_FILE, content: serializeOutlineBrief(draft.fields), expectedHash: draft.baseHash };
     try {
       await source.commit([change], "Outline: update the brief of the book");
     } catch (error) {
-      if (error instanceof BookConflictError) return { status: "conflict" };
+      if (error instanceof BookConflictError) {
+        setSaveConflict(true);
+        return { status: "conflict" };
+      }
       return { status: "failed", message: error instanceof Error ? error.message : String(error) };
     }
     setDraft(null);
+    setSaveConflict(false);
     await refresh();
     return { status: "saved" };
   }, [draft, file, refresh, saved, source]);
 
-  return { brief, dirty, edit, save };
+  const reload = useCallback(async () => {
+    setDraft(null);
+    setSaveConflict(false);
+    await refresh();
+  }, [refresh]);
+
+  return { brief, dirty, changedElsewhere, edit, save, reload };
 }

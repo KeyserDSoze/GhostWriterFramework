@@ -35,6 +35,7 @@ import "@/i18n/design";
 import "@/i18n/bibleStudio";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { useAutopilotStore } from "@/autopilot/store";
+import { triggerCurrentSave, useSaveStore } from "@/store/saveStore";
 import { OutlinePage } from "@/pages/OutlinePage";
 import type { BookEntry } from "@/types/settings";
 
@@ -98,7 +99,10 @@ beforeEach(async () => {
   mocks.runtime.refresh = vi.fn(async () => null);
   useAutopilotStore.setState((state) => ({ views: {}, summaries: {}, server: { ...state.server, info: null } }));
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  useSaveStore.setState({ current: null, parts: {} });
+});
 
 const NOW = new Date("2026-11-28T08:00:00.000Z");
 const BIBLE = "/app/books/book-1/outline?tab=bible";
@@ -180,6 +184,22 @@ describe("the decisions and the open questions", () => {
     expect(value.decisions[value.decisions.length - 1]).toMatchObject({ decision: "The harbour master.", status: "locked", by: "author" });
   });
 
+  it("saves independent decision drafts in one write so every draft is kept", async () => {
+    const root = await bible({});
+    const section = root.querySelector<HTMLElement>("#bible-decisions")!;
+    fireEvent.change(within(section).getByLabelText(t("bibleStudio.decisions.add.decision")), { target: { value: "The bell is a warning, not an alarm." } });
+    fireEvent.change(within(section).getByLabelText(t("bibleStudio.questions.askLabel")), { target: { value: "Who rings the bell?" } });
+    await triggerCurrentSave();
+    await waitFor(() => {
+      const value = readBibleDecisions(mocks.store.files.get("bible/decisions.md")).value;
+      expect(value.decisions).toHaveLength(1);
+      expect(value.questions).toHaveLength(1);
+    });
+    const value = readBibleDecisions(mocks.store.files.get("bible/decisions.md")).value;
+    expect(value.decisions[0].decision).toBe("The bell is a warning, not an alarm.");
+    expect(value.questions[0].question).toBe("Who rings the bell?");
+  });
+
   it("does not overwrite a log that changed elsewhere: it says so, reads it again, and nothing is lost", async () => {
     const root = await bible({ "bible/decisions.md": log() });
     const section = root.querySelector<HTMLElement>("#bible-decisions")!;
@@ -192,6 +212,12 @@ describe("the decisions and the open questions", () => {
 });
 
 describe("the threads of setup and payoff", () => {
+  it("shows a malformed setup or payoff instead of hiding it as an empty thread", async () => {
+    const root = await bible({ "bible/threads.md": "---\ntype: bible\nthreads:\n  - id: t-001\n    title: The lamp\n    setup: tomorrow\n---\n" });
+    expect(within(root).getByRole("alert")).toHaveTextContent("bible/threads.md");
+    expect(within(root).getByRole("alert")).toHaveTextContent("setup must contain a valid chapter");
+  });
+
   it("adds a thread, saves the file, and the checks say when a thread is planted and never paid", async () => {
     const root = await bible({});
     const section = root.querySelector<HTMLElement>("#bible-threads")!;
@@ -217,6 +243,34 @@ describe("tone and audience, the timeline and the guidelines", () => {
     fireEvent.click(within(section).getByRole("button", { name: t("design.bible.themes.save") }));
     await waitFor(() => expect(mocks.store.files.get("bible/themes.md")).toContain("audience: Adults who read slow mysteries"));
     expect(mocks.store.files.get("bible/themes.md")).toMatch(/owner: me[\s\S]*My notes\./);
+  });
+
+  it("registers the Bible editors with the page-wide Save action and keeps their dirty state across tabs", async () => {
+    const root = await bible({});
+    const section = root.querySelector<HTMLElement>("#bible-themes")!;
+    fireEvent.change(within(section).getByLabelText(t("bibleStudio.themes.audience")), { target: { value: "Young adults" } });
+    await waitFor(() => expect(useSaveStore.getState().current?.dirty).toBe(true));
+    fireEvent.click(screen.getByRole("tab", { name: t("outline.tabs.synopsis") }));
+    fireEvent.click(screen.getByRole("tab", { name: t("outline.tabs.bible") }));
+    expect(within(root).getByLabelText(t("bibleStudio.themes.audience"))).toHaveValue("Young adults");
+    await triggerCurrentSave();
+    await waitFor(() => expect(mocks.store.files.get("bible/themes.md")).toContain("audience: Young adults"));
+  });
+
+  it("does not adopt a new file hash underneath an edited Bible form", async () => {
+    const before = "---\ntype: bible\nthemes: [truth]\ntone: Tense\n---\n\nMy notes.\n";
+    const root = await bible({ "bible/themes.md": before });
+    const section = root.querySelector<HTMLElement>("#bible-themes")!;
+    fireEvent.change(within(section).getByLabelText(t("bibleStudio.themes.audience")), { target: { value: "Adults" } });
+    const elsewhere = "---\ntype: bible\nthemes: [mercy]\ntone: Tense\naudience: Another tab\n---\n\nTheir notes.\n";
+    mocks.store.files.set("bible/themes.md", elsewhere);
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(within(section).getByLabelText(t("bibleStudio.themes.audience"))).toHaveValue("Adults"));
+    fireEvent.click(within(section).getByRole("button", { name: t("design.bible.themes.save") }));
+    expect(await within(section).findByText(t("design.bible.conflict"))).toBeInTheDocument();
+    expect(mocks.store.files.get("bible/themes.md")).toBe(elsewhere);
+    fireEvent.click(within(section).getByRole("button", { name: t("design.bible.reloadDraft") }));
+    await waitFor(() => expect(within(section).getByLabelText(t("bibleStudio.themes.audience"))).toHaveValue("Another tab"));
   });
 
   it("shows the events of the timeline in the order of their dates, with their chapter, and what the checks say when an event disagrees with its chapter", async () => {

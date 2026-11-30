@@ -959,12 +959,13 @@ export interface AutopilotFinalReview {
  * permission), `rate_limit` (429), `timeout` (the request ran out of time, 408), `truncated` (the reply was cut by the output limit),
  * `refused` (nothing was called: the privacy setting for fallbacks, or no model for the task), `conflict` (a file changed under the step),
  * `budget` (the routing limits leave nothing to call), `limit` (a limit of the run or of the context window), `profile` (a file of the book,
- * a profile or a chapter, that cannot be read: the author fixes it), `config` (the AI configuration has to change: with "Tools only" on, no
+ * a profile or a chapter, that cannot be read: the author fixes it), `locked_decision` (the result would contradict a decision in the Bible),
+ * `config` (the AI configuration has to change: with "Tools only" on, no
  * model of the task can call a function), `provider` (any other failure of the provider or of its reply) and `unknown` (everything else).
  */
-export type AutopilotErrorKind = "network" | "auth" | "rate_limit" | "timeout" | "truncated" | "refused" | "conflict" | "budget" | "limit" | "profile" | "config" | "provider" | "unknown";
+export type AutopilotErrorKind = "network" | "auth" | "rate_limit" | "timeout" | "truncated" | "refused" | "conflict" | "budget" | "limit" | "profile" | "locked_decision" | "config" | "provider" | "unknown";
 
-export const AUTOPILOT_ERROR_KINDS: readonly AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "config", "provider", "unknown"];
+export const AUTOPILOT_ERROR_KINDS: readonly AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "unknown"];
 
 /**
  * What the transport saw of the call that failed (`AiTransportDiagnostics`, kept short), so that a stream that was cut can be told from one that was slow: the HTTP status of the response, how much

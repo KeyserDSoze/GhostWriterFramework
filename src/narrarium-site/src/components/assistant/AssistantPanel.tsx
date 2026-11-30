@@ -64,7 +64,7 @@ import { isAssistantRequestOwned, isConfirmedMutationOwned, type AssistantReques
 import { resolveChatNoteDestination, reusableChatNoteOperation, type ChatNoteDestination } from "@/assistant/chatNoteSave";
 import { isMediaOperationOwned, stopMediaStreamTracks } from "@/assistant/mediaOwnership";
 import { assistantActionToolId, policyTargetEnabled, quickActionToolId } from "@/assistant/toolPolicy";
-import { hasAssistantActionProvenance, isOutlineProposal, isWholeProposal, OUTLINE_FILE, sourceRevisionFromFiles, validateAssistantAction } from "@/assistant/actionValidation";
+import { hasAssistantActionProvenance, isBibleProposal, isOutlineProposal, isWholeProposal, OUTLINE_FILE, sourceRevisionFromFiles, validateAssistantAction } from "@/assistant/actionValidation";
 import "@/i18n/outlineCopilot";
 import "@/i18n/pageCopilot";
 import "@/i18n/copilotApply";
@@ -207,6 +207,20 @@ async function outlineWorkingCopy(book: BookEntry, branch: string, journal: { by
   const source = browserOutlineSource(book, branch);
   // A proposal applied, or taken back, is a series of the journal of the Synopsis too, in the same commit: the author's, or Brainstorming's.
   return { read: (paths: readonly string[]) => outlineFilesAt(source, paths), readOther: async (path: string) => (await source.readFiles([path]))[0]?.content ?? null, commit: (changes: Parameters<typeof commitWithJournal>[1], message: string) => commitWithJournal(source, changes, message, journal) };
+}
+
+/** Story Bible proposals use the same local working copy as the Synopsis, but do not add an outline journal entry. */
+async function bibleWorkingCopy(book: BookEntry, branch: string) {
+  const { browserOutlineSource } = await import("@/outline/outlineSource");
+  const source = browserOutlineSource(book, branch);
+  return {
+    read: async (paths: readonly string[]) => {
+      const files = new Map((await source.readFiles([...paths])).map((file) => [file.path, { content: file.content, sha: file.hash }]));
+      return paths.map((path) => files.get(path) ?? null);
+    },
+    readOther: async (path: string) => (await source.readFiles([path]))[0]?.content ?? null,
+    commit: (changes: Parameters<typeof source.commit>[0], message: string) => source.commit(changes, message),
+  };
 }
 
 // Brainstorming's own parts (the Copilot's mode on the Synopsis page): loaded the first time the panel is in that mode, and only the Synopsis page enters it.
@@ -2595,9 +2609,11 @@ export function AssistantPanel() {
     try {
       // The outline is saved where the Outline page saves it: one local commit in the book's working copy, published with the book (the usual
       // path saves a local commit too, and sends it at once with the sync when GitHub can be reached).
-      const outline = isOutlineProposal(action) ? await outlineWorkingCopy(book, branch, { by: currentSession?.mode === "brainstorming" ? "brainstorming" : "author", language: structures[book.id]?.language }) : null;
-      const currentFiles = outline
-        ? await outline.read(updates.map((update) => update.path))
+      const workingCopy = isOutlineProposal(action)
+        ? await outlineWorkingCopy(book, branch, { by: currentSession?.mode === "brainstorming" ? "brainstorming" : "author", language: structures[book.id]?.language })
+        : isBibleProposal(action) ? await bibleWorkingCopy(book, branch) : null;
+      const currentFiles = workingCopy
+        ? await workingCopy.read(updates.map((update) => update.path))
         : await Promise.all(updates.map((update) => optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, update.path, signal))));
       if (!ownsConfirmedMutation(operation)) return;
       let results: Record<string, AppliedFileUpdateResult> = {};
@@ -2610,7 +2626,7 @@ export function AssistantPanel() {
       }));
       // A locked decision of the book holds back a change that goes against it: nothing is applied, and the author decides (apply it anyway, or leave it).
       if (!options.confirmLocked) {
-        const held = await conflictsOfChanges({ token, book, branch, signal, ...(outline ? { read: outline.readOther } : {}), changes: updates.map((update, index) => ({ path: update.path, before: currentFiles[index]?.content ?? null, after: update.content })) });
+        const held = await conflictsOfChanges({ token, book, branch, signal, ...(workingCopy ? { read: workingCopy.readOther } : {}), changes: updates.map((update, index) => ({ path: update.path, before: currentFiles[index]?.content ?? null, after: update.content })) });
         if (!ownsConfirmedMutation(operation)) return;
         if (held.length) {
           useAssistantStore.getState().updateMessage(message.id, { action: { ...action, held, heldPaths: updates.map((update) => update.path) } });
@@ -2621,7 +2637,7 @@ export function AssistantPanel() {
       const messageText = `Apply ${updates.length} Copilot file update${updates.length === 1 ? "" : "s"}`;
       let scriptResult: Awaited<ReturnType<typeof commitCanonicalScriptMutation>> | null = null;
       let delivery: MutationDelivery | undefined;
-      if (outline) await outline.commit(mutations.map(({ path, content, expectedCurrentHash }) => ({ path, content, expectedHash: expectedCurrentHash })), messageText);
+      if (workingCopy) await workingCopy.commit(mutations.map(({ path, content, expectedCurrentHash }) => ({ path, content, expectedHash: expectedCurrentHash })), messageText);
       else {
         const expectedRemoteHeadSha = await resolveRepositoryHeadForMutation({ token, book, branch, signal });
         if (!ownsConfirmedMutation(operation)) return;
@@ -2864,9 +2880,11 @@ export function AssistantPanel() {
     try {
       const applied = action.updates.filter((update) => update.status === "applied" || update.appliedHash);
       if (!applied.length) throw new Error("No applied file updates are available to undo.");
-      const outline = isOutlineProposal(action) ? await outlineWorkingCopy(book, branch, { by: currentSession?.mode === "brainstorming" ? "brainstorming" : "author", language: structures[book.id]?.language }) : null;
-      const currentFiles = outline
-        ? await outline.read(applied.map((update) => update.path))
+      const workingCopy = isOutlineProposal(action)
+        ? await outlineWorkingCopy(book, branch, { by: currentSession?.mode === "brainstorming" ? "brainstorming" : "author", language: structures[book.id]?.language })
+        : isBibleProposal(action) ? await bibleWorkingCopy(book, branch) : null;
+      const currentFiles = workingCopy
+        ? await workingCopy.read(applied.map((update) => update.path))
         : await Promise.all(applied.map((update) => optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, update.path, signal))));
       if (!ownsConfirmedMutation(operation)) return;
       const mutations = await Promise.all(applied.map(async (update, index) => {
@@ -2879,7 +2897,7 @@ export function AssistantPanel() {
       const messageText = `Undo ${applied.length} Copilot file update${applied.length === 1 ? "" : "s"}`;
       let scriptResult: Awaited<ReturnType<typeof commitCanonicalScriptMutation>> | null = null;
       let delivery: MutationDelivery | undefined;
-      if (outline) await outline.commit(mutations.map(({ path, content, expectedCurrentHash }) => ({ path, content, expectedHash: expectedCurrentHash })), messageText);
+      if (workingCopy) await workingCopy.commit(mutations.map(({ path, content, expectedCurrentHash }) => ({ path, content, expectedHash: expectedCurrentHash })), messageText);
       else {
         const expectedRemoteHeadSha = await resolveRepositoryHeadForMutation({ token, book, branch, signal });
         const priorLedger = applied.find((update) => update.path === "state/script-ledger.md")?.previousContent;

@@ -66,8 +66,8 @@ beforeEach(() => {
 });
 
 describe("Brainstorming's registry", () => {
-  it("has exactly its ten tools, none of the Copilot's, and the Copilot's registry has none of them", () => {
-    expect(brainstormToolIds()).toEqual(["read_synopsis", "read_synopsis_entry", "read_chapter_summary", "read_canon_entry", "propose_synopsis_edits", "import_synopsis_text", "check_synopsis", "save_brainstorm_notes", "propose_bible_decisions", "ask_the_room"]);
+  it("has exactly its eleven tools, none of the Copilot's, and the Copilot's registry has none of them", () => {
+    expect(brainstormToolIds()).toEqual(["read_synopsis", "read_synopsis_entry", "read_chapter_summary", "read_canon_entry", "propose_synopsis_edits", "import_synopsis_text", "check_synopsis", "save_brainstorm_notes", "propose_bible_edits", "propose_bible_decisions", "ask_the_room"]);
     expect(brainstormToolIds()).toEqual([...BRAINSTORM_TOOL_IDS]);
     ensureBuiltinCopilotToolsRegistered();
     const copilot = copilotToolRegistry.list().map((tool) => tool.id);

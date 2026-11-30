@@ -11,11 +11,12 @@ import { MAX_TOOL_ROUNDS, clipToolResults, parseToolTurn, runToolLoop, type Tool
 import { splitPrompt } from "@/assistant/promptMaterial";
 import { conversationText } from "@/assistant/contextBudget";
 import { classifyMutationIntent } from "@/assistant/mutationIntent";
+import { brainstormerPrompt } from "narrarium-engine";
 import type { BookStructure } from "@/types/book";
 import { BRAINSTORMING_CAPABILITY, type AppSettings, type BookEntry } from "@/types/settings";
 
 /**
- * Brainstorming's turn: what the author asks, answered from the Synopsis of the book and nothing else, with its own tools only. Each round asks the model
+ * Brainstorming's turn: what the author asks, answered from the Synopsis and shared Story Bible of the book, with its own tools only. Each round asks the model
  * through the AI router like any request of the Copilot, with the same deadlines, retries and costs, but for its own task (`brainstorming`), which has its row
  * in the router and, while it has no route of its own, follows the Copilot's; the model answers with one JSON object, its reply and the tools it calls, which
  * works with any model. The results of the read tools come back to it in the next round; a proposal ends the turn. Loaded with the first request of the mode.
@@ -98,7 +99,7 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
   // The book first, then the conversation, then the request and what the tools read: each turn of a conversation, and each round of a turn, has in common with the one before everything up to where it differs,
   // which a provider that caches the start of a prompt serves from its cache (with the request first, as it was, they had in common only the instructions). The words are the same as before; only their order is not.
   const messages = (results: readonly string[], last: boolean): LlmMessage[] => [
-    { role: "system", content: `${brainstormSystemPrompt(language)}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
+    { role: "system", content: `${brainstormSystemPrompt(language)}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
     {
       role: "user",
       content: [

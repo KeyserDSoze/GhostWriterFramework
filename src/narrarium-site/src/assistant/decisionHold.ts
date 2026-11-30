@@ -1,4 +1,4 @@
-import { BIBLE_DECISIONS_FILE, decisionConflictText, decisionConflicts, emptyBibleDecisions, lockedDecisions, readBibleDecisions, type BibleDecisions, type ChangedFile, type DecisionConflict } from "narrarium-engine";
+import { BIBLE_DECISIONS_FILE, decisionConflictText, decisionConflicts, emptyBibleDecisions, lockedDecisions, requireBibleDecisions, type BibleDecisions, type ChangedFile, type DecisionConflict } from "narrarium-engine";
 import { readFileWithSha } from "@/github/githubClient";
 import { optionalRepositoryRead } from "@/repository/repositoryError";
 import type { BookEntry } from "@/types/settings";
@@ -14,15 +14,10 @@ import type { BookEntry } from "@/types/settings";
  * when it is written). `read` says how a file is read where the caller already has a way (the Synopsis page's source).
  */
 export async function loadBookDecisions(input: { token: string; book: BookEntry; branch: string; signal?: AbortSignal; read?: (path: string) => Promise<string | null> }): Promise<BibleDecisions> {
-  try {
-    const content = input.read
-      ? await input.read(BIBLE_DECISIONS_FILE)
-      : (await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, BIBLE_DECISIONS_FILE, input.signal)))?.content ?? null;
-    return content === null ? emptyBibleDecisions() : readBibleDecisions(content).value;
-  } catch {
-    input.signal?.throwIfAborted();
-    return emptyBibleDecisions();
-  }
+  const content = input.read
+    ? await input.read(BIBLE_DECISIONS_FILE)
+    : (await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, BIBLE_DECISIONS_FILE, input.signal)))?.content ?? null;
+  return content === null ? emptyBibleDecisions() : requireBibleDecisions(content);
 }
 
 /** What of a change goes against a locked decision, given what the files hold now (`before`) and would hold after. Nothing is read when no decision is locked. */

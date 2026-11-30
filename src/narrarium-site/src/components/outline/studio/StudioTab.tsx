@@ -152,6 +152,7 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
             <div className="flex flex-wrap gap-2">
               {running && !view.busyInAnotherTab && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void commands.pause("after-step")}><Pause className="h-4 w-4" aria-hidden="true" />{t("design.studio.status.pause")}</Button>}
               {!running && state?.question && <Button size="sm" asChild><Link to={autopilotLiveHref(book.id)}>{t("design.studio.status.answer")}</Link></Button>}
+              {!running && choosingPitch && <Button size="sm" asChild><a href="#studio-design-pitches">{t("design.studio.status.choosePitch")}</a></Button>}
               {!running && !state?.question && <Button size="sm" data-design-resume="" disabled={busy !== null || choosingPitch || Boolean(block && block !== "written")} aria-describedby={choosingPitch ? "studio-choose-hint" : undefined} onClick={() => void commands.resume()}><Play className="h-4 w-4" aria-hidden="true" />{t("design.studio.status.resume")}</Button>}
             </div>
             {choosingPitch && !running && <p id="studio-choose-hint" className="text-xs text-muted-foreground">{t("designReview.alternatives.resumeHint")}</p>}
@@ -209,6 +210,12 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
         </section>
       )}
 
+      {(entries.length > 0 || state?.design?.alternatives || state?.design?.rubric || state?.design?.coherence) && (
+        <Suspense fallback={null}>
+          <StudioReviews book={book} state={state} entries={entries} running={running} designing={status.kind === "active"} serverWithoutReview={serverWithoutReview} designBlock={block} />
+        </Suspense>
+      )}
+
       <Suspense fallback={null}><SynopsisReview book={book} source={source} refresh={refresh} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} running={running} designRan={Boolean(state?.design)} onChanged={studioChanged} mergeQueue={state?.merge ? state.merge.chapters.filter((chapter) => !state.merge!.done.includes(chapter)) : []} designing={status.kind === "active"} /></Suspense>
 
       <Suspense fallback={null}><DesignHistory source={source} refresh={refresh} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} onChanged={studioChanged} /></Suspense>
@@ -229,12 +236,6 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
             <Button type="button" size="sm" variant="outline" onClick={() => onShowTab("bible")}><BookMarked className="h-4 w-4" aria-hidden="true" />{t("bibleStudio.studio.open")}</Button>
           </div>
         </section>
-      )}
-
-      {(entries.length > 0 || state?.design?.alternatives || state?.design?.rubric || state?.design?.coherence) && (
-        <Suspense fallback={null}>
-          <StudioReviews book={book} state={state} entries={entries} running={running} designing={status.kind === "active"} serverWithoutReview={serverWithoutReview} designBlock={block} />
-        </Suspense>
       )}
 
       <section aria-labelledby="studio-brainstorm-title" className="flex flex-col gap-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:flex-row sm:items-center">

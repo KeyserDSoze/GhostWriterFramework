@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.167.2",
+    "date": "2026-11-30",
+    "en": {
+      "title": "Synopsis, Bible and Studio now work as one design workflow",
+      "summary": "The Synopsis page now explains when the Autopilot is improving the plan, when it is writing chapters and when it is waiting for you, while Brainstorming can review and propose changes to the same Story Bible that the writing follows.",
+      "changes": [
+        "A persistent workflow notice connects Synopsis, Bible, Studio and the live Autopilot, and takes you directly to the pitch that needs a choice.",
+        "The Bible explains what its shared constraints do; the audience lives there once, and Brainstorming proposals show the real file differences before you apply them.",
+        "Save all and Ctrl+S now include open Bible drafts, Autopilot configuration and permanent rules, with conflict protection when a file changes elsewhere.",
+        "Multiple decision and question drafts in the Bible are saved together without overwriting one another, and a failed read cannot turn into an empty Story Bible.",
+        "Locked-decision stops and unreadable Story Bible files now point to a clear explanation and the place to fix them."
+      ]
+    },
+    "it": {
+      "title": "Sinossi, Bibbia e Studio ora lavorano come un unico flusso di progetto",
+      "summary": "La pagina della Sinossi ora spiega quando l'autopilot sta migliorando il piano, quando scrive i capitoli e quando sta aspettando te; Brainstorming può inoltre esaminare e proporre modifiche alla stessa Bibbia della storia seguita dalla scrittura.",
+      "changes": [
+        "Un avviso sempre visibile collega Sinossi, Bibbia, Studio e autopilot in diretta, e porta direttamente al pitch che richiede una scelta.",
+        "La Bibbia spiega a cosa servono i vincoli condivisi; il pubblico vive lì una sola volta e le proposte di Brainstorming mostrano le differenze reali prima di essere applicate.",
+        "Salva tutto e Ctrl+S includono ora le bozze aperte della Bibbia, la configurazione dell'autopilot e le regole permanenti, con protezione dai conflitti quando un file cambia altrove.",
+        "Più bozze di decisioni e domande nella Bibbia vengono salvate insieme senza sovrascriversi, e una lettura fallita non può trasformarsi in una Bibbia vuota.",
+        "Gli stop dovuti a decisioni bloccate e i file illeggibili della Bibbia rimandano ora a una spiegazione chiara e al punto in cui correggerli."
+      ]
+    }
+  },
+  {
     "version": "0.167.1",
     "date": "2026-11-30",
     "en": {

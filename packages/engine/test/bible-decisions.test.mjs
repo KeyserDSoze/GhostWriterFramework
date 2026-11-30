@@ -17,8 +17,14 @@ const {
   openQuestions,
   readBibleDecisions,
   readBibleThreads,
+  requireBibleDecisions,
+  requireBibleThemes,
+  requireBibleThreads,
+  requireBibleWorld,
   serializeBibleDecisions,
+  serializeBibleThemes,
   serializeBibleThreads,
+  serializeBibleWorld,
   setDecisionStatus,
 } = engine;
 
@@ -56,6 +62,7 @@ questions:
 
 Notes the author keeps here.
 `;
+const VALID_FILE = FILE.replace("\n  - id: d-003\n  - just text", "");
 
 test("the log is read softly: ids, days, chapters as numbers or references, what cannot be read said and left out, the notes kept", () => {
   const { value, problems } = readBibleDecisions(FILE);
@@ -69,6 +76,30 @@ test("the log is read softly: ids, days, chapters as numbers or references, what
   assert.deepEqual(openQuestions(value).map((question) => question.id), ["q-001"]);
   assert.deepEqual(readBibleDecisions(null).value, { decisions: [], questions: [], notes: "" });
   assert.match(readBibleDecisions("---\ndecisions: nope\n---\n").problems.join(), /decisions must be a list/);
+});
+
+test("a tool may read malformed decisions softly, but trusted consumers and every writer refuse the file instead of treating it as empty or replacing its contents", () => {
+  const malformed = "---\ndecisions: [\n---\n\nDo not lose this.\n";
+  assert.ok(readBibleDecisions(malformed).problems.length > 0);
+  assert.throws(() => requireBibleDecisions(malformed), /Correct the frontmatter of bible\/decisions\.md/);
+  assert.throws(() => serializeBibleDecisions({ decisions: [] }, malformed), /Correct the frontmatter of bible\/decisions\.md/);
+  assert.throws(() => requireBibleThreads(malformed), /Correct the frontmatter of bible\/threads\.md/);
+  assert.throws(() => serializeBibleThreads({ threads: [] }, malformed), /Correct the frontmatter of bible\/threads\.md/);
+  assert.throws(() => serializeBibleThemes({ themes: [] }, malformed), /Correct the frontmatter of bible\/themes\.md/);
+  assert.throws(() => serializeBibleWorld({ rules: [] }, malformed), /Correct the frontmatter of bible\/world\.md/);
+
+  const badDecision = "---\ndecisions:\n  - not-a-decision\n---\n";
+  const badThread = "---\nthreads:\n  - not-a-thread\n---\n";
+  const badThemes = "---\nthemes: { truth: true }\ntone: [tense]\n---\n";
+  const badWorld = "---\nrules: { time: cannot-repeat }\n---\n";
+  assert.throws(() => requireBibleDecisions(badDecision), /a decision is not a mapping/);
+  assert.throws(() => serializeBibleDecisions({ decisions: [] }, badDecision), /a decision is not a mapping/);
+  assert.throws(() => requireBibleThreads(badThread), /thread is not a mapping/);
+  assert.throws(() => serializeBibleThreads({ threads: [] }, badThread), /thread is not a mapping/);
+  assert.throws(() => requireBibleThemes(badThemes), /themes must be a list or text/);
+  assert.throws(() => serializeBibleThemes({ themes: [] }, badThemes), /themes must be a list or text/);
+  assert.throws(() => requireBibleWorld(badWorld), /rules must be a list or text/);
+  assert.throws(() => serializeBibleWorld({ rules: [] }, badWorld), /rules must be a list or text/);
 });
 
 test("writing the log keeps what the engine does not manage, and reading it back gives the same", () => {
@@ -158,13 +189,13 @@ test("a change that touches a locked decision is held: the entry of its chapters
 
 test("a change that alters or removes a locked decision in the log is held: only the author unlocks", () => {
   const { value } = readBibleDecisions(FILE);
-  const unlocked = setDecisionStatus(FILE, "d-001", "open");
-  const kept = serializeBibleDecisions({ ...value, notes: "Other notes" }, FILE);
-  assert.deepEqual(decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: FILE, after: unlocked }], value).map((conflict) => conflict.kind), ["unlock"]);
-  assert.deepEqual(decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: FILE, after: null }], value).map((conflict) => conflict.kind), ["unlock"]);
-  assert.deepEqual(decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: FILE, after: kept }], value), []);
-  const added = captureDecision(FILE, { decision: "Another one", by: "copilot" }, NOW);
-  assert.deepEqual(decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: FILE, after: added.content }], value), []);
+  const unlocked = setDecisionStatus(VALID_FILE, "d-001", "open");
+  const kept = serializeBibleDecisions({ ...value, notes: "Other notes" }, VALID_FILE);
+  assert.deepEqual(decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: VALID_FILE, after: unlocked }], value).map((conflict) => conflict.kind), ["unlock"]);
+  assert.deepEqual(decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: VALID_FILE, after: null }], value).map((conflict) => conflict.kind), ["unlock"]);
+  assert.deepEqual(decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: VALID_FILE, after: kept }], value), []);
+  const added = captureDecision(VALID_FILE, { decision: "Another one", by: "copilot" }, NOW);
+  assert.deepEqual(decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: VALID_FILE, after: added.content }], value), []);
 });
 
 test("a conflict is told in English and in Italian, with the decision and what to do", () => {

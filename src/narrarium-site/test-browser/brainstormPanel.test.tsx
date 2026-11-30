@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { BookConflictError, parseOutlineJournal, sha256Hex, type BookFileChange } from "narrarium-engine";
+import { BIBLE_THEMES_FILE, BookConflictError, parseOutlineJournal, sha256Hex, type BookFileChange } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({
   chats: new Map<string, unknown>(),
@@ -33,7 +33,8 @@ vi.mock("@/outline/outlineSource", async (original) => ({
     files: async () => Promise.all([...mocks.files].map(async ([path, content]) => ({ path, content, hash: await sha256Hex(content) }))),
     commit: mocks.commit,
     readState: async () => mocks.state,
-    readFiles: async () => [],
+    readFiles: async (paths: string[]) => paths.filter((path) => mocks.files.has(path)).map((path) => ({ path, content: mocks.files.get(path)!, hash: `hash:${path}` })),
+    readFolder: async (prefix: string) => Promise.all([...mocks.files].filter(([path]) => path.startsWith(prefix)).map(async ([path, content]) => ({ path, content, hash: await sha256Hex(content) }))),
   }),
 }));
 vi.mock("@/assistant/mutationRefresh", async (original) => ({ ...await original<typeof import("@/assistant/mutationRefresh")>(), refreshBookAfterMutation: mocks.refresh }));
@@ -221,6 +222,37 @@ describe("a proposal of Brainstorming", () => {
       { number: 2, title: "The key", slug: "002-the-key", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [scene], outlineDigest: "0123456789abcdef" },
       { number: 3, title: "The vault", slug: "003-the-vault", summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [], outlineDigest: "0123456789abcdef" },
     ] } };
+  });
+
+  describe("a Story Bible proposal of Brainstorming", () => {
+    it("shows it as Bible work and applies it through the local working copy with one expected hash", async () => {
+      const before = "---\ntype: bible\nid: bible:themes\ntone: Tense\n---\n";
+      const after = "---\ntype: bible\nid: bible:themes\ntone: Intimate suspense\n---\n";
+      mocks.files = new Map([[BIBLE_THEMES_FILE, before]]);
+      const session = createEmptyAssistantSession(TARGET.title, undefined, { bookId: "book" });
+      session.messages = [{
+        id: "bible",
+        role: "assistant",
+        text: "Use a more intimate tone.",
+        action: {
+          kind: "apply-file-updates", bookId: "book", toolId: "edit-outline", owner: "", repo: "", branch: "main",
+          updates: [{ path: BIBLE_THEMES_FILE, content: after, reason: "Shared tone" }],
+          sourceRevisions: { [BIBLE_THEMES_FILE]: await sha256Hex(before) },
+          sourceRevision: "unused", generatedAt: new Date().toISOString(),
+        },
+      }];
+      useAssistantStore.setState({ currentSession: session, brainstorming: TARGET });
+      panel();
+      const card = await screen.findByRole("region", { name: "brainstorm.proposal.bibleTitle" });
+      expect(card).toHaveAttribute("data-brainstorm-proposal", "bible");
+      fireEvent.click(within(card).getByRole("button", { name: "brainstorm.proposal.applyBible" }));
+      await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(1));
+      expect(mocks.commit.mock.calls[0][0]).toEqual([{ path: BIBLE_THEMES_FILE, content: after, expectedHash: await sha256Hex(before) }]);
+      await within(card).findByText("brainstorm.proposal.applied");
+      fireEvent.click(within(card).getByRole("button", { name: /brainstorm\.proposal\.undo/ }));
+      await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(mocks.files.get(BIBLE_THEMES_FILE)).toBe(before));
+    });
   });
 
   it("says what the autopilot will do and shows every difference before anything is applied, asks once more, then applies where the Synopsis page saves, and undoes", async () => {

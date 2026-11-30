@@ -11,9 +11,11 @@ const designIt = {
     },
     bible: {
       title: "La Bibbia del libro",
-      intro: "Tutto ciò che il libro sa della sua storia, composto dai suoi file: il progetto della storia, il mondo, i personaggi, i luoghi, le fazioni, gli oggetti e i segreti con il loro registro. Ogni parte si modifica dove vive; i temi, il tono e le regole del mondo stanno in bible/.",
+      intro: "I vincoli condivisi della storia. Temi, tono, pubblico, regole del mondo e decisioni bloccate guidano ogni passo del progetto, ogni capitolo che scrive l'autopilot, il Copilot e Brainstorming. Qui modifichi i valori strutturati; personaggi, luoghi e segreti si aprono nelle loro pagine. I controlli confrontano questa Bibbia con la Sinossi.",
       loading: "Lettura della Bibbia…",
       failed: "Non è stato possibile leggere la Bibbia.",
+      staleFailed: "Non è stato possibile aggiornare la Bibbia. La versione mostrata è l'ultima letta: riprova prima di modificare.",
+      unreadableTitle: "Questi file della Bibbia non si possono leggere o riscrivere in sicurezza",
       noFolder: "La Bibbia legge la copia di lavoro del libro in questo browser, che qui non è disponibile.",
       nav: "Parti della Bibbia",
       sections: {
@@ -53,6 +55,8 @@ const designIt = {
       },
       saved: "Salvato.",
       conflict: "Il file è cambiato altrove e non è stato sovrascritto: rileggi la Bibbia.",
+      changedElsewhere: "Questo file della Bibbia è cambiato altrove. La tua bozza è ancora qui e non è stata sovrascritta. Ricarica questo editor per usare il file più recente; ricaricare scarta la bozza.",
+      reloadDraft: "Ricarica questo editor",
       saveFailed: "Non è stato possibile salvare.",
       open: "Apri {{name}}",
       fields: {
@@ -116,6 +120,7 @@ const designIt = {
         step: "Ora: {{step}}",
         paused: "La progettazione è in pausa.",
         waiting: "La progettazione aspetta la tua risposta a una domanda del direttore.",
+        choosePitch: "Scegli ora il pitch",
         answer: "Rispondi nella pagina dell'autopilot",
         resume: "Prosegui la progettazione",
         pause: "Pausa dopo questo passo",

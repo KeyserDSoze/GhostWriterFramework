@@ -4,7 +4,7 @@ import { isNavDrawerMove } from "@/components/layout/navDrawerStep";
 import { useSaveStore } from "@/store/saveStore";
 
 export function useDirtyNavigationGuard(message: string) {
-  const dirty = useSaveStore((state) => Boolean(state.current?.dirty));
+  const dirty = useSaveStore((state) => Boolean(state.current?.dirty || Object.values(state.parts).some((part) => part.dirty)));
   // Opening and closing the menu of a phone takes a step in the history on the same page: it leaves nothing, so it asks nothing.
   const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => dirty && !isNavDrawerMove(currentLocation, nextLocation), [dirty]);
   const blocker = useBlocker(shouldBlock);

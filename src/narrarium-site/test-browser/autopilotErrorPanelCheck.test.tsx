@@ -28,7 +28,7 @@ const AZURE = { id: "az", name: "Studio Azure", provider: "azure_openai", endpoi
 const first = compatible("gw", [chatModel("muse")], { name: "LlmProxy" });
 const second = compatible("lm", [chatModel("local")], { name: "LM Studio" });
 const KEY = first.integration.apiKey;
-const KINDS: AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "config", "provider", "unknown"];
+const KINDS: AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "unknown"];
 const OFFERED: AutopilotErrorKind[] = ["network", "auth", "timeout", "provider"];
 
 const detailOf = (id: string | undefined, patch: Partial<AutopilotErrorDetail> = {}): AutopilotErrorDetail => ({ endpoint: first.endpoint.base, model: "muse", provider: "openai", ...(id ? { integration: id } : {}), status: 401, attempt: 1, retries: 3, ...patch });

@@ -18,15 +18,15 @@ export interface OutlineSource {
   /** The autopilot's state (`autopilot/state.json`), for the plan: `null` when the book has none or it cannot be read. */
   readState(): Promise<AutopilotState | null>;
   /** Other files of the book (the canon an entry mentions, for the assistant), the ones that exist. */
-  readFiles(paths: string[]): Promise<Array<{ path: string; content: string }>>;
+  readFiles(paths: string[]): Promise<OutlineFile[]>;
   /** The text files of a folder of the book (`characters/`, `bible/`…), with their text and hash: what the Bible composes. Absent: the source cannot list a folder. */
   readFolder?(prefix: string): Promise<OutlineFile[]>;
 }
 
-async function readFrom(store: BookStore, paths: string[]): Promise<Array<{ path: string; content: string }>> {
+async function readFrom(store: BookStore, paths: string[]): Promise<OutlineFile[]> {
   if (!paths.length) return [];
   const files = store.readMany ? await store.readMany(paths) : (await Promise.all(paths.map((path) => store.read(path)))).filter((file) => file !== null);
-  return files.map((file) => ({ path: file.path, content: file.content }));
+  return files.map((file) => ({ path: file.path, content: file.content, hash: file.hash }));
 }
 
 const OUTLINE_PREFIX = "outline/";

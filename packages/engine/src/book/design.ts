@@ -1,4 +1,4 @@
-import { parseMarkdown, renderMarkdown } from "../markdown/frontmatter.js";
+import { FrontmatterError, assertFrontmatterReadable, parseMarkdown, renderMarkdown } from "../markdown/frontmatter.js";
 import { sha256Hex } from "../util/hash.js";
 import { clipText, isItalian, truncate } from "../util/text.js";
 import type { BibleThread } from "./bible.js";
@@ -539,15 +539,54 @@ export function readBibleThemes(content: string | null | undefined): BibleThemes
   return { themes: lines(document.frontmatter.themes), tone: text(document.frontmatter.tone), audience: text(document.frontmatter.audience), notes: document.body };
 }
 
+function listProblem(value: unknown, key: string): string | null {
+  if (value === undefined || value === null || typeof value === "string") return null;
+  if (!Array.isArray(value)) return `${key} must be a list or text`;
+  return value.every((item) => typeof item === "string" || typeof item === "number") ? null : `${key} contains a value that is not text`;
+}
+
+function scalarProblem(value: unknown, key: string): string | null {
+  return value === undefined || value === null || typeof value === "string" || typeof value === "number" ? null : `${key} must be text`;
+}
+
+/** Problems that would cause a trusted reader or a rewrite to lose structured Story Bible values. */
+export function bibleThemesProblems(content: string | null | undefined): string[] {
+  const document = parseMarkdown(content ?? "");
+  if (document.error) return [`the frontmatter cannot be read: ${document.error}`];
+  return [listProblem(document.frontmatter.themes, "themes"), scalarProblem(document.frontmatter.tone, "tone"), scalarProblem(document.frontmatter.audience, "audience")].filter((problem): problem is string => Boolean(problem));
+}
+
+export function requireBibleThemes(content: string | null | undefined, language?: string): BibleThemes {
+  const problems = bibleThemesProblems(content);
+  if (problems.length) throw new FrontmatterError(BIBLE_THEMES_FILE, problems.join("; "), undefined, language);
+  return readBibleThemes(content);
+}
+
 /** The rules of the world from `bible/world.md` (empty when the file has none). */
 export function readBibleWorld(content: string | null | undefined): BibleWorld {
   const document = parseMarkdown(content ?? "");
   return { rules: lines(document.frontmatter.rules), notes: document.body };
 }
 
+/** Problems that would cause a trusted reader or a rewrite to lose world rules. */
+export function bibleWorldProblems(content: string | null | undefined): string[] {
+  const document = parseMarkdown(content ?? "");
+  if (document.error) return [`the frontmatter cannot be read: ${document.error}`];
+  const problem = listProblem(document.frontmatter.rules, "rules");
+  return problem ? [problem] : [];
+}
+
+export function requireBibleWorld(content: string | null | undefined, language?: string): BibleWorld {
+  const problems = bibleWorldProblems(content);
+  if (problems.length) throw new FrontmatterError(BIBLE_WORLD_FILE, problems.join("; "), undefined, language);
+  return readBibleWorld(content);
+}
+
 /** `bible/themes.md` with these themes and this tone; the keys of `existing` that the format does not manage are kept. */
 export function serializeBibleThemes(value: Partial<BibleThemes>, existing?: string | null): string {
+  requireBibleThemes(existing);
   const document = parseMarkdown(existing ?? "");
+  assertFrontmatterReadable(BIBLE_THEMES_FILE, document);
   const themes = lines(value.themes ?? []);
   const tone = (value.tone ?? "").trim();
   // The audience is kept as it is in the file when the caller does not say it: a caller that knows nothing of it must not take it away.
@@ -565,7 +604,9 @@ export function serializeBibleThemes(value: Partial<BibleThemes>, existing?: str
 
 /** `bible/world.md` with these rules; the keys of `existing` that the format does not manage are kept. */
 export function serializeBibleWorld(value: Partial<BibleWorld>, existing?: string | null): string {
+  requireBibleWorld(existing);
   const document = parseMarkdown(existing ?? "");
+  assertFrontmatterReadable(BIBLE_WORLD_FILE, document);
   const rules = lines(value.rules ?? []);
   return renderMarkdown({
     ...document.frontmatter,

@@ -34,9 +34,9 @@ const NO_ACTIVITIES: AutopilotActivity[] = [];
 const NO_EVENTS: AutopilotEvent[] = [];
 
 /** The failures whose words are what a person needs to read, so they are said in the alert and not kept for the technical details: a configuration error names the models. */
-const WORDS_ARE_THE_POINT = new Set(["unknown", "profile", "config"]);
+const WORDS_ARE_THE_POINT = new Set(["unknown", "profile", "locked_decision", "config"]);
 /** The failures that may name a file of the book. */
-const NAMES_FILES = new Set(["conflict", "profile", "unknown"]);
+const NAMES_FILES = new Set(["conflict", "profile", "locked_decision", "unknown"]);
 /** Where «Retry later» is changed: its card in the configuration. */
 const RETRY_LATER_HASH = "autopilot-retry";
 
@@ -369,6 +369,11 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
         {offered.integrations && (
           <Button asChild size="sm" variant={offered.first === "integrations" && !canSkip ? "default" : "outline"}>
             <Link to="/app/settings/ai-integrations">{t("autopilot.failure.actions.integrations")}</Link>
+          </Button>
+        )}
+        {kind === "locked_decision" && (
+          <Button asChild size="sm" variant="outline">
+            <Link to={`/app/books/${encodeURIComponent(bookId)}/outline?tab=bible#bible-decisions`}>{t("autopilot.failure.actions.openBible")}</Link>
           </Button>
         )}
         {offered.router && (

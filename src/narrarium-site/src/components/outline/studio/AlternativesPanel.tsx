@@ -71,7 +71,7 @@ export function AlternativesPanel({ view, disabled, onChoose }: AlternativesPane
   const chosen = view.pitches.find((entry) => entry.chosen);
   const recommended = view.pitches.find((entry) => entry.recommended);
   return (
-    <section aria-labelledby="studio-alternatives-title" data-design-alternatives className="space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
+    <section id="studio-design-pitches" aria-labelledby="studio-alternatives-title" data-design-alternatives className="scroll-mt-24 space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
       <h2 id="studio-alternatives-title" className="flex items-center gap-2 text-lg font-semibold"><Lightbulb className="h-5 w-5 text-primary" aria-hidden="true" />{t("designReview.alternatives.title")}</h2>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("designReview.alternatives.intro")}</p>
       {view.waiting && recommended && (
