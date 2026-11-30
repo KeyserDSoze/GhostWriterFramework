@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.162.1",
+    "date": "2026-11-29",
+    "en": {
+      "title": "After the phone wakes up, the page no longer shows the book as it was left while it waits for a request the network dropped",
+      "summary": "When the connection to your personal server dies with the download of a book's state on its way, the browser waits a minute for that request to give up, and the download the page asks for after reconnecting waited behind it: the counts of chapters and scenes and the step that runs stayed as they were left. Now the request that was on its way is given up when the connection is opened again, and the book is downloaded at once.",
+      "changes": [
+        "The download of a book's state that was in flight when the connection to your personal server was lost is given up as soon as the connection is open again, and the page downloads the book again at once, instead of waiting behind it for up to a minute.",
+        "What was given up is not shown as an error of the book.",
+        "A download of a connection that is alive is never given up.",
+        "It works with the personal server you already have: nothing to update there."
+      ]
+    },
+    "it": {
+      "title": "Dopo il risveglio del telefono la pagina non mostra più il libro com'era rimasto mentre aspetta una richiesta che la rete ha lasciato cadere",
+      "summary": "Quando il collegamento al tuo server personale muore mentre il download dello stato di un libro è in corso, il browser aspetta un minuto che quella richiesta si arrenda, e il download che la pagina chiede dopo la riconnessione aspettava dietro di essa: i conteggi di capitoli e scene e il passo in corso restavano com'erano. Ora la richiesta che era in corso viene lasciata cadere quando il collegamento è di nuovo aperto, e il libro viene scaricato subito.",
+      "changes": [
+        "Il download dello stato di un libro che era in corso quando si è perso il collegamento al tuo server personale viene lasciato cadere appena il collegamento è di nuovo aperto, e la pagina scarica di nuovo il libro subito, invece di aspettare dietro di esso fino a un minuto.",
+        "Ciò che è stato lasciato cadere non viene mostrato come un errore del libro.",
+        "Un download su un collegamento che funziona non viene mai lasciato cadere.",
+        "Funziona con il server personale che hai già: lì non c'è nulla da aggiornare."
+      ]
+    }
+  },
+  {
     "version": "0.162.0",
     "date": "2026-11-29",
     "en": {
