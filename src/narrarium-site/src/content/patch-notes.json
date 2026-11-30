@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.164.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "On a phone, the floating buttons no longer cover the page or each other",
+      "summary": "The Copilot, the autopilot, Brainstorming and the book actions used to sit over the text, the findings and the bar of the autopilot page. On a phone they are now one button that opens them.",
+      "changes": [
+        "A single round «Tools» button, bottom right, opens the book actions, the autopilot, Brainstorming and the Copilot with its voice in a stack above it. Its name says in words when an autopilot runs or waits for you. Escape, a tap outside it or changing page closes it.",
+        "On the autopilot page the bar with Resume, Run and More is no longer covered: it stays on one row and the Tools button stands above it.",
+        "The end of every page scrolls clear of the button and of the bar, also when an explanation is opened there (for example the one about a call without a measured cost).",
+        "In the «Autopilot live» panel on a phone, Resume and Run, and the choices behind them (where the book is published, where the autopilot runs), are two columns of the same size, with their words wrapped.",
+        "Tablets and computers keep their buttons where they were."
+      ]
+    },
+    "it": {
+      "title": "Sul telefono i pulsanti flottanti non coprono più la pagina né tra loro",
+      "summary": "Il Copilot, l'autopilot, il Brainstorming e le azioni del libro stavano sopra il testo, i risultati e la barra della pagina dell'autopilot. Sul telefono ora sono un solo pulsante che li apre.",
+      "changes": [
+        "Un solo pulsante tondo «Strumenti», in basso a destra, apre in pila sopra di sé le azioni del libro, l'autopilot, il Brainstorming e il Copilot con la sua voce. Il suo nome dice a parole quando un autopilot gira o aspetta te. Si chiude con Esc, con un tocco fuori o cambiando pagina.",
+        "Nella pagina dell'autopilot la barra con Riprendi, Esegui e Altro non è più coperta: resta su una riga e il pulsante Strumenti sta sopra di essa.",
+        "La fine di ogni pagina scorre libera dal pulsante e dalla barra, anche quando lì è aperta una spiegazione (per esempio quella sulla chiamata senza costo misurato).",
+        "Nel pannello «Autopilot in diretta» sul telefono, Riprendi ed Esegui, e le scelte sotto (dove si pubblica il libro, dove gira l'autopilot), sono due colonne della stessa misura, con il testo che va a capo.",
+        "Tablet e computer tengono i pulsanti dove erano."
+      ]
+    }
+  },
+  {
     "version": "0.163.0",
     "date": "2026-11-30",
     "en": {
