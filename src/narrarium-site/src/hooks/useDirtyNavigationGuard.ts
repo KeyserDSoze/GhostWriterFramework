@@ -1,12 +1,12 @@
 import { useCallback, useEffect } from "react";
 import { useBlocker, type BlockerFunction } from "react-router-dom";
 import { isNavDrawerMove } from "@/components/layout/navDrawerStep";
-import { useSaveStore } from "@/store/saveStore";
+import { hasUnsavedEdits, useSaveStore } from "@/store/saveStore";
 
 export function useDirtyNavigationGuard(message: string) {
   const dirty = useSaveStore((state) => Boolean(state.current?.dirty || Object.values(state.parts).some((part) => part.dirty)));
   // Opening and closing the menu of a phone takes a step in the history on the same page: it leaves nothing, so it asks nothing.
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => dirty && !isNavDrawerMove(currentLocation, nextLocation), [dirty]);
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => hasUnsavedEdits() && !isNavDrawerMove(currentLocation, nextLocation), []);
   const blocker = useBlocker(shouldBlock);
 
   useEffect(() => {

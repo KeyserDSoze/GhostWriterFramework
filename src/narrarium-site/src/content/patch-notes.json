@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.167.7",
+    "date": "2026-11-30",
+    "en": {
+      "title": "Navigation checks the save state at the exact moment you leave",
+      "summary": "The navigation guard now reads the current save state when a move is requested, so it no longer keeps a stale draft warning after a completed action has already consumed the form.",
+      "changes": [
+        "Starting the Autopilot and opening its live page no longer races with the unsaved-changes guard.",
+        "Other saves that complete immediately before a navigation use the same up-to-date decision, without weakening protection for drafts that are still unsaved."
+      ]
+    },
+    "it": {
+      "title": "La navigazione controlla lo stato di salvataggio nel momento esatto in cui esci",
+      "summary": "Il guardia di navigazione legge ora lo stato corrente quando viene chiesto uno spostamento, quindi non conserva più l'avviso di una bozza già consumata da un'azione conclusa.",
+      "changes": [
+        "L'avvio dell'autopilot e l'apertura della pagina in diretta non corrono più contro il guardia delle modifiche non salvate.",
+        "Gli altri salvataggi che finiscono subito prima di uno spostamento usano la stessa decisione aggiornata, senza indebolire la protezione delle bozze ancora non salvate."
+      ]
+    }
+  },
+  {
     "version": "0.167.6",
     "date": "2026-11-30",
     "en": {
