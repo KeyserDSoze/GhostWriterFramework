@@ -43,6 +43,10 @@ const goTo = (page: Page, where: string) => page.evaluate((to) => { window.histo
 const sameDocument = async (page: Page, where: string) => expect(await page.evaluate(() => (window as unknown as { __documentMark?: string }).__documentMark ?? null), `${where}: the same document`).toBe("the same document");
 
 async function openPanel(page: Page): Promise<void> {
+  // On a phone the floating buttons are one button (the tools) until it is opened, and the launcher of the panel is one of them.
+  const tools = page.locator("[data-tools-toggle]");
+  await expect.poll(async () => (await launcher(page).isVisible()) || (await tools.isVisible())).toBe(true);
+  if (!(await launcher(page).isVisible())) await tools.click();
   if ((await launcher(page).getAttribute("aria-expanded")) !== "true") await launcher(page).click();
   await expect(panel(page)).toBeVisible();
 }
