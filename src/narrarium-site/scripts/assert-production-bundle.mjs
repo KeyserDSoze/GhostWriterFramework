@@ -242,7 +242,9 @@ report.budgets.routes = {
   // at /, where the deploy's checks build it); the same rule gives the limit.
   // Raised in 0.158.0, only in gzip, with the entry (see above): at /GhostWriterFramework/ the route measures 799_325/255_879, 1_121 compressed bytes under the limit (799_184/255_840 at /).
   // Raised in 0.163.0, only in raw bytes (it was 801_000), with the entry, as the home route: at /GhostWriterFramework/ it measures 799_539, 1_461 under the limit.
-  mcp: { rawBytes: 802_000, gzipBytes: 257_500 }, // 799_539 raw at /GhostWriterFramework/ (0.163.0), 799_184/255_840 at /
+  // Raised in 0.165.0, only in gzip, by 500 bytes: the entry carries what the top bar of a phone needs to hold the essentials and keep the rest in a sheet (the media query and the title);
+  // at /GhostWriterFramework/ the route measures 799_616/256_031, 1_469 compressed bytes under the old limit, and the limit keeps 1_969 bytes of room.
+  mcp: { rawBytes: 802_000, gzipBytes: 258_000 }, // 799_616/256_031 at /GhostWriterFramework/ (0.165.0), 799_184/255_840 at /
   // Raised in 0.158.0, only in gzip, with the entry (see above): at /GhostWriterFramework/ the sign-in measures 938_345/292_220, 280 compressed bytes under the limit (938_183/292_171 at /).
   // Raised in 0.163.0, only in raw bytes (it was 940_000), with the entry, as the home route: at /GhostWriterFramework/ the sign-in measures 938_558, 1_442 under the limit.
   login: { rawBytes: 941_000, gzipBytes: 294_000 }, // 938_558 raw at /GhostWriterFramework/ (0.163.0), 938_183/292_171 at /
@@ -265,7 +267,11 @@ report.budgets.routes = {
   // chip, the retry and the report of the install) and the version of the data of the account (0.151.0: the guard and the two messages) each fitted alone, and together
   // they measure 855_793 compressed, 793 over the limit of 0.148.0. Each kept its large parts in lazy chunks; what the shell carries are their entries, the two texts that
   // are always loaded and the shared chunks, which are cut differently now. The limit follows what is measured, with 4_207 bytes of room.
-  appShell: { rawBytes: 2_745_000, gzipBytes: 860_000 }, // 2_743_468/855_793
+  // Raised in 0.165.0, only in raw bytes (the gzip limit of 860_000 stays, at 856_799 measured): the top bar of a phone keeps the essentials and holds the rest in a sheet (the costs, the
+  // branch, the repository, the panels), which put about 2_700 raw bytes in the shell: the media query that tells a phone, the sections of the sheet and their words in the two languages
+  // that are always loaded. The sheet itself (its dialog and its sections) is a chunk of its own, loaded when «More» is first pressed. At /GhostWriterFramework/ the shell measures
+  // 2_745_364/856_799; the limit leaves 1_636 bytes of room.
+  appShell: { rawBytes: 2_747_000, gzipBytes: 860_000 }, // 2_745_364/856_799 at /GhostWriterFramework/
 };
 for (const [name, budget] of Object.entries(report.budgets.routes)) {
   const actual = routeGraphs[name];

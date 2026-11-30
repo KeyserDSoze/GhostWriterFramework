@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.165.0",
+    "date": "2026-11-29",
+    "en": {
+      "title": "On a phone, the top bar shows only what you need, and the rest is one tap away",
+      "summary": "In portrait the top bar showed the menu, a cut name, the costs, the branch, a status pill, a key, a panel button and your avatar all at once. Now it keeps the essentials and a «More» button opens the rest.",
+      "changes": [
+        "On a phone in portrait the bar shows the menu, the title of the book you are in (or Narrarium), the sync status, «More» and your account. The title is no longer cut when there is room.",
+        "«More» opens a sheet with what the bar no longer shows, each under its name: the costs (a tap opens the dashboard), the branch (a tap opens the branch switcher), the repository status and its actions, and the panels and tools (the dossier, the notes, read the page, hide or show the floating buttons). The chip of a new version, when one waits, stays in the bar.",
+        "Everything stays reachable with the keyboard and a screen reader: the sheet takes the focus, Escape closes it and gives the focus back to «More».",
+        "Tablets, landscape phones and computers keep the bar as it was."
+      ]
+    },
+    "it": {
+      "title": "Sul telefono la barra in alto mostra solo ciò che serve, il resto è a un tocco",
+      "summary": "In verticale la barra in alto mostrava insieme il menu, un nome tagliato, i costi, il ramo, una pillola di stato, una chiave, un pulsante dei pannelli e il tuo avatar. Ora tiene l'essenziale e un pulsante «Altro» apre il resto.",
+      "changes": [
+        "Sul telefono in verticale la barra mostra il menu, il titolo del libro in cui sei (o Narrarium), lo stato della sincronizzazione, «Altro» e il tuo account. Il titolo non viene più tagliato quando c'è spazio.",
+        "«Altro» apre un foglio con ciò che la barra non mostra più, ciascuno sotto il suo nome: i costi (un tocco apre il pannello dei costi), il ramo (un tocco apre il selettore dei rami), lo stato del repository con le sue azioni, i pannelli e gli strumenti (il dossier, le note, leggi la pagina, nascondi o mostra i pulsanti flottanti). Il chip di una nuova versione, quando ce n'è una in attesa, resta nella barra.",
+        "Tutto resta raggiungibile con la tastiera e con uno screen reader: il foglio prende il focus, Esc lo chiude e riporta il focus su «Altro».",
+        "Tablet, telefoni in orizzontale e computer tengono la barra com'era."
+      ]
+    }
+  },
+  {
     "version": "0.164.0",
     "date": "2026-11-29",
     "en": {
