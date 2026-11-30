@@ -335,6 +335,19 @@ interface SyncRequest {
   /** How to settle the files changed on both sides: the author's choices; without it they are left as they are. */
   resolve?: (path: string) => "local" | "remote" | "skip";
   message?: string;
+  /** Ends the requests of the sync to the server when it aborts: a sync nobody asked for is given up when the connection it was sent on is dead (`abandonBackgroundSyncs`). */
+  signal?: AbortSignal;
+}
+
+/**
+ * A sync that was given up because the connection died under it. It is not a failure of the book: nothing is recorded of it, the files it had already moved stay where they went
+ * (every chunk of a sync is atomic and its plan is computed again from both sides, so the next one completes it without conflicts) and it is made again when the connection is back.
+ */
+class SyncCancelledError extends Error {
+  constructor() {
+    super("The sync was given up: the connection to the server was lost.");
+    this.name = "SyncCancelledError";
+  }
 }
 
 /** What the runtime needs of its surroundings: the browser's, unless a test gives it others (the tabs of a browser, a fake server). */
@@ -380,6 +393,10 @@ export class BrowserAutopilotRuntime {
   private readonly downloads = new RefreshCoordinator<AutopilotSnapshot | null>((bookId) => this.loadSnapshot(bookId));
   /** The downloads of the state of the books the server hosts that are in flight, by book: what a reconnection gives up (`abandonServerDownloads`). */
   private readonly serverDownloads = new Map<string, AbortController>();
+  /** The syncs nobody asked for that are in flight, by book: what the loss of the connection gives up (`abandonBackgroundSyncs`). */
+  private readonly backgroundSyncs = new Map<string, AbortController>();
+  /** The books whose background sync was given up and is still to be made again once the connection is back. */
+  private readonly syncsToRedo = new Set<string>();
   private readonly operations = new BookOperations((bookId, operation) => useAutopilotStore.getState().patchView(bookId, { operation }));
   private readonly screen = new ScreenWakeLock();
   private stream: FollowedStream | null = null;
@@ -1548,10 +1565,30 @@ export class BrowserAutopilotRuntime {
 
   /** A sync nobody asked for (after a step of the server): it gives way, doing nothing, to whatever else holds the book. */
   private async syncInBackground(bookId: string): Promise<void> {
+    const own = new AbortController();
     try {
-      await this.operations.runAutomatic(bookId, "sync", () => this.syncNow(bookId));
+      await this.operations.runAutomatic(bookId, "sync", () => {
+        this.backgroundSyncs.set(bookId, own);
+        return this.syncNow(bookId, { signal: own.signal });
+      });
     } catch {
-      // The outcome is in the book's view.
+      // The outcome is in the book's view (a sync that was given up has none: it is made again when the connection is back).
+    } finally {
+      if (this.backgroundSyncs.get(bookId) === own) this.backgroundSyncs.delete(bookId);
+    }
+  }
+
+  /**
+   * Give up the syncs nobody asked for that are in flight when the connection to the server is lost: their requests were sent on connections that the network dropped, and wait for the
+   * client's timeout (a minute) while the sync holds the book, so that the sync that the reconnection asks for finds the book busy and gives way, and what the author starts waits.
+   * They are made again once the connection is back. A sync the author asked for is not given up: they are waiting for it, and it says how it ended.
+   */
+  private abandonBackgroundSyncs(): void {
+    const given = [...this.backgroundSyncs];
+    this.backgroundSyncs.clear();
+    for (const [bookId, sync] of given) {
+      this.syncsToRedo.add(bookId);
+      sync.abort();
     }
   }
 
@@ -1568,6 +1605,8 @@ export class BrowserAutopilotRuntime {
     try {
       outcome = bookStorageMode(book) === "github" ? await this.syncRepository(book, request) : await this.syncFiles(book, request);
     } catch (error) {
+      // Given up on purpose (not a failure of the book, which says nothing of it): a sync that finished is never taken for one that was cancelled, only one that threw while it was.
+      if (request.signal?.aborted) throw new SyncCancelledError();
       const failed = syncOutcome("error", { message: describeAutopilotError(error) });
       this.recordSync(bookId, failed);
       if (request.throwOnError) throw error;
@@ -1581,7 +1620,7 @@ export class BrowserAutopilotRuntime {
   /** A local book: the files of the browser's working copy and of the server, three ways against the base of the last sync. */
   private async syncFiles(book: BookEntry, request: SyncRequest): Promise<SyncOutcome> {
     const branch = resolveBookBranch(book);
-    const { client, info } = await this.requireServer();
+    const { client, info } = await this.requireServer(request.signal);
     const { base, found } = await readSyncBase(info.serverId, book.id);
     const local = recordedManifest(createBrowserBookStore(book, branch));
     const remote = recordedManifest(remoteBookStore(client, book.id));
@@ -1621,7 +1660,7 @@ export class BrowserAutopilotRuntime {
     if (status.dirty > 0 || status.ahead > 0) {
       if (!request.push) return syncOutcome("local-changes");
       const published = await syncFullRepository(target);
-      const { client } = await this.requireServer();
+      const { client } = await this.requireServer(request.signal);
       // Asking the server to pull what was published is best effort, except for a conflict with GitHub: the server cannot bring the two together, and the author is told.
       await this.publishToGithub(book, client).catch((error: unknown) => {
         if (isGithubConflict(error)) throw error;
@@ -1736,14 +1775,17 @@ export class BrowserAutopilotRuntime {
     // A download that was in flight when the connection died waits on that connection for its own timeout (a minute), and the downloads are kept in order, one at a time: the
     // one this reconnection asks for would wait behind it, and the page would show the state it had when the connection died. It is given up, and replaced.
     this.abandonServerDownloads();
+    this.abandonBackgroundSyncs();
     const hosted = settings().books.filter((book) => autopilotHostOf(book) === "server").map((book) => book.id);
     const { live } = useAutopilotStore.getState();
     if (hosted.some((id) => live[id])) useAutopilotStore.setState({ live: { ...live, ...Object.fromEntries(hosted.map((id) => [id, null])) } });
     for (const id of hosted) this.downloads.schedule(id, { delay: 0, minInterval: 0 });
+    const redo = new Set(this.syncsToRedo);
+    this.syncsToRedo.clear();
     for (const id of hosted) {
       const was = heardBefore.find((summary) => summary.bookId === id);
       const now = books.find((summary) => summary.bookId === id);
-      if (was && now && was.revision !== now.revision) this.debounce(`server-sync:${id}`, 1500, () => void this.syncInBackground(id));
+      if (redo.has(id) || (was && now && was.revision !== now.revision)) this.debounce(`server-sync:${id}`, 1500, () => void this.syncInBackground(id));
     }
     if (stream.shared && stream.leader) this.post({ kind: "server-reconnected", stream: stream.id });
   }
@@ -1857,6 +1899,8 @@ export class BrowserAutopilotRuntime {
         const ended = await this.readStream(stream, client);
         if (signal.aborted) return;
         connectedAt = null;
+        // The connection is lost: what is in flight on it waits for the client's timeout, and a sync that nobody asked for holds the book meanwhile.
+        this.abandonBackgroundSyncs();
         this.publish(stream, { status: "reconnecting", message: null });
         // A connection that went quiet is opened again at once; one the server closed gets the usual short pause.
         if (ended === "silent") continue;
@@ -1865,6 +1909,7 @@ export class BrowserAutopilotRuntime {
         if (signal.aborted) return;
         const fatal = (error instanceof ServerRequestError && error.status === 401) || error instanceof ServerIdentityError || error instanceof ServerAddressError;
         const steady = connectedAt !== null && Date.now() - connectedAt >= STEADY_CONNECTION_MS;
+        if (connectedAt !== null) this.abandonBackgroundSyncs();
         connectedAt = null;
         // The page came back while the attempt waited on a network that was away: the attempt is made again now.
         if (returned) continue;
