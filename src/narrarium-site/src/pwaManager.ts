@@ -2,7 +2,7 @@ import { APP_VERSION } from "@/config/version";
 import { isNewerAppVersion } from "@/lib/appVersion";
 import { runUpdateCheck, type InstallReport, type UpdateCheckResult } from "@/lib/updateCheck";
 import { activateAvailableUpdate } from "@/pwa";
-import { healStalePage, isReinstallingAppFiles } from "@/lib/staleHeal";
+import { healStalePage, isReinstallingAppFiles, takeReinstalledMark } from "@/lib/staleHeal";
 import { INSTALL_RETRY_DELAYS_MS, useAppUpdateStore, type WorkerPhase } from "@/store/appUpdateStore";
 
 /**
@@ -173,7 +173,10 @@ export function checkForUpdates(options: { manual?: boolean; guard?: boolean } =
       if (isReinstallingAppFiles()) return;
       // What the worker said of an earlier try of this release is not what it will say of this one.
       store().setState({ install: undefined });
-      registration = await navigator.serviceWorker.register(swUrl(version), { scope: base() + "/", updateViaCache: "none" });
+      const registered = await navigator.serviceWorker.register(swUrl(version), { scope: base() + "/", updateViaCache: "none" });
+      // A reinstall began while this registration was pending: it is not followed, and nothing is asked of its workers (#133).
+      if (isReinstallingAppFiles()) return;
+      registration = registered;
       follow(registration);
     },
     refresh: async () => { if (!isReinstallingAppFiles()) await registration?.update(); },
@@ -190,6 +193,26 @@ export function checkForUpdates(options: { manual?: boolean; guard?: boolean } =
   return running;
 }
 
+/** How long the worker of this release is waited for after a reinstall, to be put in charge. */
+const TAKE_OVER_AFTER_REINSTALL_MS = 60_000;
+
+/**
+ * The page was opened by a reinstall of the app files (#133). The registration that was unregistered can still be there when this page registers its own worker (registering on a scope
+ * that is being unregistered revives it, with the worker of the old release still active), and then the old worker stays in charge with this release waiting behind it, for good: nothing
+ * asks it to go. A worker of an older release in charge of a page of a newer one is not what anybody wants; the worker of this release is asked to take over as soon as it holds every file
+ * (the worker itself answers that: `SKIP_WAITING`). What is edited or runs here is protected as for any takeover (`handleServiceWorkerControllerChange` does not reload over it).
+ */
+async function takeOverAfterReinstall(current: ServiceWorkerRegistration): Promise<void> {
+  const olderInCharge = () => {
+    const active = current.active;
+    return Boolean(active) && workerVersion(active!) !== APP_VERSION && isNewerAppVersion(APP_VERSION, workerVersion(active!));
+  };
+  const ours = () => (current.waiting && workerVersion(current.waiting) === APP_VERSION ? current.waiting : null);
+  if (!olderInCharge()) return;
+  if (!ours()) await settle(TAKE_OVER_AFTER_REINSTALL_MS);
+  if (olderInCharge()) ours()?.postMessage({ type: "SKIP_WAITING" });
+}
+
 /** Called once the page has loaded (see `registerServiceWorker`): registers this version's worker, follows it, and starts the checks. */
 export function startUpdateManager(): void {
   const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(REPORT_CHANNEL) : null;
@@ -197,8 +220,10 @@ export function startUpdateManager(): void {
   else navigator.serviceWorker.addEventListener("message", (event) => onReport(event.data));
   if (isReinstallingAppFiles()) return;
   void navigator.serviceWorker.register(swUrl(APP_VERSION), { scope: base() + "/", updateViaCache: "none" }).then((current) => {
+    if (isReinstallingAppFiles()) return;
     registration = current;
     follow(current);
+    if (takeReinstalledMark()) void takeOverAfterReinstall(current);
     // What the install left for after it (a phone that was put away in the middle of it): the worker keeps what it holds and fetches what is missing.
     current.active?.postMessage({ type: "CACHE_REMAINING" });
     void checkForUpdates();

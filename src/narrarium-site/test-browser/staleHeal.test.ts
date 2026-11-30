@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_VERSION } from "@/config/version";
 import { setLocalRuns } from "@/autopilot/localRuns";
-import { checkUpdateAttempt, healStalePage, markUpdateAttempt, reinstallAppFiles } from "@/lib/staleHeal";
+import { checkUpdateAttempt, healStalePage, markUpdateAttempt, reinstallAppFiles, takeReinstalledMark } from "@/lib/staleHeal";
 import { applyUpdateNow } from "@/pwa";
 import { useSaveStore } from "@/store/saveStore";
 import { useAppUpdateStore } from "@/store/appUpdateStore";
@@ -155,6 +155,28 @@ describe("healing a page whose files are gone", () => {
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(held).toEqual(["somebody-else"]);
+  });
+
+  it("tells the page that follows it, once, that it was opened by a reinstall: the registration of the old release may still be there for it to meet (#133)", async () => {
+    expect(takeReinstalledMark()).toBe(false);
+    await reinstallAppFiles();
+    expect(takeReinstalledMark(), "the page after the reload").toBe(true);
+    expect(takeReinstalledMark(), "once: the mark is gone").toBe(false);
+    sessionStorage.setItem("narrarium-reinstalled-at", String(Date.now() - 3 * 60_000));
+    expect(takeReinstalledMark(), "a mark that old is the leftover of something else").toBe(false);
+    sessionStorage.setItem("narrarium-reinstalled-at", String(Date.now() + 60_000));
+    expect(takeReinstalledMark(), "and one from the future is not believed").toBe(false);
+  });
+
+  it("tells every worker of the registration to retire before anything is taken away: what it has under way would put the caches back (#133)", async () => {
+    const posted: string[] = [];
+    let deletedAtFirst: string[] | null = null;
+    const worker = (name: string) => ({ postMessage: (message: { type: string }) => { deletedAtFirst ??= [...deleted]; posted.push(`${name}:${message.type}`); } });
+    const entry: { unregister: () => Promise<boolean>; installing: unknown; waiting: unknown; active: unknown } = { unregister: async () => { live = []; return true; }, installing: worker("installing"), waiting: worker("waiting"), active: worker("active") };
+    live = [entry];
+    await reinstallAppFiles();
+    expect([...new Set(posted)].sort()).toEqual(["active:RETIRE", "installing:RETIRE", "waiting:RETIRE"]);
+    expect(deletedAtFirst, "before any cache is deleted").toEqual([]);
   });
 
   it("reinstalling reloads even when a step fails", async () => {

@@ -12,12 +12,41 @@ const HEAL_GAP_MS = 10 * 60 * 1000;
 let reinstalling = false;
 export const isReinstallingAppFiles = (): boolean => reinstalling;
 
+const REINSTALLED_KEY = "narrarium-reinstalled-at";
+/** A reload that follows a reinstall comes at once; a mark older than this is the leftover of something else. */
+const REINSTALLED_MAX_AGE_MS = 2 * 60_000;
+
+/**
+ * Whether this page was opened by `reinstallAppFiles` (the tab remembers it for the next page only). Read once: the mark is removed.
+ */
+export function takeReinstalledMark(now: number = Date.now()): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(REINSTALLED_KEY));
+    sessionStorage.removeItem(REINSTALLED_KEY);
+    return Number.isFinite(at) && at > 0 && now - at >= 0 && now - at <= REINSTALLED_MAX_AGE_MS;
+  } catch {
+    return false;
+  }
+}
+
 /** How long the registrations and the caches of the app are watched after they were taken away, and for how many looks at most: a worker that was told to go can still answer for a moment. */
 const CLEAR_WATCH_MS = 100;
 const CLEAR_MAX_LOOKS = 12;
 /** The looks in a row that must find nothing before the page reloads. */
 const CLEAR_CLEAN_LOOKS = 2;
 const ownedCache = (name: string): boolean => name.startsWith("narrarium-");
+
+/** Resolves when the worker leaves `installing`, or after `INSTALL_SETTLE_MS`. */
+const INSTALL_SETTLE_MS = 20_000;
+function settledWorker(worker: ServiceWorker): Promise<void> {
+  return new Promise((resolve) => {
+    if (worker.state !== "installing") { resolve(); return; }
+    const timer = setTimeout(done, INSTALL_SETTLE_MS);
+    function done() { clearTimeout(timer); worker.removeEventListener("statechange", check); resolve(); }
+    function check() { if (worker.state !== "installing") done(); }
+    worker.addEventListener("statechange", check);
+  });
+}
 
 /**
  * Takes away every service worker registration and every cache of the app, and does not stop until it looks twice, a moment apart, and finds none: a registration that a `register()` already
@@ -33,7 +62,12 @@ async function clearAppFiles(): Promise<void> {
     else {
       clean = 0;
       // The registrations first: a worker that is still registered answers the reload with its old pages and opens its caches again.
+      // Every worker is told first to write no cache any more: what it has under way (the rest of its precache, an install) would put back what is deleted next.
+      for (const registration of registrations) for (const worker of [registration.installing, registration.waiting, registration.active]) worker?.postMessage({ type: "RETIRE" });
+      const installing = registrations.map((registration) => registration.installing).filter((worker): worker is ServiceWorker => Boolean(worker));
       await Promise.all(registrations.map((registration) => registration.unregister()));
+      // A worker that was installing keeps writing its precache after the unregister: wait for it to settle before the caches are taken away, or it puts them back after the last look.
+      await Promise.all(installing.map(settledWorker));
       await Promise.all(names.map((name) => caches.delete(name)));
     }
     if (clean < CLEAR_CLEAN_LOOKS) await new Promise((resolve) => setTimeout(resolve, CLEAR_WATCH_MS));
@@ -48,6 +82,8 @@ async function clearAppFiles(): Promise<void> {
  */
 export async function reinstallAppFiles(): Promise<void> {
   reinstalling = true;
+  // The page that opens after this reload says that it follows a reinstall (`takeReinstalledMark`): the registration of the old release may still be there when it registers its own worker.
+  try { sessionStorage.setItem(REINSTALLED_KEY, String(Date.now())); } catch { /* A tab that keeps nothing keeps no mark: the page then waits for the author, as any page does. */ }
   try {
     await clearAppFiles();
   } finally {

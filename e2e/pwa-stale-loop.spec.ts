@@ -56,6 +56,24 @@ const expectRunning = (page: Page, site: StubSite, version: string) => expect(as
 const dropRuntimeCache = (page: Page) => expect(() => page.evaluate(async () => { for (const key of await caches.keys()) if (key.startsWith("narrarium-runtime-")) await caches.delete(key); })).toPass({ timeout: 30_000 });
 const clearHttpCache = async (page: Page) => { await (await page.context().newCDPSession(page)).send("Network.clearBrowserCache"); };
 
+/**
+ * The page is still: the worker controls it (a first install claims the page and the page reloads once, `handleServiceWorkerControllerChange`) and the document has not been replaced for a moment.
+ * A spec that arms «an update was asked for in this tab» must wait for it: the marker is read, and the healing started, by the first page that opens after it is set, and a reload of the
+ * first install that comes right after would take the marker and cut the healing short (the page healed «within ten minutes» then leaves the next page alone, which is the product's own rule).
+ */
+const STILL_MS = 1_500;
+async function stillPage(page: Page): Promise<void> {
+  let seen = "";
+  let since = 0;
+  await expect.poll(async () => {
+    const state = await page.evaluate(() => ({ controlled: navigator.serviceWorker.controller !== null, document: performance.timeOrigin })).catch(() => null);
+    if (!state?.controlled) { seen = ""; return false; }
+    const key = String(state.document);
+    if (key !== seen) { seen = key; since = Date.now(); }
+    return Date.now() - since >= STILL_MS;
+  }, { timeout: 60_000, intervals: [250], message: "the page is controlled by the worker and no longer reloads by itself" }).toBe(true);
+}
+
 /** The signed-in app on the stub site, installed (its worker active with the files of this release), and the runtime cache gone: what a phone may not have kept. */
 async function installedApp(page: Page, marker: string): Promise<void> {
   site.serve(CURRENT);
@@ -180,6 +198,7 @@ test("a loop that survives a reload is detected and the app files are replaced b
   site.serve(next);
   await clearHttpCache(page);
   // An update was asked for in this tab, and the page that opens is still the release it was asked on: the update did not happen.
+  await stillPage(page);
   await page.evaluate((version) => sessionStorage.setItem("narrarium-update-attempt", version), versionOf(CURRENT));
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect.poll(() => releasesOf(page), { timeout: 90_000, message: "the files of the old release were replaced" }).toEqual([NEXT_VERSION]);
@@ -197,6 +216,9 @@ test("a registration brought back while the app files are taken away does not le
   await installedApp(page, "narrarium-e2e-pwa-loop-5");
   await dropRuntimeCache(page);
   site.serve(next);
+  // Only the healing runs: a real site serves its newest worker for the old address too, which then migrates to the new release by itself and may take the page over before the healing starts
+  // (the migration is covered by serviceWorkerLogic.test.mjs); here the old address answers with the old worker, byte for byte, so the browser finds nothing new to install there.
+  site.pinWorker(versionOf(CURRENT), CURRENT);
   await clearHttpCache(page);
   await page.addInitScript((version) => {
     const original = ServiceWorkerRegistration.prototype.unregister;
@@ -210,6 +232,7 @@ test("a registration brought back while the app files are taken away does not le
       return result;
     };
   }, NEXT_VERSION);
+  await stillPage(page);
   await page.evaluate((version) => sessionStorage.setItem("narrarium-update-attempt", version), versionOf(CURRENT));
   await page.reload({ waitUntil: "domcontentloaded" });
   await expectRunning(page, site, NEXT_VERSION);

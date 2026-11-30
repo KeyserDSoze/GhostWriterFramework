@@ -180,6 +180,22 @@ test("a worker whose caches were taken away owns nothing and makes none again: t
   assert.equal(worker.skipped(), 0, "a worker that owns nothing does not take over either");
 });
 
+test("a worker told to retire writes no cache from then on: the rest of its precache that was under way does not put back what the page took away (#133)", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await worker.dispatch("install");
+  await worker.caches.delete("narrarium-precache-0.5.0");
+  await worker.caches.open("narrarium-precache-0.5.0");
+  await worker.dispatch("message", { data: { type: "RETIRE" } });
+  await worker.caches.delete("narrarium-precache-0.5.0");
+  await worker.dispatch("message", { data: { type: "CACHE_REMAINING" } });
+  await worker.dispatch("message", { data: { type: "CACHE_APP_SHELL_ASSETS" } });
+  assert.equal(worker.caches.stores.has("narrarium-precache-0.5.0"), false, "no precache was made again");
+  const late = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await late.dispatch("message", { data: { type: "RETIRE" } });
+  await late.dispatch("install");
+  assert.deepEqual([...late.caches.stores.keys()], [], "an install that was retired first opens nothing");
+});
+
 test("a worker that holds its precache still answers from it and keeps what it fetches in its runtime cache", async () => {
   const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
   await worker.dispatch("install");

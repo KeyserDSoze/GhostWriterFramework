@@ -18,6 +18,12 @@ export interface StubSite {
   /** Answer `status` (or drop the connection, `0`) for the requests of this path until `clear`. */
   fail(pathname: string, status: number): void;
   clear(): void;
+  /**
+   * Serve the worker of `version` (`/sw.js?v=<version>` and the manifest it imports) from `root` whatever build the site serves now. A real site serves its newest `sw.js` for every query, and a worker registered with an
+   * old address then migrates to the newest release by itself (#133): the page that is being healed can be taken over by that migration before its own healing runs. A spec that is about the
+   * healing pins the old address to the old build, so that the browser finds nothing new to install there and only the healing runs.
+   */
+  pinWorker(version: string, root: string): void;
   /** `METHOD /path`, in order. */
   requests: string[];
   close(): Promise<void>;
@@ -26,6 +32,7 @@ export interface StubSite {
 export async function startSite(initial: string): Promise<StubSite> {
   let root = initial;
   const faults = new Map<string, number>();
+  const pinned = new Map<string, string>();
   const requests: string[] = [];
   const server: Server = createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
@@ -33,12 +40,14 @@ export async function startSite(initial: string): Promise<StubSite> {
     const fault = faults.get(pathname);
     if (fault === 0) { request.socket.destroy(); return; }
     if (fault !== undefined) { response.writeHead(fault, { "content-type": "text/plain" }); response.end(`fault ${fault}`); return; }
-    let file = join(root, pathname);
+    const pin = /\/(sw|precache-manifest)\.js$/.test(pathname) ? pinned.get(new URL(request.url ?? "/", "http://x").searchParams.get("v") ?? "") : undefined;
+    const base = pin ?? root;
+    let file = join(base, pathname);
     let status = 200;
-    if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) {
-      const index = join(root, pathname, "index.html");
+    if (!file.startsWith(base) || !existsSync(file) || statSync(file).isDirectory()) {
+      const index = join(base, pathname, "index.html");
       if (existsSync(index) && pathname.endsWith("/")) file = index;
-      else { file = join(root, "404.html"); status = 404; }
+      else { file = join(base, "404.html"); status = 404; }
     }
     const body = readFileSync(file);
     const gzip = /\.(js|css|html|json|svg|webmanifest)$/.test(file) && String(request.headers["accept-encoding"] ?? "").includes("gzip");
@@ -50,7 +59,8 @@ export async function startSite(initial: string): Promise<StubSite> {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     serve: (next) => { root = next; },
     fail: (pathname, status) => { faults.set(pathname, status); },
-    clear: () => faults.clear(),
+    clear: () => { faults.clear(); pinned.clear(); },
+    pinWorker: (version, pinnedRoot) => { pinned.set(version, pinnedRoot); },
     requests,
     close: () => new Promise<void>((closed) => { server.closeAllConnections(); server.close(() => closed()); }),
   };

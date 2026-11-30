@@ -74,7 +74,10 @@ class InstallError extends Error {
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const transient = (error) => error.reason !== "http" || error.status === 408 || error.status === 429 || error.status >= 500;
+const transient = (error) => (error.reason !== "retired" && error.reason !== "http") || error.status === 408 || error.status === 429 || error.status >= 500;
+
+/** Set by `RETIRE` (the page is taking the app files away): from then on this worker writes no cache, whatever it had under way (#133). */
+let retired = false;
 
 async function fetchInto(cache, url) {
   for (let attempt = 1; ; attempt += 1) {
@@ -84,6 +87,7 @@ async function fetchInto(cache, url) {
       const request = new Request(url, { cache: "reload" });
       const response = await fetch(request, { signal: controller.signal });
       if (!response.ok) throw new InstallError(url, response.status, "http");
+      if (retired) throw new InstallError(url, 0, "retired");
       await cache.put(request, response);
       return;
     } catch (cause) {
@@ -117,7 +121,7 @@ async function pool(items, task, width) {
 /** The part of the precache that the install did not wait for: fetched one file at a time, the ones already held skipped, and never failing the release. Answers the first file it could not have. */
 async function cacheRemaining() {
   // A worker whose precache is gone (the app files were taken away, `reinstallAppFiles`) does not make it again: it owns nothing and is on its way out.
-  if (!(await caches.has(PRECACHE_NAME))) return { failed: 0, first: null, absent: true };
+  if (retired || !(await caches.has(PRECACHE_NAME))) return { failed: 0, first: null, absent: true };
   const cache = await caches.open(PRECACHE_NAME);
   const held = new Set(CRITICAL);
   let failed = 0;
@@ -139,6 +143,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     report({ event: "install-started" });
     try {
+      if (retired) throw new InstallError("", 0, "retired");
       const cache = await caches.open(PRECACHE_NAME);
       await pool([scopeUrl(), ...CRITICAL.map(scopedUrl)], (url) => fetchInto(cache, url), 6);
     } catch (error) {
@@ -172,8 +177,9 @@ self.addEventListener("message", (event) => {
       .catch(() => report({ event: "activate-refused", failed: -1 })));
   }
   // The page saw this release installed: the rest of the precache follows, while the release waits.
+  if (event.data?.type === "RETIRE") retired = true;
   if (event.data?.type === "CACHE_REMAINING") event.waitUntil(cacheRemaining().catch(() => undefined));
-  if (event.data?.type === "CACHE_APP_SHELL_ASSETS") {
+  if (event.data?.type === "CACHE_APP_SHELL_ASSETS" && !retired) {
     event.waitUntil(caches.open(PRECACHE_NAME)
       .then((cache) => Promise.allSettled((self.__NARRARIUM_APP_SHELL_ASSETS__ || []).map((path) => cache.add(new Request(scopedUrl(path), { cache: "reload" })))))
       .then(async (results) => {
@@ -199,7 +205,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       // Without its precache this worker owns no pages: the network answers, and nothing is opened (`caches.open` would make the cache again).
-      caches.has(PRECACHE_NAME).then((held) => (held ? caches.open(PRECACHE_NAME) : null)).then(async (cache) => {
+      caches.has(PRECACHE_NAME).then((held) => (held && !retired ? caches.open(PRECACHE_NAME) : null)).then(async (cache) => {
         const cached = cache && await cache.match(request, { ignoreSearch: true, ignoreVary: true });
         if (cached) return cached;
         const shell = cache && await cache.match(scopeUrl());
@@ -217,7 +223,7 @@ self.addEventListener("fetch", (event) => {
     caches.match(request, { ignoreSearch: true, ignoreVary: true }).then(async (cached) => {
       if (cached) return cached;
       const response = await fetch(request);
-      if (response.ok && await caches.has(PRECACHE_NAME)) {
+      if (response.ok && !retired && await caches.has(PRECACHE_NAME)) {
         const runtime = await caches.open(RUNTIME_NAME);
         await runtime.put(request, response.clone());
         await trimRuntimeCache(runtime);

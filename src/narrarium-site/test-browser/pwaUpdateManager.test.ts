@@ -172,6 +172,88 @@ describe("while the app files are being taken away (#133)", () => {
   });
 });
 
+describe("a page opened by a reinstall of the app files (#133)", () => {
+  const MARK = "narrarium-reinstalled-at";
+  const worker = (version: string) => new FakeWorker(`https://x.test/sw.js?v=${version}`);
+  // The tests run as version 0.0.0, which no worker is older than: this page runs 5.0.0, and the old release is 4.0.0.
+  const PAGE = "5.0.0";
+  const OLD = "4.0.0";
+  beforeEach(async () => {
+    sessionStorage.clear();
+    vi.stubGlobal("__APP_VERSION__", PAGE);
+    vi.resetModules();
+    manager = await import("@/pwaManager");
+    registration.active = worker(OLD);
+  });
+
+  it("asks the worker of this release to take over when the registration came back with the worker of the old release in charge: nothing else would ask it to go", async () => {
+    sessionStorage.setItem(MARK, String(Date.now()));
+    const ours = worker(PAGE);
+    registration.installing = ours;
+    manager.startUpdateManager();
+    await flush();
+    expect(ours.postMessage).not.toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    registration.installing = null;
+    registration.waiting = ours;
+    ours.become("installed");
+    await flush();
+    expect(ours.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    expect(sessionStorage.getItem(MARK), "the mark is for this page only").toBeNull();
+  });
+
+  it("asks at once when the worker of this release already waits behind the old one", async () => {
+    sessionStorage.setItem(MARK, String(Date.now()));
+    const ours = worker(PAGE);
+    registration.waiting = ours;
+    manager.startUpdateManager();
+    await flush();
+    expect(ours.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+  });
+
+  it("leaves everything as it is when the page was not opened by a reinstall, when the worker in charge is this release's, or when the mark is the leftover of something else", async () => {
+    for (const [mark, active] of [[null, OLD], [String(Date.now()), PAGE], [String(Date.now() - 3 * 60_000), OLD], ["not a time", OLD]] as const) {
+      sessionStorage.clear();
+      if (mark) sessionStorage.setItem(MARK, mark);
+      registration.active = worker(active);
+      const ours = worker(PAGE);
+      registration.installing = null;
+      registration.waiting = ours;
+      vi.resetModules();
+      manager = await import("@/pwaManager");
+      manager.startUpdateManager();
+      await flush();
+      expect(ours.postMessage, `${mark} ${active}`).not.toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    }
+  });
+
+  it("does not put a worker of another release in charge, and gives up when the worker of this release never comes", async () => {
+    sessionStorage.setItem(MARK, String(Date.now()));
+    const other = worker("4.5.0");
+    registration.waiting = other;
+    manager.startUpdateManager();
+    await flush();
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(other.postMessage).not.toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+  });
+});
+
+describe("a registration still pending when the app files are taken away (#133)", () => {
+  it("is not followed, and the worker in charge is not asked for anything, once it resolves", async () => {
+    const active = new FakeWorker("https://x.test/sw.js?v=0.0.1");
+    registration.active = active;
+    let resolveRegister: (r: unknown) => void = () => {};
+    const register = vi.fn(() => new Promise((resolve) => { resolveRegister = resolve; }));
+    (navigator.serviceWorker as unknown as { register: unknown }).register = register;
+    manager.startUpdateManager();
+    mocks.reinstalling = true;
+    resolveRegister(registration);
+    await flush();
+    expect(active.postMessage).not.toHaveBeenCalledWith({ type: "CACHE_REMAINING" });
+    expect(register).toHaveBeenCalledTimes(1);
+    mocks.reinstalling = false;
+  });
+});
+
 describe("a new version on the site", () => {
   beforeEach(() => { site = { ok: true, status: 200, body: { version: NEWER } }; });
 
