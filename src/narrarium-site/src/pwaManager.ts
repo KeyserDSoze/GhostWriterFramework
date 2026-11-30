@@ -2,7 +2,7 @@ import { APP_VERSION } from "@/config/version";
 import { isNewerAppVersion } from "@/lib/appVersion";
 import { runUpdateCheck, type InstallReport, type UpdateCheckResult } from "@/lib/updateCheck";
 import { activateAvailableUpdate } from "@/pwa";
-import { healStalePage } from "@/lib/staleHeal";
+import { healStalePage, isReinstallingAppFiles } from "@/lib/staleHeal";
 import { INSTALL_RETRY_DELAYS_MS, useAppUpdateStore, type WorkerPhase } from "@/store/appUpdateStore";
 
 /**
@@ -156,6 +156,8 @@ async function fetchSiteVersion(): Promise<{ ok: boolean; status: number; versio
  */
 export function checkForUpdates(options: { manual?: boolean; guard?: boolean } = {}): Promise<UpdateCheckResult> {
   if (running) return running;
+  // The app files are being taken away: a worker registered now would bring the registration that is being removed back, with the old worker active (#133).
+  if (isReinstallingAppFiles()) return Promise.resolve(store().getState().result ?? { kind: "unsupported" });
   if (options.guard && Date.now() - lastRun < CHECK_GUARD_MS) return Promise.resolve(store().getState().result ?? { kind: "unsupported" });
   if (options.manual) clearRetry();
   lastRun = Date.now();
@@ -168,12 +170,13 @@ export function checkForUpdates(options: { manual?: boolean; guard?: boolean } =
     registration: () => (registration ? { waiting: Boolean(registration.waiting), installing: Boolean(registration.installing) } : null),
     waitingVersion: () => (registration?.waiting ? workerVersion(registration.waiting) : null),
     register: async (version) => {
+      if (isReinstallingAppFiles()) return;
       // What the worker said of an earlier try of this release is not what it will say of this one.
       store().setState({ install: undefined });
       registration = await navigator.serviceWorker.register(swUrl(version), { scope: base() + "/", updateViaCache: "none" });
       follow(registration);
     },
-    refresh: async () => { await registration?.update(); },
+    refresh: async () => { if (!isReinstallingAppFiles()) await registration?.update(); },
     settle,
     installReport: () => store().getState().install ?? null,
     installingSince: () => installingSince,
@@ -192,6 +195,7 @@ export function startUpdateManager(): void {
   const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(REPORT_CHANNEL) : null;
   if (channel) channel.onmessage = (event) => onReport(event.data);
   else navigator.serviceWorker.addEventListener("message", (event) => onReport(event.data));
+  if (isReinstallingAppFiles()) return;
   void navigator.serviceWorker.register(swUrl(APP_VERSION), { scope: base() + "/", updateViaCache: "none" }).then((current) => {
     registration = current;
     follow(current);

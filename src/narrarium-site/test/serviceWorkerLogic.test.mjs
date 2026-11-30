@@ -21,7 +21,8 @@ function memoryCaches() {
       delete: async (request) => entries.delete(request.url),
     };
   };
-  return { stores, open: async (name) => make(name), keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name), has: async (name) => stores.has(name) };
+  const match = async (request) => { for (const entries of stores.values()) { const hit = entries.get(typeof request === "string" ? request : request.url); if (hit) return hit; } return undefined; };
+  return { stores, match, open: async (name) => make(name), keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name), has: async (name) => stores.has(name) };
 }
 
 /**
@@ -41,7 +42,7 @@ function boot({ requested, manifest, site = () => 200, existing = [] }) {
     close() {}
   }
   const scope = {
-    location: { href: `https://x.test/sw.js?v=${requested}` },
+    location: { href: `https://x.test/sw.js?v=${requested}`, origin: "https://x.test" },
     registration: { scope: "https://x.test/" },
     addEventListener: (type, handler) => { handlers[type] = handler; },
     skipWaiting: async () => { skipped += 1; },
@@ -78,7 +79,7 @@ function boot({ requested, manifest, site = () => 200, existing = [] }) {
   const dispatch = async (type, init = {}) => {
     const pending = [];
     await new Promise((resolve) => {
-      handlers[type]({ ...init, waitUntil: (promise) => pending.push(promise) });
+      handlers[type]({ ...init, waitUntil: (promise) => pending.push(promise), respondWith: (promise) => pending.push(promise) });
       Promise.allSettled(pending).then(resolve);
     });
     return Promise.allSettled(pending);
@@ -157,4 +158,33 @@ test("a release that cannot be completed is not put over the one that works, and
   assert.equal(refused.url, "https://x.test/docs/index.html");
   assert.equal(refused.status, 404);
   assert.equal(refused.failed, 1);
+});
+
+test("a worker whose caches were taken away owns nothing and makes none again: the network answers its pages, and it fetches and stores nothing (#133)", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await worker.dispatch("install");
+  // `reinstallAppFiles`: the page takes the registration and the caches of the app away, and the worker, still answering for a moment, is asked for pages and files.
+  await worker.caches.delete("narrarium-precache-0.5.0");
+  await worker.caches.delete("narrarium-runtime-0.5.0");
+  worker.calls.length = 0;
+  const page = { method: "GET", url: "https://x.test/app/settings/app", mode: "navigate", destination: "document" };
+  const [answered] = await worker.dispatch("fetch", { request: page });
+  assert.equal(answered.status, "fulfilled");
+  assert.equal(answered.value.status, 200, "the network answered");
+  assert.deepEqual(worker.calls, [page.url]);
+  await worker.dispatch("fetch", { request: { method: "GET", url: "https://x.test/assets/entry.js", mode: "no-cors", destination: "script" } });
+  await worker.dispatch("message", { data: { type: "CACHE_REMAINING" } });
+  const [asked] = await worker.dispatch("message", { data: { type: "SKIP_WAITING" } });
+  assert.equal(asked.status, "fulfilled");
+  assert.deepEqual([...worker.caches.stores.keys()], [], "no cache of the app was made again");
+  assert.equal(worker.skipped(), 0, "a worker that owns nothing does not take over either");
+});
+
+test("a worker that holds its precache still answers from it and keeps what it fetches in its runtime cache", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await worker.dispatch("install");
+  const [page] = await worker.dispatch("fetch", { request: { method: "GET", url: "https://x.test/app/index.html", mode: "navigate", destination: "document" } });
+  assert.equal(page.status, "fulfilled");
+  await worker.dispatch("fetch", { request: { method: "GET", url: "https://x.test/assets/other.js", mode: "no-cors", destination: "script" } });
+  assert.deepEqual(heldBy(worker, "narrarium-runtime-0.5.0"), ["assets/other.js"]);
 });

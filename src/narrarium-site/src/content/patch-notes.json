@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.163.0",
+    "date": "2026-11-30",
+    "en": {
+      "title": "An app that mends its own files no longer stays on the old version",
+      "summary": "When the site had moved on and a page of the installed app could not load a part of itself, the app takes its old files away and loads the new ones by itself (or when you press «Reload now»). On a slow phone or computer an update check running at that same moment could bring the old version back, and the app stayed on it, with the new one waiting behind. Now the app looks again, a moment later, for anything of the old version that came back, takes it away too, and does not look for updates while it is replacing its files.",
+      "changes": [
+        "Replacing the app files is finished only when no old version is left registered or stored: the app checks twice, a moment apart, before it reloads, and removes what came back. Your books, settings and everything else stored on the device are not touched, as before.",
+        "While the files are being replaced the app does not register or refresh anything for updates, so a check that found the new version at that moment can no longer revive the old one.",
+        "An old version that is still answering for a moment no longer stores new files of its own once its files have been taken away: it passes the request to the network and does not take over.",
+        "Nothing changes when you are offline (nothing is deleted and the app says so), while an autopilot runs in this tab, or while something you are editing is unsaved: the app still waits for you in those cases."
+      ]
+    },
+    "it": {
+      "title": "Un'app che ripara i propri file non resta più sulla versione vecchia",
+      "summary": "Quando il sito era andato avanti e una pagina dell'app installata non riusciva a caricare una sua parte, l'app toglie i vecchi file e carica quelli nuovi da sola (o quando premi «Ricarica ora»). Su un telefono o un computer lento, un controllo degli aggiornamenti in corso in quello stesso momento poteva riportare in vita la versione vecchia, e l'app restava su quella, con la nuova in attesa dietro. Ora l'app controlla di nuovo, un istante dopo, se è tornato qualcosa della versione vecchia, toglie anche quello, e non cerca aggiornamenti mentre sostituisce i suoi file.",
+      "changes": [
+        "La sostituzione dei file dell'app finisce solo quando non resta nessuna versione vecchia registrata o salvata: l'app controlla due volte, a un istante di distanza, prima di ricaricare, e toglie ciò che è tornato. I tuoi libri, le impostazioni e tutto il resto che è salvato sul dispositivo non vengono toccati, come prima.",
+        "Mentre i file vengono sostituiti l'app non registra né aggiorna nulla per gli aggiornamenti, così un controllo che ha trovato la nuova versione in quel momento non può più riportare in vita la vecchia.",
+        "Una versione vecchia che risponde ancora per un istante non salva più file suoi nuovi dopo che i suoi file sono stati tolti: passa la richiesta alla rete e non prende il controllo.",
+        "Non cambia nulla se sei offline (non viene cancellato nulla e l'app lo dice), mentre un autopilot gira in questa scheda o mentre ciò che stai modificando non è salvato: in quei casi l'app aspetta ancora te."
+      ]
+    }
+  },
+  {
     "version": "0.162.2",
     "date": "2026-11-30",
     "en": {

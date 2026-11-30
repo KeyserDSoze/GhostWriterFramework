@@ -185,3 +185,34 @@ test("a loop that survives a reload is detected and the app files are replaced b
   await expect.poll(() => releasesOf(page), { timeout: 90_000, message: "the files of the old release were replaced" }).toEqual([NEXT_VERSION]);
   await expectRunning(page, site, NEXT_VERSION);
 });
+
+/** The scripts of the registrations of this page's scope, and the state of each: what answers a reload. */
+const workersOf = (page: Page) => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((registration) => `${new URL((registration.active ?? registration.waiting ?? registration.installing)?.scriptURL ?? "http://x/none").search}:${registration.active?.state ?? "-"}/${registration.waiting ? "waiting" : "-"}`)).catch(() => [] as string[]);
+
+test("a registration brought back while the app files are taken away does not leave the old worker in charge, and the old release's caches stay gone", async ({ page }) => {
+  // The interleaving of a slow machine, made certain (#133, #137): the update check of the very page that heals finds the new release and registers its worker while the registration is being
+  // unregistered. Registering a script on a scope that is being unregistered revives that registration with the old worker still active; the old worker then answers the reload and opens its
+  // caches again, and the page stays on a release that is never replaced. Here the register comes right after the first unregister, every time; the page must look again and take it away.
+  test.setTimeout(180_000);
+  await installedApp(page, "narrarium-e2e-pwa-loop-5");
+  await dropRuntimeCache(page);
+  site.serve(next);
+  await clearHttpCache(page);
+  await page.addInitScript((version) => {
+    const original = ServiceWorkerRegistration.prototype.unregister;
+    let revived = false;
+    ServiceWorkerRegistration.prototype.unregister = async function (this: ServiceWorkerRegistration) {
+      const result = await original.call(this);
+      if (!revived) {
+        revived = true;
+        void navigator.serviceWorker.register(`/sw.js?v=${version}`, { scope: "/", updateViaCache: "none" }).catch(() => undefined);
+      }
+      return result;
+    };
+  }, NEXT_VERSION);
+  await page.evaluate((version) => sessionStorage.setItem("narrarium-update-attempt", version), versionOf(CURRENT));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expectRunning(page, site, NEXT_VERSION);
+  await expect.poll(() => releasesOf(page), { timeout: 90_000, message: "only the files of the new release are kept: the old worker did not come back and open its caches again" }).toEqual([NEXT_VERSION]);
+  await expect.poll(() => workersOf(page), { timeout: 90_000, message: "the worker in charge is the one of the new release, and no old one waits behind it or in front of it" }).toEqual([`?v=${NEXT_VERSION}:activated/-`]);
+});

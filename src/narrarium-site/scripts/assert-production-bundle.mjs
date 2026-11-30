@@ -216,7 +216,9 @@ report.budgets.routes = {
   // Raised in 0.157.0 by 1_000 (home), 2_000 (docs) and 2_000 (mcp) raw bytes, with the initial graph (see above): the public routes carry the entry, which grew by what a page of an older release needs
   // to mend itself (2.3 KB raw, a part of it texts in two languages). Measured at /: home 718_862/237_846, docs 841_196/273_371, mcp 799_184/255_814.
   // Raised in 0.158.0 with the entry (see above): at /GhostWriterFramework/ the route measures 719_003/237_912, 997/1_088 bytes under the limit (718_862/237_874 at /).
-  home: { rawBytes: 721_000, gzipBytes: 239_500 }, // 719_003/237_912 at /GhostWriterFramework/, 718_862/237_874 at /
+  // Raised in 0.163.0, only in gzip (it was 239_500): the entry carries the guard of the replacement of the app files against a worker that comes back (src/lib/staleHeal.ts, about 140 raw bytes in every route that loads
+  // the entry); at /GhostWriterFramework/ the route measures 238_015 compressed, 1_485 under the limit, less than the 1_500 the limits keep for that build; the rule above gives the new one.
+  home: { rawBytes: 721_000, gzipBytes: 240_000 }, // 719_003/238_015 at /GhostWriterFramework/ (0.163.0), 718_862/237_874 at /
   // The index of the documents and the page, not their texts (1_363_407/446_811 with every text inside, before they were split out).
   // Raised in 0.153.0 (it was 839_000/273_000, set for 830_444/270_211): at /GhostWriterFramework/, the base of the build of the job Publish npm packages, the
   // route measured 839_037/272_770, 37 bytes over, and that stopped the publication of the engine 0.1.37 (site 0.152.0); the deploy's checks build it at /,
@@ -224,7 +226,8 @@ report.budgets.routes = {
   // the index of the documents (their titles and summaries) and the Markdown renderer, and 5_134 of the 8_473 raw bytes it grew since the limit was set are the
   // entry's (see above). The limit is the larger of the two builds plus about 1_500 bytes, rounded up as above.
   // Raised in 0.158.0, only in gzip, with the entry (see above): at /GhostWriterFramework/ the route measures 841_337/273_434, 1_066 compressed bytes under the limit (841_196/273_392 at /).
-  docs: { rawBytes: 843_000, gzipBytes: 275_000 }, // 841_337/273_434 at /GhostWriterFramework/, 841_196/273_392 at /
+  // Raised in 0.163.0 (it was 843_000/275_000) with the entry, as the home route: at /GhostWriterFramework/ it measures 841_551/273_532, 1_449/1_468 bytes under the limit.
+  docs: { rawBytes: 844_000, gzipBytes: 275_500 }, // 841_551/273_532 at /GhostWriterFramework/ (0.163.0), 841_196/273_392 at /
   // The page of the MCP: the list of the tools of a book's MCP and the texts of its section load with it and with no other page (849_032/274_452 with
   // every tool of the local package and the whole docs page in it, before it was split out of the docs route).
   // Raised in 0.142.0 (it was 794_000/254_500, and 0.141.0 left the route 793_612/254_184, 388/316 bytes under it): the wildcards put 1_827/446 bytes in it,
@@ -238,9 +241,11 @@ report.budgets.routes = {
   // Raised in 0.153.0 for the same reason as the docs route (it was 797_000/255_500): at /GhostWriterFramework/ it measured 797_025/255_213, 25 bytes over (796_905/255_162
   // at /, where the deploy's checks build it); the same rule gives the limit.
   // Raised in 0.158.0, only in gzip, with the entry (see above): at /GhostWriterFramework/ the route measures 799_325/255_879, 1_121 compressed bytes under the limit (799_184/255_840 at /).
-  mcp: { rawBytes: 801_000, gzipBytes: 257_500 }, // 799_325/255_879 at /GhostWriterFramework/, 799_184/255_840 at /
+  // Raised in 0.163.0, only in raw bytes (it was 801_000), with the entry, as the home route: at /GhostWriterFramework/ it measures 799_539, 1_461 under the limit.
+  mcp: { rawBytes: 802_000, gzipBytes: 257_500 }, // 799_539 raw at /GhostWriterFramework/ (0.163.0), 799_184/255_840 at /
   // Raised in 0.158.0, only in gzip, with the entry (see above): at /GhostWriterFramework/ the sign-in measures 938_345/292_220, 280 compressed bytes under the limit (938_183/292_171 at /).
-  login: { rawBytes: 940_000, gzipBytes: 294_000 }, // 938_345/292_220 at /GhostWriterFramework/, 938_183/292_171 at /
+  // Raised in 0.163.0, only in raw bytes (it was 940_000), with the entry, as the home route: at /GhostWriterFramework/ the sign-in measures 938_558, 1_442 under the limit.
+  login: { rawBytes: 941_000, gzipBytes: 294_000 }, // 938_558 raw at /GhostWriterFramework/ (0.163.0), 938_183/292_171 at /
   // Raised in 0.107.0 by the same margin (it was 2_703_000/819_500 for 2_675_530/810_894): the store of the shell follows the text of the step that runs
   // by the engine's own rule (applyLiveProgress, a chunk of 1_568/614 bytes it shares with the autopilot), so that no panel can disagree with the engine.
   // Raised in 0.112.0 by the same rule (it was 2_718_000/829_000; 0.110.0 and 0.111.0 brought the shell to 2_688_636/823_284): the branch of the book in

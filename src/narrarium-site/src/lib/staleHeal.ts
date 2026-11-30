@@ -8,17 +8,48 @@ const HEALED_AT_KEY = "narrarium-stale-healed-at";
 /** A page healed on its own is not healed on its own again within this: if the same thing happens, the author is asked. */
 const HEAL_GAP_MS = 10 * 60 * 1000;
 
+/** The app files are being taken away: nothing may register or refresh a service worker until the page is reloaded (see `reinstallAppFiles`). Never set back: the page is going away. */
+let reinstalling = false;
+export const isReinstallingAppFiles = (): boolean => reinstalling;
+
+/** How long the registrations and the caches of the app are watched after they were taken away, and for how many looks at most: a worker that was told to go can still answer for a moment. */
+const CLEAR_WATCH_MS = 100;
+const CLEAR_MAX_LOOKS = 12;
+/** The looks in a row that must find nothing before the page reloads. */
+const CLEAR_CLEAN_LOOKS = 2;
+const ownedCache = (name: string): boolean => name.startsWith("narrarium-");
+
+/**
+ * Takes away every service worker registration and every cache of the app, and does not stop until it looks twice, a moment apart, and finds none: a registration that a `register()` already
+ * on its way brings back (the update check of this very page found the new release and registered it while this ran: registering a script on a scope that is being unregistered *revives* that
+ * registration, with the old worker still active) or a cache that the old worker opens again while it answers is taken away again. Bounded: after `CLEAR_MAX_LOOKS` looks the page reloads anyway.
+ */
+async function clearAppFiles(): Promise<void> {
+  let clean = 0;
+  for (let look = 0; look < CLEAR_MAX_LOOKS && clean < CLEAR_CLEAN_LOOKS; look += 1) {
+    const registrations = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistrations() : [];
+    const names = "caches" in window ? (await caches.keys()).filter(ownedCache) : [];
+    if (registrations.length === 0 && names.length === 0) clean += 1;
+    else {
+      clean = 0;
+      // The registrations first: a worker that is still registered answers the reload with its old pages and opens its caches again.
+      await Promise.all(registrations.map((registration) => registration.unregister()));
+      await Promise.all(names.map((name) => caches.delete(name)));
+    }
+    if (clean < CLEAR_CLEAN_LOOKS) await new Promise((resolve) => setTimeout(resolve, CLEAR_WATCH_MS));
+  }
+}
+
 /**
  * The way out when the app files cannot be trusted: the service worker is unregistered and the caches of the app (`narrarium-*`) are deleted, and the page reloads from the
  * network. Books, settings and everything else stored on this device (IndexedDB, local storage) are not touched. It needs nothing but the browser, so the pages that say that
- * something failed can offer it.
+ * something failed can offer it. From the first step the update manager registers and refreshes nothing, and what is taken away is looked for again (`clearAppFiles`), so that no
+ * worker of the old release is left to answer the reload and put its caches back.
  */
 export async function reinstallAppFiles(): Promise<void> {
+  reinstalling = true;
   try {
-    const registrations = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistrations() : [];
-    await Promise.all(registrations.map((registration) => registration.unregister()));
-    const names = "caches" in window ? await caches.keys() : [];
-    await Promise.all(names.filter((name) => name.startsWith("narrarium-")).map((name) => caches.delete(name)));
+    await clearAppFiles();
   } finally {
     window.location.reload();
   }

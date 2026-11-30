@@ -15,17 +15,26 @@ const NEWER = "999.0.0";
 let unregistered: number;
 let deleted: string[];
 let site: "newer" | "same" | "error" | "down";
+/** What the browser holds: the registrations of the service worker (taken away by `unregister`), and the caches. A fake that forgets nothing would loop `reinstallAppFiles` to its bound. */
+let live: Array<{ unregister: () => Promise<boolean> }>;
+let held: string[];
+const registration = () => {
+  const entry = { unregister: async () => { unregistered += 1; live = live.filter((other) => other !== entry); return true; } };
+  return entry;
+};
 
 beforeEach(() => {
   reload.mockReset();
   unregistered = 0;
   deleted = [];
   site = "newer";
+  live = [registration()];
+  held = ["narrarium-precache-1", "narrarium-runtime-1", "somebody-else"];
   localStorage.clear();
   sessionStorage.clear();
   Object.defineProperty(window, "location", { configurable: true, value: { ...originalLocation, reload } });
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistrations: async () => [{ unregister: async () => { unregistered += 1; return true; } }] } });
-  vi.stubGlobal("caches", { keys: async () => ["narrarium-precache-1", "narrarium-runtime-1", "somebody-else"], delete: async (name: string) => { deleted.push(name); return true; } });
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistrations: async () => [...live] } });
+  vi.stubGlobal("caches", { keys: async () => [...held], delete: async (name: string) => { deleted.push(name); held = held.filter((other) => other !== name); return true; } });
   vi.stubGlobal("fetch", vi.fn(async () => {
     if (site === "down") throw new TypeError("Failed to fetch");
     return { ok: site !== "error", json: async () => ({ version: site === "same" ? APP_VERSION : NEWER }) };
@@ -97,6 +106,55 @@ describe("healing a page whose files are gone", () => {
     expect(await applyUpdateNow(false)).toBe(true);
     expect(deleted).toEqual([]);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("reinstalling looks again, a moment later, for what it took away: a registration brought back by a register already on its way and a cache the old worker opens again are taken away too, before the reload (#133)", async () => {
+    // The interleaving seen on a slow machine: the update check of this very page found the new release and registered it while the files were being taken away. Registering a script on a
+    // scope that is being unregistered revives that registration with the old worker still active, which answers the reload and opens its caches again.
+    let seen: { registrations: number; caches: string[] } | null = null;
+    reload.mockImplementation(() => { seen = { registrations: live.length, caches: held.filter((name) => name.startsWith("narrarium-")) }; });
+    const first = live[0]!;
+    const unregister = first.unregister;
+    first.unregister = async () => {
+      const result = await unregister();
+      setTimeout(() => { live.push(registration()); held.push("narrarium-runtime-1"); }, 0);
+      return result;
+    };
+    await reinstallAppFiles();
+    expect(seen, "nothing of the app is left when the page reloads").toEqual({ registrations: 0, caches: [] });
+    expect(unregistered).toBe(2);
+    expect(held, "what is not the app's is not touched").toEqual(["somebody-else"]);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("is bounded: a registration that never stays away does not keep the page from reloading", async () => {
+    const stubborn = (): { unregister: () => Promise<boolean> } => {
+      const entry = { unregister: async () => { unregistered += 1; live = [...live.filter((other) => other !== entry), stubborn()]; return true; } };
+      return entry;
+    };
+    live = [stubborn()];
+    await reinstallAppFiles();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(unregistered).toBeLessThanOrEqual(12);
+  });
+
+  it("tells the update manager from the first step that the files are being taken away, and a page that has nothing to take away reloads after two quiet looks", async () => {
+    // A module of its own: the flag is never set back (the page is going away), and the tests before this one have set it in theirs.
+    vi.resetModules();
+    const fresh = await import("@/lib/staleHeal");
+    let flagged: boolean | undefined;
+    live = [{ unregister: async () => { flagged = fresh.isReinstallingAppFiles(); live = []; return true; } }];
+    expect(fresh.isReinstallingAppFiles()).toBe(false);
+    await fresh.reinstallAppFiles();
+    expect(flagged).toBe(true);
+    live = [];
+    held = ["somebody-else"];
+    reload.mockClear();
+    const started = Date.now();
+    await fresh.reinstallAppFiles();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(held).toEqual(["somebody-else"]);
   });
 
   it("reinstalling reloads even when a step fails", async () => {

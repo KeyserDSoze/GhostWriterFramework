@@ -213,8 +213,12 @@ describe("reinstalling the app files", () => {
   it("unregisters the service worker, deletes the caches of the app and no other, and reloads", async () => {
     const unregister = vi.fn(async () => true);
     const deleted: string[] = [];
-    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistrations: async () => [{ unregister }, { unregister }] } });
-    vi.stubGlobal("caches", { keys: async () => ["narrarium-precache-0.1.0", "narrarium-runtime-0.1.0", "other-app-cache"], delete: async (name: string) => { deleted.push(name); return true; } });
+    // What the browser holds goes when it is taken away; the page looks again and finds nothing before it reloads.
+    let registrations = [{ unregister: async () => { await unregister(); registrations = registrations.filter((entry) => entry !== first); return true; } }, { unregister: async () => { await unregister(); registrations = registrations.filter((entry) => entry !== second); return true; } }];
+    const [first, second] = registrations;
+    let held = ["narrarium-precache-0.1.0", "narrarium-runtime-0.1.0", "other-app-cache"];
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistrations: async () => [...registrations] } });
+    vi.stubGlobal("caches", { keys: async () => [...held], delete: async (name: string) => { deleted.push(name); held = held.filter((other) => other !== name); return true; } });
     await reinstallAppFiles();
     expect(unregister).toHaveBeenCalledTimes(2);
     expect(deleted).toEqual(["narrarium-precache-0.1.0", "narrarium-runtime-0.1.0"]);
