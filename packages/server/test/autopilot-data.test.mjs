@@ -235,7 +235,8 @@ test("S5: the rounds of the review of a chapter are in the state as the engine w
     assert.ok(round.verdict === "approve" || round.verdict === "revise", `the verdict of the round: ${JSON.stringify(round)}`);
   }
   assert.deepEqual(JSON.parse(done.stateFile).plan.chapters.map((chapter) => chapter.rounds), rounds, "they are in the file, and the snapshot is that file");
-  assert.deepEqual((await alone()).plan.chapters.map((chapter) => chapter.rounds), rounds, "the same rounds as the engine alone writes");
+  const withoutRevisionDigests = (chapters) => chapters.map((chapter) => chapter.rounds.map(({ contentDigest: _digest, ...round }) => round));
+  assert.deepEqual(withoutRevisionDigests((await alone()).plan.chapters), withoutRevisionDigests(done.snapshot.state.plan.chapters), "the same semantic rounds as the engine alone writes; their content digests belong to each isolated run");
 });
 
 test("S5: no key, in any answer, event, log line, file or change of the book, though the provider named it in what it said", async () => {

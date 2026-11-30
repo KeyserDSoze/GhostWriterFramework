@@ -741,7 +741,10 @@ export class BrowserAutopilotRuntime {
         || Boolean(state?.design?.reviewing || state?.design?.solving);
       if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
       const waiting = state?.planning?.gates;
-      if (waiting && [waiting["synopsis-consolidated"], waiting["plan-approved"]].some((gate) => gate?.status === "waiting-author")) {
+      if (waiting && (
+        waiting["synopsis-consolidated"]?.status === "waiting-author"
+        || (state?.plan?.approved === true && waiting["plan-approved"]?.status === "waiting-author")
+      )) {
         usePlanningContinuationStore.getState().request({
           bookId,
           state,
@@ -761,7 +764,7 @@ export class BrowserAutopilotRuntime {
             };
             for (const gate of ["synopsis-consolidated", "plan-approved"] as const) {
               const pending = state.planning?.gates[gate];
-              if (pending?.status !== "waiting-author") continue;
+              if (pending?.status !== "waiting-author" || (gate === "plan-approved" && state.plan?.approved !== true)) continue;
               await this.acknowledgePlanningGate(bookId, {
                 gate,
                 revision: pending.revision,

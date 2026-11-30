@@ -70,7 +70,14 @@ test("a local book is uploaded, written by the autopilot on the server and synce
     const first = await syncBookStores({ local, remote, base: new Map() });
     assert.ok(first.uploaded.includes("book.md"));
 
-    await client.startAutopilot("book-1", { brief: { idea: "A harbor of glass", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
+    await client.startAutopilot("book-1", {
+      brief: { idea: "A harbor of glass", targetChapters: 1, scenesPerChapter: 1 },
+      options: {
+        readers: false,
+        readersOnPlan: false,
+        review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } },
+      },
+    });
     const planned = await waitForStream(client, (message) => message.event === "autopilot" && message.data.type === "run-ended");
     assert.ok(planned.some((message) => message.event === "autopilot" && message.data.type === "task-started"));
     let snapshot = await client.autopilot("book-1");

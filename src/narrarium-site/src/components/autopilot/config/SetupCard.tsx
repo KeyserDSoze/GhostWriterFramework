@@ -245,7 +245,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
     ? t("autopilot.actions.start")
     : extending
       ? t("autopilot.actions.writeNewChapters")
-      : state?.plan?.awaitingAuthor || state?.planning?.gates["plan-approved"]?.status === "waiting-author"
+      : state?.plan?.awaitingAuthor || (state?.plan?.approved && state?.planning?.gates["plan-approved"]?.status === "waiting-author")
         ? t("autopilot.actions.approvePlan")
         : state?.status === "error"
           ? t("autopilot.actions.retry")

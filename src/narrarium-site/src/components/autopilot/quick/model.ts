@@ -114,7 +114,7 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
     acting: busy !== null,
     pausing: busy === "pause" || busy === "stop" || busy === "cancel-pause",
     unreachable,
-    awaitingPlan: Boolean(state?.plan?.awaitingAuthor || state?.planning?.gates["plan-approved"]?.status === "waiting-author"),
+    awaitingPlan: Boolean(state?.plan?.awaitingAuthor || (state?.plan?.approved && state?.planning?.gates["plan-approved"]?.status === "waiting-author")),
     completed: summary.status === "completed",
     noAi: host === "browser" && settings.aiIntegrations.length === 0,
     profileStop: isProfileProblemStop(summary),

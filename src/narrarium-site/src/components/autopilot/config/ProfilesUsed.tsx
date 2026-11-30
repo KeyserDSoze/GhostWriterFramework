@@ -95,6 +95,7 @@ export function ProfilesUsed({ book, branch, structure, summary }: { book: BookE
   const selectedEvaluationPath = evaluationStylePath(structure?.evaluationStyleId);
   const knownPaths = new Set([
     ...(structure?.rootFiles ?? []).map((file) => file.path),
+    ...(structure?.firstClassFiles ?? []).map((file) => file.path),
     ...(structure?.directorProfiles ?? []).map((entry) => entry.path),
     ...(structure?.brainstormerProfiles ?? []).map((entry) => entry.path),
     ...(structure?.evaluationStyles ?? []).map((entry) => entry.path),

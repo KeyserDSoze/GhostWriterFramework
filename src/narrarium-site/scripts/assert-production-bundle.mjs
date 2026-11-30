@@ -283,8 +283,9 @@ report.budgets.routes = {
   // At /GhostWriterFramework/ the shell measures 2_745_934/857_025; the limit leaves 1_566 bytes of room.
   // Raised in 0.167.3, only in raw bytes: the compound-save registry and the workflow-wide Story Bible instructions add 3_614 raw bytes to the shell,
   // while gzip stays below its existing limit at 858_157. At /GhostWriterFramework/ the measured route graph is 2_749_548/858_157.
-  // Raised in 0.167.9 with the entry: Planning and quality stores plus lazy continuation entry points add about 4 KB to every app-shell route.
-  appShell: { rawBytes: 2_756_000, gzipBytes: 862_000 }, // 2_749_548/858_157 at /GhostWriterFramework/ before 0.167.9
+  // Raised in 0.167.9: the full Planning/profile redesign adds the lazy quality-dialog graph, selected-profile resolution and shared profile workspaces.
+  // At /GhostWriterFramework/ it measures 2_779_350/866_539 raw/gzip bytes; keep the same release margin as the other app-shell features.
+  appShell: { rawBytes: 2_783_000, gzipBytes: 870_000 },
 };
 for (const [name, budget] of Object.entries(report.budgets.routes)) {
   const actual = routeGraphs[name];

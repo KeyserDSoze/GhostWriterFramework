@@ -50,7 +50,7 @@ type CycleState = Pick<AutopilotState, "plan" | "review" | "options" | "planning
 export function chapterCycle(state: CycleState | null, live: Pick<AutopilotActivity, "task" | "chapterNumber"> | null | undefined): ChapterCycle | null {
   const plan = state?.plan;
   // A plan that waits for the author has no chapter in progress yet: nothing is written until it is approved.
-  const planning = Boolean(plan?.awaitingAuthor || state?.planning?.gates["plan-approved"]?.status === "waiting-author");
+  const planning = Boolean(plan?.awaitingAuthor || (plan?.approved && state?.planning?.gates["plan-approved"]?.status === "waiting-author"));
   const current = plan?.approved && !planning ? plan.chapters.find((chapter) => chapter.status !== "done") : undefined;
   const review = state?.review && current && state.review.chapterNumber === current.number ? state.review : null;
   if (live) {
@@ -109,7 +109,7 @@ export interface ClosedChapter {
  * asked to read. None while the run goes on, when the last step is not the closing of a chapter, or while the plan waits for the author.
  */
 export function closedChapterToRead(state: Pick<AutopilotState, "plan" | "planning"> | null, activities: readonly AutopilotActivity[], status: AutopilotStatus | undefined): ClosedChapter | null {
-  if (!state || status !== "paused" || state.plan?.awaitingAuthor || state.planning?.gates["plan-approved"]?.status === "waiting-author") return null;
+  if (!state || status !== "paused" || state.plan?.awaitingAuthor || (state.plan?.approved && state.planning?.gates["plan-approved"]?.status === "waiting-author")) return null;
   const last = activities[activities.length - 1];
   if (!last || last.task !== "consolidate" || last.status !== "succeeded" || last.chapterNumber === undefined) return null;
   return { number: last.chapterNumber, slug: state.plan?.chapters.find((chapter) => chapter.number === last.chapterNumber)?.slug };
