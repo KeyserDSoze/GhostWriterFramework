@@ -211,7 +211,7 @@ test("a conflict is told in English and in Italian, with the decision and what t
   assert.match(decisionConflictText(unlock, "it"), /solo l'autore/);
 });
 
-test("the threads of setup and payoff are read softly and written back as they are", () => {
+test("the threads of setup and payoff are read softly, but a writer refuses malformed items", () => {
   const file = `---
 type: bible
 id: bible:threads
@@ -235,6 +235,8 @@ Notes.
   assert.deepEqual(value.threads.map((thread) => [thread.id, thread.status, thread.setup?.chapter, thread.payoff?.chapter]), [["t-001", "paid", 2, 12], ["t-002", "open", 4, undefined]]);
   assert.equal(value.notes, "Notes.");
   assert.equal(problems.length, 2, problems.join(" | "));
-  assert.deepEqual(readBibleThreads(serializeBibleThreads(value, file)).value.threads, value.threads);
+  assert.throws(() => serializeBibleThreads(value, file), /thread t-001 appears twice/);
+  const valid = file.replace("\n  - id: t-003\n  - id: t-001\n    title: Twice", "");
+  assert.deepEqual(readBibleThreads(serializeBibleThreads(value, valid)).value.threads, value.threads);
   assert.deepEqual(readBibleThreads(null).value.threads, []);
 });

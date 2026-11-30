@@ -257,9 +257,11 @@ test("(c) through pickAiRuntimeConfig the settings switch does the same", async 
 
 test("the new kind is in the closed list and is read from a file, and the other kinds are as they were", () => {
   assert.ok(engine.AUTOPILOT_ERROR_KINDS.includes("config"));
+  assert.ok(engine.AUTOPILOT_ERROR_KINDS.includes("locked_decision"));
   assert.equal(engine.normalizeErrorKind("config"), "config");
+  assert.equal(engine.normalizeErrorKind("locked_decision"), "locked_decision");
   assert.equal(engine.normalizeErrorKind("nonsense"), undefined);
-  assert.equal(engine.AUTOPILOT_ERROR_KINDS.length, 13);
+  assert.equal(engine.AUTOPILOT_ERROR_KINDS.length, 14);
 });
 
 const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };

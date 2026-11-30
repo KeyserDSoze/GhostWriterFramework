@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.4",
+    "date": "2026-11-30",
+    "en": {
+      "title": "The shared design shortcuts now behave consistently",
+      "summary": "The last integration pass makes every route through Synopsis, Bible and Studio behave the same way for mouse, keyboard and assistive technology.",
+      "changes": [
+        "The Synopsis entry «Design the book with the autopilot» is a clear, accessible link into the Studio.",
+        "Pitch links open the exact choice that is waiting in the Studio, and Bible proposals always finish with an explicit confirmation.",
+        "Locked-decision stops and their way back to the Bible are documented together in the help."
+      ]
+    },
+    "it": {
+      "title": "Le scorciatoie del progetto condiviso ora si comportano in modo coerente",
+      "summary": "L'ultimo passaggio di integrazione rende coerenti tutti i percorsi tra Sinossi, Bibbia e Studio per mouse, tastiera e tecnologie assistive.",
+      "changes": [
+        "L'accesso della Sinossi «Progetta il libro con l'autopilot» è un collegamento chiaro e accessibile verso lo Studio.",
+        "I collegamenti ai pitch aprono la scelta esatta che aspetta nello Studio, e le proposte per la Bibbia finiscono sempre con una conferma esplicita.",
+        "Gli stop per decisioni bloccate e il percorso per tornare alla Bibbia sono documentati insieme nella guida."
+      ]
+    }
+  },
+  {
     "version": "0.167.3",
     "date": "2026-11-30",
     "en": {

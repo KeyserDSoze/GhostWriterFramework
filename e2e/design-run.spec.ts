@@ -101,7 +101,7 @@ test("a book with only its description is designed from the Studio: the dialog, 
   await expect(page.getByRole("tablist", { name: "Synopsis, Bible and Studio" })).toBeVisible({ timeout: 30_000 });
   const cta = page.locator("[data-design-cta]");
   await expect(cta.getByRole("heading", { name: "Design the book with the autopilot" })).toBeVisible();
-  await cta.getByRole("button", { name: "Open the Studio" }).click();
+  await cta.getByRole("link", { name: "Open the Studio" }).click();
   await expect(page).toHaveURL(/\?tab=studio$/);
 
   // The dialog: the chapters, the review of the design, what it will cost. Nothing starts before the confirmation.
