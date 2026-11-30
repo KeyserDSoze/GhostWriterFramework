@@ -105,13 +105,11 @@ test("the packages to test are the ones that changed and the ones that depend on
   assert.equal(plan.all, true);
 });
 
-test("check:changed says what it ran and what it left out, and the scripts are in package.json and AGENTS.md", () => {
+test("check:changed says what it ran and what it left out, and the scripts are in package.json", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(scripts["check:changed"], "node scripts/check-changed.mjs");
   assert.equal(scripts["test:related"], "node scripts/check-changed.mjs --parts related");
   assert.match(scripts["dependency:check"], /scripts\/changed\.test\.mjs/);
   const output = execFileSync(process.execPath, ["scripts/check-changed.mjs", "--dry-run", "--base", "HEAD"], { cwd: root, encoding: "utf8" });
   assert.match(output, /^(check:changed of |check:changed: nothing changed)/);
-  const agents = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
-  for (const text of ["check:changed", "test:related", "e2e/areas.json"]) assert.ok(agents.includes(text), text);
 });

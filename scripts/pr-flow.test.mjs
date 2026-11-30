@@ -158,10 +158,7 @@ test("the landing is told by the workflows the push starts: done when every run 
   assert.ok(LANDING_WORKFLOWS.includes("Publish npm packages") && LANDING_WORKFLOWS.includes("Deploy Narrarium Site"));
 });
 
-test("the flow is written where the sessions read it: AGENTS.md names the scripts and the rules, and the package scripts exist", async () => {
-  const agents = await read("AGENTS.md");
-  for (const text of ["pr:ready", "pr:land", "git push origin <sha>:refs/heads/main", "the PR is the verification", "publish base", "merge commit", "REQUIRED_CHECKS", "no force, no tag", "Vercel deployment is the only check left out"]) assert.ok(agents.includes(text), text);
-  assert.ok(!/same sha the checks ran on|tested commit is the published one/.test(agents), "no claim that the pull request run is the same sha, without its conditions");
+test("the package scripts of the pull request flow exist (AGENTS.md now says to push straight to main; the scripts stay for when a review is asked)", async () => {
   const { scripts } = JSON.parse(await read("package.json"));
   assert.equal(scripts["pr:ready"], "node scripts/pr-ready.mjs");
   assert.equal(scripts["pr:land"], "node scripts/land.mjs");
