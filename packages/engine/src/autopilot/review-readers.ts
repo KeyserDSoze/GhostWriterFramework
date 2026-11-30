@@ -22,8 +22,11 @@ export function countingAverage(votes: readonly ReaderVote[], excluded: Readonly
   return counting.length ? tenth(counting.reduce((sum, vote) => sum + vote.score, 0) / counting.length) : null;
 }
 
-/** What stands between a chapter and a target of the readers: their average, or one reader. */
-export type ReaderBlocker = { subject: "average"; vote: number; target: number } | { subject: "reader"; slug: string; vote: number; target: number };
+/** What stands between a chapter and a participant target: their average, one participant, or missing coverage. */
+export type ReaderBlocker =
+  | { subject: "average"; vote: number; target: number }
+  | { subject: "reader"; slug: string; vote: number; target: number }
+  | { subject: "coverage"; received: number; target: number; missing: string[] };
 
 /**
  * How the votes of the readers stand against their targets: the average of those that count, what is under its target (the average first, then the readers in the order
@@ -33,6 +36,9 @@ export interface ReaderStanding {
   average: number | null;
   blockers: ReaderBlocker[];
   shortfall: number;
+  received?: number;
+  missing?: string[];
+  coverageMet?: boolean;
 }
 
 /** Judge the votes of the readers by their targets. A reader that does not count has no say, whatever its vote or its target; with no vote there is nothing under a target. */
@@ -40,12 +46,34 @@ export function readerStanding(votes: readonly ReaderVote[], targets: ReaderTarg
   const average = countingAverage(votes, targets.excluded);
   const blockers: ReaderBlocker[] = [];
   if (targets.average !== undefined && average !== null && average < targets.average) blockers.push({ subject: "average", vote: average, target: targets.average });
+  const distinct = [...new Map(votes.filter((vote) => !targets.excluded.has(vote.slug)).map((vote) => [vote.slug, vote])).values()];
+  const seen = new Set(distinct.map((vote) => vote.slug));
   for (const vote of votes) {
-    const target = targets.each[vote.slug];
+    const target = targets.each[vote.slug] ?? targets.minimum;
     const score = tenth(vote.score);
     if (target !== undefined && !targets.excluded.has(vote.slug) && score < target) blockers.push({ subject: "reader", slug: vote.slug, vote: score, target });
   }
-  return { average, blockers, shortfall: blockers.reduce((sum, blocker) => sum + Math.round((blocker.target - blocker.vote) * 10), 0) };
+  const required = new Set(targets.required ?? []);
+  const missingSpecific = [...required].filter((slug) => !seen.has(slug));
+  const all = targets.requiredCount === "all"
+    ? [...(targets.participants ?? seen)].filter((slug) => !targets.excluded.has(slug))
+    : [];
+  const missing = [...new Set([...missingSpecific, ...all.filter((slug) => !seen.has(slug))])];
+  const count = typeof targets.requiredCount === "number" ? targets.requiredCount : all.length;
+  if (missing.length || distinct.length < count) {
+    blockers.push({ subject: "coverage", received: distinct.length, target: count, missing });
+  }
+  const shortfall = blockers.reduce((sum, blocker) => {
+    if (blocker.subject === "coverage") return sum + Math.max(0, blocker.target - blocker.received) * 10;
+    return sum + Math.round((blocker.target - blocker.vote) * 10);
+  }, 0);
+  const coverage = (targets.required?.size ?? 0) > 0 || targets.requiredCount !== undefined;
+  return {
+    average,
+    blockers,
+    shortfall,
+    ...(coverage ? { received: distinct.length, missing, coverageMet: blockers.every((blocker) => blocker.subject !== "coverage") } : {}),
+  };
 }
 
 /** What the readers last said of a chapter, from the rounds of its review: the entry, the votes it has, and whether they are of the text as it is now. */
@@ -92,7 +120,11 @@ export function chapterStanding(rounds: readonly ChapterRound[] | undefined, tar
   const reading = chapterReading(rounds);
   if (!reading || !reading.current) return { standing: null, reading, needsReading: true };
   if (reading.votes) return { standing: readerStanding(reading.votes, targets), reading, needsReading: false };
-  const detailed = Object.keys(targets.each).length > 0 || targets.excluded.size > 0;
+  const detailed = targets.minimum !== undefined
+    || Object.keys(targets.each).length > 0
+    || targets.excluded.size > 0
+    || (targets.required?.size ?? 0) > 0
+    || targets.requiredCount !== undefined;
   if (detailed || reading.average === null) return { standing: null, reading, needsReading: true };
   return { standing: readerStanding([{ slug: "", score: reading.average }], { ...targets, each: {}, excluded: new Set() }), reading, needsReading: false };
 }
@@ -106,6 +138,12 @@ export function blockerText(blocker: ReaderBlocker, language: string, names: (sl
     return italian
       ? `la media dei lettori ${vote(blocker.vote)} è sotto ${vote(blocker.target)}`
       : `the readers' average ${vote(blocker.vote)} is under ${vote(blocker.target)}`;
+  }
+  if (blocker.subject === "coverage") {
+    const missing = blocker.missing.map(names).join(", ");
+    return italian
+      ? `mancano ${Math.max(0, blocker.target - blocker.received)} voti richiesti (${blocker.received}/${blocker.target}${missing ? `; assenti: ${missing}` : ""})`
+      : `${Math.max(0, blocker.target - blocker.received)} required votes are missing (${blocker.received}/${blocker.target}${missing ? `; missing: ${missing}` : ""})`;
   }
   const name = names(blocker.slug);
   return italian

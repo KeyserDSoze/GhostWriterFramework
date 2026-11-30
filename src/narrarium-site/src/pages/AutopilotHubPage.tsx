@@ -20,6 +20,7 @@ import { useAutopilotStore } from "@/autopilot/store";
 import { useServerConnection } from "@/autopilot/serverConnection";
 import { useContainerWidth } from "@/hooks/useContainerWidth";
 import { useSettingsStore } from "@/store/settingsStore";
+import { BookPageHeader } from "@/components/book/BookPageHeader";
 
 /** The books read at the same time when the page opens: the cards fill in quickly, and a library of 50 books does not ask for 50 reads at once. */
 const READS_AT_ONCE = 4;
@@ -83,21 +84,20 @@ export function AutopilotHubPage() {
   const active = useActiveBooks({ summarize: latestSummary, runnerActivity });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 font-serif text-3xl font-semibold tracking-tight"><Plane className="h-6 w-6 text-primary" aria-hidden="true" />{t("autopilot.title")}</h1>
-          <p className="mt-1 max-w-2xl text-muted-foreground">{t("autopilot.hubDescription")}</p>
-        </div>
-        <Link to="/app/settings/server" className="flex min-h-11 items-center gap-2 rounded-xl border border-layer bg-card px-3 py-2 text-sm shadow-sm transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <div className="min-w-0 space-y-6">
+      <BookPageHeader
+        icon={<Plane className="h-5 w-5" />}
+        title={t("autopilot.title")}
+        description={t("autopilot.hubDescription")}
+        actions={<Link to="/app/settings/server" className="flex min-h-10 items-center gap-2 rounded-md border border-layer bg-card px-3 py-2 text-sm shadow-sm transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Server className="h-4 w-4 text-primary" aria-hidden="true" />
           <span>{t("autopilot.hub.server")}</span>
           <Badge variant="outline">{t(`personalServer.status.${server.status}`)}</Badge>
           {server.status === "online" && server.updates?.available && server.updates.latestVersion && (
             <Badge className="border-transparent bg-amber-500/15 text-amber-800 dark:text-amber-300">{t("autopilot.hub.serverUpdate", { version: server.updates.latestVersion })}</Badge>
           )}
-        </Link>
-      </div>
+        </Link>}
+      />
 
       {active.length > 0 && <ActiveNow books={active} />}
 

@@ -36,6 +36,10 @@ import { nextDesignReview } from "./design-review-next.js";
 import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
 import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
 import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindings } from "./design-solutions.js";
+import { acknowledgePlanningGate, continueQualityReview, reconcilePlanningDigest } from "./author-review.js";
+import { loadWildcardPanel } from "../wildcards/context.js";
+import { recordTaskParticipation, recordTaskParticipationProblems } from "./participation.js";
+import { withDefaultReviewQuality } from "./review-policy.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
@@ -760,6 +764,7 @@ interface StepContext {
   planner: PlannerContext;
   director: DirectorProfile;
   panel: ReaderPersonaProfile[];
+  wildcardPanel: import("../profiles/wildcards.js").WildcardProfile[];
   evaluationStyle: EvaluationStyle | null;
   /** The brainstormer (`brainstormer.md`): read while a design run goes on, the only runs that use it. */
   brainstormer: BrainstormerProfile | null;
@@ -1037,9 +1042,10 @@ export class AutopilotRun {
     const language = languageCode(snapshot.book.language);
     this.language = language;
     const outline = OutlineReader.of(this.store, snapshot, this.outlineCache);
-    const [director, panel, design, evaluationStyle, brainstormer, lastChapter, decisions, themesFile] = await Promise.all([
+    const [director, panel, wildcardPanel, design, evaluationStyle, brainstormer, lastChapter, decisions, themesFile] = await Promise.all([
       loadDirectorProfile(this.store, language),
       loadReaderPanel(this.store, snapshot),
+      loadWildcardPanel(this.store, snapshot),
       readBody(this.store, STORY_DESIGN_FILE, 20000),
       loadEvaluationStyle(this.store),
       // The Brainstormer writes the design, and the solutions of its findings (#134), after it too.
@@ -1053,9 +1059,19 @@ export class AutopilotRun {
     return {
       decisions,
       bibleAudience: requireBibleThemes(themesFile?.content, language).audience,
-      planner: { snapshot, director, readers, language, storyDesignThin: isThinDocument(design), report: (note) => this.announce(note), outline: { lastChapter } },
+      planner: {
+        snapshot,
+        director,
+        readers,
+        wildcards: wildcardPanel.filter((profile) => profile.enabled && !profile.warnings?.length).map((profile) => ({ id: profile.id, slug: profile.slug, name: profile.name })),
+        language,
+        storyDesignThin: isThinDocument(design),
+        report: (note) => this.announce(note),
+        outline: { lastChapter },
+      },
       director,
       panel,
+      wildcardPanel,
       evaluationStyle,
       brainstormer,
       outline,
@@ -1266,13 +1282,32 @@ export class AutopilotRun {
     const finishesSolving = !solutions && !merge && design === undefined && nextSolvingBatch(state).length > 0;
     // A run that starts is nobody's pause any more: what the server said of its stop goes, and so does the limit that stopped it (one still reached stops it
     // again, before its first step); a campaign held for the author goes on, and the rounds of a review it allows are counted again from here.
-    const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(state)), startedAt);
+    let acknowledged = start.acknowledgePlanningGate
+      ? acknowledgePlanningGate(state, start.acknowledgePlanningGate, startedAt)
+      : state;
+    if (acknowledged.planning?.gates["synopsis-consolidated"]) {
+      acknowledged = structuredClone(acknowledged);
+      reconcilePlanningDigest(acknowledged, "synopsis-consolidated", startedAt);
+    }
+    if (acknowledged.planning?.gates["plan-approved"]) {
+      acknowledged = structuredClone(acknowledged);
+      reconcilePlanningDigest(acknowledged, "plan-approved", startedAt);
+    }
+    const continued = start.continueQualityReview
+      ? continueQualityReview(acknowledged, start.continueQualityReview, startedAt)
+      : acknowledged;
+    const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(continued)), startedAt);
+    const startOptions = normalizeOptions(start.options ?? {}, state.options);
+    const freshPlanningState = !stored.state || (!state.plan && state.stats.tasks === 0 && !state.planning);
+    if (design !== false && (design !== undefined || state.design && !state.design.endedAt || (startOptions.pauseAfterPlan && freshPlanningState))) {
+      startOptions.review = withDefaultReviewQuality(startOptions.review);
+    }
     let next: AutopilotState = {
       ...fresh,
       brief,
-      options: normalizeOptions(start.options ?? {}, state.options),
-      // Starting is the author's go-ahead to a plan that waits for it; a review of the design on request, asked or finished, is not, and neither are the prompts of «Before and after».
-      plan: state.plan && !(design && design.reviewOnly) && !finishesReview && !merge && !finishesMerge && !solutions && !finishesSolving ? { ...state.plan, awaitingAuthor: false } : state.plan,
+      options: startOptions,
+      // A normal Resume never acknowledges a planning gate. Only `acknowledgePlanningGate` carries the exact human decision.
+      plan: continued.plan,
       status: "running",
       message: null,
       lastError: null,
@@ -1452,8 +1487,12 @@ export class AutopilotRun {
           break;
         }
         // A profile the autopilot cannot read as it is written (a typo in director.md, a ghostwriter with broken YAML) is the author's to correct: nothing is spent, and no file is replaced by the defaults.
-        const problems = await profileProblems({ store, snapshot, state, director: context.director, panel: context.panel, task: step.task, evaluationStyle: context.evaluationStyle, brainstormer: context.brainstormer });
+        const problems = await profileProblems({ store, snapshot, state, director: context.director, panel: context.panel, wildcardPanel: context.wildcardPanel, task: step.task, evaluationStyle: context.evaluationStyle, brainstormer: context.brainstormer });
         if (problems.length) {
+          recordTaskParticipationProblems(state, step.task, problems, {
+            store, snapshot, director: context.director, brainstormer: context.brainstormer, evaluationStyle: context.evaluationStyle,
+            readers: context.panel, wildcards: context.wildcardPanel, at: this.now().toISOString(),
+          });
           this.emit({ type: "insight", tone: "warning", code: "profileProblems", title: profileProblemsTitle(problems, context.planner.language), detail: problems.join("\n") });
           state = await this.finish(state, "waiting-author", profileProblemsMessage(problems, context.planner.language));
           break;
@@ -1658,6 +1697,16 @@ export class AutopilotRun {
           bibleAudience: context.bibleAudience,
         };
         const result = await TASK_EXECUTORS[task.kind](taskContext);
+        await recordTaskParticipation(working, task, {
+          store,
+          snapshot,
+          director: context.director,
+          brainstormer: context.brainstormer,
+          evaluationStyle: context.evaluationStyle,
+          readers: context.panel,
+          wildcards: context.wildcardPanel,
+          at: this.now().toISOString(),
+        }, result.participation);
         // A locked decision of the author binds the step: a change that contradicts one is not committed (the step is repeated once with the reason).
         await guardLockedDecisions(this.store, context.decisions, result.changes);
         const finishedAt = this.now();

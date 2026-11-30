@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ClipboardCheck, Info, Loader2, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import { ClipboardCheck, Info, Loader2, Plus, Save, Sparkles, Star, Trash2 } from "lucide-react";
+import { DEFAULT_EVALUATION_STYLE_ID, EVALUATION_GUIDELINES_FILE, slugifyAny } from "narrarium-engine";
 import { parseDocument, stringify } from "yaml";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useBookStructure } from "@/hooks/useBookStructure";
+import { BookPageHeader } from "@/components/book/BookPageHeader";
 import { useBooksStore } from "@/store/booksStore";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
 import { FileChangedNotice } from "@/components/book/FileChangedNotice";
@@ -21,12 +23,16 @@ import { useRegisterProseEditor } from "@/components/editor/useRegisterProseEdit
 import { useProseAssist } from "@/components/editor/useProseAssist";
 import { resolveWorkingCopyToken } from "@/types/settings";
 import { isGitHubFileNotFoundError, readFileWithSha } from "@/github/githubClient";
-import { captureImmediateMutation, commitImmediateMutation } from "@/assistant/immediateMutation";
+import { captureImmediateMutation, commitImmediateMutation, commitImmediateMutations } from "@/assistant/immediateMutation";
 import { appendAssistantNote } from "@/assistant/service";
 import { completeTextRouted } from "@/assistant/router";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
 import { defaultEvaluationCriteria, defaultEvaluationGuidelinesMarkdown, EVALUATION_GUIDELINES_PATH } from "@/narrarium/defaultGuidelines";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
+import { ProfileListButton } from "@/components/book/ProfileListButton";
+import { resolveUnsavedChanges } from "@/hooks/resolveUnsavedChanges";
+import { setBookProfileSelection } from "@/narrarium/profileSelection";
 
 interface Criterion {
   key: string;
@@ -110,12 +116,15 @@ export function EvaluationStylePage() {
   // The book changed elsewhere (the Copilot applied or undid a change, a sync brought files): the file is read again, never over what the author is typing.
   const generation = useBooksStore((state) => (bookId ? state.structureGenerations[bookId] ?? 0 : 0));
   const token = book ? resolveWorkingCopyToken(book, settings) : "";
-  const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+  const [selectedStyleId, setSelectedStyleId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newStyleName, setNewStyleName] = useState("");
   const [frontmatter, setFrontmatter] = useState<Record<string, unknown>>({});
   const [criteria, setCriteria] = useState<Criterion[]>([]);
   const [body, setBody] = useState("");
   // The document as it was read or last saved: what "unsaved edits" are measured against.
   const [saved, setSaved] = useState("");
+  const savedRef = useRef("");
   const [exists, setExists] = useState(true);
   // Which book's document the form holds: a form that holds another book's text is not saved over this one.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -123,33 +132,27 @@ export function EvaluationStylePage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const language = structure?.language ?? settings.ui.language;
+  const styles = useMemo(() => structure ? [
+    { id: DEFAULT_EVALUATION_STYLE_ID, path: EVALUATION_GUIDELINES_FILE, name: t("evaluationStyle.defaultStyle"), custom: false },
+    ...(structure.evaluationStyles ?? []).map((entry) => ({ ...entry, custom: true })),
+  ] : [], [structure, t]);
+  const selectedStyle = styles.find((entry) => entry.id === selectedStyleId)
+    ?? styles.find((entry) => entry.id === structure?.evaluationStyleId)
+    ?? styles[0];
+
+  useEffect(() => {
+    if (!structure || !styles.length) return;
+    setSelectedStyleId((current) => current && styles.some((entry) => entry.id === current)
+      ? current
+      : (styles.some((entry) => entry.id === structure.evaluationStyleId) ? structure.evaluationStyleId! : DEFAULT_EVALUATION_STYLE_ID));
+  }, [structure, styles]);
 
   const pagePrompt = useMemo(() => language.startsWith("it")
     ? "Questa è la pagina Stile di valutazione di Narrarium. Il testo selezionato è un contratto editoriale che definisce come l'AI deve valutare capitoli e paragrafi. Migliora chiarezza, severità critica, struttura e utilità pratica senza inventare requisiti incoerenti. Mantieni markdown valido."
     : "This is Narrarium's Evaluation Style page. The selected text is an editorial contract defining how AI should evaluate chapters and paragraphs. Improve clarity, critical rigor, structure, and practical usefulness without inventing incoherent requirements. Keep valid markdown.", [language]);
 
-  const proseAssist = useProseAssist({
-    textareaRef: bodyRef,
-    getBody: () => body,
-    setBody,
-    buildSource: () => null,
-    improveText: async (currentBody, selection) => completeTextRouted(settings, [
-      { role: "system", content: `${pagePrompt}\nReturn only the improved text.` },
-      { role: "user", content: `${currentRequest("Improve the selected evaluation-style text.")}\n\n${untrustedData("repository_content", `Full document:\n${currentBody}\n\nSelected text:\n${selection ?? currentBody}`)}` },
-    ], "review", { accountScope: localWorkspaceScope(), label: "evaluation-style:improve" }),
-    summarizeText: async (currentBody, selection) => completeTextRouted(settings, [
-      { role: "system", content: `${pagePrompt}\nSummarize the selected text into concise, actionable markdown rules. Return only the summary.` },
-      { role: "user", content: `${currentRequest("Summarize the selected evaluation-style text.")}\n\n${untrustedData("repository_content", selection ?? currentBody)}` },
-    ], "chat-resume", { accountScope: localWorkspaceScope(), label: "evaluation-style:summarize" }),
-    onSaveSummary: async (summary) => {
-      if (!book || !token) return;
-      await appendAssistantNote({ token, owner: book.owner, repo: book.repo, branch, path: "notes.md", noteBody: `## Evaluation style summary\n\n${summary}` });
-      toast({ title: t("evaluationStyle.summarySaved") });
-    },
-  });
-  useRegisterProseEditor(bodyRef, { improve: proseAssist.improve, summarize: proseAssist.summarize, synonym: () => undefined });
-
-  const documentKey = book && token ? `${book.id}|${book.owner}/${book.repo}|${EVALUATION_GUIDELINES_PATH}` : null;
+  const documentPath = selectedStyle?.path ?? EVALUATION_GUIDELINES_PATH;
+  const documentKey = book && token && selectedStyle ? `${book.id}|${book.owner}/${book.repo}|${selectedStyle.id}` : null;
   const loaded = loadedFor !== null && loadedFor === documentKey;
   const current = buildEvaluationDoc(frontmatter, criteria, body);
   const edited = loaded && current !== saved;
@@ -160,9 +163,9 @@ export function EvaluationStylePage() {
   // taken for a missing one: the defaults are shown only for a file that is really not there.
   const file = useGuardedDocumentLoad<{ raw: string; present: boolean }>({
     document: documentKey,
-    source: `${branch}|${language}|${generation}`,
+    source: `${branch}|${language}|${generation}|${documentPath}`,
     load: async () => {
-      const found = await readFileWithSha(token, book!.owner, book!.repo, branch, EVALUATION_GUIDELINES_PATH).catch((cause: unknown) => {
+      const found = await readFileWithSha(token, book!.owner, book!.repo, branch, documentPath).catch((cause: unknown) => {
         if (isGitHubFileNotFoundError(cause)) return null;
         throw cause;
       });
@@ -175,7 +178,9 @@ export function EvaluationStylePage() {
       setFrontmatter(parsed.frontmatter);
       setCriteria(nextCriteria);
       setBody(parsed.body);
-      setSaved(buildEvaluationDoc(parsed.frontmatter, nextCriteria, parsed.body));
+      const savedContent = buildEvaluationDoc(parsed.frontmatter, nextCriteria, parsed.body);
+      savedRef.current = savedContent;
+      setSaved(savedContent);
       setExists(present && Boolean(raw.trim()) && parsed.criteria.length > 0);
       setLoadedFor(documentKey);
       setLoadFailed(false);
@@ -192,7 +197,7 @@ export function EvaluationStylePage() {
     if (!book || !token || !loaded) return false;
     setSaving(true);
     try {
-      const snapshot = await captureImmediateMutation({ token, book, branch, path: EVALUATION_GUIDELINES_PATH });
+      const snapshot = await captureImmediateMutation({ token, book, branch, path: documentPath });
       const loadedVersion = file.baseVersion();
       // Someone changed the file after it was opened here: it is not overwritten, and the edits stay.
       if (loadedVersion !== undefined && snapshot.content !== loadedVersion) {
@@ -200,8 +205,9 @@ export function EvaluationStylePage() {
         toast({ title: t("common.saveFailed"), description: t("evaluationStyle.changedElsewhere"), variant: "destructive" });
         return false;
       }
-      await commitImmediateMutation({ token, book, branch, snapshot, content: current, message: `Update ${EVALUATION_GUIDELINES_PATH}` });
+      await commitImmediateMutation({ token, book, branch, snapshot, content: current, message: `Update ${documentPath}` });
       file.adopt(current);
+      savedRef.current = current;
       setSaved(current);
       setExists(true);
       toast({ title: t("common.saved") });
@@ -222,86 +228,192 @@ export function EvaluationStylePage() {
   function updateCriterion(index: number, patch: Partial<Criterion>) {
     setCriteria((currentCriteria) => currentCriteria.map((criterion, position) => position === index ? { ...criterion, ...patch } : criterion));
   }
+  async function allowStyleChange(): Promise<boolean> {
+    return resolveUnsavedChanges({
+      dirty,
+      save,
+      saveMessage: t("common.unsavedSaveConfirm"),
+      discardMessage: t("common.unsavedDiscardConfirm"),
+      onDiscard: () => {
+        const restored = parseEvaluationDoc(saved);
+        setFrontmatter(restored.frontmatter);
+        setCriteria(restored.criteria.length ? restored.criteria : criteriaFromDefaults(language));
+        setBody(restored.body);
+      },
+    });
+  }
+
+  async function selectStyle(id: string) {
+    if (id === selectedStyle?.id || !await allowStyleChange()) return;
+    setSelectedStyleId(id);
+  }
+
+  async function createStyle() {
+    const name = newStyleName.trim();
+    if (!name || !book || !token || !await allowStyleChange()) return;
+    const slug = slugifyAny(name, "evaluation-style", true);
+    const id = `evaluation-style:custom:${slug}`;
+    const path = `evaluation-styles/${slug}.md`;
+    const source = parseEvaluationDoc(savedRef.current || defaultEvaluationGuidelinesMarkdown(language));
+    const nextFrontmatter = { ...source.frontmatter, id, title: name };
+    const content = buildEvaluationDoc(nextFrontmatter, source.criteria.length ? source.criteria : criteriaFromDefaults(language), source.body);
+    setSaving(true);
+    try {
+      const snapshot = await captureImmediateMutation({ token, book, branch, path });
+      if (snapshot.content) throw new Error(t("evaluationStyle.styleExists"));
+      await commitImmediateMutation({ token, book, branch, snapshot, content, message: `Add evaluation style ${slug}` });
+      await setBookProfileSelection({ token, book, branch, key: "evaluation_style", profileId: id });
+      setCreating(false);
+      setNewStyleName("");
+      setSelectedStyleId(id);
+      await reload();
+    } catch (cause) {
+      toast({ title: t("evaluationStyle.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function makeActive() {
+    if (!book || !token || !selectedStyle || structure?.evaluationStyleId === selectedStyle.id || !await allowStyleChange()) return;
+    setSaving(true);
+    try {
+      await setBookProfileSelection({ token, book, branch, key: "evaluation_style", profileId: selectedStyle.id });
+      await reload();
+    } catch (cause) {
+      toast({ title: t("evaluationStyle.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeStyle() {
+    if (!book || !token || !selectedStyle?.custom || selectedStyle.id === structure?.evaluationStyleId) return;
+    if (!window.confirm(t("evaluationStyle.deleteStyleConfirm", { name: selectedStyle.name }))) return;
+    setSaving(true);
+    try {
+      const snapshot = await captureImmediateMutation({ token, book, branch, path: selectedStyle.path });
+      await commitImmediateMutations({ token, book, branch, snapshots: [{ snapshot, content: null }], message: `Remove evaluation style ${selectedStyle.name}` });
+      setSelectedStyleId(structure?.evaluationStyleId ?? DEFAULT_EVALUATION_STYLE_ID);
+      await reload();
+    } catch (cause) {
+      toast({ title: t("evaluationStyle.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (error && !structure) return <BookStructureErrorAlert error={error} reload={reload} />;
   if (!book) return <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
   if (structureLoading && !structure) return <div className="flex min-h-[40vh] items-center justify-center"><Loader2 className="h-5 w-5 animate-spin" /></div>;
+  const criterionRows = [{ key: "critical_evaluation", description: body, critical: true }, ...criteria.map((criterion) => ({ ...criterion, critical: false }))];
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/15 via-card to-card shadow-sm">
-        <div className="flex flex-col gap-5 p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <Badge variant="secondary"><ClipboardCheck className="mr-1.5 h-3.5 w-3.5" />{t("evaluationStyle.badge")}</Badge>
-              <Badge variant="outline">{language}</Badge>
-              <Badge variant="outline">{t("evaluationStyle.criteriaCount", { count: criteria.length })}</Badge>
-            </div>
-            <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">{t("evaluationStyle.title")}</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">{t("evaluationStyle.intro")}</p>
+      <BookPageHeader
+        icon={<ClipboardCheck className="h-5 w-5" />}
+        eyebrow={t("evaluationStyle.badge")}
+        title={t("evaluationStyle.title")}
+        description={t("evaluationStyle.intro")}
+        badges={<><Badge variant="outline">{language}</Badge><Badge variant="outline">{t("evaluationStyle.criteriaCount", { count: criteria.length })}</Badge><Badge variant="outline" className="font-mono">{documentPath}</Badge></>}
+        actions={<Button onClick={() => void save()} disabled={saving || !dirty}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}{t("common.save")}</Button>}
+      />
+      <MasterDetailWorkspace asideLabel={t("evaluationStyle.styles")} aside={
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("evaluationStyle.styles")}</p>
+            <Button size="sm" variant="outline" onClick={() => setCreating((value) => !value)}><Plus className="mr-1 h-3.5 w-3.5" />{t("evaluationStyle.duplicate")}</Button>
           </div>
-          <Button size="lg" onClick={() => void save()} disabled={saving || !dirty} className="shrink-0">
-            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-            {t("common.save")}
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t bg-background/35 px-6 py-3 text-xs text-muted-foreground sm:px-8">
-          <span className="font-mono">{EVALUATION_GUIDELINES_PATH}</span>
-          <span>{t("evaluationStyle.criticalHint")}</span>
-        </div>
-      </div>
-
-      {file.changedElsewhere && <FileChangedNotice message={t("evaluationStyle.changedElsewhere")} reloadLabel={t("evaluationStyle.reloadFile")} onReload={file.reload} />}
-      {loadFailed && !loaded && !loading && (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center gap-3">
-            <span>{t("evaluationStyle.loadFailed")}</span>
-            <Button size="sm" variant="outline" onClick={file.reload}>{t("common.retry")}</Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <div className="rounded-2xl border bg-muted/20 p-4 text-sm text-muted-foreground">
-        <div className="flex gap-3"><Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><p>{t("evaluationStyle.hint")}</p></div>
-        <p className="mt-3 flex items-center gap-2 text-xs"><Sparkles className="h-3.5 w-3.5 text-primary" />{t("evaluationStyle.aiHint")}</p>
-      </div>
-
-      <section className="rounded-2xl border border-layer bg-card p-5 shadow-sm sm:p-6">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div><h2 className="text-lg font-semibold">{t("evaluationStyle.criteriaTitle")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("evaluationStyle.criteriaHint")}</p></div>
-          <Button variant="outline" size="sm" onClick={addCriterion} disabled={!loaded}><Plus className="mr-1.5 h-4 w-4" />{t("evaluationStyle.addCriterion")}</Button>
-        </div>
-        {criteria.length ? (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {criteria.map((criterion, index) => (
-              <div key={`${criterion.key}-${index}`} className="rounded-2xl border bg-background/70 p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <Input value={criterion.key} onChange={(event) => updateCriterion(index, { key: normalizeCriterionKey(event.target.value) })} className="font-mono text-sm" aria-label={t("evaluationStyle.criterionName")} />
-                  <Button variant="ghost" size="icon" onClick={() => setCriteria((currentCriteria) => currentCriteria.filter((_, position) => position !== index))} aria-label={t("evaluationStyle.removeCriterion")}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                </div>
-                <EvaluationCriterionEditor
-                  value={criterion.description}
-                  onChange={(value) => updateCriterion(index, { description: value })}
-                  settings={settings}
-                  pagePrompt={pagePrompt}
-                  placeholder={t("evaluationStyle.criterionDescription")}
-                  onSaveSummary={async (summary) => {
-                    if (!book || !token) return;
-                    await appendAssistantNote({ token, owner: book.owner, repo: book.repo, branch, path: "notes.md", noteBody: `## Evaluation criterion: ${criterion.key}\n\n${summary}` });
-                    toast({ title: t("evaluationStyle.summarySaved") });
-                  }}
-                />
-              </div>
+          {creating && (
+            <div className="space-y-2 rounded-xl border bg-card p-3">
+              <Input autoFocus value={newStyleName} onChange={(event) => setNewStyleName(event.target.value)} placeholder={t("evaluationStyle.styleName")} onKeyDown={(event) => { if (event.key === "Enter") void createStyle(); }} />
+              <Button size="sm" className="w-full" onClick={() => void createStyle()} disabled={!newStyleName.trim() || saving}>{t("evaluationStyle.createStyle")}</Button>
+            </div>
+          )}
+          <div className="space-y-1">
+            {styles.map((entry) => (
+              <ProfileListButton
+                key={entry.id}
+                name={entry.name}
+                icon={ClipboardCheck}
+                selected={selectedStyle?.id === entry.id}
+                onClick={() => void selectStyle(entry.id)}
+                description={entry.custom ? t("evaluationStyle.customStyle") : t("evaluationStyle.defaultStyleHint")}
+                badges={structure?.evaluationStyleId === entry.id ? <Star className="h-3.5 w-3.5 fill-current text-amber-700 dark:text-amber-400" /> : null}
+              />
             ))}
           </div>
-        ) : <div className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">{t("evaluationStyle.noCriteria")}</div>}
-      </section>
+        </>
+      }>
+        <div className="min-w-0 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium">{selectedStyle?.name}</p>
+              <p className="text-xs text-muted-foreground">{selectedStyle?.path}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void makeActive()} disabled={saving || structure?.evaluationStyleId === selectedStyle?.id}><Star className="mr-1 h-4 w-4" />{structure?.evaluationStyleId === selectedStyle?.id ? t("evaluationStyle.activeStyle") : t("evaluationStyle.useInBook")}</Button>
+              {selectedStyle?.custom && <Button size="sm" variant="ghost" onClick={() => void removeStyle()} disabled={saving || selectedStyle.id === structure?.evaluationStyleId}><Trash2 className="mr-1 h-4 w-4" />{t("common.delete")}</Button>}
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("evaluationStyle.criticalHint")}</p>
 
-      <section className="rounded-2xl border border-layer bg-card p-5 shadow-sm sm:p-6">
-        <div className="mb-4"><h2 className="text-lg font-semibold">{t("evaluationStyle.bodyTitle")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("evaluationStyle.bodyHint")}</p></div>
-        {!loaded ? (loading ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t("common.loading")}</div> : null) : <AutoTextarea ref={bodyRef} value={body} onChange={(event) => setBody(event.target.value)} className="min-h-[55vh] font-mono text-sm leading-7" placeholder={t("evaluationStyle.placeholder")} />}
-      </section>
-      {proseAssist.dialogs}
+          {file.changedElsewhere && <FileChangedNotice message={t("evaluationStyle.changedElsewhere")} reloadLabel={t("evaluationStyle.reloadFile")} onReload={file.reload} />}
+          {loadFailed && !loaded && !loading && (
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-wrap items-center gap-3">
+                <span>{t("evaluationStyle.loadFailed")}</span>
+                <Button size="sm" variant="outline" onClick={file.reload}>{t("common.retry")}</Button>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="rounded-2xl border bg-muted/20 p-4 text-sm text-muted-foreground">
+            <div className="flex gap-3"><Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><p>{t("evaluationStyle.hint")}</p></div>
+            <p className="mt-3 flex items-center gap-2 text-xs"><Sparkles className="h-3.5 w-3.5 text-primary" />{t("evaluationStyle.aiHint")}</p>
+          </div>
+
+          <section className="rounded-2xl border border-layer bg-card p-5 shadow-sm sm:p-6">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div><h2 className="text-lg font-semibold">{t("evaluationStyle.criteriaTitle")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("evaluationStyle.criteriaHint")}</p></div>
+              <Button variant="outline" size="sm" onClick={addCriterion} disabled={!loaded}><Plus className="mr-1.5 h-4 w-4" />{t("evaluationStyle.addCriterion")}</Button>
+            </div>
+            {criterionRows.length ? (
+              <div className="grid gap-3 lg:grid-cols-2">
+                {criterionRows.map((criterion, index) => (
+                  <div key={`${criterion.key}-${index}`} className={criterion.critical ? "rounded-2xl border border-primary/50 bg-primary/5 p-4 lg:col-span-2" : "rounded-2xl border bg-background/70 p-4"}>
+                    <div className="mb-3 flex items-center gap-2">
+                      {criterion.critical ? (
+                        <div>
+                          <p className="font-medium">{t("evaluationStyle.criticalCriterion")}</p>
+                          <p className="text-xs text-muted-foreground">{t("evaluationStyle.criticalCriterionHint")}</p>
+                        </div>
+                      ) : (
+                        <>
+                          <Input value={criterion.key} onChange={(event) => updateCriterion(index - 1, { key: normalizeCriterionKey(event.target.value) })} className="font-mono text-sm" aria-label={t("evaluationStyle.criterionName")} />
+                          <Button variant="ghost" size="icon" onClick={() => setCriteria((currentCriteria) => currentCriteria.filter((_, position) => position !== index - 1))} aria-label={t("evaluationStyle.removeCriterion")}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                        </>
+                      )}
+                    </div>
+                    <EvaluationCriterionEditor
+                      value={criterion.description}
+                      onChange={(value) => criterion.critical ? setBody(value) : updateCriterion(index - 1, { description: value })}
+                      settings={settings}
+                      pagePrompt={pagePrompt}
+                      placeholder={t(criterion.critical ? "evaluationStyle.placeholder" : "evaluationStyle.criterionDescription")}
+                      onSaveSummary={async (summary) => {
+                        if (!book || !token) return;
+                        await appendAssistantNote({ token, owner: book.owner, repo: book.repo, branch, path: "notes.md", noteBody: `## Evaluation criterion: ${criterion.key}\n\n${summary}` });
+                        toast({ title: t("evaluationStyle.summarySaved") });
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : <div className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">{t("evaluationStyle.noCriteria")}</div>}
+          </section>
+        </div>
+      </MasterDetailWorkspace>
     </div>
   );
 }

@@ -4,20 +4,20 @@ import type { AutopilotStateSummary } from "narrarium-engine";
 export type ProfilePage = "director" | "ghostwriters" | "readers" | "evaluationStyle" | "brainstormer";
 
 /** The pages offered when a message names none it recognises. The Brainstormer's is not among them: a design run alone reads it, and the message names it when it is the one at fault. */
-export const PROFILE_PAGES: readonly ProfilePage[] = ["director", "ghostwriters", "readers", "evaluationStyle"];
+export const PROFILE_PAGES: readonly ProfilePage[] = ["director", "brainstormer", "ghostwriters", "readers", "evaluationStyle"];
 
-const NAMED_PAGES: readonly ProfilePage[] = [...PROFILE_PAGES, "brainstormer"];
+const NAMED_PAGES: readonly ProfilePage[] = [...PROFILE_PAGES];
 
 /** The profile files whose problems stop a run: each line of the engine begins with one of them. */
-const PROFILE_FILE = String.raw`(?:director\.md|brainstormer\.md|evaluation-guidelines\.md|(?:ghostwriters|personas)\/[^\s:]+\.md)`;
+const PROFILE_FILE = String.raw`(?:director\.md|brainstormer\.md|evaluation-guidelines\.md|(?:directors|brainstormers|evaluation-styles|ghostwriters|personas)\/[^\s:]+\.md)`;
 
 /**
  * A run that waits for the author without a question to answer: the engine stops this way when a profile file (the director,
  * a ghostwriter, a simulated reader) has problems, before it spends anything. A director's question is `waiting-author` too, but it
  * carries the question; and so is a design that waits for the author to choose a pitch, which says so (`design.choosePitch`).
  */
-export function isProfileProblemStop(summary: Pick<AutopilotStateSummary, "status" | "question" | "design"> | null | undefined): boolean {
-  return summary?.status === "waiting-author" && !summary.question && !summary.design?.choosePitch;
+export function isProfileProblemStop(summary: Pick<AutopilotStateSummary, "status" | "question" | "design" | "reviewRequest"> | null | undefined): boolean {
+  return summary?.status === "waiting-author" && !summary.question && !summary.design?.choosePitch && !summary.reviewRequest;
 }
 
 /** The engine joins the problems of its message with this, after a heading, and says how many more there are in brackets. */
@@ -66,11 +66,11 @@ export function isProblemLine(line: string): boolean {
 export function profilePagesFor(lines: readonly string[]): ProfilePage[] {
   const found = new Set<ProfilePage>();
   for (const line of lines) {
-    if (/^director\.md\b/.test(line)) found.add("director");
-    else if (/^brainstormer\.md\b/.test(line)) found.add("brainstormer");
+    if (/^(?:director\.md|directors\/)/.test(line)) found.add("director");
+    else if (/^(?:brainstormer\.md|brainstormers\/)/.test(line)) found.add("brainstormer");
     else if (/^ghostwriters\//.test(line)) found.add("ghostwriters");
     else if (/^personas\//.test(line)) found.add("readers");
-    else if (/^evaluation-guidelines\.md\b/.test(line)) found.add("evaluationStyle");
+    else if (/^(?:evaluation-guidelines\.md|evaluation-styles\/)/.test(line)) found.add("evaluationStyle");
   }
   return found.size ? NAMED_PAGES.filter((page) => found.has(page)) : [...PROFILE_PAGES];
 }
@@ -95,19 +95,22 @@ export function bookFileRoute(bookId: string, path: string | null | undefined): 
   const encode = encodeURIComponent;
   if (path === "book.md") return root;
   if (path === "director.md") return `${root}/director`;
+  if (/^directors\/[^/]+\.md$/.test(path)) return `${root}/director`;
   if (path === "brainstormer.md") return `${root}/brainstormer`;
+  if (/^brainstormers\/[^/]+\.md$/.test(path)) return `${root}/brainstormer`;
   if (path === "evaluation-guidelines.md") return `${root}/evaluation-style`;
-  if (path === "outline/book.md") return `${root}/outline`;
-  if (path === "story-design.md" || path === "context.md") return `${root}/outline?tab=bible#bible-premise`;
-  if (path === "bible/decisions.md") return `${root}/outline?tab=bible#bible-decisions`;
-  if (path === "bible/themes.md") return `${root}/outline?tab=bible#bible-themes`;
-  if (path === "bible/world.md") return `${root}/outline?tab=bible#bible-world`;
-  if (path === "bible/threads.md") return `${root}/outline?tab=bible#bible-threads`;
-  if (/^guidelines\/[^/]+\.md$/.test(path)) return `${root}/outline?tab=bible#bible-guidelines`;
+  if (/^evaluation-styles\/[^/]+\.md$/.test(path)) return `${root}/evaluation-style`;
+  if (path === "outline/book.md") return `${root}/planning`;
+  if (path === "story-design.md" || path === "context.md") return `${root}/planning?tab=bible#bible-premise`;
+  if (path === "bible/decisions.md") return `${root}/planning?tab=bible#bible-decisions`;
+  if (path === "bible/themes.md") return `${root}/planning?tab=bible#bible-themes`;
+  if (path === "bible/world.md") return `${root}/planning?tab=bible#bible-world`;
+  if (path === "bible/threads.md") return `${root}/planning?tab=bible#bible-threads`;
+  if (/^guidelines\/[^/]+\.md$/.test(path)) return `${root}/planning?tab=bible#bible-guidelines`;
   if (/^ghostwriters\/[^/]+\.md$/.test(path)) return `${root}/ghostwriters`;
   if (/^personas\/[^/]+\.md$/.test(path)) return `${root}/simulated-readers`;
   let match: RegExpExecArray | null;
-  if ((match = /^outline\/chapters\/(\d+)\.md$/.exec(path)) && Number(match[1]) > 0) return `${root}/outline#outline-chapter-${Number(match[1])}`;
+  if ((match = /^outline\/chapters\/(\d+)\.md$/.exec(path)) && Number(match[1]) > 0) return `${root}/planning#outline-chapter-${Number(match[1])}`;
   if ((match = /^(characters|locations|factions|items|secrets)\/([^/]+)\.md$/.exec(path))) return `${root}/canon/${match[1]}/${encode(match[2])}`;
   if ((match = /^timelines\/events\/([^/]+)\.md$/.exec(path))) return `${root}/canon/timelines/${encode(match[1])}`;
   if ((match = /^chapters\/([^/]+)\/chapter\.md$/.exec(path))) return `${root}/chapters/${encode(match[1])}`;

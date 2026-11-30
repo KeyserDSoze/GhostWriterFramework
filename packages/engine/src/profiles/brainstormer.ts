@@ -9,6 +9,8 @@ import { clampNumber, isEmptyValue, listEntry, numericValue, quoted, readProfile
  * it proposes, the foundation and the chapters it designs, and the weak parts it rewrites are written in its voice.
  */
 export interface BrainstormerProfile {
+  /** Stable selection id (`brainstormer:main`, or `brainstormer:custom:<slug>` for `brainstormers/<slug>.md`). */
+  id?: string;
   name: string;
   language: string;
   /** Who the brainstormer is: voice, temperament, how it argues. */
@@ -35,6 +37,7 @@ export const BRAINSTORMER_DEFAULT_BOLDNESS = 6;
 export function defaultBrainstormer(language?: string): BrainstormerProfile {
   if (isItalian(language)) {
     return {
+      id: "brainstormer:main",
       name: "Il Brainstormer",
       language: "it",
       persona: "Un co-autore curioso e coraggioso, che prende sul serio l'idea dell'autore e per questo la mette alla prova: propone alternative, cerca il punto debole della trama e non si accontenta della prima soluzione.",
@@ -58,6 +61,7 @@ export function defaultBrainstormer(language?: string): BrainstormerProfile {
     };
   }
   return {
+    id: "brainstormer:main",
     name: "The Brainstormer",
     language: "en",
     persona: "A curious and daring co-author who takes the author's idea seriously and so puts it to the test: proposes alternatives, looks for the weak point of the plot and is never satisfied with the first solution.",
@@ -85,9 +89,12 @@ export function defaultBrainstormer(language?: string): BrainstormerProfile {
  * The brainstormer of a book from its `brainstormer.md`. It never throws and never hides what is wrong with the file: YAML that cannot be read, a value that is not
  * understood (a boldness that is not a number, a list that is not one) is a warning that names the file, and the value then is the default, as the director's is.
  */
-export function parseBrainstormer(raw: string, fallbackLanguage?: string): BrainstormerProfile {
+export function parseBrainstormer(raw: string, fallbackLanguage?: string, selection: { path?: string; id?: string } = {}): BrainstormerProfile {
   const fallback = defaultBrainstormer(fallbackLanguage);
-  const { frontmatter, body, warnings, warn } = readProfileFile(BRAINSTORMER_FILE, raw);
+  const path = selection.path ?? BRAINSTORMER_FILE;
+  const id = selection.id ?? "brainstormer:main";
+  const { frontmatter, body, warnings, warn } = readProfileFile(path, raw);
+  if (frontmatter.id !== undefined && frontmatter.id !== null && frontmatter.id !== id) warn(`id «${String(frontmatter.id)}» does not match the selected profile id «${id}»: the selected file wins`);
   const text = (key: string, fallbackValue: string): string => {
     const value = frontmatter[key];
     if (typeof value === "string" && value.trim()) return value.trim();
@@ -122,6 +129,7 @@ export function parseBrainstormer(raw: string, fallbackLanguage?: string): Brain
     else boldness = clampNumber(parsed, 1, 10, 0);
   }
   return {
+    id,
     name: text("name", fallback.name),
     language: text("language", fallback.language),
     persona: text("persona", fallback.persona),
@@ -129,7 +137,7 @@ export function parseBrainstormer(raw: string, fallbackLanguage?: string): Brain
     priorities: list("priorities", fallback.priorities),
     avoid: list("avoid", fallback.avoid),
     body: body || fallback.body,
-    path: BRAINSTORMER_FILE,
+    path,
     warnings,
   };
 }
@@ -137,7 +145,7 @@ export function parseBrainstormer(raw: string, fallbackLanguage?: string): Brain
 export function serializeBrainstormer(profile: BrainstormerProfile): string {
   const frontmatter: Record<string, unknown> = {
     type: "brainstormer",
-    id: "brainstormer:main",
+    id: profile.id || "brainstormer:main",
     name: profile.name,
     language: profile.language,
     persona: profile.persona,

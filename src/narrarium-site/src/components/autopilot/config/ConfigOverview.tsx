@@ -37,7 +37,7 @@ export type SynopsisOnlyOutcome = "saved" | "conflict" | "failed";
 export function ConfigOverview({ bookId, state, fresh, brief, chapters, readable, loaded, lastChapter, noChapters, preview, onSynopsisOnly }: ConfigOverviewProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || i18n.language || "en";
-  const scaletta = `/app/books/${encodeURIComponent(bookId)}/outline`;
+  const scaletta = `/app/books/${encodeURIComponent(bookId)}/planning`;
   const none = t("autopilot.config.overview.notWritten");
   const synopsis = brief.synopsis.trim();
   // What «Use my Synopsis only» came to stays said once the note goes (the brief has no plot any more).

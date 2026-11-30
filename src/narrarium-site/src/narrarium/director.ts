@@ -36,9 +36,13 @@ function frontmatterOf(raw: string | null): Record<string, unknown> {
  * language when it is not saved yet. `hash` is the version that was read (`null` when the file does
  * not exist): hand it back to `saveDirectorProfile` as the version being edited.
  */
-export async function loadDirectorProfile(input: { book: BookEntry; branch: string; language?: string }): Promise<{ profile: DirectorProfile; exists: boolean; hash: string | null }> {
-  const file = await createBrowserBookStore(input.book, input.branch).read(DIRECTOR_FILE);
-  return file ? { profile: parseDirector(file.content, input.language), exists: true, hash: file.hash } : { profile: defaultDirector(input.language), exists: false, hash: null };
+export async function loadDirectorProfile(input: { book: BookEntry; branch: string; language?: string; path?: string; id?: string }): Promise<{ profile: DirectorProfile; exists: boolean; hash: string | null }> {
+  const path = input.path ?? DIRECTOR_FILE;
+  const id = input.id ?? "director:main";
+  const file = await createBrowserBookStore(input.book, input.branch).read(path);
+  return file
+    ? { profile: parseDirector(file.content, input.language, { path, id }), exists: true, hash: file.hash }
+    : { profile: { ...defaultDirector(input.language), path, id }, exists: false, hash: null };
 }
 
 export function renderDirectorFile(profile: DirectorProfile, existing: string | null): string {
@@ -55,12 +59,13 @@ export function renderDirectorFile(profile: DirectorProfile, existing: string | 
  * made since then is refused with a `BookConflictError`. Without it the version read now is replaced.
  * Returns the hash of the saved version, the one to expect next.
  */
-export async function saveDirectorProfile(input: { book: BookEntry; branch: string; profile: DirectorProfile; expectedHash?: string | null }): Promise<{ hash: string | null }> {
+export async function saveDirectorProfile(input: { book: BookEntry; branch: string; profile: DirectorProfile; expectedHash?: string | null; path?: string }): Promise<{ hash: string | null }> {
   const store = createBrowserBookStore(input.book, input.branch);
-  const existing = await store.read(DIRECTOR_FILE);
+  const path = input.path ?? DIRECTOR_FILE;
+  const existing = await store.read(path);
   const content = renderDirectorFile(input.profile, existing?.content ?? null);
   if (existing?.content === content) return { hash: existing.hash };
   const expectedHash = input.expectedHash === undefined ? existing?.hash ?? null : input.expectedHash;
-  await store.commit([{ path: DIRECTOR_FILE, content, expectedHash }], `${existing ? "Update" : "Add"} director`);
+  await store.commit([{ path, content, expectedHash }], `${existing ? "Update" : "Add"} director`);
   return { hash: await sha256Text(content) };
 }

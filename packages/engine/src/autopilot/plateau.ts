@@ -46,8 +46,18 @@ export interface ReviewPlateau {
   language: string;
 }
 
-/** What a breaker answers: end the review, or go on with a book-level round that has its `material`; with either, the files the step writes with its commit (`changes`). */
-export type ReviewPlateauAnswer = { action: "stop"; changes?: BookFileChange[] } | { action: "continue"; material: string; changes?: BookFileChange[] };
+export interface PlateauParticipant {
+  role: "wildcard";
+  id: string;
+  name: string;
+  status: "advisory" | "not-required";
+  reason?: string;
+}
+
+/** What a breaker answers: end the review, or go on with a book-level round that has its `material`; with either, files and actual advisory participants. */
+export type ReviewPlateauAnswer =
+  | { action: "stop"; changes?: BookFileChange[]; participation?: PlateauParticipant[] }
+  | { action: "continue"; material: string; changes?: BookFileChange[]; participation?: PlateauParticipant[] };
 
 /** What a breaker may use: the state as it is (read only), the book (read only), the model through the step's own client, and a way to say what it did. */
 export interface ReviewPlateauContext {
@@ -104,18 +114,20 @@ export function plateauBreakersFor(state: Readonly<AutopilotState>): readonly Re
 export async function consultPlateauBreakers(plateau: ReviewPlateau, context: ReviewPlateauContext): Promise<ReviewPlateauAnswer> {
   // The files the breakers give the step (a journal of what they consulted), the ones that stopped included.
   const changes: BookFileChange[] = [];
+  const participation: PlateauParticipant[] = [];
   for (const breaker of [...plateauBreakersFor(context.state)]) {
     try {
       const answer = await breaker(plateau, context);
       if (answer?.changes?.length) changes.push(...answer.changes);
+      if (answer?.participation?.length) participation.push(...answer.participation);
       if (answer && answer.action === "continue") {
         const material = clipText(String(answer.material ?? "").trim(), BOOK_MATERIAL_CHARACTERS);
-        if (material) return { action: "continue", material, ...(changes.length ? { changes } : {}) };
+        if (material) return { action: "continue", material, ...(changes.length ? { changes } : {}), ...(participation.length ? { participation } : {}) };
       }
     } catch (error) {
       if (context.signal.aborted) throw error;
       context.insight("warning", `A plateau breaker failed and was left out: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { action: "stop", ...(changes.length ? { changes } : {}) };
+  return { action: "stop", ...(changes.length ? { changes } : {}), ...(participation.length ? { participation } : {}) };
 }

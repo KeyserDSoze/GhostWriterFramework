@@ -16,10 +16,12 @@ const t = (key: string) => i18n.t(key) as string;
 
 /** The groups the owner chose, in his order, with the address of every entry (the Outline after the Dashboard, the notes of the book after the reader). */
 const GROUPS: Array<[string, string[]]> = [
-  ["nav.groupBook", [ROOT, `${ROOT}/dashboard`, `${ROOT}/outline`, `${ROOT}/reader`, `${ROOT}/annotations`, `${ROOT}/export`]],
+  ["nav.groupBook", [ROOT, `${ROOT}/dashboard`]],
+  ["nav.groupPlanning", [`${ROOT}/planning`]],
   ["autopilot.title", [`${ROOT}/autopilot`, `${ROOT}/autopilot/settings`]],
-  ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`, `${ROOT}/wildcards`]],
-  ["nav.groupTools", [`${ROOT}/audit`, `${ROOT}/research`, `${ROOT}/assets`]],
+  ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`]],
+  ["nav.groupEvaluation", [`${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`, `${ROOT}/wildcards`]],
+  ["nav.groupTools", [`${ROOT}/reader`, `${ROOT}/annotations`, `${ROOT}/export`, `${ROOT}/audit`, `${ROOT}/research`, `${ROOT}/assets`]],
 ];
 const CANON = ["characters", "locations", "factions", "items", "timelines", "secrets"].map((section) => `${ROOT}#${section}`);
 
@@ -150,42 +152,44 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
   it("says it in Italian with the names the owner confirmed", async () => {
     await i18n.changeLanguage("it");
     open(menu, ROOT, "it");
-    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual(["Libro", "Autopilot", "Profili", "Strumenti"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual(["Libro", "Pianificazione", "Autopilot", "Profili", "Valutazione", "Strumenti"]);
     const names = (key: string) => within(group(key)).getAllByRole("link").map((link) => link.textContent?.trim());
-    expect(names("nav.groupBook")).toEqual(["Panoramica", "Dashboard", "Sinossi", "Reader", "Appunti", "Esporta"]);
+    expect(names("nav.groupBook")).toEqual(["Panoramica", "Dashboard"]);
+    expect(names("nav.groupPlanning")).toEqual(["Pianificazione"]);
     expect(names("autopilot.title")).toEqual(["In diretta", "Configurazione"]);
-    expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter", "Stile di valutazione", "Lettori simulati", "Fuori dal coro"]);
-    expect(names("nav.groupTools")).toEqual(["Audit", "Ricerche", "Asset"]);
+    expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter"]);
+    expect(names("nav.groupEvaluation")).toEqual(["Stile di valutazione", "Lettori simulati", "Fuori dal coro"]);
+    expect(names("nav.groupTools")).toEqual(["Reader", "Appunti", "Esporta", "Audit", "Ricerche", "Asset"]);
     expect(screen.getByRole("link", { name: "Impostazioni libro" })).toHaveAttribute("href", `${ROOT}/settings`);
   });
 });
 
-describe("the Synopsis", () => {
-  it("is in the Book group, after the Dashboard, now that its page exists", () => {
+describe("the Planning workspace", () => {
+  it("has its own group and keeps Synopsis, Bible and Studio under one destination", () => {
     expect(OUTLINE_PAGE_READY).toBe(true);
     open("desktop", ROOT);
-    expect(within(group("nav.groupBook")).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("href", `${ROOT}/outline`);
-    const book = bookMenuGroups("book-1").find((entry) => entry.id === "book");
-    expect(book?.items.map((item) => item.href)).toEqual([ROOT, `${ROOT}/dashboard`, `${ROOT}/outline`, `${ROOT}/reader`, `${ROOT}/annotations`, `${ROOT}/export`]);
-    expect(book?.items[2].labelKey).toBe("nav.outline");
-    expect([i18n.getFixedT("en")("nav.outline"), i18n.getFixedT("it")("nav.outline")]).toEqual(["Synopsis", "Sinossi"]);
+    expect(within(group("nav.groupPlanning")).getByRole("link", { name: t("nav.planning") })).toHaveAttribute("href", `${ROOT}/planning`);
+    const planning = bookMenuGroups("book-1").find((entry) => entry.id === "planning");
+    expect(planning?.items.map((item) => item.href)).toEqual([`${ROOT}/planning`]);
+    expect(planning?.items[0].labelKey).toBe("nav.planning");
+    expect([i18n.getFixedT("en")("nav.planning"), i18n.getFixedT("it")("nav.planning")]).toEqual(["Planning", "Pianificazione"]);
   });
 
   it("opens its group, and is the current entry, on its page", () => {
-    open("desktop", `${ROOT}/outline`);
-    expect(within(group("nav.groupBook")).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("aria-current", "page");
+    open("desktop", `${ROOT}/planning`);
+    expect(within(group("nav.groupPlanning")).getByRole("link", { name: t("nav.planning") })).toHaveAttribute("aria-current", "page");
   });
 
   it("leaves the groups as they were without it", () => {
     const groups = bookMenuGroups("book-1", { outlineReady: false });
-    expect(groups.map((entry) => entry.id)).toEqual(["book", "autopilot", "profiles", "tools"]);
-    expect(groups.flatMap((entry) => entry.items.map((item) => item.href))).toEqual(GROUPS.flatMap(([, entries]) => entries).filter((href) => href !== `${ROOT}/outline`));
+    expect(groups.map((entry) => entry.id)).toEqual(["book", "autopilot", "profiles", "evaluation", "tools"]);
+    expect(groups.flatMap((entry) => entry.items.map((item) => item.href))).toEqual(GROUPS.flatMap(([, entries]) => entries).filter((href) => href !== `${ROOT}/planning`));
   });
 });
 
 describe("the Brainstormer", () => {
   it("is in the Profiles group, after the director, and the menu of the book stays around its page with its entry marked as the current one", () => {
-    expect(bookMenuGroups("book-1").find((entry) => entry.id === "profiles")?.items.map((item) => item.labelKey)).toEqual(["director.title", "nav.brainstormer", "ghostwriters.title", "evaluationStyle.title", "readerPersonas.title", "nav.wildcards"]);
+    expect(bookMenuGroups("book-1").find((entry) => entry.id === "profiles")?.items.map((item) => item.labelKey)).toEqual(["director.title", "nav.brainstormer", "ghostwriters.title"]);
     open("desktop", `${ROOT}/brainstormer`);
     expect(within(group("nav.groupProfiles")).getByRole("link", { name: t("nav.brainstormer") })).toHaveAttribute("aria-current", "page");
     for (const [key] of GROUPS) expect(group(key)).toBeInTheDocument();

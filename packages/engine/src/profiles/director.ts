@@ -19,6 +19,8 @@ export function parseDirectorAutonomy(value: unknown): DirectorAutonomy | null {
 }
 
 export interface DirectorProfile {
+  /** Stable selection id (`director:main`, or `director:custom:<slug>` for `directors/<slug>.md`). */
+  id?: string;
   name: string;
   language: string;
   /** Who the director is: voice, experience, temperament. */
@@ -55,6 +57,7 @@ function clampValue(value: unknown, fallback: number, min: number, max: number, 
 export function defaultDirector(language?: string): DirectorProfile {
   if (isItalian(language)) {
     return {
+      id: "director:main",
       name: "Il Direttore",
       language: "it",
       persona: "Un direttore editoriale esperto, esigente ma giusto, che protegge la visione dell'autore e l'esperienza del lettore. Parla in modo diretto e motiva sempre le sue scelte.",
@@ -91,6 +94,7 @@ export function defaultDirector(language?: string): DirectorProfile {
     };
   }
   return {
+    id: "director:main",
     name: "The Director",
     language: "en",
     persona: "An experienced editorial director, demanding but fair, who protects the author's vision and the reader's experience. Speaks directly and always explains the reasons behind a decision.",
@@ -134,9 +138,12 @@ export function defaultDirector(language?: string): DirectorProfile {
  * whatever their case or spacing (`autonomy: Full`), and numbers keep their decimals (`reader_weights` of 0.4, `approval_score`
  * of 7.5; a decimal comma is accepted).
  */
-export function parseDirector(raw: string, fallbackLanguage?: string): DirectorProfile {
+export function parseDirector(raw: string, fallbackLanguage?: string, selection: { path?: string; id?: string } = {}): DirectorProfile {
   const fallback = defaultDirector(fallbackLanguage);
-  const { frontmatter, body, warnings, warn } = readProfileFile(DIRECTOR_FILE, raw);
+  const path = selection.path ?? DIRECTOR_FILE;
+  const id = selection.id ?? "director:main";
+  const { frontmatter, body, warnings, warn } = readProfileFile(path, raw);
+  if (frontmatter.id !== undefined && frontmatter.id !== null && frontmatter.id !== id) warn(`id «${String(frontmatter.id)}» does not match the selected profile id «${id}»: the selected file wins`);
   const text = (key: string, fallbackValue: string): string => {
     const value = frontmatter[key];
     if (typeof value === "string" && value.trim()) return value.trim();
@@ -198,6 +205,7 @@ export function parseDirector(raw: string, fallbackLanguage?: string): DirectorP
   }
 
   return {
+    id,
     name: text("name", fallback.name),
     language: text("language", fallback.language),
     persona: text("persona", fallback.persona),
@@ -210,7 +218,7 @@ export function parseDirector(raw: string, fallbackLanguage?: string): DirectorP
     redLines: list("red_lines", fallback.redLines),
     readerWeights,
     body: body || fallback.body,
-    path: DIRECTOR_FILE,
+    path,
     warnings,
   };
 }
@@ -218,7 +226,7 @@ export function parseDirector(raw: string, fallbackLanguage?: string): DirectorP
 export function serializeDirector(profile: DirectorProfile): string {
   const frontmatter: Record<string, unknown> = {
     type: "director",
-    id: "director:main",
+    id: profile.id || "director:main",
     name: profile.name,
     language: profile.language,
     persona: profile.persona,

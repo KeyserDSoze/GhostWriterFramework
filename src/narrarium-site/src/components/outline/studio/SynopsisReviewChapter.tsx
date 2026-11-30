@@ -108,7 +108,7 @@ export function SynopsisReviewChapter({ row, disabled, saving, runBlocked, worki
         <SynopsisReviewPrompt key={`${row.file.choice.version}-${difference.number}`} row={row} disabled={disabled} runBlocked={runBlocked} working={working} onSave={onSavePrompt} onRun={onRunPrompt} onUse={onUseResult} onDiscard={onDiscardResult} />
       )}
       {difference.fields.length > 0 && (
-        <details className="rounded-lg border border-layer" data-review-fields="">
+        <details open className="rounded-lg border border-layer" data-review-fields="">
           <summary className="flex min-h-9 cursor-pointer items-center rounded-lg px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {t("synopsisReview.fields.show", { count: difference.fields.length })}
           </summary>

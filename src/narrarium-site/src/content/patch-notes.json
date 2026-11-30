@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.8",
+    "date": "2026-11-30",
+    "en": {
+      "title": "Planning now has an explicit gate before the Autopilot writes",
+      "summary": "Planning, profiles and quality review now work as one compact full-width workspace: Resume can no longer skip an unapproved plan, and every chapter and book review exposes who participated and which target is still blocking.",
+      "changes": [
+        "Resume now asks for an explicit Planning confirmation, shows Synopsis completeness, and lets you set Director, reader and Wildcard targets per chapter and for the whole book.",
+        "A failed quality target opens a decision view with votes, blockers, participants and an instruction for another review; an author override is recorded explicitly instead of being reported as a pass.",
+        "Director, Brainstormer and Evaluation Style now share the Ghostwriter-style profile list: create variants from the current profile, choose the active one for the book, and edit or remove it in the same workspace."
+      ]
+    },
+    "it": {
+      "title": "La Pianificazione ha ora un gate esplicito prima che l’Autopilot scriva",
+      "summary": "Pianificazione, profili e review di qualità lavorano ora in un unico workspace compatto e full-width: Riprendi non può più saltare un piano non approvato e ogni review mostra chi ha partecipato e quale soglia blocca.",
+      "changes": [
+        "Riprendi chiede ora una conferma esplicita della Pianificazione, mostra la completezza della Sinossi e permette di impostare soglie per Direttore, lettori e Fuori dal coro per capitolo e per l’intero libro.",
+        "Una soglia non raggiunta apre una vista decisionale con voti, blocchi, partecipanti e un’istruzione per la review successiva; un’eccezione dell’autore viene registrata senza fingere che il target sia stato raggiunto.",
+        "Direttore, Brainstormer e Stile di valutazione adottano la lista di profili in stile Ghostwriter: puoi creare varianti dal profilo corrente, scegliere quella attiva per il libro, modificarla o rimuoverla nello stesso workspace."
+      ]
+    }
+  },
+  {
     "version": "0.167.7",
     "date": "2026-11-30",
     "en": {

@@ -5,7 +5,7 @@ import { parseEvaluationStyle, type EvaluationStyle } from "../profiles/evaluati
 import { ghostwriterPrompt, parseGhostwriter, type GhostwriterProfile } from "../profiles/ghostwriter.js";
 import { mergeReaderPersonas, parseReaderPersona, type ReaderPersonaProfile } from "../profiles/readers.js";
 import { clipMiddle, clipText, latinLength, tail, truncate } from "../util/text.js";
-import { BRAINSTORMER_FILE, CANON_DIRECTORIES, DIRECTOR_FILE, EVALUATION_GUIDELINES_FILE, chapterNumberFromSlug, isValidGhostwriterSlug, type CanonKind } from "./paths.js";
+import { BOOK_FILE, BRAINSTORMER_FILE, CANON_DIRECTORIES, DEFAULT_BRAINSTORMER_PROFILE_ID, DEFAULT_DIRECTOR_PROFILE_ID, DEFAULT_EVALUATION_STYLE_ID, DIRECTOR_FILE, EVALUATION_GUIDELINES_FILE, brainstormerProfilePath, chapterNumberFromSlug, directorProfilePath, evaluationStylePath, isValidGhostwriterSlug, type CanonKind } from "./paths.js";
 import type { BookSnapshot, CanonInfo, ChapterInfo, ParagraphInfo } from "./snapshot.js";
 import type { BookFileContent, BookStore } from "./store.js";
 
@@ -35,21 +35,82 @@ export function isThinDocument(body: string): boolean {
   return latinLength(meaningful) < 160;
 }
 
+interface SelectedProfile {
+  id: string;
+  path: string | null;
+  problem?: string;
+}
+
+async function selectedProfile(store: BookStore, role: "director" | "brainstormer" | "evaluation-style"): Promise<SelectedProfile> {
+  const defaultId = role === "director" ? DEFAULT_DIRECTOR_PROFILE_ID : role === "brainstormer" ? DEFAULT_BRAINSTORMER_PROFILE_ID : DEFAULT_EVALUATION_STYLE_ID;
+  const file = await store.read(BOOK_FILE);
+  const defaultPath = role === "director" ? DIRECTOR_FILE : role === "brainstormer" ? BRAINSTORMER_FILE : EVALUATION_GUIDELINES_FILE;
+  if (!file) return { id: defaultId, path: defaultPath };
+  const document = parseMarkdown(file.content);
+  if (document.error) return { id: defaultId, path: null, problem: `${BOOK_FILE}: the frontmatter is not valid YAML (${document.error}); profile selection cannot be resolved safely.` };
+  const key = role === "evaluation-style" ? "evaluation_style" : `${role}_profile`;
+  const value = document.frontmatter[key];
+  if (value === undefined || value === null || (typeof value === "string" && !value.trim())) {
+    return { id: defaultId, path: defaultPath };
+  }
+  if (typeof value !== "string") {
+    return { id: defaultId, path: null, problem: `${BOOK_FILE}: ${key} must be a profile id written as text (for example «${defaultId}»).` };
+  }
+  const id = value.trim();
+  const path = role === "director" ? directorProfilePath(id) : role === "brainstormer" ? brainstormerProfilePath(id) : evaluationStylePath(id);
+  return path ? { id, path } : { id, path: null, problem: `${BOOK_FILE}: ${key} «${id}» is not a safe ${role} profile id; use «${defaultId}» or «${role}:custom:<slug>».` };
+}
+
+function withProfileProblem<T extends { warnings?: string[] }>(profile: T, problem: string | undefined): T {
+  return problem ? { ...profile, warnings: [...new Set([...(profile.warnings ?? []), problem])] } : profile;
+}
+
 export async function loadDirectorProfile(store: BookStore, language?: string): Promise<DirectorProfile> {
-  const file = await store.read(DIRECTOR_FILE);
-  return file ? parseDirector(file.content, language) : defaultDirector(language);
+  const selected = await selectedProfile(store, "director");
+  if (!selected.path) return withProfileProblem(defaultDirector(language), selected.problem);
+  const file = await store.read(selected.path);
+  if (!file && selected.id !== DEFAULT_DIRECTOR_PROFILE_ID) {
+    return withProfileProblem(defaultDirector(language), `${BOOK_FILE}: the selected Director profile «${selected.id}» is missing (${selected.path}).`);
+  }
+  const profile = file ? parseDirector(file.content, language, { path: selected.path, id: selected.id }) : defaultDirector(language);
+  return selected.id === DEFAULT_DIRECTOR_PROFILE_ID ? profile : { ...profile, id: selected.id, path: selected.path };
 }
 
 /** The brainstormer of the book (`brainstormer.md`), the default one without the file: the design run is written in its voice. */
 export async function loadBrainstormerProfile(store: BookStore, language?: string): Promise<BrainstormerProfile> {
-  const file = await store.read(BRAINSTORMER_FILE);
-  return file ? parseBrainstormer(file.content, language) : defaultBrainstormer(language);
+  const selected = await selectedProfile(store, "brainstormer");
+  if (!selected.path) return withProfileProblem(defaultBrainstormer(language), selected.problem);
+  const file = await store.read(selected.path);
+  if (!file && selected.id !== DEFAULT_BRAINSTORMER_PROFILE_ID) {
+    return withProfileProblem(defaultBrainstormer(language), `${BOOK_FILE}: the selected Brainstormer profile «${selected.id}» is missing (${selected.path}).`);
+  }
+  const profile = file ? parseBrainstormer(file.content, language, { path: selected.path, id: selected.id }) : defaultBrainstormer(language);
+  return selected.id === DEFAULT_BRAINSTORMER_PROFILE_ID ? profile : { ...profile, id: selected.id, path: selected.path };
 }
 
 /** The evaluation style of the book (`evaluation-guidelines.md`); `null` without the file: nothing changes in how the book is judged. */
 export async function loadEvaluationStyle(store: BookStore): Promise<EvaluationStyle | null> {
-  const file = await store.read(EVALUATION_GUIDELINES_FILE);
-  return file ? parseEvaluationStyle(file.content) : null;
+  const selected = await selectedProfile(store, "evaluation-style");
+  if (!selected.path) return {
+    id: selected.id,
+    title: "",
+    criteria: [],
+    criticalEvaluation: { name: "critical_evaluation", description: "The selected style cannot be read." },
+    body: "",
+    path: EVALUATION_GUIDELINES_FILE,
+    warnings: [selected.problem!],
+  };
+  const file = await store.read(selected.path);
+  if (!file && selected.id !== DEFAULT_EVALUATION_STYLE_ID) return {
+    id: selected.id,
+    title: "",
+    criteria: [],
+    criticalEvaluation: { name: "critical_evaluation", description: "The selected style is missing." },
+    body: "",
+    path: selected.path,
+    warnings: [`${BOOK_FILE}: the selected Evaluation Style «${selected.id}» is missing (${selected.path}).`],
+  };
+  return file ? parseEvaluationStyle(file.content, { path: selected.path, id: selected.id }) : null;
 }
 
 /**

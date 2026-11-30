@@ -87,6 +87,20 @@ describe("the form of the review, as the engine reads it", () => {
     expect([samePolicy(undefined, {}), samePolicy({ targetScore: 8 }, { targetScore: 8 }), samePolicy({ targetScore: 8 }, { targetScore: 8, maxRounds: 3 })]).toEqual([true, true, false]);
   });
 
+  it("turns one disabled quality scope into an explicit null instead of merging the old threshold back in", () => {
+    const before = normalizeOptions({ review: { quality: {
+      version: 1,
+      chapter: { directorMinimum: 9 },
+      book: { directorMinimum: 9 },
+    } } });
+    const form = reviewFormOf(before);
+    form.qualityChapter = { ...form.qualityChapter!, enabled: false };
+    const policy = readReviewForm(form).policy;
+    const update = policyUpdate(policy, before.review);
+    expect(update.quality).toMatchObject({ chapter: null, book: { directorMinimum: 9 } });
+    expect(normalizeOptions({ review: update }, before).review?.quality).toMatchObject({ chapter: {}, book: { directorMinimum: 9 } });
+  });
+
   describe("the targets for the readers", () => {
     const blank = reviewFormOf(DEFAULT_OPTIONS);
 

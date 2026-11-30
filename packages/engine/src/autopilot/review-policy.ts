@@ -1,7 +1,7 @@
 import type { DirectorProfile } from "../profiles/director.js";
 import { WILDCARD_DEFAULT_VOICES, WILDCARD_MAX_VOICES } from "../profiles/wildcards.js";
 import { clampNumber, numericValue } from "../profiles/read.js";
-import { PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, type AutopilotState, type BookRoundMode, type ReviewPolicy, type WildcardsPolicy } from "./types.js";
+import { PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, type AutopilotState, type BookRoundMode, type ReviewParticipantQuality, type ReviewPolicy, type ReviewQualityPolicy, type ReviewQualityTarget, type ReviewRequiredCount, type ReviewWildcardQuality, type WildcardsPolicy } from "./types.js";
 
 /**
  * How the chapters and the book are reviewed (`ReviewPolicy`): the vote they must reach, the rounds of review of a chapter, the rounds the simulated readers
@@ -39,6 +39,113 @@ function readersExcludedOf(value: unknown, base: ReviewPolicy["readersExcluded"]
   if (!Array.isArray(value)) return base;
   const slugs = [...new Set(value.map(readerSlug).filter((slug): slug is string => slug !== undefined))].slice(0, REVIEW_MAX_READER_ENTRIES);
   return slugs.length ? slugs : undefined;
+}
+
+function minimumsOf(value: unknown, base: Record<string, number> | undefined): Record<string, number> | undefined {
+  if (value === null) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return base;
+  const minimums: Record<string, number> = {};
+  for (const [name, vote] of Object.entries(value as Record<string, unknown>)) {
+    const slug = readerSlug(name);
+    const read = numericValue(vote);
+    if (slug && read !== undefined && Object.keys(minimums).length < REVIEW_MAX_READER_ENTRIES) minimums[slug] = clampNumber(read, 1, 10, 1);
+  }
+  return Object.keys(minimums).length ? minimums : undefined;
+}
+
+function requiredCountOf(value: unknown, base: ReviewRequiredCount | undefined): ReviewRequiredCount | undefined {
+  if (value === null) return undefined;
+  if (value === "all") return "all";
+  const count = numericValue(value);
+  if (count !== undefined) return clampNumber(count, 0, REVIEW_MAX_READER_ENTRIES, 0);
+  return base;
+}
+
+function participantQualityOf(value: unknown, base?: ReviewParticipantQuality): ReviewParticipantQuality | undefined {
+  if (value === null) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return base;
+  const source = value as Record<string, unknown>;
+  const number = (key: "averageMinimum" | "participantMinimum"): number | undefined => {
+    if (source[key] === null) return undefined;
+    const read = numericValue(source[key]);
+    return read !== undefined ? clampNumber(read, 1, 10, 1) : base?.[key];
+  };
+  const participantMinimums = minimumsOf(source.participantMinimums, base?.participantMinimums);
+  const requiredParticipants = readersExcludedOf(source.requiredParticipants, base?.requiredParticipants);
+  const requiredCount = requiredCountOf(source.requiredCount, base?.requiredCount);
+  const policy: ReviewParticipantQuality = {};
+  const averageMinimum = number("averageMinimum");
+  const participantMinimum = number("participantMinimum");
+  if (averageMinimum !== undefined) policy.averageMinimum = averageMinimum;
+  if (participantMinimum !== undefined) policy.participantMinimum = participantMinimum;
+  if (participantMinimums) policy.participantMinimums = participantMinimums;
+  if (requiredParticipants) policy.requiredParticipants = requiredParticipants;
+  if (requiredCount !== undefined) policy.requiredCount = requiredCount;
+  return Object.keys(policy).length ? policy : undefined;
+}
+
+function qualityParticipantsOf(value: unknown, base?: string[]): string[] | undefined {
+  if (value === null) return undefined;
+  if (!Array.isArray(value)) return base;
+  const slugs = [...new Set(value.map(readerSlug).filter((slug): slug is string => slug !== undefined))].slice(0, REVIEW_MAX_READER_ENTRIES);
+  return slugs.length ? slugs : undefined;
+}
+
+function wildcardQualityOf(value: unknown, base?: ReviewWildcardQuality): ReviewWildcardQuality | undefined {
+  if (value === null) return undefined;
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  const participants = qualityParticipantsOf(source?.participants, base?.participants);
+  const policy = participantQualityOf(value, base);
+  if (!policy && !participants) return undefined;
+  return { ...(policy ?? {}), ...(participants ? { participants } : {}) };
+}
+
+function qualityTargetOf(value: unknown, base?: ReviewQualityTarget): ReviewQualityTarget | undefined {
+  if (value === null) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return base;
+  const source = value as Record<string, unknown>;
+  let directorMinimum = base?.directorMinimum;
+  if (source.directorMinimum === null) directorMinimum = undefined;
+  else {
+    const read = numericValue(source.directorMinimum);
+    if (read !== undefined) directorMinimum = clampNumber(read, 1, 10, 1);
+  }
+  const readers = participantQualityOf(source.readers, base?.readers);
+  const wildcards = wildcardQualityOf(source.wildcards, base?.wildcards);
+  const target: ReviewQualityTarget = {};
+  if (directorMinimum !== undefined) target.directorMinimum = directorMinimum;
+  if (readers) target.readers = readers;
+  if (wildcards) target.wildcards = wildcards;
+  return Object.keys(target).length ? target : undefined;
+}
+
+/** The strict default chosen by the integrated Planning workflow. Legacy non-planning states do not acquire it implicitly. */
+export const DEFAULT_REVIEW_QUALITY_POLICY: ReviewQualityPolicy = {
+  version: 1,
+  chapter: {
+    directorMinimum: 9,
+    readers: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
+  },
+  book: {
+    directorMinimum: 9,
+    readers: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
+  },
+};
+
+/** Persist the strict defaults on a newly human-gated plan while preserving any explicit review policy fields. */
+export function withDefaultReviewQuality(policy: ReviewPolicy | undefined): ReviewPolicy {
+  return { ...(policy ?? {}), quality: structuredClone(policy?.quality ?? DEFAULT_REVIEW_QUALITY_POLICY) };
+}
+
+function qualityPolicyOf(value: unknown, base?: ReviewQualityPolicy): ReviewQualityPolicy | undefined {
+  if (value === null) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return base;
+  const source = value as Record<string, unknown>;
+  if (source.version !== undefined && source.version !== 1) return base;
+  const chapter = qualityTargetOf(source.chapter, base?.chapter);
+  const book = qualityTargetOf(source.book, base?.book);
+  if (!chapter && !book) return undefined;
+  return { version: 1, chapter: chapter ?? {}, book: book ?? {} };
 }
 
 /**
@@ -104,6 +211,7 @@ export function normalizeReviewPolicy(value: unknown, base?: ReviewPolicy): Revi
   const readersExcluded = readersExcludedOf(source.readersExcluded, base?.readersExcluded);
   const bookRound = bookRoundOf(source.bookRound, base?.bookRound);
   const wildcards = wildcardsOf(source.wildcards, base?.wildcards);
+  const quality = qualityPolicyOf(source.quality, base?.quality);
   if (targetScore !== undefined) policy.targetScore = targetScore;
   if (maxRounds !== undefined) policy.maxRounds = maxRounds;
   if (readerRounds !== undefined) policy.readerRounds = readerRounds;
@@ -113,6 +221,7 @@ export function normalizeReviewPolicy(value: unknown, base?: ReviewPolicy): Revi
   if (readersExcluded) policy.readersExcluded = readersExcluded;
   if (bookRound) policy.bookRound = bookRound;
   if (wildcards) policy.wildcards = wildcards;
+  if (quality) policy.quality = quality;
   return Object.keys(policy).length ? policy : undefined;
 }
 
@@ -120,10 +229,18 @@ export function normalizeReviewPolicy(value: unknown, base?: ReviewPolicy): Revi
 export interface ReaderTargets {
   /** The vote the average of the readers that count must reach. */
   average?: number;
+  /** A minimum that applies to every participant without an explicit entry in `each`. */
+  minimum?: number;
   /** The vote each reader must reach, by slug. */
   each: Readonly<Record<string, number>>;
   /** The readers that do not count. */
   excluded: ReadonlySet<string>;
+  /** Participants selected for this vote. Used for `"all"` coverage and to detect an absent configured voter. */
+  participants?: ReadonlySet<string>;
+  /** Specific participants which must vote, in addition to `requiredCount`. */
+  required?: ReadonlySet<string>;
+  /** The minimum number of distinct ratings, or every selected participant. */
+  requiredCount?: ReviewRequiredCount;
 }
 
 /** The targets for the readers a policy (or a review of the book) names; `undefined` when it names none. Pure. */
@@ -137,19 +254,27 @@ export function readerTargetsFrom(policy: Pick<ReviewPolicy, "readersTarget" | "
 
 /** Whether the targets ask something of the readers (a vote for their average, or for one of them): leaving some out asks nothing, it only changes the average. */
 export function readersGated(targets: ReaderTargets | undefined): targets is ReaderTargets {
-  return Boolean(targets && (targets.average !== undefined || Object.keys(targets.each).length > 0));
+  return Boolean(targets && (targets.average !== undefined || targets.minimum !== undefined || Object.keys(targets.each).length > 0 || (targets.required?.size ?? 0) > 0 || targets.requiredCount !== undefined));
 }
 
-type PolicyState = Pick<AutopilotState, "options"> & Partial<Pick<AutopilotState, "campaign">>;
+export type ReviewQualityScope = "chapter" | "book";
+type PolicyState = Pick<AutopilotState, "options"> & Partial<Pick<AutopilotState, "campaign" | "planning">>;
 
 /** The review of the book in progress, when there is one: its policy wins over the run's. */
 function reviewInProgress(state: PolicyState) {
   return state.campaign?.reason === "review-target" ? state.campaign.review : undefined;
 }
 
+/** A configured quality policy; the strict defaults activate for the integrated Planning path only, not for legacy states. */
+export function reviewQualityPolicy(state: PolicyState, scope: ReviewQualityScope): ReviewQualityTarget | undefined {
+  const configured = state.options.review?.quality?.[scope];
+  if (configured && Object.keys(configured).length) return configured;
+  return undefined;
+}
+
 /** The vote a chapter and the book must reach: the review of the book in progress, else the run's policy, else the director's approval score. */
-export function reviewTarget(state: PolicyState, director: Pick<DirectorProfile, "approvalScore">): number {
-  return reviewInProgress(state)?.targetScore ?? state.options.review?.targetScore ?? director.approvalScore;
+export function reviewTarget(state: PolicyState, director: Pick<DirectorProfile, "approvalScore">, scope: ReviewQualityScope = "chapter"): number {
+  return reviewInProgress(state)?.targetScore ?? reviewQualityPolicy(state, scope)?.directorMinimum ?? state.options.review?.targetScore ?? director.approvalScore;
 }
 
 /** The rounds of review of a chapter before it is closed anyway: the review of the book in progress, else the run's policy, else the director's. */
@@ -173,9 +298,38 @@ export function reviewBookRound(state: PolicyState): BookRoundMode {
   return reviewInProgress(state)?.bookRound ?? state.options.review?.bookRound ?? "off";
 }
 
+function participantTargets(policy: ReviewParticipantQuality | undefined, active: readonly string[]): ReaderTargets | undefined {
+  if (!policy) return undefined;
+  const participants = new Set(active);
+  const excluded = new Set<string>();
+  const required = new Set(policy.requiredParticipants ?? []);
+  const targets: ReaderTargets = {
+    ...(policy.averageMinimum !== undefined ? { average: policy.averageMinimum } : {}),
+    ...(policy.participantMinimum !== undefined ? { minimum: policy.participantMinimum } : {}),
+    each: policy.participantMinimums ?? {},
+    excluded,
+    participants,
+    required,
+    ...(policy.requiredCount !== undefined ? { requiredCount: policy.requiredCount } : {}),
+  };
+  return readersGated(targets) ? targets : undefined;
+}
+
 /** The readers' targets in force: the review of the book in progress's, else the run's; `undefined` when neither names any. */
-export function reviewReaderTargets(state: PolicyState): ReaderTargets | undefined {
-  return readerTargetsFrom(reviewInProgress(state), state.options.review);
+export function reviewReaderTargets(state: PolicyState, active: readonly string[] = [], scope: ReviewQualityScope = "chapter"): ReaderTargets | undefined {
+  const quality = participantTargets(reviewQualityPolicy(state, scope)?.readers, active);
+  const legacy = readerTargetsFrom(reviewInProgress(state), state.options.review);
+  if (!quality) return legacy;
+  if (!legacy) return quality;
+  return {
+    ...(legacy.average !== undefined ? { average: legacy.average } : { average: quality.average }),
+    ...(legacy.minimum !== undefined ? { minimum: legacy.minimum } : { minimum: quality.minimum }),
+    each: { ...quality.each, ...legacy.each },
+    excluded: new Set([...quality.excluded, ...legacy.excluded]),
+    participants: quality.participants,
+    required: quality.required,
+    requiredCount: quality.requiredCount,
+  };
 }
 
 /**
@@ -185,13 +339,50 @@ export function reviewReaderTargets(state: PolicyState): ReaderTargets | undefin
  */
 export function gateFor(options: Pick<AutopilotState["options"], "readers" | "review">, own: Pick<ReviewPolicy, "readersTarget" | "readerTargets" | "readersExcluded"> | undefined, active?: readonly string[]): ReaderTargets | undefined {
   if (!options.readers) return undefined;
-  const targets = readerTargetsFrom(own, options.review);
+  const legacy = readerTargetsFrom(own, options.review);
+  const quality = participantTargets(options.review?.quality?.chapter?.readers, active ?? []);
+  const targets = quality
+    ? {
+      ...(legacy?.average !== undefined ? { average: legacy.average } : { average: quality.average }),
+      ...(legacy?.minimum !== undefined ? { minimum: legacy.minimum } : { minimum: quality.minimum }),
+      each: { ...quality.each, ...(legacy?.each ?? {}) },
+      excluded: new Set([...(quality.excluded), ...(legacy?.excluded ?? [])]),
+      participants: quality.participants,
+      required: quality.required,
+      requiredCount: quality.requiredCount,
+    }
+    : legacy;
   if (!readersGated(targets)) return undefined;
-  if (active && !active.some((slug) => !targets.excluded.has(slug))) return undefined;
+  if (active && !active.some((slug) => !targets.excluded.has(slug)) && !(targets.required?.size)) return undefined;
   return targets;
 }
 
 /** The targets the readers must meet in the review that goes on (see `gateFor`): the review of the book in progress's own over the run's. */
 export function readerGate(state: PolicyState, active?: readonly string[]): ReaderTargets | undefined {
-  return gateFor(state.options, reviewInProgress(state), active);
+  if (!state.options.readers) return undefined;
+  const targets = reviewReaderTargets(state, active ?? [], "chapter");
+  if (!readersGated(targets)) return undefined;
+  if (active && !active.some((slug) => !targets.excluded.has(slug)) && !(targets.required?.size)) return undefined;
+  return targets;
+}
+
+/** The configured wildcard voting targets and selected slugs for a chapter/book. Advisory room switches are unrelated. */
+export function wildcardQualityTargets(state: PolicyState, scope: ReviewQualityScope, active: readonly string[] = []): ReaderTargets | undefined {
+  const policy = reviewQualityPolicy(state, scope)?.wildcards;
+  const selectedById = (id: string, slug: string) => id === slug || id.endsWith(`:${slug}`);
+  const selected = policy?.participants?.length ? active.filter((slug) => policy.participants!.some((id) => selectedById(id, slug))) : active;
+  if (!policy) return undefined;
+  const normalizeId = (id: string) => selected.find((slug) => selectedById(id, slug)) ?? id;
+  const normalized: ReviewWildcardQuality = {
+    ...policy,
+    ...(policy.requiredParticipants ? { requiredParticipants: policy.requiredParticipants.map(normalizeId) } : {}),
+    ...(policy.participantMinimums ? { participantMinimums: Object.fromEntries(Object.entries(policy.participantMinimums).map(([id, minimum]) => [normalizeId(id), minimum])) } : {}),
+  };
+  return participantTargets(normalized, selected);
+}
+
+/** The wildcard ids the quality policy selects. `undefined` means no wildcard voting was configured. */
+export function wildcardQualityParticipants(state: PolicyState, scope: ReviewQualityScope): string[] | undefined {
+  const policy = reviewQualityPolicy(state, scope)?.wildcards;
+  return policy ? policy.participants ?? policy.requiredParticipants : undefined;
 }

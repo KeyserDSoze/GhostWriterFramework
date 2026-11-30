@@ -12,7 +12,7 @@ export function autopilotSettingsHref(bookId: string): string {
 
 /** The Scaletta of the book: where its chapters are added, edited and given their brief. */
 export function scalettaHref(bookId: string): string {
-  return `/app/books/${encodeURIComponent(bookId)}/outline`;
+  return `/app/books/${encodeURIComponent(bookId)}/planning`;
 }
 
 /**

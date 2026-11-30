@@ -1,8 +1,8 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Compass, Loader2, Sparkles } from "lucide-react";
-import { BookConflictError, brainstormerBoldnessBand, type BrainstormerProfile } from "narrarium-engine";
+import { Compass, Loader2, Plus, Sparkles, Star, Trash2 } from "lucide-react";
+import { BRAINSTORMER_FILE, DEFAULT_BRAINSTORMER_PROFILE_ID, BookConflictError, brainstormerBoldnessBand, defaultBrainstormer, slugifyAny, type BrainstormerProfile } from "narrarium-engine";
 import "@/i18n/brainstormer";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
@@ -12,6 +12,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/use-toast";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
+import { BookPageHeader } from "@/components/book/BookPageHeader";
+import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
+import { ProfileListButton } from "@/components/book/ProfileListButton";
 import { FileChangedNotice } from "@/components/book/FileChangedNotice";
 import { ProfileWarnings, confirmProfileSave } from "@/components/book/ProfileWarnings";
 import { SaveBar, type SaveBarState } from "@/components/layout/SaveBar";
@@ -24,6 +27,9 @@ import { loadBrainstormerProfile, renderBrainstormerFile, saveBrainstormerProfil
 import { useRegisterPageSave } from "@/store/saveStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { resolveWorkingCopyToken } from "@/types/settings";
+import { captureImmediateMutation, commitImmediateMutations } from "@/assistant/immediateMutation";
+import { resolveUnsavedChanges } from "@/hooks/resolveUnsavedChanges";
+import { setBookProfileSelection } from "@/narrarium/profileSelection";
 
 type ListField = "priorities" | "avoid";
 
@@ -34,8 +40,8 @@ const listsOf = (profile: BrainstormerProfile): Record<ListField, string> => ({ 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="space-y-4 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
-      <h2 id={id} className="text-lg font-semibold">{title}</h2>
+    <section aria-labelledby={id} className="space-y-3 border-t border-layer pt-5">
+      <h2 id={id} className="text-base font-semibold">{title}</h2>
       {children}
     </section>
   );
@@ -55,6 +61,9 @@ export function BrainstormerPage() {
   const { book, structure, loading, error, reload } = useBookStructure(bookId);
   const generation = useBooksStore((state) => (bookId ? state.structureGenerations[bookId] ?? 0 : 0));
   const token = book ? resolveWorkingCopyToken(book, settings) : "";
+  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newProfileName, setNewProfileName] = useState("");
   const [profile, setProfile] = useState<BrainstormerProfile | null>(null);
   const [lists, setLists] = useState<Record<ListField, string>>({ priorities: "", avoid: "" });
   const [savedContent, setSavedContent] = useState("");
@@ -66,6 +75,20 @@ export function BrainstormerPage() {
   const id = useId();
   const language = structure?.language;
   const canLoad = Boolean(book && token && structure && ready);
+  const profiles = useMemo(() => structure ? [
+    { id: DEFAULT_BRAINSTORMER_PROFILE_ID, path: BRAINSTORMER_FILE, name: t("brainstormerPage.defaultProfile"), custom: false },
+    ...(structure.brainstormerProfiles ?? []).map((entry) => ({ ...entry, custom: true })),
+  ] : [], [structure, t]);
+  const selectedProfile = profiles.find((entry) => entry.id === selectedProfileId)
+    ?? profiles.find((entry) => entry.id === structure?.brainstormerProfileId)
+    ?? profiles[0];
+
+  useEffect(() => {
+    if (!structure || !profiles.length) return;
+    setSelectedProfileId((current) => current && profiles.some((entry) => entry.id === current)
+      ? current
+      : (profiles.some((entry) => entry.id === structure.brainstormerProfileId) ? structure.brainstormerProfileId! : DEFAULT_BRAINSTORMER_PROFILE_ID));
+  }, [structure, profiles]);
 
   const current = useMemo<BrainstormerProfile | null>(() => (profile ? { ...profile, priorities: fromLines(lists.priorities), avoid: fromLines(lists.avoid) } : null), [profile, lists]);
   const currentContent = useMemo(() => (current ? renderBrainstormerFile(current, null) : ""), [current]);
@@ -73,10 +96,10 @@ export function BrainstormerPage() {
   const dirty = Boolean(current && (!exists || edited));
 
   const file = useGuardedDocumentLoad<{ profile: BrainstormerProfile; exists: boolean }>({
-    document: canLoad && book ? `${book.id}|${book.owner}/${book.repo}` : null,
-    source: `${branch}|${language ?? ""}|${generation}`,
+    document: canLoad && book && selectedProfile ? `${book.id}|${book.owner}/${book.repo}|${selectedProfile.id}` : null,
+    source: `${branch}|${language ?? ""}|${generation}|${selectedProfile?.path ?? ""}`,
     load: async () => {
-      const { profile: loaded, exists: present, hash } = await loadBrainstormerProfile({ book: book!, branch, language });
+      const { profile: loaded, exists: present, hash } = await loadBrainstormerProfile({ book: book!, branch, language, path: selectedProfile!.path, id: selectedProfile!.id });
       return { value: { profile: loaded, exists: present }, version: hash };
     },
     edited,
@@ -103,7 +126,7 @@ export function BrainstormerPage() {
     setBusy(true);
     setSaveError(null);
     try {
-      const { hash } = await saveBrainstormerProfile({ book, branch, profile: current, expectedHash: file.baseVersion() });
+      const { hash } = await saveBrainstormerProfile({ book, branch, profile: current, expectedHash: file.baseVersion(), path: selectedProfile!.path });
       file.adopt(hash);
       setSavedContent(renderBrainstormerFile(current, null));
       lastSaved.current = { ...current, warnings: [] };
@@ -141,6 +164,71 @@ export function BrainstormerPage() {
     setSaveError(null);
     setProfile((previous) => (previous ? { ...previous, ...next } : previous));
   };
+  async function allowProfileChange(): Promise<boolean> {
+    return resolveUnsavedChanges({
+      dirty: edited,
+      save,
+      saveMessage: t("common.unsavedSaveConfirm"),
+      discardMessage: t("common.unsavedDiscardConfirm"),
+      onDiscard: discard,
+    });
+  }
+
+  async function selectProfile(id: string) {
+    if (id === selectedProfile?.id || !await allowProfileChange()) return;
+    setSelectedProfileId(id);
+  }
+
+  async function createProfile() {
+    const name = newProfileName.trim();
+    if (!name || !book || !token || !await allowProfileChange()) return;
+    const slug = slugifyAny(name, "brainstormer", true);
+    const id = `brainstormer:custom:${slug}`;
+    const path = `brainstormers/${slug}.md`;
+    const base = lastSaved.current ?? profile ?? defaultBrainstormer(language);
+    setBusy(true);
+    try {
+      await saveBrainstormerProfile({ book, branch, profile: { ...base, id, name, path, warnings: [] }, expectedHash: null, path });
+      await setBookProfileSelection({ token, book, branch, key: "brainstormer_profile", profileId: id });
+      setCreating(false);
+      setNewProfileName("");
+      setSelectedProfileId(id);
+      await reload();
+    } catch (cause) {
+      toast({ title: t("brainstormerPage.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function makeActive() {
+    if (!book || !token || !selectedProfile || structure?.brainstormerProfileId === selectedProfile.id || !await allowProfileChange()) return;
+    setBusy(true);
+    try {
+      await setBookProfileSelection({ token, book, branch, key: "brainstormer_profile", profileId: selectedProfile.id });
+      await reload();
+    } catch (cause) {
+      toast({ title: t("brainstormerPage.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeProfile() {
+    if (!book || !token || !selectedProfile?.custom || selectedProfile.id === structure?.brainstormerProfileId) return;
+    if (!window.confirm(t("brainstormerPage.deleteProfileConfirm", { name: selectedProfile.name }))) return;
+    setBusy(true);
+    try {
+      const snapshot = await captureImmediateMutation({ token, book, branch, path: selectedProfile.path });
+      await commitImmediateMutations({ token, book, branch, snapshots: [{ snapshot, content: null }], message: `Remove brainstormer ${selectedProfile.name}` });
+      setSelectedProfileId(structure?.brainstormerProfileId ?? DEFAULT_BRAINSTORMER_PROFILE_ID);
+      await reload();
+    } catch (cause) {
+      toast({ title: t("brainstormerPage.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (error && !structure) return <BookStructureErrorAlert error={error} reload={reload} />;
   if (!book) return <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
@@ -150,27 +238,61 @@ export function BrainstormerPage() {
   const caption = profile ? t(`brainstormerPage.boldness.captions.${brainstormerBoldnessBand(profile.boldness)}`) : "";
 
   return (
-    <div ref={setRoot} className="mx-auto max-w-4xl space-y-6">
-      <header className="flex flex-col gap-4 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:flex-row sm:items-start sm:p-5">
-        <div className="flex min-w-0 flex-1 items-start gap-4">
-          <div aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Sparkles className="h-8 w-8" /></div>
-          <div className="min-w-0 space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("brainstormerPage.title")}</p>
-            <h1 className="break-words font-serif text-3xl font-semibold tracking-tight">{profile?.name.trim() || t("brainstormerPage.title")}</h1>
-            <p className="max-w-2xl text-sm text-muted-foreground">{t("brainstormerPage.description")}</p>
-            {profile && <ul className="flex flex-wrap gap-1.5"><li><Badge variant="outline">{t("brainstormerPage.boldness.value", { value: profile.boldness, caption })}</Badge></li></ul>}
-          </div>
-        </div>
-        <Button asChild variant="outline" className="min-h-11 sm:min-h-10"><Link to={studioHref(book.id)}><Compass className="h-4 w-4" aria-hidden="true" />{t("brainstormerPage.open")}</Link></Button>
-      </header>
+    <div ref={setRoot} className="space-y-6">
+      <BookPageHeader
+        icon={<Sparkles className="h-5 w-5" />}
+        eyebrow={t("brainstormerPage.title")}
+        title={profile?.name.trim() || t("brainstormerPage.title")}
+        description={t("brainstormerPage.description")}
+        badges={profile ? <Badge variant="outline">{t("brainstormerPage.boldness.value", { value: profile.boldness, caption })}</Badge> : null}
+        actions={<Button asChild variant="outline" className="min-h-11 sm:min-h-10"><Link to={studioHref(book.id)}><Compass className="h-4 w-4" aria-hidden="true" />{t("brainstormerPage.open")}</Link></Button>}
+      />
 
-      {file.changedElsewhere && <FileChangedNotice message={t("brainstormerPage.changedElsewhere")} reloadLabel={t("brainstormerPage.reload")} onReload={file.reload} />}
-      {(loading && !structure) || !profile ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("common.loading")}</div>
-      ) : (
+      <MasterDetailWorkspace asideLabel={t("brainstormerPage.profiles")} aside={
         <>
-          <ProfileWarnings warnings={profile.warnings} />
-          {!exists && <Alert><AlertDescription>{t("brainstormerPage.defaults")}</AlertDescription></Alert>}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("brainstormerPage.profiles")}</p>
+            <Button size="sm" variant="outline" onClick={() => setCreating((value) => !value)}><Plus className="mr-1 h-3.5 w-3.5" />{t("brainstormerPage.duplicate")}</Button>
+          </div>
+          {creating && (
+            <div className="space-y-2 rounded-xl border bg-card p-3">
+              <Input autoFocus value={newProfileName} onChange={(event) => setNewProfileName(event.target.value)} placeholder={t("brainstormerPage.profileName")} onKeyDown={(event) => { if (event.key === "Enter") void createProfile(); }} />
+              <Button size="sm" className="w-full" onClick={() => void createProfile()} disabled={!newProfileName.trim() || busy}>{t("brainstormerPage.createProfile")}</Button>
+            </div>
+          )}
+          <div className="space-y-1">
+            {profiles.map((entry) => (
+              <ProfileListButton
+                key={entry.id}
+                name={entry.name}
+                icon={Sparkles}
+                selected={selectedProfile?.id === entry.id}
+                onClick={() => void selectProfile(entry.id)}
+                description={entry.custom ? t("brainstormerPage.customProfile") : t("brainstormerPage.defaultProfileHint")}
+                badges={structure?.brainstormerProfileId === entry.id ? <Star className="h-3.5 w-3.5 fill-current text-amber-700 dark:text-amber-400" /> : null}
+              />
+            ))}
+          </div>
+        </>
+      }>
+        <div className="min-w-0 space-y-5">
+          {file.changedElsewhere && <FileChangedNotice message={t("brainstormerPage.changedElsewhere")} reloadLabel={t("brainstormerPage.reload")} onReload={file.reload} />}
+          {(loading && !structure) || !profile ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("common.loading")}</div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium">{selectedProfile?.name}</p>
+                  <p className="text-xs text-muted-foreground">{selectedProfile?.path}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => void makeActive()} disabled={busy || structure?.brainstormerProfileId === selectedProfile?.id}><Star className="mr-1 h-4 w-4" />{structure?.brainstormerProfileId === selectedProfile?.id ? t("brainstormerPage.activeProfile") : t("brainstormerPage.useInBook")}</Button>
+                  {selectedProfile?.custom && <Button size="sm" variant="ghost" onClick={() => void removeProfile()} disabled={busy || selectedProfile.id === structure?.brainstormerProfileId}><Trash2 className="mr-1 h-4 w-4" />{t("common.delete")}</Button>}
+                </div>
+              </div>
+              <ProfileWarnings warnings={profile.warnings} />
+              {!exists && <Alert><AlertDescription>{t("brainstormerPage.defaults")}</AlertDescription></Alert>}
 
           <Section title={t("brainstormerPage.sections.identity")}>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -233,8 +355,10 @@ export function BrainstormerPage() {
               <p id={`${id}-method-hint`} className="text-xs text-muted-foreground">{t("brainstormerPage.methodHint")}</p>
             </div>
           </Section>
-        </>
-      )}
+            </>
+          )}
+        </div>
+      </MasterDetailWorkspace>
 
       {profile && (
         <SaveBar

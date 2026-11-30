@@ -19,9 +19,11 @@ import {
   syncBookStores,
   type AiPort,
   type AskDirectorResult,
+  type AcknowledgePlanningGateInput,
   type AutopilotEvent,
   type AutopilotLiveOptions,
   type AutopilotSnapshot,
+  type ContinueQualityReviewInput,
   type BookCorrectionsDecision,
   type DesignPitchChoice,
   type DesignProposalsDecision,
@@ -53,6 +55,8 @@ import { localDeviceId } from "@/account/deviceIdentity";
 import { createBrowserAi } from "@/autopilot/browserAi";
 // What each step of a run of this browser costs is kept with its step as its calls end, whether or not a band shows it.
 import "@/autopilot/taskCosts";
+import { usePlanningContinuationStore } from "@/autopilot/planningContinuationStore";
+import { useQualityReviewStore } from "@/autopilot/qualityReviewStore";
 import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
 import { selectAutopilotControl } from "@/autopilot/control";
 import { HandoverCoordinator, HandoverConsentError, type HandoverConsent, type HandoverOptions, type HandoverPorts, type HandoverRequest, type HandoverSide, type RunInspection, type RunOutcome } from "@/autopilot/handover";
@@ -724,8 +728,107 @@ export class BrowserAutopilotRuntime {
     if (summary) useAutopilotStore.setState((state) => ({ summaries: { ...state.summaries, [bookId]: summary } }));
   }
 
-  start(bookId: string, options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
+  async start(bookId: string, options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
+    if (!options.afterRestart && !options.acknowledgePlanningGate && !options.continueQualityReview) {
+      const snapshot = await this.refresh(bookId, { join: true }).catch(() => null);
+      const state = snapshot?.state ?? null;
+      const standalonePlanning = options.design !== undefined
+        || options.merge !== undefined
+        || options.solutions !== undefined
+        || options.resolve !== undefined
+        || Boolean(state?.merge)
+        || Boolean(state?.design && !state.design.endedAt)
+        || Boolean(state?.design?.reviewing || state?.design?.solving);
+      if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
+      const waiting = state?.planning?.gates;
+      if (waiting && [waiting["synopsis-consolidated"], waiting["plan-approved"]].some((gate) => gate?.status === "waiting-author")) {
+        usePlanningContinuationStore.getState().request({
+          bookId,
+          state,
+          onContinue: async (decision) => {
+            const quality = {
+              version: 1 as const,
+              chapter: decision.perChapter ? {
+                directorMinimum: decision.directorMinimum,
+                readers: { averageMinimum: decision.readerMinimum, participantMinimum: decision.readerMinimum, requiredCount: "all" as const },
+                wildcards: { averageMinimum: decision.wildcardMinimum, participantMinimum: decision.wildcardMinimum, requiredCount: "all" as const },
+              } : {},
+              book: decision.wholeBook ? {
+                directorMinimum: decision.directorMinimum,
+                readers: { averageMinimum: decision.readerMinimum, participantMinimum: decision.readerMinimum, requiredCount: "all" as const },
+                wildcards: { averageMinimum: decision.wildcardMinimum, participantMinimum: decision.wildcardMinimum, requiredCount: "all" as const },
+              } : {},
+            };
+            for (const gate of ["synopsis-consolidated", "plan-approved"] as const) {
+              const pending = state.planning?.gates[gate];
+              if (pending?.status !== "waiting-author") continue;
+              await this.acknowledgePlanningGate(bookId, {
+                gate,
+                revision: pending.revision,
+                contentDigest: pending.contentDigest,
+                ...(decision.prompt && gate === "plan-approved" ? { customPrompt: decision.prompt } : {}),
+              });
+            }
+            await this.start(bookId, { ...options, options: { ...options.options, review: { ...(options.options?.review && typeof options.options.review === "object" ? options.options.review : {}), quality } } });
+            return true;
+          },
+        });
+        return;
+      }
+      const qualityRequestId = state?.review?.qualityReviewId ?? state?.bookQualityReviewId;
+      const qualityRequest = state?.reviewRequests?.find((entry) => entry.id === qualityRequestId && entry.status === "waiting-author");
+      if (state && qualityRequest) {
+        useQualityReviewStore.getState().request({
+          bookId,
+          state,
+          request: qualityRequest,
+          onContinue: async (decision) => {
+            await this.continueQualityReview(bookId, {
+              requestId: qualityRequest.id,
+              revision: qualityRequest.revision,
+              contentDigest: qualityRequest.contentDigest,
+              action: decision.action,
+              ...(decision.note ? { note: decision.note } : {}),
+              ...(decision.prompt ? { customPrompt: decision.prompt } : {}),
+            });
+            await this.start(bookId, { ...options });
+            return true;
+          },
+        });
+        return;
+      }
+    }
     return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
+  }
+
+  /** Persist an exact planning acknowledgement without starting the next phase. */
+  acknowledgePlanningGate(bookId: string, input: AcknowledgePlanningGateInput): Promise<void> {
+    return this.operations.run(bookId, "start", async () => {
+      const book = findBook(bookId);
+      if (autopilotHostOf(book) === "server") {
+        const { client } = await this.requireServer();
+        this.applySnapshot(bookId, await client.acknowledgeAutopilotPlanningGate(book.id, input));
+        return;
+      }
+      const session = this.localSession(book, resolveBookBranch(book));
+      await session.acknowledgePlanningGate(input);
+      this.applySnapshot(bookId, await session.snapshot());
+    });
+  }
+
+  /** Persist retry/override of one exact chapter/book quality request, without starting it. */
+  continueQualityReview(bookId: string, input: ContinueQualityReviewInput): Promise<void> {
+    return this.operations.run(bookId, "start", async () => {
+      const book = findBook(bookId);
+      if (autopilotHostOf(book) === "server") {
+        const { client } = await this.requireServer();
+        this.applySnapshot(bookId, await client.continueAutopilotQualityReview(book.id, input));
+        return;
+      }
+      const session = this.localSession(book, resolveBookBranch(book));
+      await session.continueQualityReview(input);
+      this.applySnapshot(bookId, await session.snapshot());
+    });
   }
 
   /** Run one step, or one chapter, and pause: a start with that limit. The limit is for this run only; the next one has none unless it asks. */

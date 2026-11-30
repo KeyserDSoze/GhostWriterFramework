@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { CircleCheck, CircleDashed, TriangleAlert, UserCog } from "lucide-react";
-import { parseDirector, parseGhostwriter, parseReaderPersona, type AutopilotStateSummary, type BookFileContent } from "narrarium-engine";
+import { brainstormerProfilePath, directorProfilePath, evaluationStylePath, parseBrainstormer, parseDirector, parseEvaluationStyle, parseGhostwriter, parseReaderPersona, type AutopilotStateSummary, type BookFileContent } from "narrarium-engine";
 import { Card } from "@/components/autopilot/Card";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { isProblemLine, isProfileProblemStop, problemLines } from "@/autopilot/stopReason";
@@ -13,12 +13,13 @@ import { cn } from "@/lib/utils";
 /** In the book (its file is there and can be read), the defaults (no file: the autopilot uses its own), or with problems (a file it cannot read as written). */
 export type ProfileStatus = "present" | "default" | "problems";
 
-type ProfileKey = "director" | "ghostwriters" | "evaluationStyle" | "readers";
+type ProfileKey = "director" | "brainstormer" | "ghostwriters" | "evaluationStyle" | "readers";
 
 const PROFILES: Array<{ key: ProfileKey; titleKey: string; path: string; files?: RegExp }> = [
-  { key: "director", titleKey: "director.title", path: "director", files: /^director\.md\b/ },
+  { key: "director", titleKey: "director.title", path: "director", files: /^(?:director\.md|directors\/)/ },
+  { key: "brainstormer", titleKey: "brainstormerPage.title", path: "brainstormer", files: /^(?:brainstormer\.md|brainstormers\/)/ },
   { key: "ghostwriters", titleKey: "ghostwriters.title", path: "ghostwriters", files: /^ghostwriters\// },
-  { key: "evaluationStyle", titleKey: "evaluationStyle.title", path: "evaluation-style" },
+  { key: "evaluationStyle", titleKey: "evaluationStyle.title", path: "evaluation-style", files: /^(?:evaluation-guidelines\.md|evaluation-styles\/)/ },
   { key: "readers", titleKey: "readerPersonas.title", path: "simulated-readers", files: /^personas\// },
 ];
 
@@ -32,12 +33,16 @@ const STATUS_TONE = {
 /** Which profiles have files that the engine cannot read as they are written: the warnings of its own parsers, read from the working copy of the book. */
 function useProfileWarnings(book: BookEntry, branch: string, structure: BookStructure | undefined): ReadonlySet<ProfileKey> {
   const [warned, setWarned] = useState<ReadonlySet<ProfileKey>>(() => new Set());
-  const hasDirector = Boolean(structure?.rootFiles?.some((file) => file.path === "director.md"));
+  const directorPath = directorProfilePath(structure?.directorProfileId);
+  const brainstormerPath = brainstormerProfilePath(structure?.brainstormerProfileId);
+  const evaluationPath = evaluationStylePath(structure?.evaluationStyleId);
   const paths = useMemo(() => [
-    ...(hasDirector ? ["director.md"] : []),
+    ...(directorPath ? [directorPath] : []),
+    ...(brainstormerPath ? [brainstormerPath] : []),
+    ...(evaluationPath ? [evaluationPath] : []),
     ...(structure?.ghostwriters ?? []).map((entry) => entry.path),
     ...(structure?.readerPersonas ?? []).map((entry) => entry.path),
-  ], [hasDirector, structure?.ghostwriters, structure?.readerPersonas]);
+  ], [directorPath, brainstormerPath, evaluationPath, structure?.ghostwriters, structure?.readerPersonas]);
   const pathsKey = paths.join("\n");
   const language = structure?.language;
   // The settings are replaced whenever they reload, so the `book` object is new each time: the files are read again only for another book or branch.
@@ -60,7 +65,9 @@ function useProfileWarnings(book: BookEntry, branch: string, structure: BookStru
         for (const file of files) {
           const ghostwriter = /^ghostwriters\/(.+)\.md$/.exec(file.path);
           const persona = /^personas\/(.+)\.md$/.exec(file.path);
-          if (file.path === "director.md" && parseDirector(file.content, language).warnings?.length) next.add("director");
+          if (file.path === directorPath && parseDirector(file.content, language, { path: file.path, id: structure?.directorProfileId }).warnings?.length) next.add("director");
+          if (file.path === brainstormerPath && parseBrainstormer(file.content, language, { path: file.path, id: structure?.brainstormerProfileId }).warnings?.length) next.add("brainstormer");
+          if (file.path === evaluationPath && parseEvaluationStyle(file.content, { path: file.path, id: structure?.evaluationStyleId }).warnings.length) next.add("evaluationStyle");
           if (ghostwriter && parseGhostwriter(ghostwriter[1], file.content).warnings?.length) next.add("ghostwriters");
           if (persona && parseReaderPersona(persona[1], file.content).warnings?.length) next.add("readers");
         }
@@ -69,7 +76,7 @@ function useProfileWarnings(book: BookEntry, branch: string, structure: BookStru
       // A book whose working copy is not ready yet says what its structure says: present or defaults.
       .catch(() => { if (!cancelled) setWarned(new Set()); });
     return () => { cancelled = true; };
-  }, [id, owner, repo, branch, pathsKey, language]);
+  }, [id, owner, repo, branch, pathsKey, language, directorPath, brainstormerPath, evaluationPath, structure?.directorProfileId, structure?.brainstormerProfileId, structure?.evaluationStyleId]);
   return warned;
 }
 
@@ -83,10 +90,20 @@ export function ProfilesUsed({ book, branch, structure, summary }: { book: BookE
   const warned = useProfileWarnings(book, branch, structure);
   const stopped = useMemo(() => (isProfileProblemStop(summary) ? problemLines(summary?.message).filter(isProblemLine) : []), [summary]);
   const root = `/app/books/${encodeURIComponent(book.id)}`;
+  const selectedDirectorPath = directorProfilePath(structure?.directorProfileId);
+  const selectedBrainstormerPath = brainstormerProfilePath(structure?.brainstormerProfileId);
+  const selectedEvaluationPath = evaluationStylePath(structure?.evaluationStyleId);
+  const knownPaths = new Set([
+    ...(structure?.rootFiles ?? []).map((file) => file.path),
+    ...(structure?.directorProfiles ?? []).map((entry) => entry.path),
+    ...(structure?.brainstormerProfiles ?? []).map((entry) => entry.path),
+    ...(structure?.evaluationStyles ?? []).map((entry) => entry.path),
+  ]);
   const present: Record<ProfileKey, boolean> = {
-    director: Boolean(structure?.rootFiles?.some((file) => file.path === "director.md")),
+    director: Boolean(selectedDirectorPath && knownPaths.has(selectedDirectorPath)),
+    brainstormer: Boolean(selectedBrainstormerPath && knownPaths.has(selectedBrainstormerPath)),
     ghostwriters: Boolean(structure?.ghostwriters.length),
-    evaluationStyle: Boolean((structure?.firstClassFiles ?? structure?.rootFiles ?? []).some((file) => file.path === "evaluation-guidelines.md")),
+    evaluationStyle: Boolean(selectedEvaluationPath && knownPaths.has(selectedEvaluationPath)),
     readers: Boolean(structure?.readerPersonas.length),
   };
   const statusOf = (key: ProfileKey, files?: RegExp): ProfileStatus | null => {

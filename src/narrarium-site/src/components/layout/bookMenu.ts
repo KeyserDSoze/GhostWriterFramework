@@ -8,12 +8,14 @@ import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
  */
 export const OUTLINE_PAGE_READY = true;
 
-export type BookMenuGroupId = "book" | "autopilot" | "profiles" | "tools";
+export type BookMenuGroupId = "book" | "planning" | "autopilot" | "profiles" | "evaluation" | "tools";
 
 export interface BookMenuItem {
   /** The key of its label in the always-loaded texts: the menu is drawn before any page loads its own. */
   labelKey: string;
   href: string;
+  /** Legacy addresses that identify the same page without changing its canonical menu link. */
+  aliases?: string[];
   /** A Lucide icon, or any component that takes a `className` (the highlighter is drawn by the menu itself). */
   icon: ComponentType<{ className?: string }>;
   /** The pages under this address belong to the entry too (one research is a page of Research): its group opens on them. */
@@ -40,12 +42,13 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
       items: [
         { labelKey: "nav.bookOverview", href: root, icon: BookOpen },
         { labelKey: "dashboard.title", href: `${root}/dashboard`, icon: LayoutDashboard },
-        ...(outlineReady ? [{ labelKey: "nav.outline", href: `${root}/outline`, icon: ListTree }] : []),
-        { labelKey: "reader.title", href: `${root}/reader`, icon: BookOpenText },
-        { labelKey: "nav.bookAnnotations", href: `${root}/annotations`, icon: HighlighterIcon },
-        { labelKey: "export.title", href: `${root}/export`, icon: Download },
       ],
     },
+    ...(outlineReady ? [{
+      id: "planning" as const,
+      titleKey: "nav.groupPlanning",
+      items: [{ labelKey: "nav.planning", href: `${root}/planning`, aliases: [`${root}/outline`], icon: ListTree }],
+    }] : []),
     {
       id: "autopilot",
       titleKey: "autopilot.title",
@@ -61,6 +64,12 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
         { labelKey: "director.title", href: `${root}/director`, icon: Clapperboard },
         { labelKey: "nav.brainstormer", href: `${root}/brainstormer`, icon: Sparkles },
         { labelKey: "ghostwriters.title", href: `${root}/ghostwriters`, icon: Feather },
+      ],
+    },
+    {
+      id: "evaluation",
+      titleKey: "nav.groupEvaluation",
+      items: [
         { labelKey: "evaluationStyle.title", href: `${root}/evaluation-style`, icon: ClipboardCheck },
         { labelKey: "readerPersonas.title", href: `${root}/simulated-readers`, icon: Users },
         { labelKey: "nav.wildcards", href: `${root}/wildcards`, icon: Sparkles },
@@ -70,6 +79,9 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
       id: "tools",
       titleKey: "nav.groupTools",
       items: [
+        { labelKey: "reader.title", href: `${root}/reader`, icon: BookOpenText },
+        { labelKey: "nav.bookAnnotations", href: `${root}/annotations`, icon: HighlighterIcon },
+        { labelKey: "export.title", href: `${root}/export`, icon: Download },
         { labelKey: "audit.title", href: `${root}/audit`, icon: ShieldAlert },
         { labelKey: "research.title", href: `${root}/research`, icon: Search, ownsSubpages: true },
         { labelKey: "assets.title", href: `${root}/assets`, icon: Images },
@@ -82,7 +94,7 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
 export function bookMenuGroupOf(groups: readonly BookMenuGroup[], pathname: string): BookMenuGroupId | null {
   const path = pathname.replace(/\/+$/, "") || "/";
   for (const group of groups) {
-    if (group.items.some((item) => item.href === path || (item.ownsSubpages && path.startsWith(`${item.href}/`)))) return group.id;
+    if (group.items.some((item) => item.href === path || item.aliases?.includes(path) || (item.ownsSubpages && path.startsWith(`${item.href}/`)))) return group.id;
   }
   return null;
 }

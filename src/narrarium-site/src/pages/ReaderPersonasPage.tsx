@@ -14,6 +14,9 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useBooksStore } from "@/store/booksStore";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useBookStructure } from "@/hooks/useBookStructure";
+import { BookPageHeader } from "@/components/book/BookPageHeader";
+import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
+import { ProfileListButton } from "@/components/book/ProfileListButton";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
 import { ProfileWarnings, confirmProfileSave } from "@/components/book/ProfileWarnings";
 import { resolveWorkingCopyToken } from "@/types/settings";
@@ -161,26 +164,34 @@ export function ReaderPersonasPage() {
   return (
     // What the Copilot sees of the page besides its files: the filter and the reader that is open (see `readPageView`).
     <div className="space-y-6" data-copilot-page="readers" data-copilot-view={JSON.stringify({ filter, ...(selectedId ? { selected: selectedId } : {}) })}>
-      <div className="overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/15 via-card to-card p-6 shadow-sm sm:p-8">
-        <Badge variant="secondary"><Users className="mr-1.5 h-3.5 w-3.5" />{t("readerPersonas.badge")}</Badge>
-        <h1 className="mt-4 font-serif text-3xl font-semibold sm:text-4xl">{t("readerPersonas.title")}</h1>
-        <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">{t("readerPersonas.description")}</p>
-      </div>
+      <BookPageHeader
+        icon={<Users className="h-5 w-5" />}
+        eyebrow={t("readerPersonas.badge")}
+        title={t("readerPersonas.title")}
+        description={t("readerPersonas.description")}
+      />
       <div className="flex flex-wrap gap-2">{(["all", "standard", "genre", "custom"] as const).map((value) => <Button key={value} size="sm" variant={filter === value ? "default" : "outline"} onClick={() => setFilter(value)}>{t(`readerPersonas.filters.${value}`)}</Button>)}</div>
       {orphanPaths.length > 0 && <Alert variant="destructive"><AlertDescription>{t("readerPersonas.orphans", { count: orphanPaths.length })}</AlertDescription></Alert>}
       {orphanAuditPaths.length > 0 && <Alert variant="destructive"><AlertDescription>{t("audit.orphans", { count: orphanAuditPaths.length })}</AlertDescription></Alert>}
-      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="space-y-2">
+      <MasterDetailWorkspace asideLabel={t("readerPersonas.title")} aside={
+        <>
           <Button variant="outline" className="w-full justify-start" onClick={() => { const next = emptyReaderPersona(structure?.language, 1000 + profiles.length); void select(next, false).then((changed) => { if (changed) setProfiles((current) => [...current, next]); }); }}><Plus className="mr-2 h-4 w-4" />{t("readerPersonas.new")}</Button>
           {loading ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t("common.loading")}</div> : visible.map((profile) => (
-            <div key={profile.id} className={selectedId === profile.id ? "rounded-xl border border-primary bg-primary/5 p-3" : "rounded-xl border p-3"}>
-              <button className="w-full text-left" onClick={() => void select(profile)}><div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-sm font-medium">{profile.name}</span>{profile.warnings?.length ? <Badge variant="outline" className="border-amber-500/50 text-amber-800 dark:text-amber-300">{t("readerPersonas.hasProblems")}</Badge> : null}<Badge variant="outline">{t(`readerPersonas.types.${profile.readerType}`)}</Badge></div><p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{profile.description}</p></button>
-              <div className="mt-3 flex items-center gap-1"><Switch checked={profile.enabled} disabled={busy || dirty} onCheckedChange={() => void toggle(profile)} aria-label={`${profile.name}: ${profile.enabled ? t("common.enabled") : t("common.disabled")}`} /><span className="mr-auto text-xs text-muted-foreground">{profile.enabled ? t("common.enabled") : t("common.disabled")}</span><Button size="icon" variant="ghost" className="h-7 w-7" disabled={busy || dirty} onClick={() => void move(profile, -1)} aria-label={`${t("common.moveUp")}: ${profile.name}`}><ArrowUp className="h-3.5 w-3.5" /></Button><Button size="icon" variant="ghost" className="h-7 w-7" disabled={busy || dirty} onClick={() => void move(profile, 1)} aria-label={`${t("common.moveDown")}: ${profile.name}`}><ArrowDown className="h-3.5 w-3.5" /></Button></div>
-            </div>
+            <ProfileListButton
+              key={profile.id}
+              name={profile.name}
+              description={profile.description}
+              icon={Users}
+              selected={selectedId === profile.id}
+              onClick={() => void select(profile)}
+              badges={<>{profile.warnings?.length ? <Badge variant="outline" className="border-amber-500/50 text-amber-800 dark:text-amber-300">{t("readerPersonas.hasProblems")}</Badge> : null}<Badge variant="outline">{t(`readerPersonas.types.${profile.readerType}`)}</Badge></>}
+              footer={<div className="flex items-center gap-1"><Switch checked={profile.enabled} disabled={busy || dirty} onCheckedChange={() => void toggle(profile)} aria-label={`${profile.name}: ${profile.enabled ? t("common.enabled") : t("common.disabled")}`} /><span className="mr-auto text-xs text-muted-foreground">{profile.enabled ? t("common.enabled") : t("common.disabled")}</span><Button size="icon" variant="ghost" className="h-7 w-7" disabled={busy || dirty} onClick={() => void move(profile, -1)} aria-label={`${t("common.moveUp")}: ${profile.name}`}><ArrowUp className="h-3.5 w-3.5" /></Button><Button size="icon" variant="ghost" className="h-7 w-7" disabled={busy || dirty} onClick={() => void move(profile, 1)} aria-label={`${t("common.moveDown")}: ${profile.name}`}><ArrowDown className="h-3.5 w-3.5" /></Button></div>}
+            />
           ))}
-        </div>
+        </>
+      }>
         {draft ? <ReaderPersonaEditor profile={draft} onChange={setDraft} onSave={() => void persist(draft)} onDuplicate={() => duplicate(draft)} onReset={() => void reset(draft)} onDelete={() => void remove(draft)} busy={busy} dirty={dirty} /> : <div className="rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">{t("readerPersonas.select")}</div>}
-      </div>
+      </MasterDetailWorkspace>
     </div>
   );
 }

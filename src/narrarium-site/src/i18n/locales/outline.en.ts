@@ -1,8 +1,8 @@
 /** Texts of the Outline page, bundled with it (see `@/i18n/outline`): the app entry does not carry them. */
 const outlineEn = {
   outline: {
-    title: "Synopsis",
-    intro: "The idea of the book and, chapter by chapter, a hypothetical title, what happens and the ghostwriter that writes it. The autopilot follows it as binding and fills in the chapters it plans; it never rewrites what you wrote.",
+    title: "Planning",
+    intro: "The shared workspace for the Synopsis, the Story Bible and the Studio. Consolidate what every chapter must do, agree the constraints, review the design and only then authorize writing.",
     count_one: "{{count, number}} chapter",
     count_other: "{{count, number}} chapters",
     loading: "Reading the synopsis…",
@@ -315,8 +315,11 @@ const outlineEn = {
     tabs: {
       label: "Synopsis, Bible and Studio",
       synopsis: "Synopsis",
+      synopsisHint: "What happens in every chapter",
       bible: "Bible",
+      bibleHint: "Facts and constraints every agent shares",
       studio: "Studio",
+      studioHint: "Review, compare and approve the design",
       loading: "Loading…",
     },
     workflow: {

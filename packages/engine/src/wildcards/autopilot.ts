@@ -221,6 +221,13 @@ export async function runDesignWildcards(ctx: TaskContext): Promise<TaskResult> 
   return {
     changes: outcome.change ? [outcome.change] : [],
     summary: `${outcome.consulted.voices.filter((voice) => voice.status === "ok").length} voices, ${outcome.consulted.ideas.length} ideas, ${accepted} accepted by the director`,
+    participation: outcome.consulted.voices.map((voice) => ({
+      role: "wildcard" as const,
+      id: voice.persona.id,
+      name: voice.persona.name,
+      status: voice.status === "ok" ? "advisory" as const : "not-required" as const,
+      ...(voice.reason ? { reason: voice.reason } : {}),
+    })),
   };
 }
 
@@ -293,7 +300,16 @@ export const wildcardsPlateauBreaker: ReviewPlateauBreaker = async (plateau: Rev
     insight: context.insight,
   });
   const changes = outcome.change ? [outcome.change] : [];
-  return outcome.material ? { action: "continue", material: outcome.material, ...(changes.length ? { changes } : {}) } : { action: "stop", ...(changes.length ? { changes } : {}) };
+  const participation = outcome.consulted.voices.map((voice) => ({
+    role: "wildcard" as const,
+    id: voice.persona.id,
+    name: voice.persona.name,
+    status: voice.status === "ok" ? "advisory" as const : "not-required" as const,
+    ...(voice.reason ? { reason: voice.reason } : {}),
+  }));
+  return outcome.material
+    ? { action: "continue", material: outcome.material, ...(changes.length ? { changes } : {}), ...(participation.length ? { participation } : {}) }
+    : { action: "stop", ...(changes.length ? { changes } : {}), ...(participation.length ? { participation } : {}) };
 };
 
 /** Whether the room takes on a plateau of this book: its policy turns it on, and the review was taken on fewer times than the consultations it allows. */

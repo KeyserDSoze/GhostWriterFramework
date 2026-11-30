@@ -281,7 +281,7 @@ export function outlineProposalMessage(proposal: OutlineProposal, input: { itali
       ...message(italian
         ? `Questa modifica tocca ${proposal.changes.length} voci della Sinossi: falla nella pagina Sinossi, dove puoi anche annullarla.`
         : `This change touches ${proposal.changes.length} entries of the synopsis: make it on the Synopsis page, where you can also undo it.`),
-      action: { kind: "navigate", to: `/app/books/${encodeURIComponent(input.book.id)}/outline`, label: italian ? "Sinossi" : "Synopsis" },
+      action: { kind: "navigate", to: `/app/books/${encodeURIComponent(input.book.id)}/planning`, label: italian ? "Pianificazione" : "Planning" },
     };
   }
   const lines = describeOutlineEdits(proposal.steps, proposal.before, italian);

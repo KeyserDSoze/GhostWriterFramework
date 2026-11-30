@@ -1,4 +1,4 @@
-import { summarizeDesign, type AutopilotActivity, type AutopilotState, type AutopilotStateSummary } from "narrarium-engine";
+import { summarizeDesign, type AutopilotActivity, type AutopilotState, type AutopilotStateSummary, type AuthorReviewKind } from "narrarium-engine";
 import { matchKey } from "@/lib/matchText";
 
 /**
@@ -12,9 +12,9 @@ import { matchKey } from "@/lib/matchText";
  * (or its plan waits for the author's approval), it waits for an answer (or for the choice of a pitch, or for profile files to be corrected), it stopped on an error, or the
  * book is finished.
  */
-export type HubState = "new" | "running" | "retrying" | "paused" | "plan" | "question" | "profiles" | "error" | "completed";
+export type HubState = "new" | "running" | "retrying" | "paused" | "plan" | "review" | "question" | "profiles" | "error" | "completed";
 
-export const HUB_STATES: readonly HubState[] = ["new", "running", "retrying", "paused", "plan", "question", "profiles", "error", "completed"];
+export const HUB_STATES: readonly HubState[] = ["new", "running", "retrying", "paused", "plan", "review", "question", "profiles", "error", "completed"];
 
 /** The order of the cards: what asks the author something comes first, then what runs, then the rest. */
 export type HubRank = 0 | 1 | 2;
@@ -26,15 +26,19 @@ interface StateFacts {
   awaitingPlan: boolean;
   /** The design waits for the author to choose a pitch: a wait without a question that is not a profile to correct. */
   choosePitch?: boolean;
+  reviewKind?: AuthorReviewKind;
 }
 
-function classify({ status, question, retry, awaitingPlan, choosePitch }: StateFacts): HubState {
+function classify({ status, question, retry, awaitingPlan, choosePitch, reviewKind }: StateFacts): HubState {
   switch (status) {
     case "running":
       return retry ? "retrying" : "running";
     case "waiting-author":
       // A run that waits without a question waits for its profile files to be corrected (see `isProfileProblemStop`), unless a design waits for the choice of a pitch: an answer too.
-      return question || choosePitch ? "question" : "profiles";
+      if (question || choosePitch) return "question";
+      if (reviewKind === "chapter-quality" || reviewKind === "book-quality") return "review";
+      if (reviewKind === "synopsis-consolidated" || reviewKind === "plan-approved") return "plan";
+      return "profiles";
     case "paused":
       return awaitingPlan ? "plan" : "paused";
     case "error":
@@ -48,9 +52,9 @@ function classify({ status, question, retry, awaitingPlan, choosePitch }: StateF
 }
 
 /** The state of a book whose summary was worked out (the card has it: `useAutopilotControl`). */
-export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "design"> | null, state: Pick<AutopilotState, "plan"> | null): HubState {
+export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "design" | "reviewRequest"> | null, state: Pick<AutopilotState, "plan"> | null): HubState {
   if (!summary) return "new";
-  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: Boolean(state?.plan?.awaitingAuthor), choosePitch: summary.design?.choosePitch });
+  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: Boolean(state?.plan?.awaitingAuthor), choosePitch: summary.design?.choosePitch, reviewKind: summary.reviewRequest?.kind });
 }
 
 /**
@@ -66,12 +70,13 @@ export function hubStateOf(state: AutopilotState | null, live: AutopilotStateSum
     retry: fresh?.retry,
     awaitingPlan: Boolean(state.plan?.awaitingAuthor),
     choosePitch: fresh ? fresh.design?.choosePitch : summarizeDesign(state.design)?.choosePitch,
+    reviewKind: fresh?.reviewRequest?.kind ?? state.reviewRequests?.find((request) => request.id === state.review?.qualityReviewId || request.id === state.bookQualityReviewId)?.kind,
   });
 }
 
 /** Asks something of the author: an answer, the approval of the plan, profile files to correct, an error to deal with, or frozen chapters that changed. */
 export function hubRank(hub: HubState, frozenChanges = 0): HubRank {
-  if (hub === "question" || hub === "plan" || hub === "profiles" || hub === "error" || frozenChanges > 0) return 0;
+  if (hub === "question" || hub === "plan" || hub === "review" || hub === "profiles" || hub === "error" || frozenChanges > 0) return 0;
   if (hub === "running" || hub === "retrying") return 1;
   return 2;
 }

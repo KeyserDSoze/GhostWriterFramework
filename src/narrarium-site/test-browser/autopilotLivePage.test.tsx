@@ -137,9 +137,9 @@ describe("the live page of the autopilot (what is happening)", () => {
     seedRun({ status: "completed", phase: "completed", chapters: longPlan(12, 12), message: "The book is complete.", statePatch: { finalDone: true } });
     render(<Page />);
     const inBand = within(bandOf()).getByRole("link", { name: quickName(t("autopilot.actions.addChapters")) });
-    expect(inBand).toHaveAttribute("href", "/app/books/book-1/outline");
+    expect(inBand).toHaveAttribute("href", "/app/books/book-1/planning");
     const result = document.querySelector<HTMLElement>("[data-autopilot-result]") as HTMLElement;
-    expect(within(result).getByRole("link", { name: t("autopilot.result.actions.add") })).toHaveAttribute("href", "/app/books/book-1/outline");
+    expect(within(result).getByRole("link", { name: t("autopilot.result.actions.add") })).toHaveAttribute("href", "/app/books/book-1/planning");
   });
 
   it("keeps the answer to the question of the director on this page", () => {

@@ -1,4 +1,4 @@
-import { PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_ROUNDS, WILDCARD_MAX_VOICES, serverSupportsReviewBook, serverSupportsReviewBookRound, serverSupportsReviewPolicy, serverSupportsReviewTargets, serverSupportsDesignWildcards, serverSupportsWildcards, type AutopilotOptions, type BookRoundMode, type ReviewPolicy, type ReviewPolicyUpdate, type ServerInfo, type WildcardsPolicy } from "narrarium-engine";
+import { PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_ROUNDS, WILDCARD_MAX_VOICES, serverSupportsPlanningGates, serverSupportsReviewBook, serverSupportsReviewBookRound, serverSupportsReviewPolicy, serverSupportsReviewTargets, serverSupportsDesignWildcards, serverSupportsWildcards, type AutopilotOptions, type BookRoundMode, type ReviewPolicy, type ReviewPolicyUpdate, type ServerInfo, type WildcardsPolicy } from "narrarium-engine";
 
 /**
  * The review policy of a run (`options.review`) and the caps of the book (`options.budgetLimit`, `options.budgetTokens`) as the configuration edits them: one form of
@@ -12,6 +12,10 @@ export const REVIEW_SERVER_VERSION = "0.1.19";
 /** Whether the personal server takes the review policy of a run. An older one drops `options.review`, and the engine's client refuses to send it there. */
 export function serverHasReviewPolicy(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
   return serverSupportsReviewPolicy(info);
+}
+
+export function serverHasPlanningGates(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
+  return serverSupportsPlanningGates(info);
 }
 
 /** The release of the personal server that knows the targets for the readers (`autopilot-review-targets`): the readers' average, each reader, the readers that do not count. */
@@ -100,6 +104,17 @@ export interface ReviewForm {
   wildcardsVoices?: string;
   wildcardsRounds?: string;
   wildcardsMoney?: string;
+  qualityChapter?: ReviewQualityFormTarget;
+  qualityBook?: ReviewQualityFormTarget;
+}
+
+export interface ReviewQualityFormTarget {
+  enabled: boolean;
+  directorMinimum: string;
+  readersAverage: string;
+  readersIndividual: string;
+  wildcardsAverage: string;
+  wildcardsIndividual: string;
 }
 
 /** The fields that are one text each. */
@@ -144,6 +159,22 @@ export function reviewFormOf(options: Pick<AutopilotOptions, "review" | "budgetL
     wildcardsVoices: text(policy.wildcards?.voices),
     wildcardsRounds: text(policy.wildcards?.rounds),
     wildcardsMoney: text(policy.wildcards?.moneyCap),
+    qualityChapter: {
+      enabled: Boolean(policy.quality?.chapter && Object.keys(policy.quality.chapter).length),
+      directorMinimum: text(policy.quality?.chapter.directorMinimum ?? 9),
+      readersAverage: text(policy.quality?.chapter.readers?.averageMinimum ?? 8),
+      readersIndividual: text(policy.quality?.chapter.readers?.participantMinimum ?? 8),
+      wildcardsAverage: text(policy.quality?.chapter.wildcards?.averageMinimum ?? 8),
+      wildcardsIndividual: text(policy.quality?.chapter.wildcards?.participantMinimum ?? 8),
+    },
+    qualityBook: {
+      enabled: Boolean(policy.quality?.book && Object.keys(policy.quality.book).length),
+      directorMinimum: text(policy.quality?.book.directorMinimum ?? 9),
+      readersAverage: text(policy.quality?.book.readers?.averageMinimum ?? 8),
+      readersIndividual: text(policy.quality?.book.readers?.participantMinimum ?? 8),
+      wildcardsAverage: text(policy.quality?.book.wildcards?.averageMinimum ?? 8),
+      wildcardsIndividual: text(policy.quality?.book.wildcards?.participantMinimum ?? 8),
+    },
   };
 }
 
@@ -200,6 +231,31 @@ export function readReviewForm(form: ReviewForm): ReviewReading {
     ...(wildcardsRounds !== undefined ? { rounds: wildcardsRounds } : {}),
     ...(wildcardsMoney ? { moneyCap: wildcardsMoney } : {}),
   } : undefined;
+  const qualityTarget = (value: ReviewQualityFormTarget | undefined) => {
+    if (!value?.enabled) return {};
+    const vote = (raw: string) => {
+      const parsed = typedNumber(raw);
+      return parsed !== null && Number.isFinite(parsed) && parsed >= 1 && parsed <= 10 ? parsed : 0;
+    };
+    return {
+      directorMinimum: vote(value.directorMinimum) || 9,
+      readers: {
+        averageMinimum: vote(value.readersAverage) || 8,
+        participantMinimum: vote(value.readersIndividual) || 8,
+        requiredCount: "all" as const,
+      },
+      wildcards: {
+        averageMinimum: vote(value.wildcardsAverage) || 8,
+        participantMinimum: vote(value.wildcardsIndividual) || 8,
+        requiredCount: "all" as const,
+      },
+    };
+  };
+  const chapterQuality = qualityTarget(form.qualityChapter);
+  const bookQuality = qualityTarget(form.qualityBook);
+  const quality = Object.keys(chapterQuality).length || Object.keys(bookQuality).length
+    ? { version: 1 as const, chapter: chapterQuality, book: bookQuality }
+    : undefined;
   // The target of each reader: a vote from 1 to 10, to a tenth; a blank one is none.
   const readerProblems: ReviewReading["readerProblems"] = {};
   const readerTargets: Record<string, number> = {};
@@ -221,6 +277,7 @@ export function readReviewForm(form: ReviewForm): ReviewReading {
     ...(excluded.length ? { readersExcluded: excluded } : {}),
     ...(form.bookRound === "apply" || form.bookRound === "ask" ? { bookRound: form.bookRound } : {}),
     ...(wildcards ? { wildcards } : {}),
+    ...(quality ? { quality } : {}),
   };
   return { policy, budgetLimit: money ?? 0, budgetTokens: tokens ?? 0, problems, readerProblems, valid: Object.keys(problems).length === 0 && Object.keys(readerProblems).length === 0 };
 }
@@ -243,6 +300,15 @@ export function policyUpdate(policy: ReviewPolicy, previous?: ReviewPolicy): Rev
     ...(policy.bookRound !== undefined || previous?.bookRound !== undefined ? { bookRound: policy.bookRound ?? null } : {}),
     // The room of the wildcards, given whole, only when there is one or the book had one to take back.
     ...(policy.wildcards !== undefined || previous?.wildcards !== undefined ? { wildcards: policy.wildcards ?? null } : {}),
+    ...(policy.quality !== undefined || previous?.quality !== undefined ? {
+      quality: policy.quality
+        ? {
+          version: 1,
+          chapter: Object.keys(policy.quality.chapter).length ? policy.quality.chapter : null,
+          book: Object.keys(policy.quality.book).length ? policy.quality.book : null,
+        }
+        : null,
+    } : {}),
   };
 }
 
@@ -299,6 +365,12 @@ export function policyWithoutReaderTargets(policy: ReviewPolicy | undefined): Re
   return rest;
 }
 
+export function policyWithoutQuality(policy: ReviewPolicy | undefined): ReviewPolicy | undefined {
+  if (!policy) return policy;
+  const { quality: _quality, ...rest } = policy;
+  return rest;
+}
+
 /** Whether a policy gives a value to one of the targets for the readers. */
 export function hasReaderTargets(policy: ReviewPolicy | undefined): boolean {
   return policy?.readersTarget !== undefined || Object.keys(policy?.readerTargets ?? {}).length > 0 || (policy?.readersExcluded?.length ?? 0) > 0;
@@ -309,5 +381,5 @@ export function samePolicy(left: ReviewPolicy | undefined, right: ReviewPolicy |
   const keys: Array<"targetScore" | "maxRounds" | "readerRounds" | "campaignMaxRounds" | "readersTarget"> = ["targetScore", "maxRounds", "readerRounds", "campaignMaxRounds", "readersTarget"];
   const targets = (policy: ReviewPolicy | undefined) => JSON.stringify(Object.entries(policy?.readerTargets ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   const excluded = (policy: ReviewPolicy | undefined) => JSON.stringify([...(policy?.readersExcluded ?? [])].sort());
-  return keys.every((key) => (left?.[key] ?? undefined) === (right?.[key] ?? undefined)) && targets(left) === targets(right) && excluded(left) === excluded(right) && (left?.bookRound ?? undefined) === (right?.bookRound ?? undefined) && roomKey(left) === roomKey(right);
+  return keys.every((key) => (left?.[key] ?? undefined) === (right?.[key] ?? undefined)) && targets(left) === targets(right) && excluded(left) === excluded(right) && (left?.bookRound ?? undefined) === (right?.bookRound ?? undefined) && roomKey(left) === roomKey(right) && JSON.stringify(left?.quality ?? null) === JSON.stringify(right?.quality ?? null);
 }

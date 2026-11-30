@@ -5,7 +5,10 @@ import { outlineIndex, type OutlineIndex } from "./outline.js";
 import {
   BOOK_FILE,
   CANON_DIRECTORIES,
-  DIRECTOR_FILE,
+  BRAINSTORMER_PROFILES_DIRECTORY,
+  DIRECTOR_PROFILES_DIRECTORY,
+  EVALUATION_STYLES_DIRECTORY,
+  directorProfilePath,
   chapterNumberFromSlug,
   parseChapterFilePath,
   parseParagraphFilePath,
@@ -18,6 +21,10 @@ export interface BookInfo {
   language: string;
   author?: string;
   ghostwriter?: string;
+  /** Selected Director and Brainstormer IDs from `book.md`; absent fields normalize to the root `*.md` default. */
+  directorProfileId?: string;
+  brainstormerProfileId?: string;
+  evaluationStyleId?: string;
   description: string;
 }
 
@@ -74,6 +81,9 @@ export interface BookSnapshot {
   chapters: ChapterInfo[];
   canon: CanonInfo[];
   personaPaths: string[];
+  directorProfilePaths?: string[];
+  brainstormerProfilePaths?: string[];
+  evaluationStylePaths?: string[];
   ghostwriterSlugs: string[];
   hasDirector: boolean;
   /**
@@ -145,10 +155,16 @@ export async function loadBookSnapshot(store: BookStore, cache = new SnapshotCac
     language: frontmatterString(bookFrontmatter, "language") ?? "en",
     author: frontmatterString(bookFrontmatter, "author"),
     ghostwriter: frontmatterString(bookFrontmatter, "ghostwriter"),
+    directorProfileId: frontmatterString(bookFrontmatter, "director_profile") ?? "director:main",
+    brainstormerProfileId: frontmatterString(bookFrontmatter, "brainstormer_profile") ?? "brainstormer:main",
+    evaluationStyleId: frontmatterString(bookFrontmatter, "evaluation_style") ?? "evaluation-style:main",
     description: bookHeader?.body ?? "",
   };
 
   const chapters = new Map<string, ChapterInfo>();
+  const directorProfilePaths: string[] = [];
+  const brainstormerProfilePaths: string[] = [];
+  const evaluationStylePaths: string[] = [];
   const ensureChapter = (slug: string): ChapterInfo => {
     let chapter = chapters.get(slug);
     if (!chapter) {
@@ -221,7 +237,10 @@ export async function loadBookSnapshot(store: BookStore, cache = new SnapshotCac
       });
       return;
     }
-    if (/^personas\/[^/]+\.md$/.test(path)) personaPaths.push(path);
+    if (new RegExp(`^${DIRECTOR_PROFILES_DIRECTORY}/[^/]+\\.md$`).test(path)) directorProfilePaths.push(path);
+    else if (new RegExp(`^${BRAINSTORMER_PROFILES_DIRECTORY}/[^/]+\\.md$`).test(path)) brainstormerProfilePaths.push(path);
+    else if (new RegExp(`^${EVALUATION_STYLES_DIRECTORY}/[^/]+\\.md$`).test(path)) evaluationStylePaths.push(path);
+    else if (/^personas\/[^/]+\.md$/.test(path)) personaPaths.push(path);
     else if (/^ghostwriters\/[^/]+\.md$/.test(path)) ghostwriterSlugs.push(path.slice("ghostwriters/".length, -3));
   }));
 
@@ -235,8 +254,11 @@ export async function loadBookSnapshot(store: BookStore, cache = new SnapshotCac
     chapters: orderedChapters,
     canon: canon.sort((left, right) => left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name)),
     personaPaths: personaPaths.sort(),
+    directorProfilePaths: directorProfilePaths.sort(),
+    brainstormerProfilePaths: brainstormerProfilePaths.sort(),
+    evaluationStylePaths: evaluationStylePaths.sort(),
     ghostwriterSlugs: ghostwriterSlugs.sort(),
-    hasDirector: files.has(DIRECTOR_FILE),
+    hasDirector: files.has(directorProfilePath(book.directorProfileId) ?? ""),
     outline: outlineIndex(files),
   };
 }

@@ -5,6 +5,9 @@ import type { BrainstormerProfile } from "../profiles/brainstormer.js";
 import type { DirectorProfile } from "../profiles/director.js";
 import type { EvaluationStyle } from "../profiles/evaluation-style.js";
 import type { ReaderPersonaProfile } from "../profiles/readers.js";
+import type { WildcardProfile } from "../profiles/wildcards.js";
+import { wildcardQualityParticipants } from "./review-policy.js";
+import { reviewQualityPolicy } from "./review-policy.js";
 import { isItalian, truncate } from "../util/text.js";
 import type { TaskDescriptor } from "./planner.js";
 import { designActive } from "./state.js";
@@ -24,11 +27,34 @@ const MAX_PROBLEM_CHARACTERS = 320;
  * problem the author must fix: the autopilot never goes on with a profile that is not what its file says, and never replaces the file
  * with the defaults.
  */
-export async function profileProblems(input: { store: BookStore; snapshot: BookSnapshot; state: AutopilotState; director: DirectorProfile; panel: ReaderPersonaProfile[]; task: TaskDescriptor; evaluationStyle?: EvaluationStyle | null; brainstormer?: BrainstormerProfile | null }): Promise<string[]> {
+export async function profileProblems(input: { store: BookStore; snapshot: BookSnapshot; state: AutopilotState; director: DirectorProfile; panel: ReaderPersonaProfile[]; wildcardPanel?: WildcardProfile[]; task: TaskDescriptor; evaluationStyle?: EvaluationStyle | null; brainstormer?: BrainstormerProfile | null }): Promise<string[]> {
   const problems: string[] = [...(input.director.warnings ?? []), ...(input.evaluationStyle?.warnings ?? [])];
   // The brainstormer writes a design run: its file counts only while one goes on.
   if (designActive(input.state)) problems.push(...(input.brainstormer?.warnings ?? []));
   if (input.state.options.readers || input.state.options.readersOnPlan) for (const reader of input.panel) problems.push(...(reader.warnings ?? []));
+  if (["reader", "wildcard-rating", "specialists", "director-review", "consolidate"].includes(input.task.kind) && reviewQualityPolicy(input.state, "chapter")?.readers) {
+    const active = input.panel.filter((reader) => reader.enabled && (input.director.readerWeights[reader.slug] ?? 1) > 0).slice(0, input.state.options.maxReaders);
+    if (!input.state.options.readers || !active.length) problems.push("Required reader participation is configured by the chapter quality policy, but simulated readers are disabled or no selected reader is available.");
+  }
+  if (input.task.kind === "final" && reviewQualityPolicy(input.state, "book")?.readers) {
+    const active = input.panel.filter((reader) => reader.enabled && (input.director.readerWeights[reader.slug] ?? 1) > 0).slice(0, input.state.options.maxReaders);
+    if (!input.state.options.readers || !active.length) problems.push("Required reader participation is configured by the whole-book quality policy, but simulated readers are disabled or no selected reader is available.");
+  }
+  const requiredWildcards = [...new Set([
+    ...(wildcardQualityParticipants(input.state, "chapter") ?? []),
+    ...(wildcardQualityParticipants(input.state, "book") ?? []),
+  ])];
+  if (requiredWildcards.length === 0 && (reviewQualityPolicy(input.state, "chapter")?.wildcards || reviewQualityPolicy(input.state, "book")?.wildcards)) {
+    const active = (input.wildcardPanel ?? []).filter((profile) => profile.enabled);
+    if (!active.length) problems.push("Required wildcard participation is configured, but no wildcard voice is enabled.");
+    for (const profile of active) problems.push(...(profile.warnings ?? []));
+  }
+  for (const id of requiredWildcards) {
+    const profile = input.wildcardPanel?.find((entry) => entry.id === id || entry.slug === id);
+    if (!profile) problems.push(`Required wildcard participant «${id}» is not present in this book's wildcard panel.`);
+    else if (!profile.enabled) problems.push(`Required wildcard participant «${profile.name}» (${id}) is disabled.`);
+    else problems.push(...(profile.warnings ?? []));
+  }
   if (GHOSTWRITER_TASKS.has(input.task.kind)) {
     const planned = input.state.plan?.chapters.find((chapter) => chapter.number === input.task.chapterNumber);
     const folder: ChapterInfo | undefined = planned ? input.snapshot.chapters.find((entry) => entry.slug === planned.slug) : undefined;

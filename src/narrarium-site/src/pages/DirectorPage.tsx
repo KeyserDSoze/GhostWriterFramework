@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Clapperboard, Loader2, Plane, RefreshCcw } from "lucide-react";
-import { BookConflictError, DIRECTOR_AUTONOMIES, listDirectorOpinions, type DirectorOpinionRecord, type DirectorProfile, type ReaderPersonaProfile } from "narrarium-engine";
+import { Clapperboard, Loader2, Plane, Plus, RefreshCcw, Star, Trash2 } from "lucide-react";
+import { BookConflictError, DEFAULT_DIRECTOR_PROFILE_ID, DIRECTOR_AUTONOMIES, DIRECTOR_FILE, defaultDirector, listDirectorOpinions, slugifyAny, type DirectorOpinionRecord, type DirectorProfile, type ReaderPersonaProfile } from "narrarium-engine";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,9 @@ import { approvalCaption, knownLanguage, strictnessCaption } from "@/director/sh
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { useBooksStore } from "@/store/booksStore";
 import { useContainerWidth } from "@/hooks/useContainerWidth";
+import { BookPageHeader } from "@/components/book/BookPageHeader";
+import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
+import { ProfileListButton } from "@/components/book/ProfileListButton";
 import { useGuardedDocumentLoad } from "@/hooks/useGuardedDocumentLoad";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { renderRepositoryMarkdownHtml } from "@/markdown/safeMarkdown";
@@ -35,6 +38,9 @@ import { openAskDirector, useAskDirectorStore } from "@/store/askDirectorStore";
 import { useRegisterPageSave } from "@/store/saveStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { resolveWorkingCopyToken } from "@/types/settings";
+import { captureImmediateMutation, commitImmediateMutations } from "@/assistant/immediateMutation";
+import { resolveUnsavedChanges } from "@/hooks/resolveUnsavedChanges";
+import { setBookProfileSelection } from "@/narrarium/profileSelection";
 
 type ListField = "priorities" | "taste" | "redLines";
 
@@ -54,8 +60,8 @@ function listsOf(profile: DirectorProfile): Record<ListField, string> {
 function SheetSection({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={`space-y-4 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5 ${className ?? ""}`}>
-      <h2 id={id} className="text-lg font-semibold">{title}</h2>
+    <section aria-labelledby={id} className={`space-y-3 border-t border-layer pt-5 ${className ?? ""}`}>
+      <h2 id={id} className="text-base font-semibold">{title}</h2>
       {children}
     </section>
   );
@@ -107,6 +113,9 @@ export function DirectorPage() {
   const generation = useBooksStore((state) => (bookId ? state.structureGenerations[bookId] ?? 0 : 0));
   const token = book ? resolveWorkingCopyToken(book, settings) : "";
   const savedVersion = useAskDirectorStore((state) => state.savedVersion);
+  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newProfileName, setNewProfileName] = useState("");
 
   const [profile, setProfile] = useState<DirectorProfile | null>(null);
   const [lists, setLists] = useState<Record<ListField, string>>({ priorities: "", taste: "", redLines: "" });
@@ -132,6 +141,20 @@ export function DirectorPage() {
 
   const language = structure?.language;
   const canLoad = Boolean(book && token && structure && ready);
+  const profiles = useMemo(() => structure ? [
+    { id: DEFAULT_DIRECTOR_PROFILE_ID, path: DIRECTOR_FILE, name: t("director.defaultProfile"), custom: false },
+    ...(structure.directorProfiles ?? []).map((entry) => ({ ...entry, custom: true })),
+  ] : [], [structure, t]);
+  const selectedProfile = profiles.find((entry) => entry.id === selectedProfileId)
+    ?? profiles.find((entry) => entry.id === structure?.directorProfileId)
+    ?? profiles[0];
+
+  useEffect(() => {
+    if (!structure || !profiles.length) return;
+    setSelectedProfileId((current) => current && profiles.some((entry) => entry.id === current)
+      ? current
+      : (profiles.some((entry) => entry.id === structure.directorProfileId) ? structure.directorProfileId! : DEFAULT_DIRECTOR_PROFILE_ID));
+  }, [structure, profiles]);
 
   useEffect(() => {
     if (!book || !token || !structure || !canLoad) return;
@@ -166,10 +189,10 @@ export function DirectorPage() {
   // The settings are replaced whenever they reload, so the `book` object is new each time: the file is
   // read again only for another book, branch or language, and never over what the author is typing.
   const file = useGuardedDocumentLoad<{ profile: DirectorProfile; exists: boolean }>({
-    document: canLoad && book ? `${book.id}|${book.owner}/${book.repo}` : null,
-    source: `${branch}|${language ?? ""}|${generation}`,
+    document: canLoad && book && selectedProfile ? `${book.id}|${book.owner}/${book.repo}|${selectedProfile.id}` : null,
+    source: `${branch}|${language ?? ""}|${generation}|${selectedProfile?.path ?? ""}`,
     load: async () => {
-      const { profile: loaded, exists: present, hash } = await loadDirectorProfile({ book: book!, branch, language });
+      const { profile: loaded, exists: present, hash } = await loadDirectorProfile({ book: book!, branch, language, path: selectedProfile!.path, id: selectedProfile!.id });
       return { value: { profile: loaded, exists: present }, version: hash };
     },
     edited,
@@ -199,7 +222,7 @@ export function DirectorPage() {
     setBusy(true);
     setSaveError(null);
     try {
-      const { hash } = await saveDirectorProfile({ book, branch, profile: current, expectedHash: file.baseVersion() });
+      const { hash } = await saveDirectorProfile({ book, branch, profile: current, expectedHash: file.baseVersion(), path: selectedProfile!.path });
       file.adopt(hash);
       setSavedContent(renderDirectorFile(current, null));
       lastSaved.current = { ...current, warnings: [] };
@@ -238,6 +261,72 @@ export function DirectorPage() {
     setSaveError(null);
     setProfile((previous) => (previous ? { ...previous, ...next } : previous));
   };
+  async function allowProfileChange(): Promise<boolean> {
+    return resolveUnsavedChanges({
+      dirty: edited,
+      save,
+      saveMessage: t("common.unsavedSaveConfirm"),
+      discardMessage: t("common.unsavedDiscardConfirm"),
+      onDiscard: discard,
+    });
+  }
+
+  async function selectProfile(id: string) {
+    if (id === selectedProfile?.id || !await allowProfileChange()) return;
+    setSelectedProfileId(id);
+  }
+
+  async function createProfile() {
+    const name = newProfileName.trim();
+    if (!name || !book || !token || !await allowProfileChange()) return;
+    const slug = slugifyAny(name, "director", true);
+    const id = `director:custom:${slug}`;
+    const path = `directors/${slug}.md`;
+    const base = lastSaved.current ?? profile ?? defaultDirector(language);
+    setBusy(true);
+    try {
+      const next = { ...base, id, name, path, warnings: [] };
+      await saveDirectorProfile({ book, branch, profile: next, expectedHash: null, path });
+      await setBookProfileSelection({ token, book, branch, key: "director_profile", profileId: id });
+      setCreating(false);
+      setNewProfileName("");
+      setSelectedProfileId(id);
+      await reload();
+    } catch (cause) {
+      toast({ title: t("director.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function makeActive() {
+    if (!book || !token || !selectedProfile || structure?.directorProfileId === selectedProfile.id || !await allowProfileChange()) return;
+    setBusy(true);
+    try {
+      await setBookProfileSelection({ token, book, branch, key: "director_profile", profileId: selectedProfile.id });
+      await reload();
+    } catch (cause) {
+      toast({ title: t("director.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeProfile() {
+    if (!book || !token || !selectedProfile?.custom || selectedProfile.id === structure?.directorProfileId) return;
+    if (!window.confirm(t("director.deleteProfileConfirm", { name: selectedProfile.name }))) return;
+    setBusy(true);
+    try {
+      const snapshot = await captureImmediateMutation({ token, book, branch, path: selectedProfile.path });
+      await commitImmediateMutations({ token, book, branch, snapshots: [{ snapshot, content: null }], message: `Remove director ${selectedProfile.name}` });
+      setSelectedProfileId(structure?.directorProfileId ?? DEFAULT_DIRECTOR_PROFILE_ID);
+      await reload();
+    } catch (cause) {
+      toast({ title: t("director.saveFailed"), description: String(cause), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
   const setWeight = (slug: string, weight: number) => setProfile((previous) => {
     if (!previous) return previous;
     const readerWeights = { ...previous.readerWeights };
@@ -255,37 +344,71 @@ export function DirectorPage() {
   const ask = () => bookId && openAskDirector({ bookId, target: { kind: "book" } });
 
   return (
-    <div ref={setRoot} className="mx-auto max-w-5xl space-y-6">
-      <header className={`flex gap-4 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5 ${wide ? "flex-row items-start" : "flex-col"}`}>
-        <div className="flex min-w-0 flex-1 items-start gap-4">
-          <div aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Clapperboard className="h-8 w-8" /></div>
-          <div className="min-w-0 space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("director.title")}</p>
-            <h1 className="break-words font-serif text-3xl font-semibold tracking-tight">{profile?.name.trim() || t("director.title")}</h1>
-            <p className="max-w-2xl text-sm text-muted-foreground">{t("director.description")}</p>
-            {profile && (
-              <ul aria-label={t("director.chips.label")} className="flex flex-wrap gap-1.5">
-                <li><Badge variant="outline">{t(`director.autonomyOptions.${profile.autonomy}`)}</Badge></li>
-                <li><Badge variant="outline">{t("director.chips.strictness", { caption: strictnessWord })}</Badge></li>
-                <li><Badge variant="outline">{t("director.chips.approval", { value: formatCount(profile.approvalScore) })}</Badge></li>
-                <li><Badge variant="outline">{t("director.chips.rounds", { count: profile.maxReviewRounds })}</Badge></li>
-              </ul>
-            )}
-          </div>
-        </div>
-        <div className={`flex flex-wrap gap-2 ${wide ? "shrink-0 justify-end" : ""}`}>
+    <div ref={setRoot} className="space-y-6">
+      <BookPageHeader
+        icon={<Clapperboard className="h-5 w-5" />}
+        eyebrow={t("director.title")}
+        title={profile?.name.trim() || t("director.title")}
+        description={t("director.description")}
+        badges={profile ? (
+          <>
+            <Badge variant="outline">{t(`director.autonomyOptions.${profile.autonomy}`)}</Badge>
+            <Badge variant="outline">{t("director.chips.strictness", { caption: strictnessWord })}</Badge>
+            <Badge variant="outline">{t("director.chips.approval", { value: formatCount(profile.approvalScore) })}</Badge>
+            <Badge variant="outline">{t("director.chips.rounds", { count: profile.maxReviewRounds })}</Badge>
+          </>
+        ) : null}
+        actions={<>
           <Button className="min-h-11 sm:min-h-10" onClick={ask}><Clapperboard className="h-4 w-4" aria-hidden="true" />{t("director.ask.title")}</Button>
           <Button asChild variant="outline" className="min-h-11 sm:min-h-10"><Link to={`/app/books/${encodeURIComponent(book.id)}/autopilot`}><Plane className="h-4 w-4" aria-hidden="true" />{t("autopilot.title")}</Link></Button>
-        </div>
-      </header>
+        </>}
+      />
 
-      {file.changedElsewhere && <FileChangedNotice message={t("director.changedElsewhere")} reloadLabel={t("director.reloadFile")} onReload={file.reload} />}
-      {(loading && !structure) || !profile ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("common.loading")}</div>
-      ) : (
+      <MasterDetailWorkspace asideLabel={t("director.profiles")} aside={
         <>
-          <ProfileWarnings warnings={profile.warnings} />
-          {!exists && <Alert><AlertDescription>{t("director.defaults")}</AlertDescription></Alert>}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("director.profiles")}</p>
+            <Button size="sm" variant="outline" onClick={() => setCreating((value) => !value)}><Plus className="mr-1 h-3.5 w-3.5" />{t("director.duplicate")}</Button>
+          </div>
+          {creating && (
+            <div className="space-y-2 rounded-xl border bg-card p-3">
+              <Input autoFocus value={newProfileName} onChange={(event) => setNewProfileName(event.target.value)} placeholder={t("director.profileName")} onKeyDown={(event) => { if (event.key === "Enter") void createProfile(); }} />
+              <Button size="sm" className="w-full" onClick={() => void createProfile()} disabled={!newProfileName.trim() || busy}>{t("director.createProfile")}</Button>
+            </div>
+          )}
+          <div className="space-y-1">
+            {profiles.map((entry) => (
+              <ProfileListButton
+                key={entry.id}
+                name={entry.name}
+                icon={Clapperboard}
+                selected={selectedProfile?.id === entry.id}
+                onClick={() => void selectProfile(entry.id)}
+                description={entry.custom ? t("director.customProfile") : t("director.defaultProfileHint")}
+                badges={structure?.directorProfileId === entry.id ? <Star className="h-3.5 w-3.5 fill-current text-amber-700 dark:text-amber-400" /> : null}
+              />
+            ))}
+          </div>
+        </>
+      }>
+        <div className="min-w-0 space-y-5">
+          {file.changedElsewhere && <FileChangedNotice message={t("director.changedElsewhere")} reloadLabel={t("director.reloadFile")} onReload={file.reload} />}
+          {(loading && !structure) || !profile ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("common.loading")}</div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium">{selectedProfile?.name}</p>
+                  <p className="text-xs text-muted-foreground">{selectedProfile?.path}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => void makeActive()} disabled={busy || structure?.directorProfileId === selectedProfile?.id}><Star className="mr-1 h-4 w-4" />{structure?.directorProfileId === selectedProfile?.id ? t("director.activeProfile") : t("director.useInBook")}</Button>
+                  {selectedProfile?.custom && <Button size="sm" variant="ghost" onClick={() => void removeProfile()} disabled={busy || selectedProfile.id === structure?.directorProfileId}><Trash2 className="mr-1 h-4 w-4" />{t("common.delete")}</Button>}
+                </div>
+              </div>
+              <ProfileWarnings warnings={profile.warnings} />
+              {!exists && <Alert><AlertDescription>{t("director.defaults")}</AlertDescription></Alert>}
 
           <SheetSection title={t("director.sections.identity")}>
             <div className={`grid gap-3 ${roomy ? "grid-cols-2" : ""}`}>
@@ -376,8 +499,10 @@ export function DirectorPage() {
               <AutoTextarea id="director-vision" value={profile.body} onChange={(event) => patch({ body: event.target.value })} minRows={6} maxHeight={visionHeight} onFocus={revealAboveBar} className="text-sm leading-7" />
             </div>
           </SheetSection>
-        </>
-      )}
+            </>
+          )}
+        </div>
+      </MasterDetailWorkspace>
 
       <section aria-labelledby="director-opinions-title" className="space-y-4 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">

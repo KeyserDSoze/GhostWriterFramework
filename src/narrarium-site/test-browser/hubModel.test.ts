@@ -17,6 +17,9 @@ describe("the state a card says", () => {
     expect(hubState(summarizeAutopilotState(state({ status: "paused" })), state({ plan: plan([], true) }))).toBe("plan");
     expect(hubState(summarizeAutopilotState(state({ status: "waiting-author", question: QUESTION })), null)).toBe("question");
     expect(hubState(summarizeAutopilotState(state({ status: "waiting-author" })), null)).toBe("profiles");
+    const quality = state({ status: "waiting-author", bookQualityReviewId: "review-1", reviewRequests: [{ id: "review-1", kind: "book-quality", status: "waiting-author" }] as never });
+    expect(hubState(summarizeAutopilotState(quality), quality)).toBe("review");
+    expect(hubStateOf(quality, undefined)).toBe("review");
   });
 
   it("says a design that waits for the author's choice of a pitch waits for an answer, and not for profile files, from the summary and from the saved state", () => {
@@ -45,7 +48,7 @@ describe("the state a card says", () => {
 
 describe("the order of the cards", () => {
   it("is: what asks the author something, then what runs, then the rest; the order of the library within each", () => {
-    expect([hubRank("question"), hubRank("plan"), hubRank("profiles"), hubRank("error")]).toEqual([0, 0, 0, 0]);
+    expect([hubRank("question"), hubRank("plan"), hubRank("review"), hubRank("profiles"), hubRank("error")]).toEqual([0, 0, 0, 0, 0]);
     expect(hubRank("paused", 2), "frozen chapters that changed wait for the author").toBe(0);
     expect([hubRank("running"), hubRank("retrying")]).toEqual([1, 1]);
     expect([hubRank("paused"), hubRank("completed"), hubRank("new")]).toEqual([2, 2, 2]);

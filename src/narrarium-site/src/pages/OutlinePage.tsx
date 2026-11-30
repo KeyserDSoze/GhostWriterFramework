@@ -354,7 +354,7 @@ export function OutlinePage() {
   const rangeText = t("outline.window.range", { from: formatCount(visible[0]?.number ?? 0), to: formatCount(visible[visible.length - 1]?.number ?? 0), total: formatCount(filtered.length) });
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 sm:flex-1">
           <h1 className="flex items-center gap-2 font-serif text-3xl font-semibold tracking-tight"><ListTree className="h-6 w-6 text-primary" aria-hidden="true" />{t("outline.title")}</h1>
@@ -383,10 +383,19 @@ export function OutlinePage() {
       </header>
 
       <Tabs value={tab} onValueChange={showTab} className="flex flex-col gap-5">
-        <TabsList aria-label={t("outline.tabs.label")} className="h-auto w-full justify-start gap-1 self-start sm:w-auto">
-          <TabsTrigger value="synopsis" data-outline-tab="synopsis" className="min-h-9">{t("outline.tabs.synopsis")}</TabsTrigger>
-          <TabsTrigger value="bible" data-outline-tab="bible" className="min-h-9">{t("outline.tabs.bible")}</TabsTrigger>
-          <TabsTrigger value="studio" data-outline-tab="studio" className="min-h-9">{t("outline.tabs.studio")}</TabsTrigger>
+        <TabsList aria-label={t("outline.tabs.label")} className="grid h-auto w-full grid-cols-3 gap-1 rounded-2xl bg-muted/70 p-1">
+          <TabsTrigger value="synopsis" data-outline-tab="synopsis" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
+            <span className="font-semibold">{t("outline.tabs.synopsis")}</span>
+            <span className="hidden text-xs font-normal text-muted-foreground sm:block">{t("outline.tabs.synopsisHint")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="bible" data-outline-tab="bible" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
+            <span className="font-semibold">{t("outline.tabs.bible")}</span>
+            <span className="hidden text-xs font-normal text-muted-foreground sm:block">{t("outline.tabs.bibleHint")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="studio" data-outline-tab="studio" className="min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left">
+            <span className="font-semibold">{t("outline.tabs.studio")}</span>
+            <span className="hidden text-xs font-normal text-muted-foreground sm:block">{t("outline.tabs.studioHint")}</span>
+          </TabsTrigger>
         </TabsList>
         <OutlineWorkflowNotice
           tab={tab}
@@ -608,7 +617,7 @@ function OutlineWorkflowNotice({ tab, bookId, running, designActive, designChoic
   step?: string;
 }) {
   const { t } = useTranslation();
-  const studioHref = `/app/books/${encodeURIComponent(bookId)}/outline?tab=studio`;
+  const studioHref = `/app/books/${encodeURIComponent(bookId)}/planning?tab=studio`;
   const pitchHref = `${studioHref}#studio-design-pitches`;
   const liveHref = autopilotLiveHref(bookId);
   const tone = designActive ? "design" : running ? "writing" : "idle";

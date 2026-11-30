@@ -355,6 +355,9 @@ export async function loadBookStructure(
   let description = "";
   let language: string | undefined;
   let ghostwriter: string | undefined;
+  let directorProfileId = "director:main";
+  let brainstormerProfileId = "brainstormer:main";
+  let evaluationStyleId = "evaluation-style:main";
   if (allPaths.includes("book.md")) {
     try {
       const { data } = await octokit.rest.repos.getContent({ owner, repo, path: "book.md", ref: branch });
@@ -364,6 +367,9 @@ export async function loadBookStructure(
         description = markdownBody(raw) || frontmatterString(raw, "description") || "";
         language = frontmatterString(raw, "language");
         ghostwriter = frontmatterString(raw, "ghostwriter");
+        directorProfileId = frontmatterString(raw, "director_profile") ?? directorProfileId;
+        brainstormerProfileId = frontmatterString(raw, "brainstormer_profile") ?? brainstormerProfileId;
+        evaluationStyleId = frontmatterString(raw, "evaluation_style") ?? evaluationStyleId;
       }
     } catch (error) { if (error instanceof RepositoryLimitExceededError || isRepositoryError(error, "limit-exceeded")) throw error; /* no book.md – use defaults */ }
   }
@@ -379,7 +385,10 @@ export async function loadBookStructure(
   const notePaths = allPaths.filter((p) => /^notes\/[^/]+\.md$/.test(p));
   const personaPaths = allPaths.filter((p) => /^personas\/[^/]+\.md$/.test(p));
   const ghostwriterPaths = allPaths.filter((p) => /^ghostwriters\/[^/]+\.md$/.test(p));
-  const metaMap = await fetchFrontmatterMetadata(octokit, owner, repo, branch, [...chapterMdPaths, ...paragraphPaths, ...paragraphArtifactPaths, ...canonPaths, ...notePaths, ...personaPaths, ...ghostwriterPaths]);
+  const directorProfilePaths = allPaths.filter((p) => /^directors\/[^/]+\.md$/.test(p));
+  const brainstormerProfilePaths = allPaths.filter((p) => /^brainstormers\/[^/]+\.md$/.test(p));
+  const evaluationStylePaths = allPaths.filter((p) => /^evaluation-styles\/[^/]+\.md$/.test(p));
+  const metaMap = await fetchFrontmatterMetadata(octokit, owner, repo, branch, [...chapterMdPaths, ...paragraphPaths, ...paragraphArtifactPaths, ...canonPaths, ...notePaths, ...personaPaths, ...ghostwriterPaths, ...directorProfilePaths, ...brainstormerProfilePaths, ...evaluationStylePaths]);
 
   const artifactTargets: ParagraphArtifactTarget[] = paragraphPaths.map((path) => {
     const parts = path.split("/");
@@ -484,6 +493,9 @@ export async function loadBookStructure(
     description,
     language,
     ghostwriter,
+    directorProfileId,
+    brainstormerProfileId,
+    evaluationStyleId,
     owner,
     repo,
     defaultBranch,
@@ -512,6 +524,24 @@ export async function loadBookStructure(
       .map((p) => {
         const slug = p.replace(/^ghostwriters\//, "").replace(/\.md$/i, "");
         return { slug, path: p, name: metaMap[p]?.name ?? generatedNameLabel(slug) ?? slugToTitle(slug) };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    directorProfiles: directorProfilePaths
+      .map((path) => {
+        const slug = path.replace(/^directors\//, "").replace(/\.md$/i, "");
+        return { id: `director:custom:${slug}`, slug, path, name: metaMap[path]?.name ?? slugToTitle(slug) };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    brainstormerProfiles: brainstormerProfilePaths
+      .map((path) => {
+        const slug = path.replace(/^brainstormers\//, "").replace(/\.md$/i, "");
+        return { id: `brainstormer:custom:${slug}`, slug, path, name: metaMap[path]?.name ?? slugToTitle(slug) };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    evaluationStyles: evaluationStylePaths
+      .map((path) => {
+        const slug = path.replace(/^evaluation-styles\//, "").replace(/\.md$/i, "");
+        return { id: `evaluation-style:custom:${slug}`, slug, path, name: metaMap[path]?.name ?? slugToTitle(slug) };
       })
       .sort((a, b) => a.name.localeCompare(b.name)),
     readerPersonas: personaPaths

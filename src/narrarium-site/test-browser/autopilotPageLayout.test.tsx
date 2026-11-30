@@ -422,7 +422,7 @@ describe("a book that is finished", () => {
     const add = within(group).getByRole("link", { name: quickName(t("autopilot.actions.addChapters")) });
     expect(add.className).toMatch(/(^|\s)bg-primary(\s|$)/);
     // Changed on purpose: the chapters are added in the Scaletta, where their entries are written; the configuration has no number of chapters.
-    expect(add).toHaveAttribute("href", "/app/books/book-1/outline");
+    expect(add).toHaveAttribute("href", "/app/books/book-1/planning");
   });
 
   it("says how it went in a card of its own, right under the band: the verdict of the director on the whole book, the time, the cost, the words", () => {

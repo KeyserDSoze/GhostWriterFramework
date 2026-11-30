@@ -1,6 +1,6 @@
-# The Synopsis
+# Planning: Synopsis, Bible and Studio
 
-The Synopsis is the plan of the book, chapter by chapter: the idea of the book (its premise, the pitch) and, for every chapter, a hypothetical title, what happens in it and, when it is not the book's, the ghostwriter that writes it. Open it from the book's menu (**Synopsis**). It lives in the files of the book (`outline/book.md` and one `outline/chapters/<NNN>.md` per chapter), so it travels with the book like everything else.
+**Planning** is the workspace that connects the book's Synopsis, Story Bible and Studio. Open it from the book's menu (**Planning**). The Synopsis is the chapter-by-chapter plan; the Bible holds the facts and constraints every agent shares; the Studio reviews, compares and approves the design before prose starts. The files still live in the book (`outline/`, `bible/` and the design history), so they travel with it.
 
 ## The page
 

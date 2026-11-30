@@ -13,6 +13,42 @@ export const EVALUATION_GUIDELINES_FILE = "evaluation-guidelines.md";
 export const DIRECTOR_FILE = "director.md";
 /** The co-author of a design run: its personality, its boldness and what it refuses (`profiles/brainstormer.ts`). */
 export const BRAINSTORMER_FILE = "brainstormer.md";
+/** Custom, per-book Director and Brainstormer variants. Root files remain the backward-compatible default variants. */
+export const DIRECTOR_PROFILES_DIRECTORY = "directors";
+export const BRAINSTORMER_PROFILES_DIRECTORY = "brainstormers";
+export const DEFAULT_DIRECTOR_PROFILE_ID = "director:main";
+export const DEFAULT_BRAINSTORMER_PROFILE_ID = "brainstormer:main";
+export const EVALUATION_STYLES_DIRECTORY = "evaluation-styles";
+export const DEFAULT_EVALUATION_STYLE_ID = "evaluation-style:main";
+
+/** A safe file name for a custom profile id; path traversal and punctuation outside letters, digits and dashes are refused. */
+export function isValidProfileSlug(slug: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9-]{0,79}$/.test(slug);
+}
+
+/** Resolve a persisted profile id to the one file it may read. Unknown/unsafe ids intentionally return `null`. */
+export function directorProfilePath(id: unknown): string | null {
+  if (id === undefined || id === null || id === "" || id === DEFAULT_DIRECTOR_PROFILE_ID) return DIRECTOR_FILE;
+  if (typeof id !== "string") return null;
+  const match = /^director:custom:([A-Za-z0-9][A-Za-z0-9-]{0,79})$/.exec(id.trim());
+  return match ? `${DIRECTOR_PROFILES_DIRECTORY}/${match[1]}.md` : null;
+}
+
+/** Resolve a persisted Brainstormer id to the one file it may read. Unknown/unsafe ids intentionally return `null`. */
+export function brainstormerProfilePath(id: unknown): string | null {
+  if (id === undefined || id === null || id === "" || id === DEFAULT_BRAINSTORMER_PROFILE_ID) return BRAINSTORMER_FILE;
+  if (typeof id !== "string") return null;
+  const match = /^brainstormer:custom:([A-Za-z0-9][A-Za-z0-9-]{0,79})$/.exec(id.trim());
+  return match ? `${BRAINSTORMER_PROFILES_DIRECTORY}/${match[1]}.md` : null;
+}
+
+/** Resolve a persisted Evaluation Style id. Root `evaluation-guidelines.md` remains the default. */
+export function evaluationStylePath(id: unknown): string | null {
+  if (id === undefined || id === null || id === "" || id === DEFAULT_EVALUATION_STYLE_ID) return EVALUATION_GUIDELINES_FILE;
+  if (typeof id !== "string") return null;
+  const match = /^evaluation-style:custom:([A-Za-z0-9][A-Za-z0-9-]{0,79})$/.exec(id.trim());
+  return match ? `${EVALUATION_STYLES_DIRECTORY}/${match[1]}.md` : null;
+}
 export const AUTOPILOT_DIRECTORY = "autopilot";
 export const AUTOPILOT_STATE_FILE = "autopilot/state.json";
 export const AUTOPILOT_ACTIVITY_FILE = "autopilot/activity.json";

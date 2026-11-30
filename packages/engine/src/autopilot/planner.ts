@@ -5,7 +5,7 @@ import { countWords, isItalian } from "../util/text.js";
 import { advancePendingReviews, frozenQuestionMessage, inRevision, isFrozenQuestion, needsFreezeStep, noteOutlineRewrite, startedReview, type PlannerFrozen } from "./frozen.js";
 import { bookRoundText } from "./book-round.js";
 import { advanceRevisionCampaign, campaignChapter, chapterVote } from "./campaign.js";
-import { readerGate, reviewMaxRounds, reviewReaderRounds, reviewWildcards, type ReaderTargets } from "./review-policy.js";
+import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, reviewWildcards, wildcardQualityParticipants, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
 import { blockersText, readerStanding } from "./review-readers.js";
 import { planBatchChapters } from "./design.js";
 import { nextPitchStep } from "./design-flow.js";
@@ -15,10 +15,13 @@ import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
 import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./design-review-rounds.js";
 import { nextSolvingBatch, readDesignSolving, solutionsReadyMessage } from "./design-solutions.js";
 import { designActive } from "./state.js";
+import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
+import { assessChapterQuality, qualityBlockerSummary, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
 import { designRoomPending } from "../wildcards/design-room-points.js";
 import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, DesignRoomPoint, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
 
 export interface PlannerReader {
+  id?: string;
   slug: string;
   name: string;
 }
@@ -42,6 +45,8 @@ export interface PlannerContext {
   director: DirectorProfile;
   /** Enabled simulated readers, in panel order, already capped. */
   readers: PlannerReader[];
+  /** Enabled wildcard profiles by id and slug; only policy-selected voices vote. */
+  wildcards?: PlannerReader[];
   language: string;
   /** The story design is still the empty scaffold. */
   storyDesignThin: boolean;
@@ -49,6 +54,7 @@ export interface PlannerContext {
   report?: (note: PlanNote) => void;
   /** What the outline says, read by the runner before the step (absent: no outline, as before it existed). */
   outline?: PlannerOutline;
+  now?: () => Date;
   /**
    * Given once the runner has settled the changes of frozen chapters for the step (`settleFrozenChanges`): advancing the state may then
    * start carrying out a decision about one. Absent: decisions are only finished, never started.
@@ -280,6 +286,12 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
         reason: text(language, "Simulated readers read blind: no canon, no secrets, only the chapter.", "I lettori simulati leggono alla cieca: niente canone né segreti, solo il capitolo."),
         next: text(language, "Compare the readers' opinions.", "Confrontare le opinioni dei lettori."),
       };
+    case "wildcard-rating":
+      return {
+        title: text(language, `${params.readerName ?? "A wildcard"} rates chapter ${c}${quoted(chapter?.title)}`, `${params.readerName ?? "Un Fuori dal coro"} valuta il capitolo ${c}${quoted(chapter?.title)}`),
+        reason: text(language, "A configured wildcard participates as a quality voter, rather than as advisory-only room material.", "Un Fuori dal coro configurato partecipa come votante di qualità, non come semplice materiale consultivo."),
+        next: text(language, "Compare its rating with the wildcard quality policy.", "Confrontare il voto con la politica di qualità dei Fuori dal coro."),
+      };
     case "readers-summary":
       if (params.reading) {
         return {
@@ -442,8 +454,10 @@ function cloneState(state: AutopilotState): AutopilotState {
  * What a review of the chapter that has targets for the readers (`gated`) begins with: the readers read it first (unless the review skips them), and a `check` (a review of
  * the book that wants the vote of a chapter the director is content with) is only their reading: the director has nothing to decide until it shows a target is missed.
  */
-function newReview(chapter: PlannedChapter, ctx: PlannerContext, readersEnabled: boolean, authorEdit = false, gated?: { check: boolean }): ChapterReview {
+function newReview(state: AutopilotState, chapter: PlannedChapter, ctx: PlannerContext, readersEnabled: boolean, authorEdit = false, gated?: { check: boolean }): ChapterReview {
   const readers = readersEnabled && (!chapter.skipReaders || gated?.check === true) ? ctx.readers.map((reader) => reader.slug) : [];
+  const wildcardIds = wildcardParticipantsForReview(state, ctx.wildcards);
+  const selectedWildcards = wildcardIds.map((id) => ctx.wildcards?.find((entry) => entry.slug === id || entry.id === id)?.slug ?? id);
   const check = gated?.check === true && readers.length > 0;
   return {
     chapterNumber: chapter.number,
@@ -462,6 +476,7 @@ function newReview(chapter: PlannedChapter, ctx: PlannerContext, readersEnabled:
     repairQueue: [],
     previousFixes: [],
     history: [],
+    ...(selectedWildcards.length ? { wildcardsPending: selectedWildcards } : {}),
     ...(authorEdit ? { authorEdit: true } : {}),
   };
 }
@@ -471,6 +486,26 @@ function readersStanding(review: ChapterReview, gate: ReaderTargets) {
   return readerStanding(review.readerScores.map((score) => ({ slug: score.slug, score: score.score })), gate);
 }
 
+function qualityParticipants(ctx: PlannerContext): QualityParticipants {
+  return {
+    readers: ctx.readers.map((reader) => reader.slug),
+    wildcards: (ctx.wildcards ?? []).map((wildcard) => wildcard.slug),
+  };
+}
+
+function wildcardParticipantsForReview(state: AutopilotState, available: readonly { id?: string; slug: string }[] = []): string[] {
+  const configured = [...new Set([
+    ...(wildcardQualityParticipants(state, "chapter") ?? []),
+    ...(wildcardQualityParticipants(state, "book") ?? []),
+  ])];
+  const configuredVoting = Boolean(reviewQualityPolicy(state, "chapter")?.wildcards || reviewQualityPolicy(state, "book")?.wildcards);
+  return configured.length
+    ? configured
+    : configuredVoting
+      ? available.map((wildcard) => wildcard.slug)
+      : [];
+}
+
 /**
  * The end of the review of a chapter that has targets for the readers (`ReviewPolicy.readersTarget`, `readerTargets`): once the director approved and nothing waits to be
  * repaired, the readers read the chapter again if what they said is of the text before the corrections (the closing reading), and the chapter is closed when every target
@@ -478,8 +513,11 @@ function readersStanding(review: ChapterReview, gate: ReaderTargets) {
  * the chapter is closed all the same, and it says what stood in the way (`gateStop`). Idempotent: it is read again at every step until the chapter is closed.
  */
 function advanceReadersGate(state: AutopilotState, chapter: PlannedChapter, review: ChapterReview, ctx: PlannerContext, report: (note: PlanNote) => void): void {
-  const gate = readerGate(state, ctx.readers.map((reader) => reader.slug));
-  if (!gate || review.authorEdit) return;
+  const chapterGate = readerGate(state, ctx.readers.map((reader) => reader.slug));
+  const bookPolicy = state.options.review?.quality?.book;
+  const bookGate = bookPolicy?.readers ? reviewReaderTargets(state, ctx.readers.map((reader) => reader.slug), "book") : undefined;
+  const gate = chapterGate ?? bookGate;
+  if (!gate || review.authorEdit || review.qualityOverride) return;
   if (!review.directorDone || review.verdict !== "approve" || review.repairQueue.length) return;
   if (review.readersPending.length || (review.readerScores.length && !review.readersSummaryDone)) return;
   const repairs = review.repairs ?? 0;
@@ -508,8 +546,11 @@ function advanceReadersGate(state: AutopilotState, chapter: PlannedChapter, revi
     if (review.reading === "check") finishCheck(state, chapter);
     return;
   }
+  // A book-only reader target only asks for a current chapter vote. It is judged at the whole-book gate, not used to add
+  // another chapter revision by itself.
+  if (!chapterGate) return;
   const previous = review.reads?.[review.reads.length - 1];
-  if (review.round >= reviewMaxRounds(state, ctx.director) && review.reading !== "check") {
+  if (review.round >= reviewMaxRounds(state, ctx.director) + (review.extraRounds ?? 0) && review.reading !== "check") {
     review.gateStop = "rounds";
     return;
   }
@@ -536,6 +577,76 @@ function advanceReadersGate(state: AutopilotState, chapter: PlannedChapter, revi
   review.directorDone = false;
   review.verdict = undefined;
   review.reading = undefined;
+  const wildcardIds = wildcardParticipantsForReview(state, ctx.wildcards);
+  if (wildcardIds.length) {
+    review.wildcardsPending = wildcardIds;
+    review.wildcardScores = [];
+    delete review.wildcardReadText;
+    delete review.wildcardGateStop;
+  }
+}
+
+/** Wildcards selected as voters run their own round. They are not confused with the advisory room/triage. */
+function advanceWildcardsGate(state: AutopilotState, chapter: PlannedChapter, review: ChapterReview, ctx: PlannerContext, report: (note: PlanNote) => void): void {
+  const selected = wildcardParticipantsForReview(state, ctx.wildcards);
+  if (!selected.length || review.authorEdit || review.qualityOverride) return;
+  if (!review.directorDone || review.verdict !== "approve" || review.repairQueue.length || review.wildcardsPending?.length) return;
+  const chapterGate = wildcardQualityTargets(state, "chapter", selected);
+  const bookGate = wildcardQualityTargets(state, "book", selected);
+  if (chapterGate && !review.wildcardScores?.length && review.wildcardReadText === undefined) {
+    review.wildcardsPending = selected;
+    review.wildcardReadText = review.repairs ?? 0;
+    return;
+  }
+  if (!chapterGate) {
+    if (bookGate && review.wildcardReadText !== (review.repairs ?? 0)) {
+      review.wildcardsPending = selected;
+      review.wildcardScores = [];
+      review.wildcardReadText = review.repairs ?? 0;
+    }
+    return;
+  }
+  const gate = chapterGate;
+  const selectedSet = gate.participants ? new Set(gate.participants) : new Set(selected);
+  const standing = readerStanding((review.wildcardScores ?? []).filter((score) => selectedSet.has(score.slug)).map((score) => ({ slug: score.slug, score: score.rating })), { ...gate, participants: selectedSet });
+  if (!standing.blockers.length) return;
+  const maxRounds = reviewMaxRounds(state, ctx.director) + (review.extraRounds ?? 0);
+  const previous = review.wildcardReads?.at(-1);
+  if (review.round >= maxRounds) {
+    review.wildcardGateStop = "rounds";
+    return;
+  }
+  if (previous !== undefined && standing.shortfall >= previous) {
+    review.wildcardGateStop = "plateau";
+    return;
+  }
+  report({
+    key: `wildcards-again:${chapter.number}:${review.round}:${review.reads?.length ?? 0}`,
+    tone: "info",
+    title: isItalian(ctx.language) ? `Il voto dei Fuori dal coro non raggiunge la politica per il capitolo ${chapter.number}` : `The wildcard vote is below the policy for chapter ${chapter.number}`,
+    detail: blockersText(standing.blockers, ctx.language, (slug) => ctx.wildcards?.find((entry) => entry.slug === slug)?.name ?? slug),
+  });
+  review.wildcardReads = [...(review.wildcardReads ?? []), standing.shortfall];
+  review.round += 1;
+  review.previousFixes = review.decisions.filter((decision) => decision.action === "accept" && decision.remediation).map((decision) => decision.remediation);
+  review.findings = review.findings.filter((finding) => finding.source === "reader" || finding.source === "wildcard");
+  review.decisions = [];
+  review.specialistsDone = !state.options.specialists;
+  review.directorDone = false;
+  review.verdict = undefined;
+  review.readersPending = state.options.readers ? ctx.readers.map((reader) => reader.slug) : [];
+  review.readerScores = [];
+  review.readersSummaryDone = false;
+  if (review.readersPending.length) {
+    review.readersRound = review.round;
+    review.readText = review.repairs ?? 0;
+  } else {
+    delete review.readersRound;
+  }
+  review.wildcardsPending = selected;
+  review.wildcardScores = [];
+  delete review.wildcardReadText;
+  delete review.readRecorded;
 }
 
 /** A check of the readers' vote that found every target met: the chapter is as it was, closed again with no round and no closing of the text. */
@@ -888,7 +999,18 @@ export function advanceState(input: AutopilotState, ctx: PlannerContext): Autopi
       const target = state.campaign?.reason === "review-target" ? state.campaign.review?.targetScore : undefined;
       const vote = chapterVote(current);
       const check = Boolean(gate && !authorEdit && target !== undefined && vote !== null && vote >= target && campaignChapter(state)?.number === current.number);
-      state.review = newReview(current, ctx, state.options.readers, authorEdit, gate ? { check } : undefined);
+      state.review = newReview(state, current, ctx, state.options.readers, authorEdit, gate ? { check } : undefined);
+      const bookQuality = reviewQualityPolicy(state, "book");
+      if (state.campaign?.reason === "review-target" && (bookQuality?.readers || bookQuality?.wildcards)) {
+        current.rounds = current.rounds?.map((round) => {
+          const next = { ...round };
+          delete next.readerVotes;
+          delete next.readers;
+          delete next.wildcardVotes;
+          delete next.wildcards;
+          return next;
+        });
+      }
     }
     const review = state.review;
     review.readersPending = review.readersPending.filter((slug) => ctx.readers.some((reader) => reader.slug === slug));
@@ -896,7 +1018,7 @@ export function advanceState(input: AutopilotState, ctx: PlannerContext): Autopi
     // The review of the author's change is one round whose fixes are never applied: it goes to the closing, whatever the verdict.
     if (review.directorDone && review.verdict === "revise" && review.repairQueue.length === 0 && !review.authorEdit) {
       // The rounds of the review policy (`options.review`, or the review of the book in progress), else the director's.
-      const maxRounds = reviewMaxRounds(state, ctx.director);
+      const maxRounds = reviewMaxRounds(state, ctx.director) + (review.extraRounds ?? 0);
       if (review.round < maxRounds) {
         review.round += 1;
         review.previousFixes = review.decisions
@@ -907,6 +1029,13 @@ export function advanceState(input: AutopilotState, ctx: PlannerContext): Autopi
         review.specialistsDone = !state.options.specialists;
         review.directorDone = false;
         review.verdict = undefined;
+        const wildcardIds = wildcardParticipantsForReview(state, ctx.wildcards);
+        if (wildcardIds.length) {
+          review.wildcardsPending = wildcardIds.map((id) => ctx.wildcards?.find((entry) => entry.slug === id || entry.id === id)?.slug ?? id);
+          review.wildcardScores = [];
+          delete review.wildcardReadText;
+          delete review.wildcardGateStop;
+        }
         // The simulated readers read the chapter again in the first rounds the policy says (the first only, unless the author asked for more).
         if (state.options.readers && !current.skipReaders && review.round <= reviewReaderRounds(state) && ctx.readers.length) {
           review.readersPending = ctx.readers.map((reader) => reader.slug);
@@ -918,14 +1047,27 @@ export function advanceState(input: AutopilotState, ctx: PlannerContext): Autopi
           delete review.readRecorded;
         }
       } else {
-        review.verdict = "approve";
-        review.summary = [review.summary, isItalian(ctx.language)
-          ? `Chiuso dal direttore dopo ${review.round} giri di revisione: le ultime correzioni accettate sono state applicate.`
-          : `Closed by the director after ${review.round} review rounds: the last accepted fixes were applied.`].filter(Boolean).join(" ");
+        const directorMinimum = state.options.review?.quality?.chapter?.directorMinimum;
+        if (!review.qualityOverride && directorMinimum !== undefined && review.score !== undefined && review.score < directorMinimum) {
+          review.verdict = "revise";
+        } else {
+          review.verdict = "approve";
+          review.summary = [review.summary, isItalian(ctx.language)
+            ? `Chiuso dal direttore dopo ${review.round} giri di revisione: le ultime correzioni accettate sono state applicate.`
+            : `Closed by the director after ${review.round} review rounds: the last accepted fixes were applied.`].filter(Boolean).join(" ");
+        }
       }
     }
     // The readers' targets, when the review has them: the closing reading, and the chapter closed only when they are met (or the rounds, or a plateau, say otherwise).
     if (state.review === review) advanceReadersGate(state, current, review, ctx, report);
+    if (state.review === review) advanceWildcardsGate(state, current, review, ctx, report);
+    if (state.review === review && review.directorDone && review.repairQueue.length === 0 && !review.readersPending.length && !(review.wildcardsPending?.length) && (!review.readerScores.length || review.readersSummaryDone) && !review.authorEdit && !review.qualityOverride) {
+      const maxRounds = reviewMaxRounds(state, ctx.director) + (review.extraRounds ?? 0);
+      if (review.round >= maxRounds || review.gateStop || review.wildcardGateStop) {
+        const request = waitForChapterQuality(state, current, review, snapshot, qualityParticipants(ctx), (ctx.now?.() ?? new Date()).toISOString());
+        if (request) report({ key: `quality-wait:${request.id}`, tone: "warning", code: "qualityReviewWaiting", chapterNumber: current.number, title: isItalian(ctx.language) ? `La qualità del capitolo ${current.number} aspetta l'autore` : `The quality of chapter ${current.number} waits for the author`, detail: qualityBlockerSummary(request.blockers ?? []) });
+      }
+    }
   }
 
   state.phase = phaseOf(state);
@@ -940,6 +1082,8 @@ function editedChapter(state: AutopilotState): PlannedChapter | undefined {
 }
 
 export function phaseOf(state: AutopilotState): AutopilotPhase {
+  if (state.bookQualityReviewId || state.review?.qualityReviewId) return "review";
+  if (pendingPlanningGate(state)) return "plan";
   // A review of the book in a book-level round: the director is judging the whole book, whatever the chapters say.
   if (state.campaign?.review?.phase === "book") return "final";
   // A book that was complete stays complete while the director only reviews a change of the author's.
@@ -1008,6 +1152,10 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   if (state.question) {
     if (isFrozenQuestion(state.question)) return { kind: "stop", status: "waiting-author", message: frozenQuestionMessage(state.question, ctx.language) };
     return { kind: "stop", status: "waiting-author", message: italian ? "Il direttore ha una domanda per te." : "The director has a question for you." };
+  }
+  const waitingQuality = authorReviewRequest(state, state.review?.qualityReviewId ?? state.bookQualityReviewId);
+  if (waitingQuality?.status === "waiting-author") {
+    return { kind: "stop", status: "waiting-author", message: italian ? `La politica di qualità non è ancora raggiunta (${qualityBlockerSummary(waitingQuality.blockers ?? [])}). Scegli come continuare.` : `The quality policy is not met yet (${qualityBlockerSummary(waitingQuality.blockers ?? [])}). Choose how to continue.`, code: "qualityReviewWaiting" };
   }
 
   // Without the model: the chapters an older engine approved are frozen once, and the changes marked as reviewed are frozen as they are.
@@ -1094,6 +1242,18 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   // A design run never goes past its plan: whatever left it approved, it stops here and waits for the author.
   if (designing) return { kind: "stop", status: "paused", message: designReadyMessage(state, italian), code: "designReady" };
 
+  const planningGate = pendingPlanningGate(state);
+  if (planningGate) {
+    return {
+      kind: "stop",
+      status: "paused",
+      code: "planningGate",
+      message: planningGate.kind === "synopsis-consolidated"
+        ? text(ctx.language, "The consolidated Synopsis is ready for author review. Review it and intentionally continue; Resume does not approve it.", "La Sinossi consolidata è pronta per la revisione dell'autore. Rivedila e continua intenzionalmente: Riprendi non la approva.")
+        : text(ctx.language, "The approved plan is ready for author review. Review it and intentionally continue; Resume does not approve it.", "Il piano approvato è pronto per la revisione dell'autore. Rivedilo e continua intenzionalmente: Riprendi non lo approva."),
+    };
+  }
+
   if (plan.awaitingAuthor) {
     if (state.design?.endedAt && state.design.outcome !== "author" && state.design.mode !== "complete") return { kind: "stop", status: "paused", message: designReadyMessage(state, italian), code: "designReady" };
     return { kind: "stop", status: "paused", message: italian ? "Il piano è pronto: rileggilo e riprendi quando vuoi." : "The plan is ready: read it and resume when you want." };
@@ -1134,6 +1294,11 @@ function chapterStep(chapter: PlannedChapter, state: AutopilotState, ctx: Planne
     const slug = review.readersPending[0];
     const reader = ctx.readers.find((entry) => entry.slug === slug);
     return { kind: "task", task: descriptor("reader", "review", ctx, { chapter, reader: slug, readerName: reader?.name ?? slug, ...(review.reading ? { reading: review.reading } : {}) }) };
+  }
+  if (review.wildcardsPending?.length) {
+    const slug = review.wildcardsPending[0];
+    const wildcard = ctx.wildcards?.find((entry) => entry.slug === slug || entry.id === slug);
+    return { kind: "task", task: descriptor("wildcard-rating", "review", ctx, { chapter, reader: slug, readerName: wildcard?.name ?? slug }) };
   }
   if (review.readerScores.length && !review.readersSummaryDone) return { kind: "task", task: descriptor("readers-summary", "review", ctx, { chapter, ...(review.reading ? { reading: review.reading } : {}) }) };
   if (!review.specialistsDone) return { kind: "task", task: descriptor("specialists", "review", ctx, { chapter, round: review.round }) };

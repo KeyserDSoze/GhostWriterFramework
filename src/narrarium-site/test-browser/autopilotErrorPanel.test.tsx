@@ -140,7 +140,7 @@ describe("a run that stopped on an error", () => {
     failing({ kind: "locked_decision", message: "The entry of chapter 3 conflicts with locked decision d-001.", detail: {} });
     show();
     expect(within(panel() as HTMLElement).getByRole("heading", { name: t("autopilot.failure.kind.locked_decision.title") })).toBeInTheDocument();
-    expect(within(panel() as HTMLElement).getByRole("link", { name: t("autopilot.failure.actions.openBible") })).toHaveAttribute("href", "/app/books/book-1/outline?tab=bible#bible-decisions");
+    expect(within(panel() as HTMLElement).getByRole("link", { name: t("autopilot.failure.actions.openBible") })).toHaveAttribute("href", "/app/books/book-1/planning?tab=bible#bible-decisions");
     expect(within(panel() as HTMLElement).queryByText(t("autopilot.failure.kind.provider.title"))).not.toBeInTheDocument();
   });
 

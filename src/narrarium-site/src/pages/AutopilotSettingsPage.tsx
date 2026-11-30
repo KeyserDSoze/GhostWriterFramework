@@ -5,6 +5,7 @@ import { AlertTriangle, CircleHelp, Loader2, Plane, RotateCcw, SlidersHorizontal
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
+import { BookPageHeader } from "@/components/book/BookPageHeader";
 import { DangerZone } from "@/components/autopilot/config/DangerZone";
 import { ProfilesUsed } from "@/components/autopilot/config/ProfilesUsed";
 import { RulesEditor } from "@/components/autopilot/config/RulesEditor";
@@ -19,7 +20,7 @@ import { useServerConnection } from "@/autopilot/serverConnection";
 import { serverHasFrozenChapters } from "@/autopilot/frozenChapters";
 import { retryWaitOf, serverHasAutoResume, serverHasRetry } from "@/autopilot/retry";
 import { OUTLINE_BRIEF_NOTICE_ID, OUTLINE_BRIEF_SERVER_VERSION, serverHasOutlineBrief } from "@/autopilot/outlineBrief";
-import { serverHasDesignWildcards, serverHasReviewBookRound, serverHasReviewPolicy, serverHasReviewTargets, serverHasWildcards } from "@/autopilot/reviewPolicy";
+import { serverHasDesignWildcards, serverHasPlanningGates, serverHasReviewBookRound, serverHasReviewPolicy, serverHasReviewTargets, serverHasWildcards } from "@/autopilot/reviewPolicy";
 import { questionHeading } from "@/autopilot/format";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
@@ -89,18 +90,18 @@ export function AutopilotSettingsPage() {
   const reviewWildcardsUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasWildcards(server.info);
   // And one that has the room but not at the other points of a design would consult nobody there: those switches are not offered.
   const reviewDesignWildcardsUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !reviewWildcardsUnsupported && !serverHasDesignWildcards(server.info);
+  const reviewQualityUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasPlanningGates(server.info);
   const waitingLong = Boolean(retryWaitOf(summary)?.long);
   const asking = Boolean(summary?.question);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5" data-copilot-page="autopilot-settings" data-copilot-view={JSON.stringify({ tab })}>
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 font-serif text-3xl font-semibold tracking-tight"><SlidersHorizontal className="h-6 w-6 text-primary" aria-hidden="true" />{t("autopilot.config.title")}{view.loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />}</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t("autopilot.config.description")}</p>
-        </div>
-        <Button asChild variant="outline"><Link to={liveHref}><Plane className="h-4 w-4" aria-hidden="true" />{t("nav.autopilotLive")}</Link></Button>
-      </div>
+    <div className="min-w-0 space-y-5" data-copilot-page="autopilot-settings" data-copilot-view={JSON.stringify({ tab })}>
+      <BookPageHeader
+        icon={view.loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <SlidersHorizontal className="h-5 w-5" />}
+        title={t("autopilot.config.title")}
+        description={t("autopilot.config.description")}
+        actions={<Button asChild variant="outline"><Link to={liveHref}><Plane className="h-4 w-4" aria-hidden="true" />{t("nav.autopilotLive")}</Link></Button>}
+      />
 
       <div className="space-y-3 empty:hidden">
         {outlineBriefUnsupported && (
@@ -171,6 +172,7 @@ export function AutopilotSettingsPage() {
           reviewBookRoundUnsupported={reviewBookRoundUnsupported}
           reviewWildcardsUnsupported={reviewWildcardsUnsupported}
           reviewDesignWildcardsUnsupported={reviewDesignWildcardsUnsupported}
+          reviewQualityUnsupported={reviewQualityUnsupported}
           waitingLong={waitingLong}
           run={run}
           onStarted={() => navigate(liveHref)}

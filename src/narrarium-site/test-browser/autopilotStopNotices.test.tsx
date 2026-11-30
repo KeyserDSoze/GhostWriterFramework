@@ -184,13 +184,13 @@ describe("the page of a run that waits because a profile file has problems", () 
     const notice = document.querySelector("[data-design-choice-notice]") as HTMLElement;
     expect(notice).not.toBeNull();
     expect(within(notice).getByRole("heading", { level: 2, name: t("autopilot.designChoice.title") })).toBeInTheDocument();
-    expect(link(t("autopilot.designChoice.open")).getAttribute("href")).toBe("/app/books/book-1/outline?tab=studio#studio-design-pitches");
+    expect(link(t("autopilot.designChoice.open")).getAttribute("href")).toBe("/app/books/book-1/planning?tab=studio#studio-design-pitches");
     expect(screen.queryByText(t("autopilot.profileProblems.title"))).not.toBeInTheDocument();
     view.unmount();
     await i18n.changeLanguage("it");
     seed({ message: "Scegli il pitch da cui progettare il libro.", ...waiting });
     render(<Page />);
-    expect(link("Scegli il pitch nello Studio").getAttribute("href")).toBe("/app/books/book-1/outline?tab=studio#studio-design-pitches");
+    expect(link("Scegli il pitch nello Studio").getAttribute("href")).toBe("/app/books/book-1/planning?tab=studio#studio-design-pitches");
     // The same wait without a pitch to choose is a profile that must be corrected, as it always was.
     cleanup();
     seed({ message: message(DIRECTOR_PROBLEM) });

@@ -21,9 +21,13 @@ function frontmatterOf(raw: string | null): Record<string, unknown> {
  * The book's Brainstormer (`brainstormer.md`) from the local working copy, or the defaults in the book language when it is not saved yet. `hash` is the version that was read
  * (`null` when the file does not exist): hand it back to `saveBrainstormerProfile` as the version being edited.
  */
-export async function loadBrainstormerProfile(input: { book: BookEntry; branch: string; language?: string }): Promise<{ profile: BrainstormerProfile; exists: boolean; hash: string | null }> {
-  const file = await createBrowserBookStore(input.book, input.branch).read(BRAINSTORMER_FILE);
-  return file ? { profile: parseBrainstormer(file.content, input.language), exists: true, hash: file.hash } : { profile: defaultBrainstormer(input.language), exists: false, hash: null };
+export async function loadBrainstormerProfile(input: { book: BookEntry; branch: string; language?: string; path?: string; id?: string }): Promise<{ profile: BrainstormerProfile; exists: boolean; hash: string | null }> {
+  const path = input.path ?? BRAINSTORMER_FILE;
+  const id = input.id ?? "brainstormer:main";
+  const file = await createBrowserBookStore(input.book, input.branch).read(path);
+  return file
+    ? { profile: parseBrainstormer(file.content, input.language, { path, id }), exists: true, hash: file.hash }
+    : { profile: { ...defaultBrainstormer(input.language), path, id }, exists: false, hash: null };
 }
 
 export function renderBrainstormerFile(profile: BrainstormerProfile, existing: string | null): string {
@@ -38,12 +42,13 @@ export function renderBrainstormerFile(profile: BrainstormerProfile, existing: s
  * Save the Brainstormer as one local commit, refusing to overwrite a concurrent change. `expectedHash` is the version the author edited (`loadBrainstormerProfile`, `null` when the file
  * did not exist): a change made since then is refused with a `BookConflictError`. Without it the version read now is replaced. Returns the hash of the saved version.
  */
-export async function saveBrainstormerProfile(input: { book: BookEntry; branch: string; profile: BrainstormerProfile; expectedHash?: string | null }): Promise<{ hash: string | null }> {
+export async function saveBrainstormerProfile(input: { book: BookEntry; branch: string; profile: BrainstormerProfile; expectedHash?: string | null; path?: string }): Promise<{ hash: string | null }> {
   const store = createBrowserBookStore(input.book, input.branch);
-  const existing = await store.read(BRAINSTORMER_FILE);
+  const path = input.path ?? BRAINSTORMER_FILE;
+  const existing = await store.read(path);
   const content = renderBrainstormerFile(input.profile, existing?.content ?? null);
   if (existing?.content === content) return { hash: existing.hash };
   const expectedHash = input.expectedHash === undefined ? existing?.hash ?? null : input.expectedHash;
-  await store.commit([{ path: BRAINSTORMER_FILE, content, expectedHash }], `${existing ? "Update" : "Add"} brainstormer`);
+  await store.commit([{ path, content, expectedHash }], `${existing ? "Update" : "Add"} brainstormer`);
   return { hash: await sha256Text(content) };
 }

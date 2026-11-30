@@ -20,6 +20,9 @@ import { useRegisterPageSave } from "@/store/saveStore";
 import { saveSettingsNow } from "@/drive/useSettings";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useBookStructure } from "@/hooks/useBookStructure";
+import { BookPageHeader } from "@/components/book/BookPageHeader";
+import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
+import { ProfileListButton } from "@/components/book/ProfileListButton";
 import { resolveUnsavedChanges } from "@/hooks/resolveUnsavedChanges";
 import { resolveWorkingCopyToken } from "@/types/settings";
 import { deleteBookWildcard, exportedWildcard, importedWildcard, loadWildcardRoom, saveBookWildcard, withAccountWildcard, withoutAccountWildcard, type WildcardRoomLayers } from "@/wildcards/wildcardFiles";
@@ -202,11 +205,12 @@ export function WildcardsPage() {
   return (
     // What the Copilot sees of the page besides its files: where changes go, the filter and the wildcard that is open (see `readPageView`).
     <div className="space-y-6" data-copilot-page="wildcards" data-copilot-view={JSON.stringify({ scope, filter, ...(selectedId ? { selected: selectedId } : {}) })}>
-      <div className="overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/15 via-card to-card p-6 shadow-sm sm:p-8">
-        <Badge variant="secondary"><Sparkles className="mr-1.5 h-3.5 w-3.5" aria-hidden />{t("wildcards.badge")}</Badge>
-        <h1 className="mt-4 font-serif text-3xl font-semibold sm:text-4xl">{t("wildcards.title")}</h1>
-        <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">{t("wildcards.description")}</p>
-      </div>
+      <BookPageHeader
+        icon={<Sparkles className="h-5 w-5" />}
+        eyebrow={t("wildcards.badge")}
+        title={t("wildcards.title")}
+        description={t("wildcards.description")}
+      />
 
       <div className="space-y-2">
         <div role="group" aria-label={t("wildcards.scope.label")} className="flex flex-wrap gap-2">
@@ -242,9 +246,8 @@ export function WildcardsPage() {
         </ul>
       </details>
 
-      {/* One column under the large screens, never wider than the page: a long name is cut, the badges wrap. */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-2">
+      <MasterDetailWorkspace asideLabel={t("wildcards.list")} aside={
+        <>
           {loading && !shown.length ? (
             <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("common.loading")}</div>
           ) : visible.length === 0 ? (
@@ -252,25 +255,26 @@ export function WildcardsPage() {
           ) : (
             <ul aria-label={t("wildcards.list")} className="space-y-2">
               {visible.map((profile) => (
-                <li key={profile.id} className={selectedId === profile.id ? "rounded-xl border border-primary bg-primary/5 p-3" : "rounded-xl border p-3"}>
-                  <button type="button" className="w-full text-left" aria-current={selectedId === profile.id ? "true" : undefined} onClick={() => void select(profile)}>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{profile.name || t("wildcards.untitled")}</span>
+                <li key={profile.id}>
+                  <ProfileListButton
+                    name={profile.name || t("wildcards.untitled")}
+                    description={profile.mandate}
+                    icon={Sparkles}
+                    selected={selectedId === profile.id}
+                    onClick={() => void select(profile)}
+                    badges={<>
                       {profile.warnings?.length ? <Badge variant="outline" className="border-amber-600 text-amber-900 dark:border-amber-400 dark:text-amber-200">{t("wildcards.hasProblems")}</Badge> : null}
                       <Badge variant="outline">{t(`wildcards.groups.${profile.group}`)}</Badge>
                       <Badge variant="secondary">{t(`wildcards.source.${profile.source ?? "builtin"}`)}</Badge>
-                    </span>
-                    <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">{profile.mandate}</span>
-                  </button>
-                  <div className="mt-3 flex items-center gap-2">
-                    <Switch checked={profile.enabled} disabled={busy || dirty} onCheckedChange={() => void toggle(profile)} aria-label={t("wildcards.toggle", { name: profile.name, state: profile.enabled ? t("wildcards.enabled") : t("wildcards.disabled") })} />
-                    <span className="text-xs text-muted-foreground">{profile.enabled ? t("wildcards.enabled") : t("wildcards.disabled")}</span>
-                  </div>
+                    </>}
+                    footer={<div className="flex items-center gap-2"><Switch checked={profile.enabled} disabled={busy || dirty} onCheckedChange={() => void toggle(profile)} aria-label={t("wildcards.toggle", { name: profile.name, state: profile.enabled ? t("wildcards.enabled") : t("wildcards.disabled") })} /><span className="text-xs text-muted-foreground">{profile.enabled ? t("wildcards.enabled") : t("wildcards.disabled")}</span></div>}
+                  />
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </>
+      }>
         {draft ? (
           <WildcardEditor
             profile={draft}
@@ -286,7 +290,7 @@ export function WildcardsPage() {
             onCopy={() => void persist(draft, scope === "book" ? "account" : "book", true)}
           />
         ) : <div className="rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">{t("wildcards.select")}</div>}
-      </div>
+      </MasterDetailWorkspace>
     </div>
   );
 }

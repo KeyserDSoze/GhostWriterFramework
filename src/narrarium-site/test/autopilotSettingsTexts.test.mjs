@@ -28,7 +28,7 @@ test("the configuration of the autopilot is a route of its own, loaded only when
 });
 
 /** The menu is drawn before the texts of the autopilot are loaded: its few labels are in the always-loaded catalogue. */
-const MENU = ["nav.groupBook", "nav.groupProfiles", "nav.groupTools", "nav.autopilotLive", "nav.autopilotSettings", "nav.outline"];
+const MENU = ["nav.groupBook", "nav.groupPlanning", "nav.groupProfiles", "nav.groupEvaluation", "nav.groupTools", "nav.autopilotLive", "nav.autopilotSettings", "nav.outline", "nav.planning"];
 
 test("the labels of the menu are in the always-loaded catalogue, in both languages, and short", () => {
   for (const key of MENU) {

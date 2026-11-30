@@ -159,7 +159,17 @@ export async function runDesignRoom(ctx: TaskContext, point: DesignRoomPoint): P
   const at = await roomAt(ctx, point);
   const outcome = await consult(ctx, { ...at, label: roomLabel(point, isItalian(ctx.language)), key: `${point}:${design.room?.asked?.[point] ?? design.startedAt}` });
   keepDesignRoomIdeas(ctx.state, point, outcome.material);
-  return { changes: outcome.change ? [outcome.change] : [], summary: `${point === "pitches" ? "before the pitches" : point === "review" ? "before the review" : "before the proposals"}: ${told(outcome)}` };
+  return {
+    changes: outcome.change ? [outcome.change] : [],
+    summary: `${point === "pitches" ? "before the pitches" : point === "review" ? "before the review" : "before the proposals"}: ${told(outcome)}`,
+    participation: outcome.consulted.voices.map((voice) => ({
+      role: "wildcard" as const,
+      id: voice.persona.id,
+      name: voice.persona.name,
+      status: voice.status === "ok" ? "advisory" as const : "not-required" as const,
+      ...(voice.reason ? { reason: voice.reason } : {}),
+    })),
+  };
 }
 
 // ─── At a stall of the reviews of a design ─────────────────────────────────────────────────────
@@ -171,6 +181,7 @@ export interface DesignPlateauRoom {
   chapters: number[];
   /** The journal of the room with this consultation and the director's decisions; `null` when the room gave nothing. */
   change: BookFileChange | null;
+  participation: Array<{ role: "wildcard"; id: string; name: string; status: "advisory" | "not-required"; reason?: string }>;
 }
 
 /**
@@ -206,5 +217,16 @@ export async function designPlateauRoom(ctx: TaskContext, review: { score: numbe
     const where = idea.changes.chapters.length ? `${italian ? "capitoli" : "chapters"} ${idea.changes.chapters.join(", ")}: ` : "";
     return `${italian ? "Stanza" : "Room"} (${idea.persona.name}) — ${where}${idea.title}: ${use}`;
   });
-  return { notes, chapters: [...new Set(accepted.flatMap((idea) => idea.changes.chapters))], change: outcome.change };
+  return {
+    notes,
+    chapters: [...new Set(accepted.flatMap((idea) => idea.changes.chapters))],
+    change: outcome.change,
+    participation: outcome.consulted.voices.map((voice) => ({
+      role: "wildcard" as const,
+      id: voice.persona.id,
+      name: voice.persona.name,
+      status: voice.status === "ok" ? "advisory" as const : "not-required" as const,
+      ...(voice.reason ? { reason: voice.reason } : {}),
+    })),
+  };
 }

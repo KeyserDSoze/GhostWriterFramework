@@ -373,7 +373,7 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
         )}
         {kind === "locked_decision" && (
           <Button asChild size="sm" variant="outline">
-            <Link to={`/app/books/${encodeURIComponent(bookId)}/outline?tab=bible#bible-decisions`}>{t("autopilot.failure.actions.openBible")}</Link>
+            <Link to={`/app/books/${encodeURIComponent(bookId)}/planning?tab=bible#bible-decisions`}>{t("autopilot.failure.actions.openBible")}</Link>
           </Button>
         )}
         {offered.router && (

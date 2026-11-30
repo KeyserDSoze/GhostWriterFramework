@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { DIRECTOR_FILE, activeReaders, defaultDirector, mergeReaderPersonas, parseDirector, parseReaderPersona, type DirectorProfile } from "narrarium-engine";
+import { DIRECTOR_FILE, activeReaders, defaultDirector, directorProfilePath, mergeReaderPersonas, parseDirector, parseReaderPersona, type DirectorProfile } from "narrarium-engine";
 import { useBookFiles } from "@/autopilot/useBookFiles";
 import type { BookStructure } from "@/types/book";
 
@@ -26,13 +26,15 @@ export interface ActiveReaders {
  */
 export function useActiveReaders(bookId: string, structure: BookStructure | undefined, maxReaders: number, enabled = true): ActiveReaders {
   const personaPaths = useMemo(() => (structure?.readerPersonas ?? []).map((entry) => entry.path), [structure?.readerPersonas]);
-  const wanted = useMemo(() => (enabled ? [DIRECTOR_FILE, ...personaPaths] : []), [enabled, personaPaths]);
+  const selectedDirectorPath = directorProfilePath(structure?.directorProfileId) ?? DIRECTOR_FILE;
+  const selectedDirectorId = structure?.directorProfileId ?? "director:main";
+  const wanted = useMemo(() => (enabled ? [selectedDirectorPath, ...personaPaths] : []), [enabled, personaPaths, selectedDirectorPath]);
   const files = useBookFiles(bookId, wanted);
   const language = structure?.language;
   return useMemo(() => {
     const read = files.files;
-    const directorText = read?.get(DIRECTOR_FILE);
-    const director = directorText === undefined ? defaultDirector(language) : parseDirector(directorText, language);
+    const directorText = read?.get(selectedDirectorPath);
+    const director = directorText === undefined ? defaultDirector(language) : parseDirector(directorText, language, { path: selectedDirectorPath, id: selectedDirectorId });
     const overrides = personaPaths.flatMap((path) => {
       const text = read?.get(path);
       return text === undefined ? [] : [parseReaderPersona(path.slice("personas/".length, -".md".length), text)];
@@ -40,5 +42,5 @@ export function useActiveReaders(bookId: string, structure: BookStructure | unde
     const panel = mergeReaderPersonas(language, overrides);
     const readers = activeReaders(panel, director, maxReaders).map((reader) => ({ slug: reader.slug, name: reader.name, weight: director.readerWeights[reader.slug] ?? 1 }));
     return { readers, director, ready: read !== null && enabled };
-  }, [files.files, personaPaths, language, maxReaders, enabled]);
+  }, [files.files, personaPaths, language, maxReaders, enabled, selectedDirectorPath, selectedDirectorId]);
 }

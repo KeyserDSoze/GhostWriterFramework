@@ -30,7 +30,7 @@ test("the autopilot writes a whole book from an idea, with readers and the direc
   const ai = createFakeAutopilotAi();
   const { session: autopilot, events } = session(store, ai);
 
-  let state = await runToEnd(autopilot, { brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 2, scenesPerChapter: 2, wordsPerScene: 300 }, options: { maxReaders: 2 } });
+  let state = await runToEnd(autopilot, { brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 2, scenesPerChapter: 2, wordsPerScene: 300 }, options: { maxReaders: 2, review: { quality: { version: 1, chapter: { directorMinimum: 7, readers: { averageMinimum: 1, participantMinimum: 1, requiredCount: "all" } }, book: { directorMinimum: 1 } } } } });
   assert.equal(state.status, "paused", "pauses when the plan is ready");
   assert.equal(state.plan.approved, true);
   assert.equal(state.plan.awaitingAuthor, true);
@@ -42,8 +42,10 @@ test("the autopilot writes a whole book from an idea, with readers and the direc
   assert.match(store.files.get("story-design.md"), /Mira, a glassmaker's daughter/);
   assert.ok(store.files.has("autopilot/plan.md"));
 
+  const gate = state.planning.gates["plan-approved"];
+  await autopilot.acknowledgePlanningGate({ gate: "plan-approved", revision: gate.revision, contentDigest: gate.contentDigest });
   state = await runToEnd(autopilot);
-  assert.equal(state.status, "completed");
+  assert.equal(state.status, "completed", state.lastError?.message);
   assert.equal(state.phase, "completed");
   assert.equal(state.finalDone, true);
   assert.deepEqual(state.plan.chapters.map((chapter) => chapter.status), ["done", "done"]);
@@ -81,9 +83,11 @@ test("author interventions reach the next writing step and permanent rules reach
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi();
   const { session: autopilot } = session(store, ai);
-  await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
+  const planned = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } });
   await autopilot.intervene({ scope: "next_step", text: "Mira must lose her glove in the first scene." });
   await autopilot.intervene({ scope: "from_now", text: "Never use the word suddenly." });
+  const plannedGate = planned.planning.gates["plan-approved"];
+  await autopilot.acknowledgePlanningGate({ gate: "plan-approved", revision: plannedGate.revision, contentDigest: plannedGate.contentDigest });
   const state = await runToEnd(autopilot);
   assert.equal(state.status, "completed");
   const scenes = ai.calls.find((call) => call.label === "autopilot:scenes:1");
@@ -130,7 +134,7 @@ test("pausing after the step and stopping now both leave a resumable state", asy
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi({ delayMs: 20 });
   const { session: autopilot, events } = session(store, ai);
-  await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
+  await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(autopilot.pause("after-step"), true);
   await autopilot.waitForIdle();

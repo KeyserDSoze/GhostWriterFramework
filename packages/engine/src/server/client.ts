@@ -2,7 +2,7 @@ import type { AiRuntimeConfig } from "../ai/config.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
 import type { FrozenChapterResult, FrozenStatus } from "../autopilot/frozen.js";
 import type { AiCallField, AiCallTask, AiCallTaskHeader, AiCallTaskPage } from "../autopilot/calls/types.js";
-import type { AutopilotSnapshot, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
+import type { AcknowledgePlanningGateInput, AutopilotSnapshot, ContinueQualityReviewInput, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import { linkedSignal } from "../util/abort.js";
 import {
   ServerSentEventParser,
@@ -25,6 +25,8 @@ import {
   serverSupportsAnnotations,
   serverSupportsReviewPolicy,
   serverSupportsReviewTargets,
+  serverSupportsPlanningGates,
+  asksReviewQuality,
   serverSupportsReviewBookRound,
   serverSupportsWildcards,
   asksReviewTargets,
@@ -252,6 +254,20 @@ export class NarrariumServerClient {
     return this.request("GET", bookRoute(bookId, "/autopilot"));
   }
 
+  /** Intentionally acknowledge one exact planning revision. The server must advertise `autopilot-planning-gates`. */
+  async acknowledgeAutopilotPlanningGate(bookId: string, input: AcknowledgePlanningGateInput): Promise<AutopilotSnapshot> {
+    const info = await this.info();
+    if (!serverSupportsPlanningGates(info)) throw new ServerRequestError("This personal server cannot acknowledge planning gates (it does not announce autopilot-planning-gates).", 501, "feature_unavailable");
+    return this.request("POST", bookRoute(bookId, "/autopilot/planning/acknowledge"), input);
+  }
+
+  /** Retry once with an optional prompt, or explicitly override one exact chapter/book quality request. */
+  async continueAutopilotQualityReview(bookId: string, input: ContinueQualityReviewInput): Promise<AutopilotSnapshot> {
+    const info = await this.info();
+    if (!serverSupportsPlanningGates(info)) throw new ServerRequestError("This personal server cannot continue a quality review (it does not announce autopilot-planning-gates).", 501, "feature_unavailable");
+    return this.request("POST", bookRoute(bookId, "/autopilot/review/continue"), input);
+  }
+
   /**
    * Starting and configuring the autopilot need a server that takes the length of the book from its Scaletta (`SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF`):
    * an older one would plan the default number of chapters and write them, ignoring the outline. The client asks the server's features and refuses
@@ -282,6 +298,9 @@ export class NarrariumServerClient {
     if (asksReviewTargets(review) && !serverSupportsReviewTargets(info)) {
       throw new ServerRequestError(`This personal server does not know the targets for the readers (it does not announce the feature autopilot-review-targets): it would review as if you had set none. Update the server, or leave readersTarget, readerTargets and readersExcluded out.`, 501, "feature_unavailable");
     }
+    if (asksReviewQuality(review) && !serverSupportsPlanningGates(info)) {
+      throw new ServerRequestError("This personal server does not know the versioned chapter/book quality contract (it does not announce autopilot-planning-gates): it could close below the configured target. Update the server, or leave review.quality out.", 501, "feature_unavailable");
+    }
     if (asksReviewBookRound(review) && !serverSupportsReviewBookRound(info)) {
       throw new ServerRequestError(`This personal server does not know the book-level round of a review (it does not announce the feature autopilot-review-book-round): it would end the review where it always did. Update the server, or leave bookRound out.`, 501, "feature_unavailable");
     }
@@ -309,6 +328,9 @@ export class NarrariumServerClient {
     const info = await this.info();
     await this.assertOutlineBriefSupported(info);
     await this.assertOptionsSupported(options?.options, info);
+    if ((options.acknowledgePlanningGate || options.continueQualityReview) && !serverSupportsPlanningGates(info)) {
+      throw new ServerRequestError("This personal server does not support explicit author continuation across planning/quality gates (it does not announce autopilot-planning-gates): update the server before continuing.", 501, "feature_unavailable");
+    }
     // A design goes only to a server that designs: an older one would start a run that writes. Ending a design (`false`) is safe anywhere.
     if (options?.design !== undefined && options.design !== false && !serverSupportsDesign(info)) {
       throw new ServerRequestError("This personal server cannot design a book (it does not announce the feature autopilot-design): it would start a run that writes. Update the server, or design the book in the browser.", 501, "feature_unavailable");

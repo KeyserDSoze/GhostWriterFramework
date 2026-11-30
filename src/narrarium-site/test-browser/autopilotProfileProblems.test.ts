@@ -133,7 +133,7 @@ describe("a design that waits for the author's choice of a pitch", () => {
     expect(waiting).toMatchObject({ status: "waiting-author", question: null, design: { active: true, choosePitch: true } });
     expect(isPitchChoiceStop(waiting)).toBe(true);
     expect(isProfileProblemStop(waiting)).toBe(false);
-    expect(studioHref("book 1")).toBe("/app/books/book%201/outline?tab=studio");
+    expect(studioHref("book 1")).toBe("/app/books/book%201/planning?tab=studio");
     // Once she has chosen, nothing is waited for.
     const state = (await session.snapshot()).state!;
     await session.chooseDesignPitch({ id: state.design!.alternatives!.pitches[0].id });
@@ -146,6 +146,7 @@ describe("a design that waits for the author's choice of a pitch", () => {
     expect(isProfileProblemStop(base)).toBe(true);
     expect(isProfileProblemStop({ ...base, design: { active: true, chapters: 2, rounds: 0, maxRounds: 3 } })).toBe(true);
     expect(isProfileProblemStop({ ...base, design: { active: true, chapters: 2, rounds: 0, maxRounds: 3, choosePitch: true } })).toBe(false);
+    expect(isProfileProblemStop({ ...base, reviewRequest: { kind: "chapter-quality" } } as never)).toBe(false);
     expect(isPitchChoiceStop({ status: "paused", design: { active: true, chapters: 2, rounds: 0, maxRounds: 3, choosePitch: true } })).toBe(false);
     expect(isPitchChoiceStop(null)).toBe(false);
   });
@@ -163,13 +164,14 @@ describe("which pages correct the files a message names", () => {
   });
 
   it("offers every page when the message names none it recognises: the author is never left without a way to the files", () => {
-    expect(profilePagesFor(["Something a newer engine says."])).toEqual(["director", "ghostwriters", "readers", "evaluationStyle"]);
-    expect(profilePagesFor([])).toEqual(["director", "ghostwriters", "readers", "evaluationStyle"]);
+    expect(profilePagesFor(["Something a newer engine says."])).toEqual(["director", "brainstormer", "ghostwriters", "readers", "evaluationStyle"]);
+    expect(profilePagesFor([])).toEqual(["director", "brainstormer", "ghostwriters", "readers", "evaluationStyle"]);
   });
 
   it("points at the Brainstormer's page when its file is the one named, after the others, and offers it to no author who has no problem with it", () => {
     expect(profilePagesFor(["brainstormer.md: boldness «x» is not a number from 1 to 10: 6 is used"])).toEqual(["brainstormer"]);
-    expect(profilePagesFor(["brainstormer.md: a", "personas/a.md: b", "director.md: c"])).toEqual(["director", "readers", "brainstormer"]);
+    expect(profilePagesFor(["brainstormer.md: a", "personas/a.md: b", "director.md: c"])).toEqual(["director", "brainstormer", "readers"]);
+    expect(profilePagesFor(["directors/strict.md: a", "brainstormers/bold.md: b", "evaluation-styles/literary.md: c"])).toEqual(["director", "brainstormer", "evaluationStyle"]);
     expect(profilePageRoute("book-1", "brainstormer")).toBe("/app/books/book-1/brainstormer");
     expect(isProblemLine("brainstormer.md: boldness «x» is not a number from 1 to 10")).toBe(true);
     expect(problemLines("Correct this profile before resuming: brainstormer.md: boldness «x» is not a number · director.md: strictness is not a number")).toEqual(["brainstormer.md: boldness «x» is not a number", "director.md: strictness is not a number"]);

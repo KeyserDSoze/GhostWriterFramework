@@ -279,7 +279,7 @@ export function AutopilotPage() {
   // The page of a book that never started, or whose state is not there to read: the way to the configuration, where it starts, and where it runs.
   if (!state || !summary) {
     return (
-      <div ref={setRoot} className="mx-auto max-w-6xl space-y-4">
+      <div ref={setRoot} className="min-w-0 space-y-4">
         {header}
         {alerts}
         {!loaded ? loading : (
@@ -295,7 +295,7 @@ export function AutopilotPage() {
   const band = <AutopilotControlBand bookId={bookId} variant={layout === "wide" ? "full" : compact ? "compact" : "slim"} commands={compact ? null : commands} />;
 
   return (
-    <div ref={setRoot} className="mx-auto max-w-6xl space-y-4">
+    <div ref={setRoot} className="min-w-0 space-y-4">
       {header}
       {band}
       <BudgetNotice bookId={bookId} bookName={book.name} hidden={Boolean(summary.limitReached)} />

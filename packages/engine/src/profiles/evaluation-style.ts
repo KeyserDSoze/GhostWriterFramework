@@ -15,8 +15,12 @@ export interface EvaluationCriterion {
  * the method and the severity only.
  */
 export interface EvaluationStyle {
+  /** Stable selection id (`evaluation-style:main`, or `evaluation-style:custom:<slug>`). */
+  id?: string;
   title: string;
   criteria: EvaluationCriterion[];
+  /** The body is always an explicit criterion as well as the method used to structure the judgement. */
+  criticalEvaluation?: EvaluationCriterion;
   /** The method, the severity and the structure the author asks of an evaluation, in Markdown. */
   body: string;
   path: string;
@@ -84,8 +88,11 @@ function listedCriterion(item: unknown, warn: Warn): EvaluationCriterion | null 
  * its line) and a criterion that cannot be read are warnings that name the file, and no criterion is dropped in silence. The
  * `criteria` are read as the site writes them (a mapping of keys to `{ description }`), as text, or as a list.
  */
-export function parseEvaluationStyle(raw: string): EvaluationStyle {
-  const { frontmatter, body, warnings, warn } = readProfileFile(EVALUATION_GUIDELINES_FILE, raw);
+export function parseEvaluationStyle(raw: string, selection: { path?: string; id?: string } = {}): EvaluationStyle {
+  const path = selection.path ?? EVALUATION_GUIDELINES_FILE;
+  const id = selection.id ?? "evaluation-style:main";
+  const { frontmatter, body, warnings, warn } = readProfileFile(path, raw);
+  if (frontmatter.id !== undefined && frontmatter.id !== null && frontmatter.id !== "guideline:evaluation-style" && frontmatter.id !== id) warn(`id «${String(frontmatter.id)}» does not match the selected evaluation style id «${id}»: the selected file wins`);
   const criteria: EvaluationCriterion[] = [];
   const value = frontmatter.criteria;
   if (isMapping(value)) {
@@ -102,10 +109,15 @@ export function parseEvaluationStyle(raw: string): EvaluationStyle {
     warn(`criteria must give each criterion with its description (${quoted(value)} is not that): no criterion is read`);
   }
   return {
+    id,
     title: typeof frontmatter.title === "string" ? frontmatter.title.trim() : "",
     criteria,
+    criticalEvaluation: {
+      name: "critical_evaluation",
+      description: body.trim() ? "Apply the critical method and severity in the body as a named criterion; find the strongest weakness and never give a courtesy score." : "",
+    },
     body,
-    path: EVALUATION_GUIDELINES_FILE,
+    path,
     warnings,
   };
 }
@@ -119,13 +131,14 @@ export function parseEvaluationStyle(raw: string): EvaluationStyle {
 export function evaluationStyleBlock(style: EvaluationStyle | null | undefined, options: { criteria?: boolean; maxChars?: number } = {}): string {
   if (!style) return "";
   const withCriteria = options.criteria !== false;
-  const criteria = withCriteria ? style.criteria.filter((criterion) => criterion.name.trim()) : [];
+  const critical = style.criticalEvaluation ?? { name: "critical_evaluation", description: style.body.trim() || "Give an exact, critical evaluation." };
+  const criteria = withCriteria ? [...(style.body.trim() ? [critical] : []), ...style.criteria].filter((criterion) => criterion.name.trim()) : [];
   const body = style.body.trim();
   if (!criteria.length && !body) return "";
   const max = options.maxChars ?? EVALUATION_STYLE_MAX_CHARS;
   const head = withCriteria
-    ? "EVALUATION STYLE (the author's evaluation-guidelines.md: the criteria to judge by, then the method and the severity):"
-    : "EVALUATION STYLE (the method and the severity of the author's evaluation-guidelines.md; its criteria are for chapters):";
+    ? `EVALUATION STYLE (the author's ${style.path}: the regular criteria and the critical-evaluation criterion, then the method and severity):`
+    : `EVALUATION STYLE (the critical method and severity of the author's ${style.path}; its chapter criteria are for chapters):`;
   const render = (lines: string[], method: string) => [head, ...(lines.length ? [CRITERIA_LABEL, ...lines] : []), ...(method ? [METHOD_LABEL, method] : []), BLOCK_END].join("\n");
   const omitted = (count: number) => `(${count} more ${count === 1 ? "criterion is" : "criteria are"} not listed: judge by the ones above.)`;
 

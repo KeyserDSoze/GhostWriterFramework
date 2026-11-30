@@ -194,7 +194,7 @@ export function RemovedChapters({ bookId, numbers }: { bookId: string; numbers: 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
       <p className="min-w-0 flex-1">{t("autopilot.plan.removed", { count: numbers.length, numbers: text })}</p>
-      <Link to={`/app/books/${encodeURIComponent(bookId)}/outline`} className="font-medium text-foreground underline underline-offset-4">{t("autopilot.plan.openOutline")}</Link>
+      <Link to={`/app/books/${encodeURIComponent(bookId)}/planning`} className="font-medium text-foreground underline underline-offset-4">{t("autopilot.plan.openOutline")}</Link>
     </div>
   );
 }

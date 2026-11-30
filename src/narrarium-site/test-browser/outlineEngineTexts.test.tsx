@@ -83,7 +83,7 @@ describe("a stop for an evaluation style that cannot be read", () => {
   });
 
   it("offers the link next to the director, the ghostwriters and the readers when nothing more precise is named", () => {
-    expect(profilePagesFor(["something the page does not recognise"])).toEqual(["director", "ghostwriters", "readers", "evaluationStyle"]);
+    expect(profilePagesFor(["something the page does not recognise"])).toEqual(["director", "brainstormer", "ghostwriters", "readers", "evaluationStyle"]);
   });
 
   it("is what the engine really says when the file is broken", async () => {
@@ -109,9 +109,9 @@ describe("a stop for an evaluation style that cannot be read", () => {
 
 describe("the files of the outline named in a message", () => {
   it("open the Outline page, on the entry when it is one", () => {
-    expect(bookFileRoute("book-1", "outline/book.md")).toBe("/app/books/book-1/outline");
-    expect(bookFileRoute("book-1", "outline/chapters/007.md")).toBe("/app/books/book-1/outline#outline-chapter-7");
-    expect(bookFileRoute("book-1", "outline/chapters/1500.md")).toBe("/app/books/book-1/outline#outline-chapter-1500");
+    expect(bookFileRoute("book-1", "outline/book.md")).toBe("/app/books/book-1/planning");
+    expect(bookFileRoute("book-1", "outline/chapters/007.md")).toBe("/app/books/book-1/planning#outline-chapter-7");
+    expect(bookFileRoute("book-1", "outline/chapters/1500.md")).toBe("/app/books/book-1/planning#outline-chapter-1500");
   });
 });
 
@@ -131,7 +131,7 @@ describe("the plan and the history", () => {
     render(<MemoryRouter><PlanCard bookId="book-1" plan={{ ...planOf([chapter(1, "done"), chapter(3, "planned")]), removedChapters: [2, 5] }} reviewNumber={undefined} linkedSlugs={new Set()} /></MemoryRouter>);
     const note = screen.getByText(fixed("en")("autopilot.plan.removed", { count: 2, numbers: "2, 5" }));
     expect(note).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: fixed("en")("autopilot.plan.openOutline") })).toHaveAttribute("href", "/app/books/book-1/outline");
+    expect(screen.getByRole("link", { name: fixed("en")("autopilot.plan.openOutline") })).toHaveAttribute("href", "/app/books/book-1/planning");
   });
 
   it("names the ghostwriter in the header of a chapter in the history", () => {
@@ -174,6 +174,6 @@ describe("the settings of the autopilot", () => {
   it.each<Language>(["en", "it"])("say where the brief is written: the overview links to the Scaletta, which holds the synopsis (%s)", async (language) => {
     await act(async () => { await i18n.changeLanguage(language); });
     render(<MemoryRouter><SetupCard book={BOOK} state={null} running={false} busy={false} disabled={false} run={run as never} {...FORM} tab="overview" /></MemoryRouter>);
-    expect(screen.getByRole("link", { name: fixed(language)("autopilot.config.overview.edit") })).toHaveAttribute("href", "/app/books/book-1/outline");
+    expect(screen.getByRole("link", { name: fixed(language)("autopilot.config.overview.edit") })).toHaveAttribute("href", "/app/books/book-1/planning");
   });
 });

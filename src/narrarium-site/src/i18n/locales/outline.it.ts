@@ -1,8 +1,8 @@
 /** Texts of the Outline page, bundled with it (see `@/i18n/outline`): the app entry does not carry them. */
 const outlineIt = {
   outline: {
-    title: "Sinossi",
-    intro: "L'idea del libro e, capitolo per capitolo, un titolo ipotetico, cosa succede e il ghostwriter che lo scrive. L'autopilot la segue come vincolante e riempie i capitoli che pianifica; non riscrive mai quello che hai scritto tu.",
+    title: "Pianificazione",
+    intro: "Lo spazio condiviso per Sinossi, Bibbia e Studio. Consolida cosa deve fare ogni capitolo, accorda i vincoli, rivedi il progetto e solo dopo autorizza la scrittura.",
     count_one: "{{count, number}} capitolo",
     count_other: "{{count, number}} capitoli",
     loading: "Lettura della Sinossi…",
@@ -315,8 +315,11 @@ const outlineIt = {
     tabs: {
       label: "Sinossi, Bibbia e Studio",
       synopsis: "Sinossi",
+      synopsisHint: "Cosa succede in ogni capitolo",
       bible: "Bibbia",
+      bibleHint: "Fatti e vincoli condivisi da tutti gli agenti",
       studio: "Studio",
+      studioHint: "Rivedi, confronta e approva il progetto",
       loading: "Caricamento…",
     },
     workflow: {

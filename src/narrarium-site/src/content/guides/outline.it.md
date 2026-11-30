@@ -1,6 +1,6 @@
-# La Sinossi
+# Pianificazione: Sinossi, Bibbia e Studio
 
-La Sinossi è il piano del libro, capitolo per capitolo: l'idea del libro (la premessa, il pitch) e, per ogni capitolo, un titolo ipotetico, cosa succede e, quando non è quello del libro, il ghostwriter che lo scrive. Aprila dal menu del libro (**Sinossi**). Vive nei file del libro (`outline/book.md` e un `outline/chapters/<NNN>.md` per capitolo), quindi viaggia con il libro come tutto il resto.
+La **Pianificazione** è lo spazio che unisce Sinossi, Bibbia e Studio. Aprila dal menu del libro (**Pianificazione**). La Sinossi è il piano capitolo per capitolo; la Bibbia contiene fatti e vincoli condivisi da tutti gli agenti; lo Studio rivede, confronta e approva il progetto prima che inizi la prosa. I file restano nel libro (`outline/`, `bible/` e la storia del progetto), quindi viaggiano con esso.
 
 ## La pagina
 

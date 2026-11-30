@@ -34,6 +34,7 @@ import { decideFinding, type FindingDecisionInput } from "./design-coherence.js"
 import { AutopilotDesignError } from "./design.js";
 import { designProposalsChanges, type DesignProposalsDecision, type DesignProposalsResult } from "./design-complete-apply.js";
 import { lockedDecisionConflicts } from "./decisions-guard.js";
+import { acknowledgePlanningGate as applyPlanningAcknowledgement, continueQualityReview as applyQualityContinuation } from "./author-review.js";
 import { decisionConflictText } from "../book/bible.js";
 import { loadDecisions } from "../book/design-load.js";
 import { designSnapshotChange, isDesignFile } from "../book/design-history.js";
@@ -400,7 +401,8 @@ export class AutopilotSession {
    * (pause after that many steps or chapters; see `AutopilotRunLimits`): they are not saved, and the next run starts without them.
    * `afterRestart` is the host's own, never a request's: the server resumes the run by itself after it started again
    * (`options.resumeAfterRestart`), and the run says so first (a `resumedAfterRestart` insight). Any start takes away what the server
-   * said of its stop (`stoppedBy`).
+   * said of its stop (`stoppedBy`). `start()` itself never acknowledges `plan.awaitingAuthor` or a planning/quality gate;
+   * the author must send the exact acknowledgement/continuation command (or the matching `StartOptions` input).
    */
   async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
     // The claim is taken before anything is awaited: two concurrent calls can never both create a run.
@@ -414,6 +416,21 @@ export class AutopilotSession {
       this.pendingPause = null;
       this.pendingShutdown = false;
     }
+  }
+
+  /**
+   * Persist an author's exact acknowledgement of one planning revision without starting the autopilot. A normal `start()` never
+   * calls this transition, so Resume/auto-resume cannot cross a gate accidentally. CAS data is the gate revision + content digest.
+   */
+  async acknowledgePlanningGate(input: import("./types.js").AcknowledgePlanningGateInput): Promise<AutopilotState> {
+    if (this.running || this.starting) throw new AutopilotBusyError(this.config.hostLabel);
+    return this.mutate("Autopilot: planning gate acknowledged", (state) => applyPlanningAcknowledgement(state, input, this.now().toISOString()), { create: false });
+  }
+
+  /** Retry or explicitly override the exact chapter/book quality request, without silently treating a failed target as complete. */
+  async continueQualityReview(input: import("./types.js").ContinueQualityReviewInput): Promise<AutopilotState> {
+    if (this.running || this.starting) throw new AutopilotBusyError(this.config.hostLabel);
+    return this.mutate("Autopilot: quality review continued", (state) => applyQualityContinuation(state, input, this.now().toISOString()), { create: false });
   }
 
   private async launch(options: StartOptions & { force?: boolean; afterRestart?: boolean }): Promise<void> {

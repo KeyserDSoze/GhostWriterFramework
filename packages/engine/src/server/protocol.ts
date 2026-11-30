@@ -596,6 +596,8 @@ export const SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY = "autopilot-review-policy";
  * word, and would review as if the author had set no target for the readers: the engine's client refuses to send them there.
  */
 export const SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS = "autopilot-review-targets";
+/** Versioned human gates, author review continuation and strict chapter/book quality contracts. */
+export const SERVER_FEATURE_AUTOPILOT_PLANNING_GATES = "autopilot-planning-gates";
 
 function announces(info: { features?: unknown } | readonly unknown[] | null | undefined, feature: string): boolean {
   const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
@@ -615,6 +617,16 @@ export function serverSupportsReviewPolicy(info: { features?: unknown } | readon
 /** Whether the server announces the targets for the readers (`autopilot-review-targets`). Never throws: an older server, or an odd answer, says no. */
 export function serverSupportsReviewTargets(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
   return announces(info, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS);
+}
+
+/** Whether the server can safely acknowledge planning gates and continue/override quality reviews. */
+export function serverSupportsPlanningGates(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
+  return announces(info, SERVER_FEATURE_AUTOPILOT_PLANNING_GATES);
+}
+
+/** Whether a review policy uses the versioned strict chapter/book quality contract. */
+export function asksReviewQuality(policy: unknown): boolean {
+  return Boolean(policy && typeof policy === "object" && "quality" in (policy as object));
 }
 
 /**

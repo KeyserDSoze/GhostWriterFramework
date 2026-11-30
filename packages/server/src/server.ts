@@ -6,6 +6,7 @@ import {
   AUTOPILOT_PUBLISH_MODES,
   AiProviderError,
   AiUnavailableError,
+  AuthorReviewTransitionError,
   AutopilotBusyError,
   AutopilotRuleError,
   AutopilotStateCorruptError,
@@ -19,6 +20,7 @@ import {
   SERVER_FEATURE_AUTOPILOT_CALLS,
   SERVER_FEATURE_AUTOPILOT_CONTROLS,
   SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF,
+  SERVER_FEATURE_AUTOPILOT_PLANNING_GATES,
   SERVER_FEATURE_AUTOPILOT_RETRY,
   SERVER_FEATURE_AUTOPILOT_RULES,
   SERVER_FEATURE_GITHUB_CONFLICTS,
@@ -32,9 +34,11 @@ import {
   redactAiRuntimeConfig,
   type AiPort,
   type AutopilotEvent,
+  type AcknowledgePlanningGateInput,
   type AutopilotLiveOptions,
   type AutopilotLongRetry,
   type AutopilotRunLimits,
+  type ContinueQualityReviewInput,
   type BookFileContent,
   type EvaluationTarget,
   type PauseAutopilotMode,
@@ -353,6 +357,7 @@ export function errorStatus(error: unknown): MappedError {
   // A text longer than the outline takes is refused whole, with nothing written: the idea of the book is never cut.
   if (error instanceof OutlineTextLimitError) return { status: 413, code: "text_too_long", message: error.message };
   if (error instanceof AutopilotBusyError) return { status: 409, code: "busy", message: error.message };
+  if (error instanceof AuthorReviewTransitionError) return { status: 409, code: error.code, message: error.message };
   if (isBookConflictError(error)) return { status: 409, code: "conflict", message: (error as Error).message };
   if (error instanceof AutopilotStateCorruptError) return { status: 409, code: "state_corrupt", message: error.message };
   if (error instanceof AiProviderError) return { status: 502, code: "ai_provider", message: error.message };
@@ -1059,7 +1064,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       serverId: data.config.serverId,
       label: publicLabel(data.config.label),
       git: gitAvailable,
-      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
+      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_PLANNING_GATES, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
       publicKey: data.publicKey,
       fingerprint: data.fingerprint,
       supervised,
@@ -1445,7 +1450,36 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           const merge = asMergeStart(body.merge);
           const solutions = asFindingsStart(body.solutions, readSolutionsStart);
           const resolve = asFindingsStart(body.resolve, readResolveStart);
-          await books.startRun(runtime, { brief: body.brief as never, options: body.options as never, limits, force: body.force === true, ...(design !== undefined ? { design } : {}), ...(merge ? { merge } : {}), ...(solutions ? { solutions } : {}), ...(resolve ? { resolve } : {}) });
+          await books.startRun(runtime, {
+            brief: body.brief as never,
+            options: body.options as never,
+            limits,
+            force: body.force === true,
+            ...(body.acknowledgePlanningGate ? { acknowledgePlanningGate: body.acknowledgePlanningGate as AcknowledgePlanningGateInput } : {}),
+            ...(body.continueQualityReview ? { continueQualityReview: body.continueQualityReview as ContinueQualityReviewInput } : {}),
+            ...(design !== undefined ? { design } : {}),
+            ...(merge ? { merge } : {}),
+            ...(solutions ? { solutions } : {}),
+            ...(resolve ? { resolve } : {}),
+          });
+          return runtime.session.snapshot();
+        },
+      },
+      {
+        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/planning\/acknowledge$/, scope: "run", handler: async ({ request, params }) => {
+          books.assertNotInMaintenance();
+          const runtime = books.get(params[0]);
+          const input = asObject(await readBody(request, SMALL_BODY)) as unknown as AcknowledgePlanningGateInput;
+          await runtime.session.acknowledgePlanningGate(input);
+          return runtime.session.snapshot();
+        },
+      },
+      {
+        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/review\/continue$/, scope: "run", handler: async ({ request, params }) => {
+          books.assertNotInMaintenance();
+          const runtime = books.get(params[0]);
+          const input = asObject(await readBody(request, SMALL_BODY)) as unknown as ContinueQualityReviewInput;
+          await runtime.session.continueQualityReview(input);
           return runtime.session.snapshot();
         },
       },

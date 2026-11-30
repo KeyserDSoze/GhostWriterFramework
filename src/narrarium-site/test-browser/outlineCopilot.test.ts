@@ -224,7 +224,7 @@ describe("a change that touches more than 100 entries", () => {
     mocks.store = new MemoryBookStore(files);
     const message = await ask("nella scaletta sposta il capitolo 150 prima del capitolo 1", ON.outline);
     expect(message.text).toContain("Questa modifica tocca 150 voci della Sinossi");
-    expect(message.action).toMatchObject({ kind: "navigate", to: "/app/books/book/outline" });
+    expect(message.action).toMatchObject({ kind: "navigate", to: "/app/books/book/planning" });
     expect(mocks.store.commits).toHaveLength(0);
   });
 

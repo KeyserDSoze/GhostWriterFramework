@@ -3270,6 +3270,9 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
     description: markdownBody(textMap.get("book.md") ?? "") || (typeof bookFm.description === "string" ? bookFm.description : ""),
     language: typeof bookFm.language === "string" && bookFm.language ? bookFm.language : undefined,
     ghostwriter: typeof bookFm.ghostwriter === "string" && bookFm.ghostwriter ? bookFm.ghostwriter : undefined,
+    directorProfileId: typeof bookFm.director_profile === "string" && bookFm.director_profile ? bookFm.director_profile : "director:main",
+    brainstormerProfileId: typeof bookFm.brainstormer_profile === "string" && bookFm.brainstormer_profile ? bookFm.brainstormer_profile : "brainstormer:main",
+    evaluationStyleId: typeof bookFm.evaluation_style === "string" && bookFm.evaluation_style ? bookFm.evaluation_style : "evaluation-style:main",
     owner: meta.owner,
     repo: meta.repo,
     defaultBranch: meta.defaultBranch,
@@ -3299,6 +3302,27 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
       .map((p) => {
         const slug = p.replace(/^ghostwriters\//, "").replace(/\.md$/i, "");
         return { slug, path: p, name: titleName(p, generatedNameLabel(slug) ?? slugToTitle(slug)) };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    directorProfiles: allPaths
+      .filter((p) => /^directors\/[^/]+\.md$/.test(p))
+      .map((path) => {
+        const slug = path.replace(/^directors\//, "").replace(/\.md$/i, "");
+        return { id: `director:custom:${slug}`, slug, path, name: titleName(path, slugToTitle(slug)) };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    brainstormerProfiles: allPaths
+      .filter((p) => /^brainstormers\/[^/]+\.md$/.test(p))
+      .map((path) => {
+        const slug = path.replace(/^brainstormers\//, "").replace(/\.md$/i, "");
+        return { id: `brainstormer:custom:${slug}`, slug, path, name: titleName(path, slugToTitle(slug)) };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    evaluationStyles: allPaths
+      .filter((p) => /^evaluation-styles\/[^/]+\.md$/.test(p))
+      .map((path) => {
+        const slug = path.replace(/^evaluation-styles\//, "").replace(/\.md$/i, "");
+        return { id: `evaluation-style:custom:${slug}`, slug, path, name: titleName(path, slugToTitle(slug)) };
       })
       .sort((a, b) => a.name.localeCompare(b.name)),
     readerPersonas: allPaths

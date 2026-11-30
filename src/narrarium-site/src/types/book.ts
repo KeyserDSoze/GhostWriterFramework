@@ -48,6 +48,13 @@ export interface ReaderPersonaFile {
   name: string;
 }
 
+export interface SelectedProfileFile {
+  id: string;
+  slug: string;
+  path: string;
+  name: string;
+}
+
 export type CanonSection =
   | "characters"
   | "locations"
@@ -111,6 +118,12 @@ export interface BookStructure {
   language?: string;
   /** Optional default ghostwriter slug from book.md frontmatter. */
   ghostwriter?: string;
+  directorProfileId?: string;
+  brainstormerProfileId?: string;
+  evaluationStyleId?: string;
+  directorProfiles?: SelectedProfileFile[];
+  brainstormerProfiles?: SelectedProfileFile[];
+  evaluationStyles?: SelectedProfileFile[];
   owner: string;
   repo: string;
   defaultBranch: string;

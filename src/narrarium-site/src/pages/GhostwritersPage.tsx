@@ -24,6 +24,9 @@ import { canDeleteGhostwriter, emptyGhostwriter, ghostwriterReferencePaths, pars
 import { slugifyAny } from "@/narrarium/canon";
 import { resolveUnsavedChanges } from "@/hooks/resolveUnsavedChanges";
 import { captureImmediateMutation, commitImmediateMutation, commitImmediateMutations } from "@/assistant/immediateMutation";
+import { BookPageHeader } from "@/components/book/BookPageHeader";
+import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
+import { ProfileListButton } from "@/components/book/ProfileListButton";
 
 export function GhostwritersPage() {
   const { bookId } = useParams<{ bookId: string }>();
@@ -200,30 +203,30 @@ export function GhostwritersPage() {
   if (!book) return <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
 
   return (
-    <div className="grid min-w-0 max-w-full gap-6 overflow-x-hidden lg:grid-cols-[300px_minmax(0,1fr)]" data-copilot-page="ghostwriters" data-copilot-view={JSON.stringify(selected ? { selected } : {})}>
-      <div className="min-w-0 space-y-3">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h1 className="flex items-center gap-2 font-serif text-2xl font-semibold"><Users className="h-5 w-5" />{t("ghostwriters.title")}</h1>
-          <Button size="sm" variant="outline" onClick={() => setCreating(true)}><Plus className="mr-1 h-4 w-4" />{t("ghostwriters.new")}</Button>
-        </div>
-        <p className="text-sm text-muted-foreground">{t("ghostwriters.intro")}</p>
+    <div className="space-y-5" data-copilot-page="ghostwriters" data-copilot-view={JSON.stringify(selected ? { selected } : {})}>
+      <BookPageHeader
+        icon={<Users className="h-5 w-5" />}
+        title={t("ghostwriters.title")}
+        description={t("ghostwriters.intro")}
+        actions={<Button size="sm" variant="outline" onClick={() => setCreating(true)}><Plus className="mr-1 h-4 w-4" />{t("ghostwriters.new")}</Button>}
+      />
+      <MasterDetailWorkspace asideLabel={t("ghostwriters.title")} aside={
+        <>
         {creating && (
-            <div className="flex min-w-0 max-w-full gap-2">
-              <Input className="min-w-0" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("ghostwriters.namePlaceholder")} onKeyDown={(e) => { if (e.key === "Enter") void createGhostwriter(); }} />
-              <Button className="shrink-0" size="sm" onClick={() => void createGhostwriter()} disabled={!newName.trim() || busy}>{t("common.add")}</Button>
+          <div className="flex min-w-0 max-w-full gap-2">
+            <Input className="min-w-0" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("ghostwriters.namePlaceholder")} onKeyDown={(e) => { if (e.key === "Enter") void createGhostwriter(); }} />
+            <Button className="shrink-0" size="sm" onClick={() => void createGhostwriter()} disabled={!newName.trim() || busy}>{t("common.add")}</Button>
           </div>
         )}
         {loading && !structure ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t("ghostwriters.loading")}</div> : null}
         {list.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("ghostwriters.empty")}</p>}
         <div className="space-y-1">
           {list.map((g) => (
-            <button key={g.slug} type="button" onClick={() => void selectProfile(g.slug)} className={selected === g.slug ? "flex w-full items-center gap-2 rounded-lg border bg-primary/5 px-3 py-2 text-left text-sm" : "flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted/40"}>
-               <PenLine className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 truncate">{g.name}</span>{structure?.ghostwriter === g.slug && <Star className="ml-auto h-3.5 w-3.5 shrink-0 fill-current text-amber-700 dark:text-amber-400" />}
-            </button>
+            <ProfileListButton key={g.slug} name={g.name} icon={PenLine} selected={selected === g.slug} onClick={() => void selectProfile(g.slug)} badges={structure?.ghostwriter === g.slug ? <Star className="h-3.5 w-3.5 fill-current text-amber-700 dark:text-amber-400" /> : null} />
           ))}
         </div>
-      </div>
-
+        </>
+      }>
       <div className="min-w-0">
         {!profile ? (
           <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">{t("ghostwriters.selectHint")}</div>
@@ -265,6 +268,7 @@ export function GhostwritersPage() {
           </div>
         )}
       </div>
+      </MasterDetailWorkspace>
     </div>
   );
 }

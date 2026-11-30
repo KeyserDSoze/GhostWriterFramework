@@ -1,6 +1,6 @@
 import { normalizeScore, requireStructuredFields, splitReasoningBlock } from "../ai/structured.js";
 import { annotationSummary, closeAnnotations } from "./annotations.js";
-import { AI_CAPABILITIES, AiReplyRejectedError, type AiRequest, type AiResponse } from "../ai/types.js";
+import { AI_CAPABILITIES, AiReplyRejectedError, WILDCARDS_CAPABILITY, type AiRequest, type AiResponse } from "../ai/types.js";
 import {
   canonDetails,
   activeReaders,
@@ -93,7 +93,11 @@ import { designPlateauRoom, runWildcardsStep } from "../wildcards/design-room.js
 import { wildcardsTakeDesignPlateau } from "../wildcards/design-room-points.js";
 import { chapterLines, layoutChapters, listSection, outlineList, type ChapterFormat } from "./outline.js";
 import { legacyChapters, queuedMarkReviewed, startedReview } from "./frozen.js";
-import { readerGate, reviewBookRound, reviewMaxRounds, reviewReaderTargets, reviewTarget, type ReaderTargets } from "./review-policy.js";
+import { readerGate, reviewBookRound, reviewMaxRounds, reviewQualityPolicy, reviewReaderTargets, reviewTarget, type ReaderTargets } from "./review-policy.js";
+import { openPlanningGate, reconcilePlanningDigest } from "./author-review.js";
+import { assessBookQuality, chapterQualityDigest, qualityBlockerSummary } from "./quality-gate.js";
+import { openQualityReview, planningReviewPrompt, qualityRetryPrompt } from "./author-review.js";
+import { recordMissingParticipation } from "./participation.js";
 import { blockersText, readerStanding } from "./review-readers.js";
 import { PLAN_BATCH_CHAPTERS, SCENES_PER_CHAPTER, batchesNamed, firstMissingChapter, importedChapters, isExtensionNote, nextPlanBatch, planRange, revisionBatchStarts, sceneFile, scenesForChapter, type TaskDescriptor } from "./planner.js";
 import { designFindingsInsight, designLastRound, designPlateau, designReaderRounds, designTarget, endDesign, loadDesignCheckInput, planBatchChapters } from "./design.js";
@@ -138,7 +142,7 @@ import {
   writerSystemPrompt,
 } from "./prompts.js";
 import { BOOK_CORRECTIONS_MAX } from "./types.js";
-import { MAX_BOOK_CHAPTERS, MAX_DIRECTOR_NOTES, CONCEPT_LOGLINE_CHARACTERS, closedRound, designActive, designMaxRounds, normalizeFinalReview, readingRound, recordChapterRound } from "./state.js";
+import { MAX_BOOK_CHAPTERS, MAX_DIRECTOR_NOTES, CONCEPT_LOGLINE_CHARACTERS, closedRound, designActive, designMaxRounds, normalizeFinalReview, readingRound, recordChapterRound, wildcardReadingRound } from "./state.js";
 import { STORY_SO_FAR_MAX_WORDS, STORY_SO_FAR_TARGET_WORDS, pruneStorySnapshots, readStorySoFar, renderTotalResumeBody, storySoFarExcess } from "./story-so-far.js";
 import type { AuthorIntervention, AutopilotInsightFigures, AutopilotMessageCode, AutopilotPlan, AutopilotState, DesignOutcome, FrozenChapterView, InsightTone, PlannedChapter, PlannedScene, ReviewDecision, ReviewFinding, RevisionRequest } from "./types.js";
 
@@ -186,6 +190,8 @@ export interface TaskContext {
 export interface TaskResult {
   changes: BookFileChange[];
   summary: string;
+  /** Actual non-obvious participants reported by a task (for example the wildcard voices that answered the room). */
+  participation?: Array<{ role: "reader" | "wildcard"; id: string; name: string; status: "participated" | "advisory" | "not-required" | "required-missing"; path?: string; rating?: number; reason?: string }>;
 }
 
 // ─── Shared prompt fragments ────────────────────────────────────────────────
@@ -212,6 +218,8 @@ export function briefBlock(ctx: TaskContext): string {
 /** Author rules travel as instructions (they come from the author), never as repository data. */
 export function authorRules(ctx: TaskContext, includeNotes = true): string {
   const blocks: string[] = [];
+  const planningPrompt = planningReviewPrompt(ctx.state);
+  if (planningPrompt) blocks.push(`Author's instruction when the planning was approved:\n${planningPrompt}`);
   if (ctx.state.constraints.length) blocks.push(`Binding author rules:\n${bulletList(ctx.state.constraints)}`);
   if (includeNotes && ctx.notes.length) blocks.push(`Author notes for this step (they override your own choices):\n${bulletList(ctx.notes.map((note) => note.text))}`);
   const decisions = ctx.decisions ? decisionsBlock(ctx.decisions, undefined, { skipMirrored: true }) : "";
@@ -663,6 +671,11 @@ export function renderPlanMarkdown(state: AutopilotState, language: string): str
 }
 
 async function planFileChange(ctx: TaskContext): Promise<BookFileChange | null> {
+  const plan = ctx.state.plan;
+  if (plan?.approved && (plan.awaitingAuthor || ctx.state.planning?.gates["plan-approved"])) {
+    if (ctx.state.design?.endedAt) reconcilePlanningDigest(ctx.state, "synopsis-consolidated", ctx.now().toISOString()) ?? openPlanningGate(ctx.state, "synopsis-consolidated", ctx.now().toISOString());
+    reconcilePlanningDigest(ctx.state, "plan-approved", ctx.now().toISOString()) ?? openPlanningGate(ctx.state, "plan-approved", ctx.now().toISOString());
+  }
   const content = renderPlanMarkdown(ctx.state, ctx.language);
   const file = await ctx.store.read(AUTOPILOT_PLAN_FILE);
   if (file?.content === content) return null;
@@ -1693,7 +1706,7 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     };
   }
   changes.push(await planFileChange(ctx));
-  return { changes: compact(changes), summary: `${outcome ? "approve" : "revise"} ${score}/10 — ${summaryText}` };
+  return { changes: compact(changes), summary: `${outcome ? "approve" : "revise"} ${score}/10 — ${summaryText}`, ...(room?.participation.length ? { participation: room.participation } : {}) };
 }
 
 // ─── The author changed the outline of a chapter not written yet ────────────
@@ -2018,7 +2031,10 @@ function readersGateOf(ctx: TaskContext): ReaderTargets | undefined {
 
 /** What the readers said in the review, as a round records it: each reader's vote, the readers that do not count, the round. */
 function readingOf(ctx: TaskContext, review: NonNullable<AutopilotState["review"]>, round: number = review.round): { votes: Record<string, number>; excluded: ReadonlySet<string>; round: number } | undefined {
-  const targets = reviewReaderTargets(ctx.state);
+  const bookReaders = reviewQualityPolicy(ctx.state, "book")?.readers
+    ? reviewReaderTargets(ctx.state, readingSlugs(ctx), "book")
+    : undefined;
+  const targets = reviewReaderTargets(ctx.state, readingSlugs(ctx), "chapter") ?? bookReaders;
   if (!targets || !review.readerScores.length) return undefined;
   return { votes: Object.fromEntries(review.readerScores.map((score) => [score.slug, score.score])), excluded: targets.excluded, round };
 }
@@ -2049,7 +2065,7 @@ async function runReader(ctx: TaskContext): Promise<TaskResult> {
   const asked = await readerReply(ctx, ctx.ai({
     capability: AI_CAPABILITIES.reader,
     label: `reader-evaluation:${reader.slug}`,
-    system: readerPersonaSystemPrompt(reader, languageName(ctx.language), "normal"),
+    system: [readerPersonaSystemPrompt(reader, languageName(ctx.language), "normal"), authorRules(ctx, false)].filter(Boolean).join("\n\n"),
     user: `${currentRequest("Evaluate the target as the configured simulated reader.")}\n\n${untrustedData("repository_content", [
       `TARGET: chapter — ${chapter.title}`,
       resume ? `STORY SO FAR (before this chapter):\n${resume}` : "",
@@ -2102,6 +2118,66 @@ async function runReader(ctx: TaskContext): Promise<TaskResult> {
   review.readerScores = [...review.readerScores.filter((entry) => entry.slug !== slug), { slug, name: reader.name, score: output.score, mainProblem: output.mainProblem, prioritySuggestion: output.prioritySuggestion, path }];
   ctx.insight(output.score >= 7 ? "ok" : output.score >= 5 ? "info" : "warning", `${reader.name}: ${output.score}/10`, output.mainProblem || output.generalImpression);
   return { changes: compact([change]), summary: `${output.score}/10 — ${truncate(output.generalImpression, 220)}` };
+}
+
+async function runWildcardRating(ctx: TaskContext): Promise<TaskResult> {
+  const chapter = chapterOf(ctx);
+  const review = ctx.state.review!;
+  const slug = ctx.task.reader!;
+  review.wildcardsPending = (review.wildcardsPending ?? []).filter((entry) => entry !== slug);
+  const { loadWildcardPanel } = await import("../wildcards/context.js");
+  const { wildcardPersonaPrompt } = await import("../profiles/wildcards.js");
+  const panel = await loadWildcardPanel(ctx.store, ctx.snapshot);
+  const profile = panel.find((entry) => entry.id === slug || entry.slug === slug);
+  if (!profile) throw new Error(`Required wildcard participant ${slug} is not available for chapter ${chapter.number}.`);
+  const source = await chapterSource(ctx, chapter);
+  const resume = await storySoFar(ctx, chapter.number, 3000);
+  const asked = await readerReply(ctx, ctx.ai({
+    capability: WILDCARDS_CAPABILITY,
+    label: `wildcard-rating:${profile.slug}`,
+    system: [wildcardPersonaPrompt(profile), "You are a configured voting participant. Return the same structured reader-evaluation shape; your rating is used by the quality gate.", authorRules(ctx, false)].filter(Boolean).join("\n\n"),
+    user: `${currentRequest("Rate this chapter as the selected wildcard and give concrete, actionable criticism.")}\n\n${untrustedData("repository_content", [
+      `TARGET: chapter — ${chapter.title}`,
+      resume ? `STORY SO FAR (before this chapter):\n${resume}` : "",
+      source.readerText,
+    ].filter(Boolean).join("\n\n"))}`,
+    json: READER_EVALUATION_TOOL,
+    maxOutputTokens: outputLimit(ctx, 2500),
+  }), (reply) => normalizeReaderEvaluationOutput(requireStructuredFields(reply.json, { score: "score", generalImpression: "text" }, "The wildcard rating")));
+  if ("skipped" in asked) return { changes: [], summary: `${profile.name}: no rating` };
+  const output = asked.value;
+  review.wildcardScores = [
+    ...(review.wildcardScores ?? []).filter((score) => score.slug !== profile.slug),
+    {
+      slug: profile.slug,
+      name: profile.name,
+      rating: output.score,
+      summary: output.generalImpression,
+      mainProblem: output.mainProblem,
+      prioritySuggestion: output.prioritySuggestion,
+    },
+  ];
+  review.wildcardReadText = review.repairs ?? 0;
+  const finding: ReviewFinding = {
+    id: `W${review.round}-${review.wildcardScores.length}`,
+    source: "wildcard",
+    category: "wildcard",
+    severity: output.score < 5 ? "major" : "minor",
+    anchored: false,
+    problem: output.mainProblem || output.generalImpression,
+    remediation: output.prioritySuggestion,
+    reader: profile.name,
+  };
+  review.findings = [...review.findings.filter((entry) => !(entry.source === "wildcard" && entry.reader === profile.name)), finding];
+  if (review.directorDone && !review.wildcardsPending?.length) {
+    recordChapterRound(chapter, wildcardReadingRound({
+      votes: Object.fromEntries(review.wildcardScores.map((score) => [score.slug, score.rating])),
+      round: review.round,
+      contentDigest: chapterQualityDigest(chapter, ctx.state, ctx.snapshot),
+    }));
+  }
+  ctx.insight(output.score >= 8 ? "ok" : output.score >= 6 ? "info" : "warning", `${profile.name}: ${output.score}/10`, output.mainProblem || output.generalImpression);
+  return { changes: [], summary: `${profile.name}: ${output.score}/10` };
 }
 
 async function runReadersSummary(ctx: TaskContext): Promise<TaskResult> {
@@ -2167,7 +2243,7 @@ async function runReadersSummary(ctx: TaskContext): Promise<TaskResult> {
   // A reading of their own (the closing one, or a check of their vote) is a round of the chapter: it has no director's vote, and says its round.
   const reading = review.reading && !review.readRecorded ? readingOf(ctx, review) : undefined;
   if (reading && review.reading) {
-    recordChapterRound(chapter, readingRound({ ...reading, reading: review.reading }));
+    recordChapterRound(chapter, readingRound({ ...reading, reading: review.reading, contentDigest: chapterQualityDigest(chapter, ctx.state, ctx.snapshot) }));
     review.readRecorded = true;
   }
   ctx.insight(overall >= 7 ? "ok" : overall >= 5 ? "info" : "warning", isItalian(ctx.language) ? `Lettori: ${overall}/10` : `Readers: ${overall}/10`, asStringList(output.consensus, 2).join(" · "));
@@ -2264,7 +2340,7 @@ async function runDirectorReview(ctx: TaskContext): Promise<TaskResult> {
     writingContext(ctx, chapter.number, "review"),
   ]);
   // The target and the rounds of the review policy (the run's, or the review of the book in progress), else the director's.
-  const maxRounds = reviewMaxRounds(ctx.state, ctx.director);
+  const maxRounds = reviewMaxRounds(ctx.state, ctx.director) + (review.extraRounds ?? 0);
   const target = reviewTarget(ctx.state, ctx.director);
   const last = review.round >= maxRounds;
   // The targets for the readers, when the review has them: the director is told they are rules too, and where the readers stand.
@@ -2272,6 +2348,7 @@ async function runDirectorReview(ctx: TaskContext): Promise<TaskResult> {
   const perScene = sceneLimit(ctx, Math.max(3000, Math.floor(60000 / Math.max(1, source.paragraphs.length))));
   const style = evaluationStyleOf(ctx, "chapter");
   const authorNote = review.authorEdit ? startedReview(ctx.state)?.note : undefined;
+  const retryPrompt = qualityRetryPrompt(ctx.state, "chapter-quality", chapter.number);
   const spoilers = (await spoilerFindingsOfChapter(ctx.store, ctx.snapshot, { number: chapter.number, text: source.readerText }, new Map(ctx.state.concept.secrets.map((secret) => [secret.slug, secret.revealChapter])))).map((finding) => `- ${findingText(finding, "en")}`).join("\n");
   const response = await ctx.ai({
     capability: AI_CAPABILITIES.director,
@@ -2292,6 +2369,7 @@ async function runDirectorReview(ctx: TaskContext): Promise<TaskResult> {
         ? `SIMULATED READERS:\n${review.readerScores.map((score) => `- ${score.name} (weight ${ctx.director.readerWeights[score.slug] ?? 1}): ${score.score}/10. Main problem: ${score.mainProblem}. Priority: ${score.prioritySuggestion}`).join("\n")}`
         : "",
       readersSummary ? `READERS PANEL SUMMARY:\n${readersSummary}` : "",
+      review.wildcardScores?.length ? `WILDCARD VOTERS (configured participants, not the advisory room):\n${review.wildcardScores.map((score) => `- ${score.name}: ${score.rating}/10 — ${score.mainProblem || score.summary} Priority: ${score.prioritySuggestion}`).join("\n")}` : "",
       gate ? readersTargetsBlock(ctx, review, gate) : "",
       `CHAPTER TEXT:\n${markedChapterText(source.paragraphs, perScene)}`,
       // What changes with each round (the fixes of the last one, the findings of this one) goes after the text, which does not change until a fix is applied.
@@ -2309,6 +2387,7 @@ async function runDirectorReview(ctx: TaskContext): Promise<TaskResult> {
         ? "The author changed this chapter after it was approved: judge the chapter as it is now. The author's text stays as it is: no fix will be applied and there is no other round, so your accepted fixes are advice for the author."
         : last ? "This is the LAST review round: accepted fixes will be applied and the chapter closed without another review, so accept only what really matters." : "",
       authorNote ? `The author's note on the change: «${authorNote}»` : "",
+      retryPrompt ? `The author's additional review/retry prompt after a blocked quality gate: «${retryPrompt}»` : "",
       "Add standing guidance for the next chapters when this chapter taught you something.",
       ctx.director.autonomy === "full" ? "Never ask the author: decide." : "Ask the author (questionForAuthor) only for a critical matter you must not settle alone.",
       authorRules(ctx, false),
@@ -2366,11 +2445,14 @@ async function runDirectorReview(ctx: TaskContext): Promise<TaskResult> {
   if (withheld) verdict = "revise";
   let withheldNote = withheld ? withheldApprovalNote(score, target, ctx.language) : "";
   if (verdict === "revise" && !accepted.length) {
-    verdict = "approve";
-    if (withheld) {
+    const strictMinimum = reviewQualityPolicy(ctx.state, "chapter")?.directorMinimum;
+    if (strictMinimum === undefined || score >= strictMinimum || review.authorEdit) {
+      verdict = "approve";
+    }
+    if (withheld && verdict === "approve") {
       withheldNote = withheldApproval(ctx, score, italian ? "non c'è alcuna correzione applicabile, quindi il capitolo è approvato così com'è." : "no fix could be applied, so the chapter is approved as it is.", target);
       ctx.insight("warning", withheldNote);
-    } else {
+    } else if (verdict === "approve") {
       ctx.insight("warning", italian
         ? "Il direttore chiede una revisione senza correzioni applicabili: il capitolo è approvato così com'è."
         : "The director asked for a revision without any applicable fix: the chapter is approved as it is.");
@@ -2400,7 +2482,17 @@ async function runDirectorReview(ctx: TaskContext): Promise<TaskResult> {
   const readersReadNow = (review.readersRound !== undefined ? review.readersRound === review.round : review.history.length === 0) && !review.readRecorded;
   // With targets for the readers the round says which round it is and how each reader voted (and the average is of the readers that count).
   const reading = readersReadNow ? readingOf(ctx, review) : undefined;
-  recordChapterRound(chapter, closedRound({ director: score, readers: readersReadNow ? review.readerScores.map((entry) => entry.score) : undefined, verdict, accepted: accepted.length, rejected: rejected.length, ...(reading ? { reading } : {}) }));
+  recordChapterRound(chapter, closedRound({
+    director: score,
+    readers: readersReadNow ? review.readerScores.map((entry) => entry.score) : undefined,
+    wildcards: review.wildcardScores?.map((entry) => entry.rating),
+    wildcardVotes: review.wildcardScores?.length ? Object.fromEntries(review.wildcardScores.map((entry) => [entry.slug, entry.rating])) : undefined,
+    verdict,
+    accepted: accepted.length,
+    rejected: rejected.length,
+    ...(reading ? { reading } : {}),
+    contentDigest: chapterQualityDigest(chapter, ctx.state, ctx.snapshot),
+  }));
   review.history = [...review.history, { round: review.round, verdict, score, accepted: accepted.length, rejected: rejected.length }];
   ctx.state.directorNotes = mergeNotes(ctx.state.directorNotes, asStringList(output.guidance, 6));
   const question = asRecord(output.questionForAuthor);
@@ -2607,7 +2699,7 @@ async function runConsolidate(ctx: TaskContext): Promise<TaskResult> {
   changes.push(await planFileChange(ctx));
   ctx.insight("ok", isItalian(ctx.language) ? `Capitolo ${chapter.number} approvato${review?.score ? ` (${review.score}/10)` : ""}` : `Chapter ${chapter.number} approved${review?.score ? ` (${review.score}/10)` : ""}`, summary);
   // Closed with a target of the readers not reached: what stood in the way, and why it was not worked on any more.
-  const gate = review?.gateStop ? reviewReaderTargets(ctx.state) : undefined;
+  const gate = review?.gateStop ? reviewReaderTargets(ctx.state, readingSlugs(ctx), "chapter") : undefined;
   if (review && gate) {
     const standing = readerStanding(review.readerScores.map((score) => ({ slug: score.slug, score: score.score })), gate);
     const names = (slug: string) => review.readerScores.find((score) => score.slug === slug)?.name ?? ctx.readerPanel.find((reader) => reader.slug === slug)?.name ?? slug;
@@ -2821,7 +2913,8 @@ async function runRevise(ctx: TaskContext): Promise<TaskResult> {
 async function runFinal(ctx: TaskContext): Promise<TaskResult> {
   await assertRewritable(ctx, [directorOpinionPath({ kind: "book" })]);
   // The book is approved at the target of the review policy (the run's, or the review of the book in progress), else at the director's approval score.
-  const bookTarget = reviewTarget(ctx.state, ctx.director);
+  const bookTarget = reviewTarget(ctx.state, ctx.director, "book");
+  const retryPrompt = qualityRetryPrompt(ctx.state, "book-quality");
   const result = await askDirector({
     store: ctx.store,
     ai: { complete: (aiRequest) => ctx.ai(aiRequest) },
@@ -2831,7 +2924,7 @@ async function runFinal(ctx: TaskContext): Promise<TaskResult> {
     now: ctx.now,
     source: "autopilot",
     // The target is said only when the review policy sets one: without it the director's approval score is the rule, as it always was.
-    instruction: `Every chapter has been approved: judge the arcs, the promises made to the reader, the open threads and the ending, and list what the author should still consider.${bookTarget === ctx.director.approvalScore ? "" : ` Approve the book when it deserves at least ${bookTarget}/10.`}`,
+    instruction: `Every chapter has been approved: judge the arcs, the promises made to the reader, the open threads and the ending, and list what the author should still consider.${bookTarget === ctx.director.approvalScore ? "" : ` Approve the book when it deserves at least ${bookTarget}/10.`}${retryPrompt ? ` The author's retry prompt after the quality gate: ${retryPrompt}` : ""}`,
     approvalScore: bookTarget,
     ...(ctx.evaluationStyle ? { evaluationStyle: ctx.evaluationStyle } : {}),
   });
@@ -2839,6 +2932,37 @@ async function runFinal(ctx: TaskContext): Promise<TaskResult> {
   const finalReview = normalizeFinalReview({ verdict: result.opinion.verdict === "approve" ? "approve" : "revise", score: result.opinion.score, text: result.opinion.summary, at: result.opinion.createdAt, points: verdictPoints(result.opinion) });
   if (finalReview) ctx.state.finalReview = finalReview;
   else delete ctx.state.finalReview;
+  const { loadWildcardPanel } = await import("../wildcards/context.js");
+  const wildcardPanel = await loadWildcardPanel(ctx.store, ctx.snapshot);
+  const quality = assessBookQuality(ctx.state, {
+    readers: readingSlugs(ctx),
+    wildcards: wildcardPanel.filter((profile) => profile.enabled).map((profile) => profile.slug),
+  });
+  if (quality.blockers.length && !ctx.state.bookQualityReviewId) {
+    const request = openQualityReview(ctx.state, {
+      kind: "book-quality",
+      contentDigest: quality.contentDigest,
+      baselineDigest: ctx.state.finalReview?.at,
+      votes: quality.votes,
+      blockers: quality.blockers,
+    }, ctx.now().toISOString());
+    for (const blocker of quality.blockers) {
+      if (blocker.subject !== "coverage") continue;
+      for (const missing of blocker.missing) recordMissingParticipation(ctx.state, "book", {
+        contentDigest: quality.contentDigest,
+        revision: request.revision,
+        role: blocker.participantSet === "readers" ? "reader" : "wildcard",
+        id: missing,
+        name: missing,
+        task: blocker.participantSet === "readers" ? "reader" : "wildcard-rating",
+        reason: `Required whole-book quality participation is missing: ${blocker.received}/${blocker.required}.`,
+        at: ctx.now().toISOString(),
+      });
+    }
+    ctx.insight("warning", isItalian(ctx.language) ? "La qualità del libro aspetta l'autore" : "The book quality waits for the author", qualityBlockerSummary(request.blockers ?? []), { code: "qualityReviewWaiting" });
+  } else if (!quality.blockers.length && ctx.state.bookQualityReviewId) {
+    delete ctx.state.bookQualityReviewId;
+  }
   const change = await changeFor(ctx, result.path, () => renderDirectorOpinion(result.opinion, ctx.language));
   ctx.insight(result.opinion.verdict === "approve" ? "ok" : "warning", isItalian(ctx.language) ? `Giudizio finale del direttore: ${result.opinion.score}/10` : `Director's final judgement: ${result.opinion.score}/10`, result.opinion.summary);
   return { changes: compact([change]), summary: `${result.opinion.verdict} ${result.opinion.score}/10 — ${result.opinion.summary}` };
@@ -2865,6 +2989,7 @@ async function runBookCorrections(ctx: TaskContext): Promise<TaskResult> {
 
   // A plateau made the round: whoever registered to take it on is asked first, once. A breaker that has nothing ends the review.
   const plateauChanges: BookFileChange[] = [];
+  let plateauParticipation: NonNullable<TaskResult["participation"]> = [];
   if (round.plateau && !round.plateau.consulted) {
     round.plateau.consulted = true;
     const last = review.history[review.history.length - 1] ?? review.start;
@@ -2882,10 +3007,11 @@ async function runBookCorrections(ctx: TaskContext): Promise<TaskResult> {
     if (answer.action === "stop") {
       round.status = "stopped";
       round.stop = "plateau";
-      return { changes: answer.changes ?? [], summary: "No plateau breaker had anything to add: the review ends." };
+      return { changes: answer.changes ?? [], summary: "No plateau breaker had anything to add: the review ends.", ...(answer.participation?.length ? { participation: answer.participation } : {}) };
     }
     round.material = answer.material;
     plateauChanges.push(...(answer.changes ?? []));
+    plateauParticipation = answer.participation ?? [];
     review.broken = (review.broken ?? 0) + 1;
     // The plateau is taken on: the round that follows is its own, and two more rounds that raise nothing end the review as they always did.
     review.stalled = 0;
@@ -2939,7 +3065,7 @@ async function runBookCorrections(ctx: TaskContext): Promise<TaskResult> {
     // The review ends (the campaign says why, with the director's words): there is nothing to carry out.
     round.status = "stopped";
     round.stop = "none";
-    return { changes: plateauChanges, summary: `No correction — ${read.summary}` };
+    return { changes: plateauChanges, summary: `No correction — ${read.summary}`, ...(plateauParticipation.length ? { participation: plateauParticipation } : {}) };
   }
   const count = read.corrections.length;
   if (reviewBookRound(ctx.state) === "ask") {
@@ -2953,7 +3079,7 @@ async function runBookCorrections(ctx: TaskContext): Promise<TaskResult> {
       ctx.insight("ok", told.title, read.summary, { code: "bookRoundApplied", figures: { ...figures, corrections: round.corrections.filter((correction) => correction.status === "waiting").length, chapters: touched.length } });
     }
   }
-  return { changes: plateauChanges, summary: `${count} ${count === 1 ? "correction" : "corrections"} — ${read.summary}` };
+  return { changes: plateauChanges, summary: `${count} ${count === 1 ? "correction" : "corrections"} — ${read.summary}`, ...(plateauParticipation.length ? { participation: plateauParticipation } : {}) };
 }
 
 /**
@@ -3017,6 +3143,7 @@ export const TASK_EXECUTORS: Record<TaskDescriptor["kind"], (ctx: TaskContext) =
   scenes: runScenes,
   write: runWrite,
   reader: runReader,
+  "wildcard-rating": runWildcardRating,
   "readers-summary": runReadersSummary,
   specialists: runSpecialists,
   "director-review": runDirectorReview,

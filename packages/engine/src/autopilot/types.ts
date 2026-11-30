@@ -31,6 +31,8 @@ export type AutopilotTaskKind =
   | "write"
   | "reader"
   | "readers-summary"
+  /** A wildcard selected as a voting participant rates the current chapter; ordinary wildcard room calls remain advisory. */
+  | "wildcard-rating"
   | "specialists"
   | "director-review"
   | "repair"
@@ -514,6 +516,12 @@ export interface ReviewPolicy {
    */
   bookRound?: BookRoundMode;
   /**
+   * The quality contract for a run. `chapter` is applied before a chapter is closed and `book` before the run is complete.
+   * Absent: an older run keeps the legacy director/reader behaviour. A planning gate seeds the strict defaults on a run that
+   * has none.
+   */
+  quality?: ReviewQualityPolicy;
+  /**
    * The room of the wildcards («Fuori dal coro») in the autopilot (`WildcardsPolicy`): consulted before the review of a design, and when a review of the book stalls (with a
    * book-level round), the director triaging what it gives. Absent: never.
    */
@@ -546,6 +554,55 @@ export interface WildcardsPolicy {
   moneyCap?: number;
 }
 
+/** The number of distinct participants that must have returned a rating. `"all"` means every participant selected for the review. */
+export type ReviewRequiredCount = number | "all";
+
+/**
+ * Targets and coverage for a set of voting participants. A participant minimum applies to every selected voter unless a value in
+ * `participantMinimums` replaces it. `requiredParticipants` are mandatory by id; `requiredCount` is an additional distinct-vote floor.
+ */
+export interface ReviewParticipantQuality {
+  averageMinimum?: number;
+  participantMinimum?: number;
+  participantMinimums?: Record<string, number>;
+  requiredParticipants?: string[];
+  requiredCount?: ReviewRequiredCount;
+}
+
+/** Wildcards are normally advisory; selecting them here makes the named voices voting participants for the given scope. */
+export interface ReviewWildcardQuality extends ReviewParticipantQuality {
+  participants?: string[];
+}
+
+/** The measurable quality targets for one chapter or for the whole book. */
+export interface ReviewQualityTarget {
+  directorMinimum?: number;
+  readers?: ReviewParticipantQuality;
+  wildcards?: ReviewWildcardQuality;
+}
+
+/**
+ * Versioned, persisted quality policy. The nested shape avoids treating a chapter target as an accidental book target.
+ * `version: 1` is deliberately part of the data so a later engine can migrate it without reinterpreting old thresholds.
+ */
+export interface ReviewQualityPolicy {
+  version: 1;
+  chapter: ReviewQualityTarget;
+  book: ReviewQualityTarget;
+}
+
+export interface ReviewQualityTargetUpdate {
+  directorMinimum?: number | null;
+  readers?: ReviewParticipantQuality | null;
+  wildcards?: ReviewWildcardQuality | null;
+}
+
+export interface ReviewQualityPolicyUpdate {
+  version?: 1;
+  chapter?: ReviewQualityTargetUpdate | null;
+  book?: ReviewQualityTargetUpdate | null;
+}
+
 /** The most rounds of review of a chapter, of the readers' and of a review of the book that the policy accepts. */
 export const REVIEW_MAX_ROUNDS = 10;
 export const REVIEW_MAX_CAMPAIGN_ROUNDS = 100;
@@ -566,6 +623,8 @@ export interface ReviewPolicyUpdate {
   readersExcluded?: string[] | null;
   /** Given whole: it replaces what the policy had; `null` takes it back. */
   wildcards?: WildcardsPolicy | null;
+  /** Given by scope: it replaces the chapter/book quality structures named in the update; `null` takes the policy back. */
+  quality?: ReviewQualityPolicyUpdate | null;
 }
 
 /** The longest wait of «Retry later», in minutes (a week), and the most cycles that are not "unlimited". */
@@ -671,6 +730,8 @@ export interface PlannedChapter {
  * `verdict` with no number is no round.
  */
 export interface ChapterRound {
+  /** Quality content digest of the chapter revision this vote belongs to. Absent on legacy rounds. */
+  contentDigest?: string;
   /** The director's vote. */
   director?: number;
   /**
@@ -684,6 +745,10 @@ export interface ChapterRound {
    * only known by it. Recorded only when the review policy has a target for the readers or leaves some out; an older round has the average alone.
    */
   readerVotes?: Record<string, number>;
+  /** Wildcard voters and their 0-10 ratings, present only when wildcards vote as participants. */
+  wildcardVotes?: Record<string, number>;
+  /** The average of the wildcard voters that count for this round. */
+  wildcards?: number;
   /**
    * The number of the round of the chapter's review the entry belongs to (from 1): for a reading it is the round whose corrections it read. Recorded with `readerVotes`
    * (and in a reading of its own); a round of an older engine, or of a policy without targets for the readers, has none.
@@ -737,7 +802,7 @@ export interface AutopilotPlan {
   readersDone: boolean;
   /** Readers whose reaction stayed incomplete after a retry: they are not asked again. */
   skippedReaders?: string[];
-  /** Approved plan waiting for the author because of `pauseAfterPlan` or the director's autonomy. */
+  /** Approved plan waiting for the author because of `pauseAfterPlan`, the director's autonomy, or an unacknowledged versioned planning gate. */
   awaitingAuthor: boolean;
   /**
    * Chapters taken out of the plan, before they were written, because the author deleted their entry of the outline. The next
@@ -755,9 +820,41 @@ export interface AutopilotPlan {
   revisionRoom?: string;
 }
 
+export type ParticipationRole = "director" | "brainstormer" | "ghostwriter" | "evaluation-style" | "reader" | "wildcard";
+export type ParticipationStatus = "participated" | "advisory" | "not-required" | "required-missing";
+
+/** One persona/service actually present in a planning or review round. Missing required entries are persisted, never silently dropped. */
+export interface ReviewParticipant {
+  role: ParticipationRole;
+  id: string;
+  name: string;
+  status: ParticipationStatus;
+  path?: string;
+  /** Content/CAS hash of the profile file revision that actually participated. */
+  revision?: string;
+  task: AutopilotTaskKind;
+  rating?: number;
+  /** Exact participant time is optional; the review record's `startedAt`/`updatedAt` is the compact persisted clock. */
+  at?: string;
+  reason?: string;
+}
+
+/** Versioned participation ledger for one planning/chapter/book review revision. */
+export interface ReviewParticipation {
+  version: 1;
+  target: "planning" | "chapter" | "book";
+  contentDigest: string;
+  revision: number;
+  round?: number;
+  chapterNumber?: number;
+  startedAt: string;
+  updatedAt: string;
+  participants: ReviewParticipant[];
+}
+
 export interface ReviewFinding {
   id: string;
-  source: "specialist" | "reader";
+  source: "specialist" | "reader" | "wildcard";
   category: string;
   severity: "critical" | "major" | "minor";
   sceneNumber?: number;
@@ -810,6 +907,23 @@ export interface ChapterReview {
   readRecorded?: boolean;
   reads?: number[];
   gateStop?: "rounds" | "plateau";
+  /** The digest of the chapter text the latest rating/read belongs to. */
+  contentDigest?: string;
+  /** Extra review rounds explicitly granted by an author's `retry` continuation. */
+  extraRounds?: number;
+  /** Wildcard participants selected for a quality vote and still waiting to rate this revision. */
+  wildcardsPending?: string[];
+  /** Ratings from wildcard participants. */
+  wildcardScores?: Array<{ slug: string; name: string; rating: number; summary: string; mainProblem: string; prioritySuggestion: string }>;
+  /** Repair count when the current wildcard ratings read the chapter; changed text requires a new vote. */
+  wildcardReadText?: number;
+  /** Why wildcard ratings have not met the quality policy at a limit. */
+  wildcardGateStop?: "rounds" | "plateau";
+  wildcardReads?: number[];
+  /** The persisted author-review request that currently blocks this chapter. */
+  qualityReviewId?: string;
+  /** The author explicitly overrode the blocked quality target for this request. */
+  qualityOverride?: { requestId: string; at: string };
   /**
    * The review of a change the author made to a frozen chapter: one round of the director (and of the specialists), whose fixes are
    * advice for the author and are never applied (the author's text stays as it is); then the chapter is closed and frozen again.
@@ -1444,8 +1558,116 @@ export interface AutopilotDesignSummary {
   proposals?: { waiting: number; chapters: number };
 }
 
+export type PlanningGateKind = "synopsis-consolidated" | "plan-approved";
+export const PLANNING_GATE_KINDS: readonly PlanningGateKind[] = ["synopsis-consolidated", "plan-approved"];
+
+export type AuthorReviewKind = PlanningGateKind | "chapter-quality" | "book-quality";
+export type AuthorReviewStatus = "waiting-author" | "acknowledged" | "overridden" | "retrying" | "superseded";
+
+/** A stable reference for an old/new/merge UI. A `ref` may be a file path or a host-owned opaque revision identifier. */
+export interface AuthorReviewReference {
+  kind: "state" | "plan" | "synopsis" | "chapter" | "book" | "custom";
+  ref?: string;
+  digest: string;
+  stateVersion?: number;
+  revision?: number;
+}
+
+export interface AuthorReviewActor {
+  id?: string;
+  name?: string;
+}
+
+export interface AuthorReviewDecision {
+  action: "acknowledge" | "retry" | "override";
+  at: string;
+  by: "author";
+  actor?: AuthorReviewActor;
+  note?: string;
+  customPrompt?: string;
+}
+
+/** One participant's persisted rating and the source it rated. */
+export interface AuthorReviewVote {
+  role: "director" | "reader" | "wildcard";
+  participant: string;
+  rating: number;
+  minimum?: number;
+  name?: string;
+  sourceDigest?: string;
+}
+
+/** Machine-readable reasons the quality contract has not been met, suitable for localisation by a host. */
+export type AuthorReviewQualityBlocker =
+  | { subject: "director"; participant: "director"; rating: number; minimum: number }
+  | { subject: "average"; participantSet: "readers" | "wildcards"; rating: number; minimum: number }
+  | { subject: "participant"; participantSet: "readers" | "wildcards"; participant: string; rating: number; minimum: number }
+  | { subject: "coverage"; participantSet: "readers" | "wildcards"; received: number; required: number | "all"; missing: string[] };
+
+/**
+ * A persisted request for human review. Planning gates point at it, and quality waits point at it, while old/new/merge UIs can retain
+ * the baseline and proposal references, custom prompt and the final author decision without copying review state into a host.
+ */
+export interface AuthorReviewRequest {
+  version: 1;
+  id: string;
+  kind: AuthorReviewKind;
+  status: AuthorReviewStatus;
+  revision: number;
+  contentDigest: string;
+  requestedAt: string;
+  updatedAt: string;
+  baseline: AuthorReviewReference;
+  proposal: AuthorReviewReference;
+  customPrompt?: string;
+  chapterNumber?: number;
+  votes?: AuthorReviewVote[];
+  blockers?: AuthorReviewQualityBlocker[];
+  decision?: AuthorReviewDecision;
+}
+
+/** A planning checkpoint. Its acknowledgement is a compare-and-swap transition on both revision and content digest. */
+export interface PlanningGate {
+  version: 1;
+  kind: PlanningGateKind;
+  status: "waiting-author" | "acknowledged";
+  revision: number;
+  contentDigest: string;
+  reviewRequestId: string;
+  requestedAt: string;
+  acknowledgement?: AuthorReviewDecision & { action: "acknowledge" };
+}
+
+/** The ordered planning checkpoints of the integrated Planning workflow. */
+export interface AutopilotPlanning {
+  version: 1;
+  gates: Partial<Record<PlanningGateKind, PlanningGate>>;
+}
+
+/** The compare-and-swap input that intentionally crosses a planning checkpoint. */
+export interface AcknowledgePlanningGateInput {
+  gate: PlanningGateKind;
+  revision: number;
+  contentDigest: string;
+  note?: string;
+  /** The author instruction attached to the approved revision and carried into the next review/writing cycle. */
+  customPrompt?: string;
+  actor?: AuthorReviewActor;
+}
+
+/** What the author does after a quality target exhausted its automatic work. */
+export interface ContinueQualityReviewInput {
+  requestId: string;
+  action: "retry" | "override";
+  revision: number;
+  contentDigest: string;
+  note?: string;
+  customPrompt?: string;
+  actor?: AuthorReviewActor;
+}
+
 export interface AutopilotState {
-  schemaVersion: 1;
+  schemaVersion: 2;
   status: AutopilotStatus;
   phase: AutopilotPhase;
   brief: AutopilotBrief;
@@ -1462,6 +1684,14 @@ export interface AutopilotState {
    * any more (its chapters were extended, or a rewrite reopened it): nobody has judged it as it is now.
    */
   finalReview?: AutopilotFinalReview;
+  /** Human planning checkpoints. Absent from legacy states until a gate is needed or a legacy `awaitingAuthor` plan is migrated. */
+  planning?: AutopilotPlanning;
+  /** Current and recent human review requests, including old/new baseline references and quality decisions. */
+  reviewRequests?: AuthorReviewRequest[];
+  /** Actual participants of each planning/chapter/book review revision, including required missing roles. */
+  participation?: ReviewParticipation[];
+  /** The quality request that currently blocks whole-book completion. */
+  bookQualityReviewId?: string;
   /** Permanent author rules ("from now on"). */
   constraints: string[];
   interventions: AuthorIntervention[];
@@ -1588,6 +1818,9 @@ export type AutopilotMessageCode =
   | "reviewDone"
   | "reviewStopped"
   | "reviewHeld"
+  | "planningGate"
+  | "qualityReviewWaiting"
+  | "qualityReviewOverridden"
   | "bookRoundAsked"
   | "bookRoundProposed"
   | "bookRoundApplied"
@@ -1777,6 +2010,10 @@ export interface AutopilotStateSummary {
   limitReached?: AutopilotLimitReached;
   /** The design run (`state.design`), going on or ended. Absent when the book was never designed by the autopilot. */
   design?: AutopilotDesignSummary;
+  /** The currently unresolved human planning gate, if any. The full revisions/review history remain in `state`. */
+  planningGate?: PlanningGate | null;
+  /** The author review request currently blocking planning or quality closure, if any. */
+  reviewRequest?: AuthorReviewRequest | null;
   /**
    * Not saved, and absent when nothing waits: while the run waits to try a failed step again, when the next attempt is and which retry it
    * is, so that a client can count down. Every change of it is a `state` event: it appears when the wait begins and goes when the attempt
@@ -1922,6 +2159,15 @@ export interface SynopsisMerge {
 
 export interface StartOptions {
   brief?: Partial<AutopilotBrief>;
+  /**
+   * Intentionally acknowledge an exact revision/content digest of a planning gate while starting. Normal starts deliberately
+   * do not acknowledge gates; browser auto-resume and server restart resume never supply this.
+   */
+  acknowledgePlanningGate?: AcknowledgePlanningGateInput;
+  /**
+   * Intentionally retry or override the exact quality review that is waiting. A normal start leaves it waiting.
+   */
+  continueQualityReview?: ContinueQualityReviewInput;
   /**
    * `longRetry: null` turns «Retry later» off, as the engine has always read it (the policy the book had is taken back: `normalizeOptions`); `review` changes the review
    * policy field by field (`ReviewPolicyUpdate`), and `null` takes it back.

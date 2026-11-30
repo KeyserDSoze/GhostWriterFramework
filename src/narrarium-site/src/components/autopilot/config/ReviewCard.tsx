@@ -1,12 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Target } from "lucide-react";
-import { DIRECTOR_FILE, PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_ROUNDS, WILDCARD_MAX_VOICES, defaultDirector, parseDirector, type AutopilotOptions, type AutopilotState } from "narrarium-engine";
+import { DIRECTOR_FILE, PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_ROUNDS, WILDCARD_MAX_VOICES, defaultDirector, directorProfilePath, parseDirector, type AutopilotOptions, type AutopilotState } from "narrarium-engine";
 import { Card } from "@/components/autopilot/Card";
 import { FormRunEstimate, OptionalNumberField, useProblemText } from "@/components/autopilot/review/ReviewFields";
 import { READER_TARGET_RANGE, ReaderTargetsFields } from "@/components/autopilot/review/ReaderTargetsFields";
 import { BookRoundField } from "@/components/autopilot/review/BookRoundField";
 import { WildcardsField, type WildcardsTextField } from "@/components/autopilot/review/WildcardsField";
+import { QualityGateFields } from "@/components/autopilot/review/QualityGateFields";
 import { autopilotRoomEstimate } from "@/autopilot/wildcardsEstimate";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useBookFiles } from "@/autopilot/useBookFiles";
@@ -43,6 +44,7 @@ export interface ReviewCardProps {
   wildcardsUnsupported?: boolean;
   /** The personal server has the room but not at the other points of a design: those switches cannot be turned on here. */
   designWildcardsUnsupported?: boolean;
+  qualityUnsupported?: boolean;
   /** The simulated readers read the chapters (`options.readers`): their rounds mean something only then. */
   readers: boolean;
   /** What the book spent so far (`stats.cost`, every run's), in the currency of its prices (`stats.currency`). */
@@ -61,7 +63,7 @@ export interface ReviewCardProps {
  * with one line that says what it does. What the book spent is next to the money cap, which never resets: it is raised. Once a value changed, the estimate of the run
  * with the new values is under the fields. A personal server that predates the policy keeps the director's values, and says so.
  */
-const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, policyUnsupported, targetsUnsupported = false, bookRoundUnsupported = false, wildcardsUnsupported = false, designWildcardsUnsupported = false, readers, spent, spentCurrency, changed, estimate }, ref) {
+const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, policyUnsupported, targetsUnsupported = false, bookRoundUnsupported = false, wildcardsUnsupported = false, designWildcardsUnsupported = false, qualityUnsupported = false, readers, spent, spentCurrency, changed, estimate }, ref) {
   const { t } = useTranslation();
   const money = useMoney();
   const settings = useSettingsStore((state) => state.settings);
@@ -75,11 +77,13 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
 
   // The director's score and rounds are what a blank field means: read from its profile, the defaults of its language when the book has none.
   const language = estimate.structure?.language;
-  const directorFiles = useBookFiles(book.id, [DIRECTOR_FILE]);
+  const selectedDirectorPath = directorProfilePath(estimate.structure?.directorProfileId) ?? DIRECTOR_FILE;
+  const selectedDirectorId = estimate.structure?.directorProfileId ?? "director:main";
+  const directorFiles = useBookFiles(book.id, [selectedDirectorPath]);
   const director = useMemo(() => {
-    const text = directorFiles.files?.get(DIRECTOR_FILE);
-    return text === undefined ? defaultDirector(language) : parseDirector(text, language);
-  }, [directorFiles.files, language]);
+    const text = directorFiles.files?.get(selectedDirectorPath);
+    return text === undefined ? defaultDirector(language) : parseDirector(text, language, { path: selectedDirectorPath, id: selectedDirectorId });
+  }, [directorFiles.files, language, selectedDirectorPath, selectedDirectorId]);
 
   useImperativeHandle(ref, () => ({
     showProblems: () => {
@@ -196,6 +200,21 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
           problem={problemOf("tokens", 0, MAX_TOKEN_CAP)}
           disabled={locked}
           onChange={(value) => change("tokens", value)}
+        />
+      </div>
+      <div className="grid gap-3 xl:grid-cols-2">
+        {qualityUnsupported && <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-xs font-medium xl:col-span-2">{t("autopilot.qualityGate.oldServer")}</p>}
+        <QualityGateFields
+          scope="chapter"
+          value={form.qualityChapter ?? { enabled: false, directorMinimum: "9", readersAverage: "8", readersIndividual: "8", wildcardsAverage: "8", wildcardsIndividual: "8" }}
+          disabled={policyOff || qualityUnsupported}
+          onChange={(qualityChapter) => onChange({ ...form, qualityChapter })}
+        />
+        <QualityGateFields
+          scope="book"
+          value={form.qualityBook ?? { enabled: false, directorMinimum: "9", readersAverage: "8", readersIndividual: "8", wildcardsAverage: "8", wildcardsIndividual: "8" }}
+          disabled={policyOff || qualityUnsupported}
+          onChange={(qualityBook) => onChange({ ...form, qualityBook })}
         />
       </div>
       <ReaderTargetsFields

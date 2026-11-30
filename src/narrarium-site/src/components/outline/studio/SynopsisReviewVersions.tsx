@@ -41,14 +41,14 @@ export function SynopsisReviewVersions({ rows, disabled, onUse, onDiscard }: Syn
             ) : (
               <>
                 <div className="grid gap-2 md:grid-cols-2">
-                  <details className="rounded-lg border border-layer">
-                    <summary className="flex min-h-9 cursor-pointer items-center rounded-lg px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("synopsisReview.versions.now")}</summary>
+                  <div className="rounded-lg border border-layer">
+                    <p className="border-b px-3 py-2 text-xs font-semibold text-muted-foreground">{t("synopsisReview.versions.now")}</p>
                     {row.after ? <ResultFields result={row.after} /> : <p className="px-3 pb-3 text-sm text-muted-foreground">{t("synopsisReview.fields.empty")}</p>}
-                  </details>
-                  <details className="rounded-lg border border-primary/40 bg-primary/5">
-                    <summary className="flex min-h-9 cursor-pointer items-center rounded-lg px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("synopsisReview.versions.show")}</summary>
+                  </div>
+                  <div className="rounded-lg border border-primary/40 bg-primary/5">
+                    <p className="border-b border-primary/30 px-3 py-2 text-xs font-semibold text-primary">{t("synopsisReview.versions.show")}</p>
                     <ResultFields result={row.entry} />
-                  </details>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" size="sm" data-review-version-use="" disabled={disabled} onClick={(event) => onUse([row], event.currentTarget)}><Check className="h-4 w-4" aria-hidden="true" />{t("synopsisReview.versions.use")}</Button>

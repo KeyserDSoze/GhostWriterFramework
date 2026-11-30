@@ -1,5 +1,6 @@
 import { OUTLINE_BRIEF_DEFAULT, OUTLINE_BRIEF_WORDS_PER_SCENE } from "../book/outline-brief.js";
 import { isValidGhostwriterSlug } from "../book/paths.js";
+import { WILDCARD_MAX_VOICES } from "../profiles/wildcards.js";
 import { asArray, asBoolean, asInteger, asNumber, asOneOf, asRecord, asString, asStringList } from "../util/json.js";
 import { clipText, countWords } from "../util/text.js";
 import { nextPitchStep } from "./design-flow.js";
@@ -10,6 +11,7 @@ import { roundTexts } from "./design-texts.js";
 import { normalizeMerge } from "./synopsis-merge-normalize.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
+import { authorReviewRequest, migrateLegacyPlanning, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
 import { AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, DESIGN_DEFAULT_ROUNDS, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, LONG_RETRY_MAX_CYCLES, LONG_RETRY_MAX_MINUTES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
 import type {
   AutopilotActivity,
@@ -60,6 +62,8 @@ import type {
   AutopilotLimitReached,
   ReviewCampaign,
   ReviewRecord,
+  ReviewParticipation,
+  ReviewParticipant,
   ReviewRoundRecord,
   ReviewVotes,
   BookCorrection,
@@ -100,6 +104,7 @@ export const MAX_REVIEW_RECORDS = 20;
 /** The campaigns of annotations the state remembers, and the notes one campaign carries at most. */
 export const MAX_ANNOTATION_RECORDS = 20;
 export const MAX_ANNOTATION_NOTES = 400;
+const MAX_REVIEW_PARTICIPATION = 5000;
 /**
  * Upper bound for any chapter number or chapter count read from a file or a reply. It only guards against typos and
  * garbage: a book has no maximum length, and nothing below this value is ever clamped.
@@ -344,16 +349,21 @@ function normalizeRound(value: unknown): ChapterRound | null {
   const director = readVote(source.director);
   const readers = readVote(source.readers);
   const readerVotes = readReaderVotes(source.readerVotes);
+  const wildcardVotes = readReaderVotes(source.wildcardVotes);
+  const wildcards = readVote(source.wildcards);
   const verdict = readVerdict(source.verdict);
   const accepted = readCount(source.accepted);
   const rejected = readCount(source.rejected);
-  if (director === undefined && readers === undefined && readerVotes === undefined && accepted === undefined && rejected === undefined) return null;
+  if (director === undefined && readers === undefined && readerVotes === undefined && wildcardVotes === undefined && wildcards === undefined && accepted === undefined && rejected === undefined) return null;
   const round = readCount(source.round);
   const reading = source.reading === "end" || source.reading === "check" ? source.reading : undefined;
   return {
+    ...(typeof source.contentDigest === "string" && source.contentDigest.trim() ? { contentDigest: source.contentDigest.trim() } : {}),
     ...(director !== undefined ? { director } : {}),
     ...(readers !== undefined ? { readers } : {}),
     ...(readerVotes ? { readerVotes } : {}),
+    ...(wildcardVotes ? { wildcardVotes } : {}),
+    ...(wildcards !== undefined ? { wildcards } : {}),
     ...(round ? { round } : {}),
     ...(reading ? { reading } : {}),
     ...(verdict ? { verdict } : {}),
@@ -373,13 +383,17 @@ function normalizeRounds(value: unknown): ChapterRound[] | undefined {
  * (they read it once, in the first round of its review), the verdict the plan acted on and what the director decided. Made with the rules a
  * file is read with, so that it is the same before and after it is saved.
  */
-export function closedRound(input: { director: number; readers?: number[]; verdict?: ChapterRound["verdict"]; accepted: number; rejected: number; reading?: ReadingRecord }): ChapterRound {
+export function closedRound(input: { director: number; readers?: number[]; wildcards?: number[]; wildcardVotes?: Record<string, number>; verdict?: ChapterRound["verdict"]; accepted: number; rejected: number; reading?: ReadingRecord; contentDigest?: string }): ChapterRound {
   const readers = input.readers?.length ? input.readers.reduce((sum, vote) => sum + vote, 0) / input.readers.length : undefined;
+  const wildcards = input.wildcards?.length ? input.wildcards.reduce((sum, vote) => sum + vote, 0) / input.wildcards.length : undefined;
   // With a target for the readers the round says which round it is and how each reader voted, and the average is of the readers that count.
   const counted = input.reading ? readingAverage(input.reading) : readers;
   return normalizeRound({
     director: input.director,
     readers: counted,
+    wildcards,
+    wildcardVotes: input.wildcardVotes,
+    contentDigest: input.contentDigest,
     ...(input.reading ? { readerVotes: input.reading.votes, round: input.reading.round } : {}),
     verdict: input.verdict,
     accepted: input.accepted,
@@ -400,8 +414,15 @@ const readingAverage = (reading: ReadingRecord): number | undefined => {
 };
 
 /** The record of the readers reading a chapter on their own (`ChapterRound.reading`): the average of those that count, the vote of each, and the round it follows. */
-export function readingRound(input: ReadingRecord & { reading: "end" | "check" }): ChapterRound {
-  return normalizeRound({ readers: readingAverage(input), readerVotes: input.votes, round: input.round, reading: input.reading }) ?? {};
+export function readingRound(input: ReadingRecord & { reading: "end" | "check"; contentDigest?: string }): ChapterRound {
+  return normalizeRound({ readers: readingAverage(input), readerVotes: input.votes, round: input.round, reading: input.reading, contentDigest: input.contentDigest }) ?? {};
+}
+
+/** A closing wildcard-only vote for a book-level gate, kept even though no new Director round followed it. */
+export function wildcardReadingRound(input: { votes: Record<string, number>; round: number; contentDigest?: string }): ChapterRound {
+  const scores = Object.values(input.votes);
+  const average = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : undefined;
+  return normalizeRound({ wildcards: average, wildcardVotes: input.votes, round: input.round, reading: "end", contentDigest: input.contentDigest }) ?? {};
 }
 
 /** Add a round to the history of a chapter, which keeps at most `MAX_CHAPTER_ROUNDS`: the oldest leave first. */
@@ -550,7 +571,7 @@ function normalizeReview(value: unknown): ChapterReview | null {
       const sceneNumber = asInteger(finding.sceneNumber, 0, 0, 999);
       return {
         id: asString(finding.id) || `F${index + 1}`,
-        source: asOneOf(finding.source, ["specialist", "reader"] as const, "specialist"),
+        source: asOneOf(finding.source, ["specialist", "reader", "wildcard"] as const, "specialist"),
         category: asString(finding.category) || "general",
         severity: asOneOf(finding.severity, ["critical", "major", "minor"] as const, "minor"),
         sceneNumber: sceneNumber || undefined,
@@ -586,6 +607,32 @@ function normalizeReview(value: unknown): ChapterReview | null {
     ...(source.readRecorded === true ? { readRecorded: true } : {}),
     ...(readTenths(source.reads) ? { reads: readTenths(source.reads) } : {}),
     ...(source.gateStop === "rounds" || source.gateStop === "plateau" ? { gateStop: source.gateStop } : {}),
+    ...(asString(source.contentDigest) ? { contentDigest: asString(source.contentDigest) } : {}),
+    ...(asInteger(source.extraRounds, 0, 0, REVIEW_MAX_ROUNDS * 100) ? { extraRounds: asInteger(source.extraRounds, 0, 0, REVIEW_MAX_ROUNDS * 100) } : {}),
+    ...(asArray(source.wildcardsPending).length ? { wildcardsPending: asStringList(source.wildcardsPending, WILDCARD_MAX_VOICES) } : {}),
+    ...(asArray(source.wildcardScores).length ? {
+      wildcardScores: asArray(source.wildcardScores).map((entry) => {
+        const score = asRecord(entry);
+        return {
+          slug: asString(score.slug),
+          name: asString(score.name),
+          rating: readVote(score.rating) ?? 0,
+          summary: asString(score.summary),
+          mainProblem: asString(score.mainProblem),
+          prioritySuggestion: asString(score.prioritySuggestion),
+        };
+      }).filter((score) => score.slug).slice(0, WILDCARD_MAX_VOICES),
+    } : {}),
+    ...(source.wildcardGateStop === "rounds" || source.wildcardGateStop === "plateau" ? { wildcardGateStop: source.wildcardGateStop } : {}),
+    ...(readTenths(source.wildcardReads) ? { wildcardReads: readTenths(source.wildcardReads) } : {}),
+    ...(source.wildcardReadText !== undefined && readCount(source.wildcardReadText) !== undefined ? { wildcardReadText: readCount(source.wildcardReadText) } : {}),
+    ...(asString(source.qualityReviewId) ? { qualityReviewId: asString(source.qualityReviewId) } : {}),
+    ...(asRecord(source.qualityOverride) && asString(asRecord(source.qualityOverride).requestId) ? {
+      qualityOverride: {
+        requestId: asString(asRecord(source.qualityOverride).requestId),
+        at: asString(asRecord(source.qualityOverride).at),
+      },
+    } : {}),
     history: asArray(source.history).map((entry) => {
       const item = asRecord(entry);
       return {
@@ -598,6 +645,49 @@ function normalizeReview(value: unknown): ChapterReview | null {
     }),
     ...(source.authorEdit === true ? { authorEdit: true } : {}),
   };
+}
+
+function normalizeParticipation(value: unknown): ReviewParticipation[] | undefined {
+  const records = asArray(value).map((entry) => {
+    const source = asRecord(entry);
+    const target = asOneOf(source.target, ["planning", "chapter", "book"] as const, "planning");
+    const contentDigest = asString(source.contentDigest);
+    if (!contentDigest) return null;
+    const participants = asArray(source.participants).map((value) => {
+      const item = asRecord(value);
+      const role = asOneOf(item.role, ["director", "brainstormer", "ghostwriter", "evaluation-style", "reader", "wildcard"] as const, "director");
+      const status = asOneOf(item.status, ["participated", "advisory", "not-required", "required-missing"] as const, "not-required");
+      const task = asString(item.task) as AutopilotTaskKind;
+      const rating = readVote(item.rating);
+      return {
+        role,
+        id: asString(item.id),
+        name: asString(item.name),
+        status,
+        ...(asString(item.path) ? { path: asString(item.path) } : {}),
+        ...(asString(item.revision) ? { revision: asString(item.revision) } : {}),
+        task,
+        ...(rating !== undefined ? { rating } : {}),
+        ...(asString(item.at) ? { at: asString(item.at) } : {}),
+        ...(asString(item.reason) ? { reason: asString(item.reason) } : {}),
+      } satisfies ReviewParticipant;
+    }).filter((item) => item.id && item.name && item.task);
+    if (!participants.length) return null;
+    const round = asInteger(source.round, 0, 0, 100_000);
+    const chapterNumber = asInteger(source.chapterNumber, 0, 0, MAX_BOOK_CHAPTERS);
+    return {
+      version: 1 as const,
+      target,
+      contentDigest,
+      revision: asInteger(source.revision, 0, 0, 1_000_000),
+      ...(round ? { round } : {}),
+      ...(chapterNumber ? { chapterNumber } : {}),
+      startedAt: asString(source.startedAt),
+      updatedAt: asString(source.updatedAt) || asString(source.startedAt),
+      participants,
+    } satisfies ReviewParticipation;
+  }).filter((entry): entry is ReviewParticipation => Boolean(entry)).slice(-MAX_REVIEW_PARTICIPATION);
+  return records.length ? records : undefined;
 }
 
 const FROZEN_CHANGE_KINDS: readonly FrozenChangeKind[] = ["frozen", "outline"];
@@ -1056,7 +1146,7 @@ function normalizeInterventions(value: unknown): AuthorIntervention[] {
 export function createAutopilotState(now: Date, brief?: Partial<AutopilotBrief>, options?: StartOptions["options"]): AutopilotState {
   const at = now.toISOString();
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     status: "idle",
     phase: "concept",
     brief: normalizeBrief(brief ?? {}),
@@ -1221,8 +1311,11 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
   const status = asOneOf(source.status, STATUSES, "idle");
   // Only a paused state was stopped by the server: on any other the word means nothing, and it is dropped.
   const stoppedBy = status === "paused" ? readStopCause(source.stoppedBy) : undefined;
-  return {
-    schemaVersion: 1,
+  const reviewRequests = normalizeAuthorReviewRequests(source.reviewRequests);
+  const planning = normalizePlanningState(source.planning, reviewRequests);
+  const participation = normalizeParticipation(source.participation);
+  const state: AutopilotState = {
+    schemaVersion: 2,
     status,
     phase: asOneOf(source.phase, PHASES, "concept"),
     brief: normalizeBrief(source.brief),
@@ -1233,6 +1326,10 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
     revision: normalizeRevision(source.revision),
     finalDone: asBoolean(source.finalDone, false),
     ...(finalReview ? { finalReview } : {}),
+    ...(planning ? { planning } : {}),
+    ...(reviewRequests.length ? { reviewRequests } : {}),
+    ...(participation ? { participation } : {}),
+    ...(asString(source.bookQualityReviewId) ? { bookQualityReviewId: asString(source.bookQualityReviewId) } : {}),
     constraints: newestList(source.constraints, MAX_CONSTRAINTS),
     interventions: normalizeInterventions(source.interventions),
     directorNotes: newestList(source.directorNotes, MAX_DIRECTOR_NOTES),
@@ -1288,6 +1385,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
     updatedAt: asString(source.updatedAt) || base.updatedAt,
     version: asInteger(source.version, 0, 0, Number.MAX_SAFE_INTEGER),
   };
+  return migrateLegacyPlanning(state, state.updatedAt || now.toISOString());
 }
 
 export function parseAutopilotState(raw: string | null | undefined, now = new Date()): AutopilotState | null {
@@ -1390,6 +1488,8 @@ function summarizeLastError(lastError: AutopilotState["lastError"]): AutopilotLa
  * (nothing there tells them); a live session adds them, `null` when nothing waits and no limit applies.
  */
 export function summarizeAutopilotState(state: AutopilotState, context: AutopilotSummaryContext = {}): AutopilotStateSummary {
+  const planningGate = pendingPlanningGate(state) ?? null;
+  const reviewRequest = authorReviewRequest(state, planningGate?.reviewRequestId ?? state.review?.qualityReviewId ?? state.bookQualityReviewId);
   return {
     status: state.status,
     phase: state.phase,
@@ -1412,6 +1512,8 @@ export function summarizeAutopilotState(state: AutopilotState, context: Autopilo
     ...(summarizeCampaign(state.campaign, state.options) ? { campaign: summarizeCampaign(state.campaign, state.options) } : {}),
     ...(state.limitReached ? { limitReached: state.limitReached } : {}),
     ...(state.design ? { design: summarizeDesign(state.design) } : {}),
+    ...(planningGate ? { planningGate } : {}),
+    ...(reviewRequest?.status === "waiting-author" ? { reviewRequest } : {}),
   };
 }
 

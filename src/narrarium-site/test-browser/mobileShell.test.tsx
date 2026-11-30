@@ -234,7 +234,7 @@ describe("the menu of the app on a phone", () => {
     fireEvent.click(within(drawer() as HTMLElement).getByRole("link", { name: t("nav.outline") }));
     await flush();
     expect(drawer()).toBeNull();
-    expect(screen.getByTestId("where")).toHaveTextContent("/app/books/book-1/outline");
+    expect(screen.getByTestId("where")).toHaveTextContent("/app/books/book-1/planning");
     await act(async () => { await router.navigate(-1); });
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/app\/books\/book-1$/);
     expect(drawer(), "the menu is not opened again by going back").toBeNull();

@@ -43,6 +43,8 @@ import { provideUpdateBlockedView, provideUpdateRunsView } from "@/components/la
 import { UpdateBlockedNotice } from "@/components/pwa/UpdateBlockedNotice";
 import { UpdatePromptRuns } from "@/components/layout/UpdatePromptRuns";
 import { useAutoResume } from "@/autopilot/useAutoResume";
+import { usePlanningContinuationStore } from "@/autopilot/planningContinuationStore";
+import { useQualityReviewStore } from "@/autopilot/qualityReviewStore";
 
 const AssistantPanel = lazy(() =>
   withAutopilotTranslations(() => import("@/components/assistant/AssistantPanel"))().then((module) => ({ default: module.AssistantPanel })),
@@ -59,6 +61,12 @@ const AskDirectorDialog = lazy(() =>
 );
 // The room of the wildcards («Out-of-the-box ideas…»): loaded the first time it is opened, never with the shell.
 const WildcardsDialog = lazy(() => import("@/components/wildcards/WildcardsDialog").then((module) => ({ default: module.WildcardsDialog })));
+const PlanningContinuationDialog = lazy(() =>
+  withAutopilotTranslations(() => import("@/components/autopilot/PlanningContinuationDialog"))().then((module) => ({ default: module.PlanningContinuationDialog })),
+);
+const QualityReviewDialog = lazy(() =>
+  withAutopilotTranslations(() => import("@/components/autopilot/QualityReviewDialog"))().then((module) => ({ default: module.QualityReviewDialog })),
+);
 
 // What the prompt of a new version says while autopilots run in this tab comes with the shell, where every run starts: the entry does not carry it.
 provideUpdateRunsView(UpdatePromptRuns);
@@ -81,6 +89,8 @@ export function Shell() {
   const follow = useAutopilotStore((s) => s.follow);
   const askDirectorOpen = useAskDirectorStore((s) => Boolean(s.request));
   const wildcardsOpen = useWildcardsDialogStore((s) => Boolean(s.request));
+  const planningContinuationOpen = usePlanningContinuationStore((state) => Boolean(state.intent));
+  const qualityReviewOpen = useQualityReviewStore((state) => Boolean(state.intent));
   // The live panel that cannot be loaded closes, and the page goes on: its launcher stays, and the runs with it.
   const closeDock = () => {
     useAutopilotStore.getState().setDockOpen(false);
@@ -230,6 +240,8 @@ export function Shell() {
       <OnboardingDialog />
       {askDirectorOpen && <LazyPartBoundary onError={() => useAskDirectorStore.getState().close()}><Suspense fallback={null}><AskDirectorDialog /></Suspense></LazyPartBoundary>}
       {wildcardsOpen && <LazyPartBoundary onError={() => useWildcardsDialogStore.getState().close()}><Suspense fallback={null}><WildcardsDialog /></Suspense></LazyPartBoundary>}
+      {planningContinuationOpen && <LazyPartBoundary onError={() => usePlanningContinuationStore.getState().close()}><Suspense fallback={null}><PlanningContinuationDialog /></Suspense></LazyPartBoundary>}
+      {qualityReviewOpen && <LazyPartBoundary onError={() => useQualityReviewStore.getState().close()}><Suspense fallback={null}><QualityReviewDialog /></Suspense></LazyPartBoundary>}
       {assistantOpen && <LazyPartBoundary onError={() => useAssistantStore.getState().setOpen(false)}><Suspense fallback={<span className="sr-only" role="status">{t("common.loading")}</span>}><AssistantPanel /></Suspense></LazyPartBoundary>}
 
       <MobileNavDrawer />

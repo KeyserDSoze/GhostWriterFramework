@@ -277,7 +277,7 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
                     const Icon = item.icon;
                     return (
                       <li key={item.href}>
-                        <NavLink item={{ label: t(item.labelKey), href: item.href, icon: <Icon className="h-4 w-4" aria-hidden="true" /> }} active={location.pathname === item.href} onNavigate={onNavigate} />
+                        <NavLink item={{ label: t(item.labelKey), href: item.href, icon: <Icon className="h-4 w-4" aria-hidden="true" /> }} active={location.pathname === item.href || item.aliases?.includes(location.pathname) === true} onNavigate={onNavigate} />
                       </li>
                     );
                   })}

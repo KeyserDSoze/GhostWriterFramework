@@ -52,7 +52,7 @@ export function QuestionCard({ bookId, question, disabled, run }: { bookId: stri
       {about && (
         <p className="text-sm">
           {about.kind === "outline" ? (
-            <Link className="font-medium underline underline-offset-4" to={`/app/books/${encodeURIComponent(bookId)}/outline`}>{t("autopilot.question.openOutline")}</Link>
+            <Link className="font-medium underline underline-offset-4" to={`/app/books/${encodeURIComponent(bookId)}/planning`}>{t("autopilot.question.openOutline")}</Link>
           ) : (
             <Link className="font-medium underline underline-offset-4" to={`/app/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(about.slug)}`}>{t("autopilot.question.openChapter", { number: about.number })}</Link>
           )}
