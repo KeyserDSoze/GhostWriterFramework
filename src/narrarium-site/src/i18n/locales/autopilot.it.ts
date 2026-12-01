@@ -863,6 +863,8 @@ const autopilotIt = {
       designReviewed: "La revisione del progetto su richiesta è finita.",
       designCompletionReady: "Rivedi e completa ha finito: le sue proposte ti aspettano nello Studio della Sinossi.",
       mergeReady: "I tuoi prompt sono stati eseguiti: le versioni dell'AI ti aspettano in Prima e dopo, nello Studio della Sinossi.",
+      editorialReady: "I giri editoriali sono finiti: le proposte ti aspettano nello Studio della Sinossi, accanto alla versione attiva.",
+      editorialRunEnded: "Un giro editoriale è finito: le proposte ti aspettano nello Studio.",
       findingSolutionsReady: "Le nuove soluzioni ti aspettano nei problemi del progetto, nello Studio della Sinossi: scegli quella che vale.",
       budgetReached: "Tetto di spesa raggiunto: {{used}} spesi su {{limit}}. Alza il tetto per continuare.",
       tokenBudgetReached: "Tetto di token raggiunto: {{used}} token su {{limit}}. Alza il tetto per continuare.",
@@ -912,6 +914,7 @@ const autopilotIt = {
       "synopsis-merge": "L'AI esegue il tuo prompt per il capitolo {{number}}",
       "design-review-rewrite": "La revisione riscrive il capitolo {{number}} del progetto, sotto l'obiettivo",
       "design-finding-solutions": "Il Brainstormer propone soluzioni per i problemi del progetto",
+      editorial: "La squadra editoriale lavora a un giro",
       unknown: "Passo dell'autopilot",
     },
     designChoice: {

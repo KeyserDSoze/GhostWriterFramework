@@ -737,6 +737,8 @@ export class BrowserAutopilotRuntime {
         || options.merge !== undefined
         || options.solutions !== undefined
         || options.resolve !== undefined
+        || options.editorial !== undefined
+        || Boolean(state?.editorial?.runs.length)
         || Boolean(state?.merge)
         || Boolean(state?.design && !state.design.endedAt)
         || Boolean(state?.design?.reviewing || state?.design?.solving);

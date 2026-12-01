@@ -31,14 +31,17 @@ export interface EditorialServices {
 }
 
 interface Registration {
-  services: EditorialServices;
+  services: EditorialServices | ((bookId: string) => EditorialServices);
   applies?: (bookId: string) => boolean;
 }
 
 const registrations: Registration[] = [];
 
-/** Registers services for the editorial runs; returns the function that takes them away. Later registrations win, field by field. */
-export function registerEditorialServices(services: EditorialServices, options: { applies?: (bookId: string) => boolean } = {}): () => void {
+/**
+ * Registers services for the editorial runs — an object, or a function that makes them for a book (a host whose Deep Research needs the book's
+ * settings) —; returns the function that takes them away. Later registrations win, field by field.
+ */
+export function registerEditorialServices(services: EditorialServices | ((bookId: string) => EditorialServices), options: { applies?: (bookId: string) => boolean } = {}): () => void {
   const registration: Registration = { services, ...(options.applies ? { applies: options.applies } : {}) };
   registrations.push(registration);
   return () => {
@@ -58,7 +61,13 @@ export function editorialServicesFor(bookId: string): EditorialServices {
       applies = false;
     }
     if (!applies) continue;
-    Object.assign(merged, Object.fromEntries(Object.entries(registration.services).filter(([, value]) => value !== undefined)));
+    let services: EditorialServices;
+    try {
+      services = typeof registration.services === "function" ? registration.services(bookId) : registration.services;
+    } catch {
+      continue;
+    }
+    Object.assign(merged, Object.fromEntries(Object.entries(services).filter(([, value]) => value !== undefined)));
   }
   return merged;
 }
