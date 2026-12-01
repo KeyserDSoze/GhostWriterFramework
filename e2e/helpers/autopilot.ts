@@ -477,7 +477,7 @@ async function visible(locator: Locator): Promise<boolean> {
   return locator.isVisible().catch(() => false);
 }
 
-async function continueVisibleAuthorGateNow(page: Page, { quality = true, resume = true }: { quality?: boolean; resume?: boolean } = {}): Promise<AuthorGateAction> {
+async function continueVisibleAuthorGateNow(page: Page, { quality = true, allowResume = true }: { quality?: boolean; allowResume?: boolean } = {}): Promise<AuthorGateAction> {
   const dialogs = page.getByRole("dialog");
   const dialog = dialogs.last();
   if (await visible(dialog)) {
@@ -512,11 +512,11 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true, resume
     try {
       await dialogs.last().waitFor({ state: "visible", timeout: 5_000 });
     } catch {
-      return resume ? "resume" : null;
+      return allowResume ? "resume" : null;
     }
-    return continueVisibleAuthorGateNow(page, { quality, resume });
+    return continueVisibleAuthorGateNow(page, { quality, allowResume });
   }
-  if (!resume) return null;
+  if (!allowResume) return null;
   const resume = page.getByRole("button", { name: "Resume", exact: true }).first();
   if (await visible(resume)) {
     await resume.click();
@@ -525,7 +525,7 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true, resume
   return null;
 }
 
-async function continueVisibleAuthorGate(page: Page, options?: { quality?: boolean; resume?: boolean }): Promise<AuthorGateAction> {
+async function continueVisibleAuthorGate(page: Page, options?: { quality?: boolean; allowResume?: boolean }): Promise<AuthorGateAction> {
   const previous = authorGateActions.get(page) ?? Promise.resolve(null);
   const action = previous.catch(() => null).then(() => continueVisibleAuthorGateNow(page, options));
   authorGateActions.set(page, action);
@@ -549,7 +549,7 @@ function driveInitialPlanning(page: Page): Promise<void> {
   const driver = (async () => {
     const deadline = Date.now() + 120_000;
     while (!page.isClosed() && Date.now() < deadline) {
-      if (await continueVisibleAuthorGate(page, { quality: false, resume: false }) === "planning") return;
+      if (await continueVisibleAuthorGate(page, { quality: false, allowResume: false }) === "planning") return;
       await page.waitForTimeout(100);
     }
     throw new Error("The initial Planning review was not completed.");
@@ -564,10 +564,10 @@ export async function waitForAutopilot(page: Page, repo: string, statuses: strin
   while (Date.now() - started < timeout) {
     facts = await autopilotFacts(page, repo);
     if (facts?.planningWaiting) {
-      let action = await continueVisibleAuthorGate(page, { quality: false, resume: false });
+      let action = await continueVisibleAuthorGate(page, { quality: false, allowResume: false });
       if (!action) {
         await page.waitForTimeout(250);
-        action = await continueVisibleAuthorGate(page, { quality: false, resume: false });
+        action = await continueVisibleAuthorGate(page, { quality: false, allowResume: false });
       }
       if (action) {
         await page.waitForTimeout(200);
