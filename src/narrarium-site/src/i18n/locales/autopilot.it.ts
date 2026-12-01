@@ -648,6 +648,11 @@ const autopilotIt = {
           explain: "Il provider ha risposto con un errore. Il suo messaggio è nei dettagli tecnici. Può essere temporaneo: riprova oppure scegli un altro modello.",
           short: "Errore del provider",
         },
+        progress: {
+          title: "L'autopilot non ha fatto progressi",
+          explain: "Lo stesso passo ha selezionato esattamente lo stesso lavoro non concluso anche dopo essere riuscito più volte. Narrarium si è fermato prima di un'altra chiamata AI identica, invece di ripetere lo stesso lavoro senza rendertene conto.",
+          short: "Nessun progresso",
+        },
         unknown: {
           title: "Errore",
           explain: "L'autopilot si è fermato per un errore che non riconosce. Quello che ha detto è qui sotto.",

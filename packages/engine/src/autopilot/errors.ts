@@ -19,6 +19,18 @@ const MAX_TIMEOUT_MS = 86_400_000;
 const MAX_CONFLICT_FILES = 1_000_000;
 const TIMEOUT_PHASES: readonly AiTimeoutPhase[] = ["start", "idle", "total"];
 
+/** The runner stopped before another identical successful step: the planner selected the same unfinished work again. */
+export class AutopilotNoProgressError extends Error {
+  readonly code = "autopilot_no_progress";
+  readonly progress: { attempts: number; marker: string };
+
+  constructor(task: string, marker: string, attempts: number) {
+    super(`The autopilot completed "${task}" ${attempts} times, but the planner still selected the same unfinished work. It stopped before starting another identical attempt. Work marker: ${marker}.`);
+    this.name = "AutopilotNoProgressError";
+    this.progress = { attempts, marker };
+  }
+}
+
 const TIMEOUT_WORDS = /\btime[ds]?[ -]?out\b|deadline exceeded/i;
 const RATE_LIMIT_WORDS = /\brate[ _-]?limit|too many requests/i;
 const NETWORK_WORDS = /fetch failed|failed to fetch|\bnetwork\b|connection (?:error|reset|refused|closed|lost|aborted|failed)|\beconn\w*|\benotfound\b|\beai_again\b|\betimedout\b|\bsocket\b|getaddrinfo|\bdns\b|\boffline\b|unreachable|not reachable|stream ended|could not be read|empty stream|other side closed/i;
@@ -52,6 +64,7 @@ function wordsOf(error: unknown): string {
 function kindOf(error: unknown): AutopilotErrorKind {
   if (isBookConflictError(error)) return "conflict";
   const source = record(error);
+  if (source.code === "autopilot_no_progress" || source.name === "AutopilotNoProgressError" || error instanceof AutopilotNoProgressError) return "progress";
   if (source.name === "LockedDecisionError" || source.code === "locked_decision") return "locked_decision";
   // The server's commits and GitHub's changed the same files: the author chooses, and repeating the step cannot settle it.
   if (source.code === GITHUB_CONFLICT_CODE) return "conflict";
@@ -79,6 +92,13 @@ function shortText(value: unknown): string | undefined {
   // Cut first, so that a text of any size costs the same to redact; a credential cut in two is left in the part that is cut away, or is shorter than what the pattern knows.
   const text = clipText(redactSecrets(clipText(value, MAX_DETAIL_CHARACTERS * 4)).replace(/\s+/g, " ").trim(), MAX_DETAIL_CHARACTERS).trim();
   return text || undefined;
+}
+
+function progressDetail(value: unknown): AutopilotErrorDetail["progress"] {
+  const source = record(value);
+  const attempts = typeof source.attempts === "number" && Number.isInteger(source.attempts) && source.attempts >= 1 && source.attempts <= MAX_RETRY_COUNT ? source.attempts : undefined;
+  const marker = shortText(source.marker);
+  return attempts !== undefined && marker ? { attempts, marker } : undefined;
 }
 
 function httpStatus(value: unknown): number | undefined {
@@ -270,6 +290,7 @@ function detailOf(error: unknown): AutopilotErrorDetail {
   const model = shortText(source.model) ?? shortText(target.model);
   const provider = shortText(source.provider) ?? shortText(target.provider);
   const integration = shortText(source.integrationId) ?? shortText(target.integrationId);
+  const progress = progressDetail(source.progress);
   // What the provider asked to wait, when it said: a 429 or a 503 with `Retry-After`. The client folds the wait of an earlier candidate into the error it ends with, so that the run waits
   // long enough; for any other status it is not what this failure says, and is left out.
   const retryAfterMs = status === 429 || status === 503 ? waitMilliseconds(source.retryAfterMs) : undefined;
@@ -295,6 +316,7 @@ function detailOf(error: unknown): AutopilotErrorDetail {
     ...(model ? { model } : {}),
     ...(provider ? { provider } : {}),
     ...(integration ? { integration } : {}),
+    ...(progress ? { progress } : {}),
     ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(phase ? { timeoutPhase: phase } : {}),
@@ -366,6 +388,7 @@ export function normalizeErrorDetail(value: unknown): AutopilotErrorDetail | und
   const model = shortText(source.model);
   const provider = shortText(source.provider);
   const integration = shortText(source.integration);
+  const progress = progressDetail(source.progress);
   const retryAfterMs = waitMilliseconds(source.retryAfterMs);
   const attempt = retryCount(source.attempt);
   const retries = retryCount(source.retries);
@@ -385,6 +408,7 @@ export function normalizeErrorDetail(value: unknown): AutopilotErrorDetail | und
     ...(model ? { model } : {}),
     ...(provider ? { provider } : {}),
     ...(integration ? { integration } : {}),
+    ...(progress ? { progress } : {}),
     ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     ...(attempt !== undefined ? { attempt } : {}),
     ...(retries !== undefined ? { retries } : {}),

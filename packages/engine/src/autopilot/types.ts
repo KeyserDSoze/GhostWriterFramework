@@ -1072,11 +1072,12 @@ export interface AutopilotFinalReview {
  * `budget` (the routing limits leave nothing to call), `limit` (a limit of the run or of the context window), `profile` (a file of the book,
  * a profile or a chapter, that cannot be read: the author fixes it), `locked_decision` (the result would contradict a decision in the Bible),
  * `config` (the AI configuration has to change: with "Tools only" on, no
- * model of the task can call a function), `provider` (any other failure of the provider or of its reply) and `unknown` (everything else).
+ * model of the task can call a function), `provider` (any other failure of the provider or of its reply), `progress` (the planner keeps selecting
+ * the same unfinished work after successful steps) and `unknown` (everything else).
  */
-export type AutopilotErrorKind = "network" | "auth" | "rate_limit" | "timeout" | "truncated" | "refused" | "conflict" | "budget" | "limit" | "profile" | "locked_decision" | "config" | "provider" | "unknown";
+export type AutopilotErrorKind = "network" | "auth" | "rate_limit" | "timeout" | "truncated" | "refused" | "conflict" | "budget" | "limit" | "profile" | "locked_decision" | "config" | "provider" | "progress" | "unknown";
 
-export const AUTOPILOT_ERROR_KINDS: readonly AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "unknown"];
+export const AUTOPILOT_ERROR_KINDS: readonly AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"];
 
 /**
  * What the transport saw of the call that failed (`AiTransportDiagnostics`, kept short), so that a stream that was cut can be told from one that was slow: the HTTP status of the response, how much
@@ -1136,6 +1137,13 @@ export interface AutopilotErrorDetail {
   provider?: string;
   /** The id of the integration. */
   integration?: string;
+  /** A safety stop: the same unfinished work was selected again after successful attempts. */
+  progress?: {
+    /** How many identical successful attempts completed before the stop. */
+    attempts: number;
+    /** The internal, bounded marker of the work that did not change. */
+    marker: string;
+  };
   /** What the provider asked for with `Retry-After` (a 429 or a 503), in milliseconds: the engine's client keeps at most five minutes of it. Present only when the provider said. */
   retryAfterMs?: number;
   /** The retry this failure belongs to: the one that followed it, or the last one when the run gave up. Present only for a failure that is retried. */

@@ -18,8 +18,8 @@ const lastError = (patch: Record<string, unknown> = {}) => ({ message: "Connecti
 const DETAIL: AutopilotErrorDetail = { endpoint: "https://api.openai.com", model: "gpt-4.1", provider: "openai", integration: "ai-1", status: 429, attempt: 3, retries: 3 };
 
 describe("the kinds of error", () => {
-  it("are the fourteen the engine tells, in the order it lists them: the configuration to correct is one of them", () => {
-    expect([...ERROR_KINDS]).toEqual(["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "unknown"]);
+  it("are the fifteen the engine tells, in the order it lists them: the configuration and a lack of progress are among them", () => {
+    expect([...ERROR_KINDS]).toEqual(["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"]);
   });
 
   it("is the kind the engine said, whatever the words of the message are", () => {
@@ -48,7 +48,7 @@ describe("what can be done about each kind", () => {
     expect(errorActions(kind)).toEqual({ retry: "secondary", integrations: true, router: false, first: "integrations" });
   });
 
-  it.each(["conflict", "profile", "unknown"] as const)("leaves the integrations out when they are not what is wrong (%s)", (kind) => {
+  it.each(["conflict", "profile", "progress", "unknown"] as const)("leaves the integrations out when they are not what is wrong (%s)", (kind) => {
     expect(errorActions(kind)).toEqual({ retry: "main", integrations: false, router: false, first: "retry" });
   });
 
@@ -72,7 +72,7 @@ describe("which failures offer a check of the connection", () => {
   });
 
   it("are not the failures of the limits, of the answer, of the files or of the configuration: a probe of the connection would say nothing about them", () => {
-    for (const kind of ["rate_limit", "truncated", "refused", "conflict", "budget", "limit", "profile", "config", "unknown"] as const) expect(offersConnectionCheck(kind), kind).toBe(false);
+    for (const kind of ["rate_limit", "truncated", "refused", "conflict", "budget", "limit", "profile", "config", "progress", "unknown"] as const) expect(offersConnectionCheck(kind), kind).toBe(false);
   });
 
   it("do not change what the panel offers otherwise: the actions of every kind are what they were", () => {
@@ -304,6 +304,14 @@ describe("the diagnostics a person can copy", () => {
     expect(diagnosticsText(input())).toContain("Failed in a row: 2");
     const retrying = failureSource(summary({ status: "running", retry: { at: at(236), attempt: 1, retries: 3 } }), [failed()])!;
     expect(diagnosticsText({ ...input(), source: retrying })).toContain("State: the autopilot is waiting to try again");
+  });
+
+  it("says how a successful step repeated without moving its work marker", () => {
+    const progress = failureSource(summary({ lastError: lastError({ kind: "progress", detail: { progress: { attempts: 3, marker: "design-finding-solutions:findings:a-0123abcd" } }, message: "The planner selected the same unfinished work." }) }), [])!;
+    const text = diagnosticsText({ ...input(), source: progress });
+    expect(text).toContain("Problem: progress");
+    expect(text).toContain("Same work completed: 3 times");
+    expect(text).toContain("Progress marker: design-finding-solutions:findings:a-0123abcd");
   });
 
   it("takes the keys out of the message, however they are written, and leaves the rest", () => {

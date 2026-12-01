@@ -36,7 +36,7 @@ describe("how many files the run stopped on", () => {
     expect(githubConflictsOfError("conflict", { githubConflicts: 12_000 })).toBe(12_000);
   });
 
-  it.each(["network", "auth", "rate_limit", "timeout", "truncated", "refused", "budget", "limit", "profile", "locked_decision", "config", "provider", "unknown"] as AutopilotErrorKind[])("is nothing for a failure of kind %s, whatever its detail says", (kind) => {
+  it.each(["network", "auth", "rate_limit", "timeout", "truncated", "refused", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"] as AutopilotErrorKind[])("is nothing for a failure of kind %s, whatever its detail says", (kind) => {
     expect(githubConflictsOfError(kind, { githubConflicts: 3 })).toBeNull();
   });
 

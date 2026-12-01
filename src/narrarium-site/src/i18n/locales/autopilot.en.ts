@@ -648,6 +648,11 @@ const autopilotEn = {
           explain: "The provider answered with an error. Its own message is in the technical details. It may be temporary: retry, or choose another model.",
           short: "Provider error",
         },
+        progress: {
+          title: "The autopilot made no progress",
+          explain: "The same step selected the exact same unfinished work after it had already succeeded several times. Narrarium stopped before another identical AI call, so retrying now will not silently repeat the same work.",
+          short: "No progress",
+        },
         unknown: {
           title: "Error",
           explain: "The autopilot stopped on an error it does not recognise. What it said is below.",

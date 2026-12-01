@@ -180,6 +180,8 @@ A run that ends with an error, and a run that waits to try a failed step again, 
 
 The mini-player of the web app (the Autopilot button next to Copilot) shows the state, the step in progress, the progress and the commands of one book, and in its "Live" tab one line for each of the latest events of every book. It keeps out of the way on the Autopilot pages, where the page shows all this, and keeps clear of the buttons and the fields of the assistant on a phone.
 
+The engine's error list also includes `progress`: a safety stop, not a provider failure. Consecutive successful tasks may repeat only while their work marker (`TaskDescriptor.progressKey`, the finding ids for `design-finding-solutions`) is unchanged. After three such attempts, Narrarium keeps the count and marker in `detail.progress` and stops before another identical AI call. The panel says this in plain words, and **Copy diagnostics** adds the count and marker.
+
 ### The result of a finished book
 
 When the autopilot has closed the book, `AutopilotResult` (`components/autopilot/AutopilotResult.tsx`, under the band) says how it turned out, from what the engine says (`finalReview`, `workedMs`, the rounds of each chapter in the plan) and nothing it does not: the director's verdict on the whole book, the figures of the run, the chapters by score (`result/Scores.tsx`: the picture, the table with the final score, the score of each round and the readers' last vote), the three chapters to read first (`result/ReadFirst.tsx`) and the way on (**Review the book again**, read, export, ask the director, add chapters). Its model is pure (`src/autopilot/resultModel.ts`).

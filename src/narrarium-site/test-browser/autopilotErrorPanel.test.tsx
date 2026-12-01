@@ -56,7 +56,7 @@ const panel = () => document.querySelector<HTMLElement>("[data-autopilot-error]"
 const alerts = () => screen.queryAllByRole("alert");
 const title = (kind: AutopilotErrorKind) => t(`autopilot.failure.kind.${kind}.title`);
 const fact = (label: string) => within(panel() as HTMLElement).getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
-const KINDS: AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "unknown"];
+const KINDS: AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"];
 
 function show() {
   return render(<MemoryRouter><ErrorPanel bookId="book-1" /></MemoryRouter>);
@@ -221,7 +221,7 @@ describe("the title of each kind, in the words of the app", () => {
   it.each([
     ["network", "Problema di connessione"], ["auth", "Accesso rifiutato dal provider"], ["rate_limit", "Troppe richieste"], ["timeout", "Risposta troppo lenta"],
     ["truncated", "Risposta troncata dal limite di output"], ["refused", "Il provider ha rifiutato la richiesta"], ["conflict", "Il libro è cambiato altrove"], ["budget", "Limite di instradamento raggiunto"],
-    ["limit", "Limite raggiunto"], ["profile", "Un file del profilo ha problemi"], ["config", "Configurazione dell'AI da correggere"], ["provider", "Errore del provider"], ["unknown", "Errore"],
+    ["limit", "Limite raggiunto"], ["profile", "Un file del profilo ha problemi"], ["config", "Configurazione dell'AI da correggere"], ["provider", "Errore del provider"], ["progress", "L'autopilot non ha fatto progressi"], ["unknown", "Errore"],
   ] as const)("says %s in Italian: %s", async (kind, words) => {
     await i18n.changeLanguage("it");
     failing({ kind });

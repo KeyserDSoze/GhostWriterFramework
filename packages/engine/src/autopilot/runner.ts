@@ -25,7 +25,7 @@ import type { AiCallStatus, AiCallTaskStatus } from "./calls/types.js";
 import type { AiModelLearning, AiModelMemory, AiNoThinkingLearning } from "../ai/memory.js";
 import { describeErrorBody, suggestsResponsesApi } from "../ai/provider-error.js";
 import { attemptInfoOf } from "./attempt.js";
-import { autopilotErrorFields } from "./errors.js";
+import { AutopilotNoProgressError, autopilotErrorFields } from "./errors.js";
 import { readBrief } from "./brief.js";
 import { applyFrozenDecision, authorHeldChapters, campaignGoesOn, frozenAnswerAction, isFrozenQuestion, settleFrozenChanges } from "./frozen.js";
 import { mergeCampaign, resumeCampaign } from "./campaign.js";
@@ -713,7 +713,7 @@ function withSpend(stats: AutopilotState["stats"], spend: StepSpend): AutopilotS
 }
 
 function taskKey(task: TaskDescriptor): string {
-  return [task.kind, task.chapterNumber ?? "", task.sceneNumber ?? "", task.reader ?? "", ...(task.chapterSlug ? [task.chapterSlug] : [])].join(":");
+  return [task.kind, task.chapterNumber ?? "", task.sceneNumber ?? "", task.reader ?? "", ...(task.chapterSlug ? [task.chapterSlug] : []), ...(task.progressKey ? [task.progressKey] : [])].join(":");
 }
 
 /**
@@ -1553,7 +1553,7 @@ export class AutopilotRun {
         // A retry of a step is a new activity: its attempt counts from 1 and goes up while the same step fails again.
         const stepAttempt = stepFailedKey === key ? ++stepCount : (stepCount = 1);
         stepFailedKey = null;
-        if (key === lastSuccessKey && successRepeats >= 2) throw new Error(`The autopilot is not making progress on "${task.title}".`);
+        if (key === lastSuccessKey && successRepeats >= 2) throw new AutopilotNoProgressError(task.kind, key, successRepeats + 1);
         const correction = retry?.key === key ? retry : null;
         retry = null;
         const notes = task.acceptsNotes ? pendingNotes(state) : [];

@@ -93,7 +93,7 @@ describe("the failures «Retry later» waits for", () => {
     expect(mayPassWithTime("provider", {}), "a provider error that says no status is not guessed").toBe(false);
   });
 
-  it.each(["auth", "truncated", "refused", "conflict", "budget", "limit", "profile", "config", "unknown"] as AutopilotErrorKind[])("never include a failure of kind %s: a key, a discarded reply, the configuration or the budget do not pass with time", (kind) => {
+  it.each(["auth", "truncated", "refused", "conflict", "budget", "limit", "profile", "config", "progress", "unknown"] as AutopilotErrorKind[])("never include a failure of kind %s: a key, a discarded reply, the configuration or the budget do not pass with time", (kind) => {
     expect(mayPassWithTime(kind, { status: 503 })).toBe(false);
   });
 });

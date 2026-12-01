@@ -12,6 +12,7 @@ const {
   AiRoutingBudgetError,
   AiToolsRequiredError,
   AiUnavailableError,
+  AutopilotNoProgressError,
   AutopilotSession,
   BookConflictError,
   FrontmatterError,
@@ -29,7 +30,7 @@ const {
 const STATE = "autopilot/state.json";
 const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
 const ONE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
-const KINDS = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "unknown"];
+const KINDS = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"];
 
 function reply(json) {
   return { text: JSON.stringify(json), json, usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: 0 }, model: "fake-model", provider: "fake", cost: 0.001, currency: "USD" };
@@ -108,6 +109,7 @@ const CASES = [
   ["a prompt no context window holds", () => new AiPromptTooLargeError("The prompt is larger than the context window.", 9000, 4000), "limit"],
   ["a fallback the privacy setting blocks", () => new AiFallbackBlockedError("The fallback was not used."), "refused"],
   ["no model routed to the task", () => new AiUnavailableError("autopilot"), "refused"],
+  ["the planner selected the same unfinished work again", () => new AutopilotNoProgressError("design-finding-solutions", "design-finding-solutions::::findings:a-0123abcd", 3), "progress"],
   ["Tools only is on and no model can call a function", () => new AiToolsRequiredError("None of the models can call a function. Nothing was sent.", ["m"]), "config"],
   ["the same, as another host's copy of the error knows it", () => Object.assign(new Error("None of the models can call a function."), { name: "AiToolsRequiredError" }), "config"],
   ["a reply that was rejected", () => new AiReplyRejectedError("The concept was rejected: the field \"storyDesign\" is missing."), "provider"],
@@ -172,6 +174,14 @@ test("a routing limit's refusal says in its detail which limit stopped the call,
   assert.deepEqual(engine.normalizeErrorDetail(JSON.parse(JSON.stringify(detail))).budget, { limit: "cost", estimated: 6.1, allowed: 5 }, "read back from the state");
   assert.equal(engine.normalizeErrorDetail({ budget: { limit: "speed", estimated: 1, allowed: 2 } }), undefined, "what is not a limit is dropped");
   assert.equal(engine.classifyAutopilotError(new AiRoutingBudgetError("an older engine's refusal")).detail.budget, undefined, "an older refusal has none, and is still budget");
+});
+
+test("a no-progress safety stop keeps the completed attempts and the bounded work marker through a save", () => {
+  const error = new AutopilotNoProgressError("design-finding-solutions", "design-finding-solutions:findings:a-0123abcd", 3);
+  const found = engine.classifyAutopilotError(error);
+  assert.equal(found.kind, "progress");
+  assert.deepEqual(found.detail.progress, { attempts: 3, marker: "design-finding-solutions:findings:a-0123abcd" });
+  assert.deepEqual(engine.normalizeErrorDetail(JSON.parse(JSON.stringify(found.detail))).progress, found.detail.progress);
 });
 
 test("a failure whose fallbacks a routing limit left out keeps its own kind, and says the limit in its detail; a window that is the default says so in the route", () => {

@@ -63,11 +63,11 @@ const ended = (events) => events.filter((event) => event.type === "run-ended").a
 const findingOf = (state, text) => state.design.coherence.findings.find((finding) => finding.text === text);
 
 /** A book the autopilot designed, whose analysis found the ferry (with a proposal) and Orrin (without one). */
-async function designed(now, brainstormer = true) {
+async function designed(now, brainstormer = true, findings = [FERRY, ORRIN]) {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: "The Glass Harbor" }));
   await writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 200 });
   if (brainstormer) await store.commit([{ path: BRAINSTORMER_FILE, content: serializeBrainstormer({ ...defaultBrainstormer("en"), name: "Vera Lune", persona: "A brainstormer who loves the harbor." }), expectedHash: null }], "The Brainstormer");
-  const ai = createFakeAutopilotAi({ coherence: () => ({ findings: [FERRY, ORRIN], summary: "Two things." }) });
+  const ai = createFakeAutopilotAi({ coherence: () => ({ findings, summary: `${findings.length} things.` }) });
   const first = await run(store, ai, DESIGN, now);
   assert.equal(first.state.design.outcome, "target", first.state.lastError?.message);
   return { store, first, ai };
@@ -114,6 +114,16 @@ test("every finding has a solution: the analysis' own proposal, else one the Bra
   assert.deepEqual(standingSolution(orrin).chapters, [2]);
   assert.deepEqual(findingsWithoutSolution(first.state.design), []);
   assert.equal(findingNote(orrin), `${ORRIN.text} → ${standingSolution(orrin).text}`, "what a revision reads");
+});
+
+test("more than three batches of findings keep advancing instead of being mistaken for a loop", async () => {
+  const now = clock();
+  const findings = Array.from({ length: 19 }, (_, index) => ({ ...ORRIN, text: `Problem ${index + 1} needs a concrete change.` }));
+  const { first, ai } = await designed(now, false, findings);
+  assert.equal(first.state.lastError, null, "the design run did not stop for lack of progress");
+  assert.equal(names(ai).filter((name) => name === "design_finding_solutions").length, 4, "six, six, six and one finding");
+  assert.equal(first.state.design.coherence.findings.length, 19);
+  assert.deepEqual(findingsWithoutSolution(first.state.design), []);
 });
 
 test("a finding a check found gets a solution too, in a review on request, and what the next analysis finds again keeps its solutions", async () => {

@@ -10,10 +10,11 @@ import { blockersText, readerStanding } from "./review-readers.js";
 import { planBatchChapters } from "./design.js";
 import { nextPitchStep } from "./design-flow.js";
 import { nextDesignReview } from "./design-review-next.js";
+import { FINDING_SOLUTIONS_PER_CALL } from "./design-review-types.js";
 import { completionReadyMessage, describeCompletionTask, nextCompletionStep } from "./design-complete.js";
 import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
 import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./design-review-rounds.js";
-import { nextSolvingBatch, readDesignSolving, solutionsReadyMessage } from "./design-solutions.js";
+import { findingsWithoutSolution, nextSolvingBatch, readDesignSolving, solutionsReadyMessage } from "./design-solutions.js";
 import { designActive } from "./state.js";
 import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
 import { assessChapterQuality, qualityBlockerSummary, requiredWildcardParticipants, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
@@ -107,6 +108,8 @@ export interface TaskDescriptor {
   sceneNumber?: number;
   reader?: string;
   readerName?: string;
+  /** A stable marker of the unfinished work inside a task whose kind can legitimately run in several consecutive batches. */
+  progressKey?: string;
   /** The point of a design the step `wildcards` asks the room at (`DesignRoomPoint`); absent: the pre-mortem of the plan. */
   room?: DesignRoomPoint;
   /** Pending "next step" author notes are delivered to this task. */
@@ -426,6 +429,14 @@ function descriptor(kind: AutopilotTaskKind, phase: AutopilotPhase, ctx: Planner
     ...(kind === "wildcards" && params.room ? { room: params.room } : {}),
     acceptsNotes: NOTE_TASKS.has(kind),
   };
+}
+
+function designFindingSolutionsTask(state: AutopilotState, ctx: PlannerContext, another = false): TaskDescriptor {
+  const ids = another
+    ? nextSolvingBatch(state)
+    : findingsWithoutSolution(state.design).slice(0, FINDING_SOLUTIONS_PER_CALL).map((finding) => finding.id);
+  const task = descriptor("design-finding-solutions", "plan", ctx, { another });
+  return ids.length ? { ...task, progressKey: `findings:${ids.join(",")}` } : task;
 }
 
 /** Whether another batch follows this one: chapters still missing from the plan, or batches a revision has still to regenerate. */
@@ -1128,7 +1139,7 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   }
   // Solutions the author asked for findings of the design (#134): a few findings a step, then the run stops. It does nothing else, whatever waits.
   if (state.design?.solving) {
-    if (nextSolvingBatch(state).length) return { kind: "task", task: descriptor("design-finding-solutions", "plan", ctx, { another: true }) };
+    if (nextSolvingBatch(state).length) return { kind: "task", task: designFindingSolutionsTask(state, ctx, true) };
     return { kind: "stop", status: "paused", message: solutionsReadyMessage(readDesignSolving(state.design.solving), ctx.language), code: "findingSolutionsReady" };
   }
   // A review of the design on request (`AutopilotDesign.reviewing`): the chapters not judged as they are, then the analysis of the structure, and the run stops. It does nothing else, whatever waits.
@@ -1139,7 +1150,8 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     const review = nextDesignReview(state, ctx.snapshot);
     // The room of the wildcards reads the design before the review begins, when the policy asks for it (once in a review).
     if (review && designRoomPending(state) === "review") return { kind: "task", task: descriptor("wildcards", "plan", ctx, { room: "review" }) };
-    if (review?.kind === "design-coherence" || review?.kind === "design-finding-solutions") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
+    if (review?.kind === "design-finding-solutions") return { kind: "task", task: designFindingSolutionsTask(state, ctx) };
+    if (review?.kind === "design-coherence") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
     if (review) return { kind: "task", task: { ...descriptor(review.kind, "plan", ctx, { from: review.from, to: review.to }), chapterNumber: review.from } };
     const message = readReviewRewrite(state.design.reviewing.rewrite) ? reviewRewrittenMessage(state.design, ctx.language) : designReviewedMessage(state, italian);
     return { kind: "stop", status: "paused", message, code: "designReviewed" };
@@ -1240,7 +1252,8 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     }
     // The chapters of a design that changed since they were reviewed are reviewed, before the director looks at the whole.
     const review = designing ? nextDesignReview(state, ctx.snapshot) : null;
-    if (review?.kind === "design-coherence" || review?.kind === "design-finding-solutions") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
+    if (review?.kind === "design-finding-solutions") return { kind: "task", task: designFindingSolutionsTask(state, ctx) };
+    if (review?.kind === "design-coherence") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
     if (review) return { kind: "task", task: { ...descriptor(review.kind, "plan", ctx, { from: review.from, to: review.to }), chapterNumber: review.from } };
     // A design run asks the room of the wildcards once, right before the director's review of its plan, after the panel and the analysis of the structure, when the review policy turns it on: the director triages what it gives.
     if (designing && !plan.wildcardsDone && reviewWildcards(state).design) return { kind: "task", task: descriptor("wildcards", "plan", ctx, { design: true }) };

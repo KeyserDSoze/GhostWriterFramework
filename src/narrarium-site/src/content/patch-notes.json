@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.27",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Autopilot handles large solution batches",
+      "summary": "Autopilot now keeps processing the Brainstormer's solutions when a design has many problems, instead of mistaking the third successful batch for a run that made no progress.",
+      "changes": [
+        "Solution steps now identify the exact batch of findings, so later batches continue in the browser and on the personal server.",
+        "A genuine stalled run is classified as No progress and explains in plain language that the same unfinished work repeated and was stopped before another identical AI call.",
+        "Copied diagnostics now include the repeated-attempt count and the internal progress marker, making browser and server reports easier to diagnose."
+      ]
+    },
+    "it": {
+      "title": "L'autopilot gestisce lotti lunghi di soluzioni",
+      "summary": "L'autopilot continua a elaborare le soluzioni del Brainstormer anche quando un progetto ha molti problemi, invece di scambiare il terzo lotto riuscito per una corsa senza progressi.",
+      "changes": [
+        "Ogni passo delle soluzioni identifica il lotto esatto di problemi, quindi i lotti successivi continuano sia nel browser sia sul server personale.",
+        "Un vero blocco viene classificato come Nessun progresso e spiega in modo chiaro che lo stesso lavoro non concluso si è ripetuto ed è stato fermato prima di un'altra chiamata AI identica.",
+        "Le diagnostiche copiate includono il numero di tentativi ripetuti e il marcatore interno di avanzamento, rendendo più leggibili i report del browser e del server."
+      ]
+    }
+  },
+  {
     "version": "0.167.26",
     "date": "2026-12-01",
     "en": {

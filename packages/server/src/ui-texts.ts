@@ -211,7 +211,7 @@ const en: ViewTexts = {
   runsRunners: { server: "This server", other: "Another server", browser: "Browser: {label}", "browser-unnamed": "Browser" },
   runsKinds: {
     network: "network problem", auth: "authentication refused", rate_limit: "rate limit", timeout: "timeout", truncated: "answer cut off", refused: "request refused", conflict: "conflict",
-    budget: "budget reached", limit: "limit reached", profile: "profile problem", config: "configuration problem", provider: "provider error", unknown: "unknown error",
+    budget: "budget reached", limit: "limit reached", profile: "profile problem", config: "configuration problem", provider: "provider error", progress: "no progress", unknown: "unknown error",
   },
   runsSteps: {
     concept: "concept", "summarize-imported": "summarizing imported text", plan: "planning", "plan-reader": "reader check of the plan", "plan-review": "plan review", "design-pitches": "alternative pitches", "design-pitch-review": "judging the pitches", "design-chapter-review": "reviewing the chapters of the design", "design-coherence": "analysing the structure of the design", replan: "re-planning", scenes: "scene outline",
@@ -496,7 +496,7 @@ const it: ViewTexts = {
   runsRunners: { server: "Questo server", other: "Un altro server", browser: "Browser: {label}", "browser-unnamed": "Browser" },
   runsKinds: {
     network: "problema di rete", auth: "autenticazione rifiutata", rate_limit: "limite di richieste", timeout: "tempo scaduto", truncated: "risposta troncata", refused: "richiesta rifiutata", conflict: "conflitto",
-    budget: "budget raggiunto", limit: "limite raggiunto", profile: "problema di profilo", config: "problema di configurazione", provider: "errore del provider", unknown: "errore sconosciuto",
+    budget: "budget raggiunto", limit: "limite raggiunto", profile: "problema di profilo", config: "problema di configurazione", provider: "errore del provider", progress: "nessun progresso", unknown: "errore sconosciuto",
   },
   runsSteps: {
     concept: "concept", "summarize-imported": "riassunto del testo importato", plan: "pianificazione", "plan-reader": "controllo dei lettori sul piano", "plan-review": "revisione del piano", "design-pitches": "pitch alternativi", "design-pitch-review": "giudizio sui pitch", "design-chapter-review": "revisione dei capitoli del progetto", "design-coherence": "analisi della struttura del progetto", replan: "nuova pianificazione",
