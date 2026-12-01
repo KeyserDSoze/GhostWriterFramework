@@ -406,7 +406,7 @@ export interface AutopilotFacts {
   lastError: unknown;
   /** The steps of the log, `task:status`, oldest first. */
   steps: string[];
-  /** The steps that succeeded, as `task:chapter:scene`. */
+  /** The steps that succeeded, as `task:chapter:scene`, with the reviewer after it for participant-specific steps. */
   done: string[];
   /** What the state counted of the run: the calls, their tokens and what they cost. */
   stats: { aiCalls: number; inputTokens: number; outputTokens: number; cost: number; usageUnknownCalls?: number; costUnknownCalls?: number } | null;
@@ -429,13 +429,13 @@ export const autopilotFacts = (page: Page, repo: string) => page.evaluate((repo)
       db.close();
       try {
         const state = JSON.parse(files.find((entry) => entry.path === "autopilot/state.json")?.text ?? "null") as { status: string; phase: string; lastError?: unknown; stats?: { aiCalls: number; inputTokens: number; outputTokens: number; cost: number; usageUnknownCalls?: number; costUnknownCalls?: number }; options?: { budgetLimit?: number; review?: Record<string, unknown> }; limitReached?: { kind: string; used: number; limit: number }; plan?: { chapters?: Array<{ number: number; rounds?: Array<Record<string, unknown>> }> } } | null;
-        const log = JSON.parse(files.find((entry) => entry.path === "autopilot/activity.json")?.text ?? "{\"activities\":[]}") as { activities: Array<{ task: string; status: string; chapterNumber?: number; sceneNumber?: number }> };
+        const log = JSON.parse(files.find((entry) => entry.path === "autopilot/activity.json")?.text ?? "{\"activities\":[]}") as { activities: Array<{ task: string; status: string; chapterNumber?: number; sceneNumber?: number; reader?: string }> };
         resolveFacts(state ? {
           status: state.status,
           phase: state.phase,
           lastError: state.lastError ?? null,
           steps: log.activities.map((entry) => `${entry.task}:${entry.status}`),
-          done: log.activities.filter((entry) => entry.status === "succeeded").map((entry) => `${entry.task}:${entry.chapterNumber ?? ""}:${entry.sceneNumber ?? ""}`),
+          done: log.activities.filter((entry) => entry.status === "succeeded").map((entry) => `${entry.task}:${entry.chapterNumber ?? ""}:${entry.sceneNumber ?? ""}${entry.reader ? `:${entry.reader}` : ""}`),
           stats: state.stats ?? null,
           budgetLimit: state.options?.budgetLimit ?? 0,
           limitReached: state.limitReached ?? null,
@@ -466,7 +466,7 @@ export const filesUnder = (page: Page, repo: string, prefix: string) => page.eva
  * Waits for the autopilot of a book to reach one of `statuses`, and fails with what the state says (its status, its last error and its steps) when it
  * does not: a run that ends in error says why in the failure itself.
  */
-const planningContinuationDrivers = new WeakSet<Page>();
+const planningContinuationDrivers = new WeakMap<Page, Promise<void>>();
 const authorGateActions = new WeakMap<Page, Promise<"resume" | "planning" | "quality" | null>>();
 
 async function visible(locator: Locator): Promise<boolean> {
@@ -485,6 +485,7 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { qu
         if (await visible(input) && await input.isEnabled().catch(() => false)) await input.fill("1");
       }
       await approve.click();
+      await approve.waitFor({ state: "hidden", timeout: 30_000 });
       return "planning";
     }
     const override = dialog.getByRole("button", { name: "Authorize an exception and continue" });
@@ -492,6 +493,7 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { qu
       if (!quality) return null;
       if (!(await override.isEnabled().catch(() => false))) return null;
       await override.click();
+      await override.waitFor({ state: "hidden", timeout: 30_000 });
       return "quality";
     }
     return null;
@@ -535,17 +537,20 @@ export function reviewChoices(review: Record<string, unknown> | null): Record<st
   return choices;
 }
 
-/** Normal starts in unrelated E2E specs cross the first explicit Planning decision as a real user would, without making the test wait. */
-function driveInitialPlanning(page: Page): void {
-  if (planningContinuationDrivers.has(page)) return;
-  planningContinuationDrivers.add(page);
-  void (async () => {
+/** Normal starts in unrelated E2E specs cross the first explicit Planning decision as a real user would before the setup returns. */
+function driveInitialPlanning(page: Page): Promise<void> {
+  const previous = planningContinuationDrivers.get(page);
+  if (previous) return previous;
+  const driver = (async () => {
     const deadline = Date.now() + 120_000;
     while (!page.isClosed() && Date.now() < deadline) {
       if (await continueVisibleAuthorGate(page, { quality: false }) === "planning") return;
       await page.waitForTimeout(100);
     }
-  })().catch(() => undefined);
+    throw new Error("The initial Planning review was not completed.");
+  })();
+  planningContinuationDrivers.set(page, driver);
+  return driver;
 }
 
 export async function waitForAutopilot(page: Page, repo: string, statuses: string[], timeout = 60_000): Promise<AutopilotFacts> {
@@ -591,5 +596,5 @@ export async function startAutopilot(page: Page, bookId: string): Promise<void> 
     if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
   }
   await page.getByRole("button", { name: "Start autopilot" }).click();
-  driveInitialPlanning(page);
+  await driveInitialPlanning(page);
 }
