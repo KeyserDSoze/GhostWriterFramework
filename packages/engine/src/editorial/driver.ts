@@ -10,6 +10,7 @@ import { editorialPreset } from "./presets.js";
 import { candidatePayloadPath, readCandidateFile, readEditorialRun, runStatePath, serializeCandidateFile, serializeEditorialRun } from "./run-store.js";
 import { newEditorialRunState, recordStep, stopRun, type EditorialStepOutcome } from "./state.js";
 import { executeEditorialStep, stepSummary, type EditorialStepPorts } from "./steps.js";
+import { finalizeEditorialRun } from "./finalize.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialStep } from "./types.js";
 
 /**
@@ -156,7 +157,10 @@ export async function driveEditorialRun(ports: EditorialDriverPorts, runId: stri
     }
     if (plan.kind === "stop") {
       state = stopRun(state, plan.status, plan.code, plan.message, now());
-      await commitState(ports.store, read.hash, state, [], `Editorial: ${state.config.preset} ${plan.status}`);
+      // The end of a run: its drafts, its memory and, when the policy allows it, its application — in the commit that ends it.
+      const finalized = plan.status === "paused" ? null : await finalizeEditorialRun({ store: ports.store, ai: ports.ai, now: ports.now, language: state.config.language }, { state });
+      if (finalized) state = finalized.state;
+      await commitState(ports.store, read.hash, state, finalized?.changes ?? [], `Editorial: ${state.config.preset} ${state.status}`);
       ports.onEvent?.({ type: "run-stopped", runId, state });
       return state;
     }

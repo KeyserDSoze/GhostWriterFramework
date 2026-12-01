@@ -1,0 +1,344 @@
+import type { AiRequest, AiResponse } from "../ai/types.js";
+import { AI_CAPABILITIES, AiReplyRejectedError } from "../ai/types.js";
+import { BIBLE_DECISIONS_FILE } from "../book/bible.js";
+import type { OutlineChapterEntry, ParsedOutline } from "../book/outline.js";
+import { OUTLINE_BOOK_FILE, outlineChapterPath } from "../book/paths.js";
+import { loadBookSnapshot, type BookSnapshot } from "../book/snapshot.js";
+import type { BookFileChange, BookStore } from "../book/store.js";
+import { isDesignFile } from "../book/design-history.js";
+import { BIBLE_VISION_FILE, proposeVisionItems, type VisionSection } from "../vision/constitution.js";
+import { IDEAS_JOURNAL_FILE } from "../wildcards/journal.js";
+import { newUid } from "../refs/refs.js";
+import { isItalian } from "../util/text.js";
+import { createChangeSet, validateChangeSet } from "./changes/index.js";
+import { recordContributionIdeas, setIdeaStatus, type ContributionIdea } from "./memory/index.js";
+import { loadOutline } from "./material.js";
+import type { EditorialPayload, OverviewPayload, ProsePayload } from "./payloads.js";
+import { applyProseEdits, renderPayload } from "./payloads.js";
+import { editorialPreset } from "./presets.js";
+import { readCandidateFile } from "./run-store.js";
+import type { EditorialIdea, EditorialRunState, EditorialVerdict } from "./types.js";
+import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
+
+/**
+ * What happens when an editorial run ends: its proposed version becomes a draft where the app shows drafts — candidates of the Synopsis outside
+ * `outline/`, prose in the core's `drafts/` (an author's draft archived, never overwritten) —, its ideas and the Director's decisions go to the
+ * editorial memory (so that no rejected idea comes back), and the run's policy is honoured: `never`/`ask` leave the drafts to the author; `delegate`
+ * has the Director compare the active version and the draft and choose (a real call), and applies its choice only when it is valid; `replace`
+ * applies the final valid draft, the original archived. A lock, a frozen chapter or a draft that went stale is never applied: it stays a proposal,
+ * and the run says why.
+ */
+
+export interface EditorialFinalizePorts {
+  store: BookStore;
+  ai: (request: Omit<AiRequest, "signal">) => Promise<AiResponse>;
+  now: () => Date;
+  language: string;
+}
+
+export interface EditorialFinalization {
+  state: EditorialRunState;
+  /** Changes to commit with the end of the run (the drafts, the memory); applied versions included. */
+  changes: BookFileChange[];
+}
+
+const VERDICT_STATUS: Record<EditorialVerdict, "accepted" | "adapted" | "rejected" | "deferred" | "refine" | "in_review" | "needs_human"> = {
+  accept: "accepted",
+  adapt: "adapted",
+  reject: "rejected",
+  defer: "deferred",
+  refine: "refine",
+  research: "in_review",
+  needs_author: "needs_human",
+};
+
+function journalId(id: string): string {
+  return id.replace(/[^A-Za-z0-9._:-]/g, "-").slice(0, 100);
+}
+
+/** The ideas of a run and the Director's decisions in the journal of the book (`bible/ideas.yml`), one entry a round. */
+async function memoryChanges(store: BookStore, state: EditorialRunState, now: Date): Promise<BookFileChange[]> {
+  const file = await store.read(IDEAS_JOURNAL_FILE);
+  let content = file?.content ?? null;
+  let changed = false;
+  for (const round of state.rounds) {
+    const ideas = [...round.ideas, ...round.findings].filter((idea) => idea.kind !== "preservation");
+    if (!ideas.length) continue;
+    const contribution: ContributionIdea[] = ideas.map((idea: EditorialIdea) => ({
+      id: journalId(idea.id),
+      role: idea.by.role === "reader-ideas" || idea.by.role === "researcher" ? "reader" : idea.by.role,
+      persona: { id: idea.by.participant, name: idea.by.name },
+      kind: idea.kind === "finding" ? "finding" : "idea",
+      title: idea.title,
+      idea: idea.idea,
+      ...(idea.why ? { why: idea.why } : {}),
+      ...(idea.impact ? { changes: idea.impact } : {}),
+      ...(idea.risk ? { risk: idea.risk } : {}),
+      ...(idea.evidence ? { evidence: idea.evidence } : {}),
+      ...(idea.severity ? { severity: idea.severity } : {}),
+      ...(idea.refs.length ? { target_refs: idea.refs } : {}),
+    }));
+    try {
+      content = recordContributionIdeas(content, { run: state.config.runId, round: round.round, by: "editorial", target: { kind: state.config.scope.kind === "chapter" ? "chapter" : "book", label: state.config.scope.label, ...(state.config.scope.chapter ? { chapter: state.config.scope.chapter } : {}) }, preset: state.config.preset, ideas: contribution }, now);
+      changed = true;
+    } catch {
+      // A journal that cannot be read is never rewritten from a partial reading: the run's own file keeps the ideas.
+      return [];
+    }
+    const decision = round.final ?? round.decision;
+    for (const entry of decision?.decisions ?? []) {
+      const result = setIdeaStatus(content, journalId(entry.id), VERDICT_STATUS[entry.verdict], { by: "director", reason: entry.reason, at: now.toISOString(), ...(entry.adaptation ? { adaptation: entry.adaptation } : {}) });
+      if ("content" in result) content = result.content;
+    }
+  }
+  return changed && content !== null && content !== (file?.content ?? null) ? [{ path: IDEAS_JOURNAL_FILE, content, expectedHash: file?.hash ?? null }] : [];
+}
+
+function entryOf(outline: ParsedOutline, number: number): OutlineChapterEntry | undefined {
+  return outline.chapters.find((entry) => entry.number === number);
+}
+
+function designOf(entry: OutlineChapterEntry | undefined): Record<string, unknown> {
+  const design = entry?.frontmatter.design;
+  return design && typeof design === "object" && !Array.isArray(design) ? { ...(design as Record<string, unknown>) } : {};
+}
+
+const OVERVIEW_VISION: Array<[keyof OverviewPayload, VisionSection]> = [["messagesPrimary", "messages_primary"], ["messagesSecondary", "messages_secondary"]];
+
+/** The drafts of the Synopsis a version makes: one candidate per entry it changes or creates (never a deletion: that is the author's). */
+async function synopsisDrafts(state: EditorialRunState, payload: EditorialPayload, outline: ParsedOutline, store: BookStore, now: Date): Promise<{ changes: BookFileChange[]; candidates: string[] }> {
+  const changes: BookFileChange[] = [];
+  const candidates: string[] = [];
+  const base = { run: state.config.runId, round: Math.max(0, ...state.candidates.filter((candidate) => candidate.id === state.proposed).map((candidate) => candidate.round)), origin: "editorial" as const, now };
+  const push = (input: Parameters<typeof writeSynopsisCandidate>[0]) => {
+    const id = newUid("candidate");
+    changes.push(writeSynopsisCandidate({ ...input, id }));
+    candidates.push(id);
+  };
+  if (payload.kind === "overview") {
+    const book = outline.book;
+    push({ ...base, target: { kind: "book" }, op: book ? "update" : "create", active: book ? { hash: book.hash, contentDigest: book.contentDigest } : null, title: book?.title ?? "", body: payload.description, note: [payload.logline, payload.premise].filter(Boolean).join(" — ") });
+    // What the overview says the work communicates becomes proposals of the Constitution: drafts, never the author's will.
+    const vision = await store.read(BIBLE_VISION_FILE);
+    const proposals = OVERVIEW_VISION.flatMap(([key, section]) => ((payload[key] as string[]) ?? []).map((text) => ({ section, text, reason: "Proposed by an editorial run from the overview of the work." })));
+    if (payload.experience) proposals.push({ section: "experience", text: payload.experience, reason: "Proposed by an editorial run from the overview of the work." });
+    if (proposals.length) {
+      try {
+        const proposed = proposeVisionItems(vision?.content ?? null, proposals, "editorial", now);
+        changes.push({ path: BIBLE_VISION_FILE, content: proposed.content, expectedHash: vision?.hash ?? null });
+      } catch {
+        // A vision file that cannot be read is never rewritten.
+      }
+    }
+    return { changes, candidates };
+  }
+  if (payload.kind === "synopsis") {
+    for (const chapter of payload.chapters) {
+      const entry = entryOf(outline, chapter.number);
+      if (entry && entry.title.trim() === chapter.title.trim() && entry.body.trim() === chapter.text.trim()) continue;
+      const design = { ...designOf(entry), ...(chapter.goal ? { goal: chapter.goal } : {}), ...(chapter.pov?.length ? { pov: chapter.pov } : {}), ...(chapter.events?.length ? { events: chapter.events } : {}), ...(chapter.ending ? { ending: chapter.ending } : {}) };
+      push({ ...base, target: entry ? { kind: "entry", number: chapter.number } : { kind: "new-entry", number: chapter.number }, op: entry ? "update" : "create", active: entry ? { hash: entry.hash, contentDigest: entry.contentDigest } : null, title: chapter.title, body: chapter.text, ...(Object.keys(design).length ? { design } : {}), ...(entry?.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}) });
+    }
+    return { changes, candidates };
+  }
+  const number = state.config.scope.chapter;
+  if (number === undefined) return { changes, candidates };
+  const entry = entryOf(outline, number);
+  if (payload.kind === "chapter-design") {
+    push({ ...base, target: entry ? { kind: "entry", number } : { kind: "new-entry", number }, op: entry ? "update" : "create", active: entry ? { hash: entry.hash, contentDigest: entry.contentDigest } : null, title: payload.title ?? entry?.title ?? "", body: payload.text ?? entry?.body ?? "", design: { ...designOf(entry), ...payload.design }, ...(entry?.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}) });
+  } else if (payload.kind === "scene-plan") {
+    push({ ...base, target: entry ? { kind: "entry", number } : { kind: "new-entry", number }, op: entry ? "update" : "create", active: entry ? { hash: entry.hash, contentDigest: entry.contentDigest } : null, title: entry?.title ?? "", body: entry?.body ?? "", design: { ...designOf(entry), scene_plan: payload.scenes }, ...(entry?.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}) });
+  }
+  return { changes, candidates };
+}
+
+/** The prose of a run's version as the scenes of the chapter's draft. */
+function proseScenes(payload: EditorialPayload, base: ProsePayload | undefined): ProsePayload["scenes"] {
+  if (payload.kind === "prose") return payload.scenes;
+  if (payload.kind === "resolution" && base) {
+    // The fixes of findings are applied to the text they quote: a fix whose quote is not found is left out (and the run says it).
+    return base.scenes.map((scene) => {
+      const fixes = payload.fixes.filter((fix) => fix.target === scene.key);
+      if (!fixes.length) return scene;
+      const applied = applyProseEdits(scene.text, fixes.map((fix) => ({ quote: fix.quote, replacement: fix.replacement })));
+      return applied.text ? { ...scene, text: applied.text } : scene;
+    });
+  }
+  return [];
+}
+
+async function loadPayload(store: BookStore, state: EditorialRunState, id: string | undefined): Promise<EditorialPayload | undefined> {
+  const candidate = state.candidates.find((entry) => entry.id === id);
+  if (!candidate) return undefined;
+  const file = await store.read(candidate.path);
+  return file ? readCandidateFile(file.content, file.path).payload : undefined;
+}
+
+function fieldText(value: unknown): string {
+  if (Array.isArray(value)) return value.map((item) => (typeof item === "string" ? item : JSON.stringify(item))).join("; ");
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+function activeText(kind: "synopsis" | "prose", input: { entry?: OutlineChapterEntry; book?: ParsedOutline["book"]; prose?: ProsePayload }): string {
+  if (kind === "prose") return input.prose ? renderPayload(input.prose, { forReaders: true }) : "";
+  if (input.book) return input.book.body;
+  return input.entry ? `${input.entry.title}\n\n${input.entry.body}${input.entry.design ? `\n\n${Object.entries(input.entry.design).map(([key, value]) => `${key}: ${fieldText(value)}`).join("\n")}` : ""}` : "";
+}
+
+function candidateText(candidate: SynopsisCandidate): string {
+  return `${candidate.title}\n\n${candidate.body}${candidate.design ? `\n\n${Object.entries(candidate.design).map(([key, value]) => `${key}: ${fieldText(value)}`).join("\n")}` : ""}`;
+}
+
+/**
+ * The Director's choice between the active version and the draft: a real call of the Director (blind: neutral labels, an order from the run's id),
+ * read strictly. `null` when the reply cannot be used: nothing is then applied.
+ */
+export async function askDirectorChoice(ports: Pick<EditorialFinalizePorts, "ai" | "language">, input: { current: string; draft: string; seed: string; constitution?: string; constraints?: string }): Promise<ReturnType<typeof readDirectorChoice> | null> {
+  const prompt = directorChoicePrompt({ current: input.current, draft: input.draft, language: ports.language, blind: true, seed: input.seed, ...(input.constitution ? { constitution: input.constitution } : {}), ...(input.constraints ? { constraints: input.constraints } : {}) });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await ports.ai({ capability: AI_CAPABILITIES.director, label: "editorial:director:choice", system: prompt.system, user: prompt.user, json: directorChoiceTool, maxOutputTokens: 3000 });
+      return readDirectorChoice(response.json, prompt.pairing);
+    } catch (error) {
+      if (!(error instanceof AiReplyRejectedError)) throw error;
+    }
+  }
+  return null;
+}
+
+async function blockedByGuards(store: BookStore, changes: BookFileChange[], snapshot: BookSnapshot, language: string): Promise<string[]> {
+  if (!changes.length) return [];
+  // The guards of a ChangeSet (locked decisions, frozen chapters, deletions, unsafe paths) on what the application would write; the hashes are the files' now.
+  const items = await Promise.all(changes.map(async (change) => ({ path: change.path, before_hash: change.expectedHash !== undefined ? change.expectedHash : (await store.read(change.path))?.hash ?? null, after: change.content })));
+  const changeset = createChangeSet({ title: "Editorial result", reason: "apply", items });
+  const decisions = await store.read(BIBLE_DECISIONS_FILE);
+  const frozen = new Map(snapshot.chapters.map((chapter) => [chapter.slug, Boolean(chapter.frozen)]));
+  const validations = await validateChangeSet({ read: (path) => store.read(path) }, changeset, { decisionsContent: decisions?.content ?? null, frozen, approvals: [], language });
+  return validations.filter((entry) => entry.severity === "blocking").map((entry) => entry.message);
+}
+
+/**
+ * Finalizes a run that ended (its status final): the drafts, the memory and, under `delegate`/`replace`, the application. Pure of side effects
+ * on the store: the caller commits the changes with the run's end.
+ */
+export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input: { state: EditorialRunState }): Promise<EditorialFinalization> {
+  let state = structuredClone(input.state);
+  const now = ports.now();
+  const italian = isItalian(ports.language);
+  const changes: BookFileChange[] = [...(await memoryChanges(ports.store, state, now))];
+  const preset = editorialPreset(state.config.preset);
+  if (!state.proposed || state.status === "cancelled" || state.status === "failed") return { state, changes };
+  const payload = await loadPayload(ports.store, state, state.proposed);
+  if (!payload) return { state, changes };
+  const snapshot = await loadBookSnapshot(ports.store);
+  const outline = await loadOutline(ports.store, snapshot);
+  const open = [...state.open];
+  const say = (en: string, it: string) => open.push(italian ? it : en);
+
+  if (preset.payload === "prose" || preset.payload === "resolution") {
+    const number = state.config.scope.chapter;
+    const chapter = snapshot.chapters.find((entry) => entry.number === number);
+    if (!chapter) {
+      say("The chapter of the run is not written: its prose stays in the run.", "Il capitolo del giro non è scritto: la sua prosa resta nel giro.");
+      return { state: { ...state, open }, changes };
+    }
+    const base = await loadPayload(ports.store, state, "base");
+    const scenes = proseScenes(payload, base?.kind === "prose" ? base : undefined);
+    if (!scenes.length) return { state, changes };
+    const candidateId = newUid("candidate");
+    const read = async (path: string) => {
+      const file = await ports.store.read(path);
+      return file ? { content: file.content, hash: file.hash } : null;
+    };
+    const written = await writeProseCandidate({ read, chapter: { slug: chapter.slug, ...(chapter.uid ? { uid: chapter.uid } : {}), title: chapter.title }, scenes: scenes.map((scene) => ({ ...(chapter.paragraphs.some((paragraph) => paragraph.slug === scene.key) ? { slug: scene.key } : {}), number: scene.number, title: scene.title, body: scene.text })), candidateId, run: state.config.runId, origin: "editorial", now });
+    changes.push(...written.changes);
+    state.open = open;
+    if (state.config.apply !== "delegate" && state.config.apply !== "replace") return { state, changes };
+    // The draft is applied only from what the commit of the draft will have written: the promotion reads the files as they will be.
+    const pending = new Map(written.changes.map((change) => [change.path, change.content]));
+    const readAfter = async (path: string) => {
+      if (pending.has(path)) {
+        const content = pending.get(path);
+        return content === null || content === undefined ? null : { content, hash: "pending" };
+      }
+      return read(path);
+    };
+    if (state.config.apply === "delegate") {
+      const choice = await askDirectorChoice(ports, { current: base ? renderPayload(base, { forReaders: true }) : "", draft: renderPayload({ kind: "prose", scenes }, { forReaders: true }), seed: state.config.runId });
+      state.usage = { ...state.usage, calls: state.usage.calls + 1 };
+      if (!choice || choice.choice !== "draft") {
+        say(choice ? (choice.choice === "current" ? `The Director kept the active text: ${choice.rationale}` : `The Director asks you to choose: ${choice.rationale}`) : "The Director's choice could not be read: nothing was applied.", choice ? (choice.choice === "current" ? `Il Direttore ha tenuto il testo attivo: ${choice.rationale}` : `Il Direttore chiede a te di scegliere: ${choice.rationale}`) : "La scelta del Direttore non si legge: non è stato applicato nulla.");
+        return { state: { ...state, open }, changes };
+      }
+    }
+    const promotion = await promoteProseCandidate({ read: readAfter, chapterSlug: chapter.slug, now, by: state.config.apply === "replace" ? "author" : "director", candidateId });
+    const finalChanges = promotion.changes.map((change) => (change.expectedHash === "pending" ? { ...change, expectedHash: undefined } : change));
+    const blocked = await blockedByGuards(ports.store, finalChanges.filter((change) => !pending.has(change.path)), snapshot, ports.language);
+    if (blocked.length) {
+      say(`Not applied: ${blocked.join("; ")}`, `Non applicato: ${blocked.join("; ")}`);
+      return { state: { ...state, open }, changes };
+    }
+    const merged = new Map(changes.map((change) => [change.path, change]));
+    for (const change of finalChanges) merged.set(change.path, { ...change, expectedHash: merged.get(change.path)?.expectedHash ?? change.expectedHash });
+    return { state: { ...state, status: "applied", open }, changes: [...merged.values()] };
+  }
+
+  if (["overview", "synopsis", "chapter-design", "scene-plan"].includes(preset.payload)) {
+    const drafts = await synopsisDrafts(state, payload, outline, ports.store, now);
+    changes.push(...drafts.changes);
+    state.open = open;
+    if ((state.config.apply !== "delegate" && state.config.apply !== "replace") || !drafts.candidates.length) return { state, changes };
+    const files = [...snapshot.files.keys()].filter(isDesignFile);
+    const designFiles = (await Promise.all(files.map((path) => ports.store.read(path)))).filter((file): file is NonNullable<typeof file> => Boolean(file)).map((file) => ({ path: file.path, content: file.content }));
+    let applied = 0;
+    for (const change of drafts.changes) {
+      if (!change.path.startsWith("editorial/candidates/synopsis/") || change.content === null) continue;
+      const candidate = readSynopsisCandidate(change.content, change.path).value;
+      if (!candidate) continue;
+      const entry = candidate.target.kind === "book" ? undefined : entryOf(outline, candidate.target.number ?? 0);
+      const book = candidate.target.kind === "book" ? outline.book ?? undefined : undefined;
+      const active = book ? { title: book.title, body: book.body, contentDigest: book.contentDigest, frontmatter: book.frontmatter, ...(book.hash ? { hash: book.hash } : {}), path: OUTLINE_BOOK_FILE } : entry ? { ...entry } : null;
+      if (state.config.apply === "delegate") {
+        const choice = await askDirectorChoice(ports, { current: activeText("synopsis", { ...(entry ? { entry } : {}), ...(book ? { book } : {}) }), draft: candidateText(candidate), seed: `${state.config.runId}:${candidate.id}` });
+        state.usage = { ...state.usage, calls: state.usage.calls + 1 };
+        if (!choice || choice.choice === "needs_author") {
+          say(`Chapter ${candidate.target.number ?? "-"}: the Director asks you to choose.`, `Capitolo ${candidate.target.number ?? "-"}: il Direttore chiede a te di scegliere.`);
+          continue;
+        }
+        if (choice.choice === "current") {
+          const kept = keepCurrentChanges({ ...candidate, hash: undefined }, "director", now, choice.rationale);
+          for (const keep of kept) {
+            const index = changes.findIndex((existing) => existing.path === keep.path);
+            if (index >= 0) changes[index] = { ...keep, expectedHash: changes[index].expectedHash };
+          }
+          continue;
+        }
+      }
+      try {
+        const used = await useDraftChanges({ ...candidate, hash: undefined }, active, { by: state.config.apply === "replace" ? "author" : "director", authorDelegated: true, now, language: ports.language, files: designFiles });
+        const blocked = await blockedByGuards(ports.store, used.changes.filter((next) => !next.path.startsWith("editorial/") && !next.path.startsWith("history/")), snapshot, ports.language);
+        if (blocked.length) {
+          say(`Chapter ${candidate.target.number ?? "-"} not applied: ${blocked.join("; ")}`, `Capitolo ${candidate.target.number ?? "-"} non applicato: ${blocked.join("; ")}`);
+          continue;
+        }
+        for (const next of used.changes) {
+          const index = changes.findIndex((existing) => existing.path === next.path);
+          if (index >= 0) changes[index] = { ...next, expectedHash: changes[index].expectedHash };
+          else changes.push(next);
+        }
+        applied += 1;
+      } catch (error) {
+        say(`Chapter ${candidate.target.number ?? "-"} not applied: ${error instanceof Error ? error.message : String(error)}`, `Capitolo ${candidate.target.number ?? "-"} non applicato: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return { state: { ...state, ...(applied ? { status: "applied" as const } : {}), open }, changes };
+  }
+  // A review, a proposal, a comparison: what the run produced stays in the run (and its ideas in the memory).
+  return { state: { ...state, open }, changes };
+}
+
+/** The path of the entry a synopsis candidate is about (for the interface: where the active version is). */
+export function synopsisCandidateActivePath(candidate: Pick<SynopsisCandidate, "target">): string | null {
+  if (candidate.target.kind === "book") return OUTLINE_BOOK_FILE;
+  return candidate.target.number ? outlineChapterPath(candidate.target.number) : null;
+}

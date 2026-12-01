@@ -210,7 +210,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
   const attempts = config.limits.maxRetries + 1;
   const cacheKey = `${config.runId}/${step.role}`;
   const extra = await providerText(ports, state, material, step.role);
-  const memory = [extra.memory, rejectedText(material, state)].filter(Boolean).join("\n\n");
+  const memory = [extra.memory, material.memoryText, rejectedText(material, state)].filter(Boolean).join("\n\n");
 
   if (step.phase === "materialize" || step.phase === "final-materialize") {
     const working = workingPayload(state, payloads, material.base, step.round);

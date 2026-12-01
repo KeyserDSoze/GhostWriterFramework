@@ -14,3 +14,4 @@ export * from "./estimate.js";
 export * from "./memory/index.js";
 export * from "./changes/index.js";
 export * from "./versions/index.js";
+export * from "./finalize.js";

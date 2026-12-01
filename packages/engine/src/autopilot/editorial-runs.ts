@@ -6,6 +6,7 @@ import { isEditorialRunId, runStatePath, serializeEditorialRun } from "../editor
 import { editorialServicesFor } from "../editorial/services.js";
 import { recordStep, stopRun, type EditorialStepOutcome } from "../editorial/state.js";
 import { executeEditorialStep, stepSummary } from "../editorial/steps.js";
+import { finalizeEditorialRun } from "../editorial/finalize.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
 import { isItalian } from "../util/text.js";
 import type { TaskContext, TaskResult } from "./tasks.js";
@@ -123,7 +124,7 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const changes: BookFileChange[] = [];
   if (plan.kind === "stop") {
     run = stopRun(run, plan.status, plan.code, plan.message, at);
-    const finalized = services.finalize ? await services.finalize({ store: ctx.store, state: run, ai: ctx.ai, now: ctx.now, language: ctx.language }) : null;
+    const finalized = run.status === "paused" ? null : services.finalize ? await services.finalize({ store: ctx.store, state: run, ai: ctx.ai, now: ctx.now, language: ctx.language }) : await finalizeEditorialRun({ store: ctx.store, ai: ctx.ai, now: ctx.now, language: run.config.language }, { state: run });
     if (finalized) {
       run = finalized.state;
       changes.push(...finalized.changes);

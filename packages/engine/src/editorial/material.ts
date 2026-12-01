@@ -13,6 +13,7 @@ import type { GhostwriterProfile } from "../profiles/ghostwriter.js";
 import type { ReaderPersonaProfile } from "../profiles/readers.js";
 import { mergeWildcards, parseWildcard, wildcardFilePaths, type WildcardProfile } from "../profiles/wildcards.js";
 import { IDEAS_JOURNAL_FILE, parseIdeasJournal, rejectedIdeas } from "../wildcards/journal.js";
+import { IDEAS_ARCHIVE_FILE, memoryBlock, memoryForTarget, readIdeasArchive } from "./memory/index.js";
 import { BIBLE_VISION_FILE, composeAuthorVision, visionBlock, visionFreedom, type AuthorVision } from "../vision/constitution.js";
 import { truncate } from "../util/text.js";
 import type { EditorialPayload, ProsePayload } from "./payloads.js";
@@ -63,6 +64,8 @@ export interface EditorialMaterial {
   base?: EditorialPayload;
   /** The rejected ideas of the book (the journal of the room), so that no agent proposes them again. */
   rejected: string[];
+  /** The editorial memory of the scope (decisions, rejected ideas with their reasons, accepted ones not yet in the text), as a prompt block. */
+  memoryText: string;
   director: DirectorProfile;
   brainstormer: BrainstormerProfile;
   ghostwriter: GhostwriterProfile | null;
@@ -96,7 +99,7 @@ export function scopeChapter(config: EditorialRunConfig): number | undefined {
 }
 
 function entryText(entry: OutlineChapterEntry, full: boolean): string {
-  const design = entry.design ? Object.entries(entry.design).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join("; ") : String(value)}`).join("\n") : "";
+  const design = entry.design ? Object.entries(entry.design).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.map((item) => (typeof item === "string" ? item : JSON.stringify(item))).join("; ") : typeof value === "string" ? value : JSON.stringify(value)}`).join("\n") : "";
   return full ? `Chapter ${entry.number}: ${entry.title}\n${entry.body}${design ? `\n${design}` : ""}` : `Chapter ${entry.number}: ${entry.title} — ${entry.body.split("\n")[0]}`;
 }
 
@@ -172,13 +175,14 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
   const number = scopeChapter(config);
   const chapter = number !== undefined ? snapshot.chapters.find((entry) => entry.number === number) : undefined;
   const entry = number !== undefined ? outline.chapters.find((item) => item.number === number) : undefined;
-  const [visionFile, themes, world, decisionsFile, outlineBook, journal] = await Promise.all([
+  const [visionFile, themes, world, decisionsFile, outlineBook, journal, archive] = await Promise.all([
     readText(store, BIBLE_VISION_FILE),
     readText(store, BIBLE_THEMES_FILE),
     readText(store, BIBLE_WORLD_FILE),
     readText(store, BIBLE_DECISIONS_FILE),
     readText(store, OUTLINE_BOOK_FILE),
     readText(store, IDEAS_JOURNAL_FILE),
+    readText(store, IDEAS_ARCHIVE_FILE),
   ]);
   const vision = composeAuthorVision({ vision: visionFile, themes, world, decisions: decisionsFile, outlineBook });
   const decisions = readBibleDecisions(decisionsFile).value;
@@ -219,6 +223,7 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     readerStory,
     ...(base ? { base } : {}),
     rejected: rejectedIdeas(parseIdeasJournal(journal), 30),
+    memoryText: memoryBlock(memoryForTarget({ journal: parseIdeasJournal(journal), archive: archive ? readIdeasArchive(archive).value : null, decisions }, { ...(number !== undefined ? { chapters: [number] } : {}), targetRefs: [config.scope.ref], limit: 30, maxChars: 5000, language }), language),
     director,
     brainstormer,
     ghostwriter,
