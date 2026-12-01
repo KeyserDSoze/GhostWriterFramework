@@ -25,7 +25,7 @@ export class AutopilotNoProgressError extends Error {
   readonly progress: { attempts: number; marker: string };
 
   constructor(task: string, marker: string, attempts: number) {
-    super(`The autopilot completed "${task}" ${attempts} times, but the planner still selected the same unfinished work. It stopped before starting another identical attempt. Work marker: ${marker}.`);
+    super(`The autopilot stopped after ${attempts} identical successful attempts of "${task}": the planner still selected the same unfinished work. Work marker: ${marker}.`);
     this.name = "AutopilotNoProgressError";
     this.progress = { attempts, marker };
   }

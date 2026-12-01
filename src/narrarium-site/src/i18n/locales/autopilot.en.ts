@@ -650,7 +650,7 @@ const autopilotEn = {
         },
         progress: {
           title: "The autopilot made no progress",
-          explain: "The same step selected the exact same unfinished work after it had already succeeded several times. Narrarium stopped before another identical AI call, so retrying now will not silently repeat the same work.",
+          explain: "The planner selected the same unfinished work after several successful steps. Narrarium stopped before another identical AI call.",
           short: "No progress",
         },
         unknown: {

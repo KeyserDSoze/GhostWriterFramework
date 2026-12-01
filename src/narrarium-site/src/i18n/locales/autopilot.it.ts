@@ -650,7 +650,7 @@ const autopilotIt = {
         },
         progress: {
           title: "L'autopilot non ha fatto progressi",
-          explain: "Lo stesso passo ha selezionato esattamente lo stesso lavoro non concluso anche dopo essere riuscito più volte. Narrarium si è fermato prima di un'altra chiamata AI identica, invece di ripetere lo stesso lavoro senza rendertene conto.",
+          explain: "Il planner ha selezionato lo stesso lavoro non concluso dopo più passi riusciti. Narrarium si è fermato prima di un'altra chiamata AI identica.",
           short: "Nessun progresso",
         },
         unknown: {
