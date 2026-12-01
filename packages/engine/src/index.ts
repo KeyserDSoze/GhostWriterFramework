@@ -128,6 +128,8 @@ export * from "./autopilot/speed.js";
 export * from "./refs/index.js";
 export * from "./vision/index.js";
 export * from "./saga/index.js";
+export * from "./graph/index.js";
+export * from "./quality/index.js";
 export * from "./editorial/index.js";
 export * from "./editorial/services.js";
 export * from "./autopilot/editorial-runs.js";

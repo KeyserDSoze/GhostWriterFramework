@@ -1,6 +1,7 @@
 import { referencedChapterNumber } from "../book/context.js";
 import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, OUTLINE_DESIGN_FIELDS, OUTLINE_DESIGN_LABELS, isLedgerEmpty, requireBibleThemes, requireBibleWorld, readSecretLedger, type OutlineChapterDesign, type OutlineDesignKey, type SecretLedger } from "../book/design.js";
-import { BIBLE_THREADS_FILE, requireBibleThreads } from "../book/bible.js";
+import { BIBLE_THREADS_FILE } from "../book/bible.js";
+import { requireThreadsView } from "../graph/threads-view.js";
 import type { OutlineChapterEntry, OutlineReader } from "../book/outline.js";
 import type { BookSnapshot } from "../book/snapshot.js";
 import type { BookStore } from "../book/store.js";
@@ -205,7 +206,7 @@ export async function bibleConstraints(store: BookStore, snapshotOrLimit?: BookS
   const language = snapshot?.book.language;
   const themes = requireBibleThemes(themesFile?.content, language);
   const world = requireBibleWorld(worldFile?.content, language);
-  const threads = requireBibleThreads(threadsFile?.content, language);
+  const threads = requireThreadsView(threadsFile?.content, language);
   const guidelinePaths = [...(snapshot?.files.keys() ?? [])].filter((path) => /^guidelines\/[^/]+\.md$/.test(path) && path !== "guidelines/images.md").sort().slice(0, 12);
   const guidelines = await Promise.all(guidelinePaths.map(async (path) => {
     const file = await store.read(path);

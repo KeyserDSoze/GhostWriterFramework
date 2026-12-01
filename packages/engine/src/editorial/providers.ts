@@ -14,7 +14,7 @@ import type { EditorialRole } from "./types.js";
  * the saga's plan: they read the text.
  */
 
-export const SAGA_CONTEXT_MAX_CHARS = 8000;
+export const EDITORIAL_SAGA_CONTEXT_MAX_CHARS = 8000;
 
 /** The roles that may know the saga's plan (the agents of the design and the review); the readers of a first reading do not. */
 export function roleKnowsSaga(role: EditorialRole): boolean {
@@ -44,7 +44,7 @@ export function sagaContextProvider(input: {
     const visionText = vision ? visionBlock(composeAuthorVision({ sagaVision: vision }), { language: snapshot.book.language }) : "";
     return sagaContextBlock(
       { scope, manifest, ...(visionText ? { vision: visionText } : {}) },
-      { viewer: { kind: "agent", allowedBooks: input.allowedBooks(), ...(snapshot.book.uid ? { position: { book: snapshot.book.uid } } : {}) }, maxChars: SAGA_CONTEXT_MAX_CHARS, language: snapshot.book.language },
+      { viewer: { kind: "agent", allowedBooks: input.allowedBooks(), ...(snapshot.book.uid ? { position: { book: snapshot.book.uid } } : {}) }, maxChars: EDITORIAL_SAGA_CONTEXT_MAX_CHARS, language: snapshot.book.language },
     );
   };
 }
