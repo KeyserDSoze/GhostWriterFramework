@@ -5,7 +5,7 @@ import { DESIGN_CRITERIA } from "../autopilot/design-review-types.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
 import { sha256Hex } from "../util/hash.js";
 
-const TEST_QUALITY = { version: 1 as const, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } };
+const TEST_QUALITY = { version: 1 as const, chapter: { directorMinimum: 7 }, book: { directorMinimum: 7 } };
 
 export interface TestingAutopilotSessionConfig extends AutopilotSessionConfig {
   /** Keep Planning gates manual in a test that asserts the real planning contract. */
@@ -13,17 +13,18 @@ export interface TestingAutopilotSessionConfig extends AutopilotSessionConfig {
 }
 
 /**
- * Test-only session for runs whose subject is not author approval. It crosses the real CAS gates explicitly and uses permissive
- * quality thresholds so the test can exercise later work without weakening production behavior.
+ * Test-only session for runs whose subject is not author approval. It records deterministic author decisions with the same CAS
+ * transitions so the test can exercise later work without weakening production behavior.
  */
 export class TestingAutopilotSession extends AutopilotSession {
   private autoPlanning: boolean;
   private pausedAfterPlan = false;
-  private planningControl: { enabled: boolean };
+  private preserveDesignStop = false;
+  private planningControl: { enabled: boolean; preserveDesignStop: boolean };
 
   constructor(config: TestingAutopilotSessionConfig) {
     const { manualPlanning, ...session } = config;
-    const planningControl = { enabled: manualPlanning !== true };
+    const planningControl = { enabled: manualPlanning !== true, preserveDesignStop: false };
     super({ ...session, [TESTING_PLANNING_CONTROL]: planningControl });
     this.autoPlanning = manualPlanning !== true;
     this.planningControl = planningControl;
@@ -31,7 +32,10 @@ export class TestingAutopilotSession extends AutopilotSession {
 
   override async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
     if (typeof options.options?.pauseAfterPlan === "boolean") this.pausedAfterPlan = options.options.pauseAfterPlan;
-    this.planningControl.enabled = this.autoPlanning && !this.pausedAfterPlan;
+    if (options.design !== undefined) this.preserveDesignStop = options.design !== false;
+    else if (options.solutions || options.resolve) this.preserveDesignStop = true;
+    this.planningControl.enabled = this.autoPlanning && !this.pausedAfterPlan && options.afterRestart !== true;
+    this.planningControl.preserveDesignStop = this.preserveDesignStop;
     const review = options.options?.review;
     const requested = review === null
       ? options

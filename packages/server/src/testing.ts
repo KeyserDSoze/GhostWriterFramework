@@ -1,5 +1,11 @@
 /** Test entry (bundled to dist/testing.mjs, never published). */
-export { startNarrariumServer, errorStatus, type NarrariumServerOptions, type RunningNarrariumServer } from "./server.js";
+import { TestingAutopilotSession } from "narrarium-engine/testing";
+import { startNarrariumServer as startServer, type NarrariumServerOptions } from "./server.js";
+
+export async function startNarrariumServer(options: NarrariumServerOptions) {
+  return startServer({ ...options, autopilotSession: options.autopilotSession ?? TestingAutopilotSession });
+}
+export { errorStatus, type NarrariumServerOptions, type RunningNarrariumServer } from "./server.js";
 export { DataDirectory, DEFAULT_ORIGINS, aiCallsSettingsOf, loadServerConfig, normalizeOrigin, parseAiCallsSettings, publicLabel } from "./config.js";
 export { Auth } from "./auth.js";
 export { Vault } from "./vault.js";

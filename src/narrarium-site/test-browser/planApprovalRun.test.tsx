@@ -25,6 +25,7 @@ import { AutopilotPage } from "@/pages/AutopilotPage";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
+import { TEST_REVIEW_QUALITY } from "./helpers/planning";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
@@ -64,7 +65,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear();
-  const state = createAutopilotState(new Date("2026-11-21T10:00:00.000Z"), { idea: "A harbor town built on glass hides a lie.", wordsPerScene: 300 }, { pauseAfterPlan: true, readersOnPlan: true, maxReaders: 2 });
+  const state = createAutopilotState(new Date("2026-11-21T10:00:00.000Z"), { idea: "A harbor town built on glass hides a lie.", wordsPerScene: 300 }, { pauseAfterPlan: true, readersOnPlan: true, maxReaders: 2, review: { quality: TEST_REVIEW_QUALITY } });
   local = new MemoryBookStore({ ...seedBookFiles({ chapters: 3 }), [AUTOPILOT_STATE_FILE]: JSON.stringify(state) });
   mocks.local = local;
   ai = createFakeAutopilotAi({ chapters: 3 });

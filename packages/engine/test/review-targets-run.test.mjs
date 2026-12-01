@@ -28,7 +28,7 @@ test("a book with readers and no target for them is reviewed as it always was: t
   assert.equal(state.status, "completed", state.lastError?.message);
   assert.deepEqual(reviewSteps(ai), ["reader", "reader", "summary", "autopilot:specialists", "autopilot:director-review", "autopilot:repair", "autopilot:consolidate", "director:book"]);
   const [only, ...others] = roundsOf(state);
-  assert.deepEqual([others.length, only.director, only.readers, only.verdict, only.accepted, Object.keys(only).sort()], [0, 9, 3, "approve", 1, ["accepted", "director", "readers", "rejected", "verdict"]], "the round is the one it always was: no round number, no vote of each reader, no reading of its own");
+  assert.deepEqual([others.length, only.director, only.readers, only.verdict, only.accepted, Object.keys(only).sort()], [0, 9, 3, "approve", 1, ["accepted", "contentDigest", "director", "readers", "rejected", "verdict"]], "the round is the one it always was: no round number, no vote of each reader, no reading of its own");
   assert.equal(state.review, null);
   assert.doesNotMatch(ai.decided[0].user, /READERS' TARGETS|readers' targets/, "the director's prompt is the one it always was");
 });
@@ -46,7 +46,8 @@ test("a policy that only leaves readers out asks nothing more: the same calls, a
   assert.equal(left.readings.length, 3, "the reader that does not count is still read");
   assert.equal(roundsOf(first.state)[0].readers, 5.3, "the average of all three, as it was");
   assert.deepEqual(roundsOf(second.state)[0], { ...roundsOf(first.state)[0], readers: 6.5, readerVotes: { [GENERAL]: 7, [EMOTIONAL]: 6, [CRITICAL]: 3 }, round: 1 }, "the average of the two that count; every vote is kept, with the round");
-  assert.deepEqual(second.state.options.review, { readersExcluded: [CRITICAL] });
+  assert.deepEqual(second.state.options.review.readersExcluded, [CRITICAL]);
+  assert.deepEqual(second.state.options.review.quality, { version: 1, chapter: { directorMinimum: 7 }, book: { directorMinimum: 7 } });
 });
 
 test("the readers read the chapter again after the director's corrections, and it is closed when their average is reached: the first-draft vote stays in the history", async () => {
@@ -57,7 +58,9 @@ test("the readers read the chapter again after the director's corrections, and i
   assert.deepEqual(reviewSteps(ai), ["reader", "reader", "summary", "autopilot:specialists", "autopilot:director-review", "autopilot:repair", "reader", "reader", "summary", "autopilot:consolidate", "director:book"]);
   const rounds = roundsOf(state);
   assert.deepEqual(rounds.map((round) => [round.director, round.readers, round.round, round.reading]), [[8, 6, 1, undefined], [undefined, 8, 1, "end"]], "the first reading is in the round of the director, the second is a round of its own with its round number");
-  assert.deepEqual(rounds[1], { readers: 8, readerVotes: { [GENERAL]: 8, [EMOTIONAL]: 8 }, round: 1, reading: "end" });
+  assert.match(rounds[1].contentDigest, /^[0-9a-f]{16}$/);
+  const { contentDigest: _digest, ...secondReading } = rounds[1];
+  assert.deepEqual(secondReading, { readers: 8, readerVotes: { [GENERAL]: 8, [EMOTIONAL]: 8 }, round: 1, reading: "end" });
   assert.equal(state.plan.chapters[0].score, 8, "the director's vote is the chapter's");
   assert.equal(insights(events, "readersTargetMissed").length, 0, "nothing stood in the way");
   assert.equal(ai.decided.length, 1, "one round of the director");

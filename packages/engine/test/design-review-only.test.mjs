@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
 
 // A review of the design on request: the chapters of the Synopsis that are not written are judged chapter by chapter and, for the whole design, its structure is analysed; nothing
 // is designed or written, the design that was kept is not touched, and the run stops. The author decides about the findings: asks the autopilot to fix one, takes it herself, or
@@ -9,7 +9,6 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/t
 
 const {
   AutopilotDesignError,
-  AutopilotSession,
   FINDING_ACTIONS,
   STALE_SIGNATURE,
   beginDesignReview,
@@ -84,7 +83,7 @@ async function describedBook(extra = {}) {
 
 function makeSession(store, ai) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   session.subscribe((event) => events.push(event));
   return { session, events, state: () => parseAutopilotState(store.files.get(STATE)) };
 }

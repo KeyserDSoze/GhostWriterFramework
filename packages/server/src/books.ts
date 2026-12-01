@@ -73,6 +73,8 @@ export interface BookRegistryOptions {
   /** What the server spends on AI: the owner's switch and caps are checked before every call, and every attempt is counted. */
   spend: SpendLedger;
   autopilot?: AutopilotTuning;
+  /** @internal Test bundles may supply a subclass with deterministic author decisions. */
+  autopilotSession?: typeof AutopilotSession;
   /** Override the GitHub clone URL (tests use a local bare repository). */
   githubRemoteUrl?: (owner: string, repo: string) => string;
   /** The server's own GitHub connection: what a book registered with `githubAuth: "connection"` gets its token from. Without it no book can use one. */
@@ -298,7 +300,7 @@ export class BookRegistry {
       book,
       store,
       git,
-      session: new AutopilotSession({
+      session: new (this.options.autopilotSession ?? AutopilotSession)({
         bookId: book.bookId,
         store,
         ai: this.aiFor(book.bookId),

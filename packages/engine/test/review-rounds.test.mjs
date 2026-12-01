@@ -16,6 +16,8 @@ const filesWith = (maxReviewRounds = 3, chapters = 7) => ({ ...seedBookFiles({ c
 
 const stateOf = (store) => parseAutopilotState(store.files.get(STATE));
 const roundsOf = (state) => state.plan.chapters.map((chapter) => chapter.rounds);
+const votesOnly = (rounds) => rounds?.map(({ contentDigest: _digest, ...round }) => round);
+const chapterVotesOnly = (state) => roundsOf(state).map(votesOnly);
 
 function reply(json) {
   return { text: JSON.stringify(json), json, usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: 0 }, model: "fake-model", provider: "fake", cost: 0.001, currency: "USD" };
@@ -104,15 +106,16 @@ test("a book of three chapters with one to three rounds each: every round that c
   const { state } = await run(ai, THREE);
   assert.equal(state.status, "completed", state.lastError?.message);
   assert.deepEqual(roundsOf(state).map((rounds) => rounds?.length), [1, 2, 3], "one entry for every round");
-  assert.deepEqual(roundsOf(state), [1, 2, 3].map((chapter) => expectedFor(ai, chapter)), "the votes are the ones the director and the readers gave");
+  assert.deepEqual(chapterVotesOnly(state), [1, 2, 3].map((chapter) => expectedFor(ai, chapter)), "the votes are the ones the director and the readers gave");
   assert.deepEqual(roundsOf(state)[2].map((round) => round.director), [5, 6.5, 8.5]);
   assert.deepEqual(roundsOf(state)[1].map((round) => round.accepted), [1, 0], "the fix of the first round, none in the second");
   assert.ok(roundsOf(state)[0][0].rejected >= 1, "what the director turned down is counted too");
   assert.deepEqual(roundsOf(state).map((rounds) => rounds.map((round) => "readers" in round)), [[true], [true, false], [true, false, false]], "the readers read the chapter once, in its first round: they are not asked again, and are not in the rounds that follow");
   for (const rounds of roundsOf(state)) for (const round of rounds) {
-    assert.deepEqual(Object.keys(round).filter((key) => !["director", "readers", "verdict", "accepted", "rejected"].includes(key)), [], "nothing but the four numbers and the verdict");
+    assert.deepEqual(Object.keys(round).filter((key) => !["director", "readers", "verdict", "accepted", "rejected", "contentDigest"].includes(key)), [], "nothing but the votes, verdict and rated revision digest");
     assert.ok(round.verdict === "approve" || round.verdict === "revise", JSON.stringify(round));
-    for (const [key, value] of Object.entries(round)) if (key !== "verdict") assert.ok(typeof value === "number" && value >= 0, JSON.stringify(round));
+    assert.match(round.contentDigest, /^[0-9a-f]{16}$/);
+    for (const [key, value] of Object.entries(round)) if (!["verdict", "contentDigest"].includes(key)) assert.ok(typeof value === "number" && value >= 0, JSON.stringify(round));
     assert.ok(Number.isInteger(round.accepted) && Number.isInteger(round.rejected));
     assert.ok(round.director >= 0 && round.director <= 10 && Math.round(round.director * 10) === round.director * 10, "a vote of 0-10 with one decimal at most");
   }
@@ -140,21 +143,21 @@ test("the history agrees with the review cycle in the state while it runs, which
   assert.equal(middle.review.round, 1);
   assert.equal(middle.review.directorDone, true);
   assert.deepEqual(middle.review.history.map((entry) => [entry.round, entry.score, entry.accepted, entry.rejected]), [[1, 6, 1, ai.decided[1].rejected]]);
-  assert.deepEqual(middle.plan.chapters[1].rounds, [{ director: 6, readers: 8.5, verdict: "revise", accepted: 1, rejected: ai.decided[1].rejected }], "the compact record says the same as the history of the review");
+  assert.deepEqual(votesOnly(middle.plan.chapters[1].rounds), [{ director: 6, readers: 8.5, verdict: "revise", accepted: 1, rejected: ai.decided[1].rejected }], "the compact record says the same as the history of the review");
   assert.equal("rounds" in middle.plan.chapters[2], false, "a chapter that was not reviewed has none");
 
   await session.start();
   await session.waitForIdle();
   const done = stateOf(store);
   assert.equal(done.status, "completed", done.lastError?.message);
-  assert.deepEqual(roundsOf(done), [1, 2, 3].map((chapter) => expectedFor(ai, chapter)), "what the first run saved is still there, and nothing was recorded twice");
+  assert.deepEqual(chapterVotesOnly(done), [1, 2, 3].map((chapter) => expectedFor(ai, chapter)), "what the first run saved is still there, and nothing was recorded twice");
 });
 
 test("the history survives the closing of the chapters and every resume: a run cut into steps of one, each in a new session, ends with the very same rounds", async () => {
   const whole = scriptedAi(SCRIPT, READER_SCORES);
   const uninterrupted = (await run(whole, THREE)).state;
   assert.equal(uninterrupted.status, "completed");
-  assert.deepEqual(roundsOf(uninterrupted), [1, 2, 3].map((chapter) => expectedFor(whole, chapter)), "the rounds of the run that was not interrupted are the ones the director gave");
+  assert.deepEqual(chapterVotesOnly(uninterrupted), [1, 2, 3].map((chapter) => expectedFor(whole, chapter)), "the rounds of the run that was not interrupted are the ones the director gave");
 
   const ai = scriptedAi(SCRIPT, READER_SCORES);
   const store = new MemoryBookStore(filesWith(3, 3));
@@ -170,7 +173,7 @@ test("the history survives the closing of the chapters and every resume: a run c
   }
   assert.equal(state.status, "completed");
   assert.ok(runs >= 30, `${runs} runs of one step each`);
-  assert.deepEqual(roundsOf(state), [1, 2, 3].map((chapter) => expectedFor(ai, chapter)), "no round lost by a resume, none counted twice");
+  assert.deepEqual(chapterVotesOnly(state), [1, 2, 3].map((chapter) => expectedFor(ai, chapter)), "no round lost by a resume, none counted twice");
   assert.deepEqual(roundsOf(state), roundsOf(uninterrupted));
   assert.deepEqual(ai.decided, whole.decided, "and the director was asked exactly as many times");
 });
@@ -179,14 +182,14 @@ test("a chapter that is rewritten adds the rounds of its new review to the ones 
   const ai = scriptedAi({ 1: [["approve", 8, false], ["revise", 5, true], ["approve", 9, false]] }, { 1: { "standard-general": 6, "standard-emotional": 8 } });
   const { state, session, store } = await run(ai, ONE);
   assert.equal(state.status, "completed");
-  assert.deepEqual(state.plan.chapters[0].rounds, [{ director: 8, readers: 7, verdict: "approve", accepted: 0, rejected: ai.decided[0].rejected }]);
+  assert.deepEqual(votesOnly(state.plan.chapters[0].rounds), [{ director: 8, readers: 7, verdict: "approve", accepted: 0, rejected: ai.decided[0].rejected }]);
 
   await session.intervene({ scope: "rewrite", text: "Make Orrin kinder." });
   await session.start();
   await session.waitForIdle();
   const rewritten = stateOf(store);
   assert.equal(rewritten.status, "completed", rewritten.lastError?.message);
-  assert.deepEqual(rewritten.plan.chapters[0].rounds, [
+  assert.deepEqual(votesOnly(rewritten.plan.chapters[0].rounds), [
     { director: 8, readers: 7, verdict: "approve", accepted: 0, rejected: ai.decided[0].rejected },
     { director: 5, verdict: "revise", accepted: 1, rejected: ai.decided[1].rejected },
     { director: 9, verdict: "approve", accepted: 0, rejected: ai.decided[2].rejected },
@@ -229,7 +232,7 @@ test("the rounds of a chapter go on being there when the author raises the numbe
   assert.equal(extended.status, "completed", extended.lastError?.message);
   assert.equal(extended.plan.chapters.length, 7);
   assert.deepEqual(roundsOf(extended).slice(0, 6), before, "the six chapters that were written keep what they have");
-  assert.deepEqual(extended.plan.chapters[6].rounds, [{ director: 7 + (6 % 3), verdict: "approve", accepted: 0, rejected: 0 }], "and the new one has its own");
+  assert.deepEqual(votesOnly(extended.plan.chapters[6].rounds), [{ director: 7 + (6 % 3), verdict: "approve", accepted: 0, rejected: 0 }], "and the new one has its own");
 });
 
 // ─── Old plans, odd plans ───────────────────────────────────────────────────

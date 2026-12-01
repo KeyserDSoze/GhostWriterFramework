@@ -29,6 +29,7 @@ import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { markGitHubCredentialRejected } from "@/github/remoteAvailability";
 import { FakeBookServer, PIN } from "./helpers/fakeBookServer";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
+import { acknowledgeRuntimePlanning, TEST_REVIEW_QUALITY } from "./helpers/planning";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
 
@@ -37,7 +38,7 @@ const GITHUB_BOOK: BookEntry = { ...BOOK, storageMode: "github", owner: "acme", 
 const SERVER_BOOK: BookEntry = { ...BOOK, autopilotHost: "server" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
 
 let runtime: BrowserAutopilotRuntime;
 let server: FakeBookServer;
@@ -74,6 +75,11 @@ const feed = () => useAutopilotStore.getState().feed.map((entry) => entry.event)
 const ended = () => feed().filter((event): event is Extract<AutopilotEvent, { type: "run-ended" }> => event.type === "run-ended");
 const stopped = () => vi.waitFor(() => expect(runtime.isRunningHere(BOOK.id)).toBe(false), { timeout: 20_000 });
 const savedState = () => JSON.parse(local.files.get("autopilot/state.json") ?? "null");
+
+async function approvePlanning(bookId: string) {
+  await acknowledgeRuntimePlanning(runtime, bookId, savedState());
+  await runtime.start(bookId, { options: { review: { quality: TEST_REVIEW_QUALITY } } });
+}
 
 function useBook(book: BookEntry, patch: Record<string, unknown> = {}) {
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [book], aiIntegrations: [{ id: "ai-1" } as never], defaultGitHubToken: "ghp_token", personalServer: CONNECTION, ...patch } });
@@ -180,12 +186,13 @@ describe("the limits of one run in this browser", () => {
       await stopped();
       expect(feed().filter((event) => event.type === "task-finished")).toHaveLength(round);
     }
-    expect(ended().map((event) => event.code)).toEqual(["stepLimit", "stepLimit", "stepLimit"]);
+    expect(ended().map((event) => event.code)).toEqual(["stepLimit", "stepLimit", "planningGate"]);
   });
 
   it("runOne('chapter') runs until one chapter is completed, and says so", async () => {
-    await runtime.start(BOOK.id, { brief: BRIEF, options: OPTIONS, limits: { steps: 1 } });
+    await runtime.start(BOOK.id, { brief: BRIEF, options: OPTIONS });
     await stopped();
+    await acknowledgeRuntimePlanning(runtime, BOOK.id, savedState());
     await runtime.runOne(BOOK.id, "chapter");
     await stopped();
     expect(last(ended())).toMatchObject({ status: "paused", code: "chapterLimit" });
@@ -336,6 +343,8 @@ describe("publishing from the browser while the autopilot runs", () => {
     useBook(GITHUB_BOOK);
     await runtime.start(GITHUB_BOOK.id, { brief: BRIEF, options: { ...OPTIONS, publishEvery } });
     await vi.waitFor(() => expect(runtime.isRunningHere(GITHUB_BOOK.id)).toBe(false), { timeout: 20_000 });
+    await approvePlanning(GITHUB_BOOK.id);
+    await vi.waitFor(() => expect(runtime.isRunningHere(GITHUB_BOOK.id)).toBe(false), { timeout: 20_000 });
   }
 
   it("publishes after every step, and again when a chapter closes, when the author chose every step", async () => {
@@ -372,6 +381,8 @@ describe("publishing from the browser while the autopilot runs", () => {
     useBook(GITHUB_BOOK, { defaultGitHubToken: "" });
     await runtime.start(GITHUB_BOOK.id, { brief: BRIEF, options: { ...OPTIONS, publishEvery: "step" } });
     await vi.waitFor(() => expect(runtime.isRunningHere(GITHUB_BOOK.id)).toBe(false), { timeout: 20_000 });
+    await approvePlanning(GITHUB_BOOK.id);
+    await vi.waitFor(() => expect(runtime.isRunningHere(GITHUB_BOOK.id)).toBe(false), { timeout: 20_000 });
     expect(steps()).toBeGreaterThan(3);
     expect(mocks.publish).not.toHaveBeenCalled();
     expect(last(ended())?.status).not.toBe("error");
@@ -382,6 +393,8 @@ describe("publishing from the browser while the autopilot runs", () => {
     useBook(GITHUB_BOOK, { defaultGitHubToken: "ghp_refused_by_github" });
     await runtime.start(GITHUB_BOOK.id, { brief: BRIEF, options: { ...OPTIONS, publishEvery: "step" } });
     await vi.waitFor(() => expect(runtime.isRunningHere(GITHUB_BOOK.id)).toBe(false), { timeout: 20_000 });
+    await approvePlanning(GITHUB_BOOK.id);
+    await vi.waitFor(() => expect(runtime.isRunningHere(GITHUB_BOOK.id)).toBe(false), { timeout: 20_000 });
     expect(steps()).toBeGreaterThan(3);
     expect(mocks.publish).not.toHaveBeenCalled();
     expect(last(ended())?.status).not.toBe("error");
@@ -390,6 +403,8 @@ describe("publishing from the browser while the autopilot runs", () => {
   it("goes on as it always did without a choice: after every chapter when the older option says so", async () => {
     useBook(GITHUB_BOOK);
     await runtime.start(GITHUB_BOOK.id, { brief: BRIEF, options: { ...OPTIONS, syncAfterChapter: true } });
+    await vi.waitFor(() => expect(runtime.isRunningHere(GITHUB_BOOK.id)).toBe(false), { timeout: 20_000 });
+    await approvePlanning(GITHUB_BOOK.id);
     await vi.waitFor(() => expect(runtime.isRunningHere(GITHUB_BOOK.id)).toBe(false), { timeout: 20_000 });
     expect(mocks.publish).toHaveBeenCalledTimes(chapters());
   });

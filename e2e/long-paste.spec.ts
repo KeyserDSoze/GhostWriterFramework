@@ -41,7 +41,7 @@ function watchGitHub(page: Page): string[] {
 }
 
 async function openSynopsis(page: Page, bookId: string) {
-  await page.goto(`app/books/${bookId}/outline`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${bookId}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "Synopsis" })).toBeVisible({ timeout: 30_000 });
 }
 

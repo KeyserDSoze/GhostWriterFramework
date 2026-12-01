@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, outlineEntryFiles, seedBookFiles } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
-const { AI_CAPABILITIES, AutopilotSession, createAutopilotState, parseAutopilotState, parseMarkdown, serializeAutopilotState } = engine;
+const { AI_CAPABILITIES, createAutopilotState, parseAutopilotState, parseMarkdown, serializeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
@@ -66,7 +66,7 @@ async function run(files, ai, start = { brief: SIX, options: FAST }, extra = {})
   const entries = Object.entries(outlineEntryFiles(start.brief?.targetChapters ?? 0)).filter(([path]) => !(path in files));
   const store = new MemoryBookStore({ ...files, ...Object.fromEntries(entries) });
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, ...extra });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();
@@ -248,7 +248,7 @@ test("a pause between two chapters is respected, and the run resumes where it st
     return undefined;
   });
   const store = new MemoryBookStore(manuscript());
-  session = new AutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start({ brief: SIX, options: FAST });
   await session.waitForIdle();
   let state = parseAutopilotState(store.files.get(STATE));

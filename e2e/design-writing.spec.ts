@@ -97,7 +97,7 @@ test("an approved design is written as designed: every chapter's design, its spo
   await waitForAiSettings(page, ai.url);
 
   // The idea becomes a design of two chapters, which the director approves at the first review.
-  await page.goto(`app/books/${BOOK.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
   const design = page.getByRole("button", { name: "Design the book with the autopilot" });
   await expect(design).toBeEnabled({ timeout: 30_000 });
   await expect(page.locator("[data-design-mode='plan']")).toHaveText("Design the book will run: it starts from the description of the book.");

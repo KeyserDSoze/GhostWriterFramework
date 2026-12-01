@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutopilotSession, createFetchAi, pickAiRuntimeConfig, type AiPort, type AutopilotEvent } from "narrarium-engine";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
+import { createFetchAi, pickAiRuntimeConfig, type AiPort, type AutopilotEvent } from "narrarium-engine";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { setFallbackAcknowledgementAccountScope } from "@/assistant/fallbackDisclosure";
 import { createBrowserAi } from "@/autopilot/browserAi";
@@ -64,7 +64,7 @@ async function runBook(host: "browser" | "server", retryAfter: string, setup: Se
     ai = createFetchAi(pickAiRuntimeConfig(JSON.parse(JSON.stringify(pickAiRuntimeConfig(used)))), { fetch: fake.fetch });
   }
   const events: AutopilotEvent[] = [];
-  const session = new AutopilotSession({ bookId: "book-1", store: new MemoryBookStore(seedBookFiles({ chapters: 1 })), ai, host: "browser", hostLabel: `test ${host}`, retryDelayMs: 40, random: () => 0.5 });
+  const session = new TestingAutopilotSession({ bookId: "book-1", store: new MemoryBookStore(seedBookFiles({ chapters: 1 })), ai, host: "browser", hostLabel: `test ${host}`, retryDelayMs: 40, random: () => 0.5 });
   session.subscribe((event) => events.push(event));
   await session.start({ brief: { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false, ...setup.options } });
   await session.waitForIdle();

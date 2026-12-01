@@ -89,7 +89,7 @@ async function openBible(page: Page) {
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await page.goto(`app/books/${BOOK.id}/outline?tab=bible`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning?tab=bible`, { waitUntil: "domcontentloaded" });
   const bible = page.locator("[data-bible]");
   await expect(bible).toBeVisible({ timeout: 30_000 });
   return bible;
@@ -130,7 +130,7 @@ test("the author locks a decision, and a proposal of Brainstorming that goes aga
   await capture(page, "decisions", "#bible-decisions");
 
   // Brainstorming is told it, and its proposal that touches chapter 2 is flagged to the model and to the author.
-  await page.goto(`app/books/${BOOK.id}/outline`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#outline-chapter-2")).toBeVisible();
   await page.locator("[data-brainstorm-open]").click();
   const panel = page.locator('[data-assistant-mode="brainstorming"]');

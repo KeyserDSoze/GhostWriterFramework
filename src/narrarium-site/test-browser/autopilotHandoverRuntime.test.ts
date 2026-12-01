@@ -29,6 +29,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { FakeBookServer, PIN } from "./helpers/fakeBookServer";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
+import { acknowledgeRuntimePlanning, TEST_REVIEW_QUALITY } from "./helpers/planning";
 import { dropSyncBaseDatabase } from "./helpers/rawSyncBase";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
@@ -37,7 +38,7 @@ const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "T
 const GITHUB_BOOK: BookEntry = { ...BOOK, storageMode: "github", owner: "acme", repo: "glass-harbor" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
 
 let runtime: BrowserAutopilotRuntime;
 let server: FakeBookServer;
@@ -180,6 +181,9 @@ describe("browser → server", () => {
     expect(useAutopilotStore.getState().summaries[BOOK.id]?.pausePending).toBeNull();
     release();
     // Nothing asked it to stop: it goes on to the end of the book, here.
+    await idle();
+    await acknowledgeRuntimePlanning(runtime, BOOK.id, JSON.parse(local.files.get("autopilot/state.json") ?? "null"));
+    await runtime.start(BOOK.id, { options: { review: { quality: TEST_REVIEW_QUALITY } } });
     await idle();
     const ends = useAutopilotStore.getState().feed.map((entry) => entry.event).filter((event) => event.type === "run-ended");
     expect(last(ends)).toMatchObject({ status: "completed" });

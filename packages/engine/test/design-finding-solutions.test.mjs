@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
 
 // #134, Phase 1: every finding of the analysis of a design has a solution (the analysis' own proposal, or one the Brainstormer writes with the director's taste right
 // after the analysis), the author asks for another one, sees them all and chooses the one that stands, or writes her own; the one that stands is what a revision reads.
@@ -9,7 +9,6 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/t
 const {
   ANALYSIS_SOLUTION,
   AutopilotDesignError,
-  AutopilotSession,
   BRAINSTORMER_FILE,
   FINDING_SOLUTIONS_KEPT,
   SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS,
@@ -47,7 +46,7 @@ function clock(start = "2026-11-29T09:00:00.000Z") {
 
 function makeSession(store, ai, now) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
   session.subscribe((event) => events.push(event));
   return { session, events, state: () => parseAutopilotState(store.files.get(STATE)) };
 }

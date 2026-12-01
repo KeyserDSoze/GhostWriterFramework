@@ -24,6 +24,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
+import { acknowledgeRuntimePlanning, TEST_REVIEW_QUALITY } from "./helpers/planning";
 
 // The autopilot of this browser after the page ended in the middle of a run (a reload, an update, a browser closed): the intent the runtime keeps
 // while a run goes on, and what a new page does with it. A page that ends is a runtime that stops without a word and a tab whose locks the browser
@@ -34,7 +35,7 @@ useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writ
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
 const AI = { id: "ai-1", name: "Fake", provider: "openai", endpoint: "http://127.0.0.1:9/v1", apiKey: "sk-test", chatModels: [{ id: "m", name: "m", capabilities: ["autopilot"] }] };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
 
 let locks: FakeLockRegistry;
 let local: MemoryBookStore;
@@ -128,6 +129,10 @@ describe("the intent that this browser runs the autopilot of a book", () => {
     await runtime.start(BOOK.id, { brief: BRIEF, options: OPTIONS });
     expect(interruptedRuns(scope())).toEqual([expect.objectContaining({ bookId: BOOK.id, scope: scope() })]);
     await vi.waitFor(() => expect(runtime.isRunningHere(BOOK.id)).toBe(false), { timeout: 20_000 });
+    expect(savedState().status).toBe("paused");
+    await acknowledgeRuntimePlanning(runtime, BOOK.id, savedState());
+    await runtime.start(BOOK.id, { options: { review: { quality: TEST_REVIEW_QUALITY } } });
+    await vi.waitFor(() => expect(runtime.isRunningHere(BOOK.id)).toBe(false), { timeout: 20_000 });
     expect(savedState().status).toBe("completed");
     expect(interruptedRuns(scope())).toEqual([]);
   });
@@ -191,6 +196,10 @@ describe("a new page, after the page ended in the middle of a run", () => {
     expect(report.decision).toEqual({ kind: "resume" });
     expect(report.error).toBeUndefined();
     expect(insights()).toContain("resumedAfterRestart");
+    await vi.waitFor(() => expect(second.isRunningHere(BOOK.id)).toBe(false), { timeout: 20_000 });
+    expect(savedState().status).toBe("paused");
+    await acknowledgeRuntimePlanning(second, BOOK.id, savedState());
+    await second.start(BOOK.id, { options: { review: { quality: TEST_REVIEW_QUALITY } } });
     await vi.waitFor(() => expect(second.isRunningHere(BOOK.id)).toBe(false), { timeout: 20_000 });
     expect(savedState().status).toBe("completed");
     const keys = savedSteps().filter((step) => step.status === "succeeded").map((step) => `${step.task}:${step.chapterNumber ?? ""}:${step.sceneNumber ?? ""}`);

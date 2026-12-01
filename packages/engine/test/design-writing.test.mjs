@@ -1,14 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
 
 // What the writing autopilot reads of the design of the book (Phase 5 of #108, item 3 of #125): the design of each chapter in the plan of its scenes, its writing, the
 // specialists and the director's review; the ledgers of the secrets as the spoiler guards of each chapter; the rules of the world and the themes of the Bible; the entries
 // around a chapter in full; and a design that binds when the author approved it (or wrote it).
 
 const {
-  AutopilotSession,
   chapterSpoilerGuards,
   chapterDesignBlock,
   designApproved,
@@ -29,14 +28,14 @@ const stateOf = (store) => parseAutopilotState(store.files.get(STATE));
 const entryPath = (number) => `outline/chapters/${String(number).padStart(3, "0")}.md`;
 
 async function run(store, ai, start) {
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   await session.start(start);
   await session.waitForIdle();
   return stateOf(store);
 }
 
 async function acknowledgePlanning(store, state) {
-  const session = new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   for (const gate of Object.values(state.planning.gates)) {
     await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
   }

@@ -49,7 +49,7 @@ test("a prompt next to a chapter is saved as the author types, carried out by th
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await page.goto(`app/books/${BOOK.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
   const review = page.locator("[data-synopsis-review]");
   const two = review.locator("[data-review-chapter='2']");
   const three = review.locator("[data-review-chapter='3']");

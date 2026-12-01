@@ -143,7 +143,7 @@ test("the author chooses among alternative pitches, the design is reviewed chapt
   await waitForAiSettings(page, ai.url);
 
   // The Studio of a Synopsis that has only the description: the dialog offers the reviews, all on, and says what they cost.
-  await page.goto(`app/books/${BOOK.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("tablist", { name: "Synopsis, Bible and Studio" })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-design-reviews]"), "nothing of the reviews while there is no chapter and no review").toHaveCount(0);
   await page.getByRole("button", { name: "Design the book with the autopilot" }).click();
@@ -348,7 +348,7 @@ test("the Brainstormer has a page like the director's: its sheet is saved in the
   expect(file.text).toMatch(/^---\n[\s\S]*name: Nora Vance[\s\S]*boldness: 9[\s\S]*- The butler did it\n {2}- A dream ending[\s\S]*---/);
 
   // The design run reads it: the pitches are proposed in its voice, with what it refuses.
-  await page.goto(`app/books/${BOOK.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Design the book with the autopilot" }).click();
   const dialog = page.getByRole("dialog", { name: "Design the book" });
   await dialog.getByRole("radio", { name: "Me", exact: true }).check();

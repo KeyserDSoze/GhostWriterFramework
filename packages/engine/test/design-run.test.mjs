@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
 
 // The design run of the autopilot (`StartOptions.design`): from the description of a book, the concept, the design of every chapter in the Synopsis, the ledger of
 // the secrets and the world, reviewed by the readers and the director under the design's policy, and a stop when the director approves it. No prose, ever: the
 // writing autopilot begins only when the author starts it.
 
-const { AutopilotSession, AutopilotDesignError, designPlateau, normalizeDesignStart, estimateAutopilotRun, parseAutopilotState, readOutlineChapter, readSecretLedger, parseMarkdown, writeOutlineBrief, serializeOutlineChapter, normalizeAutopilotState, serializeAutopilotState } = engine;
+const { AutopilotDesignError, designPlateau, normalizeDesignStart, estimateAutopilotRun, parseAutopilotState, readOutlineChapter, readSecretLedger, parseMarkdown, writeOutlineBrief, serializeOutlineChapter, normalizeAutopilotState, serializeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
 const IDEA = "A harbor town built on glass hides a lie that the tide will tell.";
@@ -25,7 +25,7 @@ async function describedBook(extra = {}) {
 
 function session(store, ai) {
   const events = [];
-  const created = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const created = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   created.subscribe((event) => events.push(event));
   return { session: created, events };
 }

@@ -153,7 +153,7 @@ export interface AutopilotRunConfig {
   callsBudgetBytes?: number;
   callsAccountScope?: string | null;
   /** @internal Set only by `narrarium-engine/testing`; normal hosts never acknowledge gates here. */
-  testingPlanning?: { enabled: boolean };
+  testingPlanning?: { enabled: boolean; preserveDesignStop: boolean };
 }
 
 /** The longest a step may go without the run writing its state: a quarter of the 20 minutes after which another host takes the run for dead. */
@@ -1460,7 +1460,25 @@ export class AutopilotRun {
         if (settled.state !== state || settled.state.pendingReviews?.some((entry) => !entry.started) || campaignGoesOn(settled.state)) state = advanceState(settled.state, context.planner);
         reconcilePlanningGates(state, at);
         if (this.config.testingPlanning?.enabled) {
+          const requestId = state.review?.qualityReviewId ?? state.bookQualityReviewId;
+          const request = (state.reviewRequests ?? []).find((entry) => entry.id === requestId && entry.status === "waiting-author");
+          if (request) {
+            state = continueQualityReview(state, {
+              requestId: request.id,
+              revision: request.revision,
+              contentDigest: request.contentDigest,
+              action: "override",
+              note: "Deterministic test continuation.",
+            }, at);
+          }
+        }
+        let testingDesignStop: Extract<ReturnType<typeof nextStep>, { kind: "stop" }> | null = null;
+        if (this.config.testingPlanning?.enabled) {
           let planningGate = pendingPlanningGate(state);
+          if (planningGate && this.config.testingPlanning.preserveDesignStop) {
+            const stop = nextStep(state, context.planner);
+            if (stop.kind === "stop") testingDesignStop = stop;
+          }
           while (planningGate) {
             state = acknowledgePlanningGate(state, {
               gate: planningGate.kind,
@@ -1471,6 +1489,7 @@ export class AutopilotRun {
           }
         }
         let step = nextStep(state, context.planner);
+        if (testingDesignStop) step = testingDesignStop;
         if (this.queue.length) {
           // Interventions recorded during the previous step steer the choice of this one.
           state = advanceState(this.drainQueue(state, step.kind === "task" ? step.task.title : step.message), context.planner);

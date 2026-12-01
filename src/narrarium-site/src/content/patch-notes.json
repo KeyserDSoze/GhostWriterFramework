@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.14",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning targets keep the author's explicit choices",
+      "summary": "Planning now preserves explicitly chosen chapter and book targets while keeping the strict default quality gates whenever the author has not selected a different policy.",
+      "changes": [
+        "An explicit review target is no longer replaced by a default Planning threshold.",
+        "Resumes and restarts still stop at an unapproved Synopsis or plan, and a quality wait still requires a conscious retry or exception.",
+        "Planning navigation uses the single canonical route throughout the workspace and the automated test flows."
+      ]
+    },
+    "it": {
+      "title": "I target della Pianificazione conservano le scelte dell'autore",
+      "summary": "La Pianificazione conserva i target espliciti per capitolo e per libro, mantenendo i gate rigorosi di qualità quando l'autore non ha scelto una policy diversa.",
+      "changes": [
+        "Un target di review scelto esplicitamente non viene più sostituito da una soglia predefinita della Pianificazione.",
+        "Riprese e riavvii continuano a fermarsi davanti a Sinossi o piano non approvati, e un'attesa di qualità richiede ancora retry o eccezione consapevoli.",
+        "La navigazione della Pianificazione usa l'unica rotta canonica in tutto il workspace e nei flussi automatici di verifica."
+      ]
+    }
+  },
+  {
     "version": "0.167.13",
     "date": "2026-12-01",
     "en": {

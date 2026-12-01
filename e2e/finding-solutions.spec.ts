@@ -58,7 +58,7 @@ test("on a phone, every problem shows its solution, another one is asked of the 
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await page.goto(`app/books/${BOOK.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
   const orrin = page.locator(`[data-finding='${ORRIN}']`);
   const ferry = page.locator(`[data-finding='${FERRY}']`);
   await expect(orrin).toBeVisible({ timeout: 30_000 });

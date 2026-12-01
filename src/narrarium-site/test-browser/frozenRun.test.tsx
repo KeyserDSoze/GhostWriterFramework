@@ -20,6 +20,7 @@ import { QuestionCard } from "@/components/autopilot/QuestionCard";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
+import { withAcknowledgedPlanning } from "./helpers/planning";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
@@ -32,13 +33,13 @@ const scene = (text: string) => `---\ntype: paragraph\nid: paragraph:${SLUG}:001
 
 /** A book of one chapter that the autopilot wrote and approved (before chapters were frozen by it), and nothing else to write. */
 function bookFiles(): Record<string, string> {
-  const state: AutopilotState = {
+  const state: AutopilotState = withAcknowledgedPlanning({
     ...createAutopilotState(new Date("2026-11-21T10:00:00.000Z"), { idea: "A harbor town built on glass hides a lie.", wordsPerScene: 300 }),
     status: "paused",
     phase: "write",
     frozenSince: "2026-11-21T10:00:00.000Z",
     plan: { chapters: [{ number: 1, title: "The key", slug: SLUG, summary: "Mira finds the key under the pier.", goal: "Find the key.", pov: [], keyEvents: ["Mira finds the key"], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true },
-  } as AutopilotState;
+  } as AutopilotState, "2026-11-21T10:00:00.000Z");
   state.options = { ...state.options, readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
   return {
     ...seedBookFiles(),

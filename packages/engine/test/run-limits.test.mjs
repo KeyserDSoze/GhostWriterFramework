@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
-const { AiProviderError, AutopilotSession, normalizeRunLimits, parseAutopilotState, readStoredAutopilot } = engine;
+const { AiProviderError, normalizeRunLimits, parseAutopilotState, readStoredAutopilot } = engine;
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
@@ -17,7 +17,7 @@ const fakeAi = (extra = {}) => createFakeAutopilotAi({ chapters: 3, scenes: 1, r
 
 function session(store, ai, extra = {}) {
   const events = [];
-  const instance = new AutopilotSession({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", hostId: "server-1", retryDelayMs: 0, ...extra });
+  const instance = new TestingAutopilotSession({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", hostId: "server-1", retryDelayMs: 0, ...extra });
   instance.subscribe((event) => events.push(event));
   return { session: instance, events };
 }

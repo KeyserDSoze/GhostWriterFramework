@@ -63,7 +63,7 @@ import { FileAiCallStore, type FileAiCallStoreOptions } from "./ai-calls.js";
 import { AiNotApprovedError, approvalCovers, baseIsApproved, normalizeAiBase, unapprovedAiBases } from "./ai-approval.js";
 import { Auth, assertScope, isScope, parseScopes, type ClientRecord } from "./auth.js";
 import { resumeAfterRestart, type AutoResumeOutcome } from "./auto-resume.js";
-import { BookRegistry, type AutopilotTuning, type BookRuntime } from "./books.js";
+import { BookRegistry, type AutopilotTuning, type BookRegistryOptions, type BookRuntime } from "./books.js";
 import { DEFAULT_ORIGINS, DataDirectory, aiCallsSettingsOf, normalizeOrigin, publicLabel } from "./config.js";
 import { HttpError, retryAfter } from "./errors.js";
 import { MAX_COMMIT_CHANGES } from "./fs-store.js";
@@ -139,6 +139,8 @@ export interface NarrariumServerOptions {
   now?: () => Date;
   /** How the autopilot sessions wait and beat (tests shorten it). */
   autopilot?: AutopilotTuning;
+  /** @internal Session constructor used by the non-published server test bundle. */
+  autopilotSession?: BookRegistryOptions["autopilotSession"];
   /** The wait between two books the server resumes by itself after it started (`options.resumeAfterRestart`), in milliseconds (default 5000; tests shorten it). */
   autoResumeGapMs?: number;
   /** What the admin panel's own views may be told by a test (how long a run is silent before it looks stalled, the free space of the disk…). */
@@ -960,6 +962,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       callsSecrets: () => data.knownSecrets(),
       callsBudgetBytes,
       autopilot: options.autopilot,
+      autopilotSession: options.autopilotSession,
       githubRemoteUrl: options.githubRemoteUrl,
       connection: githubConnection,
       log,

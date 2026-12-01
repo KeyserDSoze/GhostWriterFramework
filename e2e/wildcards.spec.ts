@@ -180,7 +180,7 @@ test("in Brainstorming the author asks the room: four voices answer as their own
     await page.goto("app/books", { waitUntil: "domcontentloaded" });
     await waitForAiSettings(page, room.url);
 
-    await page.goto(`app/books/${brainstormBook.id}/outline`, { waitUntil: "domcontentloaded" });
+    await page.goto(`app/books/${brainstormBook.id}/planning`, { waitUntil: "domcontentloaded" });
     await page.locator("[data-brainstorm-open]").click();
     const panel = page.locator('[data-assistant-mode="brainstorming"]');
     await expect(panel).toBeVisible();
@@ -239,7 +239,7 @@ test("Brainstorming asks the room on its own about one chapter: the voices read 
     await openApp(page);
     await page.goto("app/books", { waitUntil: "domcontentloaded" });
     await waitForAiSettings(page, room.url);
-    await page.goto(`app/books/${book.id}/outline`, { waitUntil: "domcontentloaded" });
+    await page.goto(`app/books/${book.id}/planning`, { waitUntil: "domcontentloaded" });
     await page.locator("[data-brainstorm-open]").click();
     const panel = page.locator('[data-assistant-mode="brainstorming"]');
     await panel.getByPlaceholder("Ask about the big design of the book…").fill("I am not sure about the middle of the book.");
@@ -431,8 +431,8 @@ async function describedBook(): Promise<SeedBook> {
 
 /** A finished book, made in Node by the engine: one chapter closed at 8, the book judged 7.4 with two points, reviewed to 8. */
 async function reviewedBook(): Promise<SeedBook> {
-  const { AutopilotSession, writeOutlineBrief } = await engineModule("index.js");
-  const { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
+  const { writeOutlineBrief } = await engineModule("index.js");
+  const { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1, title: REVIEW.name }));
   await writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 200 });
   const fake = createFakeAutopilotAi({ scenes: 1, words: 120, reviewVerdict: () => "approve" });
@@ -444,7 +444,7 @@ async function reviewedBook(): Promise<SeedBook> {
       return fake.complete(request);
     },
   };
-  const session = new AutopilotSession({ bookId: REVIEW.id, store, ai, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: REVIEW.id, store, ai, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
   await session.start({ options: { readers: false, specialists: false, readersOnPlan: false, pauseAfterPlan: false, review: { targetScore: 8 } } });
   await session.waitForIdle();
   const done = await session.snapshot();
@@ -494,7 +494,7 @@ test("the design dialog asks the wildcards first: they read the plan before the 
 
   // «Design the book»: the room is off until the author asks for it; asked, the dialog says what a consultation adds.
   const mark = ai.calls.length;
-  await page.goto(`app/books/${DESIGN.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${DESIGN.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Design the book" });
   await dialog.getByLabel("Chapters", { exact: true }).fill("1");
@@ -564,7 +564,7 @@ test("the design dialog asks the wildcards before the pitches when the author ti
     await waitForAiSettings(page, stub.url);
 
     // «Design the book» proposes pitches by default: the switch of the room before them is there, off; ticked, it says what a consultation adds.
-    await page.goto(`app/books/${seeded.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+    await page.goto(`app/books/${seeded.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
     const dialog = page.getByRole("dialog", { name: "Design the book" });
     await dialog.getByLabel("Chapters", { exact: true }).fill("1");
@@ -634,7 +634,7 @@ test("«Review the design» asks the wildcards first when the author ticks it: a
     await waitForAiSettings(page, stub.url);
 
     // «Review the design» in the Studio: the room is off until the author asks for it; asked, the part says what a consultation adds.
-    await page.goto(`app/books/${seeded.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+    await page.goto(`app/books/${seeded.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
     const card = page.getByRole("region", { name: "Review the design", exact: true });
     const room = card.getByRole("checkbox", { name: "The wildcards read the design first", exact: true });
     await expect(room).not.toBeChecked({ timeout: 30_000 });
@@ -702,7 +702,7 @@ test("the ideas of the room the director accepts before the first review of a de
     await waitForAiSettings(page, stub.url);
 
     // «Design the book» with the pre-mortem of the room, and nothing else that the design does besides designing the chapters.
-    await page.goto(`app/books/${seeded.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+    await page.goto(`app/books/${seeded.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
     const dialog = page.getByRole("dialog", { name: "Design the book" });
     await dialog.getByLabel("Chapters", { exact: true }).fill("1");

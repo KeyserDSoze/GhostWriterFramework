@@ -97,7 +97,7 @@ test("a book with only its description is designed from the Studio: the dialog, 
   await waitForAiSettings(page, ai.url);
 
   // The Synopsis has only the description: it offers to design the book, in the Studio.
-  await page.goto(`app/books/${BOOK.id}/outline`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("tablist", { name: "Synopsis, Bible and Studio" })).toBeVisible({ timeout: 30_000 });
   const cta = page.locator("[data-design-cta]");
   await expect(cta.getByRole("heading", { name: "Design the book with the autopilot" })).toBeVisible();

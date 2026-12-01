@@ -365,7 +365,7 @@ test("a 1,200-chapter book run with a small budget keeps its records within the 
     files,
     calls: counted.store,
     extra: { callsBudgetBytes: budget },
-    options: { ...FAST, chaptersPerRun: 12 },
+    options: { options: { ...FAST, chaptersPerRun: 12 }, limits: { steps: 128 } },
   });
   const elapsed = performance.now() - started;
   assert.equal(state.plan.chapters.length, 1200, "the whole book is planned");

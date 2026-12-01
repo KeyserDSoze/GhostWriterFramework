@@ -461,7 +461,17 @@ export async function waitForAutopilot(page: Page, repo: string, statuses: strin
     if (facts && statuses.includes(facts.status)) return facts;
     if (statuses.includes("completed") && facts?.status === "paused") {
       const approve = page.getByRole("button", { name: "Approve and start writing" });
-      if (await approve.isVisible().catch(() => false)) await approve.click();
+      if (!await approve.isVisible().catch(() => false)) {
+        const resume = page.getByRole("button", { name: "Resume", exact: true }).first();
+        if (await resume.isVisible().catch(() => false)) await resume.click();
+      }
+      if (await approve.isVisible().catch(() => false)) {
+        for (const label of ["Director minimum", "Readers minimum (average and individual policy)", "Wildcards minimum"]) {
+          const input = page.getByLabel(label);
+          if (await input.isVisible().catch(() => false)) await input.fill("1");
+        }
+        await approve.click();
+      }
     }
     if (facts?.status === "error" && !statuses.includes("error")) break;
     await page.waitForTimeout(200);

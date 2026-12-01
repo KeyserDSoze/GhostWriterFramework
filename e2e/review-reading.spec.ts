@@ -46,8 +46,8 @@ interface Seeded {
 
 /** The finished book, made in Node by the engine (four chapters closed at 8.5, 8, 7.5 and 9), with scenes added to its working copy: eight long ones in chapter 2, one that holds a script in chapter 4. */
 async function finishedBook(): Promise<Seeded> {
-  const { AutopilotSession, writeOutlineBrief } = await engineModule("index.js");
-  const { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
+  const { writeOutlineBrief } = await engineModule("index.js");
+  const { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
   const store = new MemoryBookStore(seedBookFiles({ chapters: 4, title: BOOK.name }));
   await writeOutlineBrief(store, { idea: "A harbor town built on glass hides a lie that the tide will tell.", genre: "mystery", audience: "adults", wordsPerScene: 200 });
   const fake = createFakeAutopilotAi({ scenes: 1, words: 120 });
@@ -61,7 +61,7 @@ async function finishedBook(): Promise<Seeded> {
       return fake.complete(request);
     },
   };
-  const session = new AutopilotSession({ bookId: BOOK.id, store, ai, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: BOOK.id, store, ai, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
   await session.start({ options: FAST });
   await session.waitForIdle();
   const snapshot = await session.snapshot();

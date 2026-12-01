@@ -46,6 +46,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { FakeBookServer, PIN } from "./helpers/fakeBookServer";
 import { CONFLICT_BOOK, conflictOf, conflictsOf } from "./helpers/githubConflicts";
+import { withAcknowledgedPlanning } from "./helpers/planning";
 import { polyfillRadix } from "./helpers/radix";
 import { t } from "./helpers/quickCommands";
 
@@ -59,12 +60,12 @@ const scene = (text: string) => `---\ntype: paragraph\nid: paragraph:${SLUG}:001
 
 /** A book of one chapter that the autopilot wrote and approved, and nothing else to write: a run that gets past its first step has finished it. */
 function bookFiles(): Record<string, string> {
-  const state: AutopilotState = {
+  const state: AutopilotState = withAcknowledgedPlanning({
     ...createAutopilotState(new Date("2026-11-21T10:00:00.000Z"), { idea: "A harbor town built on glass hides a lie.", wordsPerScene: 300 }),
     status: "paused",
     phase: "write",
     plan: { chapters: [{ number: 1, title: "The key", slug: SLUG, summary: "Mira finds the key under the pier.", goal: "Find the key.", pov: [], keyEvents: ["Mira finds the key"], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 1 },
-  } as AutopilotState;
+  } as AutopilotState, "2026-11-21T10:00:00.000Z");
   state.options = { ...state.options, readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, publishEvery: "step" };
   return {
     ...seedBookFiles(),
@@ -215,4 +216,3 @@ describe("a run of the server that stops on a conflict with GitHub, from the err
     expect(within(panel() as HTMLElement).getAllByRole("alert")).toHaveLength(1);
   });
 });
-

@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutopilotSession, parseAutopilotState, type AutopilotEvent } from "narrarium-engine";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
+import { parseAutopilotState, type AutopilotEvent } from "narrarium-engine";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { presentFeedEvent } from "@/autopilot/format";
@@ -25,7 +25,7 @@ const CALL_EVENTS = new Set(["call-started", "call-ended"]);
 async function run(extra: Record<string, unknown> = {}) {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const events: AutopilotEvent[] = [];
-  const session = new AutopilotSession({
+  const session = new TestingAutopilotSession({
     bookId: BOOK_ID,
     store,
     ai: createFakeAutopilotAi({ reviewVerdict: () => "approve", scenes: 1, words: 200 }),

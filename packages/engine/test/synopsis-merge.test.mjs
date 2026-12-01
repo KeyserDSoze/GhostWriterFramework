@@ -1,14 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
 
 // #131, Phase 2: the prompts the author writes next to the chapters in «Before and after». A prompt is kept with the choice of its chapter; a run of its own carries the
 // prompts out (`StartOptions.merge`): the AI reads the two versions of the entry and the prompt, and its version is kept with the choice, never written into the Synopsis
 // until the author applies it. The run does nothing else, stops when the prompts are done, and one cut short is finished by the next start, never taken for a go-ahead.
 
 const {
-  AutopilotSession,
   compareOutlineVersion,
   designSnapshotChange,
   estimateSynopsisMerge,
@@ -75,7 +74,7 @@ async function book(prompts, state = {}) {
 
 function session(store, ai = createFakeAutopilotAi()) {
   const events = [];
-  const made = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const made = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   made.subscribe((event) => events.push(event));
   return { session: made, events, ai };
 }

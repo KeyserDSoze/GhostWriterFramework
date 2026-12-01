@@ -25,6 +25,7 @@ import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { FakeBookServer, PIN } from "./helpers/fakeBookServer";
 import { FakeBroadcastBus } from "./helpers/fakeBroadcastChannel";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
+import { acknowledgeRuntimePlanning, TEST_REVIEW_QUALITY } from "./helpers/planning";
 
 // «Retry now» and «Retry later» through the runtime of the site: in this browser with a real run of the engine (the waits are as long as a minute
 // makes them, so that only «Retry now» ends them), in another tab of the same browser through the tab that runs the book, and on the personal server
@@ -36,7 +37,7 @@ const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "T
 const SERVER_BOOK: BookEntry = { ...BOOK, autopilotHost: "server" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
 const LATER: AutopilotLongRetry = { everyMinutes: 60, cycles: 3 };
 /** A quick wait of a minute at least, and a long one of hours: nothing ends them but «Retry now», a pause, or turning «Retry later» off. */
 const SLOW = 60_000;
@@ -127,6 +128,9 @@ describe("«Retry now» in this browser, with a real run", () => {
     expect(insights("retrySkipped")).toHaveLength(4);
     expect(failures).toBe(4);
     // The book has one chapter in its Scaletta: once it is written the run is complete, and nothing is left to run.
+    await stopped();
+    await acknowledgeRuntimePlanning(runtime, BOOK.id, savedState());
+    await runtime.start(BOOK.id, { options: { review: { quality: TEST_REVIEW_QUALITY } } });
     await vi.waitFor(() => expect(summary()?.status).toBe("completed"), { timeout: 20_000 });
   });
 

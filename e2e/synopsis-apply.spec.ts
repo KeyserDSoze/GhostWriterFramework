@@ -22,12 +22,12 @@ interface Seeded {
 
 /** The finished book, made in Node by the engine with its fake AI: what the browser's working copy starts from. */
 async function finishedBook(): Promise<Seeded> {
-  const { AutopilotSession, writeOutlineBrief } = await engineModule("index.js");
-  const { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
+  const { writeOutlineBrief } = await engineModule("index.js");
+  const { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
   const store = new MemoryBookStore(seedBookFiles({ chapters: 4, title: BOOK.name }));
   await writeOutlineBrief(store, { idea: "A harbor town built on glass hides a lie that the tide will tell.", genre: "mystery", audience: "adults", wordsPerScene: 200 });
   const ai = createFakeAutopilotAi({ reviewVerdict: () => "approve", scenes: 1, words: 120 });
-  const session = new AutopilotSession({ bookId: BOOK.id, store, ai, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: BOOK.id, store, ai, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
   await session.start({ options: FAST });
   await session.waitForIdle();
   const snapshot = await session.snapshot();
@@ -79,7 +79,7 @@ test("the Synopsis is changed on its page, its journal tells it, and applying it
   const rewrittenBefore = { 1: await textOf(page, sceneOf(folders, 1)), 3: await textOf(page, sceneOf(folders, 3)) };
   expect(before[4]).not.toBeNull();
 
-  await page.goto(`app/books/${BOOK.id}/outline`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "Synopsis" })).toBeVisible();
   await expect(page.locator("#outline-chapter-4")).toBeVisible();
   await expect(page.locator("[data-outline-changes]"), "nothing changed since the autopilot followed the Synopsis").toHaveCount(0);
@@ -174,7 +174,7 @@ test("the Synopsis is changed on its page, its journal tells it, and applying it
   expect(state.deferredChanges.map((entry: { number: number }) => entry.number)).toEqual([4]);
 
   // «What changed» now says only the chapter left for later.
-  await page.goto(`app/books/${BOOK.id}/outline`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("[data-outline-changes] [data-outline-change]")).toHaveCount(1, { timeout: 20_000 });
   await expect(page.locator('[data-outline-changes] [data-outline-change="4"]')).toContainText("Left for later");
   expect(github, "no request went to GitHub").toEqual([]);

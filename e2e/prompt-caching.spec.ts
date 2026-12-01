@@ -111,7 +111,7 @@ test("a provider that serves the next turn from its cache: the ledger and the Co
   await waitForAiSettings(page, ai.url);
 
   // Four questions to Brainstorming about the same book.
-  await page.goto(`app/books/${BOOK.id}/outline`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#outline-chapter-12")).toBeVisible();
   await page.locator("[data-brainstorm-open]").click();
   await expect(page.locator('[data-assistant-mode="brainstorming"]')).toBeVisible();

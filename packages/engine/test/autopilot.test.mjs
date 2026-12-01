@@ -26,15 +26,14 @@ async function runToEnd(instance, options, acknowledge = true) {
     ? { ...options, options: { ...options.options, review: { quality: TEST_REVIEW_QUALITY } } }
     : options;
   await instance.start(requested);
-  await instance.waitForIdle();
-  if (acknowledge) {
+  for (;;) {
+    await instance.waitForIdle();
+    if (!acknowledge) break;
     const state = (await instance.snapshot()).state;
     const gates = Object.values(state?.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
+    if (!gates.length) break;
     for (const gate of gates) await instance.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
-    if (gates.length) {
-      await instance.start();
-      await instance.waitForIdle();
-    }
+    await instance.start();
   }
   return (await instance.snapshot()).state;
 }
@@ -256,7 +255,7 @@ test("only errors that declare themselves retryable repeat a step", async () => 
     const { session: autopilot, events } = session(store, ai);
     const state = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
     assert.equal(events.some((event) => event.type === "insight" && event.code === "failureRetry"), retried, error.message);
-    assert.equal(state.status, retried ? "paused" : "error", error.message);
+    assert.equal(state.status, retried ? "completed" : "error", error.message);
   }
 });
 

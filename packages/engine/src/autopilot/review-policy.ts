@@ -276,7 +276,7 @@ export function reviewQualityPolicy(state: PolicyState, scope: ReviewQualityScop
 
 /** The vote a chapter and the book must reach: the review of the book in progress, else the run's policy, else the director's approval score. */
 export function reviewTarget(state: PolicyState, director: Pick<DirectorProfile, "approvalScore">, scope: ReviewQualityScope = "chapter"): number {
-  return reviewInProgress(state)?.targetScore ?? reviewQualityPolicy(state, scope)?.directorMinimum ?? state.options.review?.targetScore ?? director.approvalScore;
+  return reviewInProgress(state)?.targetScore ?? state.options.review?.targetScore ?? reviewQualityPolicy(state, scope)?.directorMinimum ?? director.approvalScore;
 }
 
 /** The rounds of review of a chapter before it is closed anyway: the review of the book in progress, else the run's policy, else the director's. */

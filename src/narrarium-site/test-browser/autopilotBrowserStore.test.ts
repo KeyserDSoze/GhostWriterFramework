@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, test } from "vitest";
-import { AutopilotSession, BookConflictError, askDirector, listDirectorOpinions, parseMarkdown } from "narrarium-engine";
-import { createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
+import { BookConflictError, askDirector, listDirectorOpinions, parseMarkdown } from "narrarium-engine";
+import { TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
 import { getLocalFile, listUnpushedLocalCommits, putLocalRepository, removeLocalRepository } from "@/repository/localRepository";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
@@ -32,7 +32,7 @@ test("the shared autopilot writes a book into the browser working copy as local 
   const id = await seedWorkingCopy();
   const store = createBrowserBookStore(book, "main");
   const ai = createFakeAutopilotAi();
-  const session = new AutopilotSession({ bookId: book.id, store, ai, host: "browser", hostLabel: "Browser · test", hostId: "device-test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: book.id, store, ai, host: "browser", hostLabel: "Browser · test", hostId: "device-test", retryDelayMs: 0 });
   await session.start({ brief: { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
   await session.waitForIdle();
 

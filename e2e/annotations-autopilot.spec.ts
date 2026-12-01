@@ -14,13 +14,13 @@ const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAf
 const AT = "2026-11-25T10:00:00.000Z";
 
 async function finishedBook(): Promise<SeedBook> {
-  const { AutopilotSession, writeOutlineBrief } = await engineModule("index.js");
+  const { writeOutlineBrief } = await engineModule("index.js");
   const { serializeChapterAnnotations } = await engineModule("annotations/index.js");
-  const { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
+  const { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2, title: BOOK.name }));
   await writeOutlineBrief(store, { idea: "A harbor town built on glass hides a lie that the tide will tell.", genre: "mystery", audience: "adults", wordsPerScene: 200 });
   const fake = createFakeAutopilotAi({ scenes: 1, words: 120 });
-  const session = new AutopilotSession({ bookId: BOOK.id, store, ai: fake, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: BOOK.id, store, ai: fake, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
   await session.start({ options: FAST });
   await session.waitForIdle();
   const snapshot = await session.snapshot();

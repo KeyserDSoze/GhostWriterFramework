@@ -33,6 +33,7 @@ import { DEFAULT_SETTINGS, type BookEntry, type CostBudgets } from "@/types/sett
 import { markGitHubCredentialRejected } from "@/github/remoteAvailability";
 import { FakeBookServer, PIN } from "./helpers/fakeBookServer";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
+import { acknowledgeRuntimePlanning, TEST_REVIEW_QUALITY } from "./helpers/planning";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
 
@@ -42,7 +43,7 @@ const SERVER_BOOK: BookEntry = { ...BOOK, autopilotHost: "server" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const WRITER = ledgerWriterId("device-a", "2026-11-01T00:00:00.000Z");
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
 
 let runtime: BrowserAutopilotRuntime;
 let server: FakeBookServer;
@@ -75,6 +76,15 @@ function hold(): () => void {
 const summary = (bookId = BOOK.id) => useAutopilotStore.getState().summaries[bookId];
 const stopped = () => vi.waitFor(() => expect(runtime.isRunningHere(BOOK.id)).toBe(false), { timeout: 20_000 });
 const savedState = () => JSON.parse(local.files.get("autopilot/state.json") ?? "null");
+
+async function passPlanning() {
+  await stopped();
+  const state = savedState();
+  if (!Object.values(state?.planning?.gates ?? {}).some((gate: { status?: string }) => gate.status === "waiting-author")) return;
+  await acknowledgeRuntimePlanning(runtime, BOOK.id, state);
+  await runtime.start(BOOK.id, { options: { review: { quality: TEST_REVIEW_QUALITY } } });
+  await stopped();
+}
 
 function useBook(book: BookEntry, patch: Record<string, unknown> = {}) {
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [book], aiIntegrations: [{ id: "ai-1" } as never], defaultGitHubToken: "ghp_token", personalServer: CONNECTION, ...patch } });
@@ -126,7 +136,7 @@ describe("a budget stops the autopilot through the engine's own cap", () => {
     // 0.096 of 0.10 this month are spent by the Copilot of another book: 0.004 are left for the autopilot of this one (the whole fake book costs 0.01).
     budgets({ global: { USD: { month: 0.1 } } }, [{ bookId: "book-2", source: "copilot", cost: 0.096 }]);
     await runtime.start(BOOK.id, { brief: BRIEF, options: OPTIONS });
-    await stopped();
+    await passPlanning();
     const state = savedState();
     expect(state.options.budgetLimit, "the cost the book has (none yet) and what is left").toBeCloseTo(0.004, 6);
     expect(state.status).toBe("paused");
@@ -140,7 +150,7 @@ describe("a budget stops the autopilot through the engine's own cap", () => {
   it("goes on past the budgets when the person chose to, for that start only", async () => {
     budgets({ global: { USD: { month: 0.1 } } }, [{ bookId: "book-2", source: "copilot", cost: 0.096 }]);
     await runtime.start(BOOK.id, { brief: BRIEF, options: OPTIONS });
-    await stopped();
+    await passPlanning();
     const stoppedAt = savedState().stats.cost;
     runtime.allowBudgetOverrun(BOOK.id);
     await runtime.start(BOOK.id, {});

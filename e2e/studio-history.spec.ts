@@ -75,7 +75,7 @@ test("the Studio draws the votes of the reviews with what each reviewer said, re
   await waitForAiSettings(page, ai.url);
 
   // The reviews: the chart says its figures, and each review keeps what the reviewers said.
-  await page.goto(`app/books/${BOOK.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
   const chart = page.getByRole("img", { name: /The votes of the reviews of the design/ });
   await expect(chart).toBeVisible({ timeout: 30_000 });
   await expect(chart).toHaveAccessibleName("The votes of the reviews of the design Review 1: the director 6.5/10, the readers 7/10. Review 2: the director 8.5/10, the readers 7.5/10. The target is 8/10.");

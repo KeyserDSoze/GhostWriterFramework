@@ -146,6 +146,7 @@ test("strict chapter quality waits at the limit, keeps a baseline, accepts a cus
     },
   });
   await run.session.waitForIdle();
+  await finishPlanning(run.session, run.state());
   let state = run.state();
   assert.equal(state.status, "waiting-author");
   const request = state.reviewRequests.find((entry) => entry.id === state.review.qualityReviewId);
@@ -201,6 +202,7 @@ test("configured wildcards are actual rating participants, not advisory-only roo
     },
   });
   await run.session.waitForIdle();
+  await finishPlanning(run.session, run.state());
   let state = run.state();
   assert.equal(state.status, "waiting-author", state.message);
   assert.equal(state.review.wildcardScores.some((entry) => entry.slug === "subversive" && entry.rating === 7), true);
@@ -234,6 +236,7 @@ test("a book-only wildcard policy still schedules the selected voters during cha
     },
   });
   await run.session.waitForIdle();
+  await finishPlanning(run.session, run.state());
   const state = run.state();
   assert.equal(state.status, "waiting-author");
   assert.equal(state.review, null, "chapter closure is not gated by a book-only wildcard policy");
@@ -253,6 +256,7 @@ test("a whole-book score below its target is waiting-author and can be explicitl
     },
   });
   await run.session.waitForIdle();
+  await finishPlanning(run.session, run.state());
   let state = run.state();
   assert.equal(state.status, "waiting-author");
   const request = state.reviewRequests.find((entry) => entry.id === state.bookQualityReviewId);
@@ -347,9 +351,10 @@ test("participation records use the right selected roles and do not list every p
   const run = session(store);
   await run.session.start({
     brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 120 },
-    options: { readers: true, maxReaders: 1, readersOnPlan: false, specialists: true, pauseAfterPlan: false },
+    options: { readers: true, maxReaders: 1, readersOnPlan: false, specialists: true, pauseAfterPlan: false, review: { quality: lowQuality() } },
   });
   await run.session.waitForIdle();
+  await finishPlanning(run.session, run.state());
   const state = run.state();
   assert.equal(state.status, "completed", state.lastError?.message);
   const planning = state.participation.find((entry) => entry.target === "planning");

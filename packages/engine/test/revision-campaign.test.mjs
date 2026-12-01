@@ -134,7 +134,7 @@ test("a chapter added at the end of the Synopsis waits for the campaign: the cho
   const { state } = await run(store, ai, { options: { pauseAfterPlan: true } });
   const labels = labelsSince(ai, mark);
   assert.equal(state.status, "paused", `${state.message} ${labels.join(", ")}`);
-  assert.match(state.message, /plan is ready/i, "the plan of the new chapter waits for the author, as every plan does");
+  assert.match(state.message, /Synopsis.*author review/i, "the plan of the new chapter waits for the author, as every plan does");
   assert.ok(labels.indexOf("autopilot:revise:1.1") >= 0 && labels.indexOf("autopilot:revise:1.1") < labels.indexOf("autopilot:plan"), labels.join(", "));
   assert.ok(labels.indexOf("autopilot:director-review:1") < labels.indexOf("autopilot:plan"), "chapter 1 is closed again before the book grows");
   assert.equal(state.campaign, undefined);

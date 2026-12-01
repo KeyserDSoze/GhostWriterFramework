@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { AutopilotSession, summarizeAutopilotState, writeOutlineBrief, type AutopilotEvent, type AutopilotStateSummary } from "narrarium-engine";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { presentFeedEvent } from "@/autopilot/format";
@@ -13,7 +13,7 @@ const START = { brief: { idea: "x", wordsPerScene: 300 }, options: { readers: fa
 /** What the engine itself says when a profile cannot be read: a run started over a book whose files are damaged. */
 async function stoppedBy(files: Record<string, string>, language = "en", options: Record<string, unknown> = {}): Promise<{ summary: AutopilotStateSummary; events: AutopilotEvent[] }> {
   const store = new MemoryBookStore({ ...seedBookFiles({ language, chapters: 1 }), ...files });
-  const session = new AutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0 });
+  const session = new TestingAutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0 });
   const events: AutopilotEvent[] = [];
   session.subscribe((event) => events.push(event));
   await session.start({ ...START, options: { ...START.options, ...options } });

@@ -43,7 +43,7 @@ import {
   type ServerMcpStatus,
   type UpdateMcpRequest,
 } from "narrarium-engine";
-import { MemoryBookStore, createFakeAutopilotAi } from "narrarium-engine/testing";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi } from "narrarium-engine/testing";
 
 /** A server that announces the quick controls of the autopilot (`SERVER_FEATURE_AUTOPILOT_CONTROLS`). */
 export const SERVER_INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.5", engineVersion: "0.1.5", serverId: "server-1", label: "Home server", git: true, features: [SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF] } as ServerInfo;
@@ -240,7 +240,7 @@ export class FakeBookServer {
 
   /** The engine's session over the book the server holds, as the real server answers the routes of the frozen chapters and, with `engine`, the run of the autopilot. */
   private session(bookId: string): AutopilotSession {
-    this.engineSession ??= new AutopilotSession({
+    this.engineSession ??= new TestingAutopilotSession({
       bookId,
       store: this.store,
       ai: this.ai ?? createFakeAutopilotAi(),

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import http from "node:http";
-import { NarrariumServerClient, remoteBookStore, syncBookStores } from "narrarium-engine";
+import { AutopilotSession, NarrariumServerClient, remoteBookStore, syncBookStores } from "narrarium-engine";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
 import { SERVER_VERSION, startNarrariumServer } from "../dist/testing.mjs";
 import { adminLogin, waitForStream, withServer } from "./helpers.mjs";
@@ -82,11 +82,11 @@ test("a local book is uploaded, written by the autopilot on the server and synce
     assert.ok(planned.some((message) => message.event === "autopilot" && message.data.type === "task-started"));
     let snapshot = await client.autopilot("book-1");
     assert.equal(snapshot.state.status, "paused");
-    const gate = snapshot.state.planning.gates["plan-approved"];
-    assert.equal(gate.status, "waiting-author");
+    const gates = ["synopsis-consolidated", "plan-approved"].map((kind) => snapshot.state.planning.gates[kind]);
+    assert.ok(gates.every((gate) => gate.status === "waiting-author"));
 
     await client.intervene("book-1", { scope: "from_now", text: "Keep the harbor cold." });
-    await client.acknowledgeAutopilotPlanningGate("book-1", { gate: "plan-approved", revision: gate.revision, contentDigest: gate.contentDigest });
+    for (const gate of gates) await client.acknowledgeAutopilotPlanningGate("book-1", { gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
     await client.startAutopilot("book-1");
     await waitForStream(client, (message) => message.event === "autopilot" && message.data.type === "run-ended");
     snapshot = await client.autopilot("book-1");
@@ -107,7 +107,7 @@ test("a local book is uploaded, written by the autopilot on the server and synce
     assert.match(files[0].content, /type: director-opinion/);
     const history = execFileSync("git", ["log", "--oneline"], { cwd: server.data.bookDirectory("book-1"), encoding: "utf8" });
     assert.match(history, /Autopilot: /, "every step is a commit on the server");
-  });
+  }, { autopilotSession: AutopilotSession });
 });
 
 test("AI keys and GitHub tokens are encrypted at rest and new AI endpoints wait for the owner's approval", async () => {

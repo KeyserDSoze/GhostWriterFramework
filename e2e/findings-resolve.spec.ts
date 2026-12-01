@@ -18,12 +18,12 @@ const HERS = { severity: "minor", kind: "structure", chapters: [1], requires: [1
 /** A book the autopilot designed (its first chapter is the author's entry), whose analysis found the ferry, Orrin, and a problem of the author's entry. */
 async function designedBook(): Promise<SeedBook> {
   const engine = await engineModule("index.js");
-  const { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
+  const { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
   const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: BOOK.name }));
   await engine.writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 300 });
   await store.commit([{ path: engine.outlineChapterPath(1), content: engine.serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira arrives at the glass harbor.", origin: "author" }), expectedHash: null }], "The author's first chapter");
   let tick = Date.parse("2026-11-29T09:00:00.000Z");
-  const session = new engine.AutopilotSession({ bookId: BOOK.id, store, ai: createFakeAutopilotAi({ coherence: () => ({ findings: [FERRY, ORRIN, HERS], summary: "Three things." }) }), host: "browser", hostLabel: "seed", retryDelayMs: 0, now: () => new Date((tick += 1000)) });
+  const session = new TestingAutopilotSession({ bookId: BOOK.id, store, ai: createFakeAutopilotAi({ coherence: () => ({ findings: [FERRY, ORRIN, HERS], summary: "Three things." }) }), host: "browser", hostLabel: "seed", retryDelayMs: 0, now: () => new Date((tick += 1000)) });
   await session.start({ design: { chapters: 4, workflow: { rubric: true, coherence: true } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
   await session.waitForIdle();
   const state = engine.parseAutopilotState(store.files.get("autopilot/state.json"));
@@ -60,7 +60,7 @@ test("on a phone, the problems the autopilot can fix are selected all at once, c
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await page.goto(`app/books/${BOOK.id}/outline?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
   const before = await findingsOf(page);
   const ferry = before.find((entry) => entry.text === FERRY.text)!;
   const orrin = before.find((entry) => entry.text === ORRIN.text)!;

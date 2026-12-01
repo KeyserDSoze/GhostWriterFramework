@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
 
 // #134, Phase 2: findings of the analysis of a design resolved together, in one start: each is to be fixed with the solution that stands for it, and a design run has the
 // Brainstormer rewrite the chapters they revise and the director judge them again, with the design's target and rounds (or the ones the start gives) and the room of the
@@ -9,7 +9,6 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/t
 
 const {
   AutopilotDesignError,
-  AutopilotSession,
   SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE,
   decideFinding,
   parseAutopilotState,
@@ -35,7 +34,7 @@ function clock(start = "2026-11-29T09:00:00.000Z") {
 
 async function run(store, ai, start, now) {
   const events = [];
-  const session = new AutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();
@@ -122,7 +121,7 @@ test("resolving together takes the target and the rounds the author gives, and k
   assert.deepEqual(made.state.design.review, { ...(before.design.review ?? {}), targetScore: 9, maxRounds: 2 });
   assert.ok(names(ai).filter((name) => name === "design_review").length <= 2, names(ai).join(", "));
   assert.equal(findingOf(made.state, FERRY.text).status, "fixing", "a problem the run could not solve is still to be fixed");
-  await assert.rejects(new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now }).start({ resolve: { findings: [findingOf(before, ORRIN.text).id], review: { readerRounds: 3 } } }), (error) => error instanceof AutopilotDesignError && error.code === "invalid_request");
+  await assert.rejects(new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now }).start({ resolve: { findings: [findingOf(before, ORRIN.text).id], review: { readerRounds: 3 } } }), (error) => error instanceof AutopilotDesignError && error.code === "invalid_request");
 });
 
 test("resolving together asks the director at once (the readers do not read the design whose problems are known) and the room of the wildcards as the review policy says", async () => {
@@ -179,7 +178,7 @@ test("resolving together is refused for a finding of the author's entries only, 
   await store.commit([{ path: STATE, content: serializeAutopilotState(state), expectedHash: (await store.read(STATE)).hash }], "A finding of the author's");
   const files = new Map(store.files);
   const ferry = first.state.design.coherence.findings[0].id;
-  const refused = async (start, code) => assert.rejects(new AutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now }).start(start), (error) => error instanceof AutopilotDesignError && error.code === code, JSON.stringify(start));
+  const refused = async (start, code) => assert.rejects(new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now }).start(start), (error) => error instanceof AutopilotDesignError && error.code === code, JSON.stringify(start));
   await refused({ resolve: { findings: ["a-0000beef"] } }, "not_fixable");
   await refused({ resolve: { findings: [ferry, "a-0000beef"] } }, "not_fixable");
   await refused({ resolve: { findings: ["a-00000000"] } }, "unknown_finding");

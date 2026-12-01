@@ -70,7 +70,8 @@ test("every round the director judges says its verdict: the one the plan acts on
   const verdicts = state.plan.chapters.map((chapter) => chapter.rounds.map((round) => round.verdict));
   assert.deepEqual(verdicts, [["revise", "approve"], ["revise", "approve"], ["approve"]]);
   for (const chapter of state.plan.chapters) for (const round of chapter.rounds) {
-    assert.deepEqual(Object.keys(round).filter((key) => !["director", "readers", "verdict", "accepted", "rejected"].includes(key)), [], "nothing but the votes, the verdict and the counters");
+    assert.deepEqual(Object.keys(round).filter((key) => !["director", "readers", "verdict", "accepted", "rejected", "contentDigest"].includes(key)), [], "nothing but the votes, the verdict, the counters and the rated revision digest");
+    assert.match(round.contentDigest, /^[0-9a-f]{16}$/);
   }
   const reviewed = state.plan.chapters.map((chapter) => chapter.rounds.map((round) => round.director));
   assert.deepEqual(reviewed, [[6, 8], [4, 8], [3]], "the votes are the ones the director gave");
