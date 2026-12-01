@@ -23,7 +23,7 @@ export function PlanningContinuationDialog() {
   const bookId = intent?.bookId;
   const { book } = useBookStructure(bookId);
   const { branch } = useWorkingBranch(bookId);
-  const readiness = usePlanningReadiness(book, branch);
+  const readiness = usePlanningReadiness(book, branch, 0, intent ? intent.state : undefined);
   const id = useId();
   const [directorMinimum, setDirectorMinimum] = useState(9);
   const [readerMinimum, setReaderMinimum] = useState(8);

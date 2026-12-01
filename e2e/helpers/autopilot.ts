@@ -496,8 +496,17 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { qu
   }
   const reviewPlanning = page.getByRole("button", { name: "Review Planning and continue", exact: true }).first();
   if (await visible(reviewPlanning)) {
-    await reviewPlanning.click();
-    return "resume";
+    try {
+      await reviewPlanning.click({ timeout: 5_000 });
+    } catch (error) {
+      if (!(await visible(dialogs.last()))) throw error;
+    }
+    try {
+      await dialogs.last().waitFor({ state: "visible", timeout: 5_000 });
+    } catch {
+      return "resume";
+    }
+    return continueVisibleAuthorGateNow(page, { quality });
   }
   const resume = page.getByRole("button", { name: "Resume", exact: true }).first();
   if (await visible(resume)) {

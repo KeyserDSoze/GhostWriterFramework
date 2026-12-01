@@ -56,7 +56,7 @@ export function planningReadinessOf(snapshot: OutlineSnapshot | null, state: Aut
           ? (state?.status === "completed" ? "approved" : "writing")
           : "review";
   return {
-    loaded: Boolean(snapshot) || !readable,
+    loaded: Boolean(snapshot) || !readable || hasPlanningContract,
     readable,
     entries: entries.length,
     populatedEntries,
@@ -73,7 +73,7 @@ function isPopulatedEntry(entry: OutlineChapterEntry): boolean {
 }
 
 /** Planning readiness shared by the Dashboard and the guard that permits prose work. */
-export function usePlanningReadiness(book: BookEntry | undefined, branch: string | undefined, generation = 0): PlanningReadiness {
+export function usePlanningReadiness(book: BookEntry | undefined, branch: string | undefined, generation = 0, authoritativeState?: AutopilotState | null): PlanningReadiness {
   const [value, setValue] = useState<{ snapshot: OutlineSnapshot | null; state: AutopilotState | null; readable: boolean }>({
     snapshot: null,
     state: null,
@@ -101,5 +101,8 @@ export function usePlanningReadiness(book: BookEntry | undefined, branch: string
     };
   }, [bookKey, branch, generation]);
 
-  return useMemo(() => planningReadinessOf(value.snapshot, value.state, value.readable), [value]);
+  return useMemo(
+    () => planningReadinessOf(value.snapshot, authoritativeState === undefined ? value.state : authoritativeState, value.readable),
+    [authoritativeState, value],
+  );
 }

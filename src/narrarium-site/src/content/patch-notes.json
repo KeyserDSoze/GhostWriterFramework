@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.24",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning approval follows the exact active revision",
+      "summary": "The continuation dialog now bases its readiness on the exact Autopilot state that opened it, so a new or revised Synopsis can be approved without waiting for a second browser-side file refresh.",
+      "changes": [
+        "A valid versioned Planning contract keeps the approval action ready while local Synopsis files are still loading or temporarily stale.",
+        "Opening Planning review and approving it is treated as one complete automated flow, so a newly mounted dialog cannot be covered by a second click on the page behind it.",
+        "Planning and quality reviews still preserve their exact revision checks and author decisions."
+      ]
+    },
+    "it": {
+      "title": "L'approvazione usa la revisione attiva della Pianificazione",
+      "summary": "La finestra di continuazione basa ora la prontezza sullo stato Autopilot esatto che l'ha aperta, così una Sinossi nuova o revisionata si può approvare senza attendere un secondo aggiornamento dei file nel browser.",
+      "changes": [
+        "Un contratto di Pianificazione versionato e valido mantiene pronta l'azione di approvazione mentre i file locali della Sinossi sono ancora in caricamento o temporaneamente vecchi.",
+        "L'apertura della review di Pianificazione e la sua approvazione formano un unico flusso automatico, così una finestra appena montata non viene coperta da un secondo click sulla pagina sottostante.",
+        "Le review di Pianificazione e qualità continuano a preservare i controlli esatti sulla revisione e le decisioni dell'autore."
+      ]
+    }
+  },
+  {
     "version": "0.167.23",
     "date": "2026-12-01",
     "en": {

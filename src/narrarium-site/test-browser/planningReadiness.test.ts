@@ -59,5 +59,11 @@ describe("planning readiness", () => {
       stage: "review",
       readable: false,
     });
+    expect(planningReadinessOf(null, state)).toMatchObject({
+      loaded: true,
+      synopsisComplete: true,
+      stage: "review",
+      readable: true,
+    });
   });
 });
