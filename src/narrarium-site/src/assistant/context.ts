@@ -12,7 +12,7 @@ export type AppRouteContext =
   | { kind: "book"; bookId: string }
   | { kind: "book-dashboard"; bookId: string }
   | { kind: "book-annotations"; bookId: string }
-  | { kind: "book-outline"; bookId: string }
+  | { kind: "book-outline"; bookId: string; view?: "bible" | "studio" }
   | { kind: "book-autopilot"; bookId: string }
   | { kind: "book-autopilot-settings"; bookId: string }
   | { kind: "book-director"; bookId: string }
@@ -82,8 +82,8 @@ export function parseAppRoute(pathname: string): AppRouteContext {
   match = /^\/app\/books\/([^/]+)\/dashboard$/.exec(clean);
   if (match) return { kind: "book-dashboard", bookId: decodeURIComponent(match[1]) };
 
-  match = /^\/app\/books\/([^/]+)\/planning$/.exec(clean);
-  if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]) };
+  match = /^\/app\/books\/([^/]+)\/planning(?:\/(bible|studio))?$/.exec(clean);
+  if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]), ...(match[2] ? { view: match[2] as "bible" | "studio" } : {}) };
 
   match = /^\/app\/books\/([^/]+)\/autopilot$/.exec(clean);
   if (match) return { kind: "book-autopilot", bookId: decodeURIComponent(match[1]) };
@@ -423,7 +423,7 @@ export function buildContextTitle(
     case "book": return structure?.title ?? "Book";
     case "book-dashboard": return "Book dashboard";
     case "book-annotations": return "Annotations of the book";
-    case "book-outline": return "Synopsis";
+    case "book-outline": return route.view === "bible" ? "Story Bible" : route.view === "studio" ? "Planning Studio" : "Synopsis";
     case "book-autopilot": return "Autopilot";
     case "book-autopilot-settings": return "Autopilot configuration";
     case "book-director": return "Director";
@@ -479,7 +479,12 @@ export function buildContextSummary(
     case "book": return `Book context for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-dashboard": return `Dashboard for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-annotations": return `The annotations of ${structure?.title ?? book?.name ?? "book"}: the passages the author marked while reading, with their tags, notes and status (open, later, handled, dismissed), by chapter. Nothing is changed without the author.`;
-    case "book-outline": return `Synopsis (the outline) of ${structure?.title ?? book?.name ?? "book"}: the idea of the book (outline/book.md, its description) and one entry per chapter (outline/chapters/<NNN>.md) with a hypothetical title, what happens and its ghostwriter. The autopilot follows it as binding.`;
+    case "book-outline": {
+      const name = structure?.title ?? book?.name ?? "book";
+      if (route.view === "bible") return `Story Bible of ${name}: the shared themes, audience, world rules, decisions, open questions, threads and design checks that guide every agent. Canon entries are read from their own files, not duplicated here.`;
+      if (route.view === "studio") return `Planning Studio of ${name}: the Autopilot design, proposed pitches, chapter changes, reviews and version choices before prose starts. Its proposals stay linked to the Synopsis and Story Bible.`;
+      return `Synopsis (the outline) of ${name}: the idea of the book (outline/book.md, its description) and one entry per chapter (outline/chapters/<NNN>.md) with a hypothetical title, what happens and its ghostwriter. The autopilot follows it as binding.`;
+    }
     case "book-autopilot": return `Autopilot of ${structure?.title ?? book?.name ?? "book"}, live: what it is doing, its history, its plan and the author's permanent rules.`;
     case "book-autopilot-settings": return `Autopilot configuration for ${structure?.title ?? book?.name ?? "book"}: the brief, how it reviews and publishes the book, the author's permanent rules and the profiles it uses.`;
     case "book-director": return `Director profile and opinions for ${structure?.title ?? book?.name ?? "book"}.`;

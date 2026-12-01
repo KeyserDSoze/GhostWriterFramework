@@ -39,7 +39,7 @@ export function QualityReviewDialog() {
 
   const chapterPath = request?.chapterNumber
     ? `/app/books/${encodeURIComponent(intent?.bookId ?? "")}/planning`
-    : `/app/books/${encodeURIComponent(intent?.bookId ?? "")}/planning?tab=studio`;
+    : `/app/books/${encodeURIComponent(intent?.bookId ?? "")}/planning/studio`;
 
   return (
     <Dialog open={Boolean(intent)} onOpenChange={(open) => { if (!open && !busy) close(); }}>

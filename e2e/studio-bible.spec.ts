@@ -89,7 +89,7 @@ async function openBible(page: Page) {
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await page.goto(`app/books/${BOOK.id}/planning?tab=bible`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning/bible`, { waitUntil: "domcontentloaded" });
   const bible = page.locator("[data-bible]");
   await expect(bible).toBeVisible({ timeout: 30_000 });
   return bible;

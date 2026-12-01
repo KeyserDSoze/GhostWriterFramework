@@ -78,7 +78,7 @@ function bookFiles({ chapters, frozen = [], plan = [], mode, revision, pendingRe
 function Page() {
   return (
     <MemoryRouter initialEntries={["/app/books/book-1/planning"]}>
-      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
+      <Routes><Route path="/app/books/:bookId/planning/*" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }

@@ -1,6 +1,6 @@
 import type { AutopilotActivity, AutopilotTaskKind } from "narrarium-engine";
 import { taskHref } from "@/autopilot/liveText";
-import { autopilotLiveHref, scalettaHref } from "@/autopilot/pageRoute";
+import { autopilotLiveHref, planningHref, scalettaHref } from "@/autopilot/pageRoute";
 
 /**
  * The page a step of the autopilot concerns, for «Follow» (the action of the live panel and of every row of «Last done») and for «Follow along» (the mode that
@@ -65,7 +65,7 @@ export function followTargetOf(activity: Pick<AutopilotActivity, "id" | "task" |
     if (READING.has(activity.task)) return { href: `${chapterPath(bookId, chapter.slug)}/reader-evaluations`, kind: "readers", chapter: number };
     return { href: chapterPath(bookId, chapter.slug), kind: "chapter", chapter: number };
   }
-  if (STUDIO.has(activity.task)) return { href: `${scalettaHref(bookId)}?tab=studio`, kind: "studio" };
+  if (STUDIO.has(activity.task)) return { href: planningHref(bookId, "studio"), kind: "studio" };
   if (SYNOPSIS.has(activity.task)) return entry ?? { href: scalettaHref(bookId), kind: "synopsis" };
   return { href: taskHref(bookId, activity.id), kind: "autopilot" };
 }

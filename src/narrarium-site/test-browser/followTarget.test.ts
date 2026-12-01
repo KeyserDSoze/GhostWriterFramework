@@ -42,7 +42,7 @@ describe("the page a step leads to", () => {
 
   it("is the Studio of the Synopsis for the pitches, the coherence, the room of the wildcards and «Review and complete»", () => {
     for (const task of ["design-pitches", "design-pitch-review", "design-coherence", "wildcards", "design-complete", "design-complete-reader", "design-complete-review", "design-review-rewrite"] as const) {
-      expect(target(task, { chapterNumber: 2 }), task).toEqual({ href: "/app/books/book%201/planning?tab=studio", kind: "studio" });
+      expect(target(task, { chapterNumber: 2 }), task).toEqual({ href: "/app/books/book%201/planning/studio", kind: "studio" });
     }
   });
 
@@ -64,7 +64,7 @@ describe("the page a step leads to", () => {
 describe("whether two addresses are the same page", () => {
   it("is so when only the place in the page differs", () => {
     expect(samePage("/app/books/b/planning#outline-chapter-3", "/app/books/b/planning")).toBe(true);
-    expect(samePage("/app/books/b/planning?tab=studio", "/app/books/b/planning")).toBe(false);
+    expect(samePage("/app/books/b/planning/studio", "/app/books/b/planning")).toBe(false);
     expect(samePage("/app/books/b/chapters/001-a", "/app/books/b/chapters/002-b")).toBe(false);
   });
 });

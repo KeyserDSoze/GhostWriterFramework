@@ -417,16 +417,16 @@ export const docEntries: DocEntry[] = [
     "group": "reference",
     "groupLabel": "Reference",
     "sourcePath": "docs/story-bible.md",
-    "summary": "The Bible tab of the Synopsis page composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
+    "summary": "The Bible page under Planning composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
     "translations": {
       "en": {
         "title": "The Story Bible: decisions, questions, threads and checks",
-        "summary": "The Bible tab of the Synopsis page composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
+        "summary": "The Bible page under Planning composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
         "sourcePath": "docs/story-bible.md"
       },
       "it": {
         "title": "The Story Bible: decisions, questions, threads and checks",
-        "summary": "The Bible tab of the Synopsis page composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
+        "summary": "The Bible page under Planning composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
         "sourcePath": "docs/story-bible.md"
       }
     }

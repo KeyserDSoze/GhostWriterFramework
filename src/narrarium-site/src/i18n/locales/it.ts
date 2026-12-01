@@ -29,6 +29,8 @@ const it = {
     autopilotLive: "In diretta",
     autopilotSettings: "Configurazione",
     outline: "Sinossi",
+    bible: "Bibbia",
+    studio: "Studio",
     planning: "Pianificazione",
     canon: "Canone",
     currentChapter: "Capitolo corrente",

@@ -3,8 +3,8 @@ import { BookOpen, BookOpenText, ClipboardCheck, Clapperboard, Download, Feather
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 
 /**
- * The Outline (the plan of the chapters, a page of the book): its entry is in the Book group, after the Dashboard. `outlineReady: false` leaves it
- * out, as the menu was before its page existed.
+ * Planning is a group of direct book pages: the Synopsis, its shared Bible and the Studio of the design. `outlineReady: false` leaves it out, as the menu
+ * was before these pages existed.
  */
 export const OUTLINE_PAGE_READY = true;
 
@@ -47,7 +47,11 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
     ...(outlineReady ? [{
       id: "planning" as const,
       titleKey: "nav.groupPlanning",
-      items: [{ labelKey: "nav.planning", href: `${root}/planning`, icon: ListTree }],
+      items: [
+        { labelKey: "nav.outline", href: `${root}/planning`, icon: ListTree },
+        { labelKey: "nav.bible", href: `${root}/planning/bible`, icon: BookOpenText },
+        { labelKey: "nav.studio", href: `${root}/planning/studio`, icon: Sparkles },
+      ],
     }] : []),
     {
       id: "autopilot",

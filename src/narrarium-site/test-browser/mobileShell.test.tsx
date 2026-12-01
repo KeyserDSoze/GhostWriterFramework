@@ -183,7 +183,10 @@ describe("the menu of the app on a phone", () => {
     open();
     expect(drawer()).not.toBeNull();
     expect(drawer()?.contains(document.activeElement)).toBe(true);
-    expect(within(drawer() as HTMLElement).getByRole("link", { name: t("nav.planning") })).toBeInTheDocument();
+    const menu = within(drawer() as HTMLElement);
+    expect(menu.getByRole("link", { name: t("nav.outline") })).toBeInTheDocument();
+    expect(menu.getByRole("link", { name: t("nav.bible") })).toBeInTheDocument();
+    expect(menu.getByRole("link", { name: t("nav.studio") })).toBeInTheDocument();
   });
 
   it("closes with the Escape key, and the focus goes back to the button that opened it", async () => {
@@ -231,7 +234,7 @@ describe("the menu of the app on a phone", () => {
     screenOf("phone");
     const router = app();
     open();
-    fireEvent.click(within(drawer() as HTMLElement).getByRole("link", { name: t("nav.planning") }));
+    fireEvent.click(within(drawer() as HTMLElement).getByRole("link", { name: t("nav.outline") }));
     await flush();
     expect(drawer()).toBeNull();
     expect(screen.getByTestId("where")).toHaveTextContent("/app/books/book-1/planning");
@@ -256,7 +259,7 @@ describe("the menu of the app on a phone", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/app/books/book-1");
     open();
     await flush();
-    fireEvent.click(within(drawer() as HTMLElement).getByRole("link", { name: t("nav.planning") }));
+    fireEvent.click(within(drawer() as HTMLElement).getByRole("link", { name: t("nav.outline") }));
     await flush();
     expect(confirm).toHaveBeenCalledTimes(1);
   });
@@ -265,7 +268,7 @@ describe("the menu of the app on a phone", () => {
     screenOf("phone");
     app();
     open();
-    const link = within(drawer() as HTMLElement).getByRole("link", { name: t("nav.planning") });
+    const link = within(drawer() as HTMLElement).getByRole("link", { name: t("nav.outline") });
     expect(link).toHaveClass("[@media(pointer:coarse)]:min-h-11");
     const group = within(drawer() as HTMLElement).getByRole("button", { name: t("nav.groupBook") });
     expect(group).toHaveClass("[@media(pointer:coarse)]:min-h-11");

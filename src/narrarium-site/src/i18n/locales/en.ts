@@ -29,6 +29,8 @@ const en = {
     autopilotLive: "Live",
     autopilotSettings: "Configuration",
     outline: "Synopsis",
+    bible: "Bible",
+    studio: "Studio",
     planning: "Planning",
     canon: "Canon",
     currentChapter: "Current chapter",

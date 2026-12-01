@@ -27,7 +27,8 @@ const routeCases = [
   ["/app/books/book", "book"],
   ["/app/books/book/dashboard", "book-dashboard"],
   ["/app/books/book/planning", "book-outline"],
-  ["/app/books/book/planning", "book-outline"],
+  ["/app/books/book/planning/bible", "book-outline"],
+  ["/app/books/book/planning/studio", "book-outline"],
   ["/app/books/book/autopilot", "book-autopilot"],
   ["/app/books/book/autopilot/settings", "book-autopilot-settings"],
   ["/app/books/book/director", "book-director"],
@@ -69,6 +70,8 @@ test("book route titles and summaries describe the actual page", () => {
     ["/app/books/book/ghostwriters", "Ghostwriters", "Ghostwriters"],
     ["/app/books/book/evaluation-style", "Evaluation Style", "evaluation style"],
     ["/app/books/book/planning", "Synopsis", "Synopsis"],
+    ["/app/books/book/planning/bible", "Story Bible", "Story Bible"],
+    ["/app/books/book/planning/studio", "Planning Studio", "Planning Studio"],
     ["/app/books/book/autopilot", "Autopilot", "Autopilot"],
     ["/app/books/book/director", "Director", "Director"],
   ];

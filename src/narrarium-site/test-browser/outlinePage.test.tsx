@@ -44,7 +44,7 @@ async function autopilot(number: number, title: string, body: string) {
 function Page() {
   return (
     <MemoryRouter initialEntries={["/app/books/book-1/planning"]}>
-      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
+      <Routes><Route path="/app/books/:bookId/planning/*" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }

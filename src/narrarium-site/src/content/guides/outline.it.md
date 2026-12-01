@@ -1,6 +1,6 @@
 # Pianificazione: Sinossi, Bibbia e Studio
 
-La **Pianificazione** è lo spazio che unisce Sinossi, Bibbia e Studio. Aprila dal menu del libro (**Pianificazione**). La Sinossi è il piano capitolo per capitolo; la Bibbia contiene fatti e vincoli condivisi da tutti gli agenti; lo Studio rivede, confronta e approva il progetto prima che inizi la prosa. I file restano nel libro (`outline/`, `bible/` e la storia del progetto), quindi viaggiano con esso.
+La **Pianificazione** è lo spazio che unisce Sinossi, Bibbia e Studio. La navigazione del libro apre tutte e tre direttamente: **Sinossi**, **Bibbia** e **Studio**. La Sinossi è il piano capitolo per capitolo; la Bibbia contiene fatti e vincoli condivisi da tutti gli agenti; lo Studio rivede, confronta e approva il progetto prima che inizi la prosa. I file restano nel libro (`outline/`, `bible/` e la storia del progetto), quindi viaggiano con esso.
 
 ## La pagina
 
@@ -12,7 +12,7 @@ I pulsanti di una scheda la spostano su o giù (anche con Alt+↑ e Alt+↓ dent
 
 ## Sinossi, Bibbia e Studio
 
-Le tre schede sono un unico flusso: la **Sinossi** dice cosa succede, la **Bibbia** dice che cosa deve restare vero e lo **Studio** migliora e controlla il progetto prima della prosa. La barra sopra il contenuto dice quando l'autopilot sta solo usando la Sinossi, quando la sta progettando o quando aspetta una tua scelta.
+Le tre pagine dirette della Pianificazione sono un unico flusso: la **Sinossi** dice cosa succede, la **Bibbia** dice che cosa deve restare vero e lo **Studio** migliora e controlla il progetto prima della prosa. Il banner in cima a ogni pagina dice quando l'autopilot sta solo usando la Sinossi, quando la sta progettando o quando aspetta una tua scelta.
 
 Nella Bibbia modifiche temi, tono, pubblico, regole del mondo, decisioni, domande e fili. Questi valori guidano progettazione, scrittura, Copilot e Brainstorming. Una decisione resta aperta finché non la **blocchi** tu; da allora un risultato che la contraddice non viene applicato. Le voci del canone si modificano nelle loro pagine, non in una copia nella Bibbia. **Salva tutto** della pagina comprende anche le modifiche aperte della Bibbia, e lasciare la pagina chiede conferma.
 

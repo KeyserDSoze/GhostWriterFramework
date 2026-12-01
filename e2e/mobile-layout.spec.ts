@@ -156,7 +156,7 @@ for (const screen of SCREENS) {
     });
 
     test("the findings of the Synopsis: the tools are one button, and the last finding scrolls clear of it", async ({ page }) => {
-      await open(page, `app/books/${BOOK.id}/planning?tab=studio`);
+      await open(page, `app/books/${BOOK.id}/planning/studio`);
       const findings = page.locator("[data-design-findings]");
       await expect(findings).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => document.querySelector("[data-design-findings] li:nth-of-type(3)")?.scrollIntoView({ block: "center" }));

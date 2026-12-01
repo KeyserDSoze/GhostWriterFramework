@@ -41,12 +41,12 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, option
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
 const IDEA = "A harbor town built on glass hides a lie that the tide will tell.";
 const at = "2026-11-28T09:00:00.000Z";
-const STUDIO = "/app/books/book-1/planning?tab=studio";
+const STUDIO = "/app/books/book-1/planning/studio";
 
 function Page({ path = STUDIO }: { path?: string }) {
   return (
     <MemoryRouter initialEntries={[path]}>
-      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
+      <Routes><Route path="/app/books/:bookId/planning/*" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }

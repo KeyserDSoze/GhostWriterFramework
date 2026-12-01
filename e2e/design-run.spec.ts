@@ -149,12 +149,12 @@ test("a book with only its description is designed from the Studio: the dialog, 
   expect(chapters.map((file) => file.path).filter((path) => !path.endsWith("/chapter.md")), "no prose").toEqual([]);
 
   // The Bible composes them; the Synopsis shows the design of every entry.
-  await page.getByRole("tab", { name: "Bible" }).click();
+  await page.getByRole("link", { name: "Bible", exact: true }).click();
   const secretCard = page.locator("[data-bible-secret='the-wall-is-failing']");
   await expect(secretCard.locator("[data-secret-reveal]")).toHaveText("Revealed to the reader in chapter 2");
   await expect(secretCard).toContainText("Chapter 1: Salt water in the cellar.");
   await expect(page.locator("[data-bible-checks='none']")).toBeVisible();
-  await page.getByRole("tab", { name: "Synopsis" }).click();
+  await page.getByRole("link", { name: "Synopsis", exact: true }).click();
   await expect(page.getByRole("button", { name: /Design of chapter 2/ })).toContainText("14 of 17 fields");
 
   expect(github, "no request went to GitHub").toEqual([]);

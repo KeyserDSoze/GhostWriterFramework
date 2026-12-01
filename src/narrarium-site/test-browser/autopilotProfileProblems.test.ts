@@ -133,7 +133,7 @@ describe("a design that waits for the author's choice of a pitch", () => {
     expect(waiting).toMatchObject({ status: "waiting-author", question: null, design: { active: true, choosePitch: true } });
     expect(isPitchChoiceStop(waiting)).toBe(true);
     expect(isProfileProblemStop(waiting)).toBe(false);
-    expect(studioHref("book 1")).toBe("/app/books/book%201/planning?tab=studio");
+    expect(studioHref("book 1")).toBe("/app/books/book%201/planning/studio");
     // Once she has chosen, nothing is waited for.
     const state = (await session.snapshot()).state!;
     await session.chooseDesignPitch({ id: state.design!.alternatives!.pitches[0].id });

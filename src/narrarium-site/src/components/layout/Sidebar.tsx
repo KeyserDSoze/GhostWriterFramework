@@ -38,6 +38,7 @@ import { useBooksStore } from "@/store/booksStore";
 import { useUiStore } from "@/store/uiStore";
 import { useNavGroupsStore } from "@/store/navGroupsStore";
 import { parseAppRoute } from "@/assistant/context";
+import { planningHref, planningViewOf } from "@/autopilot/pageRoute";
 import { APP_VERSION } from "@/config/version";
 import { useNavigationHistoryStore } from "@/store/navigationHistoryStore";
 import { getDocGroups, localizedDoc, normalizeDocLang } from "@/lib/docs";
@@ -129,6 +130,9 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
   // device. A group closed by hand on one of its own pages stays closed on that page, and opens again on the next one.
   const groups = bookId ? bookMenuGroups(bookId) : [];
   const currentGroup = bookMenuGroupOf(groups, location.pathname);
+  const activePlanningHref = bookId && route.kind === "book-outline"
+    ? planningHref(bookId, planningViewOf(location.pathname, location.search))
+    : null;
   const collapsed = useNavGroupsStore((state) => state.collapsed);
   const setCollapsed = useNavGroupsStore((state) => state.setCollapsed);
   const [closedHere, setClosedHere] = useState<{ group: BookMenuGroupId; pathname: string } | null>(null);
@@ -275,9 +279,12 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
                 <NavSection key={group.id} title={t(group.titleKey)} open={isOpen(group.id)} onToggle={() => toggleGroup(group.id)}>
                   {group.items.map((item) => {
                     const Icon = item.icon;
+                    const active = group.id === "planning"
+                      ? item.href === activePlanningHref
+                      : location.pathname === item.href || item.aliases?.includes(location.pathname) === true;
                     return (
                       <li key={item.href}>
-                        <NavLink item={{ label: t(item.labelKey), href: item.href, icon: <Icon className="h-4 w-4" aria-hidden="true" /> }} active={location.pathname === item.href || item.aliases?.includes(location.pathname) === true} onNavigate={onNavigate} />
+                        <NavLink item={{ label: t(item.labelKey), href: item.href, icon: <Icon className="h-4 w-4" aria-hidden="true" /> }} active={active} onNavigate={onNavigate} />
                       </li>
                     );
                   })}

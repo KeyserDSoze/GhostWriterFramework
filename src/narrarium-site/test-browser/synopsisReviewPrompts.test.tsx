@@ -61,8 +61,8 @@ const RUN = "history/design/2026-11-27T09-00-00-000Z-run.json";
 
 function Page() {
   return (
-    <MemoryRouter initialEntries={["/app/books/book-1/planning?tab=studio"]}>
-      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
+    <MemoryRouter initialEntries={["/app/books/book-1/planning/studio"]}>
+      <Routes><Route path="/app/books/:bookId/planning/*" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }

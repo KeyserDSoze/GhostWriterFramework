@@ -75,7 +75,7 @@ test("the Studio draws the votes of the reviews with what each reviewer said, re
   await waitForAiSettings(page, ai.url);
 
   // The reviews: the chart says its figures, and each review keeps what the reviewers said.
-  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   const chart = page.getByRole("img", { name: /The votes of the reviews of the design/ });
   await expect(chart).toBeVisible({ timeout: 30_000 });
   await expect(chart).toHaveAccessibleName("The votes of the reviews of the design Review 1: the director 6.5/10, the readers 7/10. Review 2: the director 8.5/10, the readers 7.5/10. The target is 8/10.");
@@ -103,7 +103,7 @@ test("the Studio draws the votes of the reviews with what each reviewer said, re
   expect(versions.find((file) => file.path.endsWith("-restore.json"))?.text).toContain("tells nobody");
 
   // Brainstorming: under a conversation, «Capture this decision» fills in the request, and the request reaches the log of decisions once the author applies it.
-  await page.getByRole("tab", { name: "Synopsis" }).click();
+  await page.getByRole("link", { name: "Synopsis", exact: true }).click();
   // The button in the header of the page (the card of the Studio, still in the page, has one too).
   await page.locator("[data-brainstorm-open]").first().click();
   const panel = page.locator('[data-assistant-mode="brainstorming"]');

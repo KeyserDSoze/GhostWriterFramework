@@ -1,6 +1,6 @@
 # Planning: Synopsis, Bible and Studio
 
-**Planning** is the workspace that connects the book's Synopsis, Story Bible and Studio. Open it from the book's menu (**Planning**). The Synopsis is the chapter-by-chapter plan; the Bible holds the facts and constraints every agent shares; the Studio reviews, compares and approves the design before prose starts. The files still live in the book (`outline/`, `bible/` and the design history), so they travel with it.
+**Planning** is the workspace that connects the book's Synopsis, Story Bible and Studio. The book's navigation opens all three directly: **Synopsis**, **Bible** and **Studio**. The Synopsis is the chapter-by-chapter plan; the Bible holds the facts and constraints every agent shares; the Studio reviews, compares and approves the design before prose starts. The files still live in the book (`outline/`, `bible/` and the design history), so they travel with it.
 
 ## The page
 
@@ -12,7 +12,7 @@ The buttons of a card move it up or down (also with Alt+↑ and Alt+↓ inside t
 
 ## Synopsis, Bible and Studio
 
-The three tabs are one workflow: the **Synopsis** says what happens, the **Bible** says what must stay true and the **Studio** improves and checks the design before prose. The notice above the tab content says when the autopilot is only following the Synopsis, when it is designing it, or when it waits for your choice.
+The three direct Planning pages are one workflow: the **Synopsis** says what happens, the **Bible** says what must stay true and the **Studio** improves and checks the design before prose. The notice at the top of each page says when the autopilot is only following the Synopsis, when it is designing it, or when it waits for your choice.
 
 In the Bible you edit themes, tone, audience, world rules, decisions, questions and threads. These values guide design, writing, Copilot and Brainstorming. A decision stays open until **you lock it**; from then on a result that contradicts it is not applied. Canon entries are edited on their own pages, not in a duplicate inside the Bible. The page-wide **Save all** includes open Bible editors, and leaving asks before losing them.
 

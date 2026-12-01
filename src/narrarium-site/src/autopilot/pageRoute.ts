@@ -1,5 +1,12 @@
 import { parseAppRoute } from "@/assistant/context";
 
+export const PLANNING_VIEWS = ["synopsis", "bible", "studio"] as const;
+export type PlanningView = (typeof PLANNING_VIEWS)[number];
+
+export function isPlanningView(value: string | null | undefined): value is PlanningView {
+  return value === "synopsis" || value === "bible" || value === "studio";
+}
+
 /** The live page of a book's autopilot: what it is doing, its history, its plan. */
 export function autopilotLiveHref(bookId: string): string {
   return `/app/books/${encodeURIComponent(bookId)}/autopilot`;
@@ -12,7 +19,22 @@ export function autopilotSettingsHref(bookId: string): string {
 
 /** The Scaletta of the book: where its chapters are added, edited and given their brief. */
 export function scalettaHref(bookId: string): string {
-  return `/app/books/${encodeURIComponent(bookId)}/planning`;
+  return planningHref(bookId, "synopsis");
+}
+
+/** The canonical page of one Planning view. The Synopsis keeps the original `/planning` address. */
+export function planningHref(bookId: string, view: PlanningView): string {
+  const synopsis = `/app/books/${encodeURIComponent(bookId)}/planning`;
+  return view === "synopsis" ? synopsis : `${synopsis}/${view}`;
+}
+
+/** Resolve direct Planning routes and accept the former query-tab addresses as bookmarks. */
+export function planningViewOf(pathname: string, search = ""): PlanningView {
+  const path = pathname.replace(/\/+$/, "");
+  if (path.endsWith("/planning/bible")) return "bible";
+  if (path.endsWith("/planning/studio")) return "studio";
+  const requested = new URLSearchParams(search).get("tab");
+  return isPlanningView(requested) ? requested : "synopsis";
 }
 
 /**

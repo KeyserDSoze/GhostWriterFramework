@@ -5,7 +5,7 @@ import { OUTLINE_BOOK_FILE, createAutopilotState, outlineChapterPath, outlineEnt
 import { MemoryBookStore } from "narrarium-engine/testing";
 import { polyfillRadix } from "./helpers/radix";
 
-// The Synopsis page with its tabs: the design of an entry in its card, the Studio (the design run of the autopilot: the dialog that starts it, its progress, the design ready
+// The Planning pages: the design of an entry in the Synopsis, the Studio (the design run of the autopilot: the dialog that starts it, its progress, the design ready
 // to approve or to write from) and the Bible (the book's files composed, the rules of the world edited, the findings of the checks).
 
 const mocks = vi.hoisted(() => ({
@@ -44,9 +44,10 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, option
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
 const IDEA = "A harbor town built on glass hides a lie that the tide will tell.";
 const at = "2026-11-26T09:00:00.000Z";
-let search = "";
+let locationPath = "";
 function Where() {
-  search = useLocation().search;
+  const location = useLocation();
+  locationPath = `${location.pathname}${location.search}${location.hash}`;
   return null;
 }
 
@@ -54,8 +55,8 @@ function Page({ path = "/app/books/book-1/planning" }: { path?: string }) {
   return (
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/app/books/:bookId/planning" element={<><OutlinePage /><Where /></>} />
-        <Route path="/app/books/:bookId/planning" element={<><OutlinePage /><Where /></>} />
+        <Route path="/app/books/:bookId/planning/*" element={<><OutlinePage /><Where /></>} />
+        <Route path="/app/books/:bookId/planning/*" element={<><OutlinePage /><Where /></>} />
       </Routes>
     </MemoryRouter>
   );
@@ -110,7 +111,7 @@ afterEach(() => {
 });
 
 const NOW = new Date("2026-11-28T08:00:00.000Z");
-const BIBLE = "/app/books/book-1/planning?tab=bible";
+const BIBLE = "/app/books/book-1/planning/bible";
 
 async function bible(files: Record<string, string>, path = BIBLE) {
   await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), ...files }, path);
@@ -250,13 +251,11 @@ describe("tone and audience, the timeline and the guidelines", () => {
     expect(mocks.store.files.get("bible/themes.md")).toMatch(/owner: me[\s\S]*My notes\./);
   });
 
-  it("registers the Bible editors with the page-wide Save action and keeps their dirty state across tabs", async () => {
+  it("registers the Bible editors with the page-wide Save action", async () => {
     const root = await bible({});
     const section = root.querySelector<HTMLElement>("#bible-themes")!;
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.themes.audience")), { target: { value: "Young adults" } });
     await waitFor(() => expect(useSaveStore.getState().current?.dirty).toBe(true));
-    fireEvent.click(screen.getByRole("tab", { name: t("outline.tabs.synopsis") }));
-    fireEvent.click(screen.getByRole("tab", { name: t("outline.tabs.bible") }));
     expect(within(root).getByLabelText(t("bibleStudio.themes.audience"))).toHaveValue("Young adults");
     await triggerCurrentSave();
     await waitFor(() => expect(mocks.store.files.get("bible/themes.md")).toContain("audience: Young adults"));
@@ -370,7 +369,7 @@ describe("the design of every chapter, at once", () => {
       return found;
     });
     fireEvent.click(within(view).getByRole("button", { name: t("bibleStudio.table.show", { number: 2 }) }));
-    await waitFor(() => expect(search).toBe(""));
+    await waitFor(() => expect(locationPath).toBe("/app/books/book-1/planning#outline-chapter-2"));
     cleanup();
     const bare = await bible({ [outlineChapterPath(1)]: serializeOutlineChapter({ number: 1, title: "One", body: "x", origin: "author" }) });
     expect(bare.querySelector("#bible-table")).toHaveTextContent(t("bibleStudio.table.empty"));
@@ -415,7 +414,7 @@ describe("the findings of the checks and the spoilers in written text", () => {
 
 describe("the Studio says what the book has agreed", () => {
   it("counts the locked decisions, the open questions and the findings, and opens the Bible", async () => {
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "bible/decisions.md": log() }, "/app/books/book-1/planning?tab=studio");
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "bible/decisions.md": log() }, "/app/books/book-1/planning/studio");
     const agreed = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-studio-agreed]");
       if (!found) throw new Error("not read yet");
@@ -425,6 +424,6 @@ describe("the Studio says what the book has agreed", () => {
     expect(agreed.querySelector("[data-agreed='questions']")).toHaveTextContent("1 open question");
     fireEvent.click(within(agreed).getByRole("button", { name: t("bibleStudio.studio.open") }));
     await screen.findByRole("heading", { name: t("design.bible.title") });
-    expect(search).toBe("?tab=bible");
+    expect(locationPath).toBe("/app/books/book-1/planning/bible");
   });
 });

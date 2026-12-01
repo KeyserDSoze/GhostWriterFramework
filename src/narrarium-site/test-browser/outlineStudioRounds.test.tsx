@@ -44,8 +44,8 @@ const at = "2026-11-26T09:00:00.000Z";
 
 function Page() {
   return (
-    <MemoryRouter initialEntries={["/app/books/book-1/planning?tab=studio"]}>
-      <Routes><Route path="/app/books/:bookId/planning" element={<OutlinePage />} /></Routes>
+    <MemoryRouter initialEntries={["/app/books/book-1/planning/studio"]}>
+      <Routes><Route path="/app/books/:bookId/planning/*" element={<OutlinePage />} /></Routes>
     </MemoryRouter>
   );
 }

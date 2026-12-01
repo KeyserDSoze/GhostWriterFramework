@@ -1,6 +1,6 @@
 # The Story Bible: decisions, questions, threads and checks
 
-The Bible tab of the Synopsis page composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.
+The Bible page under Planning composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.
 
 ## Decisions and open questions (`bible/decisions.md`)
 

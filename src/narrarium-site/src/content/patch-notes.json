@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.26",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning views are now direct navigation",
+      "summary": "Synopsis, Bible and Studio are separate destinations in the book sidebar instead of tabs inside one Planning page, so each part of the workflow is always one navigation step away.",
+      "changes": [
+        "The Planning group now offers direct links for Synopsis, Bible and Studio, with the open view highlighted in desktop and mobile navigation.",
+        "The in-page tab cards are gone; Autopilot, Brainstorming and review links open the matching Planning view through its own URL.",
+        "Older ?tab=bible and ?tab=studio bookmarks still open the correct view, while Copilot identifies the active page as Synopsis, Story Bible or Planning Studio."
+      ]
+    },
+    "it": {
+      "title": "Le viste della Pianificazione ora sono nella navigazione",
+      "summary": "Sinossi, Bibbia e Studio sono destinazioni separate nella barra laterale del libro invece di schede interne a una sola pagina di Pianificazione, così ogni parte del flusso resta a un passaggio.",
+      "changes": [
+        "Il gruppo Pianificazione offre ora collegamenti diretti a Sinossi, Bibbia e Studio e mette in evidenza la vista aperta nella navigazione desktop e mobile.",
+        "Le schede interne sono state rimosse; Autopilot, Brainstorming e i collegamenti delle review aprono la vista corretta con un proprio URL.",
+        "I vecchi segnalibri ?tab=bible e ?tab=studio continuano ad aprire la vista giusta, mentre Copilot riconosce Sinossi, Bibbia narrativa o Studio della Pianificazione come pagina attiva."
+      ]
+    }
+  },
+  {
     "version": "0.167.25",
     "date": "2026-12-01",
     "en": {

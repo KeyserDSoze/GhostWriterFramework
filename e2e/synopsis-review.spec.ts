@@ -72,7 +72,7 @@ test("a design run keeps the Synopsis it began from; the Studio compares it with
   const original = await Promise.all([1, 2, 3].map((number) => entryOf(page, number)));
 
   // The design run, from the Studio, rewrites the autopilot's entries.
-  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Design the book with the autopilot" }).click();
   const dialog = page.getByRole("dialog", { name: "Design the book" });
   await dialog.getByLabel("Chapters").fill("3");

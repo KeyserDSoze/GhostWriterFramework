@@ -10,5 +10,5 @@ export function isPitchChoiceStop(summary: Pick<AutopilotStateSummary, "status" 
 
 /** Where the author chooses: the Studio of the Synopsis. */
 export function studioHref(bookId: string): string {
-  return `/app/books/${encodeURIComponent(bookId)}/planning?tab=studio`;
+  return `/app/books/${encodeURIComponent(bookId)}/planning/studio`;
 }

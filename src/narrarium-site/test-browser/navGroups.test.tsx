@@ -17,7 +17,7 @@ const t = (key: string) => i18n.t(key) as string;
 /** The groups the owner chose, in his order, with the address of every entry (the Outline after the Dashboard, the notes of the book after the reader). */
 const GROUPS: Array<[string, string[]]> = [
   ["nav.groupBook", [ROOT, `${ROOT}/dashboard`]],
-  ["nav.groupPlanning", [`${ROOT}/planning`]],
+  ["nav.groupPlanning", [`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`]],
   ["autopilot.title", [`${ROOT}/autopilot`, `${ROOT}/autopilot/settings`]],
   ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`]],
   ["nav.groupEvaluation", [`${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`, `${ROOT}/wildcards`]],
@@ -84,7 +84,19 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
     expect(t("nav.autopilotSettings")).toBe("Configuration");
   });
 
+  it("puts the Synopsis, Bible and Studio directly in Planning navigation", () => {
+    open(menu, `${ROOT}/planning/bible`);
+    const planning = group("nav.groupPlanning");
+    expect(within(planning).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("href", `${ROOT}/planning`);
+    expect(within(planning).getByRole("link", { name: t("nav.bible") })).toHaveAttribute("href", `${ROOT}/planning/bible`);
+    expect(within(planning).getByRole("link", { name: t("nav.studio") })).toHaveAttribute("href", `${ROOT}/planning/studio`);
+    expect(within(planning).getByRole("link", { name: t("nav.bible") })).toHaveAttribute("aria-current", "page");
+  });
+
   it.each([
+    [`${ROOT}/planning`, "nav.outline"],
+    [`${ROOT}/planning/bible`, "nav.bible"],
+    [`${ROOT}/planning/studio`, "nav.studio"],
     [`${ROOT}/autopilot`, "nav.autopilotLive"],
     [`${ROOT}/autopilot/settings`, "nav.autopilotSettings"],
     [`${ROOT}/director`, "director.title"],
@@ -155,7 +167,7 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual(["Libro", "Pianificazione", "Autopilot", "Profili", "Valutazione", "Strumenti"]);
     const names = (key: string) => within(group(key)).getAllByRole("link").map((link) => link.textContent?.trim());
     expect(names("nav.groupBook")).toEqual(["Panoramica", "Dashboard"]);
-    expect(names("nav.groupPlanning")).toEqual(["Pianificazione"]);
+    expect(names("nav.groupPlanning")).toEqual(["Sinossi", "Bibbia", "Studio"]);
     expect(names("autopilot.title")).toEqual(["In diretta", "Configurazione"]);
     expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter"]);
     expect(names("nav.groupEvaluation")).toEqual(["Stile di valutazione", "Lettori simulati", "Fuori dal coro"]);
@@ -165,25 +177,26 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
 });
 
 describe("the Planning workspace", () => {
-  it("has its own group and keeps Synopsis, Bible and Studio under one destination", () => {
+  it("has its own group with direct Synopsis, Bible and Studio destinations", () => {
     expect(OUTLINE_PAGE_READY).toBe(true);
     open("desktop", ROOT);
-    expect(within(group("nav.groupPlanning")).getByRole("link", { name: t("nav.planning") })).toHaveAttribute("href", `${ROOT}/planning`);
     const planning = bookMenuGroups("book-1").find((entry) => entry.id === "planning");
-    expect(planning?.items.map((item) => item.href)).toEqual([`${ROOT}/planning`]);
-    expect(planning?.items[0].labelKey).toBe("nav.planning");
-    expect([i18n.getFixedT("en")("nav.planning"), i18n.getFixedT("it")("nav.planning")]).toEqual(["Planning", "Pianificazione"]);
+    expect(planning?.items.map((item) => item.href)).toEqual([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`]);
+    expect(planning?.items.map((item) => item.labelKey)).toEqual(["nav.outline", "nav.bible", "nav.studio"]);
+    expect([i18n.getFixedT("en")("nav.outline"), i18n.getFixedT("it")("nav.outline")]).toEqual(["Synopsis", "Sinossi"]);
+    expect([i18n.getFixedT("en")("nav.bible"), i18n.getFixedT("it")("nav.bible")]).toEqual(["Bible", "Bibbia"]);
   });
 
-  it("opens its group, and is the current entry, on its page", () => {
+  it("opens its group, and marks the Synopsis as current, on its page", () => {
     open("desktop", `${ROOT}/planning`);
-    expect(within(group("nav.groupPlanning")).getByRole("link", { name: t("nav.planning") })).toHaveAttribute("aria-current", "page");
+    expect(within(group("nav.groupPlanning")).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("aria-current", "page");
   });
 
   it("leaves the groups as they were without it", () => {
     const groups = bookMenuGroups("book-1", { outlineReady: false });
     expect(groups.map((entry) => entry.id)).toEqual(["book", "autopilot", "profiles", "evaluation", "tools"]);
-    expect(groups.flatMap((entry) => entry.items.map((item) => item.href))).toEqual(GROUPS.flatMap(([, entries]) => entries).filter((href) => href !== `${ROOT}/planning`));
+    const planningHrefs = new Set([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`]);
+    expect(groups.flatMap((entry) => entry.items.map((item) => item.href))).toEqual(GROUPS.flatMap(([, entries]) => entries).filter((href) => !planningHrefs.has(href)));
   });
 });
 

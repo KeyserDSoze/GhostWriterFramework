@@ -52,7 +52,7 @@ test("a review that writes again what falls short rewrites the autopilot's chapt
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   const card = page.locator("[data-design-review-request]");
   await expect(card).toBeVisible({ timeout: 30_000 });
   const one = await entryOf(page, 1);

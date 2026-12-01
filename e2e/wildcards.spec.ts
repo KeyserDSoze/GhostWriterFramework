@@ -495,7 +495,7 @@ test("the design dialog asks the wildcards first: they read the plan before the 
 
   // «Design the book»: the room is off until the author asks for it; asked, the dialog says what a consultation adds.
   const mark = ai.calls.length;
-  await page.goto(`app/books/${DESIGN.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${DESIGN.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Design the book" });
   await dialog.getByLabel("Chapters", { exact: true }).fill("1");
@@ -565,7 +565,7 @@ test("the design dialog asks the wildcards before the pitches when the author ti
     await waitForAiSettings(page, stub.url);
 
     // «Design the book» proposes pitches by default: the switch of the room before them is there, off; ticked, it says what a consultation adds.
-    await page.goto(`app/books/${seeded.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+    await page.goto(`app/books/${seeded.id}/planning/studio`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
     const dialog = page.getByRole("dialog", { name: "Design the book" });
     await dialog.getByLabel("Chapters", { exact: true }).fill("1");
@@ -635,7 +635,7 @@ test("«Review the design» asks the wildcards first when the author ticks it: a
     await waitForAiSettings(page, stub.url);
 
     // «Review the design» in the Studio: the room is off until the author asks for it; asked, the part says what a consultation adds.
-    await page.goto(`app/books/${seeded.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+    await page.goto(`app/books/${seeded.id}/planning/studio`, { waitUntil: "domcontentloaded" });
     const card = page.getByRole("region", { name: "Review the design", exact: true });
     const room = card.getByRole("checkbox", { name: "The wildcards read the design first", exact: true });
     await expect(room).not.toBeChecked({ timeout: 30_000 });
@@ -703,7 +703,7 @@ test("the ideas of the room the director accepts before the first review of a de
     await waitForAiSettings(page, stub.url);
 
     // «Design the book» with the pre-mortem of the room, and nothing else that the design does besides designing the chapters.
-    await page.goto(`app/books/${seeded.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+    await page.goto(`app/books/${seeded.id}/planning/studio`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
     const dialog = page.getByRole("dialog", { name: "Design the book" });
     await dialog.getByLabel("Chapters", { exact: true }).fill("1");

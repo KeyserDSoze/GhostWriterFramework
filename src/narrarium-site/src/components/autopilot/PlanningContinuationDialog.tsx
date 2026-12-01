@@ -61,7 +61,7 @@ export function PlanningContinuationDialog() {
   const reviewInPlanning = () => {
     if (!bookId) return;
     close();
-    navigate(`/app/books/${encodeURIComponent(bookId)}/planning?tab=studio`);
+    navigate(`/app/books/${encodeURIComponent(bookId)}/planning/studio`);
   };
   const confirm = async () => {
     if (!intent || !canContinue) return;

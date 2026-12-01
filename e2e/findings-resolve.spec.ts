@@ -60,7 +60,7 @@ test("on a phone, the problems the autopilot can fix are selected all at once, c
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   const before = await findingsOf(page);
   const ferry = before.find((entry) => entry.text === FERRY.text)!;
   const orrin = before.find((entry) => entry.text === ORRIN.text)!;

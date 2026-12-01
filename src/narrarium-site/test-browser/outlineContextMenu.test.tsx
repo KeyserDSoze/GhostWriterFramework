@@ -52,7 +52,7 @@ async function open() {
   mocks.structure = structure();
   render(
     <MemoryRouter initialEntries={["/app/books/book-1/planning"]}>
-      <Routes><Route path="/app/books/:bookId/planning" element={<><OutlinePage /><GlobalContextMenu /></>} /></Routes>
+      <Routes><Route path="/app/books/:bookId/planning/*" element={<><OutlinePage /><GlobalContextMenu /></>} /></Routes>
     </MemoryRouter>,
   );
   await waitFor(() => expect(screen.getByLabelText(t("outline.entry.body", { number: 2 }))).toBeInTheDocument());

@@ -81,7 +81,7 @@ describe.each(["en", "it"] as const)("the Brainstormer as a character sheet (%s)
     expect(screen.getByRole("heading", { level: 1, name: "Nora Vance" })).toBeInTheDocument();
     expect(screen.getByText(t("brainstormerPage.description"))).toBeInTheDocument();
     for (const section of ["identity", "boldness", "cares", "method"]) expect(screen.getByRole("region", { name: t(`brainstormerPage.sections.${section}`) })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: t("brainstormerPage.open") })).toHaveAttribute("href", "/app/books/book-1/planning?tab=studio");
+    expect(screen.getByRole("link", { name: t("brainstormerPage.open") })).toHaveAttribute("href", "/app/books/book-1/planning/studio");
   });
 
   it("sets the boldness with a slider that says its value in words, which are the engine's four bands", async () => {

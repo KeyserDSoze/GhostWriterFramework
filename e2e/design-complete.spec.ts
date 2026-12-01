@@ -59,7 +59,7 @@ test("a book whose every chapter is the author's is reviewed and completed: the 
   await waitForAiSettings(page, ai.url);
 
   // The Studio says which design runs and why, before anything starts.
-  await page.goto(`app/books/${BOOK.id}/planning?tab=studio`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   const start = page.getByRole("button", { name: "Review and complete the book" });
   await expect(start).toBeEnabled({ timeout: 30_000 });
   await expect(page.locator("[data-design-mode='complete']")).toHaveText("Review and complete will run: every chapter of the book is yours in the Synopsis (3), so they are reviewed and what their design lacks is proposed, without planning the book again.");
