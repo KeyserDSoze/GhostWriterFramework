@@ -588,7 +588,7 @@ export async function waitForAiSettings(page: Page, providerUrl: string): Promis
 }
 
 /** Turns off the optional reviewers and starts the autopilot of the book from its configuration. Planning itself always requires an explicit gate review. */
-export async function startAutopilot(page: Page, bookId: string): Promise<void> {
+export async function startAutopilot(page: Page, bookId: string, options: { waitForPlanning?: boolean } = {}): Promise<void> {
   await page.goto(`app/books/${bookId}/autopilot/settings`, { waitUntil: "domcontentloaded" });
   await page.locator("#autopilot-tab-review").click();
   for (const name of [/Simulated readers read every chapter/, /Simulated readers react to the plan/, /Specialists check continuity/]) {
@@ -596,5 +596,7 @@ export async function startAutopilot(page: Page, bookId: string): Promise<void> 
     if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
   }
   await page.getByRole("button", { name: "Start autopilot" }).click();
-  await driveInitialPlanning(page);
+  const planning = driveInitialPlanning(page);
+  if (options.waitForPlanning) await planning;
+  else void planning.catch(() => undefined);
 }

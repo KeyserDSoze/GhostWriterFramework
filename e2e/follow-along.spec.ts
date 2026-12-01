@@ -30,7 +30,7 @@ async function runningBook(page: Page): Promise<void> {
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await startAutopilot(page, GLASS.id);
+  await startAutopilot(page, GLASS.id, { waitForPlanning: true });
   await waitForAutopilot(page, GLASS.repo, ["running"]);
   await page.evaluate(() => { (window as unknown as { __documentMark: string }).__documentMark = "the same document"; });
   await goTo(page, "/app/books");
