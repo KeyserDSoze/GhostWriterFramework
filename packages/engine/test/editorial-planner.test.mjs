@@ -232,3 +232,16 @@ test("the configuration refuses what is out of range instead of clamping it, and
   assert.deepEqual(fromLegacy.config.rounds, { count: 2, mode: "up-to", forceFinalDecision: true, readerRounds: 1 });
   assert.equal(fromLegacy.config.targets.score, 8.5);
 });
+
+test("the estimate of a run is an interval: the fewest calls of an up-to run that stops at once, the most of every round, sub-phase, retry and research", () => {
+  const cfg = config({ rounds: { count: 3, mode: "up-to", forceFinalDecision: true }, limits: { maxRetries: 0, maxCalls: 30 }, research: { enabled: true, maxRequests: 1 }, participants: { researcher: true } });
+  const estimate = editorial.estimateEditorialCalls(cfg, { researchCallsEach: 3 });
+  // A round: the version, 2 provocateurs, 1 sentinel, the weaver, 2 readers and the Director = 8 calls.
+  assert.equal(estimate.min, 8);
+  assert.equal(estimate.max, 3 * 8 + 2 + 4);
+  assert.equal(estimate.overLimit, false);
+  assert.equal(editorial.estimateEditorialCalls({ ...cfg, limits: { ...cfg.limits, maxCalls: 10 } }).overLimit, true);
+  // The planner never goes past the estimate.
+  const { executed } = simulate(cfg, (step) => outcome(step));
+  assert.ok(executed.length <= estimate.max);
+});

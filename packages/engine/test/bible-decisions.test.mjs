@@ -240,3 +240,18 @@ Notes.
   assert.deepEqual(readBibleThreads(serializeBibleThreads(value, valid)).value.threads, value.threads);
   assert.deepEqual(readBibleThreads(null).value.threads, []);
 });
+
+test("the keys of a decision and of a question that the format does not manage are kept when the file is written again (saga exceptions, overrides)", async () => {
+  const engine = await import("../dist/index.js");
+  const file = "---\ntype: bible\nid: bible:decisions\ndecisions:\n  - id: d-001\n    date: 2026-01-01\n    decision: Elio dies in chapter 9.\n    by: author\n    status: open\n    exception_of: saga:sg-aaaaaaaaaaaa/decision:d-004\n    overrides: d-002\n    custom:\n      note: kept\nquestions:\n  - id: q-001\n    question: Who rings the bell?\n    by: author\n    status: open\n    asked_in: round 2\n---\n\nNotes.\n";
+  const locked = engine.setDecisionStatus(file, "d-001", "locked");
+  assert.match(locked, /exception_of: saga:sg-aaaaaaaaaaaa\/decision:d-004/);
+  assert.match(locked, /overrides: d-002/);
+  assert.match(locked, /note: kept/);
+  assert.match(locked, /asked_in: round 2/);
+  assert.match(locked, /status: locked/);
+  const captured = engine.captureDecision(locked, { decision: "The bell rings twice." }, new Date("2026-02-01T00:00:00.000Z"));
+  assert.match(captured.content, /exception_of: saga:sg-aaaaaaaaaaaa\/decision:d-004/);
+  const answered = engine.answerQuestion(captured.content, "q-001", "The keeper.", new Date("2026-02-02T00:00:00.000Z"));
+  assert.match(answered.content, /asked_in: round 2/);
+});

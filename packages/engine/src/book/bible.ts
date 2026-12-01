@@ -48,6 +48,8 @@ export interface BibleDecision {
   secrets: string[];
   /** Phrases it forbids (`Elio dies`): a change whose new text has one is held. Case, accents and spacing do not matter. */
   avoid: string[];
+  /** Keys the format does not manage (a saga's `exception_of`, `overrides`, the author's own): kept and written back as they were. */
+  extra?: Record<string, unknown>;
 }
 
 export type QuestionStatus = "open" | "answered";
@@ -64,6 +66,8 @@ export interface BibleQuestion {
   chapters: number[];
   /** The question of the autopilot this one mirrors (`DirectorQuestion.id`): the autopilot closes it when the author answers there. */
   ref?: string;
+  /** Keys the format does not manage: kept and written back as they were. */
+  extra?: Record<string, unknown>;
 }
 
 export interface BibleDecisions {
@@ -155,6 +159,14 @@ function authorOf(value: unknown): DecisionBy {
   return (DECISION_AUTHORS as readonly string[]).includes(text) ? (text as DecisionBy) : "author";
 }
 
+const DECISION_KEYS = new Set(["id", "date", "decision", "reason", "by", "status", "chapters", "files", "secrets", "avoid"]);
+const QUESTION_KEYS = new Set(["id", "date", "question", "by", "status", "answer", "chapters", "ref"]);
+
+function extraKeys(raw: Record<string, unknown>, known: ReadonlySet<string>): Record<string, unknown> | undefined {
+  const extra = Object.fromEntries(Object.entries(raw).filter(([key]) => !known.has(key)));
+  return Object.keys(extra).length ? extra : undefined;
+}
+
 function readDecision(raw: unknown, problems: string[]): BibleDecision | null {
   if (!isMapping(raw)) {
     problems.push("a decision is not a mapping of fields: it is not read");
@@ -188,6 +200,7 @@ function readDecision(raw: unknown, problems: string[]): BibleDecision | null {
     files: listOf(raw.files),
     secrets: listOf(raw.secrets),
     avoid: listOf(raw.avoid),
+    ...(extraKeys(raw, DECISION_KEYS) ? { extra: extraKeys(raw, DECISION_KEYS) } : {}),
   };
 }
 
@@ -220,6 +233,7 @@ function readQuestion(raw: unknown, problems: string[]): BibleQuestion | null {
     answer: clipLine(answer),
     chapters: chaptersOf(raw.chapters),
     ...(lineOf(raw.ref) ? { ref: lineOf(raw.ref) } : {}),
+    ...(extraKeys(raw, QUESTION_KEYS) ? { extra: extraKeys(raw, QUESTION_KEYS) } : {}),
   };
 }
 
@@ -274,6 +288,7 @@ export function requireBibleDecisions(content: string | null | undefined, langua
 
 function decisionMapping(decision: BibleDecision): Record<string, unknown> {
   return {
+    ...(decision.extra ?? {}),
     id: decision.id,
     date: decision.date || undefined,
     decision: decision.decision,
@@ -289,6 +304,7 @@ function decisionMapping(decision: BibleDecision): Record<string, unknown> {
 
 function questionMapping(question: BibleQuestion): Record<string, unknown> {
   return {
+    ...(question.extra ?? {}),
     id: question.id,
     date: question.date || undefined,
     question: question.question,
