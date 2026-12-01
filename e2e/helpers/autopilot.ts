@@ -474,19 +474,25 @@ async function visible(locator: Locator): Promise<boolean> {
 }
 
 async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { quality?: boolean } = {}): Promise<"resume" | "planning" | "quality" | null> {
-  const approve = page.getByRole("button", { name: "Approve and start writing" });
-  if (await visible(approve)) {
-    for (const label of ["Director minimum", "Readers minimum (average and individual policy)", "Wildcards minimum"]) {
-      const input = page.getByLabel(label);
-      if (await visible(input) && await input.isEnabled().catch(() => false)) await input.fill("1");
+  const dialogs = page.getByRole("dialog");
+  const dialog = dialogs.last();
+  if (await visible(dialog)) {
+    const approve = dialog.getByRole("button", { name: "Approve and start writing" });
+    if (await visible(approve)) {
+      for (const label of ["Director minimum", "Readers minimum (average and individual policy)", "Wildcards minimum"]) {
+        const input = dialog.getByLabel(label);
+        if (await visible(input) && await input.isEnabled().catch(() => false)) await input.fill("1");
+      }
+      await approve.click();
+      return "planning";
     }
-    await approve.click();
-    return "planning";
-  }
-  const override = page.getByRole("button", { name: "Authorize an exception and continue" });
-  if (quality && await visible(override)) {
-    await override.click();
-    return "quality";
+    const override = dialog.getByRole("button", { name: "Authorize an exception and continue" });
+    if (await visible(override)) {
+      if (!quality) return null;
+      await override.click();
+      return "quality";
+    }
+    return null;
   }
   const reviewPlanning = page.getByRole("button", { name: "Review Planning and continue", exact: true }).first();
   if (await visible(reviewPlanning)) {

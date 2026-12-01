@@ -76,8 +76,8 @@ export function PlanningContinuationDialog() {
         wholeBook,
         prompt: prompt.trim(),
       });
-      if (ok) close();
-      else setFailed(t("autopilot.planningContinue.notStarted"));
+      if (!ok) setFailed(t("autopilot.planningContinue.notStarted"));
+      else if (usePlanningContinuationStore.getState().intent === intent) close();
     } catch (error) {
       setFailed(error instanceof Error ? error.message : String(error));
     } finally {

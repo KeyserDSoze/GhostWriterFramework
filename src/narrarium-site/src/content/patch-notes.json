@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.23",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning and quality decisions use one dialog at a time",
+      "summary": "When one author decision leads directly to the next, Autopilot now closes the previous Planning or quality dialog before opening the new one, so the topmost action is always the one that receives the click.",
+      "changes": [
+        "Approving Planning closes its dialog before a following quality decision is shown.",
+        "Overriding a quality stop closes its dialog before a later Planning decision is shown.",
+        "Automated flows and the visible UI now follow the same topmost decision, avoiding blocked buttons and duplicate confirmation layers."
+      ]
+    },
+    "it": {
+      "title": "Decisioni di Pianificazione e qualità, una finestra alla volta",
+      "summary": "Quando una decisione dell'autore conduce subito alla successiva, Autopilot chiude prima la finestra di Pianificazione o qualità e solo dopo apre quella nuova, così il click arriva sempre all'azione in cima.",
+      "changes": [
+        "L'approvazione della Pianificazione chiude la finestra prima di mostrare una successiva decisione di qualità.",
+        "L'eccezione su uno stop di qualità chiude la finestra prima di mostrare una decisione di Pianificazione successiva.",
+        "Flussi automatici e interfaccia visibile seguono ora la stessa decisione in primo piano, evitando pulsanti bloccati e conferme sovrapposte."
+      ]
+    }
+  },
+  {
     "version": "0.167.22",
     "date": "2026-12-01",
     "en": {

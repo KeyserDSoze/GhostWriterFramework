@@ -28,8 +28,8 @@ export function QualityReviewDialog() {
     setFailure(null);
     try {
       const ok = await intent.onContinue({ action, prompt: prompt.trim(), note: note.trim() });
-      if (ok) close();
-      else setFailure(t("autopilot.qualityContinue.failed"));
+      if (!ok) setFailure(t("autopilot.qualityContinue.failed"));
+      else if (useQualityReviewStore.getState().intent === intent) close();
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
     } finally {

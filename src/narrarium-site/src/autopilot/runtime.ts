@@ -742,6 +742,7 @@ export class BrowserAutopilotRuntime {
         || Boolean(state?.design?.reviewing || state?.design?.solving);
       if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
       if (state && pendingPlanningGate(state)) {
+        useQualityReviewStore.getState().close();
         usePlanningContinuationStore.getState().request({
           bookId,
           state,
@@ -776,6 +777,7 @@ export class BrowserAutopilotRuntime {
       const qualityRequestId = state?.review?.qualityReviewId ?? state?.bookQualityReviewId;
       const qualityRequest = state?.reviewRequests?.find((entry) => entry.id === qualityRequestId && entry.status === "waiting-author");
       if (state && qualityRequest) {
+        usePlanningContinuationStore.getState().close();
         useQualityReviewStore.getState().request({
           bookId,
           state,
