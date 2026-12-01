@@ -5,8 +5,6 @@ import { DESIGN_CRITERIA } from "../autopilot/design-review-types.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
 import { sha256Hex } from "../util/hash.js";
 
-const TEST_QUALITY = { version: 1 as const, chapter: { directorMinimum: 7 }, book: { directorMinimum: 7 } };
-
 export interface TestingAutopilotSessionConfig extends AutopilotSessionConfig {
   /** Keep Planning gates manual in a test that asserts the real planning contract. */
   manualPlanning?: boolean;
@@ -20,11 +18,13 @@ export class TestingAutopilotSession extends AutopilotSession {
   private autoPlanning: boolean;
   private pausedAfterPlan = false;
   private preserveDesignStop = false;
-  private planningControl: { enabled: boolean; preserveDesignStop: boolean };
+  private preserveManualPlanning = false;
+  private neutralizeQuality = true;
+  private planningControl: { enabled: boolean; preserveDesignStop: boolean; neutralizeQuality: boolean };
 
   constructor(config: TestingAutopilotSessionConfig) {
     const { manualPlanning, ...session } = config;
-    const planningControl = { enabled: manualPlanning !== true, preserveDesignStop: false };
+    const planningControl = { enabled: manualPlanning !== true, preserveDesignStop: false, neutralizeQuality: true };
     super({ ...session, [TESTING_PLANNING_CONTROL]: planningControl });
     this.autoPlanning = manualPlanning !== true;
     this.planningControl = planningControl;
@@ -32,17 +32,17 @@ export class TestingAutopilotSession extends AutopilotSession {
 
   override async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
     if (typeof options.options?.pauseAfterPlan === "boolean") this.pausedAfterPlan = options.options.pauseAfterPlan;
+    if (options.options && "review" in options.options) {
+      const review = options.options.review;
+      this.neutralizeQuality = !(review && typeof review === "object" && "quality" in review);
+    }
     if (options.design !== undefined) this.preserveDesignStop = options.design !== false;
     else if (options.solutions || options.resolve) this.preserveDesignStop = true;
-    this.planningControl.enabled = this.autoPlanning && !this.pausedAfterPlan && options.afterRestart !== true;
+    if (options.merge) this.preserveManualPlanning = true;
+    this.planningControl.enabled = this.autoPlanning && !this.pausedAfterPlan && !this.preserveManualPlanning && options.afterRestart !== true;
     this.planningControl.preserveDesignStop = this.preserveDesignStop;
-    const review = options.options?.review;
-    const requested = review === null
-      ? options
-      : review && typeof review === "object" && review.quality
-        ? options
-        : { ...options, options: { ...options.options, review: { ...(review && typeof review === "object" ? review : {}), quality: TEST_QUALITY } } };
-    await super.start(requested);
+    this.planningControl.neutralizeQuality = this.neutralizeQuality;
+    await super.start(options);
   }
 }
 

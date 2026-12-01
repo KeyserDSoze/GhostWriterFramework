@@ -182,7 +182,7 @@ describe("a decision taken in a tab while another tab of this browser runs the b
     } } satisfies AiPort;
     tabA = openTab("A");
     tabB = openTab("B");
-    await tabA.start(BOOK.id, { brief: { idea: "A harbor of glass.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: true } });
+    await tabA.start(BOOK.id, { brief: { idea: "A harbor of glass.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false } });
     await vi.waitFor(() => expect(tabA.isRunningHere(BOOK.id)).toBe(true));
   });
 

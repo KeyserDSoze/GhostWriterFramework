@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.15",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning continuation keeps routes and budgets accurate",
+      "summary": "Continuing from a Planning review now keeps the book on the canonical Planning route and preserves the exact remaining budget without counting the same run twice.",
+      "changes": [
+        "The book menu and automated navigation no longer recognize or generate the removed Synopsis alias.",
+        "A resumed Autopilot run reuses the cost already recorded for the current book, so budget caps remain exact after the Planning decision.",
+        "Revision campaigns can finish the selected chapters before the newly extended plan pauses for its required author review."
+      ]
+    },
+    "it": {
+      "title": "La continuazione della Pianificazione mantiene corretti percorsi e budget",
+      "summary": "La continuazione dopo una review di Pianificazione mantiene il libro nella rotta canonica e conserva il budget residuo esatto senza contare due volte la stessa corsa.",
+      "changes": [
+        "Il menu del libro e la navigazione automatica non riconoscono né generano più l'alias rimosso della Sinossi.",
+        "Una corsa Autopilot ripresa riusa il costo già registrato per il libro corrente, così i limiti di budget restano esatti dopo la decisione di Pianificazione.",
+        "Le campagne di revisione possono finire i capitoli scelti prima che il piano esteso si fermi per la review obbligatoria dell'autore."
+      ]
+    }
+  },
+  {
     "version": "0.167.14",
     "date": "2026-12-01",
     "en": {

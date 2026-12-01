@@ -46,8 +46,7 @@ test("a policy that only leaves readers out asks nothing more: the same calls, a
   assert.equal(left.readings.length, 3, "the reader that does not count is still read");
   assert.equal(roundsOf(first.state)[0].readers, 5.3, "the average of all three, as it was");
   assert.deepEqual(roundsOf(second.state)[0], { ...roundsOf(first.state)[0], readers: 6.5, readerVotes: { [GENERAL]: 7, [EMOTIONAL]: 6, [CRITICAL]: 3 }, round: 1 }, "the average of the two that count; every vote is kept, with the round");
-  assert.deepEqual(second.state.options.review.readersExcluded, [CRITICAL]);
-  assert.deepEqual(second.state.options.review.quality, { version: 1, chapter: { directorMinimum: 7 }, book: { directorMinimum: 7 } });
+  assert.deepEqual(second.state.options.review, { readersExcluded: [CRITICAL] });
 });
 
 test("the readers read the chapter again after the director's corrections, and it is closed when their average is reached: the first-draft vote stays in the history", async () => {

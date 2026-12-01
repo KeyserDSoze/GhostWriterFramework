@@ -59,7 +59,7 @@ test("«Follow» opens the page of the step; «Follow along» keeps the page whe
   const follow = panel(page).getByRole("link", { name: /^Follow: / }).first();
   await expect(follow).toBeVisible();
   await follow.click();
-  await expect(page).toHaveURL(/\/app\/books\/book-glass\/(outline|chapters\/001-[^/]+)/);
+  await expect(page).toHaveURL(/\/app\/books\/book-glass\/(planning|chapters\/001-[^/]+)/);
   await sameDocument(page, "Follow");
 
   // «Follow along»: the strip stands at the top of the page, and the page goes to the chapters as the run writes them.
@@ -141,7 +141,7 @@ test.describe("on a phone", () => {
     await sheet.getByRole("button", { name: "Follow along" }).click();
     await sheet.getByRole("link", { name: /^Follow: / }).first().click();
     await expect(sheet).toHaveCount(0);
-    await expect(page).toHaveURL(/\/app\/books\/book-glass\/(outline|chapters\/001-[^/]+)/);
+    await expect(page).toHaveURL(/\/app\/books\/book-glass\/(planning|chapters\/001-[^/]+)/);
     await sameDocument(page, "Follow on a phone");
 
     await expect(strip(page)).toBeVisible();

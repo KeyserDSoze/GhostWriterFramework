@@ -23,7 +23,15 @@ export interface BudgetPlanInput {
  * (`startWithBudgets`) and the estimate of a run before it starts (`budgetOutlook`) both read, so that what is said before a run is what the engine then does.
  */
 export function budgetPlan(input: BudgetPlanInput): { lines: BudgetLine[]; plan: CapPlan } {
-  const unrecorded = unrecordedCosts(input.rows, input.served.map((entry) => ({ bookId: entry.bookId, currency: entry.currency, cost: entry.cost })));
-  const lines = budgetLines(input.budgets, input.rows, { today: input.today, rates: input.context.rates, relabels: input.context.relabels, unrecorded });
+  let alreadyCounted = Math.max(0, input.statsCost);
+  const rows = input.rows.map((row) => {
+    if (alreadyCounted <= 0 || row.bookId !== input.bookId || row.source !== "autopilot" || row.currency !== input.runCurrency) return row;
+    const removed = Math.min(alreadyCounted, Math.max(0, row.cost));
+    alreadyCounted -= removed;
+    return removed ? { ...row, cost: Math.max(0, row.cost - removed) } : row;
+  });
+  const served = input.served.filter((entry) => entry.bookId !== input.bookId || entry.currency !== input.runCurrency);
+  const unrecorded = unrecordedCosts(rows, served.map((entry) => ({ bookId: entry.bookId, currency: entry.currency, cost: entry.cost })));
+  const lines = budgetLines(input.budgets, rows, { today: input.today, rates: input.context.rates, relabels: input.context.relabels, unrecorded });
   return { lines, plan: planCap(lines, { bookId: input.bookId, runCurrency: input.runCurrency, statsCost: input.statsCost, rates: input.context.rates }) };
 }

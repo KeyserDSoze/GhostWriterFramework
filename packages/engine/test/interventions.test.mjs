@@ -373,7 +373,7 @@ test("a run used on its own keeps the in-memory path: the intervention is saved 
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const { ai, gate, reached } = holdingAi((request, call) => call === 1);
   const emitted = [];
-  const run = new AutopilotRun({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", retryDelayMs: 0, testingPlanning: { enabled: true, preserveDesignStop: false }, emit: (event) => emitted.push(event) });
+  const run = new AutopilotRun({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", retryDelayMs: 0, testingPlanning: { enabled: true, preserveDesignStop: false, neutralizeQuality: true }, emit: (event) => emitted.push(event) });
   const done = run.execute(ONE_CHAPTER);
   await reached;
   run.intervene({ scope: "next_step", text: "Open the plan with a storm." });

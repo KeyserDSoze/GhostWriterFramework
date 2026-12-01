@@ -746,7 +746,7 @@ test("a GitHub book without a credential works from its working copy, saves as l
   for (const [route, component, text] of [
     [book, "BookPage"],
     [`${book}/dashboard`, "BookDashboardPage"],
-    [`${book}/outline`, "OutlinePage"],
+    [`${book}/planning`, "OutlinePage"],
     [`${book}/autopilot`, "AutopilotPage"],
     [`${book}/autopilot/settings`, "AutopilotSettingsPage"],
     [`${book}/director`, "DirectorPage"],

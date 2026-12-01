@@ -42,7 +42,7 @@ test("a chapter the director is content with is taken up for its readers' vote o
   assert.ok(!ai.calls.slice(mark).some((call) => /consolidate|director-review|specialists|repair/.test(call.label)));
   for (const chapter of state.plan.chapters) {
     assert.deepEqual([chapter.status, chapter.score], ["done", 8], "as it was");
-    assert.deepEqual(tail(chapter, 2), [{ director: 8, readers: 7, verdict: "approve", accepted: 0, rejected: 3 }, { readers: 8, readerVotes: { [GENERAL]: 8, [EMOTIONAL]: 8 }, round: 1, reading: "check" }], "the first vote stays, and the new one is a round of its own that says what it is");
+    assert.deepEqual(tail(chapter, 2).map(({ contentDigest: _digest, ...round }) => round), [{ director: 8, readers: 7, verdict: "approve", accepted: 0, rejected: 3 }, { readers: 8, readerVotes: { [GENERAL]: 8, [EMOTIONAL]: 8 }, round: 1, reading: "check" }], "the first vote stays, and the new one is a round of its own that says what it is");
   }
   assert.deepEqual(insights(events, "reviewChapterDone").map((event) => event.chapterNumber), [1, 2, 3]);
   const done = insights(events, "reviewDone");

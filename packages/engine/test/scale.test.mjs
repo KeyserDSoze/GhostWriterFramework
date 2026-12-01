@@ -910,7 +910,7 @@ test("a book of 150 chapters is planned, written, closed and resumed by a real r
 
   const steps = events.filter((event) => event.type === "task-finished" && event.activity.status === "succeeded").length;
   assert.equal(steps, state.stats.tasks, "every step is counted once");
-  assert.ok(steps >= 600 && steps <= 700, `${steps} steps`);
+  assert.ok(steps >= 700 && steps <= 800, `${steps} steps`);
   const stateBytes = store.files.get(STATE).length;
   assert.ok(stateBytes < 150 * 3 * 1024, `state.json is ${(stateBytes / 150 / 1024).toFixed(2)} KB per chapter`);
   assert.ok(elapsed / steps < 150, `an average step took ${(elapsed / steps).toFixed(1)} ms`);

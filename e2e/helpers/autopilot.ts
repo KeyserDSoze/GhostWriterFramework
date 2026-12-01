@@ -459,9 +459,10 @@ export async function waitForAutopilot(page: Page, repo: string, statuses: strin
   while (Date.now() - started < timeout) {
     facts = await autopilotFacts(page, repo);
     if (facts && statuses.includes(facts.status)) return facts;
-    if (statuses.includes("completed") && facts?.status === "paused") {
+    if (statuses.includes("completed") && (facts?.status === "paused" || facts?.status === "waiting-author")) {
       const approve = page.getByRole("button", { name: "Approve and start writing" });
-      if (!await approve.isVisible().catch(() => false)) {
+      const override = page.getByRole("button", { name: "Authorize an exception and continue" });
+      if (!await approve.isVisible().catch(() => false) && !await override.isVisible().catch(() => false)) {
         const resume = page.getByRole("button", { name: "Resume", exact: true }).first();
         if (await resume.isVisible().catch(() => false)) await resume.click();
       }
@@ -471,6 +472,8 @@ export async function waitForAutopilot(page: Page, repo: string, statuses: strin
           if (await input.isVisible().catch(() => false)) await input.fill("1");
         }
         await approve.click();
+      } else if (await override.isVisible().catch(() => false)) {
+        await override.click();
       }
     }
     if (facts?.status === "error" && !statuses.includes("error")) break;

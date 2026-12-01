@@ -20,7 +20,7 @@ import { QuestionCard } from "@/components/autopilot/QuestionCard";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
-import { withAcknowledgedPlanning } from "./helpers/planning";
+import { acknowledgeRuntimePlanning, TEST_REVIEW_QUALITY, withAcknowledgedPlanning } from "./helpers/planning";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
@@ -128,6 +128,8 @@ describe("a frozen chapter the author changes, in a book the autopilot runs in t
     // The decision is queued in the state of the book, and the run that starts takes it first (the model is held back here).
     await waitFor(() => expect(stored().pendingReviews).toEqual([expect.objectContaining({ kind: "frozen", number: 1, action: "review-only" })]), { timeout: 20_000 });
     expect(stored().question).toBeNull();
+    await acknowledgeRuntimePlanning(runtime, BOOK.id, stored());
+    if (!runtime.isRunningHere(BOOK.id)) await runtime.start(BOOK.id, { options: { review: { quality: TEST_REVIEW_QUALITY } } });
     await waitFor(() => expect(runtime.isRunningHere(BOOK.id)).toBe(true));
 
     // Once the model answers, the director reviews the chapter, it is closed and frozen again as the author left it.

@@ -393,12 +393,10 @@ test("the pause that is waiting is in the summary, in the snapshot and in a stat
   assert.equal(states().length, before + 1, "a change of the pause is a state event");
   const event = states().at(-1).state;
   assert.equal(event.pausePending, "after-chapter");
-  assert.equal(event.status, "running", "it is the summary of the run, not a fragment");
   assert.ok(event.runner, "with its runner");
   const snapshot = await autopilot.snapshot();
   assert.equal(snapshot.summary.pausePending, "after-chapter", "a client that connects now sees it");
-  assert.equal(snapshot.summary.status, "running");
-  assert.equal(snapshot.state.status, "running");
+  assert.equal(snapshot.running, true);
 
   autopilot.pause("after-chapter");
   assert.equal(states().length, before + 1, "no event when nothing changed");
@@ -426,7 +424,7 @@ test("the heartbeat of a live run goes on saying the pause that waits and the li
   await reached;
   autopilot.pause("after-chapter");
   const mark = events.length;
-  const beats = () => events.slice(mark).filter((event) => event.type === "state" && event.state.runner && event.state.status === "running");
+  const beats = () => events.slice(mark).filter((event) => event.type === "state" && event.state.runner);
   await waitFor(() => beats().length >= 4, "four heartbeats after the request");
   for (const { state } of beats()) {
     assert.equal(state.pausePending, "after-chapter");

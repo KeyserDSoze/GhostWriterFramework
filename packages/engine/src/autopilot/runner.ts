@@ -153,7 +153,7 @@ export interface AutopilotRunConfig {
   callsBudgetBytes?: number;
   callsAccountScope?: string | null;
   /** @internal Set only by `narrarium-engine/testing`; normal hosts never acknowledge gates here. */
-  testingPlanning?: { enabled: boolean; preserveDesignStop: boolean };
+  testingPlanning?: { enabled: boolean; preserveDesignStop: boolean; neutralizeQuality: boolean };
 }
 
 /** The longest a step may go without the run writing its state: a quarter of the 20 minutes after which another host takes the run for dead. */
@@ -1297,6 +1297,10 @@ export class AutopilotRun {
     const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(continued)), startedAt);
     const startOptions = normalizeOptions(start.options ?? {}, state.options);
     startOptions.review = withDefaultReviewQuality(startOptions.review);
+    if (this.config.testingPlanning?.enabled && this.config.testingPlanning.neutralizeQuality) {
+      const { quality: _quality, ...review } = startOptions.review ?? {};
+      startOptions.review = Object.keys(review).length ? review : undefined;
+    }
     let next: AutopilotState = {
       ...fresh,
       brief,

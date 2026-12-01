@@ -2,7 +2,7 @@ import type { BookSnapshot, ChapterInfo } from "../book/snapshot.js";
 import { chapterNumberFromSlug, chapterSlug, paragraphFilePath, paragraphSlug } from "../book/paths.js";
 import type { DirectorProfile } from "../profiles/director.js";
 import { countWords, isItalian } from "../util/text.js";
-import { advancePendingReviews, frozenQuestionMessage, inRevision, isFrozenQuestion, needsFreezeStep, noteOutlineRewrite, startedReview, type PlannerFrozen } from "./frozen.js";
+import { advancePendingReviews, campaignGoesOn, frozenQuestionMessage, inRevision, isFrozenQuestion, needsFreezeStep, noteOutlineRewrite, startedReview, type PlannerFrozen } from "./frozen.js";
 import { bookRoundText } from "./book-round.js";
 import { advanceRevisionCampaign, campaignChapter, chapterVote } from "./campaign.js";
 import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, reviewWildcards, wildcardQualityParticipants, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
@@ -1216,7 +1216,7 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   const designing = designActive(state);
   const batchSize = planBatchChapters(state, PLAN_BATCH_CHAPTERS);
   const synopsisGate = pendingPlanningGate(state);
-  if (synopsisGate?.kind === "synopsis-consolidated") {
+  if (synopsisGate?.kind === "synopsis-consolidated" && !campaignGoesOn(state)) {
     return {
       kind: "stop",
       status: "paused",

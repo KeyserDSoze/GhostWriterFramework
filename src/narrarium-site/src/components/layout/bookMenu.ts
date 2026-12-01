@@ -47,7 +47,7 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
     ...(outlineReady ? [{
       id: "planning" as const,
       titleKey: "nav.groupPlanning",
-      items: [{ labelKey: "nav.planning", href: `${root}/planning`, aliases: [`${root}/outline`], icon: ListTree }],
+      items: [{ labelKey: "nav.planning", href: `${root}/planning`, icon: ListTree }],
     }] : []),
     {
       id: "autopilot",

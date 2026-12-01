@@ -227,7 +227,7 @@ report.budgets.routes = {
   // Raised in 0.158.0 with the entry (see above): at /GhostWriterFramework/ the route measures 719_003/237_912, 997/1_088 bytes under the limit (718_862/237_874 at /).
   // Raised in 0.163.0, only in gzip (it was 239_500): the entry carries the guard of the replacement of the app files against a worker that comes back (src/lib/staleHeal.ts, about 140 raw bytes in every route that loads
   // the entry); at /GhostWriterFramework/ the route measures 238_015 compressed, 1_485 under the limit, less than the 1_500 the limits keep for that build; the rule above gives the new one.
-  home: { rawBytes: 726_000, gzipBytes: 242_000 }, // 719_003/238_015 at /GhostWriterFramework/ (0.163.0); 0.167.9 adds the shell planning gates
+  home: { rawBytes: 727_000, gzipBytes: 242_000 }, // 726_131/240_323 at 0.167.14 after the audited React Router patch; keep 869 raw bytes of headroom
   // The index of the documents and the page, not their texts (1_363_407/446_811 with every text inside, before they were split out).
   // Raised in 0.153.0 (it was 839_000/273_000, set for 830_444/270_211): at /GhostWriterFramework/, the base of the build of the job Publish npm packages, the
   // route measured 839_037/272_770, 37 bytes over, and that stopped the publication of the engine 0.1.37 (site 0.152.0); the deploy's checks build it at /,

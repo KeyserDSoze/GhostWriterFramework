@@ -54,7 +54,7 @@ test("a run with a review policy: the director approves at the target, a chapter
   assert.deepEqual(state.plan.chapters[0].rounds.map((round) => "readers" in round), [true, true, false], "the readers read in the first two rounds, as the policy says, and not in the third");
   assert.equal(ai.calls.filter((call) => call.label.startsWith("reader-evaluation:") && call.json?.name === "reader_evaluation").length, 4, "two readers, twice");
   assert.match(ai.judged[0].user, /at least 8\.5\/10/, "the book is judged at the target too");
-  assert.deepEqual(state.options.review, { targetScore: 8.5, maxRounds: 4, readerRounds: 2, quality: { version: 1, chapter: { directorMinimum: 7 }, book: { directorMinimum: 7 } } }, "kept in the options");
+  assert.deepEqual(state.options.review, { targetScore: 8.5, maxRounds: 4, readerRounds: 2 }, "kept in the options");
 });
 
 test("without a policy nothing changes: the director's score and rounds, the readers once", async () => {

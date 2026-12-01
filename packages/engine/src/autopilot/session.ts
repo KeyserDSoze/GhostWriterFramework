@@ -114,7 +114,7 @@ export const DEFAULT_HEARTBEAT_MS = 30_000;
 
 export interface AutopilotSessionConfig {
   /** @internal */
-  [TESTING_PLANNING_CONTROL]?: { enabled: boolean; preserveDesignStop: boolean };
+  [TESTING_PLANNING_CONTROL]?: { enabled: boolean; preserveDesignStop: boolean; neutralizeQuality: boolean };
   bookId: string;
   store: BookStore;
   ai: AiPort;
