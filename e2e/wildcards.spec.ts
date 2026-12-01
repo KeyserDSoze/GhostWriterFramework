@@ -43,6 +43,7 @@ test.beforeAll(async () => {
     answers: {
       copilot_turn: () => ({ reply: "Here is the proposal: a provocateur who thinks like a hacker.", calls: [{ tool: "propose_wildcard_changes", args: { create: { count: 1, brief: "a provocateur who thinks like a hacker" } } }] }),
       wildcard_personas: () => ({ wildcards: [{ name: "The Hacker", group: "provocateur", mandate: "Finds the exploit in every plot: the door nobody locked.", temperament: "Laconic and nocturnal.", audacity: 8, canonRespect: "subversive", outputFormat: "ideas", domain: "computer security", prompt: "Think like an attacker: where would you get in?" }] }),
+      director_opinion: () => bookJudgement(),
     },
   });
 });

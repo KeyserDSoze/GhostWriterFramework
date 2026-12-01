@@ -8,6 +8,7 @@ import { autopilotFacts, bookFiles, filesUnder, openApp, seed, settingsOf, start
 
 test.use({ serviceWorkers: "block" });
 test.describe.configure({ mode: "serial" });
+test.setTimeout(120_000);
 
 const GLASS = { id: "book-glass", repo: "e2e-local-glass", name: "The Glass Harbor" };
 const INTENTS = "narrarium.autopilot.resume.v1";

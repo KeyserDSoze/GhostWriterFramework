@@ -152,6 +152,11 @@ test("the Synopsis is changed on its page, its journal tells it, and applying it
   expect(atReload?.done, "chapter 3 waits for its turn").not.toContain("revise:3:1");
   await page.reload({ waitUntil: "domcontentloaded" });
   ai.delayMs = 0;
+  await waitForAutopilot(page, BOOK.repo, ["paused"], 120_000);
+  await page.getByRole("button", { name: "Review Planning and continue", exact: true }).first().click();
+  const continuation = page.getByRole("dialog", { name: "Review Planning before writing" });
+  await expect(continuation.getByLabel("Director minimum")).toBeEnabled({ timeout: 30_000 });
+  await continuation.getByRole("button", { name: "Approve and start writing" }).click();
   const facts = await waitForAutopilot(page, BOOK.repo, ["completed"], 120_000);
 
   // Exactly the chosen chapters, in order, then the plan: chapter 5 is written.

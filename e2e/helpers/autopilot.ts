@@ -569,7 +569,7 @@ export async function waitForAiSettings(page: Page, providerUrl: string): Promis
 export async function startAutopilot(page: Page, bookId: string): Promise<void> {
   await page.goto(`app/books/${bookId}/autopilot/settings`, { waitUntil: "domcontentloaded" });
   await page.locator("#autopilot-tab-review").click();
-  for (const name of [/Simulated readers read every chapter/, /Simulated readers react to the plan/, /Specialists check continuity/]) {
+  for (const name of [/Simulated readers read every chapter/, /Simulated readers react to the plan/, /Specialists check continuity/, /Pause when the plan is ready/]) {
     const toggle = page.getByRole("switch", { name });
     if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
   }

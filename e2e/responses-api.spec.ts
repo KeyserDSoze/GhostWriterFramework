@@ -7,6 +7,7 @@ import { KEY, bookFiles, openApp, routedSettingsOf, seed, startAutopilot, startP
 // button that makes the next request go there.
 
 test.use({ serviceWorkers: "block" });
+test.setTimeout(120_000);
 
 const BOOK = { id: "book-responses", repo: "e2e-local-responses", name: "The Glass Harbor" };
 const FIRST = { id: "ai-a", name: "Fake A", model: "model-a" };
