@@ -104,8 +104,11 @@ test("the Studio draws the votes of the reviews with what each reviewer said, re
 
   // Brainstorming: under a conversation, «Capture this decision» fills in the request, and the request reaches the log of decisions once the author applies it.
   await page.getByRole("link", { name: "Synopsis", exact: true }).click();
+  await expect(page).toHaveURL(/\/planning$/);
   // The button in the header of the page (the card of the Studio, still in the page, has one too).
-  await page.locator("[data-brainstorm-open]").first().click();
+  const brainstorm = page.locator("[data-brainstorm-open]").first();
+  await expect(brainstorm).toBeVisible();
+  await brainstorm.click();
   const panel = page.locator('[data-assistant-mode="brainstorming"]');
   await expect(panel).toBeVisible();
   await panel.getByPlaceholder("Ask about the big design of the book…").fill("When does Orrin learn of the wall?");
