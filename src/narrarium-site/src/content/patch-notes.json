@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.22",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning review trusts the exact engine revision",
+      "summary": "The continuation dialog now treats the versioned Planning gate as the canonical readiness contract when the local outline snapshot is stale or still loading.",
+      "changes": [
+        "A valid Synopsis and plan gate keeps the review actionable instead of disabling it because the browser has an older or temporarily unreadable outline snapshot.",
+        "Readiness, Dashboard and the continuation dialog use the same engine-approved revision and chapter count.",
+        "A state without an explicit Planning contract still requires populated Synopsis entries before it can be treated as ready."
+      ]
+    },
+    "it": {
+      "title": "La review della Pianificazione usa la revisione esatta del motore",
+      "summary": "La finestra di continuazione considera ora il gate versionato della Pianificazione come contratto canonico quando la copia locale della Sinossi è vecchia o ancora in caricamento.",
+      "changes": [
+        "Un gate valido di Sinossi e piano resta azionabile invece di disabilitarsi perché il browser ha una Sinossi locale più vecchia o temporaneamente illeggibile.",
+        "Readiness, Dashboard e finestra di continuazione usano la stessa revisione approvata dal motore e lo stesso numero di capitoli.",
+        "Uno stato senza un contratto esplicito della Pianificazione continua a richiedere voci della Sinossi compilate prima di essere considerato pronto."
+      ]
+    }
+  },
+  {
     "version": "0.167.21",
     "date": "2026-12-01",
     "en": {

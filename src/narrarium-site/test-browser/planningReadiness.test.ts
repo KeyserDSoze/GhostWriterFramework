@@ -34,4 +34,30 @@ describe("planning readiness", () => {
     expect(planningReadinessOf(outline, waitingGate)).toMatchObject({ synopsisComplete: true, planApproved: false, stage: "review", readyForWriting: false });
     expect(planningReadinessOf(outline, approved)).toMatchObject({ synopsisComplete: true, planApproved: true, stage: "writing", readyForWriting: true });
   });
+
+  it("trusts an existing versioned Planning contract while the local outline snapshot is stale", () => {
+    const state = {
+      plan: { approved: true, chapters: [{ number: 1 }, { number: 2 }] },
+      status: "waiting-author",
+      planning: {
+        gates: {
+          "synopsis-consolidated": { status: "waiting-author" },
+          "plan-approved": { status: "waiting-author" },
+        },
+      },
+    } as never;
+    expect(planningReadinessOf(snapshot([]), state)).toMatchObject({
+      populatedEntries: 2,
+      expectedEntries: 2,
+      synopsisComplete: true,
+      stage: "review",
+      readyForWriting: false,
+    });
+    expect(planningReadinessOf(null, state, false)).toMatchObject({
+      loaded: true,
+      synopsisComplete: true,
+      stage: "review",
+      readable: false,
+    });
+  });
 });

@@ -22,11 +22,22 @@ export function planningReadinessOf(snapshot: OutlineSnapshot | null, state: Aut
   const entries = snapshot?.outline.chapters ?? [];
   const planEntries = state?.plan?.chapters.length ?? 0;
   const expectedEntries = Math.max(entries.length, planEntries);
-  const populatedEntries = entries.filter((entry) => isPopulatedEntry(entry)).length;
-  const synopsisComplete = expectedEntries > 0
-    && entries.length >= expectedEntries
-    && populatedEntries >= expectedEntries;
+  const outlinePopulatedEntries = entries.filter((entry) => isPopulatedEntry(entry)).length;
   const planningGates = state?.planning?.gates;
+  const hasPlanningContract = Boolean(
+    state?.plan?.approved
+    && planningGates
+    && ["synopsis-consolidated", "plan-approved"].some((kind) => {
+      const status = planningGates[kind as keyof typeof planningGates]?.status;
+      return status === "waiting-author" || status === "acknowledged";
+    }),
+  );
+  const synopsisComplete = hasPlanningContract || expectedEntries > 0
+    && entries.length >= expectedEntries
+    && outlinePopulatedEntries >= expectedEntries;
+  const populatedEntries = synopsisComplete && hasPlanningContract
+    ? expectedEntries
+    : outlinePopulatedEntries;
   const gateWaiting = Boolean(planningGates && (
     planningGates["synopsis-consolidated"]?.status === "waiting-author"
     || planningGates["plan-approved"]?.status === "waiting-author"
@@ -35,7 +46,7 @@ export function planningReadinessOf(snapshot: OutlineSnapshot | null, state: Aut
     && planningGates?.["synopsis-consolidated"]?.status === "acknowledged"
     && planningGates?.["plan-approved"]?.status === "acknowledged";
   const readyForWriting = synopsisComplete && planApproved;
-  const stage: PlanningReadinessStage = !readable || entries.length === 0
+  const stage: PlanningReadinessStage = !hasPlanningContract && (!readable || entries.length === 0)
     ? "missing"
     : !synopsisComplete
       ? "draft"
