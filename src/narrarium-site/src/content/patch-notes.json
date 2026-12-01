@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.21",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning approval is now the only transition into writing",
+      "summary": "New Autopilot runs no longer stop at an additional hidden plan pause after the author has already approved Planning; the explicit Synopsis and plan review is now the single continuation point.",
+      "changes": [
+        "The hidden default plan pause is off for new runs, so approving Planning starts the intended writing phase without a second unexplained Resume.",
+        "Authors can still request an explicit pause in live controls, while the versioned Planning gates remain mandatory and unchanged.",
+        "Autopilot navigation, follow-along, stream inspection and personal-server E2E flows now observe the same visible state transition."
+      ]
+    },
+    "it": {
+      "title": "L'approvazione della Pianificazione è ora l'unico passaggio alla scrittura",
+      "summary": "Le nuove corse di Autopilot non si fermano più a una pausa aggiuntiva nascosta dopo che l'autore ha già approvato la Pianificazione: la review esplicita di Sinossi e piano è ora l'unico punto di continuazione.",
+      "changes": [
+        "La pausa predefinita dopo il piano è disattivata per le nuove corse, così approvare la Pianificazione avvia subito la fase di scrittura prevista senza un secondo Riprendi inspiegato.",
+        "L'autore può ancora richiedere una pausa esplicita dai controlli live, mentre i gate versionati della Pianificazione restano obbligatori e invariati.",
+        "Navigazione Autopilot, follow-along, ispezione dello stream e flussi E2E del server personale osservano ora la stessa transizione visibile."
+      ]
+    }
+  },
+  {
     "version": "0.167.20",
     "date": "2026-12-01",
     "en": {

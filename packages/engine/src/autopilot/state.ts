@@ -159,7 +159,7 @@ export const DEFAULT_OPTIONS: AutopilotOptions = {
   maxReaders: 5,
   readersOnPlan: true,
   specialists: true,
-  pauseAfterPlan: true,
+  pauseAfterPlan: false,
   pauseAfterEachChapter: false,
   chaptersPerRun: 0,
   budgetLimit: 0,

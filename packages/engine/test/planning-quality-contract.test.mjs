@@ -31,6 +31,7 @@ async function finishPlanning(instance, state) {
 test("planning has versioned CAS gates; ordinary Resume never clears an approved plan waiting for the author", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const run = session(store);
+  assert.equal(engine.createAutopilotState(NOW()).options.pauseAfterPlan, false, "the explicit Planning gate replaces the hidden plan-only pause by default");
   await run.session.start({
     brief: { idea: "A harbor on glass.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 150 },
     options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: true, review: { quality: lowQuality() } },
