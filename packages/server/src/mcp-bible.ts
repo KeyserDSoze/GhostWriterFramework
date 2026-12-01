@@ -21,11 +21,11 @@ import {
   outlineDesignGaps,
   readBibleDecisions,
   readBibleThemes,
-  readBibleThreads,
+  readThreadsView,
   readBibleWorld,
   serializeBibleDecisions,
   serializeBibleThemes,
-  serializeBibleThreads,
+  serializeThreadsView,
   serializeBibleWorld,
   spoilerChecks,
   type AutopilotState,
@@ -76,7 +76,7 @@ const readBibleTool: McpTool = {
     const result: Record<string, unknown> = {};
     if (wants("decisions")) result.decisions = { locked: lockedDecisions(decisions.value).length, hash: decisionsFile?.hash ?? null, items: decisions.value.decisions, ...(decisions.problems.length ? { problems: decisions.problems } : {}) };
     if (wants("questions")) result.questions = { open: openQuestions(decisions.value).length, items: decisions.value.questions };
-    if (wants("threads")) result.threads = { hash: threadsFile?.hash ?? null, items: readBibleThreads(threadsFile?.content).value.threads };
+    if (wants("threads")) result.threads = { hash: threadsFile?.hash ?? null, items: readThreadsView(threadsFile?.content).value.threads };
     if (wants("themes")) {
       const themes = readBibleThemes(themesFile?.content);
       result.themes = { themes: themes.themes, tone: themes.tone, audience: themes.audience, hash: themesFile?.hash ?? null };
@@ -226,7 +226,7 @@ const editBible: McpTool = {
 
     const threadEdits = Array.isArray(args.threads) ? (args.threads as Array<Record<string, unknown>>) : [];
     if (threadEdits.length) {
-      const current = readBibleThreads(threadsFile?.content).value;
+      const current = readThreadsView(threadsFile?.content).value;
       const threads: BibleThread[] = current.threads.map((thread) => ({ ...thread }));
       for (const edit of threadEdits) {
         const id = text(edit.id);
@@ -245,7 +245,7 @@ const editBible: McpTool = {
         if (edit.status === "open" || edit.status === "paid" || edit.status === "dropped") target.status = edit.status as ThreadStatus;
         applied.push(`thread ${target.id} ${existing ? "changed" : "added"}`);
       }
-      changes.push({ path: BIBLE_THREADS_FILE, content: serializeBibleThreads({ threads, notes: current.notes }, threadsFile?.content), expectedHash: threadsFile?.hash ?? null });
+      changes.push({ path: BIBLE_THREADS_FILE, content: serializeThreadsView({ threads, notes: current.notes }, threadsFile?.content), expectedHash: threadsFile?.hash ?? null });
     }
 
     if (Array.isArray(args.themes) || typeof args.tone === "string" || typeof args.audience === "string") {

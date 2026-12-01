@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, OUTLINE_BRAINSTORM_FILE, OutlineReader, decisionConflicts, nextThreadId, requireBibleThemes, requireBibleThreads, requireBibleWorld, serializeBibleThemes, serializeBibleThreads, serializeBibleWorld, sha256Hex, type BibleThread, type DecisionConflict, changeOfWritten, chapterFilePath, clipMiddle, designFindingText, designText, outlineDesignGaps, outlinePlanStatus, unescapePromptDataDeep, type BookStore, type OutlineChangeOutcome, type OutlineChapterEntry } from "narrarium-engine";
+import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, OUTLINE_BRAINSTORM_FILE, OutlineReader, decisionConflicts, nextThreadId, requireBibleThemes, requireThreadsView, requireBibleWorld, serializeBibleThemes, serializeThreadsView, serializeBibleWorld, sha256Hex, type BibleThread, type DecisionConflict, changeOfWritten, chapterFilePath, clipMiddle, designFindingText, designText, outlineDesignGaps, outlinePlanStatus, unescapePromptDataDeep, type BookStore, type OutlineChangeOutcome, type OutlineChapterEntry } from "narrarium-engine";
 import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { composeOutlineProposal, modelOutlineEditSchema, outlineProposalMessage, toOutlineEdits } from "@/assistant/outlineProposal";
 import type { AssistantMessage } from "@/assistant/store";
@@ -385,7 +385,7 @@ const proposeBibleEdits: BrainstormTool<{ themes?: string[]; tone?: string; audi
     }
     if (args.addThreads?.length) {
       const file = byPath.get(BIBLE_THREADS_FILE);
-      const current = requireBibleThreads(file?.content, context.language);
+      const current = requireThreadsView(file?.content, context.language);
       const threads: BibleThread[] = [...current.threads];
       for (const item of args.addThreads) {
         const id = nextThreadId(threads);
@@ -397,7 +397,7 @@ const proposeBibleEdits: BrainstormTool<{ themes?: string[]; tone?: string; audi
           ...(item.payoff !== undefined ? { payoff: { chapter: item.payoff, note: "" } } : {}),
         });
       }
-      add(BIBLE_THREADS_FILE, serializeBibleThreads({ threads, notes: current.notes }, file?.content), italian ? "Preparazioni aggiunte con Brainstorming" : "Setups and payoffs added in Brainstorming");
+      add(BIBLE_THREADS_FILE, serializeThreadsView({ threads, notes: current.notes }, file?.content), italian ? "Preparazioni aggiunte con Brainstorming" : "Setups and payoffs added in Brainstorming");
     }
     if (!updates.length) return data("propose_bible_edits", "The Story Bible already says this: nothing changed.");
     const message: AssistantMessage = {

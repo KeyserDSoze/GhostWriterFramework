@@ -10,7 +10,7 @@ import {
   designFindings,
   outlineDesignGaps,
   readBibleDecisions,
-  readBibleThreads,
+  readThreadsView,
   referencedChapterNumber,
   parseMarkdown,
   readBibleThemes,
@@ -168,7 +168,7 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
   const lastEntry = entries.reduce((highest, entry) => Math.max(highest, entry.number), 0);
   const threadsFile = byPath.get(BIBLE_THREADS_FILE);
   const decisionsFile = byPath.get(BIBLE_DECISIONS_FILE);
-  const threadsReading = readBibleThreads(threadsFile?.content);
+  const threadsReading = readThreadsView(threadsFile?.content);
   const threads = threadsReading.value;
   const decisions = readBibleDecisions(decisionsFile?.content);
   const timeline = timelineOf(input.files);

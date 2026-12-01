@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2 } from "lucide-react";
-import { BIBLE_THREADS_FILE, nextThreadId, serializeBibleThreads, type BibleThread, type ThreadStatus } from "narrarium-engine";
+import { BIBLE_THREADS_FILE, nextThreadId, serializeThreadsView, type BibleThread, type ThreadStatus } from "narrarium-engine";
 import "@/i18n/bibleStudio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,7 +56,7 @@ export function ThreadsSection({ data, source, onSaved }: { data: BibleData; sou
         ...(payoff ? { payoff: { chapter: payoff, note: before?.payoff?.note ?? "" } } : {}),
       });
     }
-    return saveRendered(BIBLE_THREADS_FILE, () => serializeBibleThreads({ threads, notes: data.threads.notes }, data.threadsFile?.content), baseHash, "threads");
+    return saveRendered(BIBLE_THREADS_FILE, () => serializeThreadsView({ threads, notes: data.threads.notes }, data.threadsFile?.content), baseHash, "threads");
   };
   useRegisterBibleSave(`${BIBLE_THREADS_FILE}:${id}`, changed, submit);
 

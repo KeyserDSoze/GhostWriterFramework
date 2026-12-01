@@ -15,7 +15,7 @@ import {
   parseMarkdown,
   requireBibleDecisions,
   requireBibleThemes,
-  requireBibleThreads,
+  requireThreadsView,
   requireBibleWorld,
   type AutopilotState,
   type BibleDecisions,
@@ -107,7 +107,7 @@ export async function loadBrainstormContext(input: { book: BookEntry; branch: st
   if (brainstormer.warnings?.length) throw new Error(brainstormer.warnings.join("\n"));
   const themes = requireBibleThemes(shared.get(BIBLE_THEMES_FILE), language);
   const world = requireBibleWorld(shared.get(BIBLE_WORLD_FILE), language);
-  const threads = requireBibleThreads(shared.get(BIBLE_THREADS_FILE), language);
+  const threads = requireThreadsView(shared.get(BIBLE_THREADS_FILE), language);
   const storyDesign = parseMarkdown(shared.get(STORY_DESIGN_FILE) ?? "");
   const worldContext = parseMarkdown(shared.get(CONTEXT_FILE) ?? "");
   if (storyDesign.error || worldContext.error) {
