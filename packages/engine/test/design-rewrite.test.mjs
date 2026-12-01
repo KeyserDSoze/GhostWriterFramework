@@ -214,7 +214,7 @@ test("a critical finding that only the author's entry can answer is kept open as
   assert.equal(first.state.status, "paused", first.state.lastError?.message);
   assert.equal(first.state.design.rounds.length, 1, "the author-owned inconsistency cannot be rewritten, so it ends after this judgement");
   assert.equal(first.state.design.outcome, "rounds");
-  assert.equal(first.state.question, undefined);
+  assert.equal(first.state.question, null);
   assert.equal(first.state.design.escalated, undefined);
   assert.equal(insights(first.events, "designEscalated").length, 0);
   assert.equal(store.files.get("outline/chapters/002.md"), author(2));

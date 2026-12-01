@@ -118,7 +118,28 @@ test("every finding has a solution: the analysis' own proposal, else one the Bra
 
 test("more than three batches of findings keep advancing instead of being mistaken for a loop", async () => {
   const now = clock();
-  const findings = Array.from({ length: 19 }, (_, index) => ({ ...ORRIN, text: `Problem ${index + 1} needs a concrete change.` }));
+  const texts = [
+    "The ferry timetable contradicts the market scene.",
+    "Mira's debt to Orrin has no earlier setup.",
+    "The council learns of the breach before any witness reports it.",
+    "The lighthouse signal appears before its keeper arrives.",
+    "A clue to the hidden ledger vanishes between chapters.",
+    "The tide returns too soon for the rescue plan.",
+    "Orrin hides the map but later acts as though he never saw it.",
+    "The shard changes owner without a handoff.",
+    "The storm removes a bridge that a later scene uses.",
+    "Mira forgives Ilyan without a cost to explain it.",
+    "A secret meeting happens twice at the same hour.",
+    "The harbor bell's damage is forgotten after the escape.",
+    "The glassmaker's promise conflicts with the opening vow.",
+    "A witness names the culprit before hearing the testimony.",
+    "The floodgate needs a key that no chapter introduces.",
+    "The letter reaches the council after they quote its contents.",
+    "The villain abandons the ledger and later retrieves it from home.",
+    "The sisters split up, then share information neither could know.",
+    "The final bargain repeats the stakes of the previous bargain.",
+  ];
+  const findings = texts.map((text, index) => ({ ...ORRIN, chapters: [(index % 6) + 1], requires: [(index % 6) + 1], text }));
   const { first, ai } = await designed(now, false, findings);
   assert.equal(first.state.lastError, null, "the design run did not stop for lack of progress");
   assert.equal(names(ai).filter((name) => name === "design_finding_solutions").length, 4, "six, six, six and one finding");

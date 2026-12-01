@@ -145,7 +145,7 @@ test("without a forced final decision a critical inconsistency is left as guidan
   assert.equal(first.state.status, "paused", first.state.lastError?.message);
   assert.equal(first.state.plan.approved, true);
   assert.equal(first.state.design.outcome, "rounds");
-  assert.equal(first.state.question, undefined);
+  assert.equal(first.state.question, null);
   assert.equal(first.state.design.escalated, undefined);
   assert.deepEqual(first.state.design.rounds.map((round) => [round.verdict, round.critical]), [["revise", 1], ["revise", 1]]);
   assert.equal(insights(first.events, "designEscalated").length, 0);
@@ -166,7 +166,7 @@ test("a forced final decision makes one extra Brainstormer/Director pass after t
   assert.deepEqual(first.state.design.rounds.map((round) => round.round), [1, 2, 3], "normal rounds plus one forced round");
   assert.match(asked[2].user, /one forced final decision round/);
   assert.match(ai.calls.filter((call) => call.json?.name === "chapter_design").at(-1).user, /one forced final decision pass/);
-  assert.equal(first.state.question, undefined);
+  assert.equal(first.state.question, null);
 });
 
 test("a plateau ends the design: two reviews in a row that do not raise its vote", async () => {

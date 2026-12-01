@@ -81,16 +81,20 @@ test("a locked decision that covers nothing the run writes lets it through, and 
 
 test("the director's question about the story is an open question of the book, and it is closed with the author's answer once they have answered in the autopilot", async () => {
   const store = await describedBook();
-  const critical = { verdict: "approve", score: 9, summary: "Good but broken.", strengths: [], changes: [], guidance: [], critical: [{ chapterNumber: 3, issue: "Orrin cannot know the wall cracked before chapter 5." }], counterProposal: "c" };
-  const ai = createFakeAutopilotAi({ designReview: () => critical });
-  const first = await run(store, ai, { design: { chapters: 6, review: { maxRounds: 2 } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
+  const question = "Orrin learns the wall cracked early: when did the council first tell him?";
+  const ai = createFakeAutopilotAi({
+    designReview: (round) => round === 1
+      ? { verdict: "revise", score: 7, summary: "One story decision is open.", strengths: [], changes: [{ chapterNumber: 3, instruction: "Set when Orrin learns about the wall." }], guidance: [], critical: [], counterProposal: "c", questionForAuthor: { question, options: ["After the first flood", "Before the story begins"] } }
+      : { verdict: "approve", score: 9, summary: "The timing is settled.", strengths: [], changes: [], guidance: [], critical: [], counterProposal: "c" },
+  });
+  const first = await run(store, ai, { design: { chapters: 6, review: { maxRounds: 3 } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
   assert.equal(first.state.status, "waiting-author", first.state.lastError?.message);
   const { value } = engine.readBibleDecisions(store.files.get(BIBLE_DECISIONS_FILE));
   assert.equal(value.questions.length, 1);
   assert.equal(value.questions[0].status, "open");
   assert.equal(value.questions[0].by, "director");
   assert.equal(value.questions[0].ref, first.state.question.id);
-  assert.match(value.questions[0].question, /critical inconsistency/);
+  assert.equal(value.questions[0].question, question);
   assert.equal(engine.decisionsBlock(value).includes("OPEN QUESTIONS"), true, "the agents are told it is not theirs to settle");
 
   const second = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
