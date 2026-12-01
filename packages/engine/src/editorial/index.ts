@@ -11,3 +11,6 @@ export * from "./run-store.js";
 export * from "./steps.js";
 export * from "./driver.js";
 export * from "./estimate.js";
+export * from "./memory/index.js";
+export * from "./changes/index.js";
+export * from "./versions/index.js";
