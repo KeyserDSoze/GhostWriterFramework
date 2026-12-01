@@ -131,3 +131,4 @@ export * from "./saga/index.js";
 export * from "./editorial/index.js";
 export * from "./editorial/services.js";
 export * from "./autopilot/editorial-runs.js";
+export * from "./autopilot/existing-content.js";

@@ -1,0 +1,140 @@
+import type { ParsedOutline } from "../book/outline.js";
+import type { BookSnapshot } from "../book/snapshot.js";
+import type { EditorialRunRequest } from "../editorial/config.js";
+import type { EditorialApplyPolicy } from "../editorial/types.js";
+import { isItalian } from "../util/text.js";
+
+/**
+ * What the autopilot does with what already exists (the description and the Synopsis; the prose), set by the author before a run and separate
+ * for the two, with overrides by chapter. It never concerns what is missing (the autopilot makes it as it always did): only whether what exists is
+ * kept, or worked on again as alternatives in drafts — the active version is never overwritten unless the author authorised it.
+ *
+ * - `keep`: what exists stays; only what is missing is made. No writer is called for what exists.
+ * - `draft`: an alternative is made in drafts; the author chooses later (the safe default for a revision).
+ * - `draft-director`: an alternative in drafts; the author may ask the Director to choose, with one click, after the run.
+ * - `delegate`: once the alternative is made, the Director compares it with the active version and chooses, within the mandate (locks, frozen
+ *   chapters, budget); the choice is applied only when it is valid.
+ * - `replace`: the author authorised the final valid candidate to replace the active version without a comparison; the original is archived and
+ *   recoverable; an invalid candidate never replaces anything.
+ */
+
+export type ExistingContentPolicy = "keep" | "draft" | "draft-director" | "delegate" | "replace";
+export const EXISTING_CONTENT_POLICIES: readonly ExistingContentPolicy[] = ["keep", "draft", "draft-director", "delegate", "replace"];
+
+export interface ExistingContentOptions {
+  synopsis: ExistingContentPolicy;
+  prose: ExistingContentPolicy;
+  /** Overrides by chapter number. */
+  chapters?: Record<number, { synopsis?: ExistingContentPolicy; prose?: ExistingContentPolicy }>;
+}
+
+export const DEFAULT_EXISTING_CONTENT: ExistingContentOptions = Object.freeze({ synopsis: "draft", prose: "draft" }) as ExistingContentOptions;
+
+function policyOf(value: unknown): ExistingContentPolicy | undefined {
+  return typeof value === "string" && (EXISTING_CONTENT_POLICIES as readonly string[]).includes(value) ? (value as ExistingContentPolicy) : undefined;
+}
+
+/** The policies as the engine reads them: a value it does not know is left out (the default, or what was there, stays). */
+export function normalizeExistingContentPolicy(value: unknown, base: ExistingContentOptions = DEFAULT_EXISTING_CONTENT): ExistingContentOptions {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const chapters: Record<number, { synopsis?: ExistingContentPolicy; prose?: ExistingContentPolicy }> = {};
+  const raw = source.chapters && typeof source.chapters === "object" && !Array.isArray(source.chapters) ? (source.chapters as Record<string, unknown>) : base.chapters ?? {};
+  for (const [key, entry] of Object.entries(raw)) {
+    const number = Number(key);
+    if (!Number.isSafeInteger(number) || number < 1 || !entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const synopsis = policyOf(record.synopsis);
+    const prose = policyOf(record.prose);
+    if (synopsis || prose) chapters[number] = { ...(synopsis ? { synopsis } : {}), ...(prose ? { prose } : {}) };
+  }
+  return {
+    synopsis: policyOf(source.synopsis) ?? base.synopsis,
+    prose: policyOf(source.prose) ?? base.prose,
+    ...(Object.keys(chapters).length ? { chapters } : {}),
+  };
+}
+
+/** What happens to the result of the run a policy makes. */
+export function existingApplyPolicy(policy: ExistingContentPolicy): EditorialApplyPolicy {
+  switch (policy) {
+    case "keep":
+      return "never";
+    case "draft":
+    case "draft-director":
+      return "ask";
+    case "delegate":
+      return "delegate";
+    case "replace":
+      return "replace";
+  }
+}
+
+export interface ExistingContentInput {
+  snapshot: BookSnapshot;
+  outline: ParsedOutline;
+  policy: ExistingContentOptions;
+  /** What the author asks to work on: the Synopsis (every existing entry), and the written chapters by number. */
+  targets: { synopsis?: boolean; prose?: readonly number[] };
+  language: string;
+  /** Rounds and participants every run of the plan gets (the author's choice in the form). */
+  request?: Pick<EditorialRunRequest, "rounds" | "participants" | "targets" | "limits" | "research">;
+}
+
+export interface ExistingContentPlan {
+  runs: EditorialRunRequest[];
+  /** The chapters no policy may touch, and why (a frozen chapter: the author decides, through the frozen chapters). */
+  held: Array<{ chapter: number; reason: "frozen" }>;
+}
+
+/**
+ * The editorial runs the policies make for what exists: a `chapter-design` run (mode refine) for each existing entry of the Synopsis asked, a
+ * `chapter-writing` run (mode rewrite) for each written chapter asked, each with the apply policy of its own (book or chapter) policy. `keep` makes
+ * none. A frozen chapter is never revised by a policy: it is held, and said.
+ */
+export function existingContentPlan(input: ExistingContentInput): ExistingContentPlan {
+  const italian = isItalian(input.language);
+  const runs: EditorialRunRequest[] = [];
+  const held: ExistingContentPlan["held"] = [];
+  const of = (chapter: number, kind: "synopsis" | "prose") => input.policy.chapters?.[chapter]?.[kind] ?? input.policy[kind];
+  if (input.targets.synopsis) {
+    for (const entry of input.outline.chapters) {
+      if (!entry.title.trim() && !entry.body.trim()) continue;
+      const policy = of(entry.number, "synopsis");
+      if (policy === "keep") continue;
+      runs.push({
+        ...input.request,
+        preset: "chapter-design",
+        mode: "refine",
+        scope: { kind: "chapter", ref: `chapter:${entry.number}`, chapter: entry.number, label: italian ? `Il progetto del capitolo ${entry.number}` : `The design of chapter ${entry.number}` },
+        objective: italian ? "Una versione alternativa del capitolo nella Sinossi: la voce attiva resta com'è finché non si sceglie." : "An alternative version of the chapter in the Synopsis: the active entry stays as it is until a choice is made.",
+        apply: existingApplyPolicy(policy),
+        language: input.language,
+      });
+    }
+  }
+  for (const number of [...new Set(input.targets.prose ?? [])].sort((left, right) => left - right)) {
+    const chapter = input.snapshot.chapters.find((entry) => entry.number === number);
+    if (!chapter || !chapter.paragraphs.length) continue;
+    const policy = of(number, "prose");
+    if (policy === "keep") continue;
+    if (chapter.frozen) {
+      held.push({ chapter: number, reason: "frozen" });
+      continue;
+    }
+    runs.push({
+      ...input.request,
+      preset: "chapter-writing",
+      mode: "rewrite",
+      scope: { kind: "chapter", ref: chapter.uid ? `chapter:${chapter.uid}` : `chapter:${number}`, chapter: number, label: italian ? `La prosa del capitolo ${number}: ${chapter.title}` : `The prose of chapter ${number}: ${chapter.title}` },
+      objective: italian ? "Una versione alternativa della prosa del capitolo, nelle bozze: il testo finale resta com'è finché non si sceglie." : "An alternative version of the chapter's prose, in the drafts: the final text stays as it is until a choice is made.",
+      apply: existingApplyPolicy(policy),
+      language: input.language,
+    });
+  }
+  return { runs, held };
+}
+
+/** The runs only (see `existingContentPlan`). */
+export function existingContentRuns(input: ExistingContentInput): EditorialRunRequest[] {
+  return existingContentPlan(input).runs;
+}

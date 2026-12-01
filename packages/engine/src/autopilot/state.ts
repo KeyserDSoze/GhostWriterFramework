@@ -10,6 +10,7 @@ import { completionWaiting, newCompletion, normalizeCompletion } from "./design-
 import { roundTexts } from "./design-texts.js";
 import { normalizeMerge } from "./synopsis-merge-normalize.js";
 import { normalizeAutopilotEditorial } from "./editorial-runs.js";
+import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { authorReviewRequest, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
@@ -267,7 +268,10 @@ export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAUL
   const resumeAfterRestart = asBoolean(source.resumeAfterRestart, base.resumeAfterRestart === true);
   // `null` takes the review policy back (the director's again); a field that is not a number keeps what it was.
   const review = source.review === undefined ? base.review : normalizeReviewPolicy(source.review, base.review);
+  // `null` takes the policies for what exists back (the default again); a value that is not one keeps what it was.
+  const existing = source.existing === null ? undefined : source.existing !== undefined ? normalizeExistingContentPolicy(source.existing, base.existing) : base.existing;
   return {
+    ...(existing ? { existing } : {}),
     readers: asBoolean(source.readers, base.readers),
     maxReaders: asInteger(source.maxReaders, base.maxReaders, 1, 20),
     readersOnPlan: asBoolean(source.readersOnPlan, base.readersOnPlan),

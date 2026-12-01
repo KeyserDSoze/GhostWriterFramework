@@ -1,4 +1,5 @@
 import type { AutopilotEditorial } from "./editorial-runs.js";
+import type { ExistingContentOptions } from "./existing-content.js";
 import type { AiRouteStep, AiRoutingBudgetDetail, AiStreamEnd, AiTimeoutPhase, AiUsage } from "../ai/types.js";
 import type { AiStreamMode } from "../ai/config.js";
 import type { AiModelLearning, AiNoThinkingLearning, AiPromptCachingLearning } from "../ai/memory.js";
@@ -428,6 +429,12 @@ export type AutopilotPublishMode = "off" | "chapter" | "step";
 export const AUTOPILOT_PUBLISH_MODES: readonly AutopilotPublishMode[] = ["off", "chapter", "step"];
 
 export interface AutopilotOptions {
+  /**
+   * What the autopilot does with what already exists, separately for the description/Synopsis and for the prose, with overrides by chapter
+   * (`ExistingContentOptions`): kept, or worked on again as alternatives in drafts that the author (or the Director, when delegated) chooses.
+   * Absent: the default, drafts the author chooses. It never concerns what is missing.
+   */
+  existing?: ExistingContentOptions;
   /** Simulated readers evaluate every finished chapter. */
   readers: boolean;
   /** Maximum simulated readers per panel (the enabled ones, in order). */
