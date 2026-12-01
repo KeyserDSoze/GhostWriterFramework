@@ -102,4 +102,16 @@ export interface ResearchFrontmatter {
   relatedEntityId?: string;
   relatedEntityType?: string;
   costEur?: number;
+  /** The sources the synthesis was made from (title, address, provider): what the report's claims can be checked against. */
+  sources?: Array<{ title: string; url: string; provider: string }>;
+  /** The id that ties the calls of the research to it (its cost counts only them). */
+  correlationId?: string;
+  /** Who asked: the author on the page (absent), the Copilot, or the Director in an editorial run (`origin: director`, with `request_id`, `run_id`, `round`, `scope_refs`). */
+  origin?: "author" | "copilot" | "director";
+  request_id?: string;
+  run_id?: string;
+  round?: number;
+  scope_refs?: string[];
+  reason?: string;
+  questions?: string[];
 }

@@ -10,6 +10,7 @@ import {
   pickAiRuntimeConfig,
   readStoredAutopilot,
   registerWildcardsPlateauBreaker,
+  registerEditorialServices,
   remoteBookStore,
   resolveAiCandidates,
   runnerActivity,
@@ -119,6 +120,13 @@ import { isRepositoryError, repositoryErrorDescription } from "@/repository/repo
 
 // The autopilot of this browser starts here: the room of the wildcards takes on the plateaus of the reviews whose policy turns it on (#127); the others end as they always did.
 registerWildcardsPlateauBreaker();
+// The editorial runs this browser drives have the app's own Deep Research as their Researcher (loaded the first time a run asks for research).
+registerEditorialServices((bookId) => {
+  const book = findBook(bookId);
+  const branch = resolveBookBranch(book);
+  const port = () => import("@/research/editorialPort").then((module) => module.browserResearchPort({ book, branch, settings: () => useSettingsStore.getState().settings }));
+  return { research: { find: async (request) => (await port()).find(request), run: async (request, options) => (await port()).run(request, options) } };
+});
 
 export type AutopilotSetupErrorCode = "no-server" | "book-missing" | "web-locks" | "other-tab" | "github-token" | "no-github-site";
 

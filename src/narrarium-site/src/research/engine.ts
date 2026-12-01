@@ -37,6 +37,15 @@ export interface RunDeepResearchInput {
   onProgress?: (message: string) => void;
   expectedRemoteHeadSha?: string;
   accountScope: string | null;
+  /**
+   * The id that ties the calls of this research to it: its labels carry it, and only the calls that carry it are counted in its cost (a research
+   * or an autopilot that runs at the same time is never added to this one). Absent: one is made.
+   */
+  correlationId?: string;
+  /** Keys added to the frontmatter of the report (where it comes from: `origin`, `request_id`, `run_id`, `scope_refs`…). */
+  extraFrontmatter?: Record<string, unknown>;
+  /** Never write over another report: a path already taken gets `-2`, `-3`… (a deepening of the same report passes false and updates it). */
+  uniquePath?: boolean;
 }
 
 export interface RunDeepResearchResult {
@@ -49,6 +58,8 @@ export interface RunDeepResearchResult {
   providerUsage: ResearchFrontmatter["providerUsage"];
   intentsResolved: NonNullable<ResearchFrontmatter["intents"]>;
   unavailableSummary: string[];
+  /** The sources the synthesis was made from: title, address, provider. */
+  sources: Array<{ title: string; url: string; provider: string }>;
 }
 
 function reportProgress(input: RunDeepResearchInput, message: string) {
@@ -98,7 +109,7 @@ async function generateQueries(input: RunDeepResearchInput): Promise<string[]> {
 
   const raw = await completeForResearch(input, messages, "deep-research", {
     signal: input.signal,
-    label: "deep-research:generate-queries",
+    label: `deep-research:generate-queries#${input.correlationId ?? "research"}`,
   });
 
   try {
@@ -135,6 +146,8 @@ async function synthesize(input: RunDeepResearchInput, results: ResearchResult[]
         `- A brief summary paragraph`,
         `- Main findings organized in sections`,
         `- A "Sources" section listing the URLs`,
+        `- A "Limits" section: what the sources do not establish, where they disagree, and which statements are documented fact, plausible reconstruction or hypothesis; for history, the period, the place, the population and the limits of the sources`,
+        `Never state a fact that the results do not support, and never cite a source that is not in the results.`,
         `- A "Narrative Notes" section with suggestions for how this research could be used in the book`,
         `- A final transparency note that mentions the providers actually used`,
         `Write in ${input.language}. Be thorough but concise.`,
@@ -148,7 +161,7 @@ async function synthesize(input: RunDeepResearchInput, results: ResearchResult[]
 
   const markdown = await completeForResearch(input, messages, "deep-research", {
     signal: input.signal,
-    label: "deep-research:synthesize",
+    label: `deep-research:synthesize#${input.correlationId ?? "research"}`,
   });
 
   const titleMatch = markdown.match(/^#\s+(.+)$/m);
@@ -164,13 +177,15 @@ export function slugifyResearch(query: string): string {
 export async function runDeepResearch(input: RunDeepResearchInput): Promise<RunDeepResearchResult> {
   const operation = beginAccountScopedAiOperation(input.signal, input.accountScope);
   operation.signal.throwIfAborted();
-  input = { ...input, signal: operation.signal, accountScope: operation.accountScope };
+  const correlationId = input.correlationId ?? (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  input = { ...input, signal: operation.signal, accountScope: operation.accountScope, correlationId };
   // What this research cost: the money of its own calls, as the recorder hears them, in the currency of the settings (a call of anything else that runs
   // meanwhile, an autopilot for one, is not this research's; an amount in another currency is never added to it).
   const currency = input.settings.costCurrency || "USD";
   let costDelta = 0;
-  const stopCounting = onUsageRecorded(({ source, delta }) => {
-    if (source === "research" && delta.key.currency === currency) costDelta += delta.counters.cost ?? 0;
+  const stopCounting = onUsageRecorded(({ source, delta, record }) => {
+    // Only the calls of this research: its labels carry its correlation id.
+    if (source === "research" && delta.key.currency === currency && typeof record.label === "string" && record.label.endsWith(`#${correlationId}`)) costDelta += delta.counters.cost ?? 0;
   });
   try {
   const expectedRemoteHeadSha = input.expectedRemoteHeadSha ?? await resolveRepositoryHeadForMutation(input);
@@ -212,8 +227,18 @@ export async function runDeepResearch(input: RunDeepResearchInput): Promise<RunD
 
   const now = new Date().toISOString();
   const datePrefix = now.slice(0, 10);
-  const slug = `${datePrefix}-${slugifyResearch(input.query)}`;
-  const path = `research/${slug}.md`;
+  let slug = `${datePrefix}-${slugifyResearch(input.query)}`;
+  let path = `research/${slug}.md`;
+  if (input.uniquePath) {
+    // Two researches of the same day with the same words are two reports: the second gets its own name, the first is never overwritten.
+    for (let index = 2; index < 100; index += 1) {
+      const taken = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path, remoteHeadSha: expectedRemoteHeadSha });
+      if (!taken.content) break;
+      slug = `${datePrefix}-${slugifyResearch(input.query)}-${index}`;
+      path = `research/${slug}.md`;
+    }
+  }
+  const sources = deduped.slice(0, 40).map((result) => ({ title: result.title, url: result.url, provider: result.provider }));
 
   const frontmatter: ResearchFrontmatter = {
     id: `research:${slug}`,
@@ -230,6 +255,9 @@ export async function runDeepResearch(input: RunDeepResearchInput): Promise<RunD
     costEur: costDelta,
     ...(input.relatedEntityId ? { relatedEntityId: input.relatedEntityId } : {}),
     ...(input.relatedEntityType ? { relatedEntityType: input.relatedEntityType } : {}),
+    sources,
+    correlationId,
+    ...(input.extraFrontmatter ?? {}),
   };
 
   const snapshot = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path, remoteHeadSha: expectedRemoteHeadSha });
@@ -241,7 +269,7 @@ export async function runDeepResearch(input: RunDeepResearchInput): Promise<RunD
   reportProgress(input, "Saving research document…");
   await commitImmediateMutation({ token: input.token, book: input.book, branch: input.branch, snapshot, content: fullMarkdown, message: `${snapshot.content ? "Update" : "Add"} research: ${title}`, signal: input.signal });
 
-  return { path, slug, title, markdown: fullMarkdown, cost: costDelta, providers: frontmatter.providers, providerUsage, intentsResolved, unavailableSummary: [...unavailableSummary] };
+  return { path, slug, title, markdown: fullMarkdown, cost: costDelta, providers: frontmatter.providers, providerUsage, intentsResolved, unavailableSummary: [...unavailableSummary], sources };
   } finally {
     stopCounting();
     operation.dispose();
