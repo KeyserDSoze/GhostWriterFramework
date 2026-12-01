@@ -139,8 +139,10 @@ test("R2: a run left running by a process that ended without pausing it is resum
     for (const id of ["own", "stale", "alive"]) {
       await seededBook(client, id);
       await client.startAutopilot(id, { brief: brief(2), options: ON });
+      await until(() => ai.held() === 1);
+      await client.pauseAutopilot(id, "now");
+      await until(async () => !(await client.autopilot(id)).running);
     }
-    await until(() => ai.held() === 3);
     await server.close();
     const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
     const runners = {
