@@ -5,7 +5,7 @@ import { countWords, isItalian } from "../util/text.js";
 import { advancePendingReviews, campaignGoesOn, frozenQuestionMessage, inRevision, isFrozenQuestion, needsFreezeStep, noteOutlineRewrite, startedReview, type PlannerFrozen } from "./frozen.js";
 import { bookRoundText } from "./book-round.js";
 import { advanceRevisionCampaign, campaignChapter, chapterVote } from "./campaign.js";
-import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, reviewWildcards, wildcardQualityParticipants, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
+import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, reviewWildcards, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
 import { blockersText, readerStanding } from "./review-readers.js";
 import { planBatchChapters } from "./design.js";
 import { nextPitchStep } from "./design-flow.js";
@@ -16,7 +16,7 @@ import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./
 import { nextSolvingBatch, readDesignSolving, solutionsReadyMessage } from "./design-solutions.js";
 import { designActive } from "./state.js";
 import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
-import { assessChapterQuality, qualityBlockerSummary, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
+import { assessChapterQuality, qualityBlockerSummary, requiredWildcardParticipants, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
 import { designRoomPending } from "../wildcards/design-room-points.js";
 import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, DesignRoomPoint, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
 
@@ -486,24 +486,23 @@ function readersStanding(review: ChapterReview, gate: ReaderTargets) {
   return readerStanding(review.readerScores.map((score) => ({ slug: score.slug, score: score.score })), gate);
 }
 
-function qualityParticipants(ctx: PlannerContext): QualityParticipants {
+function qualityParticipants(state: AutopilotState, ctx: PlannerContext): QualityParticipants {
+  const available = (ctx.wildcards ?? []).map((wildcard) => wildcard.slug);
   return {
     readers: ctx.readers.map((reader) => reader.slug),
-    wildcards: (ctx.wildcards ?? []).map((wildcard) => wildcard.slug),
+    wildcards: [...new Set([
+      ...requiredWildcardParticipants(state, "chapter", available),
+      ...requiredWildcardParticipants(state, "book", available),
+    ])],
   };
 }
 
 function wildcardParticipantsForReview(state: AutopilotState, available: readonly { id?: string; slug: string }[] = []): string[] {
-  const configured = [...new Set([
-    ...(wildcardQualityParticipants(state, "chapter") ?? []),
-    ...(wildcardQualityParticipants(state, "book") ?? []),
+  const slugs = available.map((wildcard) => wildcard.slug);
+  return [...new Set([
+    ...requiredWildcardParticipants(state, "chapter", slugs),
+    ...requiredWildcardParticipants(state, "book", slugs),
   ])];
-  const configuredVoting = Boolean(reviewQualityPolicy(state, "chapter")?.wildcards || reviewQualityPolicy(state, "book")?.wildcards);
-  return configured.length
-    ? configured
-    : configuredVoting
-      ? available.map((wildcard) => wildcard.slug)
-      : [];
 }
 
 /**
@@ -1064,7 +1063,7 @@ export function advanceState(input: AutopilotState, ctx: PlannerContext): Autopi
     if (state.review === review && review.directorDone && review.repairQueue.length === 0 && !review.readersPending.length && !(review.wildcardsPending?.length) && (!review.readerScores.length || review.readersSummaryDone) && !review.authorEdit && !review.qualityOverride) {
       const maxRounds = reviewMaxRounds(state, ctx.director) + (review.extraRounds ?? 0);
       if (review.round >= maxRounds || review.gateStop || review.wildcardGateStop) {
-        const request = waitForChapterQuality(state, current, review, snapshot, qualityParticipants(ctx), (ctx.now?.() ?? new Date()).toISOString());
+        const request = waitForChapterQuality(state, current, review, snapshot, qualityParticipants(state, ctx), (ctx.now?.() ?? new Date()).toISOString());
         if (request) report({ key: `quality-wait:${request.id}`, tone: "warning", code: "qualityReviewWaiting", chapterNumber: current.number, title: isItalian(ctx.language) ? `La qualità del capitolo ${current.number} aspetta l'autore` : `The quality of chapter ${current.number} waits for the author`, detail: qualityBlockerSummary(request.blockers ?? []) });
       }
     }

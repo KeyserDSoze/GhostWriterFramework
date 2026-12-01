@@ -467,12 +467,13 @@ export const filesUnder = (page: Page, repo: string, prefix: string) => page.eva
  * does not: a run that ends in error says why in the failure itself.
  */
 const planningContinuationDrivers = new WeakSet<Page>();
+const authorGateActions = new WeakMap<Page, Promise<"resume" | "planning" | "quality" | null>>();
 
 async function visible(locator: Locator): Promise<boolean> {
   return locator.isVisible().catch(() => false);
 }
 
-async function continueVisibleAuthorGate(page: Page, { quality = true }: { quality?: boolean } = {}): Promise<"resume" | "planning" | "quality" | null> {
+async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { quality?: boolean } = {}): Promise<"resume" | "planning" | "quality" | null> {
   const approve = page.getByRole("button", { name: "Approve and start writing" });
   if (await visible(approve)) {
     for (const label of ["Director minimum", "Readers minimum (average and individual policy)", "Wildcards minimum"]) {
@@ -498,6 +499,17 @@ async function continueVisibleAuthorGate(page: Page, { quality = true }: { quali
     return "resume";
   }
   return null;
+}
+
+async function continueVisibleAuthorGate(page: Page, options?: { quality?: boolean }): Promise<"resume" | "planning" | "quality" | null> {
+  const previous = authorGateActions.get(page) ?? Promise.resolve(null);
+  const action = previous.catch(() => null).then(() => continueVisibleAuthorGateNow(page, options));
+  authorGateActions.set(page, action);
+  try {
+    return await action;
+  } finally {
+    if (authorGateActions.get(page) === action) authorGateActions.delete(page);
+  }
 }
 
 export function reviewChoices(review: Record<string, unknown> | null): Record<string, unknown> | null {

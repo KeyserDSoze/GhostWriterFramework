@@ -1,6 +1,6 @@
 import type { BookSnapshot } from "../book/snapshot.js";
 import { authorReviewDigest, openQualityReview, authorReviewRequest } from "./author-review.js";
-import { reviewQualityPolicy, readerGate, reviewReaderTargets, wildcardQualityParticipants, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
+import { reviewQualityPolicy, readerGate, reviewReaderTargets, reviewWildcards, wildcardQualityParticipants, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
 import { readerStanding, type ReaderVote } from "./review-readers.js";
 import type {
   AuthorReviewQualityBlocker,
@@ -122,6 +122,7 @@ function withSelectedParticipants(targets: ReaderTargets, selected: readonly str
  * lets this exact assessed digest close without pretending that the unmet target was reached.
  */
 export function waitForChapterQuality(state: AutopilotState, chapter: PlannedChapter, review: ChapterReview, snapshot: BookSnapshot, participants: QualityParticipants, at: string): AuthorReviewRequest | null {
+  if (state.campaign?.reason === "review-target") return null;
   if (review.qualityOverride) return null;
   if (!reviewQualityPolicy(state, "chapter")) return null;
   const assessment = assessChapterQuality(state, chapter, review, snapshot, participants);
@@ -160,7 +161,7 @@ export function requiredWildcardParticipants(state: AutopilotState, scope: "chap
   const selected = [...new Set([...(policy.participants ?? []), ...(policy.requiredParticipants ?? [])])];
   return selected.length
     ? available.filter((slug) => selected.includes(slug) || selected.some((id) => id.endsWith(`:${slug}`)))
-    : [...available];
+    : available.slice(0, reviewWildcards(state).voices);
 }
 
 function lastVotes(chapters: readonly PlannedChapter[], key: "readerVotes" | "wildcardVotes"): ReaderVote[] {

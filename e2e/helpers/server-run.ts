@@ -35,7 +35,8 @@ export async function startRunOnServer(server: TestPersonalServer, bookId: strin
   const started = Date.now();
   while (Date.now() - started < 180_000) {
     const snapshot = await client.autopilot(bookId);
-    const gates = (Object.values(snapshot.state?.planning?.gates ?? {}) as Array<{ kind: "synopsis-consolidated" | "plan-approved"; status: string; revision: number; contentDigest: string }>)
+    const allGates = Object.values(snapshot.state?.planning?.gates ?? {}) as Array<{ kind: "synopsis-consolidated" | "plan-approved"; status: string; revision: number; contentDigest: string }>;
+    const gates = allGates
       .filter((gate) => gate.status === "waiting-author");
     if (gates.length) {
       if (snapshot.running) {
@@ -48,6 +49,7 @@ export async function startRunOnServer(server: TestPersonalServer, bookId: strin
       await client.startAutopilot(bookId);
       return;
     }
+    if (snapshot.running && allGates.length === 2 && allGates.every((gate) => gate.status === "acknowledged")) return;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   throw new Error(`The planning gates for ${bookId} were not created`);

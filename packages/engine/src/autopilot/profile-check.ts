@@ -6,6 +6,7 @@ import type { DirectorProfile } from "../profiles/director.js";
 import type { EvaluationStyle } from "../profiles/evaluation-style.js";
 import type { ReaderPersonaProfile } from "../profiles/readers.js";
 import type { WildcardProfile } from "../profiles/wildcards.js";
+import { requiredWildcardParticipants } from "./quality-gate.js";
 import { wildcardQualityParticipants } from "./review-policy.js";
 import { reviewQualityPolicy } from "./review-policy.js";
 import { isItalian, truncate } from "../util/text.js";
@@ -47,7 +48,11 @@ export async function profileProblems(input: { store: BookStore; snapshot: BookS
   if (requiredWildcards.length === 0 && (reviewQualityPolicy(input.state, "chapter")?.wildcards || reviewQualityPolicy(input.state, "book")?.wildcards)) {
     const active = (input.wildcardPanel ?? []).filter((profile) => profile.enabled);
     if (!active.length) problems.push("Required wildcard participation is configured, but no wildcard voice is enabled.");
-    for (const profile of active) problems.push(...(profile.warnings ?? []));
+    const selected = new Set([
+      ...requiredWildcardParticipants(input.state, "chapter", active.map((profile) => profile.slug)),
+      ...requiredWildcardParticipants(input.state, "book", active.map((profile) => profile.slug)),
+    ]);
+    for (const profile of active.filter((entry) => selected.has(entry.slug))) problems.push(...(profile.warnings ?? []));
   }
   for (const id of requiredWildcards) {
     const profile = input.wildcardPanel?.find((entry) => entry.id === id || entry.slug === id);

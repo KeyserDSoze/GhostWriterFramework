@@ -369,7 +369,7 @@ test("participation records use the right selected roles and do not list every p
   assert.ok(writeCalls.every((call) => !call.user.includes("Critical\n---")), "evaluation and reader personas are not injected as ghostwriter prose personas");
 });
 
-test("quality review prompts for an approved plan become binding context, and all active wildcards are the default voter set", async () => {
+test("quality review prompts for an approved plan become binding context, and the default wildcard voters respect the configured voice count", async () => {
   const policyState = engine.createAutopilotState(NOW());
   policyState.options.review = {
     quality: {
@@ -378,7 +378,15 @@ test("quality review prompts for an approved plan become binding context, and al
       book: {},
     },
   };
-  assert.deepEqual(engine.requiredWildcardParticipants(policyState, "chapter", ["subversive", "proofreader"]), ["subversive", "proofreader"]);
+  assert.deepEqual(
+    engine.requiredWildcardParticipants(policyState, "chapter", ["subversive", "proofreader", "naive", "antagonist", "sentinel"]),
+    ["subversive", "proofreader", "naive", "antagonist"],
+  );
+  policyState.options.review.wildcards = { voices: 2 };
+  assert.deepEqual(
+    engine.requiredWildcardParticipants(policyState, "chapter", ["subversive", "proofreader", "naive"]),
+    ["subversive", "proofreader"],
+  );
 
   const gate = engine.openPlanningGate(policyState, "plan-approved", NOW().toISOString());
   const acknowledged = engine.acknowledgePlanningGate(policyState, {

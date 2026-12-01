@@ -27,7 +27,9 @@ function scripted(chapters: Record<number, Vote[]>, books: number[]) {
       const [verdict, score] = list[Math.min(turn, list.length - 1)];
       // Without specialists a revision needs a fix of the director's own, else the chapter is approved as it is.
       const extraFixes = verdict === "revise" ? [{ sceneNumber: 1, remediation: "Open with Mira already running.", rationale: "The opening is slow." }] : [];
-      return { verdict, score, summary: "Judged.", strengths: [], decisions: [], extraFixes, guidance: [] };
+      const ids = [...user.matchAll(/\[([A-Z]\d+-\d+)\]/g)].map((match) => match[1]);
+      const decisions = ids.map((findingId) => ({ findingId, action: "reject", rationale: "Because.", remediation: "", sceneNumber: 1 }));
+      return { verdict, score, summary: "Judged.", strengths: [], decisions, extraFixes, guidance: [] };
     },
     book() {
       const score = books[Math.min(judged, books.length - 1)];

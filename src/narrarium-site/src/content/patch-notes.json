@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.20",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Review participants stay explicit and the work can finish",
+      "summary": "Autopilot now uses the same selected Wildcard voices for voting, coverage and progress, while book review campaigns keep their own round panel instead of opening a duplicate quality stop.",
+      "changes": [
+        "The default Wildcard gate selects the configured voice count consistently, so every required vote can be recorded and checked without asking for profiles the run never selected.",
+        "An explicit book review campaign controls its own target and rounds; normal chapter and whole-book runs still use the strict author quality gate.",
+        "Planning continuation and personal-server E2E flows now wait for the real resolved state, without duplicate clicks or a gate that the test server has already acknowledged."
+      ]
+    },
+    "it": {
+      "title": "I partecipanti alla review restano espliciti e il lavoro può completarsi",
+      "summary": "Autopilot usa ora le stesse voci dei Fuori dal coro per voto, copertura e avanzamento, mentre le campagne di review del libro mantengono il proprio pannello dei round senza aprire uno stop di qualità duplicato.",
+      "changes": [
+        "Il gate predefinito dei Fuori dal coro seleziona in modo coerente il numero di voci configurato, così ogni voto richiesto viene registrato e verificato senza chiedere profili mai selezionati.",
+        "Una campagna esplicita di review del libro controlla target e round propri; le corse normali di capitolo e libro continuano a usare il gate di qualità rigoroso dell'autore.",
+        "La continuazione della Pianificazione e i flussi E2E del server personale aspettano ora lo stato effettivamente risolto, senza click duplicati né un gate già approvato dal server di test."
+      ]
+    }
+  },
+  {
     "version": "0.167.19",
     "date": "2026-12-01",
     "en": {

@@ -95,7 +95,7 @@ import { chapterLines, layoutChapters, listSection, outlineList, type ChapterFor
 import { legacyChapters, queuedMarkReviewed, startedReview } from "./frozen.js";
 import { readerGate, reviewBookRound, reviewMaxRounds, reviewQualityPolicy, reviewReaderTargets, reviewTarget, type ReaderTargets } from "./review-policy.js";
 import { reconcilePlanningGates } from "./author-review.js";
-import { assessBookQuality, chapterQualityDigest, qualityBlockerSummary } from "./quality-gate.js";
+import { assessBookQuality, chapterQualityDigest, qualityBlockerSummary, requiredWildcardParticipants } from "./quality-gate.js";
 import { openQualityReview, planningReviewPrompt, qualityRetryPrompt } from "./author-review.js";
 import { recordMissingParticipation } from "./participation.js";
 import { blockersText, readerStanding } from "./review-readers.js";
@@ -2932,11 +2932,12 @@ async function runFinal(ctx: TaskContext): Promise<TaskResult> {
   else delete ctx.state.finalReview;
   const { loadWildcardPanel } = await import("../wildcards/context.js");
   const wildcardPanel = await loadWildcardPanel(ctx.store, ctx.snapshot);
+  const availableWildcards = wildcardPanel.filter((profile) => profile.enabled).map((profile) => profile.slug);
   const quality = assessBookQuality(ctx.state, {
     readers: readingSlugs(ctx),
-    wildcards: wildcardPanel.filter((profile) => profile.enabled).map((profile) => profile.slug),
+    wildcards: requiredWildcardParticipants(ctx.state, "book", availableWildcards),
   });
-  if (quality.blockers.length && !ctx.state.bookQualityReviewId) {
+  if (ctx.state.campaign?.reason !== "review-target" && quality.blockers.length && !ctx.state.bookQualityReviewId) {
     const request = openQualityReview(ctx.state, {
       kind: "book-quality",
       contentDigest: quality.contentDigest,
@@ -2958,7 +2959,7 @@ async function runFinal(ctx: TaskContext): Promise<TaskResult> {
       });
     }
     ctx.insight("warning", isItalian(ctx.language) ? "La qualità del libro aspetta l'autore" : "The book quality waits for the author", qualityBlockerSummary(request.blockers ?? []), { code: "qualityReviewWaiting" });
-  } else if (!quality.blockers.length && ctx.state.bookQualityReviewId) {
+  } else if ((ctx.state.campaign?.reason === "review-target" || !quality.blockers.length) && ctx.state.bookQualityReviewId) {
     delete ctx.state.bookQualityReviewId;
   }
   const change = await changeFor(ctx, result.path, () => renderDirectorOpinion(result.opinion, ctx.language));
