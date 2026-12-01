@@ -408,6 +408,8 @@ export interface AutopilotFacts {
   steps: string[];
   /** The steps that succeeded, as `task:chapter:scene`, with the reviewer after it for participant-specific steps. */
   done: string[];
+  /** Whether the engine is stopped at an exact Planning acknowledgement rather than at an ordinary pause. */
+  planningWaiting: boolean;
   /** What the state counted of the run: the calls, their tokens and what they cost. */
   stats: { aiCalls: number; inputTokens: number; outputTokens: number; cost: number; usageUnknownCalls?: number; costUnknownCalls?: number } | null;
   /** The money cap the state holds (`options.budgetLimit`, 0: none) and the limit that stopped the run, with the numbers the stop compared. */
@@ -428,7 +430,7 @@ export const autopilotFacts = (page: Page, repo: string) => page.evaluate((repo)
       const files = (all.result as Array<{ repoId: string; path: string; text: string }>).filter((entry) => (entry.repoId.endsWith(`::local:${repo}`) || entry.repoId.endsWith(`::${repo}`)));
       db.close();
       try {
-        const state = JSON.parse(files.find((entry) => entry.path === "autopilot/state.json")?.text ?? "null") as { status: string; phase: string; lastError?: unknown; stats?: { aiCalls: number; inputTokens: number; outputTokens: number; cost: number; usageUnknownCalls?: number; costUnknownCalls?: number }; options?: { budgetLimit?: number; review?: Record<string, unknown> }; limitReached?: { kind: string; used: number; limit: number }; plan?: { chapters?: Array<{ number: number; rounds?: Array<Record<string, unknown>> }> } } | null;
+        const state = JSON.parse(files.find((entry) => entry.path === "autopilot/state.json")?.text ?? "null") as { status: string; phase: string; lastError?: unknown; stats?: { aiCalls: number; inputTokens: number; outputTokens: number; cost: number; usageUnknownCalls?: number; costUnknownCalls?: number }; options?: { budgetLimit?: number; review?: Record<string, unknown> }; limitReached?: { kind: string; used: number; limit: number }; planning?: { gates?: Record<string, { status?: string }> }; plan?: { chapters?: Array<{ number: number; rounds?: Array<Record<string, unknown>> }> } } | null;
         const log = JSON.parse(files.find((entry) => entry.path === "autopilot/activity.json")?.text ?? "{\"activities\":[]}") as { activities: Array<{ task: string; status: string; chapterNumber?: number; sceneNumber?: number; reader?: string }> };
         resolveFacts(state ? {
           status: state.status,
@@ -436,6 +438,7 @@ export const autopilotFacts = (page: Page, repo: string) => page.evaluate((repo)
           lastError: state.lastError ?? null,
           steps: log.activities.map((entry) => `${entry.task}:${entry.status}`),
           done: log.activities.filter((entry) => entry.status === "succeeded").map((entry) => `${entry.task}:${entry.chapterNumber ?? ""}:${entry.sceneNumber ?? ""}${entry.reader ? `:${entry.reader}` : ""}`),
+          planningWaiting: Object.values(state.planning?.gates ?? {}).some((gate) => gate.status === "waiting-author"),
           stats: state.stats ?? null,
           budgetLimit: state.options?.budgetLimit ?? 0,
           limitReached: state.limitReached ?? null,
@@ -467,19 +470,20 @@ export const filesUnder = (page: Page, repo: string, prefix: string) => page.eva
  * does not: a run that ends in error says why in the failure itself.
  */
 const planningContinuationDrivers = new WeakMap<Page, Promise<void>>();
-const authorGateActions = new WeakMap<Page, Promise<"resume" | "planning" | "quality" | null>>();
+type AuthorGateAction = "resume" | "planning" | "quality" | "pending" | null;
+const authorGateActions = new WeakMap<Page, Promise<AuthorGateAction>>();
 
 async function visible(locator: Locator): Promise<boolean> {
   return locator.isVisible().catch(() => false);
 }
 
-async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { quality?: boolean } = {}): Promise<"resume" | "planning" | "quality" | null> {
+async function continueVisibleAuthorGateNow(page: Page, { quality = true, resume = true }: { quality?: boolean; resume?: boolean } = {}): Promise<AuthorGateAction> {
   const dialogs = page.getByRole("dialog");
   const dialog = dialogs.last();
   if (await visible(dialog)) {
     const approve = dialog.getByRole("button", { name: "Approve and start writing" });
     if (await visible(approve)) {
-      if (!(await approve.isEnabled().catch(() => false))) return null;
+      if (!(await approve.isEnabled().catch(() => false))) return "pending";
       for (const label of ["Director minimum", "Readers minimum (average and individual policy)", "Wildcards minimum"]) {
         const input = dialog.getByLabel(label);
         if (await visible(input) && await input.isEnabled().catch(() => false)) await input.fill("1");
@@ -491,7 +495,7 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { qu
     const override = dialog.getByRole("button", { name: "Authorize an exception and continue" });
     if (await visible(override)) {
       if (!quality) return null;
-      if (!(await override.isEnabled().catch(() => false))) return null;
+      if (!(await override.isEnabled().catch(() => false))) return "pending";
       await override.click();
       await override.waitFor({ state: "hidden", timeout: 30_000 });
       return "quality";
@@ -508,10 +512,11 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { qu
     try {
       await dialogs.last().waitFor({ state: "visible", timeout: 5_000 });
     } catch {
-      return "resume";
+      return resume ? "resume" : null;
     }
-    return continueVisibleAuthorGateNow(page, { quality });
+    return continueVisibleAuthorGateNow(page, { quality, resume });
   }
+  if (!resume) return null;
   const resume = page.getByRole("button", { name: "Resume", exact: true }).first();
   if (await visible(resume)) {
     await resume.click();
@@ -520,7 +525,7 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { qu
   return null;
 }
 
-async function continueVisibleAuthorGate(page: Page, options?: { quality?: boolean }): Promise<"resume" | "planning" | "quality" | null> {
+async function continueVisibleAuthorGate(page: Page, options?: { quality?: boolean; resume?: boolean }): Promise<AuthorGateAction> {
   const previous = authorGateActions.get(page) ?? Promise.resolve(null);
   const action = previous.catch(() => null).then(() => continueVisibleAuthorGateNow(page, options));
   authorGateActions.set(page, action);
@@ -544,7 +549,7 @@ function driveInitialPlanning(page: Page): Promise<void> {
   const driver = (async () => {
     const deadline = Date.now() + 120_000;
     while (!page.isClosed() && Date.now() < deadline) {
-      if (await continueVisibleAuthorGate(page, { quality: false }) === "planning") return;
+      if (await continueVisibleAuthorGate(page, { quality: false, resume: false }) === "planning") return;
       await page.waitForTimeout(100);
     }
     throw new Error("The initial Planning review was not completed.");
@@ -558,6 +563,17 @@ export async function waitForAutopilot(page: Page, repo: string, statuses: strin
   let facts: AutopilotFacts | null = null;
   while (Date.now() - started < timeout) {
     facts = await autopilotFacts(page, repo);
+    if (facts?.planningWaiting) {
+      let action = await continueVisibleAuthorGate(page, { quality: false, resume: false });
+      if (!action) {
+        await page.waitForTimeout(250);
+        action = await continueVisibleAuthorGate(page, { quality: false, resume: false });
+      }
+      if (action) {
+        await page.waitForTimeout(200);
+        continue;
+      }
+    }
     if (facts && statuses.includes(facts.status)) return facts;
     if ((statuses.includes("completed") || statuses.includes("running")) && (facts?.status === "paused" || facts?.status === "waiting-author")) await continueVisibleAuthorGate(page);
     if (facts?.status === "error" && !statuses.includes("error")) break;
