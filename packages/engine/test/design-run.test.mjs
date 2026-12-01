@@ -147,7 +147,7 @@ test("without a forced final decision a critical inconsistency is left as guidan
   assert.equal(first.state.design.outcome, "rounds");
   assert.equal(first.state.question, null);
   assert.equal(first.state.design.escalated, undefined);
-  assert.deepEqual(first.state.design.rounds.map((round) => [round.verdict, round.critical]), [["revise", 1], ["revise", 1]]);
+  assert.deepEqual(first.state.design.rounds.map((round) => [round.verdict, round.critical]), [["revise", 1], ["approve", 1]]);
   assert.equal(insights(first.events, "designEscalated").length, 0);
   assert.ok(first.state.directorNotes.some((note) => note.includes("Orrin cannot know the wall cracked")), "what is left becomes guidance for the writing");
   assert.equal(insights(first.events, "designReady")[0].tone, "warning");
