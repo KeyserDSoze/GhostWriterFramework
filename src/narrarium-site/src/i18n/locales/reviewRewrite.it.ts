@@ -11,7 +11,7 @@ const reviewRewriteIt = {
     roundsOption_other: "{{count}} volte",
     finalDecision: {
       label: "Chiudi con una decisione finale obbligatoria",
-      hint: "Dopo i giudizi ordinari, il Brainstormer fa un'ultima riscrittura e il direttore decide il risultato. Non è permesso un altro giro.",
+      hint: "Dentro i giudizi scelti, mai uno in più: l'ultima riscrittura è quella decisiva del Brainstormer e l'ultimo giudizio decide il risultato. Con un solo giudizio, la riscrittura e la sua verifica ne fanno parte.",
       oldServer: "Questo server personale è più vecchio della {{version}}: aggiornalo per usare il giro di decisione finale.",
     },
     estimate: "Circa {{calls}} chiamate · {{cost}}",

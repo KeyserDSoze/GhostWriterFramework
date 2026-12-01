@@ -197,7 +197,7 @@ const designEn = {
       rounds: { label: "Reviews of the design", hint: "The director reviews it at most this many times; two reviews in a row that do not raise its vote end it." },
       finalDecision: {
         label: "End with one forced final decision",
-        hint: "After the ordinary reviews, the Brainstormer applies one final solution and the director closes the remaining findings. Off: the run goes on and leaves them as open guidance.",
+        hint: "Inside the reviews you chose, never one more: the review before the last starts the Brainstormer's final solution and the last review closes the remaining findings. Off: the run goes on and leaves them as open guidance.",
         oldServer: "Your personal server is older than {{version}}: update it to ask for a final Brainstormer/Director decision.",
       },
       readerRounds: { label: "Readings of the readers", hint: "Before how many of the first reviews the readers read it again." },

@@ -185,7 +185,7 @@ const designReviewEn = {
         roundsOption_other: "{{count}} reviews",
         finalDecision: {
           label: "End with one forced final decision",
-          hint: "After these reviews, the Brainstormer applies one last resolution and the director closes every selected problem.",
+          hint: "Inside the reviews you chose, never one more: the review before the last starts the Brainstormer's decisive pass and the last review closes every selected problem. With one review, the pass and its check are part of that review.",
           oldServer: "This personal server is older than {{version}}: update it to use the final decision round.",
         },
         room: "The wildcards read the design first",

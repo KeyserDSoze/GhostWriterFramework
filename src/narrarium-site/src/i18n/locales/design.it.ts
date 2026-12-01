@@ -197,7 +197,7 @@ const designIt = {
       rounds: { label: "Revisioni del progetto", hint: "Il direttore lo rivede al massimo tante volte; due revisioni di fila che non alzano il voto lo concludono." },
       finalDecision: {
         label: "Chiudi con una decisione finale obbligatoria",
-        hint: "Dopo le revisioni ordinarie, il Brainstormer applica un'ultima soluzione e il direttore chiude i problemi rimasti. Spento: la corsa prosegue e li lascia come indicazioni aperte.",
+        hint: "Dentro le revisioni scelte, mai una in più: la penultima avvia la soluzione finale del Brainstormer e l'ultima chiude i problemi rimasti. Spento: la corsa prosegue e li lascia come indicazioni aperte.",
         oldServer: "Il tuo server personale è più vecchio della {{version}}: aggiornalo per chiedere una decisione finale al Brainstormer e al direttore.",
       },
       readerRounds: { label: "Letture dei lettori", hint: "Prima di quante delle prime revisioni i lettori lo rileggono." },

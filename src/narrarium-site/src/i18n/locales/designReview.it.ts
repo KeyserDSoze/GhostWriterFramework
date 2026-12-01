@@ -185,7 +185,7 @@ const designReviewIt = {
         roundsOption_other: "{{count}} revisioni",
         finalDecision: {
           label: "Chiudi con una decisione finale obbligatoria",
-          hint: "Dopo queste revisioni, il Brainstormer applica un'ultima soluzione e il direttore chiude ogni problema selezionato.",
+          hint: "Dentro le revisioni scelte, mai una in più: la penultima avvia il passaggio decisivo del Brainstormer e l'ultima chiude ogni problema selezionato. Con una sola revisione, il passaggio e la sua verifica fanno parte di quella revisione.",
           oldServer: "Questo server personale è più vecchio della {{version}}: aggiornalo per usare il giro di decisione finale.",
         },
         room: "I Fuori dal coro leggono prima il progetto",

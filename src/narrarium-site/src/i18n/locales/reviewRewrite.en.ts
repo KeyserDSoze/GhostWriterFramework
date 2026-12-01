@@ -11,7 +11,7 @@ const reviewRewriteEn = {
     roundsOption_other: "{{count}} times",
     finalDecision: {
       label: "End with one forced final decision",
-      hint: "After the ordinary judgements, the Brainstormer makes one last rewrite and the director decides the result. No further loop is allowed.",
+      hint: "Inside the judgements you chose, never one more: the last rewrite is the Brainstormer's decisive one and the last judgement decides the result. With one judgement, the rewrite and its check are part of it.",
       oldServer: "This personal server is older than {{version}}: update it to use the final decision round.",
     },
     estimate: "About {{calls}} calls · {{cost}}",
