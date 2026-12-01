@@ -22,6 +22,7 @@ import { browserOutlineSource } from "@/outline/outlineSource";
 import { autoResumeOn, setAutoResume } from "@/autopilot/resume";
 import { policyUpdate, policyWithoutBookRound, policyWithoutDesignWildcards, policyWithoutQuality, policyWithoutReaderTargets, policyWithoutWildcards, readReviewForm, reviewFormOf, samePolicy, type ReviewForm } from "@/autopilot/reviewPolicy";
 import type { ReviewCardHandle } from "@/components/autopilot/config/ReviewCard";
+import { ExistingContentCard } from "@/components/autopilot/config/ExistingContentCard";
 import { markCurrentPageSaveClean, useRegisterPageSave } from "@/store/saveStore";
 import "@/i18n/autopilotCallsSettings";
 
@@ -79,6 +80,8 @@ export interface SetupCardProps {
   reviewDesignWildcardsUnsupported?: boolean;
   /** The server predates explicit planning and quality gates: quality thresholds are not sent to it. */
   reviewQualityUnsupported?: boolean;
+  /** The personal server cannot work on what exists with editorial runs (it does not announce `editorial-runs`). */
+  existingUnsupported?: boolean;
   /** The run waits for a restart of «Retry later» now: turning it off would stop it, and the card says so beforehand. */
   waitingLong?: boolean;
   run: RunAction;
@@ -108,7 +111,7 @@ export interface SetupCardProps {
  * The start button at the bottom starts the autopilot with the brief of the Scaletta (for a book that never started) or resumes it, and `onStarted`
  * takes the author to the live page. Values of «Retry later» the server would refuse are never sent: the card says what is wrong instead.
  */
-export function SetupCard({ book, state, running, busy, disabled, asking = false, liveUnsupported = false, frozenUnsupported = false, retryUnsupported = false, autoResume = false, outlineBriefUnsupported = false, reviewPolicyUnsupported = false, reviewTargetsUnsupported = false, reviewBookRoundUnsupported = false, reviewWildcardsUnsupported = false, reviewDesignWildcardsUnsupported = false, reviewQualityUnsupported = false, waitingLong = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
+export function SetupCard({ book, state, running, busy, disabled, asking = false, liveUnsupported = false, frozenUnsupported = false, retryUnsupported = false, autoResume = false, outlineBriefUnsupported = false, reviewPolicyUnsupported = false, reviewTargetsUnsupported = false, reviewBookRoundUnsupported = false, reviewWildcardsUnsupported = false, reviewDesignWildcardsUnsupported = false, reviewQualityUnsupported = false, existingUnsupported = false, waitingLong = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
   const { t } = useTranslation();
   const github = bookStorageMode(book) === "github";
   const host = book.autopilotHost === "server" ? "server" : "browser";
@@ -368,6 +371,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
             </div>
             <p id="autopilot-frozen-edits-hint" className="text-xs text-muted-foreground">{frozenUnsupported ? t("autopilot.config.frozenEdits.oldServer", { version: FROZEN_SERVER_VERSION }) : t("autopilot.config.frozenEdits.hint")}</p>
           </fieldset>
+          <ExistingContentCard value={options.existing} onChange={(existing) => patchOptions({ existing })} disabled={locked} unsupported={existingUnsupported} />
         </div>
       ),
     },

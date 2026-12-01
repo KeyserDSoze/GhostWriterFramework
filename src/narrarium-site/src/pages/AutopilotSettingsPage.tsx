@@ -28,6 +28,7 @@ import { useBookStructure } from "@/hooks/useBookStructure";
 import { useScrollToHash } from "@/hooks/useScrollToHash";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useSettingsStore } from "@/store/settingsStore";
+import { serverSupportsEditorialRuns } from "narrarium-engine";
 
 /**
  * The configuration of a book's autopilot, in tabs: the overview (the state, and what the Scaletta says of the book, read only), the review, the retries,
@@ -82,6 +83,7 @@ export function AutopilotSettingsPage() {
   const outlineBriefUnsupported = host === "server" && Boolean(server.info) && !serverHasOutlineBrief(server.info);
   // One older than the review policy drops it: the score and the rounds stay the director's, and the card says why.
   const reviewPolicyUnsupported = host === "server" && Boolean(server.info) && !serverHasReviewPolicy(server.info);
+  const existingUnsupported = host === "server" && Boolean(server.info) && !serverSupportsEditorialRuns(server.info);
   // A server that has the policy but not the targets for the readers: it would drop them without a word, so they are not offered.
   const reviewTargetsUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasReviewTargets(server.info);
   // And one that has the targets but not the book-level round of a review would end the review where it always did: the round is not offered.
@@ -173,6 +175,7 @@ export function AutopilotSettingsPage() {
           reviewWildcardsUnsupported={reviewWildcardsUnsupported}
           reviewDesignWildcardsUnsupported={reviewDesignWildcardsUnsupported}
           reviewQualityUnsupported={reviewQualityUnsupported}
+          existingUnsupported={existingUnsupported}
           waitingLong={waitingLong}
           run={run}
           onStarted={() => navigate(liveHref)}
