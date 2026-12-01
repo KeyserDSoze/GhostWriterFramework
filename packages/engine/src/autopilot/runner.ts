@@ -30,10 +30,16 @@ import { readBrief } from "./brief.js";
 import { applyFrozenDecision, authorHeldChapters, campaignGoesOn, frozenAnswerAction, isFrozenQuestion, settleFrozenChanges } from "./frozen.js";
 import { mergeCampaign, resumeCampaign } from "./campaign.js";
 import { outlinePlanStatus } from "./outline-check.js";
-import { AutopilotDesignError, beginDesign, beginDesignReview, designPlaceholderChanges, endDesign, normalizeDesignStart } from "./design.js";
+import { AutopilotDesignError, beginDesign, chaptersWrittenByAutopilot, beginDesignReview, designPlaceholderChanges, endDesign, normalizeDesignStart } from "./design.js";
 import { completionChapters, resumeCompletion } from "./design-complete.js";
 import { nextDesignReview } from "./design-review-next.js";
 import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
+import { readEditorialStart } from "./editorial-runs.js";
+import { runStatePath } from "../editorial/run-store.js";
+import { prepareEditorialRun } from "../editorial/driver.js";
+import { editorialLayerFromDesignPolicy } from "../editorial/config.js";
+import { overviewRequest } from "./editorial-runs.js";
+import { normalizeReviewPolicy } from "./review-policy.js";
 import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
 import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindings } from "./design-solutions.js";
 import { acknowledgePlanningGate, continueQualityReview, pendingPlanningGate, reconcilePlanningGates } from "./author-review.js";
@@ -1252,6 +1258,16 @@ export class AutopilotRun {
     if (solutions && (asked !== undefined || merge)) throw new AutopilotDesignError("invalid_request", "solutions stand alone: they take no design and no merge.");
     const resolve = start.resolve === undefined ? undefined : asFindingsStart(start.resolve, readResolveStart);
     if (resolve && (asked !== undefined || merge || solutions)) throw new AutopilotDesignError("invalid_request", "resolve stands alone: it takes no design, no merge and no solutions.");
+    let editorialStart: ReturnType<typeof readEditorialStart> | undefined;
+    try {
+      editorialStart = start.editorial === undefined ? undefined : readEditorialStart(start.editorial);
+    } catch (error) {
+      throw new AutopilotDesignError("invalid_request", error instanceof Error ? error.message : String(error));
+    }
+    if (editorialStart && (asked !== undefined || merge || solutions || resolve)) throw new AutopilotDesignError("invalid_request", "editorial stands alone: it takes no design, no merge, no solutions and no resolve.");
+    for (const runId of editorialStart?.runs ?? []) {
+      if (!(await store.read(runStatePath(runId)))) throw new AutopilotDesignError("invalid_request", `There is no editorial run ${runId} in the book.`);
+    }
     // Resolving findings together (#134) is a design run that begins, or goes on, as `design: { review }` asks it (the target and the rounds it changes, checked by the design's rule).
     const design: DesignStartInput | false | undefined = resolve ? normalizeDesignStart(resolve.review ? { review: resolve.review } : {}) : asked;
     const stored = await readStoredAutopilot(store);
@@ -1318,10 +1334,19 @@ export class AutopilotRun {
     let outlineChapters = await this.outlineChapters();
     // A design run (`StartOptions.design`): it begins (or goes on with what the start says now), the Synopsis gets the empty entries of the chapters it lacks; `false` ends it.
     const designChanges: BookFileChange[] = [];
+    let overviewRun: string | undefined;
     if (design && design.reviewOnly) {
       // A review of the design on request: nothing is designed or written, and the run stops when the chapters are judged.
       const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
       next = await this.settleReview(beginDesignReview(next, design.reviewOnly, { now: startedAt, outlineChapters, language }), design.reviewOnly, startedAt, language);
+    } else if (design && design.mode !== "complete" && !brief.idea.trim() && !chaptersWrittenByAutopilot(next).length) {
+      // No description to design from: the room proposes an overview of the work (an editorial run), never written over the author's files. The author
+      // chooses it in the Studio (or the Director, when the policy delegates it); the design begins from the description that is adopted.
+      const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
+      const prepared = await prepareEditorialRun(store, this.now(), overviewRequest(brief, language, next), { createdBy: "autopilot", layers: [editorialLayerFromDesignPolicy(normalizeReviewPolicy(design.review) ?? next.design?.review)] });
+      if (!prepared.state) throw new AutopilotDesignError("design_no_description", prepared.problems.join("; "));
+      designChanges.push(...prepared.changes);
+      overviewRun = prepared.state.config.runId;
     } else if (design) {
       const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
       const begun = beginDesign(next, design, { now: startedAt, outlineChapters, idea: brief.idea, language, ...(design.mode === "complete" ? { authorChapters: await this.authorChapters() } : {}) });
@@ -1341,6 +1366,14 @@ export class AutopilotRun {
       const version = await this.versionBeforeRun(startedAt);
       if (version) designChanges.unshift(version);
     }
+    // The editorial runs: asked now, they are the run; left by a start that was cut short, they are finished by a start that asks nothing else; any other start leaves
+    // them in the book (they can be started again), and a start after they are over takes their record away.
+    if (editorialStart) next = { ...next, editorial: { runs: editorialStart.runs, done: [], purpose: editorialStart.purpose, startedAt, cursor: 0 } };
+    else if (next.editorial && (!next.editorial.runs.length || asked !== undefined || merge || solutions || resolve)) {
+      next = structuredClone(next);
+      delete next.editorial;
+    }
+    if (overviewRun) next = { ...next, editorial: { runs: [overviewRun], done: [], purpose: "overview", startedAt, cursor: 0 } };
     // The prompts of «Before and after»: asked now, they are the run; finished by a start, they go on; any other start leaves them.
     if (merge) next = { ...next, merge: { ...merge, done: [], startedAt } };
     else if (!finishesMerge && next.merge) {

@@ -63,17 +63,18 @@ function dependencyPaths(state: EditorialRunState, material: EditorialMaterial):
 }
 
 /**
- * Creates a run in the book: the configuration resolved and checked (a configuration with problems is refused and nothing is written), the base
- * version kept with the run (so that it can always be compared, even after the active files change), and the hashes of what the run depends on.
+ * Prepares a run without writing it: the configuration resolved and checked (a configuration with problems is refused), the base version kept
+ * with the run (so that it can always be compared, even after the active files change), the hashes of what the run depends on, and the changes
+ * that create it — for a caller that commits them with its own (the autopilot's start). `createEditorialRun` commits them alone.
  */
-export async function createEditorialRun(ports: Pick<EditorialDriverPorts, "store" | "now" | "onEvent">, request: EditorialRunRequest, options: { layers?: readonly EditorialSettingsLayer[]; createdBy: EditorialRunState["config"]["createdBy"]; runId?: string } = { createdBy: "author" }): Promise<CreatedEditorialRun> {
-  const snapshot = await loadBookSnapshot(ports.store);
+export async function prepareEditorialRun(store: BookStore, now: Date, request: EditorialRunRequest, options: { layers?: readonly EditorialSettingsLayer[]; createdBy: EditorialRunState["config"]["createdBy"]; runId?: string } = { createdBy: "author" }): Promise<CreatedEditorialRun & { changes: BookFileChange[] }> {
+  const snapshot = await loadBookSnapshot(store);
   const runId = options.runId ?? newUid("run");
-  const now = ports.now().toISOString();
-  const resolved = resolveEditorialConfig({ request, layers: options.layers, runId, now, createdBy: options.createdBy, defaultLanguage: snapshot.book.language });
-  if (resolved.problems.length) return { problems: resolved.problems };
-  let state = newEditorialRunState(resolved.config, now);
-  const material = await loadEditorialMaterial(ports.store, state, { snapshot });
+  const at = now.toISOString();
+  const resolved = resolveEditorialConfig({ request, layers: options.layers, runId, now: at, createdBy: options.createdBy, defaultLanguage: snapshot.book.language });
+  if (resolved.problems.length) return { problems: resolved.problems, changes: [] };
+  let state = newEditorialRunState(resolved.config, at);
+  const material = await loadEditorialMaterial(store, state, { snapshot });
   const paths = dependencyPaths(state, material);
   const dependencies = paths.map((path) => ({ path, hash: material.snapshot.files.get(path) ?? null }));
   const changes: BookFileChange[] = [];
@@ -85,9 +86,16 @@ export async function createEditorialRun(ports: Pick<EditorialDriverPorts, "stor
   const baseHash = paths.length ? await sha256Hex(dependencies.map((entry) => `${entry.path}:${entry.hash}`).join("\n")) : null;
   state = { ...state, config: { ...state.config, dependencies, base: { ref: state.config.scope.ref, hash: material.base ? baseHash : null, label: state.config.scope.label } } };
   changes.push({ path: runStatePath(runId), content: serializeEditorialRun(state), expectedHash: null });
-  await ports.store.commit(changes, `Editorial: ${state.config.preset} started (${state.config.scope.label})`);
-  ports.onEvent?.({ type: "run-created", runId, state });
-  return { state, problems: [] };
+  return { state, problems: [], changes };
+}
+
+/** Creates a run in the book, in one commit (see `prepareEditorialRun`). A configuration with problems is refused and nothing is written. */
+export async function createEditorialRun(ports: Pick<EditorialDriverPorts, "store" | "now" | "onEvent">, request: EditorialRunRequest, options: { layers?: readonly EditorialSettingsLayer[]; createdBy: EditorialRunState["config"]["createdBy"]; runId?: string } = { createdBy: "author" }): Promise<CreatedEditorialRun> {
+  const prepared = await prepareEditorialRun(ports.store, ports.now(), request, options);
+  if (!prepared.state) return { problems: prepared.problems };
+  await ports.store.commit(prepared.changes, `Editorial: ${prepared.state.config.preset} started (${prepared.state.config.scope.label})`);
+  ports.onEvent?.({ type: "run-created", runId: prepared.state.config.runId, state: prepared.state });
+  return { state: prepared.state, problems: [] };
 }
 
 export async function readEditorialRunFromStore(store: BookStore, runId: string): Promise<{ state: EditorialRunState; hash: string } | null> {

@@ -213,7 +213,7 @@ test("the money cap stops a design like any run, a start after it goes on with t
   assert.deepEqual([...store.files.keys()].filter((path) => PROSE.test(path)), []);
 });
 
-test("once the design is ready a start writes the book; a design is refused once chapters are written, and for a book with no description", async () => {
+test("once the design is ready a start writes the book; a design is refused once chapters are written, and a book with no description begins with the overview (A09)", async () => {
   const store = await describedBook();
   const { ai } = scriptedAi();
   const designed = await run(store, ai, { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false, readers: false, specialists: false } });
@@ -224,8 +224,9 @@ test("once the design is ready a start writes the book; a design is refused once
   assert.equal(writing.state.design.outcome, "target", "the design is kept for what it says");
   await assert.rejects(run(store, ai, { design: true }), (error) => error instanceof AutopilotDesignError && error.code === "design_written" && /already written chapter 1/.test(error.message));
   const bare = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
-  await assert.rejects(run(bare, ai, { design: { chapters: 3 } }), (error) => error instanceof AutopilotDesignError && error.code === "design_no_description");
-  assert.equal(bare.files.has(STATE), false, "nothing is written");
+  const overview = await run(bare, ai, { design: { chapters: 3 } });
+  assert.equal(overview.state.editorial.purpose, "overview", "no description: the room proposes one first");
+  assert.equal(overview.state.design, undefined, "and no design begins before the author adopts a description");
 });
 
 test("`design: false` ends a design that goes on, and the run goes on as a run that writes", async () => {

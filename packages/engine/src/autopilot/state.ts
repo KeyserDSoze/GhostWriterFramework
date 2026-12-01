@@ -9,6 +9,7 @@ import { normalizeDesignRoom } from "../wildcards/design-room-state.js";
 import { completionWaiting, newCompletion, normalizeCompletion } from "./design-complete.js";
 import { roundTexts } from "./design-texts.js";
 import { normalizeMerge } from "./synopsis-merge-normalize.js";
+import { normalizeAutopilotEditorial } from "./editorial-runs.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { authorReviewRequest, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
@@ -1308,6 +1309,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
   const annotationRuns = normalizeAnnotationRecords(source.annotationRuns);
   const design = normalizeDesign(source.design);
   const merge = normalizeMerge(source.merge);
+  const editorial = normalizeAutopilotEditorial(source.editorial);
   const frozenSince = readMoment(source.frozenSince);
   const frozenSeen = textList(source.frozenSeen, MAX_FROZEN_SEEN);
   const status = asOneOf(source.status, STATUSES, "idle");
@@ -1346,6 +1348,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
     ...(annotationRuns ? { annotationRuns } : {}),
     ...(design ? { design } : {}),
     ...(merge ? { merge } : {}),
+    ...(editorial ? { editorial } : {}),
     runner: asString(runner.runId)
       ? {
         host: runner.host === "server" ? "server" : "browser",

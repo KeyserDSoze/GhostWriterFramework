@@ -1,4 +1,5 @@
 import { finalDecisionStep, reviewRoundNumber } from "./final-decision.js";
+import { runEditorialTask } from "./editorial-runs.js";
 import { normalizeScore, requireStructuredFields, splitReasoningBlock } from "../ai/structured.js";
 import { annotationSummary, closeAnnotations } from "./annotations.js";
 import { AI_CAPABILITIES, AiReplyRejectedError, WILDCARDS_CAPABILITY, type AiRequest, type AiResponse } from "../ai/types.js";
@@ -3155,5 +3156,6 @@ export const TASK_EXECUTORS: Record<TaskDescriptor["kind"], (ctx: TaskContext) =
   "synopsis-merge": runSynopsisMerge,
   "design-review-rewrite": runDesignReviewRewrite,
   "design-finding-solutions": runDesignFindingSolutions,
+  editorial: runEditorialTask,
   freeze: runFreeze,
 };

@@ -1,3 +1,4 @@
+import type { AutopilotEditorial } from "./editorial-runs.js";
 import type { AiRouteStep, AiRoutingBudgetDetail, AiStreamEnd, AiTimeoutPhase, AiUsage } from "../ai/types.js";
 import type { AiStreamMode } from "../ai/config.js";
 import type { AiModelLearning, AiNoThinkingLearning, AiPromptCachingLearning } from "../ai/memory.js";
@@ -56,6 +57,8 @@ export type AutopilotTaskKind =
   | "design-review-rewrite"
   /** A solution for a few findings of the analysis of the design, by the Brainstormer with the director's taste: a first one, or another one asked by the author (#134). */
   | "design-finding-solutions"
+  /** One phase of the editorial run in progress (`AutopilotState.editorial`): the independent calls of the phase, recorded in the run's own file. */
+  | "editorial"
   /** Freezing, without the model: the chapters an older engine approved (once), and the changes the author marked as reviewed. */
   | "freeze";
 
@@ -1732,6 +1735,8 @@ export interface AutopilotState {
   design?: AutopilotDesign;
   /** The prompts of «Before and after» being carried out (`StartOptions.merge`, #131): while it is there the run does only them, and stops. */
   merge?: SynopsisMerge;
+  /** The editorial runs the autopilot drives (`StartOptions.editorial`): while one is left the run does only them, then stops with `editorialReady`. */
+  editorial?: AutopilotEditorial;
   runner: AutopilotRunnerInfo | null;
   stats: AutopilotStats;
   /** Short human message about the current status ("Plan ready for review"). */
@@ -1862,7 +1867,11 @@ export type AutopilotMessageCode =
   | "designReviewed"
   | "designCompletionReady"
   | "mergeReady"
-  | "findingSolutionsReady";
+  | "findingSolutionsReady"
+  /** The editorial runs the autopilot drove are over: their proposals wait for the author (`AutopilotState.editorial`). */
+  | "editorialReady"
+  /** One editorial run ended (an insight). */
+  | "editorialRunEnded";
 
 /**
  * Which candidate of the route a call asks now, and how: what the `call-attempt` event says and `AutopilotLive.trying` keeps, so that a client shows it as the request is sent. Only
@@ -2193,6 +2202,12 @@ export interface StartOptions {
    * run stops. Nothing of the Synopsis or the book is written. Absent: a run of the prompts cut short is finished by this start.
    */
   merge?: { version: string; chapters: number[] };
+  /**
+   * Drive these editorial runs (made beforehand with the engine's `createEditorialRun` or `prepareEditorialRun`), in order: each step of the
+   * autopilot carries out one phase of the run in progress, and the run stops when they are over. It stands alone. Absent: runs left by a
+   * start that was cut short are finished by this start.
+   */
+  editorial?: { runs: string[]; purpose?: "run" | "overview" | "campaign" };
   /**
    * Ask the Brainstormer, with the director's taste, for another solution of each of these findings of the analysis of the design (#134, their ids): it is kept with the
    * solutions they have, for the author to choose, and the run stops. Nothing of the Synopsis or the book is written. Absent: a run of solutions cut short is finished by this start.

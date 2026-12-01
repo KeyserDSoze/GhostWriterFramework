@@ -13,6 +13,7 @@ import { nextDesignReview } from "./design-review-next.js";
 import { FINDING_SOLUTIONS_PER_CALL } from "./design-review-types.js";
 import { completionReadyMessage, describeCompletionTask, nextCompletionStep } from "./design-complete.js";
 import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
+import { editorialReadyMessage } from "./editorial-runs.js";
 import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./design-review-rounds.js";
 import { findingsWithoutSolution, nextSolvingBatch, readDesignSolving, solutionsReadyMessage } from "./design-solutions.js";
 import { designActive } from "./state.js";
@@ -400,6 +401,12 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
         title: text(language, `Writing chapter ${params.from ?? c} of the design again`, `Riscrittura del capitolo ${params.from ?? c} del progetto`),
         reason: text(language, "The review judged it under its target: it is written again from the version the review starts from and the entry now, then judged again. An entry of the author's is never rewritten: its new version waits for her in Before and after.", "La revisione l'ha giudicato sotto il suo obiettivo: viene riscritto dalla versione da cui parte la revisione e dalla voce di adesso, poi giudicato di nuovo. Una voce dell'autrice non viene mai riscritta: la sua nuova versione la aspetta in Prima e dopo."),
         next: text(language, "Judge it again, then write the next chapter under the target.", "Giudicarlo di nuovo, poi riscrivere il prossimo capitolo sotto l'obiettivo."),
+      };
+    case "editorial":
+      return {
+        title: text(language, "The editorial room works on a round", "La squadra editoriale lavora a un giro"),
+        reason: text(language, "An editorial run is in progress: its participants work, each with a call of its own, and the Director decides. Nothing active is overwritten: the versions wait as proposals.", "È in corso un giro editoriale: i partecipanti lavorano, ciascuno con una chiamata propria, e il Direttore decide. Nulla di attivo viene sovrascritto: le versioni restano proposte."),
+        next: text(language, "Carry on the run, then wait for you in the Studio.", "Portare avanti il giro, poi aspettarti nello Studio."),
       };
     case "synopsis-merge":
       return {
@@ -1131,6 +1138,12 @@ function designReadyMessage(state: AutopilotState, italian: boolean): string {
 /** The next AI step, or the reason to stop. Never calls AI and never mutates the state. */
 export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedStep {
   const italian = isItalian(ctx.language);
+  // The editorial runs the autopilot drives: one phase a step, then the run stops for the author. It does nothing else, whatever waits.
+  if (state.editorial) {
+    const runId = state.editorial.runs[0];
+    if (runId) return { kind: "task", task: { ...descriptor("editorial", "plan", ctx, {}), progressKey: `${runId}:${state.editorial.cursor}` } };
+    return { kind: "stop", status: "paused", message: editorialReadyMessage(state.editorial, ctx.language), code: "editorialReady" };
+  }
   // The prompts of «Before and after» (#131): one chapter a step, then the run stops. It does nothing else, whatever waits.
   if (state.merge) {
     const chapter = nextMergeChapter(state);
