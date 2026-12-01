@@ -599,7 +599,7 @@ export const SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS = "autopilot-review-targets
 /** Versioned human gates, author review continuation and strict chapter/book quality contracts. */
 export const SERVER_FEATURE_AUTOPILOT_PLANNING_GATES = "autopilot-planning-gates";
 
-function announces(info: { features?: unknown } | readonly unknown[] | null | undefined, feature: string): boolean {
+export function announces(info: { features?: unknown } | readonly unknown[] | null | undefined, feature: string): boolean {
   const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
   return Array.isArray(features) && features.includes(feature);
 }

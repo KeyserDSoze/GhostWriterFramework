@@ -25,17 +25,23 @@ test("#108: `info.features` announces `autopilot-design`, and the refusals of a 
   }
 });
 
-test("#108: a design is refused for what is no design and for a book without a description, and a book with a description is designed and waits for the author", async () => {
+test("#108: a design is refused for what is no design; a book without a description begins with an overview the room proposes (A09); a book with a description is designed and waits for the author", async () => {
   await withServer(async (server, client) => {
     await seededBook(client, "b", { chapters: 0 });
+    await seededBook(client, "bare", { chapters: 0 });
     const api = await rawApi(server);
     for (const design of ["yes", { chapters: 0 }, { pages: 3 }, { review: { campaignMaxRounds: 1 } }]) {
       const answer = await api("POST", "/api/v1/books/b/autopilot/start", { design, options: OPTIONS });
       assert.deepEqual([answer.status, answer.json?.code], [400, "invalid_request"], JSON.stringify(design));
     }
-    const bare = await api("POST", "/api/v1/books/b/autopilot/start", { design: { chapters: 3 }, options: OPTIONS });
-    assert.deepEqual([bare.status, bare.json?.code], [409, "design_no_description"]);
-    assert.equal((await client.autopilot("b")).state, null, "nothing started");
+    const bare = await api("POST", "/api/v1/books/bare/autopilot/start", { design: { chapters: 3 }, options: OPTIONS });
+    assert.equal(bare.status, 200, JSON.stringify(bare.json));
+    const overview = await finished(client, "bare");
+    assert.equal(overview.state.editorial.purpose, "overview");
+    assert.equal(overview.state.design, undefined, "no design before the author adopts a description");
+    assert.deepEqual(overview.activities.map((activity) => activity.task).filter((task) => task !== "editorial"), [], "only the editorial run: nothing designed or written");
+    const [outline] = await client.readFiles("bare", ["outline/book.md"]);
+    assert.equal(outline, undefined, "the description is a proposal, never written");
 
     await client.startAutopilot("b", { brief: { idea: "A harbor town built on glass hides a lie that the tide will tell." }, design: { chapters: 3, review: { maxRounds: 2 } }, options: OPTIONS });
     const done = await finished(client, "b");

@@ -113,6 +113,7 @@ export * from "./autopilot/calls/index.js";
 export * from "./server/protocol.js";
 export * from "./server/protocol-review-rewrite.js";
 export * from "./server/protocol-findings-solutions.js";
+export * from "./server/protocol-editorial.js";
 export * from "./server/design-wildcards.js";
 export * from "./server/client.js";
 

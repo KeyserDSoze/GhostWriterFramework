@@ -87,7 +87,7 @@ import { CloudflareTunnelManager, type CloudflareTunnelManagerOptions } from "./
 import { ADMIN_CSS, ADMIN_HTML, ADMIN_JS } from "./ui.js";
 import { FAVICON_ICO_BASE64, FAVICON_SVG } from "./favicon.js";
 import { SERVER_VERSION } from "./version.js";
-import { OutlineTextLimitError } from "narrarium-engine";
+import { OutlineTextLimitError, SERVER_FEATURE_EDITORIAL_RUNS, SERVER_FEATURE_FINAL_DECISION_IN_ROUNDS, readEditorialStart } from "narrarium-engine";
 import { FROZEN_ACTIONS, FROZEN_EDITS_MODES, FrozenChapterError, SERVER_FEATURE_AUTOPILOT_FROZEN, type FrozenAction, type FrozenChangeKind, type FrozenEditsMode } from "narrarium-engine";
 import { REVISION_CHAPTER_MODES, REVISION_REASONS, RevisionCampaignError, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, type ReviseChaptersInput } from "narrarium-engine";
 import { SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, type ReviseAnnotationsInput } from "narrarium-engine";
@@ -1069,7 +1069,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       serverId: data.config.serverId,
       label: publicLabel(data.config.label),
       git: gitAvailable,
-      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_PLANNING_GATES, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
+      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_PLANNING_GATES, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, SERVER_FEATURE_EDITORIAL_RUNS, SERVER_FEATURE_FINAL_DECISION_IN_ROUNDS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
       publicKey: data.publicKey,
       fingerprint: data.fingerprint,
       supervised,
@@ -1455,6 +1455,12 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           const merge = asMergeStart(body.merge);
           const solutions = asFindingsStart(body.solutions, readSolutionsStart);
           const resolve = asFindingsStart(body.resolve, readResolveStart);
+          let editorial: ReturnType<typeof readEditorialStart> | undefined;
+          try {
+            editorial = body.editorial === undefined ? undefined : readEditorialStart(body.editorial);
+          } catch (error) {
+            throw new HttpError(400, "invalid_request", error instanceof Error ? error.message : String(error));
+          }
           await books.startRun(runtime, {
             brief: body.brief as never,
             options: body.options as never,
@@ -1466,6 +1472,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
             ...(merge ? { merge } : {}),
             ...(solutions ? { solutions } : {}),
             ...(resolve ? { resolve } : {}),
+            ...(editorial ? { editorial } : {}),
           });
           return runtime.session.snapshot();
         },

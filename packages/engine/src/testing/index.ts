@@ -203,6 +203,12 @@ export interface FakeAiOptions {
   pitchRubric?: (id: string, by: string) => number | Record<string, number>;
   /** The pitch the director recommends, among the ids (default: the one with the highest mean of the director's scores, the last of equals). */
   pitchRecommend?: (ids: string[]) => string;
+  /** The version an editorial run's materializer returns (default: a version of the kind the schema asks, deterministic). */
+  editorialVersion?: (request: AiRequest) => Record<string, unknown>;
+  /** The Director's decision of an editorial round (default: revise in round 1, approve from round 2). */
+  editorialDecision?: (request: AiRequest) => Record<string, unknown>;
+  /** The Director's choice between two versions (default: the second, B). */
+  versionChoice?: (request: AiRequest) => Record<string, unknown>;
   /** The analysis of the structure of a design, by the number of the call (default: no finding). */
   coherence?: (call: number, user: string) => Record<string, unknown>;
   /** «Review and complete»: what the architect proposes for the chapters asked (default: every missing field of each, a finding each, and one character for the first). */
@@ -275,6 +281,26 @@ function requestedRange(user: string): [number, number] | null {
 function firstQuote(user: string): string {
   const scene = /=== SCENE 1:[^\n]*\n([^\n]{30,})/.exec(user)?.[1] ?? "";
   return scene.slice(0, 40);
+}
+
+/** A version of the kind an editorial run asks (`editorial_version`), read from the schema of the request. */
+function fakeEditorialVersion(request: AiRequest): Record<string, unknown> {
+  const properties = ((request.json?.parameters?.properties as Record<string, { properties?: Record<string, unknown> }> | undefined)?.version?.properties ?? {}) as Record<string, unknown>;
+  const round = Number(/Round (\d+) of/.exec(request.user)?.[1] ?? "1");
+  const rationale = `The version of round ${round}: it integrates the decisions and keeps what works.`;
+  if ("chapters" in properties) return { unchanged: false, rationale, version: { chapters: [1, 2, 3].map((number) => ({ number, title: `Chapter ${number}`, text: `Round ${round}: in chapter ${number} Mira learns what the tide hides.` })) } };
+  if ("logline" in properties) return { unchanged: false, rationale, version: { description: "A harbour town of glassmakers waits for a father who drowned; his daughter reads the tide and finds the lie the town lives on.", logline: "A daughter reads the tide.", premise: "The tide tells the truth.", genre: "Literary mystery", audience: "Adult readers", themes: ["inheritance", "truth"], messages_primary: ["Truth has a cost."], messages_secondary: [], experience: "Unease, then relief.", tone: "Melancholic", conflicts: ["Mira against the council."], characters: ["Mira Vale, the daughter"], development: "From silence to confession.", ending: "The wall breaks and the town listens.", constraints: [], assumptions: ["A literary mystery, since the author said nothing of the genre."], questions: ["Is the father alive?"] } };
+  if ("design" in properties) return { unchanged: false, rationale, version: { title: "The harbour", text: "Mira returns to the harbour and finds the ledger.", design: { goal: "Mira finds the ledger.", pov: ["Mira Vale"], events: ["Mira returns.", "She finds the ledger."], ending: "She hides it.", dialogue_intents: [{ speakers: ["Mira", "Orrin"], aim: "Orrin wants to know what she found.", hides: "Mira hides the ledger." }], contract: { objective: "The ledger enters the story.", must: ["Mira finds the ledger"], must_not: ["Reveal what the ledger says"], may: ["A storm"], results: ["Mira has the ledger"], freedom: "The setting of the scene." } } } };
+  if ("scenes" in properties && !("fixes" in properties)) {
+    const items = (properties.scenes as { items?: { properties?: Record<string, unknown> } }).items?.properties ?? {};
+    if ("beats" in items) return { unchanged: false, rationale, version: { scenes: [{ id: "s1", title: "The return", goal: "Mira comes back.", beats: ["Arrival", "The ledger"] }, { id: "s2", title: "The council", goal: "Orrin tests her.", beats: ["A question", "A lie"] }] } };
+    const keys = [...request.user.matchAll(/=== SCENE (\d+) \[([^\]]+)\]: ([^\n]*)/g)].map((match) => ({ number: Number(match[1]), key: match[2], title: match[3] }));
+    const scenes = keys.length ? keys : [{ number: 1, key: "new-1", title: "The return" }];
+    return { unchanged: false, rationale, version: { scenes: scenes.map((scene) => ({ key: scene.key, number: scene.number, title: scene.title, mode: "rewrite", text: prose(180, `${scene.key}-${round}`) })) } };
+  }
+  if ("fixes" in properties) return { unchanged: false, rationale, version: { fixes: [] } };
+  if ("corrections" in properties) return { unchanged: false, rationale, version: { summary: "The middle sags.", corrections: [{ target: "chapter 2", what: "Cut the second council scene.", why: "It repeats the first.", priority: "medium", refs: [] }] } };
+  return { unchanged: false, rationale, version: { title: "A proposal", summary: "Move the reveal to chapter 3.", proposals: [{ target: "chapter 3", change: "The reveal moves here.", why: "Tension." }] } };
 }
 
 /** Deterministic AI answering every autopilot and director schema, for tests and demos. */
@@ -548,6 +574,32 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
       }
       case "director_opinion":
         return { verdict: "revise", score: 7, summary: "Good, but the middle drags.", answer: user.includes("asks you") ? "Yes, keep it." : undefined, strengths: ["Atmosphere"], concerns: [{ severity: "major", issue: "Pacing", suggestion: "Cut a scene" }], decisions: ["Keep the ending"], nextSteps: ["Tighten chapter 2"], questionsForAuthor: [] };
+      // The editorial engine (`editorial/`): a version of each kind, ideas, a sentinel, the weaver, a reading, the votes and the Director.
+      case "editorial_version":
+        return options.editorialVersion?.(request) ?? fakeEditorialVersion(request);
+      case "editorial_ideas":
+        return { ideas: [{ title: "The keeper lies", idea: "The lighthouse keeper has kept a second ledger all along.", why: "It turns the middle.", impact: "Chapters 2 and 3." }] };
+      case "editorial_sentinel":
+        return { preserve: [{ title: "The opening image", why: "It sets the tone.", evidence: "Chapter 1" }], findings: [], improvements: [{ title: "A clearer stake", idea: "Say early what the town loses.", why: "The reader needs it." }] };
+      case "editorial_weave":
+        return { connections: [{ title: "The bell", idea: "The bell of chapter 1 rings again at the end.", why: "A payoff for a detail already there.", kind: "callback", from: "chapter 1", to: "the last chapter" }], gaps: [] };
+      case "editorial_reading":
+        return { score: 7.5, reaction: "I wanted to know what the tide would tell.", emotions: ["curiosity"], confusion: [], continue: true };
+      case "editorial_idea_votes": {
+        const ids = [...user.matchAll(/\[([^\]]+#\d+)\]/g)].map((match) => match[1]);
+        return { votes: ids.map((id) => ({ id, vote: "for", why: "I would read it." })) };
+      }
+      case "editorial_decision": {
+        if (options.editorialDecision) return options.editorialDecision(request);
+        const round = Number(/Round (\d+) of/.exec(user)?.[1] ?? "1");
+        const ids = [...user.matchAll(/- \[([^\]]+#\d+)\]/g)].map((match) => match[1]);
+        const approve = round >= 2 || /final version/.test(request.label + user.slice(-200));
+        return { verdict: approve ? "approve" : "revise", score: approve ? 8.5 : 6.5, summary: approve ? "The version holds: approved." : "Promising; sharpen the middle.", decisions: ids.map((id, index) => ({ id, verdict: index === 0 ? "accept" : "defer", reason: index === 0 ? "It strengthens the middle." : "Later." })), instructions: approve ? [] : ["Sharpen the middle."], preserve: ["The opening image"] };
+      }
+      case "director_version_choice":
+        return options.versionChoice?.(request) ?? { choice: "B", rationale: "The second version keeps the voice and fixes the pacing.", strengths: { A: ["The voice"], B: ["The pacing", "The voice"] }, weaknesses: { A: ["A slow middle"], B: [] }, risks: [], evidence: [], decision_applicable: true };
+      case "submit_audit_findings":
+        return { findings: [], proposals: [] };
       default:
         return {};
     }

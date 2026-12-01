@@ -4,6 +4,7 @@ import type { FrozenChapterResult, FrozenStatus } from "../autopilot/frozen.js";
 import type { AiCallField, AiCallTask, AiCallTaskHeader, AiCallTaskPage } from "../autopilot/calls/types.js";
 import type { AcknowledgePlanningGateInput, AutopilotSnapshot, ContinueQualityReviewInput, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import { linkedSignal } from "../util/abort.js";
+import { asksEditorialRuns, serverSupportsEditorialRuns } from "./protocol-editorial.js";
 import {
   ServerSentEventParser,
   bookRoute,
@@ -346,6 +347,10 @@ export class NarrariumServerClient {
     }
     if (asksDesignFinalDecision(options) && !serverSupportsDesignFinalDecision(info)) {
       throw new ServerRequestError("This personal server does not have the final Brainstormer/Director decision round (it does not announce autopilot-design-final-decision). Update the server, or turn that option off.", 501, "feature_unavailable");
+    }
+    // Editorial runs go only to a server whose engine drives them: an older one would ignore the key and start a run that writes.
+    if (asksEditorialRuns(options) && !serverSupportsEditorialRuns(info)) {
+      throw new ServerRequestError("This personal server cannot drive editorial runs (it does not announce the feature editorial-runs): update the server, or run them in the browser.", 501, "feature_unavailable");
     }
     // A review on request with a target, rounds or a rewrite goes only to a server whose engine has them: an older one refuses them.
     if (asksReviewRewrite(options?.design) && !serverSupportsDesignReviewRewrite(info)) {
