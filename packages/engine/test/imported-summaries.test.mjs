@@ -252,6 +252,13 @@ test("a pause between two chapters is respected, and the run resumes where it st
   await session.start({ brief: SIX, options: FAST });
   await session.waitForIdle();
   let state = parseAutopilotState(store.files.get(STATE));
+  const gates = Object.values(state.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
+  if (gates.length && summaryNumbers(ai).length === 0) {
+    for (const gate of gates) await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+    await session.start();
+    await session.waitForIdle();
+    state = parseAutopilotState(store.files.get(STATE));
+  }
   assert.equal(state.status, "paused");
   assert.deepEqual(summaryNumbers(ai), [1, 2], "the step that was running finished and was saved");
   assert.ok(summaryOf(store, 2));

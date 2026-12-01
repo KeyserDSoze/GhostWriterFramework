@@ -172,8 +172,9 @@ test("pausing after the step and stopping now both leave a resumable state", asy
   state = (await autopilot.snapshot()).state;
   assert.equal(state.status, "paused");
   assert.ok(events.some((event) => event.type === "task-finished" && event.activity.status === "cancelled"));
-  const final = await runToEnd(autopilot, { options: { pauseAfterPlan: false } });
-  assert.equal(final.status, "completed");
+  let final = await runToEnd(autopilot, { options: { pauseAfterPlan: false } });
+  if (final.status === "waiting-author") final = await runToEnd(autopilot);
+  assert.equal(final.status, "completed", final.message);
 });
 
 test("an author edit during a step is never overwritten: the step is repeated on the latest text", async () => {

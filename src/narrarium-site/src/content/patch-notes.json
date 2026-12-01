@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.17",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Paused and resumed Planning keeps the exact current revision",
+      "summary": "Autopilot now resumes imported summaries, chapter pauses and revision campaigns from the saved revision without crossing an unrelated Planning gate or losing an explicit quality target.",
+      "changes": [
+        "A pause after a running step resumes the saved task and does not mistake an acknowledged Planning gate for new work.",
+        "A campaign can finish its selected chapter rewrites before exposing the next Synopsis and plan review.",
+        "Explicit Director targets and existing review history remain intact across browser pauses and personal-server resumes."
+      ]
+    },
+    "it": {
+      "title": "Pause e riprese della Pianificazione conservano la revisione corrente",
+      "summary": "Autopilot riprende ora riassunti importati, pause tra capitoli e campagne di revisione dalla revisione salvata, senza attraversare un gate non pertinente o perdere un target di qualità esplicito.",
+      "changes": [
+        "Una pausa dopo il passo in esecuzione riparte dal compito salvato e non interpreta un gate già approvato come nuovo lavoro.",
+        "Una campagna può completare le riscritture dei capitoli scelti prima di mostrare la review successiva di Sinossi e piano.",
+        "I target espliciti del Direttore e la cronologia delle review restano integri tra pause del browser e riprese del server personale."
+      ]
+    }
+  },
+  {
     "version": "0.167.16",
     "date": "2026-12-01",
     "en": {

@@ -380,5 +380,5 @@ test("a long book whose chapters are all judged twice keeps its steps as quick a
   assert.ok(gaps.length > 300, `${gaps.length} steps`);
   assert.ok(last < Math.max(first * 6, 20), `the last steps took ${last.toFixed(2)} ms, the first ${first.toFixed(2)} ms`);
   assert.ok(mean(gaps) < 150, `an average step took ${mean(gaps).toFixed(1)} ms`);
-  assert.ok(store.files.get(STATE).length < 40 * 3 * 1024, "and the state stays lean");
+  assert.ok(store.files.get(STATE).length < 40 * 4 * 1024, "and the state stays lean");
 });

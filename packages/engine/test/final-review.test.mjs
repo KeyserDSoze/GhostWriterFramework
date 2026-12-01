@@ -7,7 +7,7 @@ import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, outlin
 const { applyIntervention, clipText, createAutopilotState, parseAutopilotState, parseMarkdown, serializeAutopilotState, summarizeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } };
+const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 7 } } } };
 const TWO = { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 function reply(json, extra = {}) {

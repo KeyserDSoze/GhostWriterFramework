@@ -1251,7 +1251,7 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   // A design run never goes past its plan: whatever left it approved, it stops here and waits for the author.
   if (designing) return { kind: "stop", status: "paused", message: designReadyMessage(state, italian), code: "designReady" };
 
-  const planningGate = pendingPlanningGate(state);
+  const planningGate = campaignGoesOn(state) ? undefined : pendingPlanningGate(state);
   if (planningGate) {
     return {
       kind: "stop",

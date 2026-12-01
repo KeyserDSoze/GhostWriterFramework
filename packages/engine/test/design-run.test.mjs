@@ -23,15 +23,15 @@ async function describedBook(extra = {}) {
   return store;
 }
 
-function session(store, ai) {
+function session(store, ai, manualPlanning = true) {
   const events = [];
-  const created = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, manualPlanning: true });
+  const created = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, manualPlanning });
   created.subscribe((event) => events.push(event));
   return { session: created, events };
 }
 
-async function run(store, ai, start) {
-  const made = session(store, ai);
+async function run(store, ai, start, manualPlanning = true) {
+  const made = session(store, ai, manualPlanning);
   await made.session.start(start);
   await made.session.waitForIdle();
   return { ...made, state: stateOf(store) };
@@ -217,7 +217,7 @@ test("`design: false` ends a design that goes on, and the run goes on as a run t
   const { ai } = scriptedAi();
   const first = await run(store, ai, { design: { chapters: 3 }, options: { readersOnPlan: false, pauseAfterPlan: false }, limits: { steps: 1 } });
   assert.equal(first.state.design.endedAt, undefined);
-  const second = await run(store, ai, { design: false, limits: { steps: 3 } });
+  const second = await run(store, ai, { design: false, limits: { steps: 3 } }, false);
   assert.equal(second.state.design.outcome, "author");
   assert.equal(second.state.options.pauseAfterPlan, false, "the author's setting is back");
   assert.ok(ai.calls.some((call) => call.json?.name === "chapter_plan"), "the plan of a run that writes");
