@@ -98,11 +98,11 @@ test("a book with only its description is designed from the Studio: the dialog, 
 
   // The Synopsis has only the description: it offers to design the book, in the Studio.
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("tablist", { name: "Synopsis, Bible and Studio" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("link", { name: "Synopsis", exact: true })).toHaveAttribute("aria-current", "page");
   const cta = page.locator("[data-design-cta]");
   await expect(cta.getByRole("heading", { name: "Design the book with the autopilot" })).toBeVisible();
   await cta.getByRole("link", { name: "Open the Studio" }).click();
-  await expect(page).toHaveURL(/\?tab=studio$/);
+  await expect(page).toHaveURL(/\/planning\/studio$/);
 
   // The dialog: the chapters, the review of the design, what it will cost. Nothing starts before the confirmation.
   await page.getByRole("button", { name: "Design the book with the autopilot" }).click();

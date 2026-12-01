@@ -144,7 +144,7 @@ test("the author chooses among alternative pitches, the design is reviewed chapt
 
   // The Studio of a Synopsis that has only the description: the dialog offers the reviews, all on, and says what they cost.
   await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("tablist", { name: "Synopsis, Bible and Studio" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("link", { name: "Studio", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("[data-design-reviews]"), "nothing of the reviews while there is no chapter and no review").toHaveCount(0);
   await page.getByRole("button", { name: "Design the book with the autopilot" }).click();
   const dialog = page.getByRole("dialog", { name: "Design the book" });
@@ -206,7 +206,7 @@ test("the author chooses among alternative pitches, the design is reviewed chapt
   await live.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });
   await expect(live.locator("[data-design-choice-notice]").getByRole("heading", { name: "Waiting for you: choose the pitch the book is designed from" })).toBeVisible({ timeout: 30_000 });
   await expect(live.getByText("there are problems in the profile files")).toHaveCount(0);
-  await expect(live.locator("[data-design-choice-notice]").getByRole("link", { name: "Choose the pitch in the Studio" })).toHaveAttribute("href", /\/planning\?tab=studio#studio-design-pitches$/);
+  await expect(live.locator("[data-design-choice-notice]").getByRole("link", { name: "Choose the pitch in the Studio" })).toHaveAttribute("href", /\/planning\/studio#studio-design-pitches$/);
   await live.close();
 
   // She chooses another pitch than the director's, and goes on.
