@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.25",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Author decisions cannot be submitted twice",
+      "summary": "Automated and follow-along flows now wait when a Planning or quality decision is already being saved instead of trying to press its disabled action again.",
+      "changes": [
+        "A busy Planning approval remains a single author decision until the exact acknowledgement finishes.",
+        "A busy quality retry or exception is left to complete before the flow checks for the next checkpoint.",
+        "Reload, follow-along and streaming flows continue only after the current decision has closed or moved to the next dialog."
+      ]
+    },
+    "it": {
+      "title": "Le decisioni dell'autore non si inviano due volte",
+      "summary": "I flussi automatici e Follow along ora attendono quando una decisione di Pianificazione o qualità è già in salvataggio, invece di provare a premere di nuovo l'azione disabilitata.",
+      "changes": [
+        "Un'approvazione di Pianificazione in corso resta una sola decisione dell'autore finché il riconoscimento esatto non termina.",
+        "Un retry o un'eccezione di qualità in corso termina prima che il flusso controlli il checkpoint successivo.",
+        "I flussi di reload, Follow along e streaming proseguono soltanto quando la decisione corrente si chiude o passa alla finestra successiva."
+      ]
+    }
+  },
+  {
     "version": "0.167.24",
     "date": "2026-12-01",
     "en": {

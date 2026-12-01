@@ -479,6 +479,7 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { qu
   if (await visible(dialog)) {
     const approve = dialog.getByRole("button", { name: "Approve and start writing" });
     if (await visible(approve)) {
+      if (!(await approve.isEnabled().catch(() => false))) return null;
       for (const label of ["Director minimum", "Readers minimum (average and individual policy)", "Wildcards minimum"]) {
         const input = dialog.getByLabel(label);
         if (await visible(input) && await input.isEnabled().catch(() => false)) await input.fill("1");
@@ -489,6 +490,7 @@ async function continueVisibleAuthorGateNow(page: Page, { quality = true }: { qu
     const override = dialog.getByRole("button", { name: "Authorize an exception and continue" });
     if (await visible(override)) {
       if (!quality) return null;
+      if (!(await override.isEnabled().catch(() => false))) return null;
       await override.click();
       return "quality";
     }
