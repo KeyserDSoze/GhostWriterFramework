@@ -137,34 +137,36 @@ test("the design's policy: an approval under the target is a revision, the batch
   assert.ok(state.directorNotes.includes("Keep the cost personal."));
 });
 
-test("a critical inconsistency is never approved by a score: it sends the design back, is asked to the author after the last round, once, and then the design ends with it as guidance", async () => {
+test("without a forced final decision a critical inconsistency is left as guidance after the ordinary rounds, without stopping for the author", async () => {
   const store = await describedBook();
   const critical = { verdict: "approve", score: 9, summary: "Good but broken.", strengths: [], changes: [], guidance: [], critical: [{ chapterNumber: 3, issue: "Orrin cannot know the wall cracked before chapter 5." }], counterProposal: "z" };
   const { ai } = scriptedAi([critical]);
   const first = await run(store, ai, { design: { chapters: 6, review: { maxRounds: 2 } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
-  assert.equal(first.state.status, "waiting-author", first.state.lastError?.message);
-  assert.equal(first.state.plan.approved, false);
-  assert.equal(first.state.design.escalated, true);
-  assert.equal(first.state.question.kind, "director");
-  assert.match(first.state.question.question, /The design has a critical inconsistency the director could not resolve in the rounds allowed/);
-  assert.equal(first.state.question.context, "Critical — Chapter 3: Orrin cannot know the wall cracked before chapter 5.");
-  assert.deepEqual(first.state.question.options, ["Fix them as you see best", "Keep the design as it is: the writing will take them into account"]);
+  assert.equal(first.state.status, "paused", first.state.lastError?.message);
+  assert.equal(first.state.plan.approved, true);
+  assert.equal(first.state.design.outcome, "rounds");
+  assert.equal(first.state.question, undefined);
+  assert.equal(first.state.design.escalated, undefined);
   assert.deepEqual(first.state.design.rounds.map((round) => [round.verdict, round.critical]), [["revise", 1], ["revise", 1]]);
-  assert.equal(insights(first.events, "designEscalated").length, 1);
-  // The author answers, and starts the run again: the design is made again with the answer, and the next review ends it, with the inconsistency as guidance.
-  const second = session(store, ai);
-  await second.session.answer({ questionId: first.state.question.id, answer: "Let Orrin learn it in chapter 2.", accept: false });
-  await second.session.start({});
-  await second.session.waitForIdle();
-  const state = stateOf(store);
-  assert.equal(state.status, "paused", state.lastError?.message);
-  assert.equal(state.design.outcome, "rounds");
-  assert.equal(state.plan.approved, true);
-  const designs = ai.calls.filter((call) => call.json?.name === "chapter_design");
-  assert.match(designs.at(-1).user, /Let Orrin learn it in chapter 2\./, "the answer reaches the design");
-  assert.ok(state.directorNotes.some((note) => note.includes("Orrin cannot know the wall cracked")), "what is left becomes guidance for the writing");
-  assert.equal(insights(second.events, "designReady")[0].tone, "warning");
+  assert.equal(insights(first.events, "designEscalated").length, 0);
+  assert.ok(first.state.directorNotes.some((note) => note.includes("Orrin cannot know the wall cracked")), "what is left becomes guidance for the writing");
+  assert.equal(insights(first.events, "designReady")[0].tone, "warning");
   assert.equal(ai.calls.filter((call) => call.json?.name === "scene_plan").length, 0);
+});
+
+test("a forced final decision makes one extra Brainstormer/Director pass after the ordinary rounds and then settles the design", async () => {
+  const store = await describedBook();
+  const critical = { verdict: "approve", score: 9, summary: "Good but broken.", strengths: [], changes: [{ chapterNumber: 3, instruction: "Settle when Orrin learns the wall cracked." }], guidance: [], critical: [{ chapterNumber: 3, issue: "Orrin cannot know the wall cracked before chapter 5." }], counterProposal: "z" };
+  const { ai, asked } = scriptedAi([critical, critical, { ...critical, verdict: "revise", score: 6.5, summary: "The final version settles it, with a standing note.", changes: [{ chapterNumber: 3, instruction: "Keep the reveal explicit." }], critical: [] }]);
+  const first = await run(store, ai, { design: { chapters: 6, review: { maxRounds: 2, forceFinalDecision: true } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
+  assert.equal(first.state.status, "paused", first.state.lastError?.message);
+  assert.equal(first.state.design.outcome, "decided");
+  assert.equal(first.state.design.finalDecisionAt, "2026-11-26T09:00:00.000Z");
+  assert.equal(first.state.plan.approved, true);
+  assert.deepEqual(first.state.design.rounds.map((round) => round.round), [1, 2, 3], "normal rounds plus one forced round");
+  assert.match(asked[2].user, /one forced final decision round/);
+  assert.match(ai.calls.filter((call) => call.json?.name === "chapter_design").at(-1).user, /one forced final decision pass/);
+  assert.equal(first.state.question, undefined);
 });
 
 test("a plateau ends the design: two reviews in a row that do not raise its vote", async () => {
@@ -329,8 +331,8 @@ test("what a start says of a design is checked: true, false, the chapters and th
   assert.deepEqual(normalizeDesignStart(true), {});
   assert.equal(normalizeDesignStart(false), false);
   assert.equal(normalizeDesignStart(undefined), undefined);
-  assert.deepEqual(normalizeDesignStart({ chapters: 8, review: { targetScore: 8.5, maxRounds: 4 } }), { chapters: 8, review: { targetScore: 8.5, maxRounds: 4 } });
-  for (const wrong of ["yes", [], { chapters: 0 }, { chapters: 1.5 }, { chapters: 501 }, { chapter: 8 }, { review: 3 }, { review: { campaignMaxRounds: 2 } }]) {
+  assert.deepEqual(normalizeDesignStart({ chapters: 8, review: { targetScore: 8.5, maxRounds: 4, forceFinalDecision: true } }), { chapters: 8, review: { targetScore: 8.5, maxRounds: 4, forceFinalDecision: true } });
+  for (const wrong of ["yes", [], { chapters: 0 }, { chapters: 1.5 }, { chapters: 501 }, { chapter: 8 }, { review: 3 }, { review: { campaignMaxRounds: 2 } }, { review: { forceFinalDecision: "yes" } }]) {
     assert.throws(() => normalizeDesignStart(wrong), (error) => error instanceof AutopilotDesignError && error.code === "invalid_request", JSON.stringify(wrong));
   }
 });

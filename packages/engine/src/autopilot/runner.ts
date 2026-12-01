@@ -1230,7 +1230,7 @@ export class AutopilotRun {
       }
       const runs = [...snapshot.files.keys()].filter((path) => /^history\/design\/[^/]+-run\.json$/.test(path) && path < version).sort();
       const from = request.from ?? runs[runs.length - 1];
-      settled.rewrite = { targetScore: request.review?.targetScore ?? director.approvalScore, maxRounds: request.review?.maxRounds ?? REVIEW_REWRITE_DEFAULT_ROUNDS, ...(from ? { from } : {}) };
+      settled.rewrite = { targetScore: request.review?.targetScore ?? director.approvalScore, maxRounds: request.review?.maxRounds ?? REVIEW_REWRITE_DEFAULT_ROUNDS, ...(request.review?.forceFinalDecision ? { forceFinalDecision: true } : {}), ...(from ? { from } : {}) };
     }
     return { ...state, design: { ...state.design, reviewing: settled } };
   }

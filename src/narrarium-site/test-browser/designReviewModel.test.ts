@@ -14,11 +14,21 @@ import {
   reviewRequest,
   rubricViewOf,
   serverHasDesignReview,
+  serverHasDesignFinalDecision,
   workflowFormOf,
 } from "@/outline/designReviewModel";
+import { reviewRequestOf, settingsOf } from "@/outline/reviewRewriteModel";
 import { AT, FLAT, WITH_WEAK, finding, pitch, stateOf, subject } from "./helpers/designReviewFixtures";
 
 describe("the form of the workflow of a design", () => {
+  it("carries the optional forced final round through a review request and server capability", () => {
+    const request = reviewRequestOf({ rewrite: true, target: "8", rounds: 3, forceFinalDecision: true }, [4]);
+    expect(request).toEqual({ chapters: [4], rewrite: true, review: { targetScore: 8, maxRounds: 3, forceFinalDecision: true } });
+    expect(settingsOf(request).forceFinalDecision).toBe(true);
+    expect(serverHasDesignFinalDecision({ features: ["autopilot-design-final-decision"] })).toBe(true);
+    expect(serverHasDesignFinalDecision({ features: ["autopilot-design-review"] })).toBe(false);
+  });
+
   it("offers every review and three pitches, the director choosing, to a design that had none", () => {
     expect(workflowFormOf(undefined)).toEqual(DEFAULT_WORKFLOW_FORM);
     expect(workflowFormOf({})).toEqual(DEFAULT_WORKFLOW_FORM);

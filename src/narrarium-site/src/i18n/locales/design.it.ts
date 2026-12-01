@@ -137,6 +137,7 @@ const designIt = {
           unchanged: "Il direttore l'ha approvato con {{score}}, senza altro da cambiare.",
           rounds: "Il direttore l'ha approvato con {{score}} dopo le revisioni permesse: ciò che resta è un'indicazione per la scrittura.",
           plateau: "Il direttore l'ha approvato con {{score}}: le ultime revisioni non lo miglioravano più, e ciò che resta è un'indicazione per la scrittura.",
+          decided: "Il Brainstormer e il direttore hanno preso la decisione finale dopo le revisioni ordinarie, con {{score}}. Nulla è rimasto a un altro giro.",
         },
         approve: "Approva il progetto",
         approved: "Hai approvato questo progetto il {{date}}.",
@@ -194,6 +195,11 @@ const designIt = {
       },
       target: { hint: "Il voto che il progetto deve raggiungere. Il solo punteggio non basta ad approvarlo: un'incoerenza critica lo rimanda indietro." },
       rounds: { label: "Revisioni del progetto", hint: "Il direttore lo rivede al massimo tante volte; due revisioni di fila che non alzano il voto lo concludono." },
+      finalDecision: {
+        label: "Chiudi con una decisione finale obbligatoria",
+        hint: "Dopo le revisioni ordinarie, il Brainstormer applica un'ultima soluzione e il direttore chiude i problemi rimasti. Spento: la corsa prosegue e li lascia come indicazioni aperte.",
+        oldServer: "Il tuo server personale è più vecchio della {{version}}: aggiornalo per chiedere una decisione finale al Brainstormer e al direttore.",
+      },
       readerRounds: { label: "Letture dei lettori", hint: "Prima di quante delle prime revisioni i lettori lo rileggono." },
       wildcards: {
         label: "I Fuori dal coro leggono prima il progetto",

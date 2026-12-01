@@ -494,6 +494,8 @@ export interface ReviewPolicy {
   targetScore?: number;
   /** Rounds of review of a chapter before it is closed anyway: 1 to `REVIEW_MAX_ROUNDS`. Absent: the director's `maxReviewRounds`. */
   maxRounds?: number;
+  /** A design with work left after its rounds gets one final Brainstormer/Director decision round. Absent: leave the work open and go on as guidance. */
+  forceFinalDecision?: boolean;
   /** In how many of the first rounds of a chapter the simulated readers read it (when they read at all): 1 to `REVIEW_MAX_ROUNDS`. Absent: 1, the first round only. */
   readerRounds?: number;
   /** The most rounds a review of the book makes since the run began, before it waits for the author (absent or 0: no limit); a start allows as many again. */
@@ -615,6 +617,7 @@ export const REVIEW_MAX_READER_ENTRIES = 100;
 export interface ReviewPolicyUpdate {
   targetScore?: number | null;
   maxRounds?: number | null;
+  forceFinalDecision?: boolean | null;
   readerRounds?: number | null;
   campaignMaxRounds?: number | null;
   readersTarget?: number | null;
@@ -1137,13 +1140,6 @@ export interface AutopilotErrorDetail {
   provider?: string;
   /** The id of the integration. */
   integration?: string;
-  /** A safety stop: the same unfinished work was selected again after successful attempts. */
-  progress?: {
-    /** How many identical successful attempts completed before the stop. */
-    attempts: number;
-    /** The internal, bounded marker of the work that did not change. */
-    marker: string;
-  };
   /** What the provider asked for with `Retry-After` (a 429 or a 503), in milliseconds: the engine's client keeps at most five minutes of it. Present only when the provider said. */
   retryAfterMs?: number;
   /** The retry this failure belongs to: the one that followed it, or the last one when the run gave up. Present only for a failure that is retried. */
@@ -1233,9 +1229,10 @@ export type AutopilotRestartCause = "interrupted" | AutopilotStopCause;
 
 /**
  * How a design run ended (`AutopilotDesign.outcome`): the director approved the design at the target (`target`), or with nothing left to change (`unchanged`); the
- * rounds allowed were used (`rounds`); two reviews in a row did not raise its vote (`plateau`); or the author ended it and started writing (`author`).
+ * rounds allowed were used (`rounds`); two reviews in a row did not raise its vote (`plateau`); the optional final decision round settled what remained (`decided`);
+ * or the author ended it and started writing (`author`).
  */
-export type DesignOutcome = "target" | "unchanged" | "rounds" | "plateau" | "author";
+export type DesignOutcome = "target" | "unchanged" | "rounds" | "plateau" | "decided" | "author";
 
 /** One review of the design by the director (`AutopilotDesign.rounds`). */
 export interface DesignRound {
@@ -1282,7 +1279,7 @@ export interface DesignRoundTexts {
 export const DESIGN_ROUND_TEXT_LIMITS = { summary: 1500, counterProposal: 1000, item: 500, items: 24, readers: 12, reading: 1000 } as const;
 
 /** How the design is reviewed (`AutopilotDesign.review`): the review policy's fields that apply to a plan. Absent: the director's approval score, three reviews, readers before the first. */
-export type DesignPolicy = Pick<ReviewPolicy, "targetScore" | "maxRounds" | "readerRounds">;
+export type DesignPolicy = Pick<ReviewPolicy, "targetScore" | "maxRounds" | "readerRounds" | "forceFinalDecision">;
 
 /**
  * What a design run does besides what every one does (`AutopilotDesign.workflow`): each part is off while it is absent, so that a design run asked without it is the
@@ -1326,6 +1323,8 @@ export interface AutopilotDesign {
   review?: DesignPolicy;
   /** The director's reviews of this design, oldest first. */
   rounds: DesignRound[];
+  /** The normal rounds were exhausted and the requested one-time final decision round began. Kept so a resume never starts it twice. */
+  finalDecisionAt?: string;
   /** When it ended, and why. While it is absent the design run goes on: the plan never goes past its approval. */
   endedAt?: string;
   outcome?: DesignOutcome;
@@ -1503,7 +1502,7 @@ export interface DesignStartInput {
  */
 export interface DesignReviewRequest {
   chapters?: number[];
-  review?: { targetScore?: number; maxRounds?: number };
+  review?: { targetScore?: number; maxRounds?: number; forceFinalDecision?: boolean };
   rewrite?: true;
   from?: string;
 }
@@ -1533,6 +1532,8 @@ export interface DesignReviewRewrite {
   targetScore: number;
   /** How many times it judges a chapter at most. */
   maxRounds: number;
+  /** One extra rewrite/judgement after the normal rounds, where the Brainstormer and director settle instead of looping. */
+  forceFinalDecision?: boolean;
   /** The version it starts from (`DesignReviewRequest.from`, else the one kept when the last run of the design began; absent: none). */
   from?: string;
   /** How many times each chapter was written again, by its number. */
@@ -2202,5 +2203,5 @@ export interface StartOptions {
    * design before its first review (the problems are known); they read it after a rewrite when the design's policy gives them more reviews. It takes no `design`,
    * `merge` or `solutions`.
    */
-  resolve?: { findings: string[]; review?: Pick<ReviewPolicyUpdate, "targetScore" | "maxRounds"> };
+  resolve?: { findings: string[]; review?: Pick<ReviewPolicyUpdate, "targetScore" | "maxRounds" | "forceFinalDecision"> };
 }

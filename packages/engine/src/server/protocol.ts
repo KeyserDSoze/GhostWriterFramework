@@ -775,6 +775,28 @@ export function serverSupportsDesignReview(info: { features?: unknown } | readon
   return announces(info, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW);
 }
 
+/** The optional one-time decisive Brainstormer/Director round after the ordinary reviews of a design. */
+export const SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION = "autopilot-design-final-decision";
+
+export function serverSupportsDesignFinalDecision(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
+  return announces(info, SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION);
+}
+
+function forcesFinalDecision(value: unknown): boolean {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value) && (value as Record<string, unknown>).forceFinalDecision === true);
+}
+
+/** Whether a start asks for the final decision round, in a design, a review on request, a finding resolve, or the run's review policy. */
+export function asksDesignFinalDecision(start: unknown): boolean {
+  if (!start || typeof start !== "object" || Array.isArray(start)) return false;
+  const source = start as Record<string, unknown>;
+  const design = source.design && typeof source.design === "object" && !Array.isArray(source.design) ? source.design as Record<string, unknown> : undefined;
+  const reviewOnly = design?.reviewOnly && typeof design.reviewOnly === "object" && !Array.isArray(design.reviewOnly) ? design.reviewOnly as Record<string, unknown> : undefined;
+  const resolve = source.resolve && typeof source.resolve === "object" && !Array.isArray(source.resolve) ? source.resolve as Record<string, unknown> : undefined;
+  const options = source.options && typeof source.options === "object" && !Array.isArray(source.options) ? source.options as Record<string, unknown> : undefined;
+  return forcesFinalDecision(design?.review) || forcesFinalDecision(reviewOnly?.review) || forcesFinalDecision(resolve?.review) || forcesFinalDecision(options?.review);
+}
+
 /**
  * Whether a `design` of a start asks for what only an engine with the reviews of a design has: a workflow with a part on, or a review on request. A plain design, `false` and a workflow that
  * takes everything back (`null`, `{}`) are sent anywhere: the older engines know them.

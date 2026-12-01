@@ -137,6 +137,7 @@ const designEn = {
           unchanged: "The director approved it with {{score}}, with nothing left to change.",
           rounds: "The director approved it with {{score}} after the reviews allowed: what is left is guidance for the writing.",
           plateau: "The director approved it with {{score}}: the last reviews stopped improving it, and what is left is guidance for the writing.",
+          decided: "The Brainstormer and director made the final decision after the ordinary reviews, with {{score}}. Nothing was left to another loop.",
         },
         approve: "Approve the design",
         approved: "You approved this design on {{date}}.",
@@ -194,6 +195,11 @@ const designEn = {
       },
       target: { hint: "The vote the design must reach. A score alone never approves it: a critical inconsistency sends it back." },
       rounds: { label: "Reviews of the design", hint: "The director reviews it at most this many times; two reviews in a row that do not raise its vote end it." },
+      finalDecision: {
+        label: "End with one forced final decision",
+        hint: "After the ordinary reviews, the Brainstormer applies one final solution and the director closes the remaining findings. Off: the run goes on and leaves them as open guidance.",
+        oldServer: "Your personal server is older than {{version}}: update it to ask for a final Brainstormer/Director decision.",
+      },
       readerRounds: { label: "Readings of the readers", hint: "Before how many of the first reviews the readers read it again." },
       wildcards: {
         label: "The wildcards read the design first",

@@ -9,7 +9,8 @@ import { useRoomEstimateText } from "@/autopilot/useRoomEstimate";
 import { useMoney } from "@/costs/useMoney";
 import { useSettingsStore } from "@/store/settingsStore";
 import { RoomSwitchField } from "@/components/outline/studio/RoomSwitchField";
-import type { FindingView } from "@/outline/designReviewModel";
+import { FinalDecisionField } from "@/components/outline/studio/FinalDecisionField";
+import { DESIGN_FINAL_DECISION_SERVER_VERSION, type FindingView } from "@/outline/designReviewModel";
 import { RESOLVE_ROUNDS, readResolveMoney, resolveDefaults, resolveEstimate, resolveStartOf, type ResolveSettings } from "@/outline/findingsResolveModel";
 import { REWRITE_TARGETS } from "@/outline/reviewRewriteModel";
 
@@ -27,6 +28,7 @@ export interface ResolveTogetherProps {
   /** The book runs on a personal server, and whether that server predates the room of the wildcards. */
   server: boolean;
   roomUnsupported: boolean;
+  finalDecisionUnsupported: boolean;
   starting: boolean;
   onResolve: (start: StartOptions, count: number) => Promise<boolean>;
 }
@@ -36,7 +38,7 @@ export interface ResolveTogetherProps {
  * starts the author sees what each one will use, the vote to reach and the reviews at most (the design's own unless she changes them), the room of the wildcards as the
  * review policy says it, the money cap of the book and what the run costs. A phone first: everything one above the other, the controls at least 44 pixels high there.
  */
-export function ResolveTogether({ selectable, selected, onSelectAll, disabled, blocked, state, entries, server, roomUnsupported, starting, onResolve }: ResolveTogetherProps) {
+export function ResolveTogether({ selectable, selected, onSelectAll, disabled, blocked, state, entries, server, roomUnsupported, finalDecisionUnsupported, starting, onResolve }: ResolveTogetherProps) {
   const { t } = useTranslation();
   const id = useId();
   const money = useMoney();
@@ -66,7 +68,7 @@ export function ResolveTogether({ selectable, selected, onSelectAll, disabled, b
   const currency = state?.stats.currency || money.display;
   const spent = money.amount(state?.stats.cost ?? 0, state?.stats.currency, { zero: "amount" });
   const designTarget = state?.design?.review?.targetScore;
-  const estimate = useMemo(() => (open && count && entries.length ? resolveEstimate(appSettings, state, entries, selected, form.rounds) : null), [open, count, entries, appSettings, state, selected, form.rounds]);
+  const estimate = useMemo(() => (open && count && entries.length ? resolveEstimate(appSettings, state, entries, selected, form.rounds + (form.forceFinalDecision ? 1 : 0)) : null), [open, count, entries, appSettings, state, selected, form.rounds, form.forceFinalDecision]);
   const estimateText = estimate
     ? t("designReview.findings.resolve.estimate", {
       calls: estimate.calls.min === estimate.calls.max ? formatCount(estimate.calls.min) : `${formatCount(estimate.calls.min)}–${formatCount(estimate.calls.max)}`,
@@ -76,7 +78,8 @@ export function ResolveTogether({ selectable, selected, onSelectAll, disabled, b
   const held = disabled || blocked !== null || starting;
   const change = (patch: Partial<ResolveSettings>) => setForm((now) => ({ ...now, ...patch }));
   const begin = () => {
-    setForm(resolveDefaults(state));
+    const defaults = resolveDefaults(state);
+    setForm({ ...defaults, forceFinalDecision: !finalDecisionUnsupported && defaults.forceFinalDecision === true });
     setOpen(true);
   };
   const cancel = () => {
@@ -135,6 +138,14 @@ export function ResolveTogether({ selectable, selected, onSelectAll, disabled, b
               </select>
             </div>
           </div>
+          <FinalDecisionField
+            id={`${id}-final-decision`}
+            checked={form.forceFinalDecision === true && !finalDecisionUnsupported}
+            disabled={starting || finalDecisionUnsupported}
+            label={t("designReview.findings.resolve.finalDecision.label")}
+            hint={finalDecisionUnsupported ? t("designReview.findings.resolve.finalDecision.oldServer", { version: DESIGN_FINAL_DECISION_SERVER_VERSION }) : t("designReview.findings.resolve.finalDecision.hint")}
+            onChange={(checked) => change({ forceFinalDecision: checked })}
+          />
           <RoomSwitchField
             id={`${id}-room`}
             name="design"

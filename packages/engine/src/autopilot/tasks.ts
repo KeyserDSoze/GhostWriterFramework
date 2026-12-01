@@ -112,6 +112,7 @@ import { runDesignComplete, runDesignCompleteReader, runDesignCompleteReview } f
 import { runSynopsisMerge } from "./synopsis-merge.js";
 import { runDesignReviewRewrite } from "./design-review-rewrite.js";
 import { runDesignFindingSolutions } from "./design-finding-solutions.js";
+import { COHERENCE_FINDINGS_KEPT } from "./design-review-types.js";
 import { bibleConstraints, chapterWritingContext, designLines, type ChapterWritingContext, type WritingContextKind } from "./writing-context.js";
 import { counterProposalOf, roundTexts } from "./design-texts.js";
 import {
@@ -1026,6 +1027,7 @@ async function runPlan(ctx: TaskContext): Promise<TaskResult> {
         : revising
           ? `Revise the chapter plan (chapters ${from}-${to}) applying the director's changes:\n${bulletList(notes)}`
           : `Plan the next ${batchCount} chapters of the novel, numbered ${from} to ${to}.`,
+      designing && ctx.state.design?.finalDecisionAt ? "This is the one forced final decision pass: choose one coherent solution for every problem, apply it now, and do not offer alternatives or defer a decision." : "",
       designing ? DESIGN_CHAPTER_RULE : "",
       designing ? DESIGN_LEDGER_RULE : "",
       roomIdeas ? "Before the review that asked these changes the wildcards of the room read the design, and the director accepted some of their ideas (THE ROOM'S IDEAS THE DIRECTOR ACCEPTED, in the data): the changes may come from them. Use them where they serve the chapters you revise, never against the canon, the author's outline or the reveal of a secret. They are material, never orders." : "",
@@ -1488,18 +1490,21 @@ async function approvedPlanChanges(ctx: TaskContext, plan: AutopilotPlan): Promi
 /**
  * The director's review of a design (`AutopilotDesign`): the plan's review, with the designs of the chapters, the ledgers of the secrets, the world and the findings of
  * the deterministic checks in the data, and the design's policy (its target, its rounds, the readers' rounds). A score alone never approves: a critical inconsistency
- * sends the design back, and one still there after the last round (or a plateau) is asked to the author, once; then the design is approved with what is left as
- * standing guidance. The approval ends the design: the run stops there, and waits for the author.
+ * sends the design back. When the ordinary rounds end, work left is standing guidance unless the policy asks for one final Brainstormer/Director decision pass.
+ * The approval ends the design: the run stops there, and waits for the author.
  */
 async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
   const plan = ctx.state.plan!;
   const design = ctx.state.design!;
   const flow = designFlow(design);
   const italian = isItalian(ctx.language);
+  const forceFinal = design.review?.forceFinalDecision === true;
+  const finalDecision = forceFinal && Boolean(design.finalDecisionAt);
+  const finalFindings = finalDecision ? blockingFindings(design.coherence?.findings ?? []) : [];
   await assertRewritable(ctx, await secretsToPlace(ctx, plan));
   const outline = outlineOf(ctx);
   // The director decides about the findings of the analysis of the structure that are open (the author's own are the author's).
-  const decidable = flow.coherence && (design.coherence?.findings ?? []).some((finding) => finding.status === "open");
+  const decidable = flow.coherence && (finalDecision ? finalFindings.length > 0 : (design.coherence?.findings ?? []).some((finding) => finding.status === "open"));
   const [storyDesign, view, checkInput, designData, entriesSection, chapterReviews] = await Promise.all([
     readBody(ctx.store, STORY_DESIGN_FILE, 5000),
     authorOutline(ctx),
@@ -1516,6 +1521,7 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
   const maxRounds = designMaxRounds(design);
   const roundNumber = plan.rounds + 1;
   const lastRound = designLastRound(ctx.state);
+  const shownRounds = maxRounds + (forceFinal ? 1 : 0);
   // What the director accepted of the room before this review (`wildcards`): read once, by the review that follows the consultation.
   const wildcards = plan.wildcardsMaterial;
   delete plan.wildcardsMaterial;
@@ -1536,27 +1542,28 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
       listSection("CHAPTER PLAN", outlineList(plan, { around: planFocus(plan) })),
       entriesSection,
       chapterReviews,
-      flow.coherence ? coherenceSection(design.coherence?.findings ?? []) : "",
+      flow.coherence ? coherenceSection(finalDecision ? finalFindings : design.coherence?.findings ?? [], finalDecision ? COHERENCE_FINDINGS_KEPT : 30) : "",
       findings.length ? `DESIGN CHECKS (found without a model):\n${findings.slice(0, 30).map((finding) => `- ${findingText(finding, "en")}`).join("\n")}${findings.length > 30 ? `\n- … and ${findings.length - 30} more` : ""}` : "DESIGN CHECKS (found without a model): nothing.",
       plan.readerReactions.length
         ? `SIMULATED READERS:\n${plan.readerReactions.map((reaction) => `- ${reaction.name} (weight ${ctx.director.readerWeights[reaction.slug] ?? 1}): ${reaction.interest}/10 — ${reaction.reaction}${reaction.concerns.length ? ` Concerns: ${reaction.concerns.join("; ")}.` : ""}${reaction.wishes.length ? ` Wishes: ${reaction.wishes.join("; ")}.` : ""}${flow.rubric && design.rubric?.[`reader:${reaction.slug}`] ? ` Rubric: ${rubricLine(design.rubric[`reader:${reaction.slug}`].latest)}.` : ""}`).join("\n")}`
         : "",
       wildcards ? `THE ROOM'S IDEAS YOU ACCEPTED (before this review):\n${wildcards}` : "",
     ], request([
-      `Review the design of the book before any prose is written (review ${roundNumber} of at most ${Math.max(maxRounds, roundNumber)}).`,
+      `Review the design of the book before any prose is written (review ${roundNumber} of at most ${Math.max(shownRounds, roundNumber)}).`,
       wildcards ? "Before this review the wildcards of the room read the design and you accepted some of their ideas (THE ROOM'S IDEAS YOU ACCEPTED, in the data): fold them into your review, as changes of the chapters they touch, unless the design already answers them. They are advisory: they never decide your verdict or your score." : "",
       `Approve when the design delivers the brief and the vision with a satisfying shape and deserves ${target}/10 or more; otherwise list precise changes chapter by chapter. Weigh the simulated readers by their weights: do not chase every opinion.`,
       ...DESIGN_DIRECTOR_RULES,
       ...(flow.rubric ? designRubricRule("all") : []),
       ...(decidable ? DESIGN_FINDING_RULES : []),
+      finalDecision ? "This is the one forced final decision round. The Brainstormer has applied its final proposal; confirm or dismiss every remaining blocking finding with a reason, turn all remaining chapter changes into standing guidance, and do not ask the author another question." : "",
       view.any ? "The author's outline (AUTHOR'S OUTLINE, in the data) binds the design: never ask to change its chapters, their order, their titles or their events; ask only for what enriches them." : "",
       style.rule,
-      lastRound ? "This is the final review of the design: approve it unless a critical inconsistency is left, and turn anything still imperfect into standing guidance." : "",
-      ctx.director.autonomy === "full" ? "Never ask the author a question of taste: decide." : "Ask the author (questionForAuthor) only for a critical choice you cannot settle from the vision and the author's rules.",
+      finalDecision ? "Decide now. This review ends the forced round: it is not sent back again." : lastRound ? "This is the last ordinary review of the design: approve it unless a critical inconsistency is left, and turn anything still imperfect into standing guidance." : "",
+      finalDecision || ctx.director.autonomy === "full" ? "Never ask the author a question of taste: decide." : "Ask the author (questionForAuthor) only for a critical choice you cannot settle from the vision and the author's rules.",
       authorRules(ctx, false),
     ])),
     json: designReviewTool({ rubric: flow.rubric, decisions: decidable }),
-    maxOutputTokens: outputLimit(ctx, 5000 + (flow.rubric ? DESIGN_RUBRIC_TOKENS : 0) + (decidable ? 700 : 0)),
+    maxOutputTokens: outputLimit(ctx, 5000 + (flow.rubric ? DESIGN_RUBRIC_TOKENS : 0) + (decidable ? (finalDecision ? 700 + finalFindings.length * 120 : 700) : 0)),
   });
   // Without a verdict and a score the design is never approved by default.
   const output = requireStructuredFields(response.json, { verdict: "text", score: "score" }, "The director's review of the design");
@@ -1572,8 +1579,8 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     .map((item) => ({ instruction: asString(item.issue), chapterNumber: asInteger(item.chapterNumber, 0, 0, MAX_BOOK_CHAPTERS) }))
     .filter((item) => item.instruction);
   // What the analysis of the structure found that nobody dismissed blocks the approval like what the director found: a finding is critical (or the author asked for it to be fixed) until it is not.
-  const decisions = decidable ? readFindingDecisions(output.findingDecisions, design.coherence!.findings, "The director's review of the design") : [];
-  if (design.coherence && decisions.length) design.coherence = { ...design.coherence, findings: applyFindingDecisions(design.coherence.findings, decisions, ctx.now().toISOString()) };
+  const decisions = decidable ? readFindingDecisions(output.findingDecisions, finalDecision ? finalFindings : design.coherence!.findings, "The director's review of the design", { final: finalDecision }) : [];
+  if (design.coherence && decisions.length) design.coherence = { ...design.coherence, findings: applyFindingDecisions(design.coherence.findings, decisions, ctx.now().toISOString(), { final: finalDecision }) };
   const blocking = blockingFindings(design.coherence?.findings ?? []).map((finding) => ({
     instruction: findingNote(finding),
     chapterNumber: finding.requires.find((number) => !view.entries.has(number)) ?? finding.requires[0] ?? finding.chapters[0] ?? 0,
@@ -1608,11 +1615,11 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
   const stuck = critical.length > 0 && critical.every((item) => !rewritable(item.chapterNumber)) && !changesRequested.length && !extras.notes.length;
   // A score alone never approves: the target and no critical inconsistency; or nothing left to change at all.
   let outcome: DesignOutcome | null = null;
-  let escalate = false;
   if (!critical.length && verdictGiven === "approve" && score >= target) outcome = "target";
   else if (!critical.length && !changesRequested.length && !extras.notes.length) outcome = "unchanged";
+  else if (finalDecision) outcome = "decided";
   else if (lastRound || plateau || stuck) {
-    if (critical.length && !design.escalated) escalate = true;
+    if (forceFinal) design.finalDecisionAt ??= at;
     else outcome = lastRound ? "rounds" : plateau ? "plateau" : "rounds";
   }
   // A stall the room of the wildcards takes on (`WildcardsPolicy.designPlateau`): the room is asked before the design ends there, and the ideas the director accepts are one more round.
@@ -1633,7 +1640,7 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
       { code: "designProposals", figures: { chapters: chaptersProposed.length } },
     );
   }
-  const figures = { round: roundNumber, rounds: maxRounds, score, target, critical: critical.length, findings: findings.length };
+  const figures = { round: roundNumber, rounds: shownRounds, score, target, critical: critical.length, findings: findings.length };
   const changes: Array<BookFileChange | null> = room?.change ? [room.change] : [];
   const range = planRange(importedChapters(ctx.snapshot), view.lastChapter);
   const size = planBatchChapters(ctx.state, PLAN_BATCH_CHAPTERS);
@@ -1643,7 +1650,7 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     plan.approved = true;
     plan.revisionNotes = [];
     delete plan.revisionBatches;
-    const left = outcome === "rounds" || outcome === "plateau" ? [...criticalNotes, ...changesRequested] : [];
+    const left = outcome === "rounds" || outcome === "plateau" || outcome === "decided" ? [...criticalNotes, ...changesRequested] : [];
     ctx.state.directorNotes = mergeNotes(ctx.state.directorNotes, [...guidance, ...left]);
     design.rounds[design.rounds.length - 1].verdict = "approve";
     changes.push(...await approvedPlanChanges(ctx, plan));
@@ -1652,8 +1659,8 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     const reached = outcome === "target" || outcome === "unchanged";
     const tone = critical.length ? "warning" : reached ? "ok" : "info";
     const title = italian
-      ? `Progetto pronto: ${chapters} capitoli, approvato dal direttore con ${score}/10${reached ? "" : outcome === "plateau" ? " (i giri non lo miglioravano più)" : " (dopo i giri permessi)"}`
-      : `Design ready: ${chapters} chapters, approved by the director with ${score}/10${reached ? "" : outcome === "plateau" ? " (the rounds stopped improving it)" : " (after the rounds allowed)"}`;
+      ? `Progetto pronto: ${chapters} capitoli, approvato dal direttore con ${score}/10${reached ? "" : outcome === "decided" ? " (decisione finale)" : outcome === "plateau" ? " (i giri non lo miglioravano più)" : " (dopo i giri permessi)"}`
+      : `Design ready: ${chapters} chapters, approved by the director with ${score}/10${reached ? "" : outcome === "decided" ? " (final decision)" : outcome === "plateau" ? " (the rounds stopped improving it)" : " (after the rounds allowed)"}`;
     const leftDetail = left.length ? `${italian ? "Resta come indicazione per la scrittura" : "Left as guidance for the writing"}: ${left.slice(0, 4).join(" · ")}` : "";
     ctx.insight(tone, title, [summaryText, leftDetail].filter(Boolean).join("\n"), { code: "designReady", figures: { ...figures, designOutcome: outcome, chapters } });
   } else {
@@ -1675,25 +1682,9 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
       [plan.revisionNotes.slice(0, 3).join(" · "), counterProposal ? `${italian ? "Avvocato del diavolo" : "Devil's advocate"}: ${counterProposal}` : ""].filter(Boolean).join("\n"),
       { code: "designRound", figures },
     );
-    if (escalate) {
-      design.escalated = true;
-      ctx.state.question = {
-        id: `question-${ctx.now().getTime()}`,
-        kind: "director",
-        question: italian
-          ? `Il progetto ha ${critical.length === 1 ? "un'incoerenza critica" : `${critical.length} incoerenze critiche`} che il direttore non è riuscito a risolvere nei giri permessi: come vuoi procedere?`
-          : `The design has ${critical.length === 1 ? "a critical inconsistency" : `${critical.length} critical inconsistencies`} the director could not resolve in the rounds allowed: how do you want to go on?`,
-        context: criticalNotes.join("\n"),
-        options: italian
-          ? ["Correggile come ritieni meglio", "Tieni il progetto com'è: la scrittura ne terrà conto"]
-          : ["Fix them as you see best", "Keep the design as it is: the writing will take them into account"],
-        askedAt: at,
-      };
-      ctx.insight("critical", italian ? "Il progetto aspetta te: un'incoerenza critica va decisa" : "The design waits for you: a critical inconsistency needs your decision", criticalNotes.slice(0, 3).join(" · "), { code: "designEscalated", figures });
-    }
   }
   const question = asRecord(output.questionForAuthor);
-  if (!ctx.state.question && ctx.director.autonomy !== "full" && asString(question.question)) {
+  if (!outcome && !design.finalDecisionAt && ctx.director.autonomy !== "full" && asString(question.question)) {
     ctx.state.question = {
       id: `question-${ctx.now().getTime()}`,
       kind: "director",

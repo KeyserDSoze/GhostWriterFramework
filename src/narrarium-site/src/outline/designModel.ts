@@ -97,7 +97,8 @@ export function designStatusOf(state: Pick<AutopilotState, "design"> | null | un
   const design = state?.design;
   if (!design) return { kind: "none" };
   const mode: DesignMode = design.mode === "complete" ? "complete" : "plan";
-  const common = { startedAt: design.startedAt, chapters: design.chapters, rounds: design.rounds, maxRounds: designMaxRounds(design), ...(design.review?.targetScore !== undefined ? { target: design.review.targetScore } : {}), mode };
+  const maxRounds = designMaxRounds(design) + (design.review?.forceFinalDecision ? 1 : 0);
+  const common = { startedAt: design.startedAt, chapters: design.chapters, rounds: design.rounds, maxRounds, ...(design.review?.targetScore !== undefined ? { target: design.review.targetScore } : {}), mode };
   if (!design.endedAt) return { kind: "active", ...common };
   if (design.outcome === "author" || !design.outcome) return { kind: "ended", startedAt: design.startedAt, endedAt: design.endedAt, mode };
   return { kind: "ready", ...common, endedAt: design.endedAt, outcome: design.outcome };
@@ -144,6 +145,8 @@ export interface DesignForm extends ReviewForm {
   mode?: DesignMode;
   chapters: string;
   readers: boolean;
+  /** After the normal rounds, one final Brainstormer pass and Director decision. */
+  forceFinalDecision?: boolean;
 }
 
 /** The chapters the dialog offers first: the entries the Synopsis has, else the length of a new book of the default size. */
@@ -160,7 +163,7 @@ export function readDesignForm(form: DesignForm, entries: number): { input: Desi
   const complete = form.mode === "complete";
   const typed = Number(form.chapters.trim());
   const chaptersProblem = complete ? null : !form.chapters.trim() || !Number.isInteger(typed) ? "number" : typed < Math.max(1, entries) || typed > 500 ? "range" : null;
-  const policy = { ...(review.policy.targetScore !== undefined ? { targetScore: review.policy.targetScore } : {}), ...(review.policy.maxRounds !== undefined ? { maxRounds: review.policy.maxRounds } : {}), ...(review.policy.readerRounds !== undefined ? { readerRounds: review.policy.readerRounds } : {}) };
+  const policy = { ...(review.policy.targetScore !== undefined ? { targetScore: review.policy.targetScore } : {}), ...(review.policy.maxRounds !== undefined ? { maxRounds: review.policy.maxRounds } : {}), ...(review.policy.readerRounds !== undefined ? { readerRounds: review.policy.readerRounds } : {}), ...(form.forceFinalDecision ? { forceFinalDecision: true } : {}) };
   return {
     input: { ...(complete ? { mode: "complete" as const } : chaptersProblem ? {} : { chapters: typed }), review: Object.keys(policy).length ? policy : null },
     budgetLimit: review.budgetLimit,

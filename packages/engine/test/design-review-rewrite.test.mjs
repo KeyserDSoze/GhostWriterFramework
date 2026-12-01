@@ -77,11 +77,12 @@ const judged = (weak, { strong = 8.5, always = false } = {}) => (chapter, _round
 
 test("a review on request takes a target, rounds and a rewrite, from a version, and nothing else", () => {
   const from = "history/design/2026-11-27T09-00-00-000Z-run.json";
-  assert.deepEqual(normalizeDesignStart({ reviewOnly: { rewrite: true, review: { targetScore: 7.86, maxRounds: 3 }, from, chapters: [3, 2] } }), { reviewOnly: { chapters: [2, 3], rewrite: true, review: { targetScore: 7.9, maxRounds: 3 }, from } });
+  assert.deepEqual(normalizeDesignStart({ reviewOnly: { rewrite: true, review: { targetScore: 7.86, maxRounds: 3, forceFinalDecision: true }, from, chapters: [3, 2] } }), { reviewOnly: { chapters: [2, 3], rewrite: true, review: { targetScore: 7.9, maxRounds: 3, forceFinalDecision: true }, from } });
   assert.deepEqual(normalizeDesignStart({ reviewOnly: { review: { targetScore: 8 } } }), { reviewOnly: { review: { targetScore: 8 } } }, "a target alone says which chapters fall short");
   assert.deepEqual(normalizeDesignStart({ reviewOnly: { review: { maxRounds: 1 } } }), { reviewOnly: { review: { maxRounds: 1 } } });
   for (const bad of [
     { reviewOnly: { review: { maxRounds: 2 } } },
+    { reviewOnly: { review: { forceFinalDecision: true } } },
     { reviewOnly: { from } },
     { reviewOnly: { rewrite: true, from: "outline/book.md" } },
     { reviewOnly: { rewrite: false } },
@@ -101,9 +102,9 @@ test("a review on request takes a target, rounds and a rewrite, from a version, 
 
 test("what a review that rewrites keeps is read back from the state as it was saved, and what is not of its shape is left out where it is read", () => {
   const base = JSON.parse(serializeAutopilotState(engine.createAutopilotState(new Date("2026-11-28T09:00:00.000Z"), { idea: IDEA })));
-  const rewrite = { targetScore: 8, maxRounds: 3, from: "history/design/2026-11-27T09-00-00-000Z-run.json", rewrites: { 3: 2 }, proposed: [2] };
+  const rewrite = { targetScore: 8, maxRounds: 3, forceFinalDecision: true, from: "history/design/2026-11-27T09-00-00-000Z-run.json", rewrites: { 3: 2 }, proposed: [2] };
   const reviewing = { startedAt: "2026-11-28T09:00:00.000Z", chapters: [2, 3], version: "history/design/2026-11-28T09-00-00-000Z-run.json", rewrite, endedAt: "2026-11-28T10:00:00.000Z" };
-  const lastReview = { chapters: [2, 3], review: { targetScore: 8, maxRounds: 3 }, rewrite: true };
+  const lastReview = { chapters: [2, 3], review: { targetScore: 8, maxRounds: 3, forceFinalDecision: true }, rewrite: true };
   const design = { startedAt: "2026-11-27T09:00:00.000Z", chapters: 6, rounds: [], endedAt: "2026-11-27T10:00:00.000Z", outcome: "target", reviewing, lastReview };
   const read = normalizeAutopilotState({ ...base, design });
   assert.deepEqual(read.design.reviewing, reviewing);
@@ -166,6 +167,19 @@ test("a chapter that never reaches the target is written again as many times as 
   const only = await run(store, plain, { design: { reviewOnly: { chapters: [3], review: { targetScore: 8 } } } }, now);
   assert.deepEqual(names(plain), ["design_chapter_review"], "a review that does not rewrite judges, and stops");
   assert.equal(only.state.design.reviewing.rewrite, undefined);
+});
+
+test("a forced final decision adds exactly one rewrite and one final judgement after the ordinary review rounds", async () => {
+  const now = clock();
+  const { store } = await designed(now);
+  const ai = createFakeAutopilotAi({ chapterRubric: judged([3], { always: true }) });
+  const made = await run(store, ai, { design: { reviewOnly: { chapters: [3], rewrite: true, review: { targetScore: 8, maxRounds: 2, forceFinalDecision: true } } } }, now);
+  assert.equal(ended(made.events), "designReviewed", made.state.lastError?.message);
+  assert.deepEqual(names(ai), ["design_chapter_review", "design_review_rewrite", "design_chapter_review", "design_review_rewrite", "design_chapter_review"]);
+  assert.deepEqual(made.state.design.reviewing.rewrite.rewrites, { 3: 2 });
+  const rewrites = ai.calls.filter((call) => call.json?.name === "design_review_rewrite");
+  assert.match(rewrites[1].user, /one forced final decision round/);
+  assert.match(ai.calls.filter((call) => call.json?.name === "design_chapter_review").at(-1).user, /one forced final decision review/);
 });
 
 test("an entry of the author's is never rewritten: the review's version waits for her in Before and after, made from the version it starts from and the entry now, until she uses it", async () => {

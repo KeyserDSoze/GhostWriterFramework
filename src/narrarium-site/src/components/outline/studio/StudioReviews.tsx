@@ -6,7 +6,7 @@ import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useMoney } from "@/costs/useMoney";
 import { useSettingsStore } from "@/store/settingsStore";
-import { alternativesViewOf, findingsViewOf, reviewBlockOf, rubricViewOf, type FindingView, type PitchView } from "@/outline/designReviewModel";
+import { alternativesViewOf, findingsViewOf, reviewBlockOf, rubricViewOf, serverHasDesignFinalDecision, type FindingView, type PitchView } from "@/outline/designReviewModel";
 import { reviewEstimate } from "@/outline/reviewRewriteModel";
 import { FINDINGS_RESOLVE_SERVER_VERSION } from "@/outline/findingsResolveModel";
 
@@ -48,6 +48,7 @@ export default function StudioReviews({ book, state, entries, running, designing
   const settings = useSettingsStore((current) => current.settings);
   const serverInfo = useAutopilotStore((store) => store.server.info);
   const serverWithoutRewrite = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsDesignReviewRewrite(serverInfo);
+  const serverWithoutFinalDecision = book.autopilotHost === "server" && serverInfo !== null && !serverHasDesignFinalDecision(serverInfo);
   const solutionsBlocked = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsFindingsSolutions(serverInfo) ? t("designReview.findings.solution.serverWithout", { version: FINDINGS_SOLUTIONS_SERVER_VERSION }) : null;
   // Findings resolved together (#134) are a design run: not where a design cannot be made again, nor on a personal server that predates it.
   const resolveBlocked = designBlock === "description" || designBlock === "written"
@@ -143,6 +144,7 @@ export default function StudioReviews({ book, state, entries, running, designing
               entries={entries}
               server={book.autopilotHost === "server"}
               roomUnsupported={book.autopilotHost === "server" && serverInfo !== null && !serverHasWildcards(serverInfo)}
+              finalDecisionUnsupported={serverWithoutFinalDecision}
               starting={busy === "start"}
               onResolve={resolve}
             />
@@ -158,6 +160,7 @@ export default function StudioReviews({ book, state, entries, running, designing
           onReview={(request) => void review(request)}
           estimateOf={estimateOf}
           serverWithoutRewrite={serverWithoutRewrite}
+          serverWithoutFinalDecision={serverWithoutFinalDecision}
           lastReview={state?.design?.lastReview}
         >
           <RoomSwitchField

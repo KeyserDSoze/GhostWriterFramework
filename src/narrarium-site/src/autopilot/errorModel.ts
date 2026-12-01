@@ -311,10 +311,6 @@ export function diagnosticsText({ source, appVersion, engineVersion, host, at, i
   if (clean(detail.provider)) lines.push(`Provider: ${clean(detail.provider)}`);
   const integration = clean(detail.integration);
   if (integration) lines.push(`Integration: ${integrationName ? `${integrationName} (${integration})` : integration}`);
-  if (detail.progress) {
-    lines.push(`Same work completed: ${detail.progress.attempts} times`);
-    lines.push(`Progress marker: ${scrub(detail.progress.marker)}`);
-  }
   if (typeof detail.attempt === "number" && typeof detail.retries === "number") lines.push(`Retry: ${detail.attempt} of ${detail.retries}`);
   if (detail.transport) lines.push(...transportLines(detail.transport));
   const route = routeOf(detail);

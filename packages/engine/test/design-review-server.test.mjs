@@ -18,11 +18,29 @@ const serverWith = (features) => {
 
 const OLD = ["autopilot", "autopilot-outline-brief", "autopilot-design"];
 const CURRENT = [...OLD, "autopilot-design-review"];
+const FINAL = [...CURRENT, "autopilot-design-final-decision", "autopilot-design-findings-resolve", "autopilot-design-review-rewrite"];
 
 test("the feature is named, and an odd answer says no", () => {
   assert.equal(engine.SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, "autopilot-design-review");
   assert.equal(engine.serverSupportsDesignReview({ features: CURRENT }), true);
   for (const odd of [null, undefined, {}, { features: "autopilot-design-review" }, ["autopilot-design"], { features: OLD }]) assert.equal(engine.serverSupportsDesignReview(odd), false, JSON.stringify(odd));
+  assert.equal(engine.SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION, "autopilot-design-final-decision");
+  assert.equal(engine.serverSupportsDesignFinalDecision({ features: FINAL }), true);
+  assert.equal(engine.asksDesignFinalDecision({ design: { review: { forceFinalDecision: true } } }), true);
+  assert.equal(engine.asksDesignFinalDecision({ resolve: { findings: ["a-00000001"], review: { forceFinalDecision: true } } }), true);
+  assert.equal(engine.asksDesignFinalDecision({ design: { review: { maxRounds: 3 } } }), false);
+});
+
+test("a final decision is refused before anything is sent to an older personal server, and goes to a server that announces it", async () => {
+  const old = serverWith(CURRENT);
+  const error = await old.client.startAutopilot("b", { design: { review: { forceFinalDecision: true } } }).then(() => null, (failure) => failure);
+  assert.equal(error?.code, "feature_unavailable");
+  assert.match(error.message, /autopilot-design-final-decision/);
+  assert.deepEqual(old.log.map((request) => request.path), ["/api/v1/info"]);
+  const current = serverWith(FINAL);
+  const start = { design: { reviewOnly: { rewrite: true, review: { maxRounds: 2, forceFinalDecision: true } } } };
+  await current.client.startAutopilot("b", start);
+  assert.deepEqual(current.log.at(-1).body, start);
 });
 
 test("what asks for the reviews of a design is told from what a plain design is, and what takes them back goes anywhere", () => {

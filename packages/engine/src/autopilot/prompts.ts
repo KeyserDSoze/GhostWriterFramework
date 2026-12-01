@@ -645,7 +645,7 @@ export const DESIGN_COHERENCE_ROLE = [
 /** What the director is told about the findings of the analysis of the structure. */
 export const DESIGN_FINDING_RULES = [
   "Decide about the COHERENCE FINDINGS (findingDecisions, by id): dismiss, with the reason, what is not a problem or what the design already answers; confirm the rest.",
-  "A critical finding that you do not dismiss blocks the approval of the design: it becomes a change, chapter by chapter, and is fixed or asked to the author. Never dismiss a finding to get the design approved.",
+  "A critical finding that you do not dismiss goes into the next rewrite while ordinary rounds remain. At the end without the forced option it can remain as open guidance; in the forced final round, decide it explicitly with its reason. Never dismiss one merely to get the design approved.",
 ];
 
 /** The reader's reaction to a design, with the rubric of the twelve criteria when the design asks for it. */

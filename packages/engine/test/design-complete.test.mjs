@@ -74,7 +74,7 @@ test("the mode a design run is offered: «Review and complete» when every chapt
 });
 
 test("a start asks for «Review and complete» with its mode: plan is the design as it was, complete takes no number of chapters, and needs a chapter of the author's but no description", () => {
-  assert.deepEqual(normalizeDesignStart({ mode: "complete", review: { maxRounds: 2 } }), { mode: "complete", review: { maxRounds: 2 } });
+  assert.deepEqual(normalizeDesignStart({ mode: "complete", review: { maxRounds: 2, forceFinalDecision: true } }), { mode: "complete", review: { maxRounds: 2, forceFinalDecision: true } });
   assert.deepEqual(normalizeDesignStart({ mode: "plan", chapters: 4 }), { chapters: 4 });
   assert.throws(() => normalizeDesignStart({ mode: "rewrite" }), (error) => error instanceof AutopilotDesignError && error.code === "invalid_request");
   assert.throws(() => normalizeDesignStart({ mode: "complete", chapters: 3 }), (error) => error instanceof AutopilotDesignError && /Review and complete/.test(error.message));
@@ -161,6 +161,21 @@ test("the director sends back the proposals that do not fit: those chapters are 
   assert.deepEqual(state.design.rounds.map((round) => [round.score, round.verdict]), [[6, "revise"], [8.5, "approve"]]);
   assert.equal(state.design.completion.redo, undefined);
   assert.equal(insights(events, "designRound").length, 1);
+});
+
+test("review and complete can use one forced final proposal after the ordinary rounds", async () => {
+  const store = await writtenBook(2);
+  const ai = createFakeAutopilotAi({
+    completionReview: (round) => round < 3
+      ? { verdict: "revise", score: 6, summary: "Choose one final version.", findings: [], redo: [{ chapterNumber: 2, instruction: "Settle the final setting." }] }
+      : { verdict: "revise", score: 6.5, summary: "The standing proposal is final.", findings: [], redo: [{ chapterNumber: 2, instruction: "Keep this final setting." }] },
+  });
+  const { state } = await run(store, ai, { design: { mode: "complete", review: { targetScore: 8, maxRounds: 2, forceFinalDecision: true } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
+  assert.equal(state.design.outcome, "decided", state.lastError?.message);
+  assert.equal(state.design.rounds.length, 3);
+  assert.equal(state.design.finalDecisionAt, "2026-11-28T06:00:00.000Z");
+  assert.match(ai.calls.filter((call) => call.json?.name === "chapter_completion").at(-1).user, /one forced final decision pass/);
+  assert.match(ai.calls.filter((call) => call.json?.name === "completion_review").at(-1).user, /forced final decision review/);
 });
 
 test("applying writes only the chosen fields where the entry still lacks them, the findings as notes, the canon as drafts, and the journal by the autopilot; the author's text never changes", async () => {

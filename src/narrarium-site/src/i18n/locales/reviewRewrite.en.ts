@@ -9,6 +9,11 @@ const reviewRewriteEn = {
     rounds: "Times a chapter is judged at most",
     roundsOption_one: "{{count}} time",
     roundsOption_other: "{{count}} times",
+    finalDecision: {
+      label: "End with one forced final decision",
+      hint: "After the ordinary judgements, the Brainstormer makes one last rewrite and the director decides the result. No further loop is allowed.",
+      oldServer: "This personal server is older than {{version}}: update it to use the final decision round.",
+    },
     estimate: "About {{calls}} calls · {{cost}}",
     noPrice: "no price for this model",
     blocked: "This personal server cannot write the chapters again (it needs the release {{version}} or later): update it, or ask the review without it.",

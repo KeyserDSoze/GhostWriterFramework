@@ -7,9 +7,10 @@ import type { OutlineChapterEntry } from "../book/outline.js";
 import { STORY_DESIGN_FILE } from "../book/paths.js";
 import { directorSystemPrompt, parseDirectorVerdict } from "../director/opinion.js";
 import { readerPersonaSystemPrompt } from "../profiles/readers.js";
+import { brainstormerPrompt } from "../profiles/brainstormer.js";
 import { asArray, asInteger, asOneOf, asRecord, asString } from "../util/json.js";
 import { clipText, isItalian, languageName, truncate } from "../util/text.js";
-import { architectSystemPrompt } from "./prompts.js";
+import { architectSystemPrompt, designArchitectSystem } from "./prompts.js";
 import { DESIGN_FINDING_CRITERIA, DESIGN_CANON_PROPOSAL_KINDS, COMPLETION_CANON_DESCRIPTION_CHARS, COMPLETION_CANON_MAX, COMPLETION_READING_CHARS, canonProposalId, completionBatch, completionRound, completionWaiting, missingDesignKeys, readCompletionFindings, readFieldProposals, replaceFindings } from "./design-complete.js";
 import { designPlateau, designTarget, endDesign, loadDesignCheckInput } from "./design.js";
 import { outlineDesignGaps } from "./outline-check.js";
@@ -264,10 +265,13 @@ export async function runDesignComplete(ctx: TaskContext): Promise<TaskResult> {
   const response = await ctx.ai({
     capability: AI_CAPABILITIES.writer,
     label: `autopilot:design-complete:${chapters[0]}-${chapters[chapters.length - 1]}`,
-    system: `${architectSystemPrompt(ctx.language)}\n\n${COMPLETE_ARCHITECT_ROLE}`,
+    system: ctx.state.design?.finalDecisionAt
+      ? `${designArchitectSystem(ctx.language, ctx.brainstormer ? brainstormerPrompt(ctx.brainstormer) : null)}\n\n${COMPLETE_ARCHITECT_ROLE}`
+      : `${architectSystemPrompt(ctx.language)}\n\n${COMPLETE_ARCHITECT_ROLE}`,
     user: `${request([
       `Review and complete the design of ${chapters.length === 1 ? `chapter ${chapters[0]}` : `chapters ${chapters.join(", ")}`} (THE CHAPTERS TO COMPLETE, in the data): for each, the fields listed as missing, the findings, and the canon they need.`,
       sentBack.length ? "The director sent back the proposals of some of them (THE DIRECTOR SENT THESE BACK, in the data): make them again following the director's words." : "",
+      ctx.state.design?.finalDecisionAt ? "This is the one forced final decision pass: settle every sent-back item with one concrete final proposal, instead of offering alternatives or leaving it for another round." : "",
       "Write the fields as a design is written: a line for each item of a list, the texts short and concrete, the names as the chapters and the canon say them.",
       room.rule,
       authorRules(ctx),
@@ -405,8 +409,11 @@ export async function runDesignCompleteReview(ctx: TaskContext): Promise<TaskRes
   const style = evaluationStyleOf(ctx, "plan");
   const target = designTarget(ctx.state, ctx.director);
   const maxRounds = designMaxRounds(design);
+  const forceFinal = design.review?.forceFinalDecision === true;
+  const shownRounds = maxRounds + (forceFinal ? 1 : 0);
   const round = completionRound(design);
   const lastRound = round >= maxRounds;
+  const finalDecision = forceFinal && Boolean(design.finalDecisionAt);
   const readings = completion.readings.filter((reading) => reading.round === round);
   const response = await ctx.ai({
     capability: AI_CAPABILITIES.director,
@@ -425,12 +432,12 @@ export async function runDesignCompleteReview(ctx: TaskContext): Promise<TaskRes
       checks.length ? `DESIGN CHECKS (found without a model):\n${checks.slice(0, 30).map((finding) => `- ${findingText(finding, "en")}`).join("\n")}${checks.length > 30 ? `\n- … and ${checks.length - 30} more` : ""}` : "DESIGN CHECKS (found without a model): nothing.",
       readings.length ? `SIMULATED READERS:\n${readings.map((reading) => `- ${reading.name} (weight ${ctx.director.readerWeights[reading.slug] ?? 1}): ${reading.score}/10 — ${reading.summary}`).join("\n")}` : "",
     ], request([
-      `Review the chapters the author wrote and what is proposed to complete their design (review ${round} of at most ${Math.max(maxRounds, round)}).`,
+      `Review the chapters the author wrote and what is proposed to complete their design (review ${round} of at most ${Math.max(shownRounds, round)}).`,
       "The author's text binds: never ask to change what happens in a chapter, its order or its title. You judge the proposals (the design fields proposed for each chapter) and the chapters as they would be designed with them.",
       `Approve when the proposals fit their chapters and complete them well, and the chapters as designed deserve ${target}/10 or more; otherwise send back (redo) the chapters whose proposals must be made again, with what to change.`,
       "List what is inconsistent or weak in the author's chapters (findings), chapter by chapter, each with its severity, its criterion and what the author could do: they are for the author, who decides. Do not repeat a finding the data already has.",
       "Weigh the simulated readers by their weights, and the DESIGN CHECKS: they are found without a model and may be noise.",
-      lastRound ? "This is the final review: approve unless a proposal contradicts its chapter." : "",
+      finalDecision ? "This is the forced final decision review: settle the final proposals and do not send them back to another round." : lastRound ? "This is the final ordinary review: approve unless a proposal contradicts its chapter." : "",
       style.rule,
       authorRules(ctx, false),
     ])),
@@ -478,8 +485,12 @@ export async function runDesignCompleteReview(ctx: TaskContext): Promise<TaskRes
   let outcome: DesignOutcome | null = null;
   if (verdict === "approve" && score >= target) outcome = "target";
   else if (!redo.size) outcome = "unchanged";
-  else if (lastRound || plateau) outcome = lastRound ? "rounds" : "plateau";
-  const figures = { round, rounds: maxRounds, score, target, critical, findings: checks.length };
+  else if (finalDecision) outcome = "decided";
+  else if (lastRound || plateau) {
+    if (forceFinal) design.finalDecisionAt ??= at;
+    else outcome = lastRound ? "rounds" : "plateau";
+  }
+  const figures = { round, rounds: shownRounds, score, target, critical, findings: checks.length };
   if (outcome) {
     design.rounds[design.rounds.length - 1].verdict = "approve";
     delete completion.redo;

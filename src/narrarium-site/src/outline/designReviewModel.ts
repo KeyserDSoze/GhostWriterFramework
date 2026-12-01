@@ -7,6 +7,7 @@ import {
   readFindingSolving,
   rubricTrend,
   serverSupportsDesignReview,
+  serverSupportsDesignFinalDecision,
   solutionsOf,
   standingSolution,
   type AutopilotDesign,
@@ -31,10 +32,15 @@ import {
 
 /** The release of the personal server that has the reviews of a design (`autopilot-design-review`). */
 export const DESIGN_REVIEW_SERVER_VERSION = "0.1.28";
+export const DESIGN_FINAL_DECISION_SERVER_VERSION = "0.1.48";
 
 /** Whether the personal server announces the reviews of a design. A browser run has them always. */
 export function serverHasDesignReview(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
   return serverSupportsDesignReview(info);
+}
+
+export function serverHasDesignFinalDecision(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
+  return serverSupportsDesignFinalDecision(info);
 }
 
 // ─── The workflow of the dialog ───────────────────────────────────────────────

@@ -5,7 +5,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 
 // The rewrite of a weak design: what the reviews found weak (a chapter the panel judged under par, a major finding of the analysis, a critical one) is the input of a round, the
 // chapters it names are the ones designed again, the loop is bounded by the rounds of its policy and stops at a plateau, and the entries of the author are never rewritten: what
-// concerns only them is a proposal for the author, told, and a critical one only they can answer is asked to the author at once.
+// concerns only them is a proposal for the author, told; without a forced final round, a critical one only they can answer stays open as guidance.
 
 const {
   AutopilotSession,
@@ -203,7 +203,7 @@ test("a major finding about a chapter of the author's is a proposal, the autopil
   assert.equal(proposed.status, "fixed", "the second analysis no longer finds it, whoever fixed it");
 });
 
-test("a critical finding that only the author's entry can answer is asked to the author at once, not after the rounds, and then the design ends with it as guidance", async () => {
+test("a critical finding that only the author's entry can answer is kept open as guidance when no final decision is forced", async () => {
   const store = await describedBook();
   await store.commit([{ path: "outline/chapters/002.md", content: author(2), expectedHash: null }], "author entry");
   const ai = createFakeAutopilotAi({
@@ -211,24 +211,15 @@ test("a critical finding that only the author's entry can answer is asked to the
     designReview: () => approve,
   });
   const first = await run(store, ai, START(5, { coherence: true }, { maxRounds: 4 }));
-  assert.equal(first.state.status, "waiting-author", first.state.lastError?.message);
-  assert.equal(first.state.design.rounds.length, 1, "the first round: the rounds of the policy are not used up before the author is asked");
-  assert.equal(first.state.design.escalated, true);
-  assert.match(first.state.question.question, /a critical inconsistency the director could not resolve/);
-  assert.match(first.state.question.context, /The bell cannot ring in a harbor with no bell\. → Give the harbor a bell\./);
-  assert.equal(insights(first.events, "designEscalated").length, 1);
+  assert.equal(first.state.status, "paused", first.state.lastError?.message);
+  assert.equal(first.state.design.rounds.length, 1, "the author-owned inconsistency cannot be rewritten, so it ends after this judgement");
+  assert.equal(first.state.design.outcome, "rounds");
+  assert.equal(first.state.question, undefined);
+  assert.equal(first.state.design.escalated, undefined);
+  assert.equal(insights(first.events, "designEscalated").length, 0);
   assert.equal(store.files.get("outline/chapters/002.md"), author(2));
-  // The author answers and the autopilot goes on: nothing more can be done for that chapter, so the design ends, and the finding stays open for the author.
-  const again = makeSession(store, ai);
-  await again.session.answer({ questionId: first.state.question.id, answer: "I will give the harbor a bell myself.", accept: false });
-  await again.session.start({});
-  await again.session.waitForIdle();
-  const state = again.state();
-  assert.equal(state.status, "paused", state.lastError?.message);
-  assert.equal(state.design.outcome, "rounds");
-  assert.equal(state.design.rounds.length, 2);
-  assert.ok(state.directorNotes.some((note) => note.includes("The bell cannot ring")));
-  assert.equal(state.design.coherence.findings.find((entry) => entry.severity === "critical").status, "open");
+  assert.ok(first.state.directorNotes.some((note) => note.includes("The bell cannot ring")));
+  assert.equal(first.state.design.coherence.findings.find((entry) => entry.severity === "critical").status, "open");
   assert.equal(store.files.get("outline/chapters/002.md"), author(2), "never rewritten");
 });
 

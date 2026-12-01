@@ -259,12 +259,15 @@ export interface FindingDecision {
 
 /**
  * The director's decisions about the findings it was told of, checked: each names a finding there is, once, as `confirm` or `dismiss`, and a dismissal gives its reason. Throws
- * a retryable `AiReplyRejectedError`. A decision about a finding the author took or asked to fix is left out: it is the author's.
+ * a retryable `AiReplyRejectedError`. In an ordinary review, a decision about a finding the author took or asked to fix is left out; the explicit final mode
+ * requires one reasoned decision for every open or fixing finding it is given and closes it without another loop.
  */
-export function readFindingDecisions(value: unknown, findings: readonly CoherenceFinding[], subject: string): FindingDecision[] {
-  if (value === undefined || value === null) return [];
+export function readFindingDecisions(value: unknown, findings: readonly CoherenceFinding[], subject: string, { final = false }: { final?: boolean } = {}): FindingDecision[] {
+  if ((value === undefined || value === null) && !final) return [];
+  if (value === undefined || value === null) value = [];
   if (!Array.isArray(value)) throw new AiReplyRejectedError(`${subject} was rejected: the field "findingDecisions" must be a list.`);
   const byId = new Map(findings.map((finding) => [finding.id, finding]));
+  const eligible = findings.filter((finding) => finding.status === "open" || (final && finding.status === "fixing"));
   const decisions: FindingDecision[] = [];
   const problems: string[] = [];
   for (const raw of value) {
@@ -276,18 +279,27 @@ export function readFindingDecisions(value: unknown, findings: readonly Coherenc
     if (!finding) problems.push(`«${id.slice(0, 20)}» is not a finding`);
     else if (decisions.some((entry) => entry.id === id)) problems.push(`${id} is decided twice`);
     else if (decision !== "confirm" && decision !== "dismiss") problems.push(`the decision about ${id} must be "confirm" or "dismiss"`);
-    else if (decision === "dismiss" && reason.length < 8) problems.push(`${id} is dismissed without a reason`);
+    else if ((decision === "dismiss" || final) && reason.length < 8) problems.push(final ? `${id} is decided without a reason` : `${id} is dismissed without a reason`);
     else if (reason.length > 600) problems.push(`the reason about ${id} is ${reason.length} characters long, over the 600 allowed: return it shorter, whole`);
-    else if (finding.status === "open") decisions.push({ id, decision, reason });
+    else if (finding.status === "open" || (final && finding.status === "fixing")) decisions.push({ id, decision, reason });
+  }
+  if (final) {
+    const missing = eligible.filter((finding) => !decisions.some((decision) => decision.id === finding.id)).map((finding) => finding.id);
+    if (missing.length) problems.push(`no final decision for ${missing.join(", ")}`);
   }
   if (problems.length) throw new AiReplyRejectedError(`${subject} was rejected: ${problems.slice(0, 5).join("; ")}${problems.length > 5 ? `; and ${problems.length - 5} more` : ""}. Use the ids of the COHERENCE FINDINGS.`);
   return decisions;
 }
 
-/** The findings after the director's decisions: the ones it dismissed are dismissed, with its reason. */
-export function applyFindingDecisions(findings: readonly CoherenceFinding[], decisions: readonly FindingDecision[], at: string): CoherenceFinding[] {
+/** The findings after the director's decisions: ordinary dismissals are closed; in the final mode, confirmations are fixed and dismissals are closed. */
+export function applyFindingDecisions(findings: readonly CoherenceFinding[], decisions: readonly FindingDecision[], at: string, { final = false }: { final?: boolean } = {}): CoherenceFinding[] {
   const dismissed = new Map(decisions.filter((entry) => entry.decision === "dismiss").map((entry) => [entry.id, entry.reason]));
-  return findings.map((finding) => (dismissed.has(finding.id) ? { ...finding, status: "dismissed" as const, decision: { by: "director" as const, reason: dismissed.get(finding.id)!, at } } : finding));
+  const byId = new Map(decisions.map((decision) => [decision.id, decision]));
+  return findings.map((finding) => {
+    const decision = byId.get(finding.id);
+    if (final && decision) return { ...finding, status: decision.decision === "confirm" ? "fixed" as const : "dismissed" as const, decision: { by: "director" as const, reason: decision.reason, at } };
+    return dismissed.has(finding.id) ? { ...finding, status: "dismissed" as const, decision: { by: "director" as const, reason: dismissed.get(finding.id)!, at } } : finding;
+  });
 }
 
 export const FINDING_ACTIONS = ["fix", "mine", "dismiss", "reopen", "choose"] as const;

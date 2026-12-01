@@ -307,11 +307,11 @@ describe("the diagnostics a person can copy", () => {
   });
 
   it("says how a successful step repeated without moving its work marker", () => {
-    const progress = failureSource(summary({ lastError: lastError({ kind: "progress", detail: { progress: { attempts: 3, marker: "design-finding-solutions:findings:a-0123abcd" } }, message: "The planner selected the same unfinished work." }) }), [])!;
+    const progress = failureSource(summary({ lastError: lastError({ kind: "progress", detail: {}, message: 'The autopilot stopped "design-finding-solutions" after 3 identical successful attempts. Marker: design-finding-solutions:findings:a-0123abcd.' }) }), [])!;
     const text = diagnosticsText({ ...input(), source: progress });
     expect(text).toContain("Problem: progress");
-    expect(text).toContain("Same work completed: 3 times");
-    expect(text).toContain("Progress marker: design-finding-solutions:findings:a-0123abcd");
+    expect(text).toContain("after 3 identical successful attempts");
+    expect(text).toContain("Marker: design-finding-solutions:findings:a-0123abcd");
   });
 
   it("takes the keys out of the message, however they are written, and leaves the rest", () => {

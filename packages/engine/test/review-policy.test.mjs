@@ -15,12 +15,15 @@ test("the review policy of the options is kept in its ranges, follows what is se
   const { normalizeOptions, normalizeReviewPolicy, DEFAULT_OPTIONS } = engine;
   assert.deepEqual(normalizeReviewPolicy({ targetScore: 12, maxRounds: 0, readerRounds: 99, campaignMaxRounds: 500 }), { targetScore: 10, maxRounds: 1, readerRounds: 10, campaignMaxRounds: 100 });
   assert.deepEqual(normalizeReviewPolicy({ targetScore: "8.46", maxRounds: 4.4 }), { targetScore: 8.5, maxRounds: 4 }, "a vote to one decimal, rounds whole");
+  assert.deepEqual(normalizeReviewPolicy({ forceFinalDecision: true }), { forceFinalDecision: true });
   assert.equal(normalizeReviewPolicy({ targetScore: "eight" }), undefined, "nothing usable is no policy");
   assert.equal(normalizeReviewPolicy(null), undefined);
   const options = normalizeOptions({ review: { targetScore: 8, maxRounds: 5 } }, DEFAULT_OPTIONS);
   assert.deepEqual(options.review, { targetScore: 8, maxRounds: 5 });
   assert.deepEqual(normalizeOptions({ review: { readerRounds: 2 } }, options).review, { targetScore: 8, maxRounds: 5, readerRounds: 2 }, "a field sent changes that field only");
   assert.deepEqual(normalizeOptions({ review: { maxRounds: null } }, options).review, { targetScore: 8 }, "a field sent as null goes back to the director's");
+  assert.deepEqual(normalizeOptions({ review: { forceFinalDecision: true } }, options).review, { targetScore: 8, maxRounds: 5, forceFinalDecision: true });
+  assert.deepEqual(normalizeOptions({ review: { forceFinalDecision: false } }, { ...options, review: { ...options.review, forceFinalDecision: true } }).review, { targetScore: 8, maxRounds: 5 });
   assert.deepEqual(normalizeOptions({ review: { campaignMaxRounds: 0 } }, { ...options, review: { ...options.review, campaignMaxRounds: 3 } }).review, { targetScore: 8, maxRounds: 5 }, "a rounds cap of 0 is no cap");
   assert.equal(normalizeOptions({ review: null }, options).review, undefined, "null takes the whole policy back");
   assert.equal(normalizeOptions({}, options).review, options.review, "nothing sent keeps it");

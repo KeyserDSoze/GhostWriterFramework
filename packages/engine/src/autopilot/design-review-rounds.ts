@@ -32,6 +32,7 @@ export function readReviewRewrite(value: unknown): DesignReviewRewrite | undefin
   return {
     targetScore: target,
     maxRounds: rounds,
+    ...(source.forceFinalDecision === true ? { forceFinalDecision: true } : {}),
     ...(isMergeVersion(source.from) ? { from: source.from } : {}),
     ...(Object.keys(rewrites).length ? { rewrites } : {}),
     ...(proposed.length ? { proposed } : {}),
@@ -40,7 +41,8 @@ export function readReviewRewrite(value: unknown): DesignReviewRewrite | undefin
 
 /** How many times the review judges a chapter at most: once for a review that does not rewrite. */
 export function reviewRounds(reviewing: Pick<DesignReviewing, "rewrite">): number {
-  return readReviewRewrite(reviewing.rewrite)?.maxRounds ?? 1;
+  const rewrite = readReviewRewrite(reviewing.rewrite);
+  return rewrite ? rewrite.maxRounds + (rewrite.forceFinalDecision ? 1 : 0) : 1;
 }
 
 /** The chapters the review looks at: the ones it was asked for, else every chapter of the Synopsis that is not written. */
@@ -61,8 +63,13 @@ export function nextReviewRewrite(state: Pick<AutopilotState, "design">, snapsho
   return reviewChapters(reviewing, snapshot).find((number) => {
     const review = design.reviewed?.[String(number)];
     return review !== undefined && review.overall !== null && review.overall < rewrite.targetScore && review.sig === chapterReviewSignature(snapshot, number)
-      && !rewrite.proposed?.includes(number) && (rewrite.rewrites?.[String(number)] ?? 0) < rewrite.maxRounds - 1;
+      && !rewrite.proposed?.includes(number) && (rewrite.rewrites?.[String(number)] ?? 0) < rewrite.maxRounds - (rewrite.forceFinalDecision ? 0 : 1);
   });
+}
+
+/** Whether the chapter is about to be judged after the one extra rewrite the author forced. */
+export function finalDecisionReview(rewrite: DesignReviewRewrite | undefined, chapter: number): boolean {
+  return Boolean(rewrite?.forceFinalDecision && (rewrite.rewrites?.[String(chapter)] ?? 0) >= rewrite.maxRounds);
 }
 
 /** What a review that rewrites did, for the words of its stop: the chapters judged, the ones at the target, the ones written again, and the versions that wait for the author. */

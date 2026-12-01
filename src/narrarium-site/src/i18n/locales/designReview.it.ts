@@ -183,6 +183,11 @@ const designReviewIt = {
         rounds: "Revisioni del progetto al massimo",
         roundsOption_one: "{{count}} revisione",
         roundsOption_other: "{{count}} revisioni",
+        finalDecision: {
+          label: "Chiudi con una decisione finale obbligatoria",
+          hint: "Dopo queste revisioni, il Brainstormer applica un'ultima soluzione e il direttore chiude ogni problema selezionato.",
+          oldServer: "Questo server personale è più vecchio della {{version}}: aggiornalo per usare il giro di decisione finale.",
+        },
         room: "I Fuori dal coro leggono prima il progetto",
         roomHint: "Un pre-mortem prima della revisione del direttore: alcune voci fuori dal coro dicono perché il libro fallirebbe e cosa lo renderebbe migliore. Il direttore tiene le idee utili, che entrano nella riscrittura; mai un voto.",
         money: "Tetto di spesa del libro ({{currency}})",

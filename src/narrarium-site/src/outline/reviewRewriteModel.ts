@@ -32,6 +32,7 @@ export interface RewriteSettings {
   rewrite: boolean;
   target: string;
   rounds: number;
+  forceFinalDecision?: boolean;
 }
 
 export const REWRITE_DEFAULTS: RewriteSettings = { rewrite: false, target: "", rounds: 2 };
@@ -43,13 +44,13 @@ export function reviewRequestOf(settings: RewriteSettings, chapters?: readonly n
   const request: DesignReviewRequest = chapters?.length ? { chapters: [...chapters].sort((left, right) => left - right) } : {};
   if (!settings.rewrite) return request;
   const target = Number(settings.target);
-  return { ...request, rewrite: true, review: { ...(settings.target && Number.isFinite(target) ? { targetScore: target } : {}), maxRounds: settings.rounds }, ...(from ? { from } : {}) };
+  return { ...request, rewrite: true, review: { ...(settings.target && Number.isFinite(target) ? { targetScore: target } : {}), maxRounds: settings.rounds, ...(settings.forceFinalDecision ? { forceFinalDecision: true } : {}) }, ...(from ? { from } : {}) };
 }
 
 /** The settings of a review as it was asked, to ask it again (`AutopilotDesign.lastReview`). */
 export function settingsOf(request: DesignReviewRequest | undefined): RewriteSettings {
   if (!request?.rewrite) return REWRITE_DEFAULTS;
-  return { rewrite: true, target: request.review?.targetScore !== undefined ? String(request.review.targetScore) : "", rounds: request.review?.maxRounds ?? REWRITE_DEFAULTS.rounds };
+  return { rewrite: true, target: request.review?.targetScore !== undefined ? String(request.review.targetScore) : "", rounds: request.review?.maxRounds ?? REWRITE_DEFAULTS.rounds, forceFinalDecision: request.review?.forceFinalDecision === true };
 }
 
 const entryChars = (entry: OutlineChapterEntry) => entry.title.length + entry.body.length + designText(entry.design, 12_000).length;
@@ -69,7 +70,7 @@ export function reviewEstimate(settings: AppSettings, entries: readonly OutlineC
     chapters: judged.map((entry) => ({ chars: entryChars(entry) })),
     whole: !request.chapters,
     rewrite: Boolean(request.rewrite),
-    maxRounds: request.review?.maxRounds ?? 1,
+    maxRounds: (request.review?.maxRounds ?? 1) + (request.review?.forceFinalDecision ? 1 : 0),
     judge: modelOf(settings, AI_CAPABILITIES.director),
     writer: modelOf(settings, AI_CAPABILITIES.writer),
     ...(settings.costCurrency ? { currency: settings.costCurrency } : {}),

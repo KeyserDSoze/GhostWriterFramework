@@ -111,7 +111,7 @@ export function readSolutionsStart(value: unknown): { findings: string[] } {
  * What a start asks to resolve together: these findings (their ids, at most 80, each once), and the target and the rounds of the design run when it changes them (`review`:
  * `targetScore`, `maxRounds`, whose values the design's own rule checks when the run begins). Throws for anything else.
  */
-export function readResolveStart(value: unknown): { findings: string[]; review?: { targetScore?: number | null; maxRounds?: number | null } } {
+export function readResolveStart(value: unknown): { findings: string[]; review?: { targetScore?: number | null; maxRounds?: number | null; forceFinalDecision?: boolean | null } } {
   const record = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   if (!record || Object.keys(record).some((key) => key !== "findings" && key !== "review")) throw new Error("resolve must be { findings: [the ids of the findings], review? }.");
   const findings = record.findings;
@@ -119,10 +119,10 @@ export function readResolveStart(value: unknown): { findings: string[]; review?:
     throw new Error("resolve.findings must be a list of the ids of findings of the design (at most 80).");
   }
   const review = record.review;
-  if (review !== undefined && (!review || typeof review !== "object" || Array.isArray(review) || Object.keys(review).some((key) => key !== "targetScore" && key !== "maxRounds"))) {
-    throw new Error("resolve.review takes targetScore and maxRounds.");
+  if (review !== undefined && (!review || typeof review !== "object" || Array.isArray(review) || Object.keys(review).some((key) => key !== "targetScore" && key !== "maxRounds" && key !== "forceFinalDecision"))) {
+    throw new Error("resolve.review takes targetScore, maxRounds and forceFinalDecision.");
   }
-  return { findings: [...new Set(findings as string[])], ...(review ? { review: review as { targetScore?: number | null; maxRounds?: number | null } } : {}) };
+  return { findings: [...new Set(findings as string[])], ...(review ? { review: review as { targetScore?: number | null; maxRounds?: number | null; forceFinalDecision?: boolean | null } } : {}) };
 }
 
 /**

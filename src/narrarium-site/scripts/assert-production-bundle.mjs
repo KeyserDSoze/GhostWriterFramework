@@ -287,7 +287,7 @@ report.budgets.routes = {
   // while gzip stays below its existing limit at 858_157. At /GhostWriterFramework/ the measured route graph is 2_749_548/858_157.
   // Raised in 0.167.9: the full Planning/profile redesign adds the lazy quality-dialog graph, selected-profile resolution and shared profile workspaces.
   // At /GhostWriterFramework/ it measures 2_779_350/866_539 raw/gzip bytes; keep the same release margin as the other app-shell features.
-  appShell: { rawBytes: 2_783_000, gzipBytes: 870_000 },
+  appShell: { rawBytes: 2_795_000, gzipBytes: 875_000 },
 };
 for (const [name, budget] of Object.entries(report.budgets.routes)) {
   const actual = routeGraphs[name];

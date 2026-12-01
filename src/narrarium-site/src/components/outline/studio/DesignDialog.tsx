@@ -21,8 +21,9 @@ import { MAX_MONEY_CAP, TARGET_MAX, TARGET_MIN, WILDCARDS_DESIGN_SERVER_VERSION,
 import { useRoomEstimateText } from "@/autopilot/useRoomEstimate";
 import { defaultDesignChapters, designModeBlockOf, initialDesignMode, readDesignForm, type DesignForm } from "@/outline/designModel";
 import { WorkflowFields } from "@/components/outline/studio/WorkflowFields";
+import { FinalDecisionField } from "@/components/outline/studio/FinalDecisionField";
 import { RoomSwitchField } from "@/components/outline/studio/RoomSwitchField";
-import { readWorkflowForm, serverHasDesignReview, workflowFormOf, type WorkflowForm } from "@/outline/designReviewModel";
+import { DESIGN_FINAL_DECISION_SERVER_VERSION, readWorkflowForm, serverHasDesignFinalDecision, serverHasDesignReview, workflowFormOf, type WorkflowForm } from "@/outline/designReviewModel";
 import { DESIGN_COMPLETE_SERVER_VERSION } from "@/autopilot/designComplete";
 import { useMoney } from "@/costs/useMoney";
 import type { BookStructure } from "@/types/book";
@@ -76,6 +77,7 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
     target: policy?.targetScore !== undefined ? String(policy.targetScore) : "",
     rounds: policy?.maxRounds !== undefined ? String(policy.maxRounds) : "",
     readerRounds: policy?.readerRounds !== undefined ? String(policy.readerRounds) : "",
+    forceFinalDecision: policy?.forceFinalDecision === true,
     campaignRounds: "",
     money: state && state.options.budgetLimit > 0 ? String(state.options.budgetLimit) : "",
     tokens: "",
@@ -99,6 +101,7 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
   // What the design does besides designing the chapters: the form is the one the design before it had, else the defaults; the alternatives only for a book whose concept is not made.
   const serverInfo = useAutopilotStore((store) => store.server.info);
   const reviewsSupported = book.autopilotHost !== "server" || serverInfo === null || serverHasDesignReview(serverInfo);
+  const finalDecisionSupported = book.autopilotHost !== "server" || serverInfo === null || serverHasDesignFinalDecision(serverInfo);
   const alternativesAllowed = !state?.concept.done;
   const initialWorkflow = useMemo<WorkflowForm>(() => workflowFormOf(state?.design), [state?.design]);
   const [workflowForm, setWorkflowForm] = useState<WorkflowForm>(initialWorkflow);
@@ -114,7 +117,7 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
     setWorkflowForm((now) => ({ ...now, ...patch }));
   };
   const workflow = readWorkflowForm(workflowForm, { supported: reviewsSupported, alternativesAllowed });
-  const reading = readDesignForm(form, entries);
+  const reading = readDesignForm({ ...form, forceFinalDecision: finalDecisionSupported && form.forceFinalDecision === true }, entries);
   const mode: DesignMode = form.mode ?? "plan";
   const complete = mode === "complete";
   // The room of the wildcards in this run (`ReviewPolicy.wildcards`): before the first review, before the pitches when the design proposes them and at a stall of its reviews, or before
@@ -138,7 +141,8 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
 
   const view = useBookAutopilotView(book.id);
   const inputs = useRunEstimateSources({ book, branch, structure, state, activities: view.snapshot?.activities });
-  const estimate = useMemo(() => (open && chapters > 0 ? estimateDesign(inputs.sources, state, { chapters, maxRounds, readerRounds, readers: form.readers, ...(workflow.workflow && !complete ? { workflow: workflow.workflow } : {}), ...(complete ? { mode: "complete" as const } : {}) }).estimate : null), [open, chapters, maxRounds, readerRounds, form.readers, inputs.sources, state, workflow.workflow, complete]);
+  const estimatedRounds = maxRounds + (finalDecisionSupported && form.forceFinalDecision ? 1 : 0);
+  const estimate = useMemo(() => (open && chapters > 0 ? estimateDesign(inputs.sources, state, { chapters, maxRounds: estimatedRounds, readerRounds, readers: form.readers, ...(workflow.workflow && !complete ? { workflow: workflow.workflow } : {}), ...(complete ? { mode: "complete" as const } : {}) }).estimate : null), [open, chapters, estimatedRounds, readerRounds, form.readers, inputs.sources, state, workflow.workflow, complete]);
   const roomVoices = roomBefore?.voices ?? 4;
   const roomRounds = roomBefore?.rounds ?? 1;
   const roomText = useRoomEstimateText({ on: roomOn, voices: roomVoices, chapters, server: book.autopilotHost === "server" });
@@ -248,6 +252,15 @@ export default function DesignDialog({ open, onClose, book, branch, structure, s
           ))}
           <OptionalNumberField id={`${id}-target`} label={t("autopilot.review.target.label")} value={form.target} placeholder={t("autopilot.review.target.placeholder", { score: formatCount(director.approvalScore) })} hint={t("design.dialog.target.hint")} problem={problemText(reading.review.problems.target, { min: TARGET_MIN, max: TARGET_MAX })} unit="/10" decimals onChange={(value) => change({ target: value })} />
           <OptionalNumberField id={`${id}-rounds`} label={t("design.dialog.rounds.label")} value={form.rounds} placeholder="3" hint={t("design.dialog.rounds.hint")} problem={problemText(reading.review.problems.rounds, { min: 1, max: REVIEW_MAX_ROUNDS })} onChange={(value) => change({ rounds: value })} />
+          <FinalDecisionField
+            id={`${id}-force-final`}
+            className="sm:col-span-2"
+            checked={form.forceFinalDecision === true && finalDecisionSupported}
+            disabled={!finalDecisionSupported || busy !== null || running}
+            label={t("design.dialog.finalDecision.label")}
+            hint={finalDecisionSupported ? t("design.dialog.finalDecision.hint") : t("design.dialog.finalDecision.oldServer", { version: DESIGN_FINAL_DECISION_SERVER_VERSION })}
+            onChange={(checked) => change({ forceFinalDecision: checked })}
+          />
           <OptionalNumberField id={`${id}-reader-rounds`} label={t("design.dialog.readerRounds.label")} value={form.readerRounds} placeholder="1" hint={t("design.dialog.readerRounds.hint")} problem={problemText(reading.review.problems.readerRounds, { min: 1, max: REVIEW_MAX_ROUNDS })} disabled={!form.readers} onChange={(value) => change({ readerRounds: value })} />
           <OptionalNumberField
             id={`${id}-money`}

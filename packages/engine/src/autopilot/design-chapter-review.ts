@@ -10,6 +10,7 @@ import { isItalian, truncate } from "../util/text.js";
 import { chapterReviewSignature, nextChapterReview } from "./design-flow.js";
 import { DESIGN_SUMMARY_CHARACTERS, DESIGN_WEAK_SCORE, type DesignCriterionScore } from "./design-review-types.js";
 import { DESIGN_RUBRIC_TOKENS, designRubricRule, readDesignRubric, recordRubric, rubricOverall, rubricLine, weakCriteria } from "./design-rubric.js";
+import { finalDecisionReview, readReviewRewrite } from "./design-review-rounds.js";
 import { DESIGN_CHAPTER_REVIEW_TOOL, DESIGN_PANEL_ROLE } from "./prompts.js";
 import { authorRules, bookHeader, briefBlock, data, designContext, directorGuidance, directorTaste, outlineOf, outputLimit, request, stableFirst, type TaskContext, type TaskResult } from "./tasks.js";
 import { designRoomSection } from "../wildcards/design-room-points.js";
@@ -105,6 +106,8 @@ export async function runDesignChapterReview(ctx: TaskContext): Promise<TaskResu
   const structure = entries.length > STRUCTURE_CHAPTERS
     ? entries.filter((entry) => entry.number >= batch.from - STRUCTURE_CHAPTERS / 2 && entry.number <= batch.to + STRUCTURE_CHAPTERS / 2)
     : entries;
+  const rewrite = readReviewRewrite(design.reviewing?.rewrite);
+  const finalDecision = asked.some((number) => finalDecisionReview(rewrite, number));
   const response = await ctx.ai({
     capability: AI_CAPABILITIES.director,
     label: "autopilot:design-chapter-review",
@@ -127,6 +130,7 @@ export async function runDesignChapterReview(ctx: TaskContext): Promise<TaskResu
       `Review the design of ${asked.length === 1 ? `chapter ${asked[0]}` : `chapters ${asked.join(", ")}`} of the book, each with the chapters beside it, before any prose is written. ${design.reviewing ? "This is a review on request of the design as it is now." : `Round ${round} of the design${round > 1 ? ": the design was rewritten since the last round, so judge the chapters as they are now" : ""}.`}`,
       ...designRubricRule("applicable"),
       "For every chapter give its verdict (ok: it can be written as it is; revise: a criterion falls short and its design should change) and a summary of what works and what to change.",
+      finalDecision ? "This is the one forced final decision review: judge the Brainstormer's final resolution as the last version. Do not ask for another proposal; decide what remains as settled guidance." : "",
       room.rule,
       authorRules(ctx, false),
     ])),

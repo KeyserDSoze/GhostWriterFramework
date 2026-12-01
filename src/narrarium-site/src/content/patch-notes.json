@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.29",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Choose whether Autopilot must decide",
+      "summary": "Design, review and finding-resolution runs can now opt into one final Brainstormer and director decision after the ordinary rounds.",
+      "changes": [
+        "Off by default: the run stops after its normal rounds and leaves unresolved findings as open guidance without waiting for an answer.",
+        "When forced: the Brainstormer makes one last proposal, the director decides it, and the remaining blocking findings are closed without another loop.",
+        "The same checkbox works in the browser and on a current personal server."
+      ]
+    },
+    "it": {
+      "title": "Scegli se l'Autopilot deve decidere",
+      "summary": "Progettazione, review e risoluzione dei problemi possono ora chiedere una decisione finale di Brainstormer e direttore dopo i giri ordinari.",
+      "changes": [
+        "Spento per default: la corsa termina dopo i giri normali e lascia i problemi non risolti come indicazioni aperte, senza attendere una risposta.",
+        "Obbligatorio: il Brainstormer fa un'ultima proposta, il direttore decide e i problemi bloccanti rimasti vengono chiusi senza un altro ciclo.",
+        "La stessa spunta funziona nel browser e su un server personale aggiornato."
+      ]
+    }
+  },
+  {
     "version": "0.167.28",
     "date": "2026-12-01",
     "en": {

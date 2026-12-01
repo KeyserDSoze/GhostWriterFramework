@@ -7,12 +7,14 @@ import { appendOutlineJournal, outlineJournalChaptersOf } from "../book/outline-
 import { outlineReviewVersionChange, outlineReviewVersionPath } from "../book/outline-review.js";
 import { OUTLINE_CHANGES_FILE } from "../book/paths.js";
 import type { BookFileChange } from "../book/store.js";
+import { brainstormerPrompt } from "../profiles/brainstormer.js";
 import { asRecord, asString } from "../util/json.js";
 import { clipText, isItalian, languageName, truncate } from "../util/text.js";
 import { findingNote } from "./design-coherence.js";
 import { readReviewRewrite } from "./design-review-rounds.js";
 import { rubricProposals, weakCriteria } from "./design-rubric.js";
 import { DESIGN_REVIEW_REWRITE_TOOL } from "./synopsis-merge-tool.js";
+import { designArchitectSystem } from "./prompts.js";
 import { authorRules, bookHeader, data, outlineOf, outputLimit, request, type TaskContext, type TaskResult } from "./tasks.js";
 import { designRoomRewriteSection } from "../wildcards/design-room-points.js";
 
@@ -68,14 +70,14 @@ export async function runDesignReviewRewrite(ctx: TaskContext): Promise<TaskResu
   // What the review did so far, read once and kept back in the state as read (the run saves it with the step).
   reviewing.rewrite = rewrite;
   const key = String(chapter);
-  const rounds = rewrite.maxRounds;
+  const rounds = rewrite.maxRounds + (rewrite.forceFinalDecision ? 1 : 0);
   const review = design.reviewed?.[key];
   const target = rewrite.targetScore;
   const all = await outlineOf(ctx).chapters();
   const now = all.find((entry) => entry.number === chapter) ?? null;
   if (!now || now.unreadable) {
     // An entry that is gone, or cannot be read, is not written again: the review goes on with the others.
-    rewrite.rewrites = { ...rewrite.rewrites, [key]: rounds };
+    rewrite.rewrites = { ...rewrite.rewrites, [key]: Math.max(0, rounds - 1) };
     ctx.insight("info", italian ? `Il capitolo ${chapter} non si legge più nella Sinossi: la revisione non lo riscrive.` : `Chapter ${chapter} cannot be read in the Synopsis any more: the review does not write it again.`);
     return { changes: [], summary: italian ? "Capitolo saltato." : "Chapter skipped." };
   }
@@ -85,6 +87,7 @@ export async function runDesignReviewRewrite(ctx: TaskContext): Promise<TaskResu
   const proposals = rubricProposals(latest, 4);
   const findings = (design.coherence?.findings ?? []).filter((finding) => (finding.status === "open" || finding.status === "fixing") && (finding.chapters.includes(chapter) || finding.requires.includes(chapter))).slice(0, 6);
   const round = (rewrite.rewrites?.[key] ?? 0) + 1;
+  const finalDecision = Boolean(rewrite.forceFinalDecision && round === rounds - 1);
   // What the director accepted of the room of the wildcards before this review (`WildcardsPolicy.review`), when it was asked: material for the chapter written again.
   const room = designRoomRewriteSection(ctx.state);
   const judgement = [
@@ -97,9 +100,10 @@ export async function runDesignReviewRewrite(ctx: TaskContext): Promise<TaskResu
   const response = await ctx.ai({
     capability: AI_CAPABILITIES.writer,
     label: `autopilot:design-review-rewrite:${chapter}`,
-    system: REWRITE_SYSTEM,
+    system: finalDecision ? `${designArchitectSystem(ctx.language, ctx.brainstormer ? brainstormerPrompt(ctx.brainstormer) : null)}\n\n${REWRITE_SYSTEM}` : REWRITE_SYSTEM,
     user: `${request([
       `Write the entry of chapter ${chapter} again so that it reaches ${target}/10 (time ${round} of at most ${Math.max(1, rounds - 1)}), from THE VERSION BEFORE and THE VERSION NOW, in ${languageName(ctx.language)}.`,
+      finalDecision ? "This is the one forced final decision round: choose and apply one coherent final resolution for every problem, instead of offering alternatives. The director judges this exact version next." : "",
       "Return the whole entry: its title, what happens, its design, and a note of what you changed.",
       room.rule,
       authorRules(ctx),

@@ -22,12 +22,10 @@ const TIMEOUT_PHASES: readonly AiTimeoutPhase[] = ["start", "idle", "total"];
 /** The runner stopped before another identical successful step: the planner selected the same unfinished work again. */
 export class AutopilotNoProgressError extends Error {
   readonly code = "autopilot_no_progress";
-  readonly progress: { attempts: number; marker: string };
 
   constructor(task: string, marker: string, attempts: number) {
-    super(`The autopilot stopped after ${attempts} identical successful attempts of "${task}": the planner still selected the same unfinished work. Work marker: ${marker}.`);
+    super(`The autopilot stopped "${task}" after ${attempts} identical successful attempts. Marker: ${marker}.`);
     this.name = "AutopilotNoProgressError";
-    this.progress = { attempts, marker };
   }
 }
 
@@ -92,13 +90,6 @@ function shortText(value: unknown): string | undefined {
   // Cut first, so that a text of any size costs the same to redact; a credential cut in two is left in the part that is cut away, or is shorter than what the pattern knows.
   const text = clipText(redactSecrets(clipText(value, MAX_DETAIL_CHARACTERS * 4)).replace(/\s+/g, " ").trim(), MAX_DETAIL_CHARACTERS).trim();
   return text || undefined;
-}
-
-function progressDetail(value: unknown): AutopilotErrorDetail["progress"] {
-  const source = record(value);
-  const attempts = typeof source.attempts === "number" && Number.isInteger(source.attempts) && source.attempts >= 1 && source.attempts <= MAX_RETRY_COUNT ? source.attempts : undefined;
-  const marker = shortText(source.marker);
-  return attempts !== undefined && marker ? { attempts, marker } : undefined;
 }
 
 function httpStatus(value: unknown): number | undefined {
@@ -290,7 +281,6 @@ function detailOf(error: unknown): AutopilotErrorDetail {
   const model = shortText(source.model) ?? shortText(target.model);
   const provider = shortText(source.provider) ?? shortText(target.provider);
   const integration = shortText(source.integrationId) ?? shortText(target.integrationId);
-  const progress = progressDetail(source.progress);
   // What the provider asked to wait, when it said: a 429 or a 503 with `Retry-After`. The client folds the wait of an earlier candidate into the error it ends with, so that the run waits
   // long enough; for any other status it is not what this failure says, and is left out.
   const retryAfterMs = status === 429 || status === 503 ? waitMilliseconds(source.retryAfterMs) : undefined;
@@ -316,7 +306,6 @@ function detailOf(error: unknown): AutopilotErrorDetail {
     ...(model ? { model } : {}),
     ...(provider ? { provider } : {}),
     ...(integration ? { integration } : {}),
-    ...(progress ? { progress } : {}),
     ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(phase ? { timeoutPhase: phase } : {}),
@@ -388,7 +377,6 @@ export function normalizeErrorDetail(value: unknown): AutopilotErrorDetail | und
   const model = shortText(source.model);
   const provider = shortText(source.provider);
   const integration = shortText(source.integration);
-  const progress = progressDetail(source.progress);
   const retryAfterMs = waitMilliseconds(source.retryAfterMs);
   const attempt = retryCount(source.attempt);
   const retries = retryCount(source.retries);
@@ -408,7 +396,6 @@ export function normalizeErrorDetail(value: unknown): AutopilotErrorDetail | und
     ...(model ? { model } : {}),
     ...(provider ? { provider } : {}),
     ...(integration ? { integration } : {}),
-    ...(progress ? { progress } : {}),
     ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     ...(attempt !== undefined ? { attempt } : {}),
     ...(retries !== undefined ? { retries } : {}),

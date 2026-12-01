@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, asksDesignReview, serverSupportsDesignReview } from "narrarium-engine";
+import { SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, asksDesignFinalDecision, asksDesignReview, serverSupportsDesignFinalDecision, serverSupportsDesignReview } from "narrarium-engine";
 import { createFakeAutopilotAi } from "narrarium-engine/testing";
 import * as testing from "../dist/testing.mjs";
 import { withServer } from "./helpers.mjs";
@@ -24,6 +24,8 @@ test("#108: `info.features` announces `autopilot-design-review`, and the refusal
     assert.equal(SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, "autopilot-design-review");
     assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW));
     assert.equal(serverSupportsDesignReview(info), true);
+    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION));
+    assert.equal(serverSupportsDesignFinalDecision(info), true);
     assert.equal(new Set(info.features).size, info.features.length, "each feature once");
   });
   for (const [code, status] of [["unknown_pitch", 400], ["unknown_finding", 400], ["no_pitches", 409], ["pitch_locked", 409], ["design_active", 409], ["design_no_chapters", 409], ["no_findings", 409], ["not_fixable", 409]]) {
@@ -38,12 +40,13 @@ test("#108: a design with a workflow is validated by the engine, and what asks f
   assert.equal(asksDesignReview({ reviewOnly: true }), true);
   assert.equal(asksDesignReview({ workflow: { rubric: false, alternatives: 0 } }), false, "what takes it all back is sent anywhere");
   assert.equal(asksDesignReview({ workflow: null }), false);
+  assert.equal(asksDesignFinalDecision({ design: { review: { forceFinalDecision: true } } }), true);
   assert.equal(asksDesignReview(false), false);
   assert.equal(asksDesignReview("yes"), false);
   await withServer(async (server, client) => {
     await seededBook(client, "b", { chapters: 0 });
     const api = await rawApi(server);
-    for (const design of [{ workflow: true }, { workflow: { alternatives: 1 } }, { workflow: { pitchChoice: "reader" } }, { workflow: { rubrics: true } }, { reviewOnly: "yes" }, { reviewOnly: true, chapters: 3 }]) {
+    for (const design of [{ workflow: true }, { workflow: { alternatives: 1 } }, { workflow: { pitchChoice: "reader" } }, { workflow: { rubrics: true } }, { reviewOnly: "yes" }, { reviewOnly: { review: { forceFinalDecision: true } } }, { reviewOnly: true, chapters: 3 }]) {
       const answer = await api("POST", "/api/v1/books/b/autopilot/start", { design, options: OPTIONS });
       assert.deepEqual([answer.status, answer.json?.code], [400, "invalid_request"], JSON.stringify(design));
     }

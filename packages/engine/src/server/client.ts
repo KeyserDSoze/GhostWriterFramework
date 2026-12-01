@@ -33,6 +33,8 @@ import {
   asksReviewBookRound,
   asksWildcards,
   asksDesignReview,
+  asksDesignFinalDecision,
+  serverSupportsDesignFinalDecision,
   CAMPAIGN_FEATURES,
   verifyServerIdentity,
   type AskDirectorRequest,
@@ -310,6 +312,9 @@ export class NarrariumServerClient {
     if (asksDesignWildcards(review) && !serverSupportsDesignWildcards(info)) {
       throw new ServerRequestError(`This personal server does not know the room of the wildcards before the pitches, at a stall of the reviews of a design, before a review on request or before «Review and complete» (it does not announce the feature autopilot-wildcards-design): it would consult nobody there. Update the server, or leave pitches, designPlateau, review and complete out of wildcards.`, 501, "feature_unavailable");
     }
+    if (asksDesignFinalDecision({ options: { review } }) && !serverSupportsDesignFinalDecision(info)) {
+      throw new ServerRequestError("This personal server does not have the final Brainstormer/Director decision round (it does not announce autopilot-design-final-decision). Update the server, or leave forceFinalDecision out.", 501, "feature_unavailable");
+    }
     if (longRetry !== undefined && !serverSupportsAutopilotRetry(info)) {
       throw new ServerRequestError(`This personal server does not have "Retry later" (it does not announce the feature autopilot-retry): update the server, or leave longRetry out.`, 501, "feature_unavailable");
     }
@@ -338,6 +343,9 @@ export class NarrariumServerClient {
     // The reviews of a design go only to a server that has them: an older one refuses a design with a key it does not know.
     if (asksDesignReview(options?.design) && !serverSupportsDesignReview(info)) {
       throw new ServerRequestError("This personal server does not have the reviews of a design (it does not announce the feature autopilot-design-review): it would refuse the design. Update the server, or leave the workflow and the review on request out.", 501, "feature_unavailable");
+    }
+    if (asksDesignFinalDecision(options) && !serverSupportsDesignFinalDecision(info)) {
+      throw new ServerRequestError("This personal server does not have the final Brainstormer/Director decision round (it does not announce autopilot-design-final-decision). Update the server, or turn that option off.", 501, "feature_unavailable");
     }
     // A review on request with a target, rounds or a rewrite goes only to a server whose engine has them: an older one refuses them.
     if (asksReviewRewrite(options?.design) && !serverSupportsDesignReviewRewrite(info)) {

@@ -176,14 +176,6 @@ test("a routing limit's refusal says in its detail which limit stopped the call,
   assert.equal(engine.classifyAutopilotError(new AiRoutingBudgetError("an older engine's refusal")).detail.budget, undefined, "an older refusal has none, and is still budget");
 });
 
-test("a no-progress safety stop keeps the completed attempts and the bounded work marker through a save", () => {
-  const error = new AutopilotNoProgressError("design-finding-solutions", "design-finding-solutions:findings:a-0123abcd", 3);
-  const found = engine.classifyAutopilotError(error);
-  assert.equal(found.kind, "progress");
-  assert.deepEqual(found.detail.progress, { attempts: 3, marker: "design-finding-solutions:findings:a-0123abcd" });
-  assert.deepEqual(engine.normalizeErrorDetail(JSON.parse(JSON.stringify(found.detail))).progress, found.detail.progress);
-});
-
 test("a failure whose fallbacks a routing limit left out keeps its own kind, and says the limit in its detail; a window that is the default says so in the route", () => {
   const failed = new AiProviderError("HTTP 503: down", 503, true, { route: [{ position: 0, integrationId: "a", integrationName: "A", provider: "openai", model: "m", outcome: "failed", status: 503 }, { position: 1, integrationId: "b", integrationName: "B", provider: "openai", model: "n", outcome: "left-out", leftOut: "budget" }] });
   failed.budget = { limit: "cost", estimated: 1.2, allowed: 0.5 };

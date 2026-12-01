@@ -216,6 +216,7 @@ export function normalizeCoherence(value: unknown): DesignCoherence | undefined 
 
 /** The parts of a design that its reviews wrote, from a file: what `normalizeDesign` adds to the design of every engine before. */
 export function normalizeDesignReviews(source: Record<string, unknown>): Partial<AutopilotDesign> {
+  const finalDecisionAt = moment(source.finalDecisionAt);
   const workflow = normalizeWorkflow(source.workflow);
   const rubric = normalizeRubrics(source.rubric);
   const reviewed = normalizeReviewed(source.reviewed);
@@ -226,7 +227,7 @@ export function normalizeDesignReviews(source: Record<string, unknown>): Partial
   const solving = recordOf(source.solving) as DesignSolving | undefined;
   const alternatives = normalizeAlternatives(source.alternatives);
   const coherence = normalizeCoherence(source.coherence);
-  return { ...(workflow ? { workflow } : {}), ...(rubric ? { rubric } : {}), ...(reviewed ? { reviewed } : {}), ...(reviewing ? { reviewing } : {}), ...(lastReview ? { lastReview } : {}), ...(solving ? { solving } : {}), ...(alternatives ? { alternatives } : {}), ...(coherence ? { coherence } : {}) };
+  return { ...(finalDecisionAt ? { finalDecisionAt } : {}), ...(workflow ? { workflow } : {}), ...(rubric ? { rubric } : {}), ...(reviewed ? { reviewed } : {}), ...(reviewing ? { reviewing } : {}), ...(lastReview ? { lastReview } : {}), ...(solving ? { solving } : {}), ...(alternatives ? { alternatives } : {}), ...(coherence ? { coherence } : {}) };
 }
 
 /** What a design does besides the plain design, every part resolved: off while the design says nothing of it. */

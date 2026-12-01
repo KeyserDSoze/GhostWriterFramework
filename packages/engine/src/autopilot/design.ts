@@ -83,9 +83,13 @@ export function normalizeDesignStart(value: unknown): DesignStartInput | false |
     input.chapters = chapters;
   }
   if (source.review !== undefined) {
-    if (source.review !== null && (typeof source.review !== "object" || Array.isArray(source.review))) throw new AutopilotDesignError("invalid_request", "design.review must be { targetScore?, maxRounds?, readerRounds? } or null.");
-    if (source.review && Object.keys(source.review).some((key) => key !== "targetScore" && key !== "maxRounds" && key !== "readerRounds")) {
-      throw new AutopilotDesignError("invalid_request", "design.review takes targetScore, maxRounds and readerRounds.");
+    if (source.review !== null && (typeof source.review !== "object" || Array.isArray(source.review))) throw new AutopilotDesignError("invalid_request", "design.review must be { targetScore?, maxRounds?, readerRounds?, forceFinalDecision? } or null.");
+    if (source.review && Object.keys(source.review).some((key) => key !== "targetScore" && key !== "maxRounds" && key !== "readerRounds" && key !== "forceFinalDecision")) {
+      throw new AutopilotDesignError("invalid_request", "design.review takes targetScore, maxRounds, readerRounds and forceFinalDecision.");
+    }
+    if (source.review) {
+      const force = (source.review as Record<string, unknown>).forceFinalDecision;
+      if (force !== undefined && force !== true && force !== false && force !== null) throw new AutopilotDesignError("invalid_request", "design.review.forceFinalDecision must be true, false or null.");
     }
     input.review = source.review as DesignStartInput["review"];
   }
@@ -128,8 +132,8 @@ function readReviewOnly(source: Record<string, unknown>): NonNullable<DesignStar
   }
   if (record.review !== undefined) {
     const review = record.review;
-    if (typeof review !== "object" || review === null || Array.isArray(review) || Object.keys(review).some((key) => key !== "targetScore" && key !== "maxRounds")) {
-      throw new AutopilotDesignError("invalid_request", "design.reviewOnly.review must be { targetScore?, maxRounds? }.");
+    if (typeof review !== "object" || review === null || Array.isArray(review) || Object.keys(review).some((key) => key !== "targetScore" && key !== "maxRounds" && key !== "forceFinalDecision")) {
+      throw new AutopilotDesignError("invalid_request", "design.reviewOnly.review must be { targetScore?, maxRounds?, forceFinalDecision? }.");
     }
     const { targetScore, maxRounds } = review as { targetScore?: unknown; maxRounds?: unknown };
     const policy: NonNullable<DesignReviewRequest["review"]> = {};
@@ -141,6 +145,11 @@ function readReviewOnly(source: Record<string, unknown>): NonNullable<DesignStar
       if (typeof maxRounds !== "number" || !Number.isSafeInteger(maxRounds) || maxRounds < 1 || maxRounds > REVIEW_MAX_ROUNDS) throw new AutopilotDesignError("invalid_request", `design.reviewOnly.review.maxRounds must be a whole number from 1 to ${REVIEW_MAX_ROUNDS}.`);
       if (maxRounds > 1 && !request.rewrite) throw new AutopilotDesignError("invalid_request", "design.reviewOnly.review.maxRounds above 1 writes the chapters again: it asks rewrite.");
       policy.maxRounds = maxRounds;
+    }
+    if (record.review && (review as Record<string, unknown>).forceFinalDecision !== undefined) {
+      if ((review as Record<string, unknown>).forceFinalDecision !== true) throw new AutopilotDesignError("invalid_request", "design.reviewOnly.review.forceFinalDecision must be true.");
+      policy.forceFinalDecision = true;
+      if (!request.rewrite) throw new AutopilotDesignError("invalid_request", "design.reviewOnly.review.forceFinalDecision needs rewrite: the Brainstormer must have one final pass.");
     }
     if (Object.keys(policy).length) request.review = policy;
   }
@@ -161,11 +170,12 @@ function policyOf(update: DesignStartInput["review"], base: DesignPolicy | undef
   if (update === null) return undefined;
   const policy = normalizeReviewPolicy(update ?? {}, base);
   if (!policy) return undefined;
-  const { targetScore, maxRounds, readerRounds } = policy;
+  const { targetScore, maxRounds, readerRounds, forceFinalDecision } = policy;
   const design: DesignPolicy = {};
   if (targetScore !== undefined) design.targetScore = targetScore;
   if (maxRounds !== undefined) design.maxRounds = maxRounds;
   if (readerRounds !== undefined) design.readerRounds = readerRounds;
+  if (forceFinalDecision) design.forceFinalDecision = true;
   return Object.keys(design).length ? design : undefined;
 }
 
@@ -205,6 +215,7 @@ export function beginDesign(state: AutopilotState, input: DesignStartInput, cont
     chapters,
     ...(review ? { review } : {}),
     rounds: going?.rounds ?? [],
+    ...(review?.forceFinalDecision && going?.finalDecisionAt ? { finalDecisionAt: going.finalDecisionAt } : {}),
     ...(going?.escalated ? { escalated: true } : {}),
     pauseAfterPlan,
     ...(previous?.ledgers ? { ledgers: previous.ledgers } : {}),
@@ -286,6 +297,7 @@ function beginCompletion(state: AutopilotState, input: DesignStartInput, context
     chapters: context.outlineChapters,
     ...(review ? { review } : {}),
     rounds: going?.rounds ?? [],
+    ...(review?.forceFinalDecision && going?.finalDecisionAt ? { finalDecisionAt: going.finalDecisionAt } : {}),
     pauseAfterPlan,
     ...(previous?.ledgers ? { ledgers: previous.ledgers } : {}),
     mode: "complete",

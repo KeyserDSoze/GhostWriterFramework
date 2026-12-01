@@ -183,6 +183,11 @@ const designReviewEn = {
         rounds: "Reviews of the design at most",
         roundsOption_one: "{{count}} review",
         roundsOption_other: "{{count}} reviews",
+        finalDecision: {
+          label: "End with one forced final decision",
+          hint: "After these reviews, the Brainstormer applies one last resolution and the director closes every selected problem.",
+          oldServer: "This personal server is older than {{version}}: update it to use the final decision round.",
+        },
         room: "The wildcards read the design first",
         roomHint: "A pre-mortem before the director's review: a few voices from outside the choir say why the book would fail and what would make it better. The director keeps the ideas that help, and they go into the rewrite; never a score.",
         money: "Money cap of the book ({{currency}})",

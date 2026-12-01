@@ -17,11 +17,11 @@ describe("the start that resolves problems together", () => {
   it("defaults to the design's rounds within two and five, the room as the policy says it, and the book's money cap", () => {
     expect(RESOLVE_ROUNDS).toEqual([2, 3, 4, 5]);
     expect(resolveDefaults(null)).toEqual({ target: "", rounds: 3, room: false, money: "" });
-    const state = stateOf({ review: { maxRounds: 1 } }, (value) => {
+    const state = stateOf({ review: { maxRounds: 1, forceFinalDecision: true } }, (value) => {
       value.options.budgetLimit = 4.5;
       value.options.review = { wildcards: { design: true } };
     });
-    expect(resolveDefaults(state)).toEqual({ target: "", rounds: 2, room: true, money: "4.5" });
+    expect(resolveDefaults(state)).toEqual({ target: "", rounds: 2, room: true, money: "4.5", forceFinalDecision: true });
     expect(resolveDefaults(stateOf({ review: { maxRounds: 9 } })).rounds).toBe(5);
   });
 
@@ -35,7 +35,7 @@ describe("the start that resolves problems together", () => {
   it("asks the target only when the author chose one, the rounds always, and the room only when its switch changes the policy", () => {
     const views = viewsOf([finding({ id: "a-00000001", text: "One." }), finding({ id: "a-00000002", text: "Two." })]);
     expect(resolveStartOf(views, { target: "", rounds: 3, room: false, money: "" }, undefined)).toEqual({ resolve: { findings: ["a-00000001", "a-00000002"], review: { maxRounds: 3 } }, options: { budgetLimit: 0 } });
-    expect(resolveStartOf(views.slice(0, 1), { target: "9", rounds: 5, room: true, money: "10" }, { design: true })).toEqual({ resolve: { findings: ["a-00000001"], review: { targetScore: 9, maxRounds: 5 } }, options: { budgetLimit: 10, review: { wildcards: { design: true } } } });
+    expect(resolveStartOf(views.slice(0, 1), { target: "9", rounds: 5, room: true, money: "10", forceFinalDecision: true }, { design: true })).toEqual({ resolve: { findings: ["a-00000001"], review: { targetScore: 9, maxRounds: 5, forceFinalDecision: true } }, options: { budgetLimit: 10, review: { wildcards: { design: true } } } });
     expect(resolveStartOf(views.slice(0, 1), { target: "", rounds: 2, room: false, money: "" }, null).options).toEqual({ budgetLimit: 0, review: { wildcards: null } });
   });
 

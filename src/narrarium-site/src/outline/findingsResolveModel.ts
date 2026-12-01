@@ -34,6 +34,7 @@ export interface ResolveSettings {
   rounds: number;
   room: boolean;
   money: string;
+  forceFinalDecision?: boolean;
 }
 
 /** Whether a finding can be resolved together with others: the autopilot may rewrite something of it, and it is not being fixed or fixed. */
@@ -50,6 +51,7 @@ export function resolveDefaults(state: Pick<AutopilotState, "design" | "options"
     rounds: Math.min(RESOLVE_ROUNDS[RESOLVE_ROUNDS.length - 1], Math.max(RESOLVE_ROUNDS[0], rounds)),
     room: state?.options.review?.wildcards?.design === true,
     money: cap > 0 ? String(cap) : "",
+    ...(state?.design?.review?.forceFinalDecision ? { forceFinalDecision: true } : {}),
   };
 }
 
@@ -66,7 +68,7 @@ export function readResolveMoney(text: string): { value: number; problem: "numbe
 export function resolveStartOf(findings: readonly FindingView[], settings: ResolveSettings, room: WildcardsPolicy | null | undefined): StartOptions {
   const target = typedNumber(settings.target);
   return {
-    resolve: { findings: findings.map((view) => view.finding.id), review: { ...(target !== null && Number.isFinite(target) ? { targetScore: target } : {}), maxRounds: settings.rounds } },
+    resolve: { findings: findings.map((view) => view.finding.id), review: { ...(target !== null && Number.isFinite(target) ? { targetScore: target } : {}), maxRounds: settings.rounds, ...(settings.forceFinalDecision ? { forceFinalDecision: true } : {}) } },
     options: { budgetLimit: readResolveMoney(settings.money).value, ...(room !== undefined ? { review: { wildcards: room } } : {}) },
   };
 }

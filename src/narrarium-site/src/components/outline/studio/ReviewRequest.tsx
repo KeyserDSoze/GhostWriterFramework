@@ -20,6 +20,8 @@ export interface ReviewRequestProps {
   estimateOf?: (request: DesignReviewRequest) => string | null;
   /** The personal server cannot write the chapters again (`autopilot-design-review-rewrite`). */
   serverWithoutRewrite?: boolean;
+  /** The personal server cannot make one final decisive round. */
+  serverWithoutFinalDecision?: boolean;
   /** The last review asked (`AutopilotDesign.lastReview`): «Review again» asks it as it was. */
   lastReview?: DesignReviewRequest;
   /** What else every review is asked with: the switch of the room of the wildcards before it. */
@@ -30,16 +32,20 @@ export interface ReviewRequestProps {
  * «Review the design»: a review on request of the whole design, or of one chapter with the chapters beside it, and with «Write again the chapters under the target» a
  * review to a target and rounds that rewrites what falls short (#131). «Review again» asks the last review as it was, with one click.
  */
-export function ReviewRequest({ chapters, block, starting, onReview, estimateOf, serverWithoutRewrite = false, lastReview, children }: ReviewRequestProps) {
+export function ReviewRequest({ chapters, block, starting, onReview, estimateOf, serverWithoutRewrite = false, serverWithoutFinalDecision = false, lastReview, children }: ReviewRequestProps) {
   const { t } = useTranslation();
   const id = useId();
   const [chapter, setChapter] = useState<string>("");
   const [settings, setSettings] = useState<RewriteSettings>(REWRITE_DEFAULTS);
   const chosen = chapter || String(chapters[0]?.number ?? "");
   const blocked = block !== null || starting;
-  const effective: RewriteSettings = serverWithoutRewrite ? { ...settings, rewrite: false } : settings;
+  const effective: RewriteSettings = serverWithoutRewrite
+    ? { ...settings, rewrite: false, forceFinalDecision: false }
+    : serverWithoutFinalDecision
+      ? { ...settings, forceFinalDecision: false }
+      : settings;
   const estimate = estimateOf?.(reviewRequestOf(effective)) ?? null;
-  const again = lastReview && !(serverWithoutRewrite && lastReview.rewrite) ? lastReview : undefined;
+  const again = lastReview && !(serverWithoutRewrite && lastReview.rewrite) && !(serverWithoutFinalDecision && lastReview.review?.forceFinalDecision) ? lastReview : undefined;
   const lastSettings = settingsOf(again);
   const describe = (request: DesignReviewRequest) => [
     request.chapters?.length ? t("designReview.request.againChapters", { count: request.chapters.length, list: request.chapters.join(", ") }) : t("designReview.request.againWhole"),
@@ -76,7 +82,7 @@ export function ReviewRequest({ chapters, block, starting, onReview, estimateOf,
           <p className="text-xs text-muted-foreground">{t(effective.rewrite ? "designReview.request.chapterRewriteHint" : "designReview.request.chapterHint")}</p>
         </div>
       </div>
-      <ReviewRewriteFields value={settings} onChange={setSettings} disabled={blocked} serverWithout={serverWithoutRewrite} estimate={estimate} />
+      <ReviewRewriteFields value={settings} onChange={setSettings} disabled={blocked} serverWithout={serverWithoutRewrite} serverWithoutFinalDecision={serverWithoutFinalDecision} estimate={estimate} />
       {children}
       {again && (
         <div data-review-again-block="" className="flex flex-col gap-1">

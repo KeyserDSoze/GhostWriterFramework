@@ -9,6 +9,11 @@ const reviewRewriteIt = {
     rounds: "Quante volte al massimo si giudica un capitolo",
     roundsOption_one: "{{count}} volta",
     roundsOption_other: "{{count}} volte",
+    finalDecision: {
+      label: "Chiudi con una decisione finale obbligatoria",
+      hint: "Dopo i giudizi ordinari, il Brainstormer fa un'ultima riscrittura e il direttore decide il risultato. Non è permesso un altro giro.",
+      oldServer: "Questo server personale è più vecchio della {{version}}: aggiornalo per usare il giro di decisione finale.",
+    },
     estimate: "Circa {{calls}} chiamate · {{cost}}",
     noPrice: "nessun prezzo per questo modello",
     blocked: "Questo server personale non può riscrivere i capitoli (serve la versione {{version}} o successiva): aggiornalo, o chiedi la revisione senza riscrivere.",

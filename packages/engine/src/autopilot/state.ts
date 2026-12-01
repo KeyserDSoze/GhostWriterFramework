@@ -1188,7 +1188,7 @@ export function withoutStopCause(state: AutopilotState): AutopilotState {
   return rest;
 }
 
-const DESIGN_OUTCOMES: readonly DesignOutcome[] = ["target", "unchanged", "rounds", "plateau", "author"];
+const DESIGN_OUTCOMES: readonly DesignOutcome[] = ["target", "unchanged", "rounds", "plateau", "decided", "author"];
 const DIGEST_SHAPE = /^[a-f0-9]{8,64}$/;
 
 /** The design run as a file says it (`AutopilotDesign`); `undefined` when it says none, or nothing that a design is made of. */
@@ -1202,6 +1202,7 @@ export function normalizeDesign(value: unknown): AutopilotDesign | undefined {
   if (review?.targetScore !== undefined) policy.targetScore = review.targetScore;
   if (review?.maxRounds !== undefined) policy.maxRounds = review.maxRounds;
   if (review?.readerRounds !== undefined) policy.readerRounds = review.readerRounds;
+  if (review?.forceFinalDecision) policy.forceFinalDecision = true;
   const rounds: DesignRound[] = [];
   for (const item of asArray(source.rounds).slice(-MAX_REVIEW_ROUNDS_KEPT)) {
     const round = asRecord(item);
@@ -1268,7 +1269,7 @@ export function summarizeDesign(design: AutopilotDesign | undefined): AutopilotD
     active: !design.endedAt,
     chapters: design.chapters,
     rounds: design.rounds.length,
-    maxRounds: designMaxRounds(design),
+    maxRounds: designMaxRounds(design) + (design.review?.forceFinalDecision ? 1 : 0),
     ...(design.review?.targetScore !== undefined ? { targetScore: design.review.targetScore } : {}),
     ...(last ? { lastScore: last.score } : {}),
     ...(design.endedAt ? { endedAt: design.endedAt, outcome: design.outcome } : {}),

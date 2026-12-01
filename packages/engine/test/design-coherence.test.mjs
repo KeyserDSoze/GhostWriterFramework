@@ -277,6 +277,14 @@ test("the director's decisions name findings there are, once, as confirm or dism
   const applied = applyFindingDecisions(list, ok, "2026-11-28T10:00:00.000Z");
   assert.deepEqual([applied[0].status, applied[0].decision], ["dismissed", { by: "director", reason: "The design already answers it.", at: "2026-11-28T10:00:00.000Z" }]);
   assert.deepEqual(applied.map((entry) => entry.status), ["dismissed", "fixing", "mine", "open"]);
+  const final = readFindingDecisions([
+    { id: "a-00000001", decision: "confirm", reason: "The final rewrite applies the standing solution." },
+    { id: "a-00000002", decision: "dismiss", reason: "The director settles it as guidance." },
+    { id: "a-00000004", decision: "confirm", reason: "The last proposal is the one that stands." },
+  ], list, "The final review", { final: true });
+  const closed = applyFindingDecisions(list, final, "2026-11-28T11:00:00.000Z", { final: true });
+  assert.deepEqual(closed.map((entry) => entry.status), ["fixed", "dismissed", "mine", "fixed"]);
+  assert.throws(() => readFindingDecisions([{ id: "a-00000001", decision: "confirm", reason: "The final solution stands." }], list, "The final review", { final: true }), /no final decision for a-00000002, a-00000004/);
 });
 
 test("a long design is read in windows of chapters that overlap, and a short one in one", () => {

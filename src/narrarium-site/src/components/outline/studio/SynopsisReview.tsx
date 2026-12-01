@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitCompareArrows, Loader2, Trash2, CheckCheck, ListChecks, Sparkles, IterationCw } from "lucide-react";
-import { BookConflictError, designSnapshotChange, outlineChoiceFolder, parseOutline, serverSupportsDesignReviewRewrite, serverSupportsSynopsisMerge, type BookFileChange, type OutlineChapterEntry, type OutlineComparison } from "narrarium-engine";
+import { BookConflictError, designSnapshotChange, outlineChoiceFolder, parseOutline, serverSupportsDesignFinalDecision, serverSupportsDesignReviewRewrite, serverSupportsSynopsisMerge, type BookFileChange, type OutlineChapterEntry, type OutlineComparison } from "narrarium-engine";
 import "@/i18n/synopsisReview";
 import { Button } from "@/components/ui/button";
 import { FileDiff } from "@/components/diff/DiffView";
@@ -98,6 +98,7 @@ export default function SynopsisReview({ book, source, refresh, refreshKey, lang
   const { run, busy: starting } = useAutopilotActions(book.id);
   const runBlocked = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsSynopsisMerge(serverInfo) ? t("synopsisReview.prompt.serverWithout", { version: MERGE_SERVER_VERSION }) : null;
   const passServerWithout = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsDesignReviewRewrite(serverInfo);
+  const passFinalDecisionUnsupported = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsDesignFinalDecision(serverInfo);
   const [passSettings, setPassSettings] = useState<RewriteSettings>({ ...REWRITE_DEFAULTS, rewrite: true });
   const [toUse, setToUse] = useState<readonly ReviewVersionRow[]>([]);
   const [versions, setVersions] = useState<VersionView[] | null>(null);
@@ -261,7 +262,8 @@ export default function SynopsisReview({ book, source, refresh, refreshKey, lang
   };
 
   // «One more pass» (Phase 3): a review of the whole design that writes again what falls short, from this version and the Synopsis now, with the structure checked at the end.
-  const passRequest = loaded ? reviewRequestOf(passSettings, undefined, loaded.version.path) : null;
+  const effectivePassSettings = passFinalDecisionUnsupported ? { ...passSettings, forceFinalDecision: false } : passSettings;
+  const passRequest = loaded ? reviewRequestOf(effectivePassSettings, undefined, loaded.version.path) : null;
   const startPass = async () => {
     if (!passRequest) return;
     let failure = "";
@@ -330,7 +332,7 @@ export default function SynopsisReview({ book, source, refresh, refreshKey, lang
       calls: figures.calls.min === figures.calls.max ? String(figures.calls.min) : `${figures.calls.min}–${figures.calls.max}`,
       cost: figures.cost ? `${money.amount(figures.cost.min, figures.cost.currency, { zero: "amount" })}–${money.amount(figures.cost.max, figures.cost.currency, { zero: "amount" })}` : t("synopsisReview.confirm.noPrice"),
     };
-  }, [loaded, passRequest?.review?.targetScore, passRequest?.review?.maxRounds, settings, money, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loaded, passRequest?.review?.targetScore, passRequest?.review?.maxRounds, passRequest?.review?.forceFinalDecision, settings, money, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const passBlocked = designing ? "designing" : running ? "running" : passServerWithout ? "server" : null;
   const estimateText = estimate
     ? {
@@ -414,7 +416,7 @@ export default function SynopsisReview({ book, source, refresh, refreshKey, lang
                 : asking === "pass" ? t("synopsisReview.pass.confirm", { calls: passEstimate?.calls ?? "0", cost: passEstimate?.cost ?? "" })
                   : toApply.length ? t("synopsisReview.confirm.restore", { count: toApply.length, list: list(toApply) }) : t("synopsisReview.confirm.prompts", { count: toRun.length, list: list(toRun), calls: estimateText?.calls ?? "0", cost: estimateText?.cost ?? "" })}
       </p>
-      {asking === "pass" && <ReviewRewriteFields value={passSettings} onChange={setPassSettings} toggle={false} disabled={working} />}
+      {asking === "pass" && <ReviewRewriteFields value={passSettings} onChange={setPassSettings} toggle={false} disabled={working} serverWithoutFinalDecision={passFinalDecisionUnsupported} />}
       {asking === "pass" && <p className="text-xs text-muted-foreground">{t("synopsisReview.confirm.cap")}</p>}
       {asking === "execute" && toApply.length > 0 && toRun.length > 0 && <p className="text-sm" data-review-confirm-prompts="">{t("synopsisReview.confirm.prompts", { count: toRun.length, list: list(toRun), calls: estimateText?.calls ?? "0", cost: estimateText?.cost ?? "" })}</p>}
       {asking === "execute" && toRun.length > 0 && <p className="text-xs text-muted-foreground">{t("synopsisReview.confirm.cap")}</p>}

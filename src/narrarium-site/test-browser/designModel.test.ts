@@ -64,20 +64,20 @@ describe("the design run as the Studio reads it", () => {
   });
 
   it("reads the dialog's form: the chapters from the entries the Synopsis has, the policy of the design, and the money cap", () => {
-    const form: DesignForm = { chapters: "10", readers: true, target: "8,5", rounds: "4", readerRounds: "", campaignRounds: "", money: "2", tokens: "" };
+    const form: DesignForm = { chapters: "10", readers: true, target: "8,5", rounds: "4", forceFinalDecision: true, readerRounds: "", campaignRounds: "", money: "2", tokens: "" };
     const reading = readDesignForm(form, 6);
     expect(reading.valid).toBe(true);
-    expect(reading.input).toEqual({ chapters: 10, review: { targetScore: 8.5, maxRounds: 4 } });
+    expect(reading.input).toEqual({ chapters: 10, review: { targetScore: 8.5, maxRounds: 4, forceFinalDecision: true } });
     expect(reading.budgetLimit).toBe(2);
     expect(readDesignForm({ ...form, chapters: "4" }, 6).chaptersProblem).toBe("range");
     expect(readDesignForm({ ...form, chapters: "ten" }, 6).chaptersProblem).toBe("number");
-    expect(readDesignForm({ ...form, target: "", rounds: "" }, 0).input.review).toBeNull();
+    expect(readDesignForm({ ...form, target: "", rounds: "", forceFinalDecision: false }, 0).input.review).toBeNull();
     expect(defaultDesignChapters(0)).toBe(12);
     expect(defaultDesignChapters(7)).toBe(7);
     const complete = readDesignForm({ ...form, mode: "complete", chapters: "" }, 6);
     expect(complete.valid).toBe(true);
     expect(complete.chaptersProblem).toBeNull();
-    expect(complete.input).toEqual({ mode: "complete", review: { targetScore: 8.5, maxRounds: 4 } });
+    expect(complete.input).toEqual({ mode: "complete", review: { targetScore: 8.5, maxRounds: 4, forceFinalDecision: true } });
   });
 });
 
