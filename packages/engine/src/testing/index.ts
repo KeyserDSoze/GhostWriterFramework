@@ -1,5 +1,5 @@
 import type { AiPort, AiRequest, AiResponse } from "../ai/types.js";
-import { AutopilotSession, type AutopilotSessionConfig } from "../autopilot/session.js";
+import { AutopilotSession, TESTING_PLANNING_CONTROL, type AutopilotSessionConfig } from "../autopilot/session.js";
 import type { StartOptions } from "../autopilot/types.js";
 import { DESIGN_CRITERIA } from "../autopilot/design-review-types.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
@@ -19,15 +19,19 @@ export interface TestingAutopilotSessionConfig extends AutopilotSessionConfig {
 export class TestingAutopilotSession extends AutopilotSession {
   private autoPlanning: boolean;
   private pausedAfterPlan = false;
+  private planningControl: { enabled: boolean };
 
   constructor(config: TestingAutopilotSessionConfig) {
     const { manualPlanning, ...session } = config;
-    super(session);
+    const planningControl = { enabled: manualPlanning !== true };
+    super({ ...session, [TESTING_PLANNING_CONTROL]: planningControl });
     this.autoPlanning = manualPlanning !== true;
+    this.planningControl = planningControl;
   }
 
   override async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
     if (typeof options.options?.pauseAfterPlan === "boolean") this.pausedAfterPlan = options.options.pauseAfterPlan;
+    this.planningControl.enabled = this.autoPlanning && !this.pausedAfterPlan;
     const review = options.options?.review;
     const requested = review === null
       ? options
@@ -35,19 +39,6 @@ export class TestingAutopilotSession extends AutopilotSession {
         ? options
         : { ...options, options: { ...options.options, review: { ...(review && typeof review === "object" ? review : {}), quality: TEST_QUALITY } } };
     await super.start(requested);
-  }
-
-  override async waitForIdle(): Promise<void> {
-    await super.waitForIdle();
-    if (!this.autoPlanning || this.pausedAfterPlan) return;
-    for (;;) {
-      const state = (await super.snapshot()).state;
-      const gates = Object.values(state?.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
-      if (!gates.length) return;
-      for (const gate of gates) await super.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
-      await super.start();
-      await super.waitForIdle();
-    }
   }
 }
 

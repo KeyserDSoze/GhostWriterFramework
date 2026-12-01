@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
+import { MemoryBookStore, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { ASK, JSON_ASK, recording } from "./transport-fakes.mjs";
 
 // Prompt caching: what a model says of it (and what the engine learns), what a provider reports of it (the usage of every shape), what a request carries to help the provider find its cache

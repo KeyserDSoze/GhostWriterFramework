@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
+import { MemoryBookStore, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { ASK, JSON_ASK, recording } from "./transport-fakes.mjs";
 
 // The API version of an Azure OpenAI request is the model's own, else its integration's, else the default: `effectiveApiVersion` is the one place that says it, and the client, the trail

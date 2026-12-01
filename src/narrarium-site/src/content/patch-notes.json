@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.13",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning stays explicit without interrupting the rest of the workflow",
+      "summary": "Narrarium now preserves the same Planning approval context across Autopilot continuation, pauses and resumed browser or personal-server work.",
+      "changes": [
+        "A Planning acknowledgement remains attached to the exact Synopsis and plan revision instead of starting a separate writing flow.",
+        "Pausing, resuming and automatic continuation preserve the selected Planning mode, limits and review participants.",
+        "The same strict review defaults remain active before prose while unrelated automated work can proceed without reintroducing a legacy bypass."
+      ]
+    },
+    "it": {
+      "title": "La Pianificazione resta esplicita senza interrompere il resto del flusso",
+      "summary": "Narrarium conserva lo stesso contesto di approvazione della Pianificazione quando Autopilot continua, va in pausa o riprende nel browser o nel server personale.",
+      "changes": [
+        "La conferma della Pianificazione resta collegata alla revisione esatta di Sinossi e piano, senza avviare un flusso di scrittura separato.",
+        "Pause, riprese e continuazioni automatiche conservano modalità di Pianificazione, limiti e partecipanti selezionati alla review.",
+        "Restano attivi gli stessi default rigorosi prima della prosa, mentre il lavoro automatico non reintroduce un percorso legacy di bypass."
+      ]
+    }
+  },
+  {
     "version": "0.167.12",
     "date": "2026-11-30",
     "en": {

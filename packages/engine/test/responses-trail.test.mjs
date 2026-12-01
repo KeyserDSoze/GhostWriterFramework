@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
+import { MemoryBookStore, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 import { ASK, recording } from "./transport-fakes.mjs";
 
 // Where a request went and how it was asked is in the trail of every call: the attempt that is about to be sent, the route and the target of an error, the detail the autopilot keeps of a failure and the records of a

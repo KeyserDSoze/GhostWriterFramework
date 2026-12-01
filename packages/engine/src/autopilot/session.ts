@@ -81,6 +81,9 @@ import {
   type StartOptions,
 } from "./types.js";
 
+/** @internal The testing package uses this symbol to keep unrelated tests on one uninterrupted run. */
+export const TESTING_PLANNING_CONTROL = Symbol("testing-planning-control");
+
 /** Minutes after which a `running` state without heartbeat is treated as interrupted. */
 export const RUNNER_STALE_MINUTES = 20;
 
@@ -110,6 +113,8 @@ export function runnerHeartbeatAgeMs(state: { runner: AutopilotRunnerInfo | null
 export const DEFAULT_HEARTBEAT_MS = 30_000;
 
 export interface AutopilotSessionConfig {
+  /** @internal */
+  [TESTING_PLANNING_CONTROL]?: { enabled: boolean };
   bookId: string;
   store: BookStore;
   ai: AiPort;
@@ -467,6 +472,7 @@ export class AutopilotSession {
       callsSecrets: this.config.callsSecrets,
       callsBudgetBytes: this.config.callsBudgetBytes,
       callsAccountScope: this.config.callsAccountScope,
+      testingPlanning: this.config[TESTING_PLANNING_CONTROL],
       emit: (event) => {
         if (event.type === "run-started" && !didStart) {
           didStart = true;

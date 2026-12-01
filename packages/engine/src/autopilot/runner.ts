@@ -36,7 +36,7 @@ import { nextDesignReview } from "./design-review-next.js";
 import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
 import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
 import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindings } from "./design-solutions.js";
-import { acknowledgePlanningGate, continueQualityReview, reconcilePlanningGates } from "./author-review.js";
+import { acknowledgePlanningGate, continueQualityReview, pendingPlanningGate, reconcilePlanningGates } from "./author-review.js";
 import { loadWildcardPanel } from "../wildcards/context.js";
 import { recordTaskParticipation, recordTaskParticipationProblems } from "./participation.js";
 import { withDefaultReviewQuality } from "./review-policy.js";
@@ -152,6 +152,8 @@ export interface AutopilotRunConfig {
   callsSecrets?: () => string[];
   callsBudgetBytes?: number;
   callsAccountScope?: string | null;
+  /** @internal Set only by `narrarium-engine/testing`; normal hosts never acknowledge gates here. */
+  testingPlanning?: { enabled: boolean };
 }
 
 /** The longest a step may go without the run writing its state: a quarter of the 20 minutes after which another host takes the run for dead. */
@@ -1457,6 +1459,17 @@ export class AutopilotRun {
         // again only when there is something new for it.
         if (settled.state !== state || settled.state.pendingReviews?.some((entry) => !entry.started) || campaignGoesOn(settled.state)) state = advanceState(settled.state, context.planner);
         reconcilePlanningGates(state, at);
+        if (this.config.testingPlanning?.enabled) {
+          let planningGate = pendingPlanningGate(state);
+          while (planningGate) {
+            state = acknowledgePlanningGate(state, {
+              gate: planningGate.kind,
+              revision: planningGate.revision,
+              contentDigest: planningGate.contentDigest,
+            }, at);
+            planningGate = pendingPlanningGate(state);
+          }
+        }
         let step = nextStep(state, context.planner);
         if (this.queue.length) {
           // Interventions recorded during the previous step steer the choice of this one.
