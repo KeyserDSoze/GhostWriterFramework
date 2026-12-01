@@ -4,6 +4,7 @@ import type { McpTool } from "./mcp-kit.js";
 import { OUTLINE_READ_TOOLS, OUTLINE_WRITE_TOOLS } from "./mcp-outline.js";
 import { READ_TOOLS } from "./mcp-read.js";
 import { WRITE_TOOLS } from "./mcp-write.js";
+import { EDITORIAL_READ_TOOLS, EDITORIAL_RUN_TOOLS } from "./mcp-editorial.js";
 
 /**
  * Every tool of a book's MCP, in the order `tools/list` gives them: what reads (`read`), then what changes the book (`write`), then what steers
@@ -15,6 +16,6 @@ import { WRITE_TOOLS } from "./mcp-write.js";
  * The tools of the Bible (`read_bible`, `read_design`, and `edit_bible`, the only tool that writes `bible/`) are `mcp-bible.ts`'s. The tools of the outline (the Scaletta, the `outline/` folder) are `mcp-outline.ts`'s, and each comes after the tools of its permission: `read_outline` and
  * `read_outline_entry` read it, `edit_outline` is the only tool that writes it (`write_file` refuses the folder: see `mcp-policy.ts`).
  */
-export const TOOLS: readonly McpTool[] = [...READ_TOOLS, ...OUTLINE_READ_TOOLS, ...BIBLE_READ_TOOLS, ...WRITE_TOOLS, ...OUTLINE_WRITE_TOOLS, ...BIBLE_WRITE_TOOLS, ...RUN_TOOLS];
+export const TOOLS: readonly McpTool[] = [...READ_TOOLS, ...OUTLINE_READ_TOOLS, ...BIBLE_READ_TOOLS, ...EDITORIAL_READ_TOOLS, ...WRITE_TOOLS, ...OUTLINE_WRITE_TOOLS, ...BIBLE_WRITE_TOOLS, ...RUN_TOOLS, ...EDITORIAL_RUN_TOOLS];
 
 export const toolNamed = (name: string): McpTool | undefined => TOOLS.find((tool) => tool.name === name);

@@ -33,6 +33,9 @@ const mcpBookToolsEn = {
     autopilot_resume: "Resumes an autopilot you set up in the app, or designs the book; it never starts a book from nothing.",
     autopilot_note: "Gives the autopilot a note for the next step, or a permanent rule.",
     autopilot_answer: "Answers the question the autopilot is waiting on.",
+    editorial_runs: "The editorial runs of the book: what each worked on, its status, the Director's last decision, what it proposes.",
+    editorial_run: "One editorial run, round by round: versions, ideas, readers, the Director's decisions, research, what was skipped and why.",
+    editorial_start: "Starts an editorial run on a part of the book; its versions are proposals, never written over the book unless authorised.",
   },
 };
 

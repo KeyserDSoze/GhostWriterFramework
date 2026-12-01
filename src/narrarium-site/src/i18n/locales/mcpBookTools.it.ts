@@ -29,6 +29,9 @@ const mcpBookToolsIt = {
     autopilot_resume: "Riprende un autopilot già impostato nell'app, o progetta il libro; non avvia mai un libro da zero.",
     autopilot_note: "Dà all'autopilot una nota per il prossimo passo o una regola permanente.",
     autopilot_answer: "Risponde alla domanda che l'autopilot sta aspettando.",
+    editorial_runs: "I giri editoriali del libro: su cosa ha lavorato ciascuno, lo stato, l'ultima decisione del Direttore, cosa propone.",
+    editorial_run: "Un giro editoriale, giro per giro: versioni, idee, lettori, decisioni del Direttore, ricerche, cosa è stato saltato e perché.",
+    editorial_start: "Avvia un giro editoriale su una parte del libro; le versioni sono proposte, mai scritte sopra il libro senza autorizzazione.",
   },
 };
 

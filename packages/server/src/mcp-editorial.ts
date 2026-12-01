@@ -1,0 +1,152 @@
+import { EDITORIAL_FINAL_STATUSES, EDITORIAL_PRESETS, editorialRunIds, prepareEditorialRun, readEditorialRunFromStore, type EditorialPresetId, type EditorialRunRequest, type EditorialRunState } from "narrarium-engine";
+import { boolean, choice, integer, list, shape, string } from "./mcp-schema.js";
+import { asInteger, asString, json, ToolError, type McpTool } from "./mcp-kit.js";
+
+/**
+ * The tools of the editorial engine on a book's MCP: list the editorial runs and read one (what each round produced, what the Director decided, what
+ * waits for the author), and start one — created in the book and driven by the book's autopilot, under the owner's switch, caps and limits like any
+ * run. A run never writes the active files of the book: its versions wait as proposals for the author; only `apply: "replace"` (asked explicitly,
+ * with `confirmReplace`) lets the final valid version replace the active one, the original archived.
+ */
+
+const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+
+function runSummary(state: EditorialRunState): Record<string, unknown> {
+  const last = state.rounds[state.rounds.length - 1];
+  return {
+    runId: state.config.runId,
+    preset: state.config.preset,
+    mode: state.config.mode,
+    scope: state.config.scope.label,
+    status: state.status,
+    rounds: `${state.rounds.length} of ${state.config.rounds.count} (${state.config.rounds.mode})`,
+    ...(last?.final ?? last?.decision ? { lastDecision: { verdict: (last.final ?? last.decision)!.verdict, score: (last.final ?? last.decision)!.score, summary: (last.final ?? last.decision)!.summary } } : {}),
+    ...(state.proposed ? { proposed: state.proposed } : {}),
+    ...(state.stop ? { stop: state.stop.message } : {}),
+    calls: state.usage.calls,
+    cost: state.usage.cost,
+    createdAt: state.config.createdAt,
+  };
+}
+
+const editorialRuns: McpTool = {
+  name: "editorial_runs",
+  title: "List the editorial runs",
+  description: "Lists the editorial runs of the book (newest first): what each worked on (preset, mode, scope), its status, its rounds, the Director's last decision, the version it proposes and what it cost. An editorial run is the collaboration of the agents (Brainstormer or Ghostwriter, wildcards, readers, auditors, Director) on a part of the book; its versions are proposals and never overwrite the book.",
+  scope: "read",
+  annotations: READ,
+  inputSchema: shape({ limit: integer("How many runs to list (default 20).", 1, 200) }),
+  async run(context, args) {
+    const entries = await context.runtime.store.list();
+    const ids = editorialRunIds(entries.map((entry) => entry.path));
+    const runs: Array<Record<string, unknown>> = [];
+    for (const id of ids) {
+      context.touch(`editorial/runs/${id}/run.json`);
+      try {
+        const read = await readEditorialRunFromStore(context.runtime.store, id);
+        if (read) runs.push(runSummary(read.state));
+      } catch (error) {
+        runs.push({ runId: id, problem: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    runs.sort((left, right) => String(right.createdAt ?? "").localeCompare(String(left.createdAt ?? "")));
+    return json({ runs: runs.slice(0, asInteger(args.limit, 20)) });
+  },
+};
+
+const editorialRun: McpTool = {
+  name: "editorial_run",
+  title: "Read an editorial run",
+  description: "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped and the version it proposes.",
+  scope: "read",
+  annotations: READ,
+  inputSchema: shape({ runId: string("The id of the run (run-…), as editorial_runs lists it.") }, ["runId"]),
+  async run(context, args) {
+    const runId = asString(args.runId) ?? "";
+    context.touch(`editorial/runs/${runId}/run.json`);
+    let read;
+    try {
+      read = await readEditorialRunFromStore(context.runtime.store, runId);
+    } catch (error) {
+      throw new ToolError("invalid_input", error instanceof Error ? error.message : String(error));
+    }
+    if (!read) throw new ToolError("not_found", `There is no editorial run ${runId}.`);
+    const { state } = read;
+    return json({
+      ...runSummary(state),
+      objective: state.config.objective,
+      participants: state.config.participants,
+      apply: state.config.apply,
+      rounds: state.rounds.map((round) => ({
+        round: round.round,
+        version: round.candidate,
+        ideas: round.ideas.map((idea) => ({ id: idea.id, by: `${idea.by.name} (${idea.by.role})`, kind: idea.kind, title: idea.title, idea: idea.idea })),
+        findings: round.findings.map((idea) => ({ id: idea.id, by: `${idea.by.name} (${idea.by.role})`, severity: idea.severity, title: idea.title, problem: idea.idea })),
+        readers: round.judgements.map((judgement) => ({ reader: judgement.name, kind: judgement.kind, score: judgement.score, reaction: judgement.reaction })),
+        ...(round.decision ? { decision: round.decision } : {}),
+        ...(round.final ? { final: round.final } : {}),
+      })),
+      research: state.research,
+      skipped: state.steps.filter((step) => step.status !== "done").map((step) => ({ step: step.key, status: step.status, reason: step.reason })),
+      open: state.open,
+    });
+  },
+};
+
+const editorialStart: McpTool = {
+  name: "editorial_start",
+  title: "Start an editorial run",
+  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review.",
+  scope: "run",
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  inputSchema: shape({
+    preset: choice("What kind of work.", EDITORIAL_PRESETS),
+    chapter: integer("The chapter (for the presets about a chapter or a scene).", 1, 100_000),
+    objective: string("What the author wants from this run, in words.", { maxLength: 4000 }),
+    mode: choice("create, complete, review, refine, rewrite, evaluate (judges only), compare, resolve.", ["create", "complete", "review", "refine", "rewrite", "evaluate", "compare", "resolve"]),
+    rounds: integer("How many rounds (default the preset's).", 1, 10),
+    exact: boolean("true: exactly that many rounds; false (default): at most, stopping at the Director's approval."),
+    forceFinalDecision: boolean("In the last round the Director decides every proposal and the final version is made and validated inside that round."),
+    provocateurs: list("Slugs of the wildcard provocateurs (each a call of its own).", string("A slug."), 8),
+    sentinels: list("Slugs of the wildcard sentinels.", string("A slug."), 8),
+    readers: list("Slugs of the simulated readers.", string("A slug."), 12),
+    weaver: boolean("The weaving of the narrative network (links, setups, payoffs)."),
+    apply: choice("What happens to the result: never (default: a proposal for the author), ask, delegate (the Director chooses within the mandate), replace (only with confirmReplace).", ["never", "ask", "delegate", "replace"]),
+    confirmReplace: boolean("Required with apply: replace — the author authorised the final valid version to replace the active one (the original is archived)."),
+    maxCalls: integer("The most model calls the run may make (default 200).", 1, 5000),
+  }, ["preset"]),
+  async run(context, args) {
+    const { runtime, books } = context;
+    books.assertNotInMaintenance();
+    const preset = asString(args.preset) as EditorialPresetId;
+    const chapter = typeof args.chapter === "number" ? args.chapter : undefined;
+    const apply = asString(args.apply) as EditorialRunRequest["apply"] | undefined;
+    if (apply === "replace" && args.confirmReplace !== true) throw new ToolError("invalid_input", "apply: replace needs confirmReplace: true — the author's explicit authorisation to replace the active version.");
+    const scope = chapter !== undefined
+      ? { kind: "chapter" as const, ref: `chapter:${chapter}`, chapter, label: `Chapter ${chapter}` }
+      : { kind: (preset.startsWith("saga-") ? "saga" : "book") as "saga" | "book", ref: preset.startsWith("saga-") ? "saga:self" : "book:self", label: preset.startsWith("saga-") ? "The saga" : "The book" };
+    const request: EditorialRunRequest = {
+      preset,
+      scope,
+      ...(asString(args.objective) ? { objective: asString(args.objective) } : {}),
+      ...(asString(args.mode) ? { mode: asString(args.mode) as EditorialRunRequest["mode"] } : {}),
+      rounds: { ...(typeof args.rounds === "number" ? { count: args.rounds } : {}), ...(args.exact === true ? { mode: "exact" as const } : {}), ...(typeof args.forceFinalDecision === "boolean" ? { forceFinalDecision: args.forceFinalDecision } : {}) },
+      participants: {
+        ...(Array.isArray(args.provocateurs) ? { provocateurs: args.provocateurs.map(String) } : {}),
+        ...(Array.isArray(args.sentinels) ? { sentinels: args.sentinels.map(String) } : {}),
+        ...(Array.isArray(args.readers) ? { readers: args.readers.map(String) } : {}),
+        ...(typeof args.weaver === "boolean" ? { weaver: args.weaver } : {}),
+      },
+      ...(apply ? { apply } : {}),
+      ...(typeof args.maxCalls === "number" ? { limits: { maxCalls: args.maxCalls } } : {}),
+    };
+    const prepared = await prepareEditorialRun(runtime.store, new Date(), request, { createdBy: "mcp" });
+    if (!prepared.state) throw new ToolError("invalid_input", prepared.problems.join("; "));
+    await context.commit(prepared.changes, `editorial run ${prepared.state.config.preset}`);
+    await books.startRun(runtime, { editorial: { runs: [prepared.state.config.runId] } });
+    return json({ started: prepared.state.config.runId, ...runSummary(prepared.state), final: EDITORIAL_FINAL_STATUSES.includes(prepared.state.status) });
+  },
+};
+
+export const EDITORIAL_READ_TOOLS: readonly McpTool[] = [editorialRuns, editorialRun];
+export const EDITORIAL_RUN_TOOLS: readonly McpTool[] = [editorialStart];

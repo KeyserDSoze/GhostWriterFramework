@@ -346,6 +346,40 @@
       ]
     },
     {
+      "name": "editorial_runs",
+      "permission": "read",
+      "title": "List the editorial runs",
+      "description": "Lists the editorial runs of the book (newest first): what each worked on (preset, mode, scope), its status, its rounds, the Director's last decision, the version it proposes and what it cost. An editorial run is the collaboration of the agents (Brainstormer or Ghostwriter, wildcards, readers, auditors, Director) on a part of the book; its versions are proposals and never overwrite the book.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "parameters": [
+        {
+          "name": "limit",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "editorial_run",
+      "permission": "read",
+      "title": "Read an editorial run",
+      "description": "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped and the version it proposes.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "parameters": [
+        {
+          "name": "runId",
+          "required": true
+        }
+      ]
+    },
+    {
       "name": "create_chapter",
       "permission": "write",
       "title": "Create a chapter",
@@ -778,6 +812,75 @@
         },
         {
           "name": "asRule",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "editorial_start",
+      "permission": "run",
+      "title": "Start an editorial run",
+      "description": "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "parameters": [
+        {
+          "name": "preset",
+          "required": true
+        },
+        {
+          "name": "chapter",
+          "required": false
+        },
+        {
+          "name": "objective",
+          "required": false
+        },
+        {
+          "name": "mode",
+          "required": false
+        },
+        {
+          "name": "rounds",
+          "required": false
+        },
+        {
+          "name": "exact",
+          "required": false
+        },
+        {
+          "name": "forceFinalDecision",
+          "required": false
+        },
+        {
+          "name": "provocateurs",
+          "required": false
+        },
+        {
+          "name": "sentinels",
+          "required": false
+        },
+        {
+          "name": "readers",
+          "required": false
+        },
+        {
+          "name": "weaver",
+          "required": false
+        },
+        {
+          "name": "apply",
+          "required": false
+        },
+        {
+          "name": "confirmReplace",
+          "required": false
+        },
+        {
+          "name": "maxCalls",
           "required": false
         }
       ]
