@@ -108,6 +108,22 @@ The «Test» column names the test file(s) that cover the item.
   RED observed (4 failing), then GREEN (61/61 across design-run, design-review-rewrite, design-complete, design-review-server,
   review-policy, design-chapter-review). Site texts that still describe «after the ordinary reviews» are to update (§6).
 
+- Autopilot integration: `StartOptions.editorial` (runs driven one phase per autopilot step, stop `editorialReady`), new task kind
+  `editorial`, state `AutopilotState.editorial`; `test/editorial-autopilot.test.mjs` 2 tests (GREEN; one assertion on the event shape was
+  wrong in the test, not in the code). A design asked without a description begins with a `book-overview` run instead of
+  `design_no_description` (A09): test written FIRST, RED observed (the error), then GREEN; the legacy tests that pinned the error
+  (engine `design-run`, server `autopilot-design`) were changed to the new behaviour.
+- Existing-content policies (§10): `options.existing` (`keep | draft | draft-director | delegate | replace`, overrides by chapter),
+  `existingContentPlan` → editorial runs; `test/existing-content.test.mjs` written FIRST: RED 0/5, then GREEN 5/5 (A12, A16, A18, A19,
+  A20 at plan level; frozen chapters held).
+- Sagas (`saga/`, sub-agent): 18 tests, RED then GREEN as reported by the sub-agent; integrated in the engine index. `bible/decisions.md`
+  now keeps the keys of a decision it does not manage (needed for `exception_of`/`overrides`): test FIRST, RED 1, GREEN 11/11.
+- Personal server: start route accepts `editorial`, features `editorial-runs` and `autopilot-final-decision-in-rounds`, MCP tools
+  `editorial_runs`, `editorial_run`, `editorial_start` (`mcp-tools.json` regenerated; site lines in `mcpBookTools.*`). Server tests run
+  locally only for the touched files (autopilot-design, design reviews, MCP tool lists): GREEN.
+- Engine fake model (`testing/index.ts`) answers the editorial tools (used by engine, server and E2E fakes).
+- Verification of the committed tree in an isolated worktree (`/tmp/opencode/verify`): engine `tsc` exit 0, 132 targeted tests GREEN.
+
 ## 6. Open items noticed while working
 
 - Site i18n hints of the final decision (`designReview.*.ts`, `design.*.ts`, `reviewRewrite.*.ts`) describe one more review: update
