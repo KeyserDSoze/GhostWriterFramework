@@ -131,7 +131,7 @@ export function PlanningContinuationDialog() {
               <p className="text-xs text-muted-foreground">{t("autopilot.planningContinue.qualityHint")}</p>
             </div>
             <ScoreField id={`${id}-director`} label={t("autopilot.planningContinue.director")} value={directorMinimum} onChange={setDirectorMinimum} />
-            <ScoreField id={`${id}-readers`} label={t("autopilot.planningContinue.readers")} value={readerMinimum} onChange={setReaderMinimum} />
+            <ScoreField id={`${id}-readers`} label={t("autopilot.planningContinue.readers")} value={readerMinimum} disabled={!intent?.state?.options.readers} onChange={setReaderMinimum} />
             <ScoreField id={`${id}-wildcards`} label={t("autopilot.planningContinue.wildcards")} value={wildcardMinimum} onChange={setWildcardMinimum} />
             <div className="space-y-2 border-t pt-3">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={perChapter} onChange={(event) => setPerChapter(event.target.checked)} />{t("autopilot.planningContinue.perChapter")}</label>
@@ -153,11 +153,11 @@ export function PlanningContinuationDialog() {
   );
 }
 
-function ScoreField({ id, label, value, onChange }: { id: string; label: string; value: number; onChange: (value: number) => void }) {
+function ScoreField({ id, label, value, onChange, disabled = false }: { id: string; label: string; value: number; onChange: (value: number) => void; disabled?: boolean }) {
   return (
     <div className="space-y-1">
       <Label htmlFor={id} className="text-xs">{label}</Label>
-      <Input id={id} type="number" min={1} max={10} step={0.5} value={value} onChange={(event) => onChange(Math.min(10, Math.max(1, Number(event.target.value) || 1)))} className="h-9" />
+      <Input id={id} type="number" min={1} max={10} step={0.5} value={value} disabled={disabled} onChange={(event) => onChange(Math.min(10, Math.max(1, Number(event.target.value) || 1)))} className="h-9" />
     </div>
   );
 }

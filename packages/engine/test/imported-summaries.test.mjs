@@ -8,7 +8,7 @@ const { AI_CAPABILITIES, createAutopilotState, parseAutopilotState, parseMarkdow
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } };
+const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1, readers: null, wildcards: null }, book: { directorMinimum: 1, readers: null, wildcards: null } } } };
 const SIX = { idea: "x", targetChapters: 6, scenesPerChapter: 1, wordsPerScene: 300 };
 
 const slugOf = (number) => `00${number}-part-${number}`;

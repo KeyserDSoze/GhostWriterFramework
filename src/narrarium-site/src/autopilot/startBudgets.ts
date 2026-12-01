@@ -61,7 +61,6 @@ export function startWithBudgets<T extends Start>(book: BookEntry, start: T, ign
     if (marker && plan.cap !== null && plan.binding) {
       const binding = marker.binding;
       const sameBinding = plan.binding.scope === binding.scope
-        && plan.binding.bookId === binding.bookId
         && plan.binding.period === binding.period
         && plan.binding.currency === binding.currency
         && plan.binding.limit === binding.limit;

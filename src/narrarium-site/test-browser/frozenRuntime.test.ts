@@ -25,6 +25,7 @@ import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { FakeBookServer, PIN } from "./helpers/fakeBookServer";
 import { FakeBroadcastBus } from "./helpers/fakeBroadcastChannel";
 import { FakeLockRegistry, installNavigatorLocks } from "./helpers/fakeWebLocks";
+import { TEST_REVIEW_QUALITY, withAcknowledgedPlanning } from "./helpers/planning";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
 
@@ -40,12 +41,13 @@ const scene = (text: string) => `---\ntype: paragraph\nid: paragraph:${SLUG}:001
 /** A book whose first chapter the autopilot wrote and approved (it is in the plan, closed). */
 function state(): AutopilotState {
   const base = createAutopilotState(new Date("2026-11-21T10:00:00.000Z"), { idea: "A harbor of glass." });
-  return {
+  return withAcknowledgedPlanning({
     ...base,
     status: "paused",
     frozenSince: "2026-11-21T10:00:00.000Z",
+    options: { ...base.options, review: { quality: TEST_REVIEW_QUALITY } },
     plan: { chapters: [{ number: 1, title: "The key", slug: SLUG, summary: "Mira finds the key.", goal: "", pov: [], keyEvents: [], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true },
-  } as AutopilotState;
+  } as AutopilotState, "2026-11-21T10:00:00.000Z");
 }
 
 /** The book, with the autopilot that wrote its first chapter, or without any autopilot (the author wrote it and froze it by hand). */
@@ -168,7 +170,7 @@ describe("a decision taken in a tab while another tab of this browser runs the b
     bus = new FakeBroadcastBus();
     locks = new FakeLockRegistry();
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [BOOK], aiIntegrations: [{ id: "ai-1" } as never] } });
-    local = new MemoryBookStore(await frozenBookFiles(false));
+    local = new MemoryBookStore(await frozenBookFiles(true));
     mocks.local = local;
     // The run of the tab A waits in its first step until the test lets it go.
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -182,7 +184,7 @@ describe("a decision taken in a tab while another tab of this browser runs the b
     } } satisfies AiPort;
     tabA = openTab("A");
     tabB = openTab("B");
-    await tabA.start(BOOK.id, { brief: { idea: "A harbor of glass.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false } });
+    await tabA.start(BOOK.id, { brief: { idea: "A harbor of glass.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } } });
     await vi.waitFor(() => expect(tabA.isRunningHere(BOOK.id)).toBe(true));
   });
 

@@ -19,7 +19,7 @@ function session(store, ai, extra = {}) {
   return { session: instance, events };
 }
 
-const TEST_REVIEW_QUALITY = { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } };
+const TEST_REVIEW_QUALITY = { version: 1, chapter: { directorMinimum: 1, readers: null, wildcards: null }, book: { directorMinimum: 1, readers: null, wildcards: null } };
 
 async function runToEnd(instance, options, acknowledge = true) {
   const requested = options && options.options?.review === undefined

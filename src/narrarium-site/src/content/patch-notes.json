@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.18",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning continuation applies the chosen review policy",
+      "summary": "Planning now carries the chosen Director target into review rounds, omits disabled reader gates and keeps live run status accurate while an approved revision continues into writing.",
+      "changes": [
+        "The Director minimum chosen in the Planning continuation dialog is now the target used by chapter and whole-book review rounds.",
+        "A run with simulated readers disabled no longer asks for unavailable reader votes, while active Wildcards keep their selected quality threshold.",
+        "Live status and progress remain aligned in the browser and personal server while an approved run crosses a held step or resumes after a restart."
+      ]
+    },
+    "it": {
+      "title": "La continuazione della Pianificazione applica la policy scelta",
+      "summary": "La Pianificazione ora porta il target del Direttore nei round di review, esclude i gate dei lettori disabilitati e mantiene corretto lo stato live mentre la revisione approvata prosegue nella scrittura.",
+      "changes": [
+        "Il minimo del Direttore scelto nella continuazione della Pianificazione diventa il target usato nei round di review di capitolo e dell'intero libro.",
+        "Una corsa con lettori simulati disabilitati non richiede più voti non disponibili, mentre i Fuori dal coro attivi conservano la soglia di qualità scelta.",
+        "Stato live e avanzamento restano allineati nel browser e nel server personale mentre una corsa approvata attraversa un passaggio in attesa o riparte dopo un riavvio."
+      ]
+    }
+  },
+  {
     "version": "0.167.17",
     "date": "2026-12-01",
     "en": {

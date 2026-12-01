@@ -1429,7 +1429,7 @@ export class AutopilotRun {
       // A stop that already happened is never heard by a listener added afterwards: pass it on, or the step would run and be billed.
       if (this.controller.signal.aborted) onRunAbort();
       try {
-        const latest = await readStoredAutopilot(store);
+        let latest = await readStoredAutopilot(store);
         assertStoredStateReadable(latest);
         if (this.lostLease(latest)) {
           this.loseLease();
@@ -1447,6 +1447,7 @@ export class AutopilotRun {
         bookLength = bookChapters(context.planner.outline);
         state = extendPlanIfNeeded(state, bookLength);
         state = advanceState(state, context.planner);
+        state = extendPlanIfNeeded(state, bookLength);
         reconcilePlanningGates(state, this.now().toISOString());
         // Before a chapter is started: an entry of the outline the author changed or deleted since the plan followed it.
         const outlineStatus = await outlinePlanStatus(context.outline, state, context.planner.language);
@@ -1462,7 +1463,9 @@ export class AutopilotRun {
         // A decision about a change may start now (the chapter goes back to review, before the plan). Advancing is idempotent: it is done
         // again only when there is something new for it.
         if (settled.state !== state || settled.state.pendingReviews?.some((entry) => !entry.started) || campaignGoesOn(settled.state)) state = advanceState(settled.state, context.planner);
+        state = extendPlanIfNeeded(state, bookLength);
         reconcilePlanningGates(state, at);
+        let testingDecision = false;
         if (this.config.testingPlanning?.enabled) {
           const requestId = state.review?.qualityReviewId ?? state.bookQualityReviewId;
           const request = (state.reviewRequests ?? []).find((entry) => entry.id === requestId && entry.status === "waiting-author");
@@ -1474,6 +1477,7 @@ export class AutopilotRun {
               action: "override",
               note: "Deterministic test continuation.",
             }, at);
+            testingDecision = true;
           }
         }
         let testingDesignStop: Extract<ReturnType<typeof nextStep>, { kind: "stop" }> | null = null;
@@ -1489,7 +1493,18 @@ export class AutopilotRun {
               revision: planningGate.revision,
               contentDigest: planningGate.contentDigest,
             }, at);
+            testingDecision = true;
             planningGate = pendingPlanningGate(state);
+          }
+        }
+        if (testingDecision) {
+          state = stampState({ ...state, status: "running", runner: state.runner }, new Date(at));
+          await store.commit([stateChange(state, latest.stateHash)], "Autopilot: test author decision");
+          latest = await readStoredAutopilot(store);
+          assertStoredStateReadable(latest);
+          if (latest.state) {
+            state = latest.state;
+            this.known = latest.state;
           }
         }
         let step = nextStep(state, context.planner);

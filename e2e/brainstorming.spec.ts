@@ -101,7 +101,7 @@ test("Brainstorming moves a chapter and creates one in the Synopsis of a book ke
   await waitForAiSettings(page, ai.url);
 
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { level: 1, name: "Synopsis" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Planning" })).toBeVisible();
   await expect(page.locator("#outline-chapter-3")).toBeVisible();
   // Its button on the page and in the launcher of the shell, in the accent of the mode.
   const open = page.locator("[data-brainstorm-open]");

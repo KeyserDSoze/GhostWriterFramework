@@ -74,7 +74,7 @@ test("the context ring rises turn after turn, the chat compacts by itself at the
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { level: 1, name: "Synopsis" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Planning" })).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("button", { name: "Copilot", exact: true }).click();
   const panel = page.locator('[data-assistant-mode="copilot"]');

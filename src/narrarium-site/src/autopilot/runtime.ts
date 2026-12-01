@@ -746,18 +746,16 @@ export class BrowserAutopilotRuntime {
           bookId,
           state,
           onContinue: async (decision) => {
+            const readersEnabled = options.options?.readers ?? state.options.readers;
+            const target = {
+              directorMinimum: decision.directorMinimum,
+              readers: readersEnabled ? { averageMinimum: decision.readerMinimum, participantMinimum: decision.readerMinimum, requiredCount: "all" as const } : null,
+              wildcards: { averageMinimum: decision.wildcardMinimum, participantMinimum: decision.wildcardMinimum, requiredCount: "all" as const },
+            };
             const quality = {
               version: 1 as const,
-              chapter: decision.perChapter ? {
-                directorMinimum: decision.directorMinimum,
-                readers: { averageMinimum: decision.readerMinimum, participantMinimum: decision.readerMinimum, requiredCount: "all" as const },
-                wildcards: { averageMinimum: decision.wildcardMinimum, participantMinimum: decision.wildcardMinimum, requiredCount: "all" as const },
-              } : null,
-              book: decision.wholeBook ? {
-                directorMinimum: decision.directorMinimum,
-                readers: { averageMinimum: decision.readerMinimum, participantMinimum: decision.readerMinimum, requiredCount: "all" as const },
-                wildcards: { averageMinimum: decision.wildcardMinimum, participantMinimum: decision.wildcardMinimum, requiredCount: "all" as const },
-              } : null,
+              chapter: decision.perChapter ? target : null,
+              book: decision.wholeBook ? target : null,
             };
             for (const gate of ["synopsis-consolidated", "plan-approved"] as const) {
               const pending = state.planning?.gates[gate];
@@ -769,7 +767,7 @@ export class BrowserAutopilotRuntime {
                 ...(decision.prompt && gate === "plan-approved" ? { customPrompt: decision.prompt } : {}),
               });
             }
-            await this.start(bookId, { ...options, options: { ...options.options, review: { ...(options.options?.review && typeof options.options.review === "object" ? options.options.review : {}), quality } } });
+            await this.start(bookId, { ...options, options: { ...options.options, review: { ...(options.options?.review && typeof options.options.review === "object" ? options.options.review : {}), targetScore: decision.directorMinimum, quality } } });
             return true;
           },
         });

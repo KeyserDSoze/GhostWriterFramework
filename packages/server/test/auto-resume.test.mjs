@@ -40,25 +40,28 @@ const exists = (file) => readFile(file).then(() => true, () => false);
 const autoResumes = async (dataDir) => (await readFile(path.join(dataDir, "admin-log.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((entry) => entry.action === "run.autoResume");
 const insightsOf = (server, bookId, code) => server.books.get(bookId).session.recentEvents().filter((event) => event.type === "insight" && event.code === code);
 
-/** An AI that holds every request until the run abandons it (one abandoned before it was asked ends at once): the runs it serves stay in their first step until the server stops them. */
+/** An AI that holds prose until the run abandons it: every run first crosses Planning, then stays in the first scene until the server stops it. */
 function blockingAi() {
   const base = createFakeAutopilotAi({ chapters: 2, scenes: 1, reviewVerdict: () => "approve" });
   let held = 0;
   return {
     calls: base.calls,
     held: () => held,
-    complete: (request) => new Promise((_resolve, reject) => {
-      const { signal } = request;
-      if (signal?.aborted) {
-        reject(signal.reason);
-        return;
-      }
-      held += 1;
-      signal?.addEventListener("abort", () => {
-        held -= 1;
-        reject(signal.reason);
-      }, { once: true });
-    }),
+    complete: (request) => {
+      if (request.label !== HELD) return base.complete(request);
+      return new Promise((_resolve, reject) => {
+        const { signal } = request;
+        if (signal?.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        held += 1;
+        signal?.addEventListener("abort", () => {
+          held -= 1;
+          reject(signal.reason);
+        }, { once: true });
+      });
+    },
   };
 }
 

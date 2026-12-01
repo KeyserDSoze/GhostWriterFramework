@@ -80,7 +80,7 @@ test("the Synopsis is changed on its page, its journal tells it, and applying it
   expect(before[4]).not.toBeNull();
 
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { level: 1, name: "Synopsis" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Planning" })).toBeVisible();
   await expect(page.locator("#outline-chapter-4")).toBeVisible();
   await expect(page.locator("[data-outline-changes]"), "nothing changed since the autopilot followed the Synopsis").toHaveCount(0);
 

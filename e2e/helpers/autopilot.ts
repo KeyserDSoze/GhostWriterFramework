@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 // What the specs of the autopilot share: an OpenAI-compatible provider that answers every schema of the autopilot with the engine's own fake (whole,
 // `streamMode: "off"`), the signed-in local workspace with books of this browser, and what the book's local repository says of its autopilot.
@@ -453,29 +453,55 @@ export const filesUnder = (page: Page, repo: string, prefix: string) => page.eva
  * Waits for the autopilot of a book to reach one of `statuses`, and fails with what the state says (its status, its last error and its steps) when it
  * does not: a run that ends in error says why in the failure itself.
  */
+const planningContinuationDrivers = new WeakSet<Page>();
+
+async function visible(locator: Locator): Promise<boolean> {
+  return locator.isVisible().catch(() => false);
+}
+
+async function continueVisibleAuthorGate(page: Page, { quality = true }: { quality?: boolean } = {}): Promise<"resume" | "planning" | "quality" | null> {
+  const approve = page.getByRole("button", { name: "Approve and start writing" });
+  if (await visible(approve)) {
+    for (const label of ["Director minimum", "Readers minimum (average and individual policy)", "Wildcards minimum"]) {
+      const input = page.getByLabel(label);
+      if (await visible(input) && await input.isEnabled().catch(() => false)) await input.fill("1");
+    }
+    await approve.click();
+    return "planning";
+  }
+  const override = page.getByRole("button", { name: "Authorize an exception and continue" });
+  if (quality && await visible(override)) {
+    await override.click();
+    return "quality";
+  }
+  const resume = page.getByRole("button", { name: "Resume", exact: true }).first();
+  if (await visible(resume)) {
+    await resume.click();
+    return "resume";
+  }
+  return null;
+}
+
+/** Normal starts in unrelated E2E specs cross the first explicit Planning decision as a real user would, without making the test wait. */
+function driveInitialPlanning(page: Page): void {
+  if (planningContinuationDrivers.has(page)) return;
+  planningContinuationDrivers.add(page);
+  void (async () => {
+    const deadline = Date.now() + 120_000;
+    while (!page.isClosed() && Date.now() < deadline) {
+      if (await continueVisibleAuthorGate(page, { quality: false }) === "planning") return;
+      await page.waitForTimeout(100);
+    }
+  })().catch(() => undefined);
+}
+
 export async function waitForAutopilot(page: Page, repo: string, statuses: string[], timeout = 60_000): Promise<AutopilotFacts> {
   const started = Date.now();
   let facts: AutopilotFacts | null = null;
   while (Date.now() - started < timeout) {
     facts = await autopilotFacts(page, repo);
     if (facts && statuses.includes(facts.status)) return facts;
-    if (statuses.includes("completed") && (facts?.status === "paused" || facts?.status === "waiting-author")) {
-      const approve = page.getByRole("button", { name: "Approve and start writing" });
-      const override = page.getByRole("button", { name: "Authorize an exception and continue" });
-      if (!await approve.isVisible().catch(() => false) && !await override.isVisible().catch(() => false)) {
-        const resume = page.getByRole("button", { name: "Resume", exact: true }).first();
-        if (await resume.isVisible().catch(() => false)) await resume.click();
-      }
-      if (await approve.isVisible().catch(() => false)) {
-        for (const label of ["Director minimum", "Readers minimum (average and individual policy)", "Wildcards minimum"]) {
-          const input = page.getByLabel(label);
-          if (await input.isVisible().catch(() => false)) await input.fill("1");
-        }
-        await approve.click();
-      } else if (await override.isVisible().catch(() => false)) {
-        await override.click();
-      }
-    }
+    if ((statuses.includes("completed") || statuses.includes("running")) && (facts?.status === "paused" || facts?.status === "waiting-author")) await continueVisibleAuthorGate(page);
     if (facts?.status === "error" && !statuses.includes("error")) break;
     await page.waitForTimeout(200);
   }
@@ -512,4 +538,5 @@ export async function startAutopilot(page: Page, bookId: string): Promise<void> 
     if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
   }
   await page.getByRole("button", { name: "Start autopilot" }).click();
+  driveInitialPlanning(page);
 }
