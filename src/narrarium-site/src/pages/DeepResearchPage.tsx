@@ -26,6 +26,8 @@ import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAle
 import { resolveWorkingCopyToken } from "@/types/settings";
 import { deleteFile, loadFileContent, readFileWithSha, updateFile } from "@/github/githubClient";
 import { runDeepResearch } from "@/research/engine";
+import { matchesOrigin, researchOriginOf, type ResearchOriginKind } from "@/research/origin";
+import { ResearchOriginBadge, ResearchProvenance } from "@/components/research/ResearchProvenance";
 import { createEntityFromResearch, DEFAULT_CREATE_PROMPTS } from "@/research/createFromResearch";
 import { useRegisterPageActions } from "@/store/pageActionsStore";
 import { useRegisterPageSave } from "@/store/saveStore";
@@ -424,6 +426,7 @@ function ResearchDetail({
         </Card>
       )}
 
+      {markdown ? <ResearchProvenance origin={researchOriginOf(markdown)} bookId={book.id} /> : null}
       <Separator />
       {editMode ? (
         <div className="grid gap-2">
@@ -682,15 +685,18 @@ export function DeepResearchPage() {
   const [prefillQuery, setPrefillQuery] = useState("");
   const [prefillDepth, setPrefillDepth] = useState<ResearchDepth>("medium");
   const [filter, setFilter] = useState("");
+  const [originFilter, setOriginFilter] = useState<ResearchOriginKind | "all">("all");
   const [searchIndex, setSearchIndex] = useState<Record<string, string>>({});
   const [lastRunCosts, setLastRunCosts] = useState<Record<string, number>>({});
 
   const list: ResearchFile[] = useMemo(() => structure?.researchFiles ?? [], [structure]);
+  const origins = useMemo(() => Object.fromEntries(list.map((entry) => [entry.slug, researchOriginOf(searchIndex[entry.slug])])), [list, searchIndex]);
   const filteredList = useMemo(() => {
     const needle = filter.trim().toLowerCase();
-    if (!needle) return list;
-    return list.filter((entry) => `${entry.title} ${entry.slug} ${searchIndex[entry.slug] ?? ""}`.toLowerCase().includes(needle));
-  }, [filter, list, searchIndex]);
+    const byOrigin = list.filter((entry) => matchesOrigin(origins[entry.slug] ?? researchOriginOf(undefined), originFilter));
+    if (!needle) return byOrigin;
+    return byOrigin.filter((entry) => `${entry.title} ${entry.slug} ${searchIndex[entry.slug] ?? ""}`.toLowerCase().includes(needle));
+  }, [filter, list, origins, originFilter, searchIndex]);
   const selectedFile = useMemo(() => list.find((f) => f.slug === selected) ?? null, [list, selected]);
 
   useEffect(() => {
@@ -776,6 +782,19 @@ export function DeepResearchPage() {
             className="h-9 w-full rounded-md border border-field bg-background py-2 pl-8 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">{t("researchOrigin.filter")}</span>
+          <select
+            value={originFilter}
+            onChange={(event) => setOriginFilter(event.target.value as ResearchOriginKind | "all")}
+            className="h-9 rounded-md border border-field bg-background px-2 text-sm"
+          >
+            <option value="all">{t("researchOrigin.filterAll")}</option>
+            <option value="author">{t("researchOrigin.kind.author")}</option>
+            <option value="copilot">{t("researchOrigin.kind.copilot")}</option>
+            <option value="director">{t("researchOrigin.kind.director")}</option>
+          </select>
+        </label>
         {loading && !structure ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
         {filteredList.length === 0 && !showNew && (
           <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("research.noResearch")}</p>
@@ -794,6 +813,7 @@ export function DeepResearchPage() {
             >
               <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{researchListTitle(f, searchIndex[f.slug])}</span>
+              {origins[f.slug] && origins[f.slug].kind !== "author" ? <ResearchOriginBadge kind={origins[f.slug].kind} /> : null}
               {lastRunCosts[f.slug] !== undefined && (
                 <Badge variant="outline" className="shrink-0 font-mono">
                   {money.amount(lastRunCosts[f.slug], money.display)}
