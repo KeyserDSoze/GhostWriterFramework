@@ -25,7 +25,7 @@ async function describedBook(extra = {}) {
 
 function session(store, ai) {
   const events = [];
-  const created = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const created = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, manualPlanning: true });
   created.subscribe((event) => events.push(event));
   return { session: created, events };
 }

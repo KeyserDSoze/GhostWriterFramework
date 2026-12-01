@@ -104,7 +104,7 @@ async function describedBook(extra = {}) {
 
 function makeSession(store, ai) {
   const events = [];
-  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, manualPlanning: true });
   session.subscribe((event) => events.push(event));
   return { session, events, state: () => parseAutopilotState(store.files.get(STATE)) };
 }

@@ -58,6 +58,15 @@ export function startWithBudgets<T extends Start>(book: BookEntry, start: T, ign
   if (budgets && !ignore) {
     const { books: served } = serverSpend(settings.books, useAutopilotStore.getState(), context, "");
     plan = budgetPlan({ budgets, rows, context, today: localDay(now), served, bookId: book.id, runCurrency: context.display, statsCost: known.stats?.cost ?? 0 }).plan;
+    if (marker && plan.cap !== null && plan.binding) {
+      const binding = marker.binding;
+      const sameBinding = plan.binding.scope === binding.scope
+        && plan.binding.bookId === binding.bookId
+        && plan.binding.period === binding.period
+        && plan.binding.currency === binding.currency
+        && plan.binding.limit === binding.limit;
+      if (sameBinding) plan = { ...plan, cap: Math.min(marker.applied, plan.cap) };
+    }
     if (plan.usedUp && plan.binding) {
       const { scope, bookId, period, currency, limit } = plan.binding;
       throw new AutopilotBudgetUsedUpError({ scope, bookId, period, currency, limit });

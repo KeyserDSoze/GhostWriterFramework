@@ -6,6 +6,7 @@ import {
   asksReviewBookRound,
   asksReviewTargets,
   isRevisionCampaignErrorCode,
+  pendingPlanningGate,
   pickAiRuntimeConfig,
   readStoredAutopilot,
   registerWildcardsPlateauBreaker,
@@ -740,11 +741,7 @@ export class BrowserAutopilotRuntime {
         || Boolean(state?.design && !state.design.endedAt)
         || Boolean(state?.design?.reviewing || state?.design?.solving);
       if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
-      const waiting = state?.planning?.gates;
-      if (waiting && (
-        waiting["synopsis-consolidated"]?.status === "waiting-author"
-        || (state?.plan?.approved === true && waiting["plan-approved"]?.status === "waiting-author")
-      )) {
+      if (state && pendingPlanningGate(state)) {
         usePlanningContinuationStore.getState().request({
           bookId,
           state,

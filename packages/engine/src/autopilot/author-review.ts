@@ -207,11 +207,14 @@ export function authorReviewRequest(state: Pick<AutopilotState, "reviewRequests"
   return id ? state.reviewRequests?.find((request) => request.id === id) : undefined;
 }
 
-/** Planning is ordered: Synopsis consolidation must be acknowledged before plan approval can be crossed. */
-export function pendingPlanningGate(state: Pick<AutopilotState, "planning" | "plan">): PlanningGate | undefined {
+/** Planning is ordered: a gate only waits once its current proposal is ready, never while the plan is being remade. */
+export function pendingPlanningGate(state: Pick<AutopilotState, "planning" | "plan" | "design">): PlanningGate | undefined {
   for (const kind of ["synopsis-consolidated", "plan-approved"] as const) {
     const gate = state.planning?.gates[kind];
-    if (gate?.status === "waiting-author" && (kind !== "plan-approved" || state.plan?.approved === true)) return gate;
+    const ready = kind === "plan-approved"
+      ? state.plan?.approved === true
+      : state.plan?.approved === true || Boolean(state.design?.endedAt);
+    if (gate?.status === "waiting-author" && ready) return gate;
   }
   return undefined;
 }

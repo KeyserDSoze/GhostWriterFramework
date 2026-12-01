@@ -233,7 +233,7 @@ async function describedBook(extra = {}) {
 
 async function run(store, ai, start) {
   const events = [];
-  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, manualPlanning: true });
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();

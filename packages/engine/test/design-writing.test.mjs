@@ -28,14 +28,14 @@ const stateOf = (store) => parseAutopilotState(store.files.get(STATE));
 const entryPath = (number) => `outline/chapters/${String(number).padStart(3, "0")}.md`;
 
 async function run(store, ai, start) {
-  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, manualPlanning: true });
   await session.start(start);
   await session.waitForIdle();
   return stateOf(store);
 }
 
 async function acknowledgePlanning(store, state) {
-  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, manualPlanning: true });
   for (const gate of Object.values(state.planning.gates)) {
     await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
   }

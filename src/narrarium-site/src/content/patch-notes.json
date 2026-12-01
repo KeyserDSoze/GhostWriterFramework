@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.16",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning reviews no longer block the work that creates the new plan",
+      "summary": "A changed or extended plan can now be regenerated first, then paused at the exact review for the new Synopsis and plan revision.",
+      "changes": [
+        "Old Planning acknowledgements do not block replanning while a Synopsis campaign or a requested rewrite is still producing the current revision.",
+        "The new plan waits for the author as soon as it is ready, while an ordinary Resume or restart never approves it.",
+        "Budget continuation and Planning links remain stable across the browser and the personal server."
+      ]
+    },
+    "it": {
+      "title": "Le review di Pianificazione non bloccano più il lavoro che crea il nuovo piano",
+      "summary": "Un piano modificato o esteso può ora essere rigenerato prima di fermarsi sulla review esatta della nuova Sinossi e del nuovo piano.",
+      "changes": [
+        "Le approvazioni precedenti non bloccano la ripianificazione mentre una campagna della Sinossi o una riscrittura richiesta stanno ancora producendo la revisione corrente.",
+        "Il nuovo piano attende l'autore appena è pronto, mentre Riprendi normale e riavvio non lo approvano mai da soli.",
+        "La continuazione del budget e i collegamenti alla Pianificazione restano stabili tra browser e server personale."
+      ]
+    }
+  },
+  {
     "version": "0.167.15",
     "date": "2026-12-01",
     "en": {

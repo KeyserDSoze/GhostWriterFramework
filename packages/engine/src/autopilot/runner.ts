@@ -1297,7 +1297,7 @@ export class AutopilotRun {
     const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(continued)), startedAt);
     const startOptions = normalizeOptions(start.options ?? {}, state.options);
     startOptions.review = withDefaultReviewQuality(startOptions.review);
-    if (this.config.testingPlanning?.enabled && this.config.testingPlanning.neutralizeQuality) {
+    if (this.config.testingPlanning?.neutralizeQuality) {
       const { quality: _quality, ...review } = startOptions.review ?? {};
       startOptions.review = Object.keys(review).length ? review : undefined;
     }

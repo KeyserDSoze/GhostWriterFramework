@@ -31,7 +31,13 @@ async function runToEnd(instance, options, acknowledge = true) {
     if (!acknowledge) break;
     const state = (await instance.snapshot()).state;
     const gates = Object.values(state?.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
-    if (!gates.length) break;
+    if (!gates.length) {
+      const quality = (state?.reviewRequests ?? []).find((request) => request.status === "waiting-author" && (request.kind === "chapter-quality" || request.kind === "book-quality"));
+      if (!quality) break;
+      await instance.continueQualityReview({ requestId: quality.id, revision: quality.revision, contentDigest: quality.contentDigest, action: "override", note: "Unrelated test continuation." });
+      await instance.start();
+      continue;
+    }
     for (const gate of gates) await instance.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
     await instance.start();
   }

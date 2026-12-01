@@ -46,7 +46,7 @@ function clock(start = "2026-11-29T09:00:00.000Z") {
 
 function makeSession(store, ai, now) {
   const events = [];
-  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now });
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now, manualPlanning: true });
   session.subscribe((event) => events.push(event));
   return { session, events, state: () => parseAutopilotState(store.files.get(STATE)) };
 }

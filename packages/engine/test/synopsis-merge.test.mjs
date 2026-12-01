@@ -74,7 +74,7 @@ async function book(prompts, state = {}) {
 
 function session(store, ai = createFakeAutopilotAi()) {
   const events = [];
-  const made = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
+  const made = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, manualPlanning: true });
   made.subscribe((event) => events.push(event));
   return { session: made, events, ai };
 }

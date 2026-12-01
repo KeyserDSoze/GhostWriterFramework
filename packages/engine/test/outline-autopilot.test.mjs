@@ -54,6 +54,7 @@ async function run(store, ai, start) {
 async function acknowledgePlanning(store, state) {
   const { session } = newSession(store, createFakeAutopilotAi());
   for (const gate of Object.values(state.planning.gates)) {
+    if (gate.status !== "waiting-author") continue;
     await session.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
   }
 }
