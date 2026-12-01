@@ -1,0 +1,270 @@
+import { isValidProfileSlug } from "../book/paths.js";
+import { readRef } from "../refs/refs.js";
+import { editorialPreset, modeMaterializes } from "./presets.js";
+import {
+  EDITORIAL_MODES,
+  EDITORIAL_PRESETS,
+  EDITORIAL_RUN_SCHEMA_VERSION,
+  EDITORIAL_SCOPE_KINDS,
+  type EditorialApplyPolicy,
+  type EditorialLimits,
+  type EditorialMode,
+  type EditorialParticipants,
+  type EditorialPresetId,
+  type EditorialResearchPolicy,
+  type EditorialRoundMode,
+  type EditorialRunConfig,
+  type EditorialScope,
+} from "./types.js";
+
+/**
+ * The configuration of an editorial run, resolved from layers (the defaults of the engine, then the account, the saga, the book and the
+ * run itself, the later winning) and validated. Every value that is out of range is a problem said in words, never clamped in silence: the
+ * run starts only from a configuration without problems, and the effective values are saved with the run.
+ */
+
+export const EDITORIAL_MAX_ROUNDS = 10;
+export const EDITORIAL_MAX_CALLS = 5000;
+export const EDITORIAL_MAX_CONCURRENCY = 8;
+export const EDITORIAL_MAX_RETRIES = 3;
+export const EDITORIAL_MAX_PROVOCATEURS = 8;
+export const EDITORIAL_MAX_SENTINELS = 8;
+export const EDITORIAL_MAX_READERS = 12;
+export const EDITORIAL_MAX_AUDITORS = 24;
+export const EDITORIAL_MAX_RESEARCH = 10;
+export const EDITORIAL_OBJECTIVE_MAX_CHARS = 4000;
+const DEFAULT_TARGET = 8;
+
+/** What a caller asks for (the interface, the MCP tool, the autopilot): every field optional but the preset and the scope. */
+export interface EditorialRunRequest {
+  preset: EditorialPresetId;
+  scope: EditorialScope;
+  mode?: EditorialMode;
+  objective?: string;
+  project?: { book?: string; saga?: string; branch?: string };
+  rounds?: { count?: number; mode?: EditorialRoundMode; forceFinalDecision?: boolean; readerRounds?: number };
+  participants?: Partial<EditorialParticipants>;
+  targets?: { score?: number; criteria?: Record<string, number> };
+  apply?: EditorialApplyPolicy;
+  limits?: Partial<EditorialLimits>;
+  research?: Partial<EditorialResearchPolicy>;
+  language?: string;
+}
+
+/** One layer of settings: what the account, a saga, a book or the run says (absent fields say nothing). */
+export interface EditorialSettingsLayer {
+  label: "engine" | "account" | "saga" | "book" | "run";
+  rounds?: { count?: number; mode?: EditorialRoundMode; forceFinalDecision?: boolean; readerRounds?: number };
+  participants?: Partial<EditorialParticipants>;
+  targets?: { score?: number; criteria?: Record<string, number> };
+  apply?: EditorialApplyPolicy;
+  limits?: Partial<EditorialLimits>;
+  research?: Partial<EditorialResearchPolicy>;
+}
+
+export interface ResolvedEditorialConfig {
+  config: EditorialRunConfig;
+  /** What is wrong with the request: the run must not start while there is any. */
+  problems: string[];
+  /** Which layer each effective value came from (`rounds.count` → `book`). */
+  sources: Record<string, EditorialSettingsLayer["label"]>;
+}
+
+const ENGINE_LIMITS: EditorialLimits = { maxCalls: 200, maxRetries: 1, concurrency: 3 };
+const ENGINE_RESEARCH: EditorialResearchPolicy = { enabled: false, maxRequests: 2, depth: "medium", factsBlocking: false };
+
+function pick<T>(layers: readonly EditorialSettingsLayer[], read: (layer: EditorialSettingsLayer) => T | undefined, sources: Record<string, EditorialSettingsLayer["label"]>, key: string, fallback: T): T {
+  let value = fallback;
+  let source: EditorialSettingsLayer["label"] = "engine";
+  for (const layer of layers) {
+    const next = read(layer);
+    if (next !== undefined) {
+      value = next;
+      source = layer.label;
+    }
+  }
+  sources[key] = source;
+  return value;
+}
+
+function wholeIn(value: number, min: number, max: number): boolean {
+  return Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+function uniqueSlugs(values: readonly string[] | undefined, key: string, max: number, problems: string[], idPattern?: RegExp): string[] {
+  const list = [...new Set((values ?? []).map((value) => String(value).trim()).filter(Boolean))];
+  if (list.length > max) problems.push(`${key} lists ${list.length} participants: at most ${max}`);
+  for (const value of list) {
+    const valid = idPattern ? idPattern.test(value) : isValidProfileSlug(value);
+    if (!valid) problems.push(`${key} has an invalid id «${value}»`);
+  }
+  return list.slice(0, max);
+}
+
+const AUDITOR_ID = /^auditor:(?:custom:)?[A-Za-z0-9][A-Za-z0-9-]{0,79}$|^[A-Za-z0-9][A-Za-z0-9-]{0,79}$/;
+const DIRECTOR_ID = /^director:(?:main|custom:[A-Za-z0-9][A-Za-z0-9-]{0,79})$/;
+const BRAINSTORMER_ID = /^brainstormer:(?:main|custom:[A-Za-z0-9][A-Za-z0-9-]{0,79})$/;
+
+/**
+ * The configuration a run starts with: the request over the layers (engine defaults, then account, saga, book, run), checked. `runId`, `now`
+ * and `createdBy` are the host's; `base` and `dependencies` are what the run reads when it begins (their hashes make its candidates stale).
+ */
+export function resolveEditorialConfig(input: {
+  request: EditorialRunRequest;
+  layers?: readonly EditorialSettingsLayer[];
+  runId: string;
+  now: string;
+  createdBy: EditorialRunConfig["createdBy"];
+  base?: EditorialRunConfig["base"];
+  dependencies?: EditorialRunConfig["dependencies"];
+  defaultLanguage?: string;
+}): ResolvedEditorialConfig {
+  const problems: string[] = [];
+  const sources: Record<string, EditorialSettingsLayer["label"]> = {};
+  const request = input.request;
+  if (!(EDITORIAL_PRESETS as readonly string[]).includes(request.preset)) {
+    problems.push(`«${String(request.preset)}» is not an editorial preset`);
+  }
+  const preset = editorialPreset((EDITORIAL_PRESETS as readonly string[]).includes(request.preset) ? request.preset : "brainstorm");
+  const runLayer: EditorialSettingsLayer = {
+    label: "run",
+    ...(request.rounds ? { rounds: request.rounds } : {}),
+    ...(request.participants ? { participants: request.participants } : {}),
+    ...(request.targets ? { targets: request.targets } : {}),
+    ...(request.apply ? { apply: request.apply } : {}),
+    ...(request.limits ? { limits: request.limits } : {}),
+    ...(request.research ? { research: request.research } : {}),
+  };
+  const layers = [...(input.layers ?? []).filter((layer) => layer.label !== "run"), runLayer];
+
+  const mode = request.mode ?? preset.defaultMode;
+  if (!(EDITORIAL_MODES as readonly string[]).includes(mode)) problems.push(`«${String(mode)}» is not a mode`);
+  else if (!preset.modes.includes(mode)) problems.push(`the preset ${preset.id} does not work in the mode ${mode}`);
+
+  const scope = request.scope;
+  if (!scope || !(EDITORIAL_SCOPE_KINDS as readonly string[]).includes(scope.kind)) problems.push("the scope is missing or of an unknown kind");
+  else {
+    if (!preset.scopes.includes(scope.kind)) problems.push(`the preset ${preset.id} does not work on a ${scope.kind}`);
+    const reading = readRef(scope.ref);
+    if (!reading.ref) problems.push(`the scope reference is not valid: ${reading.problem}`);
+    if (preset.id === "finding-resolution" && scope.kind === "finding" && !(scope.findings ?? []).length) problems.push("a finding-resolution run needs the findings it resolves");
+    if (preset.id === "version-comparison" && (scope.versions ?? []).length < 2) problems.push("a comparison needs at least two versions");
+  }
+
+  const objective = (request.objective ?? "").trim();
+  if (objective.length > EDITORIAL_OBJECTIVE_MAX_CHARS) problems.push(`the objective is longer than ${EDITORIAL_OBJECTIVE_MAX_CHARS} characters`);
+
+  const count = pick(layers, (layer) => layer.rounds?.count, sources, "rounds.count", preset.rounds.count);
+  if (!wholeIn(count, 1, EDITORIAL_MAX_ROUNDS)) problems.push(`rounds.count must be a whole number from 1 to ${EDITORIAL_MAX_ROUNDS}`);
+  const roundMode = pick(layers, (layer) => layer.rounds?.mode, sources, "rounds.mode", preset.rounds.mode);
+  if (roundMode !== "up-to" && roundMode !== "exact") problems.push("rounds.mode must be up-to or exact");
+  const forceFinalDecision = pick(layers, (layer) => layer.rounds?.forceFinalDecision, sources, "rounds.forceFinalDecision", false);
+  const readerRounds = pick(layers, (layer) => layer.rounds?.readerRounds, sources, "rounds.readerRounds", count);
+  if (!wholeIn(readerRounds, 0, EDITORIAL_MAX_ROUNDS)) problems.push(`rounds.readerRounds must be a whole number from 0 to ${EDITORIAL_MAX_ROUNDS}`);
+
+  const roles = new Set(preset.defaultRoles);
+  const brainstormer = pick(layers, (layer) => layer.participants?.brainstormer, sources, "participants.brainstormer", roles.has("brainstormer") ? "brainstormer:main" : undefined as string | undefined);
+  const ghostwriter = pick(layers, (layer) => layer.participants?.ghostwriter, sources, "participants.ghostwriter", undefined as string | undefined);
+  const participants: EditorialParticipants = {
+    ...(brainstormer !== undefined ? { brainstormer } : {}),
+    ...(ghostwriter !== undefined ? { ghostwriter } : {}),
+    provocateurs: uniqueSlugs(pick(layers, (layer) => layer.participants?.provocateurs, sources, "participants.provocateurs", roles.has("provocateur") ? ["devils-advocate", "cliche-hunter"] : []), "participants.provocateurs", EDITORIAL_MAX_PROVOCATEURS, problems),
+    sentinels: uniqueSlugs(pick(layers, (layer) => layer.participants?.sentinels, sources, "participants.sentinels", roles.has("sentinel") ? ["continuity-keeper"] : []), "participants.sentinels", EDITORIAL_MAX_SENTINELS, problems),
+    weaver: pick(layers, (layer) => layer.participants?.weaver, sources, "participants.weaver", roles.has("weaver")),
+    readers: uniqueSlugs(pick(layers, (layer) => layer.participants?.readers, sources, "participants.readers", [] as string[]), "participants.readers", EDITORIAL_MAX_READERS, problems),
+    readerIdeaReview: pick(layers, (layer) => layer.participants?.readerIdeaReview, sources, "participants.readerIdeaReview", false),
+    auditors: uniqueSlugs(pick(layers, (layer) => layer.participants?.auditors, sources, "participants.auditors", [] as string[]), "participants.auditors", EDITORIAL_MAX_AUDITORS, problems, AUDITOR_ID),
+    director: pick(layers, (layer) => layer.participants?.director, sources, "participants.director", "director:main"),
+    researcher: pick(layers, (layer) => layer.participants?.researcher, sources, "participants.researcher", false),
+  };
+  if (!DIRECTOR_ID.test(participants.director)) problems.push(`participants.director «${participants.director}» is not a Director profile id`);
+  if (participants.brainstormer !== undefined && !BRAINSTORMER_ID.test(participants.brainstormer)) problems.push(`participants.brainstormer «${participants.brainstormer}» is not a Brainstormer profile id`);
+  if (participants.ghostwriter !== undefined && participants.ghostwriter !== "" && !isValidProfileSlug(participants.ghostwriter)) problems.push(`participants.ghostwriter «${participants.ghostwriter}» is not a ghostwriter slug`);
+  if (participants.ghostwriter === "") delete participants.ghostwriter;
+  if (preset.materializer === "brainstormer" && modeMaterializes(mode) && !participants.brainstormer) participants.brainstormer = "brainstormer:main";
+
+  const score = pick(layers, (layer) => layer.targets?.score, sources, "targets.score", DEFAULT_TARGET);
+  if (typeof score !== "number" || !Number.isFinite(score) || score < 1 || score > 10) problems.push("targets.score must be a number from 1 to 10");
+  const criteria = pick(layers, (layer) => layer.targets?.criteria, sources, "targets.criteria", undefined as Record<string, number> | undefined);
+  for (const [criterion, value] of Object.entries(criteria ?? {})) {
+    if (typeof value !== "number" || value < 1 || value > 10) problems.push(`the target of ${criterion} must be from 1 to 10`);
+  }
+
+  const apply = pick(layers, (layer) => layer.apply, sources, "apply", preset.apply);
+  if (!["never", "ask", "delegate", "replace"].includes(apply)) problems.push("apply must be never, ask, delegate or replace");
+
+  const limits: EditorialLimits = {
+    maxCalls: pick(layers, (layer) => layer.limits?.maxCalls, sources, "limits.maxCalls", ENGINE_LIMITS.maxCalls),
+    maxRetries: pick(layers, (layer) => layer.limits?.maxRetries, sources, "limits.maxRetries", ENGINE_LIMITS.maxRetries),
+    concurrency: pick(layers, (layer) => layer.limits?.concurrency, sources, "limits.concurrency", ENGINE_LIMITS.concurrency),
+  };
+  const optionalLimit = <K extends "maxInputTokens" | "maxOutputTokens" | "maxCost" | "maxMinutes">(key: K) => {
+    const value = pick(layers, (layer) => layer.limits?.[key], sources, `limits.${key}`, undefined as number | undefined);
+    if (value === undefined) return;
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) problems.push(`limits.${key} must be a positive number`);
+    else limits[key] = value;
+  };
+  optionalLimit("maxInputTokens");
+  optionalLimit("maxOutputTokens");
+  optionalLimit("maxCost");
+  optionalLimit("maxMinutes");
+  const currency = pick(layers, (layer) => layer.limits?.currency, sources, "limits.currency", undefined as string | undefined);
+  if (currency) limits.currency = currency;
+  if (!wholeIn(limits.maxCalls, 1, EDITORIAL_MAX_CALLS)) problems.push(`limits.maxCalls must be a whole number from 1 to ${EDITORIAL_MAX_CALLS}`);
+  if (!wholeIn(limits.maxRetries, 0, EDITORIAL_MAX_RETRIES)) problems.push(`limits.maxRetries must be a whole number from 0 to ${EDITORIAL_MAX_RETRIES}`);
+  if (!wholeIn(limits.concurrency, 1, EDITORIAL_MAX_CONCURRENCY)) problems.push(`limits.concurrency must be a whole number from 1 to ${EDITORIAL_MAX_CONCURRENCY}`);
+
+  const research: EditorialResearchPolicy = {
+    enabled: pick(layers, (layer) => layer.research?.enabled, sources, "research.enabled", participants.researcher || ENGINE_RESEARCH.enabled),
+    maxRequests: pick(layers, (layer) => layer.research?.maxRequests, sources, "research.maxRequests", ENGINE_RESEARCH.maxRequests),
+    depth: pick(layers, (layer) => layer.research?.depth, sources, "research.depth", ENGINE_RESEARCH.depth),
+    factsBlocking: pick(layers, (layer) => layer.research?.factsBlocking, sources, "research.factsBlocking", ENGINE_RESEARCH.factsBlocking),
+  };
+  if (!wholeIn(research.maxRequests, 0, EDITORIAL_MAX_RESEARCH)) problems.push(`research.maxRequests must be a whole number from 0 to ${EDITORIAL_MAX_RESEARCH}`);
+  if (!["low", "medium", "high"].includes(research.depth)) problems.push("research.depth must be low, medium or high");
+  if (research.enabled && !participants.researcher) participants.researcher = true;
+  if (!research.enabled) participants.researcher = false;
+
+  const config: EditorialRunConfig = {
+    schemaVersion: EDITORIAL_RUN_SCHEMA_VERSION,
+    runId: input.runId,
+    preset: preset.id,
+    mode,
+    objective,
+    scope,
+    project: { book: request.project?.book ?? "self", ...(request.project?.saga ? { saga: request.project.saga } : {}), ...(request.project?.branch ? { branch: request.project.branch } : {}) },
+    rounds: { count, mode: roundMode, forceFinalDecision, ...(readerRounds !== count ? { readerRounds } : {}) },
+    participants,
+    targets: { score, ...(criteria ? { criteria } : {}) },
+    apply,
+    limits,
+    research,
+    ...(input.base ? { base: input.base } : {}),
+    dependencies: input.dependencies ?? [],
+    language: request.language ?? input.defaultLanguage ?? "en",
+    createdAt: input.now,
+    createdBy: input.createdBy,
+  };
+  return { config, problems, sources };
+}
+
+/** The rounds in which the readers read (all of them unless `readerRounds` says fewer). */
+export function readerRoundsOf(config: EditorialRunConfig): number {
+  return typeof config.rounds.readerRounds === "number" ? config.rounds.readerRounds : config.rounds.count;
+}
+
+/**
+ * The settings of a design run of the autopilot (its `DesignPolicy`: `targetScore`, `maxRounds`, `readerRounds`, `forceFinalDecision`,
+ * the wildcards switches) as a layer of the editorial engine, so that a book configured before the engine existed keeps its values.
+ */
+export function editorialLayerFromDesignPolicy(policy: { targetScore?: number; maxRounds?: number; readerRounds?: number; forceFinalDecision?: boolean; wildcards?: { design?: boolean; voices?: number } } | undefined, label: EditorialSettingsLayer["label"] = "book"): EditorialSettingsLayer {
+  if (!policy) return { label };
+  return {
+    label,
+    ...(policy.maxRounds !== undefined || policy.forceFinalDecision !== undefined || policy.readerRounds !== undefined
+      ? { rounds: { ...(policy.maxRounds !== undefined ? { count: policy.maxRounds } : {}), ...(policy.forceFinalDecision !== undefined ? { forceFinalDecision: policy.forceFinalDecision } : {}), ...(policy.readerRounds !== undefined ? { readerRounds: policy.readerRounds } : {}) } }
+      : {}),
+    ...(policy.targetScore !== undefined ? { targets: { score: policy.targetScore } } : {}),
+    ...(policy.wildcards?.design === false ? { participants: { provocateurs: [], sentinels: [] } } : {}),
+  };
+}

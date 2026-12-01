@@ -1,3 +1,4 @@
+import { allowedRewrites } from "./design-review-rounds.js";
 import { requireStructuredFields } from "../ai/structured.js";
 import { AI_CAPABILITIES, AiReplyRejectedError } from "../ai/types.js";
 import { designText, readOutlineDesign } from "../book/design.js";
@@ -70,7 +71,7 @@ export async function runDesignReviewRewrite(ctx: TaskContext): Promise<TaskResu
   // What the review did so far, read once and kept back in the state as read (the run saves it with the step).
   reviewing.rewrite = rewrite;
   const key = String(chapter);
-  const rounds = rewrite.maxRounds + (rewrite.forceFinalDecision ? 1 : 0);
+  const rounds = allowedRewrites(rewrite) + 1;
   const review = design.reviewed?.[key];
   const target = rewrite.targetScore;
   const all = await outlineOf(ctx).chapters();
@@ -87,7 +88,7 @@ export async function runDesignReviewRewrite(ctx: TaskContext): Promise<TaskResu
   const proposals = rubricProposals(latest, 4);
   const findings = (design.coherence?.findings ?? []).filter((finding) => (finding.status === "open" || finding.status === "fixing") && (finding.chapters.includes(chapter) || finding.requires.includes(chapter))).slice(0, 6);
   const round = (rewrite.rewrites?.[key] ?? 0) + 1;
-  const finalDecision = Boolean(rewrite.forceFinalDecision && round === rounds - 1);
+  const finalDecision = Boolean(rewrite.forceFinalDecision && round === allowedRewrites(rewrite));
   // What the director accepted of the room of the wildcards before this review (`WildcardsPolicy.review`), when it was asked: material for the chapter written again.
   const room = designRoomRewriteSection(ctx.state);
   const judgement = [

@@ -169,16 +169,16 @@ test("a chapter that never reaches the target is written again as many times as 
   assert.equal(only.state.design.reviewing.rewrite, undefined);
 });
 
-test("a forced final decision adds exactly one rewrite and one final judgement after the ordinary review rounds", async () => {
+test("a forced final decision is the last rewrite and the last judgement of the rounds asked, never one more (A34)", async () => {
   const now = clock();
   const { store } = await designed(now);
   const ai = createFakeAutopilotAi({ chapterRubric: judged([3], { always: true }) });
   const made = await run(store, ai, { design: { reviewOnly: { chapters: [3], rewrite: true, review: { targetScore: 8, maxRounds: 2, forceFinalDecision: true } } } }, now);
   assert.equal(ended(made.events), "designReviewed", made.state.lastError?.message);
-  assert.deepEqual(names(ai), ["design_chapter_review", "design_review_rewrite", "design_chapter_review", "design_review_rewrite", "design_chapter_review"]);
-  assert.deepEqual(made.state.design.reviewing.rewrite.rewrites, { 3: 2 });
+  assert.deepEqual(names(ai), ["design_chapter_review", "design_review_rewrite", "design_chapter_review"]);
+  assert.deepEqual(made.state.design.reviewing.rewrite.rewrites, { 3: 1 });
   const rewrites = ai.calls.filter((call) => call.json?.name === "design_review_rewrite");
-  assert.match(rewrites[1].user, /one forced final decision round/);
+  assert.match(rewrites[0].user, /one forced final decision round/);
   assert.match(ai.calls.filter((call) => call.json?.name === "design_chapter_review").at(-1).user, /one forced final decision review/);
 });
 

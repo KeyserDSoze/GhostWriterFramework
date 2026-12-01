@@ -1,3 +1,4 @@
+import { finalDecisionStep, reviewRoundNumber } from "./final-decision.js";
 import { normalizeScore, requireStructuredFields } from "../ai/structured.js";
 import { AI_CAPABILITIES, AiReplyRejectedError, type AiJsonSchema } from "../ai/types.js";
 import { canonManifest, readBody } from "../book/context.js";
@@ -410,7 +411,7 @@ export async function runDesignCompleteReview(ctx: TaskContext): Promise<TaskRes
   const target = designTarget(ctx.state, ctx.director);
   const maxRounds = designMaxRounds(design);
   const forceFinal = design.review?.forceFinalDecision === true;
-  const shownRounds = maxRounds + (forceFinal ? 1 : 0);
+  const shownRounds = maxRounds;
   const round = completionRound(design);
   const lastRound = round >= maxRounds;
   const finalDecision = forceFinal && Boolean(design.finalDecisionAt);
@@ -432,7 +433,9 @@ export async function runDesignCompleteReview(ctx: TaskContext): Promise<TaskRes
       checks.length ? `DESIGN CHECKS (found without a model):\n${checks.slice(0, 30).map((finding) => `- ${findingText(finding, "en")}`).join("\n")}${checks.length > 30 ? `\n- … and ${checks.length - 30} more` : ""}` : "DESIGN CHECKS (found without a model): nothing.",
       readings.length ? `SIMULATED READERS:\n${readings.map((reading) => `- ${reading.name} (weight ${ctx.director.readerWeights[reading.slug] ?? 1}): ${reading.score}/10 — ${reading.summary}`).join("\n")}` : "",
     ], request([
-      `Review the chapters the author wrote and what is proposed to complete their design (review ${round} of at most ${Math.max(shownRounds, round)}).`,
+      finalDecision
+        ? `Review the chapters the author wrote and what is proposed to complete their design: this is the final decision of round ${reviewRoundNumber(round, maxRounds, true)} of ${maxRounds}.`
+        : `Review the chapters the author wrote and what is proposed to complete their design (review ${round} of at most ${Math.max(shownRounds, round)}).`,
       "The author's text binds: never ask to change what happens in a chapter, its order or its title. You judge the proposals (the design fields proposed for each chapter) and the chapters as they would be designed with them.",
       `Approve when the proposals fit their chapters and complete them well, and the chapters as designed deserve ${target}/10 or more; otherwise send back (redo) the chapters whose proposals must be made again, with what to change.`,
       "List what is inconsistent or weak in the author's chapters (findings), chapter by chapter, each with its severity, its criterion and what the author could do: they are for the author, who decides. Do not repeat a finding the data already has.",
@@ -480,15 +483,16 @@ export async function runDesignCompleteReview(ctx: TaskContext): Promise<TaskRes
     critical: criticalTexts,
     readers: readings.map((reading) => ({ slug: reading.slug, name: reading.name, score: reading.score, text: reading.summary })),
   });
-  design.rounds = [...design.rounds, { round, score, verdict: "revise", ...(readers !== undefined ? { readers } : {}), critical, findings: checks.length, at, ...(texts ? { texts } : {}) }];
+  design.rounds = [...design.rounds, { round: reviewRoundNumber(round, maxRounds, finalDecision), score, verdict: "revise", ...(readers !== undefined ? { readers } : {}), critical, findings: checks.length, at, ...(texts ? { texts } : {}), ...(finalDecision ? { final: true } : {}) }];
   const plateau = designPlateau(design);
   let outcome: DesignOutcome | null = null;
   if (verdict === "approve" && score >= target) outcome = "target";
   else if (!redo.size) outcome = "unchanged";
-  else if (finalDecision) outcome = "decided";
-  else if (lastRound || plateau) {
-    if (forceFinal) design.finalDecisionAt ??= at;
-    else outcome = lastRound ? "rounds" : "plateau";
+  else {
+    const next = finalDecisionStep({ force: forceFinal, final: finalDecision, round, maxRounds, stalled: plateau });
+    if (next === "decide") outcome = "decided";
+    else if (next === "begin") design.finalDecisionAt ??= at;
+    else if (next === "end") outcome = lastRound ? "rounds" : "plateau";
   }
   const figures = { round, rounds: shownRounds, score, target, critical, findings: checks.length };
   if (outcome) {

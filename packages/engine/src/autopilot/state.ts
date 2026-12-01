@@ -1222,6 +1222,7 @@ export function normalizeDesign(value: unknown): AutopilotDesign | undefined {
       findings: asInteger(round.findings, 0, 0, 100_000),
       at,
       ...(texts ? { texts } : {}),
+      ...(round.final === true ? { final: true } : {}),
     });
   }
   const endedAt = readMoment(source.endedAt);
@@ -1268,8 +1269,9 @@ export function summarizeDesign(design: AutopilotDesign | undefined): AutopilotD
   return {
     active: !design.endedAt,
     chapters: design.chapters,
-    rounds: design.rounds.length,
-    maxRounds: designMaxRounds(design) + (design.review?.forceFinalDecision ? 1 : 0),
+    // The final validation of a design of one round is a sub-phase of that round: the rounds are the numbers, not the reviews.
+    rounds: new Set(design.rounds.map((round) => round.round)).size,
+    maxRounds: designMaxRounds(design),
     ...(design.review?.targetScore !== undefined ? { targetScore: design.review.targetScore } : {}),
     ...(last ? { lastScore: last.score } : {}),
     ...(design.endedAt ? { endedAt: design.endedAt, outcome: design.outcome } : {}),

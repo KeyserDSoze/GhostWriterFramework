@@ -154,19 +154,33 @@ test("without a forced final decision a critical inconsistency is left as guidan
   assert.equal(ai.calls.filter((call) => call.json?.name === "scene_plan").length, 0);
 });
 
-test("a forced final decision makes one extra Brainstormer/Director pass after the ordinary rounds and then settles the design", async () => {
+test("a forced final decision happens inside the rounds: the review before the last starts the decisive pass, the last review decides it, never a round N+1 (A34)", async () => {
   const store = await describedBook();
   const critical = { verdict: "approve", score: 9, summary: "Good but broken.", strengths: [], changes: [{ chapterNumber: 3, instruction: "Settle when Orrin learns the wall cracked." }], guidance: [], critical: [{ chapterNumber: 3, issue: "Orrin cannot know the wall cracked before chapter 5." }], counterProposal: "z" };
-  const { ai, asked } = scriptedAi([critical, critical, { ...critical, verdict: "revise", score: 6.5, summary: "The final version settles it, with a standing note.", changes: [{ chapterNumber: 3, instruction: "Keep the reveal explicit." }], critical: [] }]);
+  const { ai, asked } = scriptedAi([critical, { ...critical, verdict: "revise", score: 6.5, summary: "The final version settles it, with a standing note.", changes: [{ chapterNumber: 3, instruction: "Keep the reveal explicit." }], critical: [] }]);
   const first = await run(store, ai, { design: { chapters: 6, review: { maxRounds: 2, forceFinalDecision: true } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
   assert.equal(first.state.status, "paused", first.state.lastError?.message);
   assert.equal(first.state.design.outcome, "decided");
   assert.equal(first.state.design.finalDecisionAt, "2026-11-26T09:00:00.000Z");
   assert.equal(first.state.plan.approved, true);
-  assert.deepEqual(first.state.design.rounds.map((round) => round.round), [1, 2, 3], "normal rounds plus one forced round");
-  assert.match(asked[2].user, /one forced final decision round/);
+  assert.deepEqual(first.state.design.rounds.map((round) => round.round), [1, 2], "the rounds asked, and not one more");
+  assert.equal(asked.length, 2);
+  assert.match(asked[1].user, /one forced final decision round/);
+  assert.match(asked[1].user, /final decision of round 2 of 2/);
   assert.match(ai.calls.filter((call) => call.json?.name === "chapter_design").at(-1).user, /one forced final decision pass/);
   assert.equal(first.state.question, null);
+  assert.equal(engine.summarizeDesign(first.state.design).maxRounds, 2);
+});
+
+test("with one round the forced final decision is a visible sub-phase of that round: the pass and the validation are round 1's (A34)", async () => {
+  const store = await describedBook();
+  const critical = { verdict: "revise", score: 6, summary: "Not yet.", strengths: [], changes: [{ chapterNumber: 2, instruction: "Decide the ending of chapter 2." }], guidance: [], critical: [], counterProposal: "z" };
+  const { ai, asked } = scriptedAi([critical, { ...critical, summary: "Settled." }]);
+  const first = await run(store, ai, { design: { chapters: 4, review: { maxRounds: 1, forceFinalDecision: true } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
+  assert.equal(first.state.design.outcome, "decided", first.state.lastError?.message);
+  assert.deepEqual(first.state.design.rounds.map((round) => [round.round, round.final === true]), [[1, false], [1, true]]);
+  assert.match(asked[1].user, /final decision of round 1 of 1/);
+  assert.equal(engine.summarizeDesign(first.state.design).maxRounds, 1);
 });
 
 test("a plateau ends the design: two reviews in a row that do not raise its vote", async () => {

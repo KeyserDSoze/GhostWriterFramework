@@ -39,10 +39,18 @@ export function readReviewRewrite(value: unknown): DesignReviewRewrite | undefin
   };
 }
 
+/**
+ * How many times a chapter is written again at most: once less than the rounds asked; with a forced final decision the last of them is the
+ * decisive pass (inside the rounds, never one more), and a review of one round still gets it, as a sub-phase of that round.
+ */
+export function allowedRewrites(rewrite: Pick<DesignReviewRewrite, "maxRounds" | "forceFinalDecision">): number {
+  return rewrite.forceFinalDecision ? Math.max(1, rewrite.maxRounds - 1) : Math.max(0, rewrite.maxRounds - 1);
+}
+
 /** How many times the review judges a chapter at most: once for a review that does not rewrite. */
 export function reviewRounds(reviewing: Pick<DesignReviewing, "rewrite">): number {
   const rewrite = readReviewRewrite(reviewing.rewrite);
-  return rewrite ? rewrite.maxRounds + (rewrite.forceFinalDecision ? 1 : 0) : 1;
+  return rewrite ? allowedRewrites(rewrite) + 1 : 1;
 }
 
 /** The chapters the review looks at: the ones it was asked for, else every chapter of the Synopsis that is not written. */
@@ -63,13 +71,13 @@ export function nextReviewRewrite(state: Pick<AutopilotState, "design">, snapsho
   return reviewChapters(reviewing, snapshot).find((number) => {
     const review = design.reviewed?.[String(number)];
     return review !== undefined && review.overall !== null && review.overall < rewrite.targetScore && review.sig === chapterReviewSignature(snapshot, number)
-      && !rewrite.proposed?.includes(number) && (rewrite.rewrites?.[String(number)] ?? 0) < rewrite.maxRounds - (rewrite.forceFinalDecision ? 0 : 1);
+      && !rewrite.proposed?.includes(number) && (rewrite.rewrites?.[String(number)] ?? 0) < allowedRewrites(rewrite);
   });
 }
 
-/** Whether the chapter is about to be judged after the one extra rewrite the author forced. */
+/** Whether the chapter is about to be judged after the decisive rewrite the author forced (the last judgement of the rounds asked). */
 export function finalDecisionReview(rewrite: DesignReviewRewrite | undefined, chapter: number): boolean {
-  return Boolean(rewrite?.forceFinalDecision && (rewrite.rewrites?.[String(chapter)] ?? 0) >= rewrite.maxRounds);
+  return Boolean(rewrite?.forceFinalDecision && (rewrite.rewrites?.[String(chapter)] ?? 0) >= allowedRewrites(rewrite));
 }
 
 /** What a review that rewrites did, for the words of its stop: the chapters judged, the ones at the target, the ones written again, and the versions that wait for the author. */

@@ -1,3 +1,4 @@
+import { finalDecisionStep, reviewRoundNumber } from "./final-decision.js";
 import { normalizeScore, requireStructuredFields, splitReasoningBlock } from "../ai/structured.js";
 import { annotationSummary, closeAnnotations } from "./annotations.js";
 import { AI_CAPABILITIES, AiReplyRejectedError, WILDCARDS_CAPABILITY, type AiRequest, type AiResponse } from "../ai/types.js";
@@ -1521,7 +1522,7 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
   const maxRounds = designMaxRounds(design);
   const roundNumber = plan.rounds + 1;
   const lastRound = designLastRound(ctx.state);
-  const shownRounds = maxRounds + (forceFinal ? 1 : 0);
+  const shownRounds = maxRounds;
   // What the director accepted of the room before this review (`wildcards`): read once, by the review that follows the consultation.
   const wildcards = plan.wildcardsMaterial;
   delete plan.wildcardsMaterial;
@@ -1549,7 +1550,9 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
         : "",
       wildcards ? `THE ROOM'S IDEAS YOU ACCEPTED (before this review):\n${wildcards}` : "",
     ], request([
-      `Review the design of the book before any prose is written (review ${roundNumber} of at most ${Math.max(shownRounds, roundNumber)}).`,
+      finalDecision
+        ? `Review the design of the book before any prose is written: this is the final decision of round ${reviewRoundNumber(roundNumber, maxRounds, true)} of ${maxRounds}.`
+        : `Review the design of the book before any prose is written (review ${roundNumber} of at most ${Math.max(shownRounds, roundNumber)}).`,
       wildcards ? "Before this review the wildcards of the room read the design and you accepted some of their ideas (THE ROOM'S IDEAS YOU ACCEPTED, in the data): fold them into your review, as changes of the chapters they touch, unless the design already answers them. They are advisory: they never decide your verdict or your score." : "",
       `Approve when the design delivers the brief and the vision with a satisfying shape and deserves ${target}/10 or more; otherwise list precise changes chapter by chapter. Weigh the simulated readers by their weights: do not chase every opinion.`,
       ...DESIGN_DIRECTOR_RULES,
@@ -1602,7 +1605,7 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
     critical: criticalNotes,
     readers: plan.readerReactions.map((reaction) => ({ slug: reaction.slug, name: reaction.name, score: reaction.interest, text: reaction.reaction, counterProposal: counterProposalOf(reaction.wishes) })),
   });
-  design.rounds = [...design.rounds, { round: roundNumber, score, verdict: "revise", ...(readers !== undefined ? { readers } : {}), critical: critical.length, findings: findings.length, ...(rubricOverallScore !== null ? { rubric: rubricOverallScore } : {}), at, ...(texts ? { texts } : {}) }];
+  design.rounds = [...design.rounds, { round: reviewRoundNumber(roundNumber, maxRounds, finalDecision), score, verdict: "revise", ...(readers !== undefined ? { readers } : {}), critical: critical.length, findings: findings.length, ...(rubricOverallScore !== null ? { rubric: rubricOverallScore } : {}), at, ...(texts ? { texts } : {}), ...(finalDecision ? { final: true } : {}) }];
   if (rubricScores) design.rubric = recordRubric(design.rubric, "design", rubricScores, { round: roundNumber, at }, { whole: true });
   const plateau = designPlateau(design);
   // What the reviews found weak, besides what the director asked, is what a round rewrites; the author's entries are never rewritten, and what concerns only them is a proposal.
@@ -1617,10 +1620,12 @@ async function runDesignReview(ctx: TaskContext): Promise<TaskResult> {
   let outcome: DesignOutcome | null = null;
   if (!critical.length && verdictGiven === "approve" && score >= target) outcome = "target";
   else if (!critical.length && !changesRequested.length && !extras.notes.length) outcome = "unchanged";
-  else if (finalDecision) outcome = "decided";
-  else if (lastRound || plateau || stuck) {
-    if (forceFinal) design.finalDecisionAt ??= at;
-    else outcome = lastRound ? "rounds" : plateau ? "plateau" : "rounds";
+  else {
+    // The forced final decision is inside the rounds: the review before the last begins the decisive pass, the last review decides (`final-decision.ts`).
+    const next = finalDecisionStep({ force: forceFinal, final: finalDecision, round: roundNumber, maxRounds, stalled: plateau || stuck });
+    if (next === "decide") outcome = "decided";
+    else if (next === "begin") design.finalDecisionAt ??= at;
+    else if (next === "end") outcome = lastRound ? "rounds" : plateau ? "plateau" : "rounds";
   }
   // A stall the room of the wildcards takes on (`WildcardsPolicy.designPlateau`): the room is asked before the design ends there, and the ideas the director accepts are one more round.
   let room: Awaited<ReturnType<typeof designPlateauRoom>> | null = null;

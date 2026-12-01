@@ -1252,6 +1252,8 @@ export interface DesignRound {
   at: string;
   /** What the reviewers said in this review, in their words (`DesignRoundTexts`): the Studio shows it. Absent in the reviews of an engine before it. */
   texts?: DesignRoundTexts;
+  /** The review that is the forced final decision: inside the rounds asked (with one round, a sub-phase of round 1, which keeps its number). */
+  final?: boolean;
 }
 
 /** A simulated reader's reading of a design before a review: its vote, its reaction and its counter-proposal. */

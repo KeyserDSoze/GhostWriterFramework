@@ -1,0 +1,230 @@
+import { decisionsBlock, readBibleDecisions } from "../book/bible.js";
+import { canonManifest, loadBrainstormerProfile, loadDirectorProfile, loadGhostwriter, loadReaderPanel, secretRules } from "../book/context.js";
+import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE } from "../book/design.js";
+import { parseOutline, type OutlineChapterEntry, type ParsedOutline } from "../book/outline.js";
+import { OUTLINE_BOOK_FILE } from "../book/paths.js";
+import { loadBookSnapshot, type BookSnapshot, type ChapterInfo } from "../book/snapshot.js";
+import { readText, type BookStore } from "../book/store.js";
+import { BIBLE_DECISIONS_FILE } from "../book/bible.js";
+import { parseMarkdown } from "../markdown/frontmatter.js";
+import type { BrainstormerProfile } from "../profiles/brainstormer.js";
+import type { DirectorProfile } from "../profiles/director.js";
+import type { GhostwriterProfile } from "../profiles/ghostwriter.js";
+import type { ReaderPersonaProfile } from "../profiles/readers.js";
+import { mergeWildcards, parseWildcard, wildcardFilePaths, type WildcardProfile } from "../profiles/wildcards.js";
+import { IDEAS_JOURNAL_FILE, parseIdeasJournal, rejectedIdeas } from "../wildcards/journal.js";
+import { BIBLE_VISION_FILE, composeAuthorVision, visionBlock, visionFreedom, type AuthorVision } from "../vision/constitution.js";
+import { truncate } from "../util/text.js";
+import type { EditorialPayload, ProsePayload } from "./payloads.js";
+import { editorialPreset } from "./presets.js";
+import type { EditorialRole, EditorialRunConfig, EditorialRunState } from "./types.js";
+
+/**
+ * The material of an editorial step: what the book says that the agents need, loaded once for a step and given to each role according to what
+ * it may know. The parts that do not change during a run (the Constitution, the locked decisions, the saga, the canon, the context of the
+ * scope, the base version) come first in every prompt, in a fixed order and without timestamps, so that a provider that caches prompts serves
+ * them from its cache; what changes with the round comes after.
+ *
+ * Who knows what: the materializer, the Director, the sentinels, the weaver and the auditors with author access know the secrets of the book;
+ * the provocateurs and the auditors with threshold access know only what the scope may know; a reader of a first reading receives the version
+ * and the story up to the scope, nothing of the plan, of the secrets, of the ideas or of what the others think.
+ */
+
+/** Context the host or the integrator adds: the saga, the narrative network and the memory of the book, already formatted for a prompt. */
+export interface EditorialContextProviders {
+  /** The saga the book belongs to (its Constitution, shared canon, multi-book threads), for the agents that may know it. */
+  saga?: (input: { state: EditorialRunState; snapshot: BookSnapshot; role: EditorialRole }) => Promise<string>;
+  /** The obligations and the links of the network for the scope (incoming, here, outgoing), for a role. */
+  graph?: (input: { state: EditorialRunState; snapshot: BookSnapshot; outline: ParsedOutline; role: EditorialRole }) => Promise<string>;
+  /** The memory of the book for the scope: decisions, rejected ideas with their reasons, accepted ones not implemented yet. */
+  memory?: (input: { state: EditorialRunState; snapshot: BookSnapshot; role: EditorialRole }) => Promise<string>;
+}
+
+export interface EditorialMaterial {
+  snapshot: BookSnapshot;
+  outline: ParsedOutline;
+  language: string;
+  bookTitle: string;
+  vision: AuthorVision;
+  /** The Constitution as a constraint (binding items only). */
+  visionText: string;
+  /** What the agents may rethink and what they must not touch. */
+  freedom: string;
+  decisionsText: string;
+  canonPublic: string;
+  canonAuthor: string;
+  /** The secrets with their thresholds, for the roles with author access. */
+  secretsText: string;
+  /** The context of the scope: the Synopsis around a chapter, the story so far for prose, the chapters' summaries for a review. */
+  scopeText: string;
+  /** The story up to the scope only (what a first reader may know). */
+  readerStory: string;
+  /** The base version, when the scope has content. */
+  base?: EditorialPayload;
+  /** The rejected ideas of the book (the journal of the room), so that no agent proposes them again. */
+  rejected: string[];
+  director: DirectorProfile;
+  brainstormer: BrainstormerProfile;
+  ghostwriter: GhostwriterProfile | null;
+  wildcards: Map<string, WildcardProfile>;
+  readers: Map<string, ReaderPersonaProfile>;
+  /** The written chapter of the scope, when there is one. */
+  chapter?: ChapterInfo;
+  entry?: OutlineChapterEntry;
+}
+
+const SCOPE_TEXT_MAX = 40_000;
+const READER_STORY_MAX = 12_000;
+
+async function readMany(store: BookStore, paths: string[]): Promise<Array<{ path: string; content: string; hash: string }>> {
+  if (!paths.length) return [];
+  if (store.readMany) return store.readMany(paths);
+  const files = await Promise.all(paths.map((path) => store.read(path)));
+  return files.filter((file): file is { path: string; content: string; hash: string } => Boolean(file));
+}
+
+export async function loadOutline(store: BookStore, snapshot: BookSnapshot): Promise<ParsedOutline> {
+  const paths = [...snapshot.files.keys()].filter((path) => path === OUTLINE_BOOK_FILE || /^outline\/chapters\/\d+\.md$/.test(path));
+  return parseOutline(await readMany(store, paths));
+}
+
+/** The chapter number the scope of a run is about, when it is about one. */
+export function scopeChapter(config: EditorialRunConfig): number | undefined {
+  if (typeof config.scope.chapter === "number") return config.scope.chapter;
+  const match = /(?:^|\/)chapter:(\d+)(?:\/|$)/.exec(config.scope.ref);
+  return match ? Number(match[1]) : undefined;
+}
+
+function entryText(entry: OutlineChapterEntry, full: boolean): string {
+  const design = entry.design ? Object.entries(entry.design).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join("; ") : String(value)}`).join("\n") : "";
+  return full ? `Chapter ${entry.number}: ${entry.title}\n${entry.body}${design ? `\n${design}` : ""}` : `Chapter ${entry.number}: ${entry.title} — ${entry.body.split("\n")[0]}`;
+}
+
+function outlineText(outline: ParsedOutline, around?: number): string {
+  const lines: string[] = [];
+  if (outline.book?.body) lines.push(`THE BOOK (description): ${outline.book.body}`);
+  for (const entry of outline.chapters) {
+    const near = around === undefined || Math.abs(entry.number - around) <= 1;
+    lines.push(entryText(entry, near));
+  }
+  return truncate(lines.join("\n\n"), SCOPE_TEXT_MAX);
+}
+
+async function chapterScenes(store: BookStore, chapter: ChapterInfo): Promise<ProsePayload> {
+  const files = await readMany(store, chapter.paragraphs.map((paragraph) => paragraph.path));
+  const byPath = new Map(files.map((file) => [file.path, file.content]));
+  return {
+    kind: "prose",
+    scenes: chapter.paragraphs.map((paragraph) => ({ key: paragraph.slug, number: paragraph.number, title: paragraph.title, text: parseMarkdown(byPath.get(paragraph.path) ?? "").body.trim() })),
+  };
+}
+
+async function summariesBefore(store: BookStore, snapshot: BookSnapshot, before: number | undefined): Promise<string> {
+  const chapters = snapshot.chapters.filter((chapter) => before === undefined || chapter.number < before);
+  const resumes = await readMany(store, chapters.map((chapter) => `resumes/chapters/${chapter.slug}.md`));
+  const byPath = new Map(resumes.map((file) => [file.path, parseMarkdown(file.content).body.trim()]));
+  return truncate(chapters.map((chapter) => `Chapter ${chapter.number}: ${chapter.title}\n${byPath.get(`resumes/chapters/${chapter.slug}.md`) || chapter.summary || ""}`.trim()).join("\n\n"), READER_STORY_MAX);
+}
+
+/** The base version of the scope: what exists now (the description, the Synopsis, the design of a chapter, its scenes' plan, its prose). */
+async function baseOf(store: BookStore, config: EditorialRunConfig, snapshot: BookSnapshot, outline: ParsedOutline, chapter: ChapterInfo | undefined, entry: OutlineChapterEntry | undefined): Promise<EditorialPayload | undefined> {
+  const preset = editorialPreset(config.preset);
+  switch (preset.payload) {
+    case "overview": {
+      const description = outline.book?.body.trim() || snapshot.book.description.trim();
+      if (!description || /^describe the book here\.?$/i.test(description.replace(/^#\s*Book\s*/i, "").trim())) return undefined;
+      return { kind: "overview", description, logline: "", premise: "", genre: "", audience: "", themes: [], messagesPrimary: [], messagesSecondary: [], experience: "", tone: "", conflicts: [], characters: [], development: "", ending: "", constraints: [], assumptions: [], questions: [] };
+    }
+    case "synopsis":
+      return outline.chapters.length ? { kind: "synopsis", ...(outline.book?.body ? { description: outline.book.body } : {}), chapters: outline.chapters.map((item) => ({ number: item.number, title: item.title, text: item.body })) } : undefined;
+    case "chapter-design":
+      return entry ? { kind: "chapter-design", title: entry.title, text: entry.body, design: { ...(entry.frontmatter.design && typeof entry.frontmatter.design === "object" ? (entry.frontmatter.design as Record<string, unknown>) : {}) } } : undefined;
+    case "scene-plan": {
+      const plan = entry?.frontmatter.design && typeof entry.frontmatter.design === "object" ? (entry.frontmatter.design as Record<string, unknown>).scene_plan : undefined;
+      return Array.isArray(plan) && plan.length ? { kind: "scene-plan", scenes: plan.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object").map((item, index) => ({ ...item, id: String(item.id ?? `s${index + 1}`), title: String(item.title ?? ""), goal: String(item.goal ?? "") })) } : undefined;
+    }
+    case "prose":
+    case "resolution": {
+      if (!chapter) return undefined;
+      const scenes = await chapterScenes(store, chapter);
+      if (config.scope.kind === "scene" || config.scope.kind === "paragraph") {
+        const key = /scene:[^/]*#([^/]+)$/.exec(config.scope.ref)?.[1];
+        const only = scenes.scenes.filter((scene) => !key || scene.key === key);
+        return only.length ? { kind: "prose", scenes: only } : undefined;
+      }
+      return scenes.scenes.some((scene) => scene.text) ? scenes : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Loads what the steps of a run need. `providers` adds what other modules know (the saga, the network, the memory); without them the material is
+ * what the book's own files say. Every file that constrains the agents is read strictly by the functions it uses (an unreadable vision or
+ * decisions file is a refusal, never an empty constraint).
+ */
+export async function loadEditorialMaterial(store: BookStore, state: EditorialRunState, input: { snapshot?: BookSnapshot } = {}): Promise<EditorialMaterial> {
+  const { config } = state;
+  const snapshot = input.snapshot ?? (await loadBookSnapshot(store));
+  const outline = await loadOutline(store, snapshot);
+  const language = config.language || snapshot.book.language;
+  const number = scopeChapter(config);
+  const chapter = number !== undefined ? snapshot.chapters.find((entry) => entry.number === number) : undefined;
+  const entry = number !== undefined ? outline.chapters.find((item) => item.number === number) : undefined;
+  const [visionFile, themes, world, decisionsFile, outlineBook, journal] = await Promise.all([
+    readText(store, BIBLE_VISION_FILE),
+    readText(store, BIBLE_THEMES_FILE),
+    readText(store, BIBLE_WORLD_FILE),
+    readText(store, BIBLE_DECISIONS_FILE),
+    readText(store, OUTLINE_BOOK_FILE),
+    readText(store, IDEAS_JOURNAL_FILE),
+  ]);
+  const vision = composeAuthorVision({ vision: visionFile, themes, world, decisions: decisionsFile, outlineBook });
+  const decisions = readBibleDecisions(decisionsFile).value;
+  const [director, brainstormer, ghostwriter, readers] = await Promise.all([
+    loadDirectorProfile(store, language),
+    loadBrainstormerProfile(store, language),
+    loadGhostwriter(store, snapshot, chapter),
+    loadReaderPanel(store, snapshot),
+  ]);
+  const wildcardFiles = await readMany(store, wildcardFilePaths(snapshot.files.keys()));
+  const wildcards = mergeWildcards(language, { book: wildcardFiles.map((file) => parseWildcard(file.path.slice("wildcards/".length, -3), file.content, file.path)) });
+  const preset = editorialPreset(config.preset);
+  let scopeText: string;
+  let readerStory = "";
+  if (preset.payload === "prose" || preset.payload === "resolution") {
+    readerStory = await summariesBefore(store, snapshot, number);
+    scopeText = [readerStory ? `THE STORY BEFORE THIS CHAPTER:\n${readerStory}` : "", entry ? `THE PLAN OF THIS CHAPTER (the Synopsis):\n${entryText(entry, true)}` : ""].filter(Boolean).join("\n\n");
+  } else if (preset.readersRead === "summaries") {
+    scopeText = `THE BOOK, CHAPTER BY CHAPTER:\n${await summariesBefore(store, snapshot, undefined)}`;
+    readerStory = scopeText;
+  } else {
+    scopeText = outline.chapters.length || outline.book?.body ? `THE SYNOPSIS:\n${outlineText(outline, number)}` : "";
+  }
+  const base = await baseOf(store, config, snapshot, outline, chapter, entry);
+  return {
+    snapshot,
+    outline,
+    language,
+    bookTitle: snapshot.book.title,
+    vision,
+    visionText: visionBlock(vision, { language }),
+    freedom: visionFreedom(vision, language),
+    decisionsText: decisionsBlock(decisions, undefined, { skipMirrored: true }),
+    canonPublic: canonManifest(snapshot, { includeSecrets: false }),
+    canonAuthor: canonManifest(snapshot, { includeSecrets: true }),
+    secretsText: await secretRules(store, snapshot, number),
+    scopeText,
+    readerStory,
+    ...(base ? { base } : {}),
+    rejected: rejectedIdeas(parseIdeasJournal(journal), 30),
+    director,
+    brainstormer,
+    ghostwriter,
+    wildcards: new Map(wildcards.map((profile) => [profile.slug, profile])),
+    readers: new Map(readers.map((profile) => [profile.slug, profile])),
+    ...(chapter ? { chapter } : {}),
+    ...(entry ? { entry } : {}),
+  };
+}

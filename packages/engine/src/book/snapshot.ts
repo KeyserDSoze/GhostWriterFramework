@@ -26,6 +26,10 @@ export interface BookInfo {
   brainstormerProfileId?: string;
   evaluationStyleId?: string;
   description: string;
+  /** The stable uid of the book (`uid:` of `book.md`, `bk-…`), when it has one: how a saga and the other books of the saga name it. */
+  uid?: string;
+  /** The saga the book belongs to (`saga:` of `book.md`, a `saga:<uid>` reference), when it belongs to one. */
+  saga?: string;
 }
 
 export interface ParagraphInfo {
@@ -38,6 +42,8 @@ export interface ParagraphInfo {
   ghostwriter?: string;
   path: string;
   hash: string;
+  /** The stable uid of the scene (`uid:` of its frontmatter, `sc-…`), when it has one. */
+  uid?: string;
   /** The fingerprint of the text of the scene (`sceneBodyDigest`: its body, without the frontmatter), computed when the file was read. */
   bodyDigest?: string;
 }
@@ -51,6 +57,8 @@ export interface ChapterInfo {
   ghostwriter?: string;
   path: string;
   hash?: string;
+  /** The stable uid of the chapter (`uid:` of chapter.md, `ch-…`), when it has one: kept through renames and renumbering. */
+  uid?: string;
   paragraphs: ParagraphInfo[];
   /** The freeze record of chapter.md, when it holds a valid one: the chapter is frozen (see `book/freeze.ts`). */
   frozen?: ChapterFreeze;
@@ -159,6 +167,8 @@ export async function loadBookSnapshot(store: BookStore, cache = new SnapshotCac
     brainstormerProfileId: frontmatterString(bookFrontmatter, "brainstormer_profile") ?? "brainstormer:main",
     evaluationStyleId: frontmatterString(bookFrontmatter, "evaluation_style") ?? "evaluation-style:main",
     description: bookHeader?.body ?? "",
+    ...(frontmatterString(bookFrontmatter, "uid") ? { uid: frontmatterString(bookFrontmatter, "uid") } : {}),
+    ...(frontmatterString(bookFrontmatter, "saga") ? { saga: frontmatterString(bookFrontmatter, "saga") } : {}),
   };
 
   const chapters = new Map<string, ChapterInfo>();
@@ -190,6 +200,8 @@ export async function loadBookSnapshot(store: BookStore, cache = new SnapshotCac
       chapter.summary = frontmatterString(frontmatter, "summary");
       chapter.pov = frontmatterList(frontmatter, "pov");
       chapter.ghostwriter = frontmatterString(frontmatter, "ghostwriter");
+      const uid = frontmatterString(frontmatter, "uid");
+      if (uid) chapter.uid = uid;
       if (header?.digest) chapter.bodyDigest = header.digest;
       if (header?.document) chapter.document = header.document;
       // A record is read only from a frontmatter that can be read: after an error of the YAML every value is a guess.
@@ -212,6 +224,7 @@ export async function loadBookSnapshot(store: BookStore, cache = new SnapshotCac
         ghostwriter: frontmatterString(frontmatter, "ghostwriter"),
         path,
         hash,
+        ...(frontmatterString(frontmatter, "uid") ? { uid: frontmatterString(frontmatter, "uid") } : {}),
         ...(header?.digest ? { bodyDigest: header.digest } : {}),
       });
       return;

@@ -122,3 +122,8 @@ export * from "./sync/files.js";
 export * from "./autopilot/estimate.js";
 export * from "./autopilot/presets.js";
 export * from "./autopilot/speed.js";
+
+// The editorial, narrative and multi-book refactoring: stable references, the Author Vision and the editorial loop engine.
+export * from "./refs/index.js";
+export * from "./vision/index.js";
+export * from "./editorial/index.js";
