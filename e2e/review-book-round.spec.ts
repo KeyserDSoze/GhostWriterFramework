@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { autopilotFacts, engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { autopilotFacts, engineModule, filesUnder, openApp, reviewChoices, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
 import { capture, contrast, horizontalOverflow, overflowing, setTheme } from "./helpers/review-view";
 
 // The round for the whole book of a review, on a book kept on this device with GitHub out of reach. The autopilot finished the book: both chapters closed at 9, and the director's
@@ -208,7 +208,7 @@ test("the round for the whole book: the page says the book is under its target, 
   expect(steps.filter((step) => step.startsWith("director-review:2:")), "chapter 2 was not").toEqual([]);
   expect(steps.at(-1), "the director judged the book last").toBe("final::");
   expect((await filesUnder(page, BOOK.repo, "chapters/002")).map((file) => `${file.path}\n${file.text}`).sort(), "chapter 2 is as the author had it").toEqual(chapterTwo);
-  expect(facts.review, "the review's choices did not change the settings of the book").toEqual({ targetScore: 8 });
+  expect(reviewChoices(facts.review), "the review's choices did not change the settings of the book").toEqual({ targetScore: 8 });
 
   // The card: the book reached the target, and what the director asked, with what became of each correction.
   await expect(result.locator("[data-result-review]")).toContainText("the target was reached in 1 round");

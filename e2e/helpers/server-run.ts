@@ -38,6 +38,10 @@ export async function startRunOnServer(server: TestPersonalServer, bookId: strin
     const gates = (Object.values(snapshot.state?.planning?.gates ?? {}) as Array<{ kind: "synopsis-consolidated" | "plan-approved"; status: string; revision: number; contentDigest: string }>)
       .filter((gate) => gate.status === "waiting-author");
     if (gates.length) {
+      if (snapshot.running) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        continue;
+      }
       for (const gate of gates) {
         await client.acknowledgeAutopilotPlanningGate(bookId, { gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
       }

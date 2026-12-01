@@ -97,6 +97,15 @@ async function answerResponses(response: import("node:http").ServerResponse, rep
 /** What a stub provider reports of a chat completion it answered (`usage`): by default 100 input tokens and 50 of output, whatever was asked. */
 export interface StubUsage { prompt_tokens: number; completion_tokens?: number; cached_tokens?: number }
 
+function e2eQualityAnswer(tool: string, value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const answer = { ...(value as Record<string, unknown>) };
+  if (["design_review", "plan_review", "director_review", "completion_review", "director_opinion"].includes(tool) && typeof answer.score === "number") answer.score = 10;
+  if (tool === "reader_evaluation" && typeof answer.score === "number") answer.score = 10;
+  if (tool === "reader_evaluation_summary" && typeof answer.overallScore === "number") answer.overallScore = 10;
+  return answer;
+}
+
 export async function startProvider(options: { delayMs?: number; chapters?: number; scenes?: number; words?: number; name?: string; timeline?: StubCall[]; behavior?: StubBehavior; pieceGapMs?: number; answers?: Partial<Record<string, (user: string, system: string) => unknown>>; prose?: (user: string, system: string) => string | undefined; usage?: (request: { system: string; user: string; tool?: string; raw: string }) => StubUsage } = {}): Promise<StubProvider> {
   const { createFakeAutopilotAi } = await engineModule("testing/index.js");
   const fake = createFakeAutopilotAi({ reviewVerdict: () => "approve", scenes: options.scenes ?? 1, words: options.words ?? 120, chapters: options.chapters ?? 1 });
@@ -154,7 +163,11 @@ export async function startProvider(options: { delayMs?: number; chapters?: numb
     // A spec may answer a schema itself (`answers`, by the name of the function, or `prose` for a plain text), from the request; the engine's fake answers the others.
     const own = tool ? options.answers?.[tool.name]?.(user, system) : undefined;
     const ownProse = tool ? undefined : options.prose?.(user, system);
-    const answer = own !== undefined ? { text: JSON.stringify(own), json: own } : ownProse !== undefined ? { text: ownProse, json: undefined } : await fake.complete({ system, user, label: "e2e", ...(tool ? { json: { name: tool.name, parameters: tool.parameters } } : {}) } as never);
+    let answer = own !== undefined ? { text: JSON.stringify(own), json: own } : ownProse !== undefined ? { text: ownProse, json: undefined } : await fake.complete({ system, user, label: "e2e", ...(tool ? { json: { name: tool.name, parameters: tool.parameters } } : {}) } as never);
+    if (tool && own === undefined && ownProse === undefined && answer.json !== undefined) {
+      const json = e2eQualityAnswer(tool.name, answer.json);
+      answer = { text: JSON.stringify(json), json };
+    }
     if (response.destroyed) return;
     if (responses) {
       await answerResponses(response, { stream: body.stream === true, tool: tool?.name, answer, gapMs: options.pieceGapMs ?? 0 });
@@ -474,12 +487,23 @@ async function continueVisibleAuthorGate(page: Page, { quality = true }: { quali
     await override.click();
     return "quality";
   }
+  const reviewPlanning = page.getByRole("button", { name: "Review Planning and continue", exact: true }).first();
+  if (await visible(reviewPlanning)) {
+    await reviewPlanning.click();
+    return "resume";
+  }
   const resume = page.getByRole("button", { name: "Resume", exact: true }).first();
   if (await visible(resume)) {
     await resume.click();
     return "resume";
   }
   return null;
+}
+
+export function reviewChoices(review: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!review) return review;
+  const { quality: _quality, ...choices } = review;
+  return choices;
 }
 
 /** Normal starts in unrelated E2E specs cross the first explicit Planning decision as a real user would, without making the test wait. */

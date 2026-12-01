@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { autopilotFacts, engineModule, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { autopilotFacts, engineModule, openApp, reviewChoices, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
 import { capture, contrast, horizontalOverflow, overflowing, setTheme } from "./helpers/review-view";
 
 // The targets for the readers, on a book kept on this device with GitHub out of reach. The autopilot finished the book (two chapters the director closed at 9): the readers read chapter 1
@@ -145,7 +145,7 @@ test("the targets for the readers: set in the Review tab, taken up by «Review t
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("button", { name: "Save" }).first().click();
-  await expect.poll(async () => (await autopilotFacts(page, BOOK.repo))?.review).toEqual({ readersTarget: 7.5, readerTargets: { [EMOTIONAL]: 8 } });
+  await expect.poll(async () => reviewChoices((await autopilotFacts(page, BOOK.repo))?.review ?? null)).toEqual({ readersTarget: 7.5, readerTargets: { [EMOTIONAL]: 8 } });
 
   // «Review the book again»: the director is content with both chapters (9), and the readers are not: both are taken up, and the dialog says why.
   await page.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });
@@ -179,7 +179,7 @@ test("the targets for the readers: set in the Review tab, taken up by «Review t
   expect(steps.filter((step) => step.startsWith("director-review:2:")), "chapter 2 needed no review: its readers were content").toEqual([]);
   expect(steps.filter((step) => step.startsWith("director-review:1:")).length, steps.join(", ")).toBeGreaterThanOrEqual(2);
   expect(steps.filter((step) => step.startsWith("consolidate:2:")), "and its text was not closed again").toEqual([]);
-  expect(facts.review, "the review's targets are the run's: nothing of the review changed them").toEqual({ readersTarget: 7.5, readerTargets: { [EMOTIONAL]: 8 } });
+  expect(reviewChoices(facts.review), "the review's targets are the run's: nothing of the review changed them").toEqual({ readersTarget: 7.5, readerTargets: { [EMOTIONAL]: 8 } });
   const kept = facts.rounds[1].slice(-3);
   expect(kept.map((round) => round.reading ?? "director"), "the last review of chapter 1: the readers alone, the director, the readers on the corrected text").toEqual(["check", "director", "end"]);
   expect(facts.rounds[1].at(-1)).toMatchObject({ reading: "end", readerVotes: { [GENERAL]: 6, [EMOTIONAL]: 7 }, readers: 6.5 });

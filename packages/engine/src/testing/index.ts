@@ -1,6 +1,6 @@
 import type { AiPort, AiRequest, AiResponse } from "../ai/types.js";
 import { AutopilotSession, TESTING_PLANNING_CONTROL, type AutopilotSessionConfig } from "../autopilot/session.js";
-import type { StartOptions } from "../autopilot/types.js";
+import type { AutopilotSnapshot, StartOptions } from "../autopilot/types.js";
 import { DESIGN_CRITERIA } from "../autopilot/design-review-types.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
 import { sha256Hex } from "../util/hash.js";
@@ -21,6 +21,9 @@ export class TestingAutopilotSession extends AutopilotSession {
   private preserveManualPlanning = false;
   private neutralizeQuality = true;
   private planningControl: { enabled: boolean; preserveDesignStop: boolean; neutralizeQuality: boolean };
+  private readonly snapshotHost: AutopilotSessionConfig["host"];
+  private readonly snapshotHostLabel: string;
+  private readonly snapshotHostId: string | undefined;
 
   constructor(config: TestingAutopilotSessionConfig) {
     const { manualPlanning, ...session } = config;
@@ -28,6 +31,9 @@ export class TestingAutopilotSession extends AutopilotSession {
     super({ ...session, [TESTING_PLANNING_CONTROL]: planningControl });
     this.autoPlanning = manualPlanning !== true;
     this.planningControl = planningControl;
+    this.snapshotHost = session.host;
+    this.snapshotHostLabel = session.hostLabel;
+    this.snapshotHostId = session.hostId;
   }
 
   override async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
@@ -43,6 +49,24 @@ export class TestingAutopilotSession extends AutopilotSession {
     this.planningControl.preserveDesignStop = this.preserveDesignStop;
     this.planningControl.neutralizeQuality = this.neutralizeQuality;
     await super.start(options);
+  }
+
+  /** A held test step is live even while the file still has the gate the same run has already resolved in memory. */
+  override async snapshot(): Promise<AutopilotSnapshot> {
+    const snapshot = await super.snapshot();
+    const activity = snapshot.live?.activity;
+    if (!snapshot.running || !activity || !snapshot.state || !snapshot.summary) return snapshot;
+    const runner = snapshot.summary.runner ?? {
+      host: this.snapshotHost,
+      label: this.snapshotHostLabel,
+      ...(this.snapshotHostId ? { hostId: this.snapshotHostId } : {}),
+      runId: activity.runId,
+      startedAt: activity.startedAt,
+      heartbeatAt: new Date().toISOString(),
+    };
+    const state = { ...snapshot.state, status: "running" as const, runner };
+    const summary = { ...snapshot.summary, status: "running" as const, runner };
+    return { ...snapshot, state, summary };
   }
 }
 

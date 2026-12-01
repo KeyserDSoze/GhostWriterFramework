@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.167.19",
+    "date": "2026-12-01",
+    "en": {
+      "title": "Planning respects the participants and target you chose",
+      "summary": "Strict quality defaults now adapt to disabled reader participation and explicit Director or campaign targets, so Autopilot no longer asks for votes or thresholds the author did not choose.",
+      "changes": [
+        "A campaign or review target becomes the Director threshold of the derived quality gate instead of being contradicted by a separate default.",
+        "Turning simulated readers off, or choosing reader-specific legacy targets, no longer adds an unrelated mandatory reader gate.",
+        "Personal-server liveness and cross-tab status show a run as active while an approved Planning decision continues through the next held step."
+      ]
+    },
+    "it": {
+      "title": "La Pianificazione rispetta partecipanti e target scelti",
+      "summary": "I default rigorosi di qualità si adattano ai lettori disabilitati e ai target espliciti del Direttore o di una campagna, così Autopilot non richiede voti o soglie che l'autore non ha scelto.",
+      "changes": [
+        "Un target di campagna o di review diventa la soglia del Direttore nel gate di qualità derivato, invece di essere contraddetto da un default separato.",
+        "Disattivare i lettori simulati o scegliere target specifici per i lettori non aggiunge più un gate obbligatorio non correlato.",
+        "Lo stato del server personale e delle schede del browser mostra la corsa attiva mentre una decisione approvata di Pianificazione prosegue nel passaggio in attesa."
+      ]
+    }
+  },
+  {
     "version": "0.167.18",
     "date": "2026-12-01",
     "en": {

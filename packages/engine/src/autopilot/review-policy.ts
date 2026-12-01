@@ -134,9 +134,24 @@ export const DEFAULT_REVIEW_QUALITY_POLICY: ReviewQualityPolicy = {
   },
 };
 
-/** Persist the strict defaults on a run while preserving any explicit review policy fields. */
-export function withDefaultReviewQuality(policy: ReviewPolicy | undefined): ReviewPolicy {
-  return { ...(policy ?? {}), quality: structuredClone(policy?.quality ?? DEFAULT_REVIEW_QUALITY_POLICY) };
+/** Persist strict defaults without asking disabled readers or replacing a target the author explicitly chose. */
+export function withDefaultReviewQuality(
+  policy: ReviewPolicy | undefined,
+  input: { readers: boolean; directorMinimum?: number } = { readers: true },
+): ReviewPolicy {
+  const explicitQuality = policy?.quality;
+  const quality = structuredClone(explicitQuality ?? DEFAULT_REVIEW_QUALITY_POLICY);
+  if (input.directorMinimum !== undefined) {
+    quality.chapter.directorMinimum = input.directorMinimum;
+    quality.book.directorMinimum = input.directorMinimum;
+  }
+  const hasReaderTarget = policy?.readersTarget !== undefined
+    || Boolean(policy?.readerTargets && Object.keys(policy.readerTargets).length);
+  if (!input.readers || (!explicitQuality && hasReaderTarget)) {
+    delete quality.chapter.readers;
+    delete quality.book.readers;
+  }
+  return { ...(policy ?? {}), quality };
 }
 
 function qualityPolicyOf(value: unknown, base?: ReviewQualityPolicy): ReviewQualityPolicy | undefined {

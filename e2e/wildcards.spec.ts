@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
-import { autopilotFacts, engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { autopilotFacts, engineModule, filesUnder, openApp, reviewChoices, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
 import { capture, contrast, horizontalOverflow, overflowing, setTheme } from "./helpers/review-view";
 
 // The wildcards («Fuori dal coro») in a real browser, on a book kept on this device with GitHub out of reach and a stub provider: the page lists the fourteen
@@ -522,7 +522,7 @@ test("the design dialog asks the wildcards first: they read the plan before the 
 
   // The design run: the room between the plan (and its readers) and the director's first review, once.
   const facts = await waitForAutopilot(page, DESIGN.repo, ["paused"], 180_000);
-  expect(facts.review, "the run's policy").toEqual({ wildcards: { design: true } });
+  expect(reviewChoices(facts.review), "the run's policy").toEqual({ wildcards: { design: true } });
   const kinds = facts.done.map((step) => step.split(":")[0]);
   expect(kinds.filter((kind) => kind === "wildcards"), facts.done.join(", ")).toHaveLength(1);
   expect(kinds.indexOf("wildcards"), facts.done.join(", ")).toBeGreaterThan(kinds.lastIndexOf("plan"));
@@ -595,7 +595,7 @@ test("the design dialog asks the wildcards before the pitches when the author ti
 
     // The run: the room first, once, then the pitches, which read what the director accepted.
     const facts = await waitForAutopilot(page, seeded.repo, ["paused"], 180_000);
-    expect(facts.review, "the run's policy").toEqual({ wildcards: { pitches: true } });
+    expect(reviewChoices(facts.review), "the run's policy").toEqual({ wildcards: { pitches: true } });
     const kinds = facts.done.map((step) => step.split(":")[0]);
     expect(kinds.filter((kind) => kind === "wildcards"), facts.done.join(", ")).toHaveLength(1);
     expect(kinds.indexOf("wildcards"), facts.done.join(", ")).toBe(kinds.indexOf("design-pitches") - 1);
@@ -659,7 +659,7 @@ test("«Review the design» asks the wildcards first when the author ticks it: a
 
     // The review: the room first, once, then the chapters, which read what the director accepted. Nothing is designed or written.
     const facts = await waitForAutopilot(page, seeded.repo, ["paused"], 180_000);
-    expect(facts.review, "the run's policy").toEqual({ wildcards: { review: true } });
+    expect(reviewChoices(facts.review), "the run's policy").toEqual({ wildcards: { review: true } });
     const kinds = facts.done.map((step) => step.split(":")[0]);
     expect(kinds[0], facts.done.join(", ")).toBe("wildcards");
     expect(kinds.filter((kind) => kind === "wildcards"), facts.done.join(", ")).toHaveLength(1);
@@ -772,7 +772,7 @@ test("a review of the book that stalls asks the room in the browser: two voices 
   await setTheme(page, "light");
   await capture(page, "wildcards-review-tab", { prepare: async () => { await part.evaluate((element) => element.scrollIntoView({ block: "center" })); } });
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
-  await expect.poll(async () => (await autopilotFacts(page, REVIEW.repo))?.review, { timeout: 20_000 }).toEqual({ targetScore: 8, wildcards: { plateau: true, voices: 2 } });
+  await expect.poll(async () => reviewChoices((await autopilotFacts(page, REVIEW.repo))?.review ?? null), { timeout: 20_000 }).toEqual({ targetScore: 8, wildcards: { plateau: true, voices: 2 } });
 
   // The book is under its target and every chapter has its own: the author reviews the book as a whole, the corrections carried out as the director asks them. The run goes on
   // in this browser, which registered the room's plateau breaker when its autopilot started; the director judges the book 7 every time, so the review stalls.
@@ -791,7 +791,7 @@ test("a review of the book that stalls asks the room in the browser: two voices 
   expect(tools.filter((tool) => tool === "wildcard_triage")).toHaveLength(1);
   const corrections = facts.done.filter((step) => step === "book-corrections::").length;
   expect(corrections, facts.done.join(", ")).toBeGreaterThanOrEqual(3);
-  expect(facts.review, "the review's own choices did not change the settings of the book").toEqual({ targetScore: 8, wildcards: { plateau: true, voices: 2 } });
+  expect(reviewChoices(facts.review), "the review's own choices did not change the settings of the book").toEqual({ targetScore: 8, wildcards: { plateau: true, voices: 2 } });
 
   const [journal] = await filesUnder(page, REVIEW.repo, "bible/ideas.yml");
   expect(journal?.text).toMatch(/by: autopilot\n\s+target:\n\s+kind: book/);

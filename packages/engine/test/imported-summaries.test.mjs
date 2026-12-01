@@ -247,7 +247,7 @@ test("a pause between two chapters is respected, and the run resumes where it st
     if (number === 2) session.pause("after-step");
     return undefined;
   });
-  const store = new MemoryBookStore(manuscript());
+  const store = new MemoryBookStore({ ...manuscript(), ...outlineEntryFiles(6) });
   session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   await session.start({ brief: SIX, options: FAST });
   await session.waitForIdle();

@@ -134,12 +134,13 @@ test("R1: the server's stop pauses a run with its own word; started again, the s
 test("R2: a run left running by a process that ended without pausing it is resumed (this server's runner, or one silent for too long); a live run of another host is not", async () => {
   const dataDir = await temporary();
   try {
-    let { server, client } = await boot(dataDir);
+    let { server, client, ai } = await boot(dataDir, { ai: blockingAi() });
     const serverId = server.data.config.serverId;
     for (const id of ["own", "stale", "alive"]) {
       await seededBook(client, id);
-      await client.configureAutopilot(id, { brief: brief(2), options: ON });
+      await client.startAutopilot(id, { brief: brief(2), options: ON });
     }
+    await until(() => ai.held() === 3);
     await server.close();
     const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
     const runners = {
@@ -149,11 +150,11 @@ test("R2: a run left running by a process that ended without pausing it is resum
     };
     for (const [id, runner] of Object.entries(runners)) {
       const state = await readState(dataDir, id);
-      await writeFile(stateFile(dataDir, id), JSON.stringify({ ...state, status: "running", runner }));
+      const { stoppedBy: _stoppedBy, ...interrupted } = state;
+      await writeFile(stateFile(dataDir, id), JSON.stringify({ ...interrupted, status: "running", runner }));
     }
     const alive = await readFile(stateFile(dataDir, "alive"), "utf8");
 
-    let ai;
     ({ server, ai } = await boot(dataDir, { ai: blockingAi() }));
     assert.deepEqual(await server.autoResumed, [
       { bookId: "own", cause: "interrupted", result: "resumed", count: 1 },
