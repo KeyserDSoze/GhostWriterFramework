@@ -2,7 +2,7 @@ import { slugifyAny } from "../book/paths.js";
 import { BookConflictError, isBookConflictError, type BookStore } from "../book/store.js";
 import { RESEARCH_REUSE_MAX_DAYS, type ResearchDepth, type ResearchReport } from "../editorial/research.js";
 import { parseMarkdown, renderMarkdown } from "../markdown/frontmatter.js";
-import { RESEARCH_MODES, RESEARCH_ORIGIN_KINDS, type ResearchMode, type ResearchOriginKind, type ResearchRunStatus, type ResearchSourceRecord } from "./types.js";
+import { RESEARCH_ERROR_KINDS, RESEARCH_MODES, RESEARCH_ORIGIN_KINDS, type ResearchErrorKind, type ResearchMode, type ResearchOriginKind, type ResearchRunStatus, type ResearchSourceRecord } from "./types.js";
 
 /**
  * The one archive of the research (`research/`, §13): every mode, every origin, a name of its own for every report. A report is created where nothing
@@ -85,7 +85,7 @@ export interface ResearchReportRecord {
   depth?: ResearchDepth;
   language: string;
   researcher: { id: string; version: number; name: string };
-  origin: { kind: ResearchOriginKind; requestId: string; runId?: string; round?: number; refs?: string[]; saga?: string; reason?: string; questions?: string[] };
+  origin: { kind: ResearchOriginKind; requestId: string; runId?: string; round?: number; step?: string; refs?: string[]; saga?: string; reason?: string; questions?: string[] };
   intents?: string[];
   intentsResolved?: string[];
   queries?: string[];
@@ -100,9 +100,17 @@ export interface ResearchReportRecord {
   unverifiedAddresses?: string[];
   uncertainties?: string[];
   errors?: string[];
+  /** Why a research that failed failed, as a code (`offline`, `rate-limited`, `timeout`…), and in words. */
+  errorKind?: ResearchErrorKind;
+  problem?: string;
+  /** The spoiler and privacy constraints it kept, and the output asked. */
+  constraints?: string[];
+  output?: string;
   durationMs?: number;
   calls?: number;
   tokens?: { input: number; output: number };
+  /** HTTP requests through the host's network (the providers' APIs and the pages read). */
+  requests?: number;
   cost?: number | null;
   costKnown?: boolean;
   currency?: string;
@@ -134,6 +142,7 @@ export function renderResearchReport(record: ResearchReportRecord, body: string)
     request_id: record.origin.requestId,
     run_id: record.origin.runId,
     round: record.origin.round,
+    step: record.origin.step,
     scope_refs: record.origin.refs,
     saga: record.origin.saga,
     reason: record.origin.reason,
@@ -154,9 +163,14 @@ export function renderResearchReport(record: ResearchReportRecord, body: string)
     unverified_addresses: record.unverifiedAddresses,
     uncertainties: record.uncertainties,
     errors: record.errors,
+    error_kind: record.errorKind,
+    problem: record.problem,
+    constraints: record.constraints,
+    output: record.output,
     duration_ms: record.durationMs,
     calls: record.calls,
     tokens: record.tokens,
+    network_requests: record.requests,
     // `costEur` is the key the reports of before used for the cost (in the currency of the settings, whatever its name says).
     costEur: record.cost ?? undefined,
     cost_known: record.costKnown === false ? false : undefined,
@@ -184,13 +198,18 @@ export interface ResearchArchiveEntry {
   depth?: ResearchDepth;
   language?: string;
   researcher?: { id: string; version?: number; name?: string };
-  origin: { kind: ResearchOriginKind; requestId?: string; runId?: string; round?: number; refs: string[]; saga?: string; reason?: string; questions: string[] };
+  origin: { kind: ResearchOriginKind; requestId?: string; runId?: string; round?: number; step?: string; refs: string[]; saga?: string; reason?: string; questions: string[] };
   providers: string[];
   sources: ResearchSourceRecord[];
   unverifiedAddresses: string[];
   deepenedFrom?: string;
   cost?: number;
   currency?: string;
+  /** Why a research that failed failed, when the report says it (as a code, and in words). */
+  errorKind?: ResearchErrorKind;
+  problem?: string;
+  /** What the research spent, as its report records it (a run that adopts the report counts it from here). */
+  usage?: { calls: number; inputTokens?: number; outputTokens?: number; costKnown: boolean; requests?: number; durationMs?: number };
   secretsRead: boolean;
   markdown: string;
   hash?: string;
@@ -238,6 +257,18 @@ export function readResearchArchiveEntry(path: string, content: string, hash?: s
   const researcherId = text(front.researcher);
   const round = typeof front.round === "number" ? front.round : undefined;
   const cost = typeof front.costEur === "number" ? front.costEur : undefined;
+  const errorKind = RESEARCH_ERROR_KINDS.find((entry) => entry === text(front.error_kind));
+  const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined);
+  const tokens = front.tokens && typeof front.tokens === "object" ? front.tokens as Record<string, unknown> : {};
+  const calls = count(front.calls);
+  const usage = calls === undefined ? undefined : {
+    calls,
+    ...(count(tokens.input) !== undefined ? { inputTokens: count(tokens.input) } : {}),
+    ...(count(tokens.output) !== undefined ? { outputTokens: count(tokens.output) } : {}),
+    costKnown: front.cost_known !== false,
+    ...(count(front.network_requests) !== undefined ? { requests: count(front.network_requests) } : {}),
+    ...(count(front.duration_ms) !== undefined ? { durationMs: count(front.duration_ms) } : {}),
+  };
   return {
     path,
     kind: snapshot ? "snapshot" : "report",
@@ -257,6 +288,7 @@ export function readResearchArchiveEntry(path: string, content: string, hash?: s
       ...(text(front.request_id) ? { requestId: text(front.request_id) } : {}),
       ...(text(front.run_id) ? { runId: text(front.run_id) } : {}),
       ...(round !== undefined ? { round } : {}),
+      ...(text(front.step) ? { step: text(front.step) } : {}),
       refs: texts(front.scope_refs),
       ...(text(front.saga) ? { saga: text(front.saga) } : {}),
       ...(text(front.reason) ? { reason: text(front.reason) } : {}),
@@ -268,6 +300,9 @@ export function readResearchArchiveEntry(path: string, content: string, hash?: s
     ...(text(front.deepened_from) ? { deepenedFrom: text(front.deepened_from) } : {}),
     ...(cost !== undefined ? { cost } : {}),
     ...(text(front.currency) ? { currency: text(front.currency) } : {}),
+    ...(errorKind ? { errorKind } : {}),
+    ...(status !== "done" && text(front.problem) ? { problem: text(front.problem) } : {}),
+    ...(usage ? { usage } : {}),
     secretsRead: front.secrets_read === true,
     markdown: content,
     ...(hash ? { hash } : {}),

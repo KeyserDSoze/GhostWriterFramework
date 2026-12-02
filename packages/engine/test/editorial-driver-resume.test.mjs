@@ -11,7 +11,7 @@ const NOW = () => new Date("2026-12-01T10:00:00.000Z");
 
 test("a participant the AI cannot reach leaves the run waiting for it with the replies of the others; driving it again asks only that participant (B57, D12)", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
-  const runId = await bookWithRun(store, { sentinels: ["continuity-keeper"] });
+  const runId = await bookWithRun(store, { guardians: ["continuity-keeper"] });
   let down = true;
   const ai = editorialAi({
     fail: (request) => (down && request.label === "editorial:provocateur:cliche-hunter" ? new engine.AiProviderError("The provider is unavailable.", 503, true, { transient: true }) : null),
@@ -31,7 +31,7 @@ test("a participant the AI cannot reach leaves the run waiting for it with the r
   assert.equal(done.status, "approved", done.stop?.message);
   assert.equal(ai.count("editorial:provocateur:cliche-hunter"), 2);
   assert.equal(ai.count("editorial:provocateur:devils-advocate"), 1);
-  assert.equal(ai.count("editorial:sentinel:continuity-keeper"), 1);
+  assert.equal(ai.count("editorial:guardian:continuity-keeper"), 1);
   assert.equal(ai.count("editorial:synopsis:materialize"), 1);
 });
 
@@ -48,17 +48,17 @@ test("a run that waits for an agent is resumed like a paused one, and its reason
 });
 
 const REVIEWERS = ["devils-advocate", "cliche-hunter", "twist-engineer", "subversive", "poet"];
-const SENTINELS = ["continuity-keeper", "ledger-keeper"];
+const GUARDIANS = ["continuity-keeper", "ledger-keeper"];
 
 test("the replies of a phase that complete out of order are each saved as they complete; after a crash the next drive asks only the ones that were not saved (B58, B59)", async () => {
   const store = new KillableStore(seedBookFiles({ chapters: 2 }));
-  const runId = await bookWithRun(store, { provocateurs: REVIEWERS, sentinels: SENTINELS });
+  const runId = await bookWithRun(store, { provocateurs: REVIEWERS, guardians: GUARDIANS });
   // They answer in an order of their own (the second first, the first last…), three at a time.
   const delays = { "devils-advocate": 40, "cliche-hunter": 5, "twist-engineer": 20, subversive: 1, poet: 30, "continuity-keeper": 10, "ledger-keeper": 15 };
   const first = editorialAi({ hold: (request) => { const slug = request.label.split(":").at(-1); return delays[slug] ? new Promise((resolve) => setTimeout(resolve, delays[slug])) : null; } });
   let saved = 0;
   store.beforeCommit = (changes) => {
-    const replies = changes.filter((change) => change.path.includes("/checkpoints/") && change.content !== null && /:(provocateur|sentinel):/.test(engine.readReplyCheckpoint(change.content)?.label ?? "")).length;
+    const replies = changes.filter((change) => change.path.includes("/checkpoints/") && change.content !== null && /:(provocateur|guardian):/.test(engine.readReplyCheckpoint(change.content)?.label ?? "")).length;
     // The process dies when the sixth reply of the review is about to be saved: that write and every later one never happen.
     if (replies && saved + replies >= 6) {
       store.kill();
@@ -80,8 +80,8 @@ test("the replies of a phase that complete out of order are each saved as they c
   const second = editorialAi();
   const done = await engine.driveEditorialRun({ store, ai: (request) => second.complete(request), now: NOW }, runId);
   assert.equal(done.status, "approved", done.stop?.message);
-  const asked = second.labels().filter((label) => /:(provocateur|sentinel):/.test(label)).sort();
-  const all = [...REVIEWERS.map((slug) => `editorial:provocateur:${slug}`), ...SENTINELS.map((slug) => `editorial:sentinel:${slug}`)].sort();
+  const asked = second.labels().filter((label) => /:(provocateur|guardian):/.test(label)).sort();
+  const all = [...REVIEWERS.map((slug) => `editorial:provocateur:${slug}`), ...GUARDIANS.map((slug) => `editorial:guardian:${slug}`)].sort();
   assert.deepEqual(asked, all.filter((label) => !savedLabels.includes(label)), "only the reviewers whose reply was not saved are asked again");
   assert.equal(second.count("editorial:synopsis:materialize"), 0, "the committed phase is not asked again");
   assert.deepEqual(done.steps.filter((step) => step.phase === "review").map((step) => step.attempts), [1, 1, 1, 1, 1, 1, 1]);

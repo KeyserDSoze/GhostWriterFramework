@@ -4,7 +4,7 @@ import type { BookStore } from "../book/store.js";
 import type { DirectorProfile } from "../profiles/director.js";
 import type { EvaluationStyle } from "../profiles/evaluation-style.js";
 import type { ReaderPersonaProfile } from "../profiles/readers.js";
-import type { WildcardProfile } from "../profiles/wildcards.js";
+import type { TeamProfile } from "../team/profiles.js";
 import { authorReviewDigest, planReviewDigest } from "./author-review.js";
 import type { ReviewParticipation, ReviewParticipant } from "./types.js";
 import type { TaskDescriptor } from "./planner.js";
@@ -22,7 +22,7 @@ export interface ParticipationContext {
   director: DirectorProfile;
   evaluationStyle?: EvaluationStyle | null;
   readers: ReaderPersonaProfile[];
-  wildcards?: WildcardProfile[];
+  wildcards?: TeamProfile[];
   at: string;
 }
 
@@ -92,7 +92,7 @@ function participationCoordinates(state: AutopilotState, task: TaskDescriptor): 
 export async function recordTaskParticipation(state: AutopilotState, task: TaskDescriptor, context: ParticipationContext, actual: Array<{ role: "reader" | "wildcard"; id: string; name: string; status: "participated" | "advisory" | "not-required" | "required-missing"; path?: string; rating?: number; reason?: string }> = []): Promise<void> {
   const coordinates = participationCoordinates(state, task);
   const add = (participant: ReviewParticipant) => addParticipation(state, { ...coordinates, participant }, context.at);
-  const revisionOf = (path: string | undefined) => path && /^(directors|brainstormers|evaluation-styles|personas|wildcards)\//.test(path) ? context.snapshot.files.get(path) : undefined;
+  const revisionOf = (path: string | undefined) => path && /^(directors|brainstormers|evaluation-styles|personas|provocateurs|guardians|wildcards)\//.test(path) ? context.snapshot.files.get(path) : undefined;
 
   if (DIRECTOR_TASKS.has(task.kind)) add({
     role: "director", id: context.director.id ?? "director:main", name: context.director.name, path: context.director.path, status: "participated", task: task.kind, at: context.at, ...(revisionOf(context.director.path) ? { revision: revisionOf(context.director.path) } : {}),
@@ -172,7 +172,7 @@ export function recordTaskParticipationProblems(state: AutopilotState, task: Tas
   const coordinates = participationCoordinates(state, task);
   for (const problem of problems) {
     const role: ReviewParticipant["role"] = problem.toLowerCase().includes("evaluation style") || problem.includes("evaluation-guidelines") || problem.includes("evaluation-styles") ? "evaluation-style"
-      : problem.toLowerCase().includes("wildcard") || problem.includes("Fuori dal coro") ? "wildcard"
+      : /wildcard|provocateur|guardian|voting voice/i.test(problem) || problem.includes("Fuori dal coro") ? "wildcard"
         : problem.toLowerCase().includes("ghostwriter") ? "ghostwriter"
           : problem.toLowerCase().includes("reader") || problem.includes("personas/") ? "reader"
             : "director";

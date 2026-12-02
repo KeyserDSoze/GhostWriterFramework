@@ -31,6 +31,10 @@ export * from "./profiles/brainstormer.js";
 export * from "./profiles/evaluation-style.js";
 export * from "./profiles/wildcards.js";
 
+// WS3 (wave 2, E): the two families of voices of the editorial team — the Provocateurs and the Guardians: their role names and constants
+// (`PROVOCATEUR_ROLE`, `GUARDIAN_ROLE`, `TEAM_FAMILIES`), profiles, the migrations of the old voices (D10), and the one executor of a voice.
+export * from "./team/index.js";
+
 export * from "./readers/evaluation.js";
 
 export * from "./wildcards/context.js";
@@ -110,6 +114,10 @@ export * from "./editorial/index.js";
 export * from "./editorial/services.js";
 export * from "./autopilot/editorial-runs.js";
 export * from "./autopilot/existing-content.js";
+// The selective autopilot (mandate 2 §9; B04, B34): chosen units and phases, planned from the consolidation states.
+export * from "./autopilot/environment-runs.js";
+// B05: one entry of the Synopsis made again from a prompt, without the autopilot (a proposal of the Brainstormer).
+export * from "./editorial/design-request.js";
 
 // WS9 (D13): the replies of the AI calls of a step saved as each completes, reused when the step is executed again.
 export * from "./checkpoints/index.js";
@@ -120,6 +128,10 @@ export * from "./editorial/instructions/index.js";
 
 // WS7 (D11): the Writing environment — the working draft, the current consolidated text and the proposed one; the Ghostwriter's point requests.
 export * from "./writing/index.js";
+
+// WS6 (mandate 2 §6): the Scripting environment's units and states (what the hubs and the Copilot read). Every other service of the Scripts — the
+// proposals, «Generate scene scripts», the view of a chapter — is `narrarium-engine/script`, loaded by the pages that use it.
+export { loadScriptingBook, scriptingConsolidationUnits, scriptingUnitStates, type ScriptingBook, type ScriptingUnitState } from "./script/states.js";
 
 // WS3/WS4 (D17): the Deep Research — Researchers, the three modes, providers, router, page fetcher and the one archive; the network is the host's.
 export * from "./research/index.js";

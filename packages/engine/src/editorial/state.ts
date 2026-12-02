@@ -60,6 +60,9 @@ export interface EditorialStepOutcome {
   research?: EditorialRunState["research"];
   /** The research request a research step carried out, as it ended. */
   researchDone?: EditorialRunState["research"][number];
+  /** The profile a voice of the team used (its id, version and hash), and the router's task it was asked through. */
+  profile?: { id: string; version: number; hash: string };
+  capability?: string;
 }
 
 /** The state with the outcome of `step` recorded (a copy: the input is never changed). A step already recorded as done is never recorded twice. */
@@ -78,6 +81,8 @@ export function recordStep(input: EditorialRunState, step: EditorialStep, outcom
     attempts: (existing?.attempts ?? 0) + (outcome.attempts ?? (outcome.status === "skipped" ? 0 : 1)),
     at: now,
     ...(outcome.usage ? { usage: outcome.usage } : {}),
+    ...(outcome.profile ? { profile: outcome.profile } : {}),
+    ...(outcome.capability ? { capability: outcome.capability } : {}),
   };
   state.steps = [...state.steps.filter((entry) => entry.key !== step.key), record];
   if (outcome.usage) state.usage = sumUsage(state.usage, outcome.usage);

@@ -5,7 +5,7 @@ import { wildcardStableId, type WildcardDecision, type WildcardIdea } from "../.
  * (`bible/ideas.yml`) besides what the journal has always said. It lives in keys of the idea that the journal's reader keeps and writes back as
  * they are (its `extra`), so that a journal written by this version is read, merged and written by any older one without losing them:
  *
- * - `role`: the agent that gave the idea (absent: a wildcard voice, as always).
+ * - `role`: the agent that gave the idea (absent: a voice of the team consulted outside a run, whose family its `persona.group` says).
  * - `status` with its `history` of changes (`{at, from, to, by, reason}`, never rewritten): accepted is not implemented, implemented is not
  *   verified. Absent, the status comes from the decision (adopted → accepted, adapted → adapted, rejected → rejected, none → proposed), and the
  *   decision (`decision`) keeps being written for every status that is one, so that the room and the older readers see it.
@@ -14,9 +14,18 @@ import { wildcardStableId, type WildcardDecision, type WildcardIdea } from "../.
  *   archive took its decision: valid until the idea changes again).
  */
 
-export const IDEA_ROLES = ["brainstormer", "provocateur", "sentinel", "weaver", "reader", "auditor", "director", "ghostwriter", "author", "researcher"] as const;
-/** The agent that gave an idea; absent on an idea of a wildcard voice (its group says provocateur or sentinel). */
+/**
+ * The agents that give ideas. `guardian` is the family of the Guardians; the old roles `sentinel` and `weaver` (Guardians now: `canonicalIdeaRole`) are
+ * read as older versions wrote them and never written any more (D10).
+ */
+export const IDEA_ROLES = ["brainstormer", "provocateur", "guardian", "reader", "auditor", "director", "ghostwriter", "author", "researcher", "sentinel", "weaver"] as const;
+/** The agent that gave an idea; absent on an idea of a voice consulted outside a run (its `persona.group` says its family). */
 export type IdeaRole = (typeof IDEA_ROLES)[number];
+
+/** A role as this version names it: the old `sentinel` and `weaver` are Guardians. */
+export function canonicalIdeaRole<T extends string | undefined>(role: T): T | "guardian" {
+  return role === "sentinel" || role === "weaver" ? "guardian" : role;
+}
 
 export const IDEA_STATUSES = ["proposed", "in_review", "accepted", "adapted", "rejected", "refine", "deferred", "superseded", "implemented", "verified", "needs_human"] as const;
 /** Where an idea stands. */

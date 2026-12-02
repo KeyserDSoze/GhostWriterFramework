@@ -8,7 +8,9 @@ import { loadProseCandidate, parseProseCandidatePath, proseCandidateState, readP
 /**
  * The units of the Writing environment: every chapter and every scene of the book with its three objects — the working draft (`drafts/`), the current
  * consolidated text (`chapters/`) and the proposals waiting for a choice (`editorial/candidates/prose/`) — and its Script, when it has one. A scene or a
- * chapter that exists only as a working draft is a unit too (B23): it is listed, and a proposal made from its draft gives it its first final.
+ * chapter that exists only as a working draft, or only as a Script, is a unit too (B23, B25): it is listed, and a proposal made from its draft (or a draft
+ * made from its Script) gives it its first final (its first draft). A Script follows its scene by the scene's uid (`scene_uid`), else by the path that
+ * mirrors the scene.
  */
 
 /** A file of a unit, with its hash. */
@@ -53,7 +55,7 @@ export interface WritingChapter {
   uid?: string;
   final?: WritingFileRef;
   draft?: WritingFileRef;
-  /** It has no `chapters/<slug>/` folder: it exists only as working drafts. */
+  /** It has no `chapters/<slug>/` folder: it exists only as working drafts, Scripts or proposals (it is not written yet). */
   draftOnly: boolean;
   frozen: boolean;
   scenes: WritingScene[];
@@ -121,12 +123,34 @@ export async function listWritingUnits(store: BookStore, options: { snapshot?: B
     }
     unit.draft = { path, hash };
   }
-  // A scene's Script is listed for the scenes the book has (a final or a draft); a Script without either is the Scripting's, not a unit of the Writing.
-  for (const { path, hash } of entries) {
-    const scene = SCENE_FILE.exec(path);
-    if (!scene || scene[1] !== "scripts") continue;
-    const unit = chapters.get(scene[2])?.scenes.find((entry) => entry.slot === scene[3]);
-    if (unit) unit.script = { path, hash };
+  // The Scripts: each follows its scene by the uid it records, else by the path that mirrors the scene; a Script whose scene has neither a final nor a
+  // draft yet is a scene still to write (B25), and a chapter that has only Scripts is a chapter still to write.
+  const scriptFiles = await readMany(store, entries.map((entry) => entry.path).filter((path) => SCENE_FILE.exec(path)?.[1] === "scripts"));
+  const byUid = new Map<string, WritingScene>();
+  for (const chapter of chapters.values()) for (const scene of chapter.scenes) if (scene.uid) byUid.set(scene.uid, scene);
+  for (const file of scriptFiles) {
+    const [, , slug, slot] = SCENE_FILE.exec(file.path)!;
+    const document = parseMarkdown(file.content);
+    const fm = document.error ? {} : document.frontmatter;
+    const sceneUid = frontmatterString(fm, "scene_uid");
+    const linked = sceneUid ? byUid.get(sceneUid) : undefined;
+    if (linked && !linked.script) {
+      linked.script = { path: file.path, hash: file.hash };
+      continue;
+    }
+    let chapter = chapters.get(slug);
+    if (!chapter) {
+      chapter = { slug, number: chapterNumberFromSlug(slug) ?? 0, title: slugToTitle(slug), draftOnly: true, frozen: false, scenes: [], proposals: [] };
+      chapters.set(slug, chapter);
+    }
+    let unit = chapter.scenes.find((entry) => entry.slot === slot);
+    if (!unit) {
+      const title = frontmatterString(fm, "title");
+      const number = frontmatterNumber(fm, "number");
+      unit = { slot, number: number && number > 0 ? number : Number(slot.slice(0, 3)), title: title ?? slugToTitle(slot), ...(sceneUid ? { uid: sceneUid } : {}), proposals: [] };
+      chapter.scenes.push(unit);
+    }
+    if (!unit.script) unit.script = { path: file.path, hash: file.hash };
   }
   // What only the drafts say: the title and the number of a chapter or a scene that has no final.
   for (const file of await readMany(store, [...draftChapterFiles, ...draftOnlyScenes])) {

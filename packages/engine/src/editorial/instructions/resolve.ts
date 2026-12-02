@@ -187,10 +187,14 @@ export function instructionConflictText(conflict: InstructionConflict, language:
 
 // ─── The work of an editorial run ───────────────────────────────────────────
 
-/** The environment of an editorial preset: Design for the description, the Synopsis, a chapter's design and its scenes' plan; Writing for prose. */
-export function instructionLevelOfPreset(preset: EditorialRunConfig["preset"]): InstructionTarget["level"] {
-  const payload = editorialPreset(preset).payload;
-  return payload === "prose" || payload === "resolution" || payload === "review-plan" ? "writing" : "design";
+/**
+ * The environment of an editorial preset: Scripting for what makes Scripts, Writing for prose, Design for the description, the Synopsis, a chapter's
+ * design and its scenes' plan. A preset is named by its id, or given as its definition.
+ */
+export function instructionLevelOfPreset(preset: EditorialRunConfig["preset"] | { id: string; payload: string }): InstructionTarget["level"] {
+  const definition: { id: string; payload: string } = typeof preset === "string" ? editorialPreset(preset) : preset;
+  if (/(?:^|-)script/.test(definition.payload) || /(?:^|-)script/.test(definition.id)) return "scripting";
+  return definition.payload === "prose" || definition.payload === "resolution" || definition.payload === "review-plan" ? "writing" : "design";
 }
 
 /**

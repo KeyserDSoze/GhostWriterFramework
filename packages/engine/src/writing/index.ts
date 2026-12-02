@@ -4,3 +4,8 @@ export * from "./derived.js";
 export * from "./promote.js";
 export * from "./request.js";
 export * from "./migration.js";
+export * from "./script.js";
+export * from "./consolidation.js";
+export * from "./sources.js";
+export * from "./maintenance.js";
+export * from "./phase.js";

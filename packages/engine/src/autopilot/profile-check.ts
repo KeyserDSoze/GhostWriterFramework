@@ -4,7 +4,8 @@ import type { BookStore } from "../book/store.js";
 import type { DirectorProfile } from "../profiles/director.js";
 import type { EvaluationStyle } from "../profiles/evaluation-style.js";
 import type { ReaderPersonaProfile } from "../profiles/readers.js";
-import type { WildcardProfile } from "../profiles/wildcards.js";
+import type { TeamProfile } from "../team/profiles.js";
+import { resolveTeamRef } from "../team/families.js";
 import { requiredWildcardParticipants } from "./quality-gate.js";
 import { wildcardQualityParticipants } from "./review-policy.js";
 import { reviewQualityPolicy } from "./review-policy.js";
@@ -26,7 +27,7 @@ const MAX_PROBLEM_CHARACTERS = 320;
  * problem the author must fix: the autopilot never goes on with a profile that is not what its file says, and never replaces the file
  * with the defaults.
  */
-export async function profileProblems(input: { store: BookStore; snapshot: BookSnapshot; state: AutopilotState; director: DirectorProfile; panel: ReaderPersonaProfile[]; wildcardPanel?: WildcardProfile[]; task: TaskDescriptor; evaluationStyle?: EvaluationStyle | null }): Promise<string[]> {
+export async function profileProblems(input: { store: BookStore; snapshot: BookSnapshot; state: AutopilotState; director: DirectorProfile; panel: ReaderPersonaProfile[]; wildcardPanel?: TeamProfile[]; task: TaskDescriptor; evaluationStyle?: EvaluationStyle | null }): Promise<string[]> {
   const problems: string[] = [...(input.director.warnings ?? []), ...(input.evaluationStyle?.warnings ?? [])];
   if (input.state.options.readers || input.state.options.readersOnPlan) for (const reader of input.panel) problems.push(...(reader.warnings ?? []));
   if (["reader", "wildcard-rating", "specialists", "director-review", "consolidate"].includes(input.task.kind) && reviewQualityPolicy(input.state, "chapter")?.readers) {
@@ -43,7 +44,7 @@ export async function profileProblems(input: { store: BookStore; snapshot: BookS
   ])];
   if (requiredWildcards.length === 0 && (reviewQualityPolicy(input.state, "chapter")?.wildcards || reviewQualityPolicy(input.state, "book")?.wildcards)) {
     const active = (input.wildcardPanel ?? []).filter((profile) => profile.enabled);
-    if (!active.length) problems.push("Required wildcard participation is configured, but no wildcard voice is enabled.");
+    if (!active.length) problems.push("Voting Provocateurs or Guardians are required by the quality policy, but none is enabled.");
     const selected = new Set([
       ...requiredWildcardParticipants(input.state, "chapter", active.map((profile) => profile.slug)),
       ...requiredWildcardParticipants(input.state, "book", active.map((profile) => profile.slug)),
@@ -51,9 +52,9 @@ export async function profileProblems(input: { store: BookStore; snapshot: BookS
     for (const profile of active.filter((entry) => selected.has(entry.slug))) problems.push(...(profile.warnings ?? []));
   }
   for (const id of requiredWildcards) {
-    const profile = input.wildcardPanel?.find((entry) => entry.id === id || entry.slug === id);
-    if (!profile) problems.push(`Required wildcard participant «${id}» is not present in this book's wildcard panel.`);
-    else if (!profile.enabled) problems.push(`Required wildcard participant «${profile.name}» (${id}) is disabled.`);
+    const profile = input.wildcardPanel?.find((entry) => entry.id === id || entry.slug === id || entry.legacyId === id || entry.id === resolveTeamRef(id)?.id);
+    if (!profile) problems.push(`The required voting voice «${id}» is not among this book's Provocateurs and Guardians.`);
+    else if (!profile.enabled) problems.push(`The required voting voice «${profile.name}» (${id}) is turned off.`);
     else problems.push(...(profile.warnings ?? []));
   }
   if (GHOSTWRITER_TASKS.has(input.task.kind)) {

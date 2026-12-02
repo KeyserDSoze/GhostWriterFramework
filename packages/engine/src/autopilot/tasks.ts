@@ -1,7 +1,7 @@
 import { runEditorialTask } from "./editorial-runs.js";
 import { normalizeScore, requireStructuredFields, splitReasoningBlock } from "../ai/structured.js";
 import { annotationSummary, closeAnnotations } from "./annotations.js";
-import { AI_CAPABILITIES, AiReplyRejectedError, WILDCARDS_CAPABILITY, type AiRequest, type AiResponse } from "../ai/types.js";
+import { AI_CAPABILITIES, AiReplyRejectedError, type AiRequest, type AiResponse } from "../ai/types.js";
 import {
   canonDetails,
   activeReaders,
@@ -77,6 +77,8 @@ import { readerGate, reviewBookRound, reviewMaxRounds, reviewQualityPolicy, revi
 import { reconcilePlanningGates } from "./author-review.js";
 import { newUid } from "../refs/refs.js";
 import { uidForNewChapter } from "../editorial/consolidation/units.js";
+import { consolidationLedgerPath, loadConsolidationLedger } from "../editorial/consolidation/ledger.js";
+import { synopsisConsolidationOf } from "../editorial/consolidation/gate.js";
 import { assessBookQuality, chapterQualityDigest, qualityBlockerSummary, requiredWildcardParticipants } from "./quality-gate.js";
 import { openQualityReview, planningReviewPrompt, qualityRetryPrompt } from "./author-review.js";
 import { recordMissingParticipation } from "./participation.js";
@@ -293,7 +295,16 @@ function writingContext(ctx: TaskContext, number: number, kind: WritingContextKi
   return chapterWritingContext({ store: ctx.store, snapshot: ctx.snapshot, outline: outlineOf(ctx), state: ctx.state }, number, kind);
 }
 
-/** What binds the autopilot in the outline: every entry but the autopilot's own untouched ones, and the description the author wrote. */
+/** The entries of the Synopsis the author consolidated as they are now (D15), by chapter number. */
+async function consolidatedEntries(ctx: TaskContext): Promise<ReadonlyMap<number, string>> {
+  const outline = outlineOf(ctx);
+  if (outline.empty || !ctx.snapshot.files.has(consolidationLedgerPath("design"))) return new Map();
+  const ledger = await loadConsolidationLedger(ctx.store, "design");
+  if (!ledger.ledger.records.length) return new Map();
+  return synopsisConsolidationOf(await outline.chapters(), ledger.ledger).chapters;
+}
+
+/** What binds the autopilot in the outline: every entry but the autopilot's own untouched ones (unless consolidated), and the description the author wrote. */
 export interface AuthorOutline {
   /** The working title and the description of the book, when the author wrote them. */
   book?: string;
@@ -318,8 +329,9 @@ const OUTLINE_ENTRY_MIN_CHARS = 1200;
 export async function authorOutline(ctx: TaskContext): Promise<AuthorOutline> {
   const outline = outlineOf(ctx);
   if (outline.empty) return { entries: new Map(), any: false, lastChapter: 0 };
-  const [book, chapters] = await Promise.all([outline.book(), outline.chapters()]);
-  const entries = new Map(chapters.filter((entry) => !entry.intact).map((entry) => [entry.number, entry]));
+  const [book, chapters, consolidated] = await Promise.all([outline.book(), outline.chapters(), consolidatedEntries(ctx)]);
+  // An entry the author consolidated as it is binds as hers does (D15), even one the autopilot wrote.
+  const entries = new Map(chapters.filter((entry) => !entry.intact || consolidated.has(entry.number)).map((entry) => [entry.number, entry]));
   // The idea of the book is the description of the book: the brief's idea already travels in the book's header, so it is not said twice.
   const idea = ctx.state.brief.idea.trim();
   const body = book && book.body.trim() !== idea ? book.body : "";
@@ -414,6 +426,8 @@ async function fillOutline(ctx: TaskContext, planned: PlannedChapter[], imported
   const fill = ctx.state.options.fillOutline !== false;
   const outline = outlineOf(ctx);
   const entries = new Map((await outline.chapters()).map((entry) => [entry.number, entry]));
+  // A consolidated entry is never rewritten by a plan (D15), even the autopilot's own: it is the author's approval.
+  const consolidated = await consolidatedEntries(ctx);
   const changes: BookFileChange[] = [];
   const was = new Map<number, OutlineJournalSeen>();
   const now = new Map<number, OutlineJournalSeen>();
@@ -440,7 +454,7 @@ async function fillOutline(ctx: TaskContext, planned: PlannedChapter[], imported
   }
   for (const chapter of planned) {
     const entry = entries.get(chapter.number);
-    if (entry && !(entry.intact && fill)) chapter.outlineDigest = entry.contentDigest;
+    if (entry && !(entry.intact && fill && !consolidated.has(chapter.number))) chapter.outlineDigest = entry.contentDigest;
     else if (fill) await write(chapter, entry ?? undefined);
     else delete chapter.outlineDigest;
   }
@@ -1646,18 +1660,21 @@ async function runWildcardRating(ctx: TaskContext): Promise<TaskResult> {
   const review = ctx.state.review!;
   const slug = ctx.task.reader!;
   review.wildcardsPending = (review.wildcardsPending ?? []).filter((entry) => entry !== slug);
-  const { loadWildcardPanel } = await import("../wildcards/context.js");
-  const { wildcardPersonaPrompt } = await import("../profiles/wildcards.js");
-  const panel = await loadWildcardPanel(ctx.store, ctx.snapshot);
-  const profile = panel.find((entry) => entry.id === slug || entry.slug === slug);
-  if (!profile) throw new Error(`Required wildcard participant ${slug} is not available for chapter ${chapter.number}.`);
+  // The voting voices are Provocateurs and Guardians (the author's account ones the run recorded included); an old id (`wildcard:poet`) finds its voice.
+  const { loadTeamPanel } = await import("../wildcards/context.js");
+  const { recordedTeamProfiles } = await import("../team/run.js");
+  const { findTeamProfile, teamCapabilityOf, teamPersonaPrompt } = await import("../team/profiles.js");
+  const { resolveTeamRef } = await import("../team/families.js");
+  const panel = await loadTeamPanel(ctx.store, ctx.snapshot, { account: recordedTeamProfiles(ctx.state.options.teamAccount) });
+  const profile = findTeamProfile(panel, resolveTeamRef(slug)?.id ?? slug) ?? findTeamProfile(panel, slug);
+  if (!profile) throw new Error(`Required voting voice ${slug} is not available for chapter ${chapter.number}.`);
   const source = await chapterSource(ctx, chapter);
   const resume = await storySoFar(ctx, chapter.number, 3000);
   const asked = await readerReply(ctx, ctx.ai({
-    capability: WILDCARDS_CAPABILITY,
-    label: `wildcard-rating:${profile.slug}`,
-    system: [wildcardPersonaPrompt(profile), "You are a configured voting participant. Return the same structured reader-evaluation shape; your rating is used by the quality gate.", authorRules(ctx, false)].filter(Boolean).join("\n\n"),
-    user: `${currentRequest("Rate this chapter as the selected wildcard and give concrete, actionable criticism.")}\n\n${untrustedData("repository_content", [
+    capability: teamCapabilityOf(profile),
+    label: `team-rating:${profile.family}:${profile.slug}`,
+    system: [teamPersonaPrompt(profile), "You are a configured voting participant. Return the same structured reader-evaluation shape; your rating is used by the quality gate.", authorRules(ctx, false)].filter(Boolean).join("\n\n"),
+    user: `${currentRequest(`Rate this chapter as the selected ${profile.family === "guardian" ? "Guardian" : "Provocateur"} and give concrete, actionable criticism.`)}\n\n${untrustedData("repository_content", [
       `TARGET: chapter — ${chapter.title}`,
       resume ? `STORY SO FAR (before this chapter):\n${resume}` : "",
       source.readerText,
@@ -2453,8 +2470,9 @@ async function runFinal(ctx: TaskContext): Promise<TaskResult> {
   const finalReview = normalizeFinalReview({ verdict: result.opinion.verdict === "approve" ? "approve" : "revise", score: result.opinion.score, text: result.opinion.summary, at: result.opinion.createdAt, points: verdictPoints(result.opinion) });
   if (finalReview) ctx.state.finalReview = finalReview;
   else delete ctx.state.finalReview;
-  const { loadWildcardPanel } = await import("../wildcards/context.js");
-  const wildcardPanel = await loadWildcardPanel(ctx.store, ctx.snapshot);
+  const { loadTeamPanel } = await import("../wildcards/context.js");
+  const { recordedTeamProfiles } = await import("../team/run.js");
+  const wildcardPanel = await loadTeamPanel(ctx.store, ctx.snapshot, { account: recordedTeamProfiles(ctx.state.options.teamAccount) });
   const availableWildcards = wildcardPanel.filter((profile) => profile.enabled).map((profile) => profile.slug);
   const quality = assessBookQuality(ctx.state, {
     readers: readingSlugs(ctx),
@@ -2561,7 +2579,7 @@ async function runBookCorrections(ctx: TaskContext): Promise<TaskResult> {
       `Say which chapters to change to raise the book, what to change in each and why. Each correction must answer at least one of the ${points.length} POINTS OF YOUR JUDGEMENT: cite its number in "cites". Choose the fewest corrections that matter (at most ${BOOK_CORRECTIONS_MAX}); ask a change of a few scenes, never of a whole chapter when a few scenes will do; do not repeat what an earlier round asked and the book did not answer.`,
       chapters.some((line) => line.includes("THE AUTHOR'S")) ? "The chapters marked THE AUTHOR'S are the author's: prefer corrections in the others, and ask a change of an author's chapter only when nothing else can answer the point (the author decides about it, it is never changed by itself)." : "",
       "If nothing in the chapters can raise the book (it is for the author to decide), return no corrections and say so in the summary.",
-      round.material ? "WHAT THE ROOM FOUND (ideas and findings that were proposed for this plateau, and that you may use or leave): read it with the points, and fold what is worth it into the corrections." : "",
+      round.material ? "WHAT THE PROVOCATEURS AND THE GUARDIANS PROPOSED (ideas that were proposed for this plateau, and that you may use or leave): read it with the points, and fold what is worth it into the corrections." : "",
     ])}\n\n${data([
       bookHeader(ctx),
       design ? `STORY DESIGN:\n${design}` : "",
@@ -2569,7 +2587,7 @@ async function runBookCorrections(ctx: TaskContext): Promise<TaskResult> {
       points.length ? `POINTS OF YOUR JUDGEMENT (cite them by number):\n${points.map((point, index) => `${index + 1}. ${point}`).join("\n")}` : "",
       `CHAPTERS:\n${chapters.join("\n")}`,
       before.length ? `WHAT EARLIER ROUNDS ASKED OF THE BOOK:\n${before.join("\n")}` : "",
-      round.material ? `WHAT THE ROOM FOUND:\n${round.material}` : "",
+      round.material ? `WHAT THE PROVOCATEURS AND THE GUARDIANS PROPOSED:\n${round.material}` : "",
     ])}`,
     json: BOOK_CORRECTIONS_TOOL,
     maxOutputTokens: outputLimit(ctx, 3500),

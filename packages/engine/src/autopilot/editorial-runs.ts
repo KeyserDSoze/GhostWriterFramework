@@ -7,10 +7,12 @@ import { planEditorialSteps } from "../editorial/planner.js";
 import { executeEditorialPhase, phaseFailure, readEditorialRunFromStore, loadEditorialPayloads } from "../editorial/driver.js";
 import { isEditorialRunId, runStatePath, serializeEditorialRun } from "../editorial/run-store.js";
 import { editorialServicesFor } from "../editorial/services.js";
+import { awaitingResearch } from "../editorial/research.js";
 import { recordStep, stopRun } from "../editorial/state.js";
 import { executeEditorialStep, stepSummary } from "../editorial/steps.js";
 import { finalizeEditorialRun } from "../editorial/finalize.js";
 import { normalizeExistingContentPolicy } from "./existing-content.js";
+import { advanceEnvironmentSelection, environmentSelectionPending, normalizeEnvironmentSelection, type EnvironmentSelection } from "./environment-runs.js";
 import { editorialDefaults } from "../editorial/defaults.js";
 import { graphContextProvider } from "../editorial/providers.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
@@ -43,6 +45,8 @@ export interface AutopilotEditorial {
    * the description, and the run reads the brief again and plans the book from it instead of stopping. Absent: the run stops for the author's choice.
    */
   continuePlanning?: true;
+  /** The selective autopilot (B04, B34): the units and phases the author chose; the autopilot plans each next phase when the runs before it are over. */
+  selection?: EnvironmentSelection;
 }
 
 export const EDITORIAL_DONE_KEPT = 50;
@@ -51,13 +55,17 @@ export const EDITORIAL_DONE_KEPT = 50;
 export const DEFAULT_PLAN_CHAPTERS = 12;
 
 /** `StartOptions.editorial` checked: the runs to drive (made with `createEditorialRun`/`prepareEditorialRun`), in order. */
-export function readEditorialStart(value: unknown): { runs: string[]; purpose: AutopilotEditorialPurpose } {
+export function readEditorialStart(value: unknown): { runs: string[]; purpose: AutopilotEditorialPurpose; selection?: EnvironmentSelection } {
   const record = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   if (!record) throw new Error("editorial must be { runs: [runId…], purpose? }.");
   const runs = Array.isArray(record.runs) ? record.runs : typeof record.runId === "string" ? [record.runId] : [];
-  if (!runs.length || runs.length > 200 || !runs.every(isEditorialRunId)) throw new Error("editorial.runs must list editorial run ids (run-…), at most 200.");
+  // The selection of the selective autopilot (`prepareEnvironmentRuns`), when the start carries one: read softly, refused when it is not one.
+  const selection = record.selection === undefined ? null : normalizeEnvironmentSelection(record.selection);
+  if (record.selection !== undefined && !selection) throw new Error("editorial.selection is not a selection of units and phases (prepareEnvironmentRuns).");
+  // No run is a start only for a selection that has work of its own (the Ghostwriter's proposals of chapters not written yet).
+  if ((!runs.length && !environmentSelectionPending(selection ?? undefined)) || runs.length > 200 || !runs.every(isEditorialRunId)) throw new Error("editorial.runs must list editorial run ids (run-…), at most 200.");
   const purpose = record.purpose === "overview" || record.purpose === "campaign" ? record.purpose : "run";
-  return { runs: [...new Set(runs as string[])], purpose };
+  return { runs: [...new Set(runs as string[])], purpose, ...(selection ? { selection } : {}) };
 }
 
 /** The editorial part of a saved state, read softly: what is not of its shape is left out. */
@@ -68,7 +76,9 @@ export function normalizeAutopilotEditorial(value: unknown): AutopilotEditorial 
   const done = Array.isArray(record.done)
     ? (record.done as unknown[]).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object").filter((entry) => isEditorialRunId(entry.runId) && typeof entry.status === "string" && typeof entry.at === "string").map((entry) => ({ runId: entry.runId as string, status: entry.status as EditorialRunStatus, at: entry.at as string, ...(typeof entry.message === "string" ? { message: entry.message } : {}) })).slice(-EDITORIAL_DONE_KEPT)
     : [];
-  if (!runs.length && !done.length) return undefined;
+  const selection = record.selection === undefined ? null : normalizeEnvironmentSelection(record.selection);
+  // A selection is kept once its work is done too (what it made and what it held, until the next start takes the record away).
+  if (!runs.length && !done.length && !selection) return undefined;
   return {
     runs,
     done,
@@ -76,6 +86,7 @@ export function normalizeAutopilotEditorial(value: unknown): AutopilotEditorial 
     startedAt: typeof record.startedAt === "string" ? record.startedAt : new Date(0).toISOString(),
     cursor: typeof record.cursor === "number" && Number.isSafeInteger(record.cursor) && record.cursor >= 0 ? record.cursor : 0,
     ...(record.continuePlanning === true ? { continuePlanning: true as const } : {}),
+    ...(selection ? { selection } : {}),
   };
 }
 
@@ -133,6 +144,15 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const italian = isItalian(ctx.language);
   const editorial = ctx.state.editorial;
   const runId = editorial?.runs[0];
+  if (editorial && !runId && environmentSelectionPending(editorial.selection)) {
+    // The runs of a phase of the selection are over: close the phase (what the Director applied, consolidated), then plan the next one.
+    editorial.cursor += 1;
+    // The Ghostwriter's proposals of the selection are made with the autopilot's own client (its route, its records, its costs, its budget).
+    const advanced = await advanceEnvironmentSelection(ctx.store, editorial.selection!, editorial.done, { now: ctx.now(), ports: { ai: (request) => ctx.ai(request), now: ctx.now, signal: ctx.signal } });
+    editorial.selection = advanced.selection;
+    editorial.runs = advanced.runs;
+    return { changes: advanced.changes, summary: advanced.summary };
+  }
   if (!editorial || !runId) return { changes: [], summary: italian ? "Nessun giro editoriale da portare avanti." : "No editorial run to carry on." };
   editorial.cursor += 1;
   const at = ctx.now().toISOString();
@@ -175,6 +195,14 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   // fails the others are not lost: the failure (a stop first) is the autopilot's to handle — its retries, «Retry later», a pause — and the step executed
   // again takes the saved replies and asks only the call that failed (B57, B59).
   const stepPorts = { ai: ctx.ai, now: ctx.now, signal: ctx.signal, ...(services.research ? { research: services.research } : {}), ...(services.auditors ? { auditors: services.auditors(run, material) } : defaults.auditors ? { auditors: defaults.auditors } : {}), providers: { graph: graphContextProvider(ctx.store), ...services.providers } };
+  // The run waits for its research (§12): written before anything is asked, so that the run says so while it waits, and a step executed again
+  // after a stop adopts the report each research saved instead of asking it again.
+  let runHash = read.hash;
+  if (plan.steps.length && plan.steps.every((step) => step.phase === "research")) {
+    run = awaitingResearch(run, plan.steps, at);
+    await ctx.store.commit([{ path: runStatePath(runId), content: serializeEditorialRun(run), expectedHash: runHash }], `Editorial: ${run.config.preset} waits for its research`);
+    runHash = (await readEditorialRunFromStore(ctx.store, runId))?.hash ?? runHash;
+  }
   const planned = run;
   const settled = await executeEditorialPhase(plan.steps, run.config.limits.concurrency, (step) => executeEditorialStep(stepPorts, planned, step, material, payloads));
   const failure = phaseFailure(settled);
@@ -187,7 +215,7 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   // A run that waited for an agent goes on: its reason goes with the wait.
   if (run.status === "awaiting_agent") delete run.stop;
   run = { ...run, status: "running", ...(ctx.state.runner?.runId ? { autopilotRun: ctx.state.runner.runId } : {}) };
-  changes.push({ path: runStatePath(runId), content: serializeEditorialRun(run), expectedHash: read.hash });
+  changes.push({ path: runStatePath(runId), content: serializeEditorialRun(run), expectedHash: runHash });
   const phase = plan.steps[0]?.phase;
   const round = plan.steps[0]?.round;
   const summary = plan.steps.length

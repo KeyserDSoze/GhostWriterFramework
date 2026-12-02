@@ -232,6 +232,56 @@ export interface AskDirectorResponse {
   warnings?: string[];
 }
 
+/**
+ * `POST /api/v1/books/:id/research` (needs `run`): a research of a book made on the personal server — the same researchers, modes and archive as the web
+ * app, through the server's network (Brave with the owner's key, the pages of the results). `requestId` and `origin` correlate it (the same request asked
+ * again is answered with the report it already has: `adopted`).
+ */
+export interface ServerResearchRequest {
+  query: string;
+  questions?: string[];
+  context?: string;
+  reason?: string;
+  period?: string;
+  place?: string;
+  constraints?: string[];
+  output?: string;
+  mode?: "deep" | "ai-only" | "internal";
+  depth?: "low" | "medium" | "high";
+  intents?: Array<"auto" | "news" | "encyclopedia" | "internet">;
+  researcher?: string;
+  /**
+   * The researcher as the client resolved it (its whole file: built-in → account → saga → book), for one the server's copy of the book does not have (a
+   * researcher of the author's account or of the saga). Checked like a file of the book: one with problems is refused.
+   */
+  researcherFile?: string;
+  language?: string;
+  /** The most model calls the research may make (what the run that asks it has left), within the researcher's own limit. */
+  budget?: { maxCalls?: number };
+  requestId?: string;
+  origin?: { kind: "author" | "copilot" | "director"; runId?: string; round?: number; step?: string; refs?: string[] };
+}
+
+export interface ServerResearchAnswer {
+  status: "done" | "insufficient" | "failed" | "unavailable" | "refused";
+  mode: "deep" | "ai-only" | "internal";
+  requestId: string;
+  problem?: string;
+  errorKind?: string;
+  path?: string;
+  title?: string;
+  /** The report as the server saved it (frontmatter and text). */
+  markdown?: string;
+  sources: Array<{ title: string; url?: string; path?: string; provider?: string; accessed?: string; content?: string; fetch?: string }>;
+  providers: Array<{ provider: string; status: string; results: number; error?: string }>;
+  notUsed?: Array<{ provider: string; reason: string }>;
+  calls: number;
+  cost: number | null;
+  requests?: number;
+  /** The archive already had the report of this request: given back, nothing asked again. */
+  adopted?: boolean;
+}
+
 export interface ServerAiStatus {
   configured: boolean;
   /** Every integration, without its key; an integration that sets a thinking level says it (`thinking`). */

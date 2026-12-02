@@ -21,7 +21,7 @@ function book(extra = {}) {
 }
 
 async function run(store, request, ai = createFakeAutopilotAi()) {
-  const created = await engine.createEditorialRun({ store, now: () => NOW }, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: ["devils-advocate"], sentinels: [], readers: [], auditors: [], weaver: false }, ...request }, { createdBy: "author" });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: ["devils-advocate"], guardians: [], readers: [], auditors: [] }, ...request }, { createdBy: "author" });
   assert.deepEqual(created.problems, []);
   const state = await engine.driveEditorialRun({ store, ai: (req) => ai.complete(req), now: () => NOW }, created.state.config.runId);
   return { state, ai };

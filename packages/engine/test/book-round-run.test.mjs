@@ -214,7 +214,8 @@ test("a plateau breaker is asked when the review stalls, and what it found is re
     // Round 1 and 2 raise nothing: the plateau. The breaker continues once (round 3 has its material); two more rounds raise nothing and it stops.
     assert.equal(seen.length >= 1, true);
     assert.deepEqual([seen[0].kind, seen[0].target, seen[0].broken, seen[0].votes.book], ["book", 7.5, 0, 6]);
-    const withMaterial = ai.asked.filter((entry) => /WHAT THE ROOM FOUND/.test(entry.user));
+    // The breaker's material reaches the director with the corrections, under the heading of the voices that break a plateau (the team).
+    const withMaterial = ai.asked.filter((entry) => /WHAT THE PROVOCATEURS AND THE GUARDIANS PROPOSED:\n/.test(entry.user));
     assert.equal(withMaterial.length >= 1, true);
     assert.match(withMaterial[0].user, /the harbor master is the narrator/);
     assert.equal(insights(events, "plateauBroken").length, 1);

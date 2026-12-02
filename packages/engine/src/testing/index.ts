@@ -193,9 +193,12 @@ export interface FakeAiOptions {
   failOn?: { call: number; error: Error };
   /** The director's corrections of the whole book (a review of the book in a book-level round), by the number of the request (default: one correction of chapter 1, citing the first point). */
   bookCorrections?: (call: number, user: string) => Record<string, unknown>;
-  /** The reply of a wildcard of the room, by its name (default: two ideas, or two findings for a sentinel, about the chapter it reads). */
-  wildcardIdeas?: (name: string, user: string) => unknown;
-  /** The Director's triage of the room's ideas, by their ids (default: the first adopted, the second adapted, the others rejected). */
+  /**
+   * The reply of a voice of the editorial team, by its name and family (`editorial_ideas` for a Provocateur, `editorial_guardian` or `editorial_weave` for a
+   * Guardian); default: the replies below.
+   */
+  teamVoice?: (name: string, family: "provocateur" | "guardian", user: string, tool: string) => unknown;
+  /** The Director's triage of the voices' contributions, by their ids (default: the first adopted, the second adapted, the others rejected). */
   wildcardTriage?: (ids: string[], user: string) => unknown;
   /** The reply to a request, before the defaults (return `undefined` to leave it to them): a test says what a step gets. */
   answer?: (request: AiRequest) => unknown;
@@ -231,6 +234,11 @@ function firstQuote(user: string): string {
   return scene.slice(0, 40);
 }
 
+/** A valid Script of a scene (format 4), for the Scripting's requests and runs. */
+function fakeScript(title: string, round: number): string {
+  return `{section title="${title.replace(/"/g, "'")}" id=b-scene\n  [event id=b-arrive] Round ${round}: Mira reaches the harbour.\n  [reaction id=b-stop] She stops at the empty moorings.\n  {dialogue speakers="character:mira character:orrin" aim="make him talk"\n    [line speaker=character:orrin] The tide keeps its own accounts.\n  }\n}\n`;
+}
+
 /** A version of the kind an editorial run asks (`editorial_version`), read from the schema of the request. */
 function fakeEditorialVersion(request: AiRequest): Record<string, unknown> {
   const properties = ((request.json?.parameters?.properties as Record<string, { properties?: Record<string, unknown> }> | undefined)?.version?.properties ?? {}) as Record<string, unknown>;
@@ -243,12 +251,27 @@ function fakeEditorialVersion(request: AiRequest): Record<string, unknown> {
     const items = (properties.scenes as { items?: { properties?: Record<string, unknown> } }).items?.properties ?? {};
     if ("beats" in items) return { unchanged: false, rationale, version: { scenes: [{ id: "s1", title: "The return", goal: "Mira comes back.", beats: ["Arrival", "The ledger"] }, { id: "s2", title: "The council", goal: "Orrin tests her.", beats: ["A question", "A lie"] }] } };
     const keys = [...request.user.matchAll(/=== SCENE (\d+) \[([^\]]+)\]: ([^\n]*)/g)].map((match) => ({ number: Number(match[1]), key: match[2], title: match[3] }));
+    // A version of Scripts (the Scripting presets): each scene of the version it starts from, written again as a valid Script.
+    if ("script" in items) {
+      const scenes = keys.length ? [...new Map(keys.map((scene) => [scene.key, scene])).values()] : [{ number: 1, key: "new-1", title: "The return" }];
+      return { unchanged: false, rationale, version: { scenes: scenes.map((scene) => ({ key: scene.key, number: scene.number, title: scene.title, mode: "rewrite", script: fakeScript(scene.title, round) })) } };
+    }
     const scenes = keys.length ? keys : [{ number: 1, key: "new-1", title: "The return" }];
     return { unchanged: false, rationale, version: { scenes: scenes.map((scene) => ({ key: scene.key, number: scene.number, title: scene.title, mode: "rewrite", text: prose(180, `${scene.key}-${round}`) })) } };
   }
   if ("fixes" in properties) return { unchanged: false, rationale, version: { fixes: [] } };
   if ("corrections" in properties) return { unchanged: false, rationale, version: { summary: "The middle sags.", corrections: [{ target: "chapter 2", what: "Cut the second council scene.", why: "It repeats the first.", priority: "medium", refs: [] }] } };
   return { unchanged: false, rationale, version: { title: "A proposal", summary: "Move the reveal to chapter 3.", proposals: [{ target: "chapter 3", change: "The reveal moves here.", why: "Tension." }] } };
+}
+
+/** A part of a version as a merge or a regeneration asks it (`version` of `merge_version` / `regenerated_version`), from the schema of the request. */
+function fakeVersionPart(request: AiRequest): Record<string, unknown> {
+  const properties = ((request.json?.parameters?.properties as Record<string, { properties?: Record<string, unknown> }> | undefined)?.version?.properties ?? {}) as Record<string, unknown>;
+  if ("script" in properties) return { script: "{section title=\"The merged scene\"\n  [event] Mira reaches the harbour.\n  [reaction] She stops at the empty moorings.\n}\n" };
+  if ("prose" in properties) return { prose: prose(160, request.label), summary: "Mira reaches the harbour and finds it changed." };
+  if ("proposals" in properties) return { title: "Both ideas", summary: "The keeper lies, and the tide tells it.", proposals: [{ target: "chapter 3", change: "The tide reveals the keeper's lie.", why: "Both ideas at once." }] };
+  if ("design" in properties) return { title: "The Harbour at Night", text: "Mira reaches the harbour at night and finds the boats gone.", design: { goal: "Reach the harbour unseen.", events: ["Mira arrives at night.", "The boats are gone."], ending: "She hides." } };
+  return { title: "The Glass Harbor", text: "A harbour town built on glass hides a lie that the tide will tell." };
 }
 
 /** Deterministic AI answering every autopilot and director schema, for tests and demos. */
@@ -343,24 +366,7 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
         return { summary: "Only the first scene changes.", targets: [{ chapterNumber: 1, sceneNumber: 1, instruction: "Apply the author's revision." }] };
       case "book_corrections":
         return options.bookCorrections?.(calls.filter((entry) => entry.json?.name === "book_corrections").length, user) ?? { summary: "The ending needs its setup.", corrections: [{ chapterNumber: 1, change: "Plant the setup of the ending in the first scene.", reason: "The ending pays off a promise the book never made.", cites: [1] }] };
-      case "wildcard_ideas": {
-        const name = /You are «([^»]+)»/.exec(user)?.[1] ?? "A wildcard";
-        if (options.wildcardIdeas) return options.wildcardIdeas(name, user);
-        const sentinel = /a sentinel: you check/.test(user);
-        const chapter = Number(/WHAT THE ROOM READS: [^\n]*?(?:Chapter|Capitolo) (\d+)/.exec(user)?.[1] ?? "0");
-        const chapters = chapter ? [chapter] : [];
-        return {
-          items: sentinel
-            ? [
-              { title: `${name}: a loose thread`, idea: "The lighthouse key is shown and never used.", why: "A promise the reader will remember.", changes: "Pay it off or cut it.", chapters, risk: "None.", audacity: 2, evidence: "the key on the hook", severity: "major" },
-              { title: `${name}: a date`, idea: "The storm lasts two days here and one in the summary.", why: "Continuity.", changes: "Align the duration.", chapters, risk: "None.", audacity: 1, evidence: "two days of wind", severity: "minor" },
-            ]
-            : [
-              { title: `${name}: tell it from the tide`, idea: "Let the tide narrate the night of the flood.", why: "Nobody expects it, and it carries the dread.", changes: "One scene changes point of view.", chapters, risk: "It may feel like a trick.", audacity: 8 },
-              { title: `${name}: Orrin's own plan`, idea: "Give Orrin a plan of his own that Mira stumbles on.", why: "The antagonist acts instead of waiting.", changes: "Adds a beat to the confrontation.", chapters, risk: "Longer chapter.", audacity: 6 },
-            ],
-        };
-      }
+      case "team_triage":
       case "wildcard_triage": {
         const ids = [...new Set([...user.matchAll(/\[(idea-[0-9a-f]{16})\]/g)].map((match) => match[1]))];
         if (options.wildcardTriage) return options.wildcardTriage(ids, user);
@@ -375,17 +381,46 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
       }
       case "director_opinion":
         return { verdict: "revise", score: 7, summary: "Good, but the middle drags.", answer: user.includes("asks you") ? "Yes, keep it." : undefined, strengths: ["Atmosphere"], concerns: [{ severity: "major", issue: "Pacing", suggestion: "Cut a scene" }], decisions: ["Keep the ending"], nextSteps: ["Tighten chapter 2"], questionsForAuthor: [] };
-      // The editorial engine (`editorial/`): a version of each kind, ideas, a sentinel, the weaver, a reading, the votes and the Director.
+      // The editorial engine (`editorial/`): a version of each kind, the ideas of a Provocateur (or of the Brainstormer), the defence of a Guardian, the
+      // weaving of the Plot weaver, a reading, the votes and the Director. A voice of the team is named in its prompt («You are «Name», a Guardian…»).
       case "editorial_version":
         return options.editorialVersion?.(request) ?? fakeEditorialVersion(request);
-      case "editorial_ideas":
+      case "editorial_ideas": {
+        const voice = /You are «([^»]+)», a (Provocateur|Guardian) of the editorial team/.exec(user);
+        if (voice && options.teamVoice) return options.teamVoice(voice[1], voice[2] === "Guardian" ? "guardian" : "provocateur", user, "editorial_ideas");
         return { ideas: [{ title: "The keeper lies", idea: "The lighthouse keeper has kept a second ledger all along.", why: "It turns the middle.", impact: "Chapters 2 and 3." }] };
-      case "editorial_sentinel":
-        return { preserve: [{ title: "The opening image", why: "It sets the tone.", evidence: "Chapter 1" }], findings: [], improvements: [{ title: "A clearer stake", idea: "Say early what the town loses.", why: "The reader needs it." }] };
+      }
+      case "editorial_guardian": {
+        const name = /You are «([^»]+)», a Guardian/.exec(user)?.[1] ?? "A Guardian";
+        if (options.teamVoice) return options.teamVoice(name, "guardian", user, "editorial_guardian");
+        // A Guardian that answers the Provocateurs contests the first proposal it is given, by its id.
+        const answered = /THE PROPOSALS OF THIS ROUND YOU ANSWER[^\n]*\n- \[([^\]]+)\]/.exec(user)?.[1];
+        return {
+          preserve: [{ title: "The opening image", why: "It sets the tone.", evidence: "Chapter 1" }],
+          contest: answered ? [{ title: "Not at the cost of the voice", target: answered, argument: "It would break the voice the book has built.", evidence: "Chapter 1", alternative: "Keep the idea in the keeper's silence." }] : [],
+          improvements: [{ title: "A clearer stake", idea: "Say early what the town loses.", why: "The reader needs it." }],
+        };
+      }
       case "editorial_weave":
-        return { connections: [{ title: "The bell", idea: "The bell of chapter 1 rings again at the end.", why: "A payoff for a detail already there.", kind: "callback", from: "chapter 1", to: "the last chapter" }], gaps: [] };
+        return options.teamVoice?.(/You are «([^»]+)», a Guardian/.exec(user)?.[1] ?? "The Plot Weaver", "guardian", user, "editorial_weave") ?? { connections: [{ title: "The bell", idea: "The bell of chapter 1 rings again at the end.", why: "A payoff for a detail already there.", kind: "callback", from: "chapter 1", to: "the last chapter" }], gaps: [] };
       case "editorial_reading":
         return { score: 7.5, reaction: "I wanted to know what the tide would tell.", emotions: ["curiosity"], confusion: [], continue: true };
+      // A reader of a Script (the Scripting presets): every criterion of the Script's rubric.
+      case "editorial_script_reading":
+        return { score: 7.5, reaction: "The scenes promise a cold, tense return.", criteria: ["events", "staging", "coherence", "rhythm", "clarity", "tension", "dialogue_intent", "credibility", "emotional_progression"].map((criterion, index) => ({ criterion, score: 6 + (index % 4), why: "As planned." })), confusion: [], continue: true };
+      // The block actions of the Script editor: a block written again (its id kept), and an explanation.
+      case "script_block": {
+        const id = /THE BLOCK:\n[^\n]*\bid=([A-Za-z0-9_-]+)/.exec(user)?.[1] ?? "b-new";
+        return { block: `[event id=${id}] The tide rises over the empty moorings.\n`, rationale: "As the author asked." };
+      }
+      case "script_block_explanation":
+        return { explanation: "The block plants the empty moorings: the reader sees the boats are gone before Mira says it." };
+      // «Generate scene scripts» (the Scripting's request): each scene asked (`- [key] scene N: title`), or two new scenes for a chapter that has none.
+      case "script_scenes": {
+        const asked = [...user.matchAll(/^- \[([^\]]+)\] scene (\d+): ([^\n(]+?)(?: \(|$)/gm)].map((match) => ({ key: match[1], number: Number(match[2]), title: match[3].trim() }));
+        const scenes = asked.length ? asked : [{ key: "new-1", number: 1, title: "The return" }, { key: "new-2", number: 2, title: "The council" }];
+        return { rationale: "The scenes realise the entry of the Synopsis.", assumptions: [], scenes: scenes.map((scene) => ({ key: scene.key, number: scene.number, title: scene.title, mode: "rewrite", script: fakeScript(scene.title, 1) })) };
+      }
       case "editorial_idea_votes": {
         const ids = [...user.matchAll(/\[([^\]]+#\d+)\]/g)].map((match) => match[1]);
         return { votes: ids.map((id) => ({ id, vote: "for", why: "I would read it." })) };
@@ -401,6 +436,18 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
         return options.versionChoice?.(request) ?? { choice: "B", rationale: "The second version keeps the voice and fixes the pacing.", strengths: { A: ["The voice"], B: ["The pacing", "The voice"] }, weaknesses: { A: ["A slow middle"], B: [] }, risks: [], evidence: [], decision_applicable: true };
       case "submit_audit_findings":
         return options.auditFindings?.(request) ?? { findings: [], proposals: [] };
+      // The universal comparison (`editorial/versions/`): a merge's Director and Ghostwriter, a regeneration, a reader of a blind comparison.
+      case "merge_director_instructions":
+        return { verdict: "merge", summary: "Keep the strongest of both.", keep_from_a: ["What already works"], keep_from_b: ["What the proposal adds"], instructions: ["Combine the two as asked.", "Keep every locked part as it is."], constraints: [], conflicts: [], rationale: "Together they serve the book better." };
+      case "merge_brainstormer_ideas":
+        return { ideas: [{ idea: "Let one image carry both versions.", why: "It ties them together." }] };
+      case "merge_version":
+      case "regenerated_version":
+        return { rationale: "As instructed.", kept_from_a: [], kept_from_b: [], version: fakeVersionPart(request) };
+      case "merge_validation":
+        return { valid: true, problems: [], repair: [], fix_parts: [], rationale: "It follows the instructions and keeps every constraint." };
+      case "version_reader_judgement":
+        return { preferred: "2", scores: [], reasons: "The second version reads better.", evidence: [] };
       default:
         return {};
     }

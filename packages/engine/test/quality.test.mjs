@@ -1,10 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as quality from "../dist/quality/index.js";
-import { builtinWildcards } from "../dist/profiles/wildcards.js";
 import { MemoryBookStore, seedBookFiles } from "../dist/testing/index.js";
 
-// The Editorial Quality Engine end to end, without a model: the auditors of a loop are chosen (the Custodi doing the sentinels' jobs), each one is asked
+// The Editorial Quality Engine end to end, without a model: the auditors of a loop are chosen (the Custodians among them), each one is asked
 // with its prompt and its tool, its reply becomes findings anchored to the text, the findings join the Audit report of their target, the text is edited, the
 // findings follow it, an agent claims a fix and only a check of the new text verifies it — and the report stays a file the site reads.
 
@@ -33,12 +32,10 @@ test("from the choice of the auditors to a verified finding: one model, one repo
   const before = new Map(store.files);
   const panel = mergeAuditors({ builtins: builtinAuditors("en"), book: [quality.parseAuditor((await store.read("auditors/grammar-syntax.md")).content, { path: "auditors/grammar-syntax.md" })] });
 
-  // The sentinels the room already asked are not asked twice: here the auditors take their jobs.
-  const sentinels = builtinWildcards("en").filter((profile) => profile.group === "sentinel").map((profile) => profile.slug);
-  const selection = selectAuditors(panel, { scope: "scene", contentType: "prose", mode: "loop", maxCalls: 4, coveredWildcards: sentinels, preferAuditors: true });
+  // The auditors of a loop, within its budget; the voices of the team are not chosen here (Guardians are not auditors, B37).
+  const selection = selectAuditors(panel, { scope: "scene", contentType: "prose", mode: "loop", maxCalls: 4 });
   assert.equal(selection.selected.length, 4);
   assert.ok(!selection.selected.some((profile) => profile.slug === "grammar-syntax"));
-  assert.ok(selection.droppedWildcards.every((entry) => selection.selected.some((profile) => profile.id === entry.by)));
 
   const show = panel.find((profile) => profile.slug === "show-dont-tell");
   const prompt = auditorPrompt({ profile: show, target: "Chapter 1, scene 1", language: "en" });

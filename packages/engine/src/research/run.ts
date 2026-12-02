@@ -4,6 +4,7 @@ import { isAbortError, linkedSignal } from "../util/abort.js";
 import { renderResearchReport, saveResearchReport, type ResearchArchive, type ResearchReportRecord } from "./archive.js";
 import { modelBrowsesWeb } from "./browsing.js";
 import { fetchResearchPage } from "./fetch-page.js";
+import { researchUrlProblem } from "./url-guard.js";
 import type { ResearchInternalSources } from "./internal.js";
 import { resolveResearchIntents } from "./intents.js";
 import { researcherRunProblem, type ResearcherProfile } from "./profiles.js";
@@ -64,6 +65,7 @@ function metered(ai: AiPort, meter: Meter, profile: ResearcherProfile, options: 
     }
     meter.usage.calls += 1;
     meter.usage.inputTokens += response.usage?.inputTokens ?? 0;
+    meter.usage.cachedInputTokens = (meter.usage.cachedInputTokens ?? 0) + (response.usage?.cachedInputTokens ?? 0);
     meter.usage.outputTokens += response.usage?.outputTokens ?? 0;
     if (typeof response.cost === "number" && Number.isFinite(response.cost)) meter.usage.cost = Math.round(((meter.usage.cost ?? 0) + response.cost) * 1e9) / 1e9;
     if (typeof response.cost !== "number" || response.costKnown === false) meter.usage.costKnown = false;
@@ -188,9 +190,15 @@ async function runWeb(profile: ResearcherProfile, ask: ResearchAsk, depth: Resea
     usage.push(...out.usage);
     found.push(...out.results);
   }
-  const results = rankResearchResults(found).slice(0, profile.limits.maxSources);
+  // A result that points at an address a research never reads (a local, private or numeric host, credentials, another scheme) is no source: it is
+  // never read, never cited, and the report says it was left out (A61).
+  const internal = found.filter((result) => researchUrlProblem(result.url));
+  const results = rankResearchResults(found.filter((result) => !researchUrlProblem(result.url))).slice(0, profile.limits.maxSources);
   const asked = usage.some((entry) => entry.status !== "not-configured" && entry.status !== "unavailable" && entry.status !== "not-allowed");
-  const errors = usage.filter((entry) => FAILURES.has(entry.status)).map((entry) => `${entry.provider}: ${entry.error ?? entry.status}`);
+  const errors = [
+    ...usage.filter((entry) => FAILURES.has(entry.status)).map((entry) => `${entry.provider}: ${entry.error ?? entry.status}`),
+    ...(internal.length ? [`${internal.length} result(s) pointing at an internal address left out`] : []),
+  ];
   const base = { ...blank(), queries, intentsResolved, providerUsage: usage, skipped, providersAllowed: allowed, asked, ...(errors.length ? { errors } : {}) };
   if (!results.length) {
     const answered = usage.some((entry) => entry.status === "ok" || entry.status === "empty");
@@ -321,7 +329,9 @@ export async function runResearch(profile: ResearcherProfile, ask: ResearchAsk, 
   const started = Date.now();
   const now = ports.now ?? (() => new Date());
   const mode = ask.mode ?? profile.defaultMode;
-  const meter: Meter = { usage: { calls: 0, cost: null, costKnown: true, inputTokens: 0, outputTokens: 0, ms: 0 }, models: [] };
+  const meter: Meter = { usage: { calls: 0, cost: null, costKnown: true, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, ms: 0, requests: 0 }, models: [] };
+  // Every request of the research through the host's network is counted (A41: its use of the network is part of what it spent).
+  const network: ResearchNetwork | undefined = ports.network ? { ...ports.network, fetch: (url, init) => { meter.usage.requests = (meter.usage.requests ?? 0) + 1; return ports.network!.fetch(url, init); } } : undefined;
   const finish = (outcome: ModeOutcome, extra: Partial<ResearchRunResult> = {}) => result(mode, outcome, { ...meter.usage, ms: Date.now() - started }, extra);
   const stop = (status: ResearchRunStatus, errorKind: ResearchErrorKind, problem: string) => finish({ ...blank(), status, errorKind, problem });
 
@@ -336,8 +346,8 @@ export async function runResearch(profile: ResearcherProfile, ask: ResearchAsk, 
   let outcome: ModeOutcome;
   try {
     if (mode === "deep") {
-      if (!ports.network) return stop("unavailable", "no-network", "no network is lent to research here: a deep research cannot run");
-      outcome = await runWeb(profile, ask, depth, { call: metered(ports.ai, meter, profile), network: ports.network, ...(ports.keys ? { keys: ports.keys } : {}), ...(ports.routes ? { routes: ports.routes } : {}), pacer: ports.pacer ?? createResearchPacer(), now, signal: deadline.signal, ...(ports.onProgress ? { onProgress: ports.onProgress } : {}) });
+      if (!network) return stop("unavailable", "no-network", "no network is lent to research here: a deep research cannot run");
+      outcome = await runWeb(profile, ask, depth, { call: metered(ports.ai, meter, profile), network, ...(ports.keys ? { keys: ports.keys } : {}), ...(ports.routes ? { routes: ports.routes } : {}), pacer: ports.pacer ?? createResearchPacer(), now, signal: deadline.signal, ...(ports.onProgress ? { onProgress: ports.onProgress } : {}) });
     } else if (mode === "ai-only") {
       if (!ports.noWebAi) return stop("unavailable", "ai-unavailable", "no model without access to the web is available here for an AI-only research");
       outcome = await runAiOnly(profile, ask, { call: metered(ports.noWebAi, meter, profile, { refuseBrowsing: true }), signal: deadline.signal, ...(ports.onProgress ? { onProgress: ports.onProgress } : {}) });
@@ -375,7 +385,7 @@ export async function runResearch(profile: ResearcherProfile, ask: ResearchAsk, 
     depth,
     language: ask.language,
     researcher: { id: profile.id, version: profile.version, name: profile.name },
-    origin: { kind: ask.origin.kind, requestId: ask.id, ...(ask.origin.runId ? { runId: ask.origin.runId } : {}), ...(ask.origin.round !== undefined ? { round: ask.origin.round } : {}), ...(ask.origin.refs?.length ? { refs: [...ask.origin.refs] } : {}), ...(ask.origin.saga ? { saga: ask.origin.saga } : {}), ...(ask.reason ? { reason: ask.reason } : {}), ...(ask.questions?.length ? { questions: [...ask.questions] } : {}) },
+    origin: { kind: ask.origin.kind, requestId: ask.id, ...(ask.origin.runId ? { runId: ask.origin.runId } : {}), ...(ask.origin.round !== undefined ? { round: ask.origin.round } : {}), ...(ask.origin.step ? { step: ask.origin.step } : {}), ...(ask.origin.refs?.length ? { refs: [...ask.origin.refs] } : {}), ...(ask.origin.saga ? { saga: ask.origin.saga } : {}), ...(ask.reason ? { reason: ask.reason } : {}), ...(ask.questions?.length ? { questions: [...ask.questions] } : {}) },
     ...(ask.intents?.length ? { intents: [...ask.intents] } : {}),
     ...(outcome.intentsResolved.length ? { intentsResolved: outcome.intentsResolved } : {}),
     ...(outcome.queries.length ? { queries: outcome.queries } : {}),
@@ -390,9 +400,14 @@ export async function runResearch(profile: ResearcherProfile, ask: ResearchAsk, 
     ...(outcome.unverifiedAddresses?.length ? { unverifiedAddresses: outcome.unverifiedAddresses } : {}),
     ...(outcome.uncertainties?.length ? { uncertainties: outcome.uncertainties } : {}),
     ...(outcome.errors?.length ? { errors: outcome.errors } : {}),
+    ...(outcome.errorKind ? { errorKind: outcome.errorKind } : {}),
+    ...(outcome.status !== "done" && outcome.problem ? { problem: outcome.problem } : {}),
+    ...(ask.constraints?.length ? { constraints: [...ask.constraints] } : {}),
+    ...(ask.output ? { output: ask.output } : {}),
     durationMs: usage.ms,
     calls: usage.calls,
     tokens: { input: usage.inputTokens, output: usage.outputTokens },
+    ...(usage.requests ? { requests: usage.requests } : {}),
     cost: usage.cost,
     costKnown: usage.costKnown,
     ...(usage.currency ? { currency: usage.currency } : {}),

@@ -266,12 +266,22 @@ test("only errors that declare themselves retryable repeat a step", async () => 
   }
 });
 
+/** Resolves once the fake AI has received the concept request (it records a request before its delay). */
+async function conceptStarted(ai) {
+  for (let waited = 0; waited < 5000; waited += 2) {
+    if (ai.calls.some((call) => call.label === "autopilot:concept")) return;
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  throw new Error("the concept was never asked");
+}
+
 test("interventions recorded while a step runs steer the next step, or restart the current one", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi({ delayMs: 40 });
   const { session: autopilot, events } = session(store, ai);
   await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  // The note is given while the concept is being asked (not before it starts: a start does more work than it used to, so a fixed wait races it).
+  await conceptStarted(ai);
   await autopilot.intervene({ scope: "next_step", text: "Open the plan with a storm." });
   await autopilot.waitForIdle();
   const concept = ai.calls.filter((call) => call.label === "autopilot:concept");
@@ -284,7 +294,7 @@ test("interventions recorded while a step runs steer the next step, or restart t
   const slow = createFakeAutopilotAi({ delayMs: 40 });
   const { session: interrupted, events: interruptedEvents } = session(second, slow);
   await interrupted.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await conceptStarted(slow);
   await interrupted.intervene({ scope: "from_now", text: "Everything happens in winter.", interrupt: true });
   await interrupted.waitForIdle();
   const concepts = slow.calls.filter((call) => call.label === "autopilot:concept");

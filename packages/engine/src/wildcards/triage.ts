@@ -6,14 +6,14 @@ import { isItalian } from "../util/text.js";
 import { WILDCARD_VERDICTS, isAcceptedDecision, type WildcardDecision, type WildcardIdea, type WildcardTarget, type WildcardVerdict } from "./ideas.js";
 
 /**
- * The Director's triage of what the room gave: for every idea, adopted (as it is), adapted (a version of it, written out) or rejected, always with the
- * reason, which the journal keeps. The room never decides and its ideas never gate anything: only the ideas the Director accepts go on, as material for
- * the corrections, at most `maxAdopted` of them.
+ * The Director's triage of what the voices of the editorial team gave in a quick consultation: for every contribution, adopted (as it is), adapted (a
+ * version of it, written out) or rejected, always with the reason, which the journal keeps. The voices never decide and their contributions never gate
+ * anything: only what the Director accepts goes on, as material for the corrections, at most `maxAdopted` of them.
  */
 
 export const WILDCARD_TRIAGE_TOOL: AiJsonSchema = {
-  name: "wildcard_triage",
-  description: "Decide every idea of the room: adopt it as it is, adapt it, or reject it, always with the reason.",
+  name: "team_triage",
+  description: "Decide every contribution of the Provocateurs and the Guardians: adopt it as it is, adapt it, or reject it, always with the reason.",
   parameters: {
     type: "object",
     properties: {
@@ -31,7 +31,7 @@ export const WILDCARD_TRIAGE_TOOL: AiJsonSchema = {
           required: ["id", "verdict", "reason"],
         },
       },
-      summary: { type: "string", description: "What the room changes in your plan, in one or two sentences." },
+      summary: { type: "string", description: "What the contributions change in your plan, in one or two sentences." },
     },
     required: ["decisions"],
   },
@@ -127,10 +127,10 @@ function readTriage(value: unknown, ideas: readonly WildcardIdea[]): ReadTriage 
 export async function triageWildcardIdeas(input: WildcardTriageInput): Promise<WildcardTriageResult> {
   const max = Math.max(0, Math.round(input.maxAdopted ?? WILDCARD_TRIAGE_MAX_ADOPTED));
   if (!input.ideas.length) return { ideas: [], accepted: [], overCap: 0, undecided: 0, summary: "", repaired: false };
-  const stable = untrustedData("repository_content", [input.context ? `BOOK:\n${input.context}` : "", `WHAT THE ROOM READ: ${input.target.kind} — ${input.target.label}\n${input.material}`].filter(Boolean).join("\n\n"));
-  const ideas = untrustedData("repository_content", `IDEAS OF THE ROOM (advisory):\n${input.ideas.map(ideaLine).join("\n\n")}`);
+  const stable = untrustedData("repository_content", [input.context ? `BOOK:\n${input.context}` : "", `WHAT THE VOICES READ: ${input.target.kind} — ${input.target.label}\n${input.material}`].filter(Boolean).join("\n\n"));
+  const ideas = untrustedData("repository_content", `CONTRIBUTIONS OF THE PROVOCATEURS AND THE GUARDIANS (advisory):\n${input.ideas.map(ideaLine).join("\n\n")}`);
   const asked = currentRequest([
-    "The wildcards of the writers' room (Fuori dal coro) gave the ideas and findings above. They are advisory: nothing of them is applied unless you choose it.",
+    "The Provocateurs and the Guardians of the editorial team gave the contributions above. They are advisory: nothing of them is applied unless you choose it.",
     "For EVERY idea, by its id, decide: adopted (use it as it is), adapted (use a version of it: write that version in adaptation), or rejected; always give the reason.",
     `Accept (adopt or adapt) at most ${max}, the ones that serve the book most. Never accept an idea that breaks the canon, the author's rules or the reveal threshold of a secret, unless it is exactly about changing them and you are sure the book gains.`,
     input.rules?.trim() ? `The author's rules, which bind you: never accept an idea against them, whatever it would give the book.\n${input.rules.trim()}` : "",
@@ -138,7 +138,7 @@ export async function triageWildcardIdeas(input: WildcardTriageInput): Promise<W
   const user = `${stable}\n\n${ideas}\n\n${asked}`;
   const call = (repair?: string) => input.ai.complete({
     capability: AI_CAPABILITIES.director,
-    label: input.label ?? "wildcards:triage",
+    label: input.label ?? "team:triage",
     system: directorSystemPrompt(input.director, input.language),
     user: repair ? `${user}\n\n${currentRequest(repair)}` : user,
     cacheBreak: stable.length + 2,
@@ -153,7 +153,7 @@ export async function triageWildcardIdeas(input: WildcardTriageInput): Promise<W
   let repaired = false;
   let cost = 0;
   for (const attempt of [0, 1]) {
-    const repair = attempt === 0 ? undefined : `Your previous reply could not be used: ${read.problems.join("; ") || "it did not use the wildcard_triage function"}. Reply again with the wildcard_triage function, one decision for every idea.`;
+    const repair = attempt === 0 ? undefined : `Your previous reply could not be used: ${read.problems.join("; ") || "it did not use the team_triage function"}. Reply again with the team_triage function, one decision for every idea.`;
     try {
       response = await call(repair);
     } catch (error) {
@@ -203,5 +203,5 @@ export function wildcardIdeasMaterial(ideas: readonly WildcardIdea[], language: 
     const use = idea.decision?.verdict === "adapted" && idea.decision.adaptation ? idea.decision.adaptation : idea.idea;
     return `- ${idea.title} (${idea.persona.name}): ${use}${idea.decision?.reason ? ` — ${italian ? "perché" : "because"}: ${idea.decision.reason}` : ""}`;
   });
-  return [`IDEAS ACCEPTED FROM THE ROOM (Fuori dal coro): material to use where it serves the text, never against the canon or a reveal threshold:`, ...lines].join("\n");
+  return [`IDEAS ACCEPTED FROM THE PROVOCATEURS AND THE GUARDIANS: material to use where it serves the text, never against the canon or a reveal threshold:`, ...lines].join("\n");
 }

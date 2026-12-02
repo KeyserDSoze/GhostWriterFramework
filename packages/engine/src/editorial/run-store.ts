@@ -77,7 +77,40 @@ export function readEditorialRun(content: string, path = "editorial/runs/run.jso
   if (!EDITORIAL_STATUSES.includes(record.status as EditorialRunState["status"])) throw new EditorialRunFileError(path, `${path} has an unknown status «${String(record.status)}»`);
   if (!Array.isArray(record.steps) || !Array.isArray(record.candidates) || !Array.isArray(record.rounds) || !Array.isArray(record.research)) throw new EditorialRunFileError(path, `${path} is missing a part of its state`);
   const { type: _type, ...state } = record;
-  return state as unknown as EditorialRunState;
+  return config.schemaVersion < 2 ? migrateEditorialRunV1(state as unknown as EditorialRunState) : (state as unknown as EditorialRunState);
+}
+
+/** The roles of the schema 1 that are Guardians now: the old checking voices, and the fixed role of the creative weaving (the Guardian «Plot weaver»). */
+const LEGACY_GUARDIAN_ROLES = new Set(["sentinel", "weaver"]);
+
+function legacyStepKey(key: string): string {
+  return key.replace(/^(r\d+:[a-z-]+):sentinel:/, "$1:guardian:").replace(/^(r\d+:[a-z-]+):weaver:weaver$/, "$1:guardian:weaver");
+}
+
+/**
+ * A run of the schema 1 read as the schema 2 (D10, in memory: the file is written in the new schema at its next commit): the sentinels and the weaver are
+ * Guardians (`participants.sentinels` and `weaver: true` → `participants.guardians`), every step and contribution of theirs says `guardian`, and the
+ * keys of their steps are rewritten the same way, so that a run resumed after the upgrade never calls a finished step again. The Guardians of a migrated
+ * run review beside the others, as the sentinels did (no `guardianDialogue`).
+ */
+export function migrateEditorialRunV1(state: EditorialRunState): EditorialRunState {
+  const config = state.config as EditorialRunState["config"] & { participants: EditorialRunState["config"]["participants"] & { sentinels?: unknown; weaver?: unknown } };
+  const participants = { ...config.participants } as Record<string, unknown>;
+  const sentinels = Array.isArray(participants.sentinels) ? (participants.sentinels as unknown[]).filter((value): value is string => typeof value === "string") : [];
+  const guardians = Array.isArray(participants.guardians) ? (participants.guardians as unknown[]).filter((value): value is string => typeof value === "string") : [];
+  const weaver = participants.weaver === true;
+  delete participants.sentinels;
+  delete participants.weaver;
+  participants.guardians = [...new Set([...guardians, ...sentinels, ...(weaver ? ["weaver"] : [])])];
+  if (!Array.isArray(participants.provocateurs)) participants.provocateurs = [];
+  const role = (value: unknown): EditorialRunState["steps"][number]["role"] => (typeof value === "string" && LEGACY_GUARDIAN_ROLES.has(value) ? "guardian" : value as EditorialRunState["steps"][number]["role"]);
+  const ideaOf = <T extends { by?: { role?: unknown; participant?: unknown } }>(idea: T): T => (idea?.by && typeof idea.by.role === "string" && LEGACY_GUARDIAN_ROLES.has(idea.by.role) ? { ...idea, by: { ...idea.by, role: "guardian" } } : idea);
+  return {
+    ...state,
+    config: { ...config, schemaVersion: EDITORIAL_RUN_SCHEMA_VERSION, participants: participants as unknown as EditorialRunState["config"]["participants"] },
+    steps: state.steps.map((step) => (LEGACY_GUARDIAN_ROLES.has(step.role as string) ? { ...step, key: legacyStepKey(step.key), role: "guardian" as const } : { ...step, role: role(step.role) })),
+    rounds: state.rounds.map((round) => ({ ...round, ideas: (round.ideas ?? []).map(ideaOf), findings: (round.findings ?? []).map(ideaOf) })),
+  };
 }
 
 export interface CandidateFile {

@@ -47,13 +47,16 @@ import { mergeCampaign, resumeCampaign } from "./campaign.js";
 import { outlinePlanStatus } from "./outline-check.js";
 import { chaptersWrittenByAutopilot } from "./chapter-state.js";
 import { DEFAULT_PLAN_CHAPTERS, editorialAwaitingChange, outlinePlaceholderChanges, overviewApplied, overviewRequest, readEditorialStart } from "./editorial-runs.js";
+import { environmentSelectionPending } from "./environment-runs.js";
 import { isEditorialRunId, runStatePath } from "../editorial/run-store.js";
 import { prepareEditorialRun, readEditorialRunFromStore } from "../editorial/driver.js";
 import { SYNOPSIS_CANDIDATES_DIRECTORY, readSynopsisCandidate } from "../editorial/versions/synopsis.js";
 import type { EditorialRunStatus } from "../editorial/types.js";
 import { acknowledgePlanningGate, continueQualityReview, pendingPlanningGate, reconcilePlanningGates } from "./author-review.js";
 import { acknowledgeConsolidatedSynopsisGate } from "../editorial/consolidation/gate.js";
-import { loadWildcardPanel } from "../wildcards/context.js";
+import { loadTeamPanel } from "../wildcards/context.js";
+import { recordedTeamProfiles } from "../team/run.js";
+import { teamProfileUnavailability } from "../team/profiles.js";
 import { recordTaskParticipation, recordTaskParticipationProblems } from "./participation.js";
 import { withDefaultReviewQuality } from "./review-policy.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
@@ -831,7 +834,7 @@ interface StepContext {
   planner: PlannerContext;
   director: DirectorProfile;
   panel: ReaderPersonaProfile[];
-  wildcardPanel: import("../profiles/wildcards.js").WildcardProfile[];
+  wildcardPanel: import("../team/profiles.js").TeamProfile[];
   evaluationStyle: EvaluationStyle | null;
   outline: OutlineReader;
 }
@@ -1171,7 +1174,7 @@ export class AutopilotRun {
     const [director, panel, wildcardPanel, design, evaluationStyle, lastChapter, decisions, themesFile] = await Promise.all([
       loadDirectorProfile(this.store, language),
       loadReaderPanel(this.store, snapshot),
-      loadWildcardPanel(this.store, snapshot),
+      loadTeamPanel(this.store, snapshot, { account: recordedTeamProfiles(state.options.teamAccount) }),
       readBody(this.store, STORY_DESIGN_FILE, 20000),
       loadEvaluationStyle(this.store),
       // The chapters of the book are the outline's: the last entry's number (read from the index, without reading an entry).
@@ -1187,7 +1190,7 @@ export class AutopilotRun {
         snapshot,
         director,
         readers,
-        wildcards: wildcardPanel.filter((profile) => profile.enabled && !profile.warnings?.length).map((profile) => ({ id: profile.id, slug: profile.slug, name: profile.name })),
+        wildcards: wildcardPanel.filter((profile) => !teamProfileUnavailability(profile, "review")).map((profile) => ({ id: profile.id, slug: profile.slug, name: profile.name })),
         language,
         storyDesignThin: isThinDocument(design),
         report: (note) => this.announce(note),
@@ -1372,8 +1375,8 @@ export class AutopilotRun {
     const startChanges: BookFileChange[] = [];
     // The editorial runs: asked now, they are the run; left by a start that was cut short, they are finished by this start; a start after they are over takes
     // their record away.
-    if (editorialStart) next = { ...next, editorial: { runs: editorialStart.runs, done: [], purpose: editorialStart.purpose, startedAt, cursor: 0 } };
-    else if (next.editorial && !next.editorial.runs.length) {
+    if (editorialStart) next = { ...next, editorial: { runs: editorialStart.runs, done: [], purpose: editorialStart.purpose, startedAt, cursor: 0, ...(editorialStart.selection ? { selection: editorialStart.selection } : {}) } };
+    else if (next.editorial && !next.editorial.runs.length && !environmentSelectionPending(next.editorial.selection)) {
       next = structuredClone(next);
       delete next.editorial;
     }

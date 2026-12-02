@@ -23,6 +23,7 @@ import { resolveEditorialConfig, type EditorialRunRequest, type EditorialSetting
 import { loadEditorialMaterial, scopeChapter, type EditorialMaterial } from "./material.js";
 import type { EditorialPayload } from "./payloads.js";
 import { planEditorialSteps, type EditorialPlannerContext } from "./planner.js";
+import { awaitingResearch } from "./research.js";
 import { editorialPreset } from "./presets.js";
 import { candidatePayloadPath, editorialRunIdOf, readCandidateFile, readEditorialRun, runFolderOf, runStatePath, serializeCandidateFile, serializeEditorialRun } from "./run-store.js";
 import { chargeUsage, newEditorialRunState, recordStep, stopRun, type EditorialStepOutcome } from "./state.js";
@@ -31,6 +32,8 @@ import { finalizeEditorialRun } from "./finalize.js";
 import { editorialDefaults } from "./defaults.js";
 import { graphContextProvider } from "./providers.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialStep } from "./types.js";
+import { teamProfileSnapshots } from "../team/run.js";
+import type { TeamProfile } from "../team/profiles.js";
 
 /**
  * The standalone driver of an editorial run: the web app, the MCP tools and the personal server use it when no autopilot session runs the
@@ -67,6 +70,8 @@ export interface EditorialDriverPorts extends EditorialStepPorts {
 export interface CreatedEditorialRun {
   state?: EditorialRunState;
   problems: string[];
+  /** Names of an older contract the request used, read as their new names (`participants.sentinels` → `participants.guardians`). */
+  deprecations?: string[];
   /** The run was already in the book: a request with the same idempotency key created it before (nothing was written now). */
   existing?: true;
 }
@@ -87,6 +92,12 @@ function dependencyPaths(state: EditorialRunState, material: EditorialMaterial):
     case "prose":
     case "resolution":
       return material.chapter ? [material.chapter.path, ...material.chapter.paragraphs.map((paragraph) => paragraph.path)] : [];
+    case "script": {
+      // The chapter's entry of the Synopsis and the Scripts the run starts from: a change of one makes the run's proposal stale (B19).
+      const base = material.base?.kind === "script" ? material.base : undefined;
+      const scripts = base ? base.scenes.filter((scene) => scene.body.trim()).map((scene) => `scripts/${base.chapter.slug}/${scene.key}.md`) : [];
+      return [...(material.entry ? [material.entry.path] : []), ...scripts].filter((path) => material.snapshot.files.has(path));
+    }
     default:
       return number !== undefined && material.entry ? [material.entry.path] : [];
   }
@@ -97,13 +108,15 @@ function dependencyPaths(state: EditorialRunState, material: EditorialMaterial):
  * with the run (so that it can always be compared, even after the active files change), the hashes of what the run depends on, and the changes
  * that create it — for a caller that commits them with its own (the autopilot's start). `createEditorialRun` commits them alone.
  */
-export async function prepareEditorialRun(store: BookStore, now: Date, request: EditorialRunRequest, options: { layers?: readonly EditorialSettingsLayer[]; createdBy: EditorialRunState["config"]["createdBy"]; runId?: string } = { createdBy: "author" }): Promise<CreatedEditorialRun & { changes: BookFileChange[] }> {
+export async function prepareEditorialRun(store: BookStore, now: Date, request: EditorialRunRequest, options: { layers?: readonly EditorialSettingsLayer[]; createdBy: EditorialRunState["config"]["createdBy"]; runId?: string; teamAccount?: readonly TeamProfile[] } = { createdBy: "author" }): Promise<CreatedEditorialRun & { changes: BookFileChange[] }> {
   const snapshot = await loadBookSnapshot(store);
   const runId = options.runId ?? newUid("run");
   const at = now.toISOString();
   const resolved = resolveEditorialConfig({ request, layers: options.layers, runId, now: at, createdBy: options.createdBy, defaultLanguage: snapshot.book.language });
   if (resolved.problems.length) return { problems: resolved.problems, changes: [] };
-  let state = newEditorialRunState(resolved.config, at);
+  // The profiles of the voices the run uses, recorded with it (§3): their version and hash, and the text of the author's account ones (B36).
+  const profiles = await teamProfileSnapshots(store, resolved.config, { paths: snapshot.files.keys(), ...(options.teamAccount ? { account: options.teamAccount } : {}) });
+  let state = newEditorialRunState(profiles.length ? { ...resolved.config, profiles } : resolved.config, at);
   const material = await loadEditorialMaterial(store, state, { snapshot });
   const paths = dependencyPaths(state, material);
   const dependencies = paths.map((path) => ({ path, hash: material.snapshot.files.get(path) ?? null }));
@@ -116,11 +129,11 @@ export async function prepareEditorialRun(store: BookStore, now: Date, request: 
   const baseHash = paths.length ? await sha256Hex(dependencies.map((entry) => `${entry.path}:${entry.hash}`).join("\n")) : null;
   state = { ...state, config: { ...state.config, dependencies, base: { ref: state.config.scope.ref, hash: material.base ? baseHash : null, label: state.config.scope.label } } };
   changes.push({ path: runStatePath(runId), content: serializeEditorialRun(state), expectedHash: null });
-  return { state, problems: [], changes };
+  return { state, problems: [], changes, ...(resolved.deprecations?.length ? { deprecations: resolved.deprecations } : {}) };
 }
 
 /** Creates a run in the book, in one commit (see `prepareEditorialRun`). A configuration with problems is refused and nothing is written. */
-export async function createEditorialRun(ports: Pick<EditorialDriverPorts, "store" | "now" | "onEvent">, request: EditorialRunRequest, options: { layers?: readonly EditorialSettingsLayer[]; createdBy: EditorialRunState["config"]["createdBy"]; runId?: string; idempotencyKey?: string } = { createdBy: "author" }): Promise<CreatedEditorialRun> {
+export async function createEditorialRun(ports: Pick<EditorialDriverPorts, "store" | "now" | "onEvent">, request: EditorialRunRequest, options: { layers?: readonly EditorialSettingsLayer[]; createdBy: EditorialRunState["config"]["createdBy"]; runId?: string; idempotencyKey?: string; teamAccount?: readonly TeamProfile[] } = { createdBy: "author" }): Promise<CreatedEditorialRun> {
   // A request that says what makes it the same request (an MCP client that sends it again after a lost answer) gets the same run, created once.
   const runId = options.runId ?? (options.idempotencyKey ? await editorialRunIdOf(options.idempotencyKey) : undefined);
   if (runId && options.idempotencyKey) {
@@ -282,7 +295,7 @@ export async function driveEditorialRun(ports: EditorialDriverPorts, runId: stri
     const read = await readEditorialRunFromStore(ports.store, runId);
     if (!read) throw new Error(`There is no editorial run ${runId}.`);
     let { state } = read;
-    const expectedHash = read.hash;
+    let expectedHash = read.hash;
     // A run that ended, or that waits for the author to resume it, is not driven.
     if (EDITORIAL_FINAL_STATUSES.includes(state.status) || state.status === "paused") return state;
     if (owner && editorialLeaseHeldByAnother(state, owner, ports.now())) throw new EditorialRunBusyError(runId, state.lease!.owner);
@@ -334,6 +347,21 @@ export async function driveEditorialRun(ports: EditorialDriverPorts, runId: stri
       await commitState(ports.store, expectedHash, state, changes, `Editorial: ${state.config.preset} ${state.status}`);
       ports.onEvent?.({ type: "run-stopped", runId, state });
       return state;
+    }
+    if (plan.steps.length && plan.steps.every((step) => step.phase === "research")) {
+      // The run waits for its research (§12): written before anything is asked, so that a stop meanwhile leaves `awaiting_research` with the
+      // requests `running`, and the next drive adopts the report each research saved instead of asking it again.
+      const waiting = awaitingResearch({ ...state, ...(owner ? { lease: { owner, heartbeatAt: now() } } : {}) }, plan.steps, now());
+      try {
+        await commitState(ports.store, expectedHash, waiting, [], `Editorial: ${state.config.preset} waits for its research (${plan.steps.map((step) => step.research).join(", ")})`);
+      } catch (error) {
+        if (isBookConflictError(error)) continue;
+        throw error;
+      }
+      const written = await readEditorialRunFromStore(ports.store, runId);
+      if (!written) throw new Error(`There is no editorial run ${runId}.`);
+      expectedHash = written.hash;
+      state = waiting;
     }
     state = { ...state, status: "running", ...(owner ? { lease: { owner, heartbeatAt: now() } } : {}) };
     for (const step of plan.steps) ports.onEvent?.({ type: "step-started", runId, step });

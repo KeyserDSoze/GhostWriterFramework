@@ -19,16 +19,19 @@ export interface EditorialCallEstimate {
 export function estimateEditorialCalls(config: EditorialRunConfig, options: { researchCallsEach?: number } = {}): EditorialCallEstimate {
   const preset = editorialPreset(config.preset);
   const { participants } = config;
-  const materializer = runMaterializer(preset, config.mode) ? 1 : 0;
+  const materializerRole = runMaterializer(preset, config.mode);
+  const materializer = materializerRole ? 1 : 0;
+  // The Brainstormer proposes improvements, a call of its own, when it takes part without making the version (a writing run).
+  const brainstormer = participants.brainstormer && materializerRole !== "brainstormer" ? 1 : 0;
   const readerRounds = readerRoundsOf(config);
-  const reviewers = participants.provocateurs.length + participants.sentinels.length + (participants.weaver ? 1 : 0) + participants.auditors.length;
+  const reviewers = participants.provocateurs.length + participants.guardians.length + brainstormer + participants.auditors.length;
   const readers = participants.readers.length;
   const ideaVotes = participants.readerIdeaReview ? readers : 0;
   const perRound: Record<string, number> = {
     materializer,
     provocateurs: participants.provocateurs.length,
-    sentinels: participants.sentinels.length,
-    weaver: participants.weaver ? 1 : 0,
+    guardians: participants.guardians.length,
+    brainstormer,
     readers,
     readerIdeas: ideaVotes,
     auditors: participants.auditors.length,

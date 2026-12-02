@@ -62,10 +62,15 @@ export function bookSagaRef(bookMd: string | null | undefined): string | null {
 
 export const EDITORIAL_GRAPH_CONTEXT_MAX_CHARS = 6000;
 
-/** What a role may know of the narrative network: the agents of the plan know the secrets; the voices and the auditors only up to the scope. */
-function graphViewerOf(role: EditorialRole): "author" | "threshold" | null {
+/**
+ * What a role may know of the narrative network: the agents of the plan know the secrets; a voice of the team as its profile may (`access`: the Plot
+ * weaver as the author); the other voices and the auditors only up to the scope.
+ */
+function graphViewerOf(role: EditorialRole, access?: "author" | "threshold"): "author" | "threshold" | null {
   if (role === "reader" || role === "reader-ideas") return null;
-  return role === "director" || role === "brainstormer" || role === "ghostwriter" || role === "weaver" ? "author" : "threshold";
+  if (role === "provocateur") return "threshold";
+  if (role === "guardian") return access === "author" ? "author" : "threshold";
+  return role === "director" || role === "brainstormer" || role === "ghostwriter" ? "author" : "threshold";
 }
 
 /**
@@ -74,8 +79,8 @@ function graphViewerOf(role: EditorialRole): "author" | "threshold" | null {
  * revealed up to the scope). Empty for a book without a network, and for the readers of a first reading, who read only the text.
  */
 export function graphContextProvider(store: BookStore): NonNullable<EditorialContextProviders["graph"]> {
-  return async ({ state, snapshot, role }) => {
-    const secrets = graphViewerOf(role);
+  return async ({ state, snapshot, role, access }) => {
+    const secrets = graphViewerOf(role, access);
     if (!secrets) return "";
     const sources = await loadGraphSources(store, snapshot);
     const graph = buildNarrativeGraph(sources);

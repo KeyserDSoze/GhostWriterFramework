@@ -26,7 +26,7 @@ test("in a run, research that would carry a secret out is never sent: the port i
   let ran = 0;
   const port = { find: async () => [], run: async () => { ran += 1; return { status: "failed" }; } };
   const ai = createFakeAutopilotAi({ editorialDecision: (request) => ({ verdict: "revise", score: 6, summary: "Check.", decisions: [], instructions: [], preserve: [], ...(request.label === "editorial:director:decide" ? { research: [{ query: "Why would a council hide that the sea wall cracked ten years ago?", reason: "Chapter 9.", depth: "low" }] } : {}) }) });
-  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "synopsis", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 1, mode: "exact" }, research: { enabled: true, maxRequests: 1 }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false, researcher: true } }, { createdBy: "author" });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "synopsis", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 1, mode: "exact" }, research: { enabled: true, maxRequests: 1 }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [], researcher: true } }, { createdBy: "author" });
   const state = await engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), research: port, now: () => NOW }, created.state.config.runId);
   assert.equal(ran, 0, "nothing was sent");
   assert.equal(state.research[0]?.status, "failed");

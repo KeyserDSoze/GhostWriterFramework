@@ -6,15 +6,18 @@ import { canonManifest, loadChapterParagraphs, markedChapterText, readBody, refe
 import { AUTOPILOT_STATE_FILE, OUTLINE_BOOK_FILE, STORY_DESIGN_FILE } from "../book/paths.js";
 import { loadBookSnapshot, type BookSnapshot, type ChapterInfo } from "../book/snapshot.js";
 import type { BookStore } from "../book/store.js";
-import { mergeWildcards, parseWildcard, pickWildcardVoices, WILDCARD_DIRECTORY, wildcardFilePaths, type WildcardGroup, type WildcardPresetId, type WildcardProfile } from "../profiles/wildcards.js";
+import type { TeamFamily } from "../team/families.js";
+import { loadTeamProfiles } from "../team/migration.js";
+import { pickTeamVoices, type TeamProfile } from "../team/profiles.js";
 import { clipMiddle, isItalian, tail, truncate } from "../util/text.js";
 import type { WildcardDecision, WildcardIdea, WildcardTarget } from "./ideas.js";
 import { IDEAS_JOURNAL_FILE, parseIdeasJournal, rejectedIdeas, type IdeasJournal, type IdeasJournalAuthor, type IdeasJournalEntry } from "./journal.js";
 import { runWildcardRoom, type WildcardRoomContext, type WildcardRoomInput, type WildcardRoomResult, type WildcardRoomSecrets, type WildcardVoiceEvent } from "./room.js";
 
 /**
- * A consultation of the room, from the book: the wildcards in force for it, what each may know of the secrets, the material of what it is about and the
- * context every voice shares. The web app and the autopilot both consult through `consultWildcards`, so the room reads a book the same way in both.
+ * A quick consultation of the voices of the editorial team, from the book: the Provocateurs and Guardians in force for it (built-in, account, saga, book —
+ * the old voices not migrated yet included), what each may know of the secrets, the material of what it is about and the context every voice shares. The
+ * web app, the Copilot, Brainstorming and the autopilot all consult through `consultTeam`, so the voices read a book the same way everywhere.
  */
 
 /** Characters of the list of the secrets the material may know, and of each truth in it. */
@@ -23,12 +26,9 @@ const SECRET_TRUTH_CHARS = 500;
 /** Characters of a scene the room reads, as the autopilot's reviews read one. */
 const SCENE_CHARS = 14_000;
 
-/** The wildcards of a book: the built-in ones, then the author's account ones (`account`, from the host), then the book's `wildcards/*.md`. */
-export async function loadWildcardPanel(store: BookStore, snapshot: BookSnapshot, options: { account?: readonly WildcardProfile[] } = {}): Promise<WildcardProfile[]> {
-  const paths = wildcardFilePaths(snapshot.files.keys());
-  const files = store.readMany ? await store.readMany(paths) : (await Promise.all(paths.map((path) => store.read(path)))).filter((file): file is NonNullable<typeof file> => Boolean(file));
-  const book = files.map((file) => parseWildcard(file.path.slice(WILDCARD_DIRECTORY.length + 1, -3), file.content, file.path));
-  return mergeWildcards(snapshot.book.language, { account: [...(options.account ?? [])], book });
+/** The voices of a book: the built-in ones, then the author's account ones (`account`, from the host or a run), then the book's (`provocateurs/`, `guardians/`, and the old `wildcards/` not migrated yet). */
+export async function loadTeamPanel(store: BookStore, snapshot: BookSnapshot, options: { account?: readonly TeamProfile[] } = {}): Promise<TeamProfile[]> {
+  return (await loadTeamProfiles(store, { language: snapshot.book.language, account: options.account ?? [], paths: snapshot.files.keys() })).team;
 }
 
 /**
@@ -165,19 +165,19 @@ export interface WildcardConsultInput extends Pick<WildcardRoomInput, "question"
   target: Omit<WildcardTarget, "label"> & { label?: string };
   /** The selected text (a selection), the material the host made itself (a plan, a conversation), or what it adds to the chapters of the book. */
   material?: string;
-  /** The voices: these slugs (or ids), else a preset's, else the first enabled ones of `group` (provocateurs by default). */
+  /** The voices: these ids or slugs (old ids too), else a room's (`TEAM_ROOM_PRESETS`), else the first enabled ones of `family` (Provocateurs by default). */
   voices?: readonly string[];
-  preset?: WildcardPresetId;
-  group?: WildcardGroup;
-  /** How many voices (default `WILDCARD_DEFAULT_VOICES`, at most `WILDCARD_MAX_VOICES`). */
+  preset?: string;
+  family?: TeamFamily;
+  /** How many voices (default `TEAM_DEFAULT_VOICES`, at most `TEAM_MAX_VOICES`). */
   maxVoices?: number;
-  /** The wildcards of the author's account, from the host (the personal server has none). */
-  account?: readonly WildcardProfile[];
+  /** The author's account profiles, from the host or recorded by the autopilot (B36). */
+  account?: readonly TeamProfile[];
   /** A panel the host already loaded: used as it is, in place of `account` and the book's files. */
-  panel?: readonly WildcardProfile[];
+  panel?: readonly TeamProfile[];
   /** Who asks: written in the journal entry. */
   by: IdeasJournalAuthor;
-  /** The cache scope of the prompts (`<book>/wildcards` by default when `bookId` is given). */
+  /** The cache scope of the prompts (`<book>/team` by default when `bookId` is given). */
   bookId?: string;
   now?: () => Date;
   onVoice?: (event: WildcardVoiceEvent) => void;
@@ -187,19 +187,19 @@ export interface WildcardConsultResult extends WildcardRoomResult {
   /** The consultation as the journal keeps it, without decisions: the host appends it once something is decided (`appendIdeasJournal`). */
   entry: IdeasJournalEntry;
   /** The voices asked, as profiles. */
-  asked: WildcardProfile[];
-  /** What is wrong with the wildcard files of the book (each naming its file): such a file is never asked. */
+  asked: TeamProfile[];
+  /** What is wrong with the profile files of the book (each naming its file): such a file is never asked. */
   warnings: string[];
 }
 
 /**
- * Consult the room about a part of a book: the voices asked (`pickWildcardVoices`), each told what it may know of the secrets, the material read from the
+ * Consult the voices about a part of a book: the voices asked (`pickTeamVoices`), each told what it may know of the secrets, the material read from the
  * book, the ideas rejected before so that they are not given again. Nothing is written: the consultation goes into the journal with the decisions taken on it.
  */
-export async function consultWildcards(input: WildcardConsultInput): Promise<WildcardConsultResult> {
+export async function consultTeam(input: WildcardConsultInput): Promise<WildcardConsultResult> {
   const snapshot = input.snapshot ?? await loadBookSnapshot(input.store);
-  const panel = input.panel ? [...input.panel] : await loadWildcardPanel(input.store, snapshot, { account: input.account ?? [] });
-  const asked = pickWildcardVoices(panel, { ...(input.voices?.length ? { slugs: input.voices } : {}), ...(input.preset ? { preset: input.preset } : {}), ...(input.group ? { group: input.group } : {}), ...(input.maxVoices ? { max: input.maxVoices } : {}) });
+  const panel = input.panel ? [...input.panel] : await loadTeamPanel(input.store, snapshot, { account: input.account ?? [] });
+  const asked = pickTeamVoices(panel, { ...(input.voices?.length ? { ids: input.voices } : {}), ...(input.preset ? { preset: input.preset } : {}), ...(input.family ? { family: input.family } : {}), ...(input.maxVoices ? { max: input.maxVoices } : {}) });
   const target: WildcardTarget = { ...input.target, label: input.target.label?.trim() || wildcardTargetLabel(input.target, snapshot) };
   const [material, context, secrets, journal] = await Promise.all([
     wildcardMaterial(input.store, snapshot, target, input.material),
@@ -223,7 +223,7 @@ export async function consultWildcards(input: WildcardConsultInput): Promise<Wil
       ...(input.moneyCap ? { moneyCap: input.moneyCap } : {}),
       ...(input.windowTokens ? { windowTokens: input.windowTokens } : {}),
       ...(input.outputTokens ? { outputTokens: input.outputTokens } : {}),
-      ...(input.bookId ? { cacheKey: `${input.bookId}/wildcards` } : {}),
+      ...(input.bookId ? { cacheKey: `${input.bookId}/team` } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onVoice ? { onVoice: input.onVoice } : {}),
     })
@@ -231,7 +231,7 @@ export async function consultWildcards(input: WildcardConsultInput): Promise<Wil
   const at = (input.now ?? (() => new Date()))().toISOString();
   return {
     ...result,
-    entry: { id: result.consultation, at, by: input.by, target, ...(input.preset ? { preset: input.preset } : {}), voices: asked.map((voice) => voice.slug), ideas: result.ideas },
+    entry: { id: result.consultation, at, by: input.by, target, ...(input.preset ? { preset: input.preset } : {}), voices: asked.map((voice) => voice.id), ideas: result.ideas },
     asked,
     warnings: panel.flatMap((profile) => profile.warnings ?? []),
   };

@@ -21,6 +21,7 @@ function question(ask: ResearchAsk): string {
     ask.place ? `Place: ${ask.place}` : "",
     ask.context ? `Context: ${ask.context}` : "",
     ask.output ? `Output wanted: ${ask.output}` : "",
+    ask.constraints?.length ? `Constraints (keep to them):\n${ask.constraints.map((entry) => `- ${entry}`).join("\n")}` : "",
   ].filter(Boolean).join("\n");
 }
 

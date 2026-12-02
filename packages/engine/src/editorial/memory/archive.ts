@@ -30,7 +30,7 @@ export interface IdeasArchiveRecord {
   id: string;
   /** The consultation (journal entry) it came from. */
   entry?: string;
-  kind?: "idea" | "finding";
+  kind?: "idea" | "finding" | "objection" | "preservation" | "connection";
   role?: IdeaRole;
   /** The slug of the voice (or of the profile) that gave it. */
   voice?: string;
@@ -86,7 +86,7 @@ function readRecord(value: unknown): IdeasArchiveRecord | null {
   const fingerprint = typeof value.fingerprint === "string" && /^[0-9a-f]{16}$/.test(value.fingerprint) ? value.fingerprint : "";
   if (!id || !status || !at || !archived || !fingerprint) return null;
   const role = typeof value.role === "string" ? IDEA_ROLES.find((entry) => entry === value.role) : undefined;
-  const kind = value.kind === "finding" ? "finding" : value.kind === "idea" ? "idea" : undefined;
+  const kind = value.kind === "finding" || value.kind === "idea" || value.kind === "objection" || value.kind === "preservation" || value.kind === "connection" ? value.kind : undefined;
   const entry = memoryLine(value.entry, 120);
   const voice = memoryLine(value.voice, 120);
   const adaptation = memoryLine(value.adaptation, IDEAS_ARCHIVE_SUMMARY_MAX_CHARS);

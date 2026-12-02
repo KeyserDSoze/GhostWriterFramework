@@ -64,7 +64,8 @@ test("every agent records its ideas: records the journal's reader keeps, exact d
   const memo = memory.readIdeaMemory(director).value;
   assert.equal(memo.role, "director");
   assert.equal(memo.status, "proposed");
-  assert.deepEqual(memo.authors.map((author) => author.role), ["director", "weaver"]);
+  // The old role of the creative weaving is a Guardian now (D10): it is written as `guardian`.
+  assert.deepEqual(memo.authors.map((author) => author.role), ["director", "guardian"]);
   assert.deepEqual(memo.target_refs, ["chapter:ch-aaaaaaaa"]);
   assert.equal(reader.kind, "finding");
   assert.equal(memory.readIdeaMemory(reader).value.role, "reader");

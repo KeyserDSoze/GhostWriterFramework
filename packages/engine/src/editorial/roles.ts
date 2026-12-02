@@ -1,12 +1,14 @@
 import type { AiJsonSchema } from "../ai/types.js";
 import { AiReplyRejectedError } from "../ai/types.js";
 import { clipText, truncate } from "../util/text.js";
+import { EDITORIAL_RESEARCH_REQUEST_SCHEMA } from "./research.js";
 import type { EditorialDirectorDecision, EditorialIdea, EditorialIdeaDecision, EditorialReaderJudgement, EditorialRole, EditorialVerdict } from "./types.js";
 
 /**
  * The tools and the strict readers of the replies of the participants of an editorial round (all but the materializer, see `payloads.ts`):
- * the provocateurs give ideas, the sentinels say what to preserve, what is wrong and how to improve, the weaver proposes links of the network,
- * the readers read (and, separately, vote the ideas), the Director decides. A reply that misses what its tool requires is rejected with the
+ * the Provocateurs give ideas, the Guardians say what must stay, what they contest (a proposal of the round or a change of the version) and how to
+ * improve coherently — or weave the network, for a Guardian whose output is connections —, the readers read (and, separately, vote the ideas), the
+ * Director decides. A Guardian never gives findings: findings are the auditors'. A reply that misses what its tool requires is rejected with the
  * reason (the step asks again); nothing is invented to fill it.
  */
 
@@ -33,23 +35,27 @@ export const EDITORIAL_IDEAS_TOOL: AiJsonSchema = {
   },
 };
 
-export const EDITORIAL_SENTINEL_TOOL: AiJsonSchema = {
-  name: "editorial_sentinel",
-  description: "Defend the coherence, the strengths and the values of the work: what must be preserved, what is wrong (with evidence), and how to improve, also with new ideas.",
+/**
+ * The reply of a Guardian: what must stay (with why and where), what it contests — a proposal of the round by its id, or a change of the version
+ * («version») — with the argument and the evidence, and the coherent improvements it proposes. Never findings: a Guardian is not an auditor.
+ */
+export const EDITORIAL_GUARDIAN_TOOL: AiJsonSchema = {
+  name: "editorial_guardian",
+  description: "As a Guardian: defend what works, contest what would make the work worse (a proposal of the round by its id, or the version itself), and propose coherent improvements. Never findings: you are not an auditor.",
   parameters: {
     type: "object",
     properties: {
-      preserve: { type: "array", items: { type: "object", properties: { title: text("What."), why: text("Why it must stay."), evidence: text("Where it is.") }, required: ["title", "why"] } },
-      findings: { type: "array", items: { type: "object", properties: { title: text("The problem."), problem: text("What is wrong."), evidence: text("Quoted or located."), severity: { type: "string", enum: ["minor", "major", "critical"] }, suggestion: text("How to fix it.") }, required: ["title", "problem", "evidence", "severity"] } },
-      improvements: { type: "array", items: { type: "object", properties: { title: text("A headline."), idea: text("The improvement."), why: text("Why."), impact: text("What it changes.") }, required: ["title", "idea", "why"] } },
+      preserve: { type: "array", description: "What must stay, the strongest first.", items: { type: "object", properties: { title: text("What."), why: text("Why it must stay."), evidence: text("Where it is (quoted or located).") }, required: ["title", "why"] } },
+      contest: { type: "array", description: "What you contest: a proposal of the round (its id) or a change of the version («version»).", items: { type: "object", properties: { title: text("A headline."), target: text("The id of the proposal you answer, or «version»."), argument: text("Why it would make the work worse."), evidence: text("Quoted or located."), alternative: text("The coherent alternative you propose instead, when you have one.") }, required: ["title", "target", "argument"] } },
+      improvements: { type: "array", description: "Coherent improvements: new, compatible with what must stay.", items: { type: "object", properties: { title: text("A headline."), idea: text("The improvement."), why: text("Why."), impact: text("What it changes.") }, required: ["title", "idea", "why"] } },
     },
-    required: ["preserve", "findings", "improvements"],
+    required: ["preserve", "contest", "improvements"],
   },
 };
 
 export const EDITORIAL_WEAVE_TOOL: AiJsonSchema = {
   name: "editorial_weave",
-  description: "Weave the narrative network: propose links, setups, clues, callbacks, payoffs and micro-callbacks across chapters (and books), and say what is missing. Proposals are not canon until the Director and the author decide.",
+  description: "Weave the narrative network: propose links, setups, clues, callbacks, payoffs and micro-callbacks across chapters (and books), and say which threads are left hanging. Proposals are not canon until the Director and the author decide.",
   parameters: {
     type: "object",
     properties: {
@@ -102,7 +108,7 @@ export const EDITORIAL_DECISION_TOOL: AiJsonSchema = {
       preserve: list("What must be preserved of the current version."),
       best_candidate: text("The id of the best valid version so far (it may be an earlier one, or the base)."),
       criteria: { type: "array", items: { type: "object", properties: { criterion: text("Criterion."), score: { type: "number", minimum: 1, maximum: 10 }, evidence: text("Why.") }, required: ["criterion"] } },
-      research: { type: "array", description: "Real research to ask the Researcher (facts of the world, never the plot): only when it matters.", items: { type: "object", properties: { query: text("The question."), questions: list("Sub-questions."), context: text("Historical/geographical/social context, no plot."), reason: text("Why it matters."), depth: { type: "string", enum: ["low", "medium", "high"] } }, required: ["query", "reason"] } },
+      research: { type: "array", description: "Real research to ask a Researcher (facts of the world, never the plot): only when it matters, as a structured request.", items: EDITORIAL_RESEARCH_REQUEST_SCHEMA },
       questions: list("Questions for the author, when only the author can answer."),
       blocking: list("Blocking problems that remain (locks, conflicts, unverified facts that matter)."),
     },
@@ -134,7 +140,7 @@ export function ideaFingerprintOf(title: string, idea: string): string {
   return hash.toString(16).padStart(8, "0");
 }
 
-function newIdea(input: { stepKey: string; index: number; role: EditorialRole; participant: string; name: string; kind: EditorialIdea["kind"]; title: string; idea: string; why: string; impact?: string; risk?: string; refs?: string[]; severity?: EditorialIdea["severity"]; evidence?: string; graph?: Record<string, unknown> }): EditorialIdea {
+function newIdea(input: { stepKey: string; index: number; role: EditorialRole; participant: string; name: string; kind: EditorialIdea["kind"]; title: string; idea: string; why: string; impact?: string; risk?: string; refs?: string[]; severity?: EditorialIdea["severity"]; evidence?: string; graph?: Record<string, unknown>; answers?: string }): EditorialIdea {
   const fingerprint = ideaFingerprintOf(input.title, input.idea);
   return {
     id: `${input.stepKey}#${input.index + 1}`,
@@ -149,6 +155,7 @@ function newIdea(input: { stepKey: string; index: number; role: EditorialRole; p
     kind: input.kind,
     ...(input.severity ? { severity: input.severity } : {}),
     ...(input.evidence ? { evidence: input.evidence } : {}),
+    ...(input.answers ? { answers: input.answers } : {}),
     fingerprint,
   };
 }
@@ -177,32 +184,40 @@ export function readIdeasReply(value: unknown, who: ParticipantIdentity): Editor
   return ideas.slice(0, IDEAS_PER_VOICE_MAX);
 }
 
-/** What a sentinel defends, finds and improves: three lists of records (a sentinel that finds nothing to say is a valid reply). */
-export function readSentinelReply(value: unknown, who: ParticipantIdentity): { ideas: EditorialIdea[]; findings: EditorialIdea[] } {
+/**
+ * What a Guardian defends, contests and improves: three lists of records (a Guardian that finds nothing to say is a valid reply). A contest that
+ * names a proposal of the round answers it (`answers`, only an id the round has: `ideaIds`); one about the version answers nothing. Never a finding.
+ */
+export function readGuardianReply(value: unknown, who: ParticipantIdentity, ideaIds: ReadonlySet<string> = new Set()): { ideas: EditorialIdea[] } {
   const reply = record(value);
+  if (!Array.isArray(reply.preserve) || !Array.isArray(reply.contest) || !Array.isArray(reply.improvements)) throw new AiReplyRejectedError("The reply was rejected: preserve, contest and improvements must all be lists (empty when there is nothing).");
   const ideas: EditorialIdea[] = [];
-  const findings: EditorialIdea[] = [];
   let index = 0;
-  for (const item of (Array.isArray(reply.preserve) ? reply.preserve : []).map(record)) {
+  for (const item of (reply.preserve as unknown[]).map(record)) {
     const title = str(item.title, TITLE_MAX);
     if (title) ideas.push(newIdea({ stepKey: who.stepKey, index: index++, role: who.role, participant: who.participant, name: who.name, kind: "preservation", title, idea: title, why: str(item.why), evidence: str(item.evidence) }));
   }
-  for (const item of (Array.isArray(reply.improvements) ? reply.improvements : []).map(record)) {
+  for (const item of (reply.contest as unknown[]).map(record)) {
+    const title = str(item.title, TITLE_MAX);
+    const argument = str(item.argument);
+    if (!title || !argument) continue;
+    const target = str(item.target, 200);
+    const alternative = str(item.alternative);
+    ideas.push(newIdea({ stepKey: who.stepKey, index: index++, role: who.role, participant: who.participant, name: who.name, kind: "objection", title, idea: argument, why: alternative ? `Instead: ${alternative}` : "", evidence: str(item.evidence), ...(target && ideaIds.has(target) ? { answers: target } : {}) }));
+  }
+  for (const item of (reply.improvements as unknown[]).map(record)) {
     const title = str(item.title, TITLE_MAX);
     const idea = str(item.idea);
     if (title && idea) ideas.push(newIdea({ stepKey: who.stepKey, index: index++, role: who.role, participant: who.participant, name: who.name, kind: "idea", title, idea, why: str(item.why), impact: str(item.impact) }));
   }
-  for (const item of (Array.isArray(reply.findings) ? reply.findings : []).map(record)) {
-    const title = str(item.title, TITLE_MAX);
-    const problem = str(item.problem);
-    if (title && problem) findings.push(newIdea({ stepKey: who.stepKey, index: index++, role: who.role, participant: who.participant, name: who.name, kind: "finding", title, idea: problem, why: str(item.suggestion), evidence: str(item.evidence), severity: severityOf(item.severity) }));
-  }
-  if (!Array.isArray(reply.preserve) || !Array.isArray(reply.findings) || !Array.isArray(reply.improvements)) throw new AiReplyRejectedError("The reply was rejected: preserve, findings and improvements must all be lists (empty when there is nothing).");
-  return { ideas: ideas.slice(0, IDEAS_PER_VOICE_MAX * 2), findings: findings.slice(0, IDEAS_PER_VOICE_MAX * 2) };
+  return { ideas: ideas.slice(0, IDEAS_PER_VOICE_MAX * 3) };
 }
 
-/** The connections and gaps the weaver proposes. Connections are proposals (kind `connection`, with the link in `graph`), never canon. */
-export function readWeaveReply(value: unknown, who: ParticipantIdentity): { ideas: EditorialIdea[]; findings: EditorialIdea[] } {
+/**
+ * The connections a weaving Guardian proposes and the threads it says a version leaves hanging. Connections are proposals (kind `connection`, with the
+ * link in `graph`), never canon; a thread left hanging is an objection of the Guardian, never a finding.
+ */
+export function readWeaveReply(value: unknown, who: ParticipantIdentity): { ideas: EditorialIdea[] } {
   const reply = record(value);
   if (!Array.isArray(reply.connections) || !Array.isArray(reply.gaps)) throw new AiReplyRejectedError("The reply was rejected: connections and gaps must be lists (empty when there is nothing).");
   let index = 0;
@@ -211,14 +226,14 @@ export function readWeaveReply(value: unknown, who: ParticipantIdentity): { idea
     const idea = str(item.idea);
     if (!title || !idea) return null;
     return newIdea({ stepKey: who.stepKey, index: index++, role: who.role, participant: who.participant, name: who.name, kind: "connection", title, idea, why: str(item.why), impact: str(item.impact), graph: { kind: str(item.kind, 40) || "callback", from: str(item.from, 300), to: str(item.to, 300) } });
-  }).filter((idea): idea is EditorialIdea => idea !== null);
-  const findings = (reply.gaps as unknown[]).map(record).map((item) => {
+  }).filter((idea): idea is EditorialIdea => idea !== null).slice(0, IDEAS_PER_VOICE_MAX * 2);
+  const gaps = (reply.gaps as unknown[]).map(record).map((item) => {
     const title = str(item.title, TITLE_MAX);
     const problem = str(item.problem);
     if (!title || !problem) return null;
-    return newIdea({ stepKey: who.stepKey, index: index++, role: who.role, participant: who.participant, name: who.name, kind: "finding", title, idea: problem, why: "", evidence: str(item.evidence), severity: severityOf(item.severity) });
-  }).filter((idea): idea is EditorialIdea => idea !== null);
-  return { ideas: ideas.slice(0, IDEAS_PER_VOICE_MAX * 2), findings: findings.slice(0, IDEAS_PER_VOICE_MAX) };
+    return newIdea({ stepKey: who.stepKey, index: index++, role: who.role, participant: who.participant, name: who.name, kind: "objection", title, idea: problem, why: "", evidence: str(item.evidence), severity: severityOf(item.severity) });
+  }).filter((idea): idea is EditorialIdea => idea !== null).slice(0, IDEAS_PER_VOICE_MAX);
+  return { ideas: [...ideas, ...gaps] };
 }
 
 function scoreOf(value: unknown): number | null {
@@ -301,8 +316,32 @@ export function readDecisionReply(value: unknown, input: { round: number; phase:
   };
 }
 
-/** The list of the ideas and findings of a round as the Director (and the readers' vote) reads them: with their ids, authors and evidence. */
+/** The list of the ideas and findings of a round as the Director (and the readers' vote) reads them: with their ids, authors, evidence and what each answers. */
 export function ideasBlock(ideas: readonly EditorialIdea[], options: { maxChars?: number; withAuthors?: boolean } = {}): string {
   if (!ideas.length) return "";
-  return truncate(ideas.map((idea) => `- [${idea.id}] (${idea.kind}${idea.severity ? `, ${idea.severity}` : ""}${options.withAuthors === false ? "" : `, by ${idea.by.name} — ${idea.by.role}`}) ${idea.title}: ${idea.idea}${idea.why ? ` — why: ${idea.why}` : ""}${idea.impact ? ` — impact: ${idea.impact}` : ""}${idea.evidence ? ` — evidence: ${idea.evidence}` : ""}`).join("\n"), options.maxChars ?? 24_000);
+  return truncate(ideas.map((idea) => `- [${idea.id}] (${idea.kind}${idea.severity ? `, ${idea.severity}` : ""}${options.withAuthors === false ? "" : `, by ${idea.by.name} — ${idea.by.role}`}${idea.answers ? `, answers [${idea.answers}]` : ""}) ${idea.title}: ${idea.idea}${idea.why ? ` — why: ${idea.why}` : ""}${idea.impact ? ` — impact: ${idea.impact}` : ""}${idea.evidence ? ` — evidence: ${idea.evidence}` : ""}`).join("\n"), options.maxChars ?? 24_000);
+}
+
+const CONTRIBUTION_GROUPS: ReadonlyArray<{ title: string; roles: readonly EditorialRole[] }> = [
+  { title: "THE PROVOCATEURS (divergent ideas, objections)", roles: ["provocateur"] },
+  { title: "THE BRAINSTORMER (improvements with the global context)", roles: ["brainstormer"] },
+  { title: "THE GUARDIANS (what must stay, what they contest — each contest says which proposal it answers —, coherent improvements)", roles: ["guardian"] },
+  { title: "THE AUDITORS (findings with evidence, and their proposals)", roles: ["auditor"] },
+];
+
+/**
+ * The contributions of a round as the Director reads them: grouped by who gave them (the Provocateurs, the Brainstormer, the Guardians with what each
+ * contest answers, the auditors, the others), each with its id.
+ */
+export function contributionsBlock(contributions: readonly EditorialIdea[], options: { maxChars?: number } = {}): string {
+  const grouped = new Set<EditorialIdea>();
+  const sections: string[] = [];
+  for (const group of CONTRIBUTION_GROUPS) {
+    const ideas = contributions.filter((idea) => group.roles.includes(idea.by.role));
+    ideas.forEach((idea) => grouped.add(idea));
+    if (ideas.length) sections.push(`${group.title}:\n${ideasBlock(ideas, { maxChars: options.maxChars })}`);
+  }
+  const others = contributions.filter((idea) => !grouped.has(idea));
+  if (others.length) sections.push(`OTHERS:\n${ideasBlock(others, { maxChars: options.maxChars })}`);
+  return truncate(sections.join("\n\n"), options.maxChars ?? 24_000);
 }

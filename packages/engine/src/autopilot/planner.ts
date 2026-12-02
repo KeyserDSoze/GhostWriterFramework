@@ -8,6 +8,7 @@ import { advanceRevisionCampaign, campaignChapter, chapterVote } from "./campaig
 import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
 import { blockersText, readerStanding } from "./review-readers.js";
 import { editorialReadyMessage } from "./editorial-runs.js";
+import { environmentSelectionPending } from "./environment-runs.js";
 import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
 import { assessChapterQuality, qualityBlockerSummary, requiredWildcardParticipants, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
 import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
@@ -974,6 +975,8 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   if (state.editorial) {
     const runId = state.editorial.runs[0];
     if (runId) return { kind: "task", task: { ...descriptor("editorial", "plan", ctx, {}), progressKey: `${runId}:${state.editorial.cursor}` } };
+    // The selective autopilot: the runs of a phase are over, and the next phase is planned (or the phase closed) by the same task.
+    if (environmentSelectionPending(state.editorial.selection)) return { kind: "task", task: { ...descriptor("editorial", "plan", ctx, {}), progressKey: `selection:${state.editorial.cursor}` } };
     return { kind: "stop", status: "paused", message: editorialReadyMessage(state.editorial, ctx.language), code: "editorialReady" };
   }
   // A campaign held for the author (the rounds of a review of the book the author allowed are done): nothing goes on until the author starts the run again.

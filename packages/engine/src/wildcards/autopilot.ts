@@ -9,18 +9,21 @@ import { loadDecisions } from "../book/design-load.js";
 import type { BookSnapshot } from "../book/snapshot.js";
 import type { BookFileChange, BookStore } from "../book/store.js";
 import type { DirectorProfile } from "../profiles/director.js";
-import { pickWildcardVoices, type WildcardPresetId, type WildcardProfile } from "../profiles/wildcards.js";
+import { pickTeamVoices, teamProfileUnavailability, type TeamProfile } from "../team/profiles.js";
+import { recordedTeamProfiles } from "../team/run.js";
 import { isItalian, truncate } from "../util/text.js";
-import { consultWildcards, loadWildcardPanel, wildcardSecretsChapter, type WildcardConsultResult } from "./context.js";
+import { consultTeam, loadTeamPanel, wildcardSecretsChapter, type WildcardConsultResult } from "./context.js";
 import type { WildcardTarget } from "./ideas.js";
 import { IDEAS_JOURNAL_FILE, appendIdeasJournal } from "./journal.js";
 import { triageWildcardIdeas, wildcardIdeasMaterial, type WildcardTriageResult } from "./triage.js";
 
 /**
- * The room of the wildcards in the autopilot (`ReviewPolicy.wildcards`): consulted when a review of the book stalls (a plateau breaker, registered by the host with
- * `registerWildcardsPlateauBreaker`). The director triages what the room gives (adopted, adapted or rejected, always with the reason, in the journal of the room) and
- * only the ideas it accepts go on, into the corrections of the whole book. The room never gives a score and never gates anything; its calls are the step's own (route,
- * record, cost and caps), one voice after the other, within the money cap of a consultation.
+ * The voices of the editorial team in the autopilot (`ReviewPolicy.wildcards`, the stall room): consulted when a review of the book stalls (a plateau breaker,
+ * registered by the host with `registerWildcardsPlateauBreaker`). The Provocateurs of the creative room are asked first, then the other voices of the book; the
+ * author's account profiles the run recorded (`options.teamAccount`, B36) count as they do in the web app. The director triages what they give (adopted,
+ * adapted or rejected, always with the reason, in the journal of the ideas) and only the ideas it accepts go on, into the corrections of the whole book. The
+ * voices never give a score and never gate anything; their calls are the step's own (route, record, cost and caps), one voice after the other, within the
+ * money cap of a consultation.
  */
 
 /** A consultation the step already paid for, kept a while for the same step tried again (a failure after the room answered): it is not asked twice. */
@@ -40,10 +43,10 @@ function keepConsultation(store: BookStore, key: string, consulted: WildcardCons
   kept.set(store, map);
 }
 
-/** The voices of a consultation of the autopilot: the preset's first, then the other voices of the book in their order (built-in and the book's own), up to `count`. */
-export function autopilotWildcardVoices(panel: readonly WildcardProfile[], preset: WildcardPresetId, count: number): string[] {
-  const first = pickWildcardVoices(panel, { preset, max: count });
-  const others = panel.filter((profile) => profile.enabled && !profile.warnings?.length && !first.includes(profile));
+/** The voices of a consultation of the autopilot: the room's first, then the other usable voices of the book in their order (Provocateurs first), up to `count`. */
+export function autopilotWildcardVoices(panel: readonly TeamProfile[], preset: string, count: number): string[] {
+  const first = pickTeamVoices(panel, { preset, max: count, workflow: "review" });
+  const others = panel.filter((profile) => !teamProfileUnavailability(profile, "review") && !first.includes(profile));
   return [...first, ...others].slice(0, Math.max(1, count)).map((profile) => profile.id);
 }
 
@@ -62,7 +65,9 @@ export interface AutopilotRoom {
   /** The decisions of the book (`bible/decisions.md`): the locked ones bind the director's triage as the author's rules do. */
   decisions?: BibleDecisions;
   policy: ReturnType<typeof reviewWildcards>;
-  preset: WildcardPresetId;
+  preset: string;
+  /** The author's account profiles the run recorded (`options.teamAccount`). */
+  account?: readonly TeamProfile[];
   /** What the room reads; its `label` is made from the book when it has none. */
   target: Omit<WildcardTarget, "label"> & { label?: string };
   material: string;
@@ -91,7 +96,7 @@ function tell(room: AutopilotRoom, consulted: WildcardConsultResult, triage: Wil
   const voices = consulted.voices.filter((voice) => voice.status === "ok").length;
   const asked = consulted.asked.length;
   if (!asked) {
-    room.insight("warning", italian ? "Nessun Fuori dal coro da consultare: le voci della stanza sono spente o hanno un problema" : "No wildcard to consult: the voices of the room are turned off or have a problem", undefined, { code: "wildcardsNone" });
+    room.insight("warning", italian ? "Nessun Provocatore o Guardiano da consultare: le voci sono spente o hanno un problema" : "No Provocateur or Guardian to consult: the voices are turned off or have a problem", undefined, { code: "wildcardsNone" });
     return;
   }
   const ideas = consulted.ideas.length;
@@ -99,14 +104,14 @@ function tell(room: AutopilotRoom, consulted: WildcardConsultResult, triage: Wil
   const failed = consulted.voices.filter((voice) => voice.status === "failed").length;
   const skipped = consulted.voices.filter((voice) => voice.status === "skipped").length;
   const title = italian
-    ? `I Fuori dal coro: ${plural(voices, "voce", "voci")}, ${plural(ideas, "idea", "idee")}; il direttore ne accoglie ${accepted.length}`
-    : `The wildcards: ${plural(voices, "voice", "voices")}, ${plural(ideas, "idea", "ideas")}; the director accepts ${accepted.length}`;
+    ? `Provocatori e Guardiani: ${plural(voices, "voce", "voci")}, ${plural(ideas, "idea", "idee")}; il direttore ne accoglie ${accepted.length}`
+    : `Provocateurs and Guardians: ${plural(voices, "voice", "voices")}, ${plural(ideas, "idea", "ideas")}; the director accepts ${accepted.length}`;
   const detail = [
     accepted.length ? accepted.map((idea) => `${idea.title || truncate(idea.idea, 80)} (${idea.persona.name})`).join(" · ") : "",
     triage?.summary ?? "",
     failed ? (italian ? `${plural(failed, "voce non ha", "voci non hanno")} risposto.` : `${plural(failed, "voice", "voices")} did not answer.`) : "",
     skipped ? (italian ? `Il tetto di spesa della stanza è stato raggiunto: ${plural(skipped, "voce non è stata consultata", "voci non sono state consultate")}.` : `The money cap of the room was reached: ${plural(skipped, "voice was", "voices were")} not asked.`) : "",
-    triage?.overCap ? (italian ? `Altre ${triage.overCap} accolte restano nel registro della stanza (al massimo ${accepted.length} proseguono).` : `${triage.overCap} more accepted stay in the journal of the room (at most ${accepted.length} go on).`) : "",
+    triage?.overCap ? (italian ? `Altre ${triage.overCap} accolte restano nel registro delle idee (al massimo ${accepted.length} proseguono).` : `${triage.overCap} more accepted stay in the journal of the ideas (at most ${accepted.length} go on).`) : "",
   ].filter(Boolean).join(" ");
   room.insight(accepted.length ? "ok" : "info", title, detail || undefined, { code: "wildcardsTriaged", figures: { voices, ideas, accepted: accepted.length } });
 }
@@ -116,9 +121,9 @@ export async function consultForAutopilot(room: AutopilotRoom): Promise<Autopilo
   const port: AiPort = { complete: ({ signal: _signal, ...request }) => room.ai(request) };
   let consulted = keptConsultation(room.store, room.key);
   if (!consulted) {
-    // The room of the book: the built-in voices and the book's own; the account's stay in the web app (a personal server has none).
-    const panel = await loadWildcardPanel(room.store, room.snapshot);
-    consulted = await consultWildcards({
+    // The voices of the book: the built-in ones, the author's account ones the run recorded, and the book's own.
+    const panel = await loadTeamPanel(room.store, room.snapshot, { account: room.account ?? [] });
+    consulted = await consultTeam({
       store: room.store,
       ai: port,
       snapshot: room.snapshot,
@@ -233,6 +238,7 @@ export const wildcardsPlateauBreaker: ReviewPlateauBreaker = async (plateau: Rev
     decisions,
     policy,
     preset: "creative-room",
+    account: recordedTeamProfiles(context.state.options.teamAccount),
     target: { kind: "book" },
     material: plateauMaterial(context.state, context.snapshot),
     question: plateauQuestion(plateau),
@@ -241,6 +247,7 @@ export const wildcardsPlateauBreaker: ReviewPlateauBreaker = async (plateau: Rev
   });
   const changes = outcome.change ? [outcome.change] : [];
   const participation = outcome.consulted.voices.map((voice) => ({
+    // The participation records of the autopilot keep their one name for a voice of the team (its own state; the id says the family).
     role: "wildcard" as const,
     id: voice.persona.id,
     name: voice.persona.name,

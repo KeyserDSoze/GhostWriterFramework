@@ -47,6 +47,8 @@ export interface ConsolidateUnitsInput extends TransitionInput {
   held?: ReadonlyMap<string, string>;
   /** Consolidate only the units whose upstream units are consolidated, in the ledgers given here (`upstream`): the others are skipped. */
   requireUpstream?: Partial<Record<ConsolidationLevel, ConsolidationLedger>>;
+  /** How each unit was consolidated, when it is not `via` (by ref): the run of the Director that applied it (`run:<id>`). */
+  vias?: ReadonlyMap<string, string>;
 }
 
 export interface ReopenUnitsInput extends TransitionInput {
@@ -65,9 +67,11 @@ function clipped(value: string | undefined, max: number): string | undefined {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-function checkInput(input: TransitionInput): void {
+function checkInput(input: TransitionInput & { vias?: ReadonlyMap<string, string> }): void {
   if (!isConsolidationLevel(input.level)) throw new ConsolidationError("invalid_input", `${String(input.level)} is not an environment: design, scripting or writing.`);
-  if (input.via !== undefined && !VIA.test(input.via)) throw new ConsolidationError("invalid_input", `${input.via.slice(0, 60)} is not a way of consolidating (manual, batch, run:<id>, copilot, mcp…).`);
+  for (const via of [input.via, ...(input.vias?.values() ?? [])]) {
+    if (via !== undefined && !VIA.test(via)) throw new ConsolidationError("invalid_input", `${via.slice(0, 60)} is not a way of consolidating (manual, batch, run:<id>, copilot, mcp…).`);
+  }
 }
 
 async function readable(store: Pick<BookStore, "read">, level: ConsolidationLevel) {
@@ -183,6 +187,7 @@ export async function consolidateUnits(store: Pick<BookStore, "read" | "commit">
       baseline = { path, fingerprint: unit.fingerprint };
     }
     const label = clipped(unit.label, CONSOLIDATION_LABEL_MAX_CHARS);
+    const how = input.vias?.get(unit.ref) ?? via;
     // The note of a transition is its own: the note of an earlier one is in the history.
     const { note: _earlier, ...kept } = record ?? ({} as Partial<ConsolidationRecord>);
     const next: ConsolidationRecord = withConsolidationEvent({
@@ -196,9 +201,9 @@ export async function consolidateUnits(store: Pick<BookStore, "read" | "commit">
       ...(unit.chapter !== undefined ? { number: unit.chapter } : {}),
       at,
       by,
-      via,
+      via: how,
       ...(note ? { note } : {}),
-    }, { status: "consolidated", at, by, via, fingerprint: unit.fingerprint, ...(note ? { note } : {}) });
+    }, { status: "consolidated", at, by, via: how, fingerprint: unit.fingerprint, ...(note ? { note } : {}) });
     records.set(unit.ref, next);
     outcomes.push({ ref: unit.ref, label: unit.label, outcome: record ? "reconsolidated" : "consolidated" });
   }

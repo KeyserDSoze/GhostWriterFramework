@@ -18,7 +18,7 @@ import { canonical, enumOf, textList, textOf, unique } from "./util.js";
  * `version` is the revision of what an auditor checks: `serializeAuditor` raises it with every edit of its definition (its mandate, criteria, method,
  * evidence, severity, scopes, content types, genres, secrets, mode, name and description), and a finding made by an older version is stale
  * (`refreshFindingStates`). Its settings are not edits of what it checks: whether and where it runs, its order, its limit of findings, its model task, its
- * blocking policy, its weight and the sentinels it covers.
+ * blocking policy, its weight and the Guardians whose themes it shares.
  */
 
 /** Where an auditor applies: the saga, the book, a chapter, a scene (a scene file: what the site calls a paragraph) or a passage of a scene. */
@@ -26,8 +26,9 @@ export type AuditorScope = "saga" | "book" | "chapter" | "scene" | "paragraph";
 export const AUDITOR_SCOPES: readonly AuditorScope[] = ["saga", "book", "chapter", "scene", "paragraph"];
 
 /** What an auditor reads: the Synopsis, the design of a chapter, the prose, the research. */
-export type AuditorContentType = "synopsis" | "design" | "prose" | "research";
-export const AUDITOR_CONTENT_TYPES: readonly AuditorContentType[] = ["synopsis", "design", "prose", "research"];
+/** What an auditor checks: a Synopsis, a design, prose, research — or a Script (the direction of a scene: its events, staging, obligations, secrets). */
+export type AuditorContentType = "synopsis" | "design" | "prose" | "research" | "script";
+export const AUDITOR_CONTENT_TYPES: readonly AuditorContentType[] = ["synopsis", "design", "prose", "research", "script"];
 
 /** What each finding of an auditor must carry: a verbatim quote of the text, a reference to where the problem is, or nothing more (it may be general). */
 export type AuditorEvidence = "quote" | "reference" | "general";
@@ -102,7 +103,9 @@ export interface AuditorProfile {
   weight?: number;
   /** The genres it is for; any genre when absent or empty. */
   genres?: string[];
-  /** The slugs of the sentinel wildcards whose job it does (`AUDITOR_WILDCARD_COVERS`). */
+  /**
+   * The slugs of the Guardians whose themes it shares (`AUDITOR_RELATED_GUARDIANS`): a hint for the interface, never a reason to skip a Guardian (B37).
+   */
   covers?: string[];
   enabled: boolean;
   builtin: boolean;

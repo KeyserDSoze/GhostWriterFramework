@@ -1,6 +1,6 @@
 import { parseDocument } from "yaml";
 import type { BookFileChange } from "../../book/store.js";
-import type { WildcardGroup } from "../../profiles/wildcards.js";
+import { teamFamilyOf, type TeamFamily } from "../../team/families.js";
 import { wildcardStableId, type WildcardDecision, type WildcardSeverity, type WildcardTarget } from "../../wildcards/ideas.js";
 import {
   IDEAS_JOURNAL_FILE,
@@ -21,6 +21,7 @@ import {
   IDEA_HISTORY_MAX_ENTRIES,
   IDEA_LIST_MAX_ITEMS,
   IDEA_ROLES,
+  canonicalIdeaRole,
   IDEA_STATUSES,
   IdeasMemoryError,
   ideaAwaitsArchive,
@@ -79,11 +80,11 @@ function requireJournal(raw: string | null | undefined): IdeasJournal {
 export interface ContributionIdea {
   /** Its id in the journal; absent: made from the contribution, the agent, its place and its title (the same on every machine). */
   id?: string;
-  /** The agent that gave it; absent with a wildcard group in `persona`: a wildcard voice; absent with neither: the author's own idea. */
+  /** The agent that gave it; absent with a family in `persona`: a voice of the team consulted outside a run; absent with neither: the author's own idea. */
   role?: IdeaRole;
-  /** The profile of the agent (a reader's name, an auditor's id…). */
-  persona?: { id?: string; slug?: string; name?: string; group?: WildcardGroup };
-  kind?: "idea" | "finding";
+  /** The profile of the agent (a reader's name, an auditor's id…) and, for a voice of the team, its family (the old `sentinel` read as `guardian`). */
+  persona?: { id?: string; slug?: string; name?: string; group?: TeamFamily | "sentinel" };
+  kind?: "idea" | "finding" | "objection" | "preservation" | "connection";
   title?: string;
   idea: string;
   why?: string;
@@ -117,8 +118,9 @@ export interface ContributionInput {
 const ROLE_NAMES: Record<IdeaRole, string> = {
   brainstormer: "Brainstormer",
   provocateur: "Provocateur",
-  sentinel: "Sentinel",
-  weaver: "Weaver",
+  guardian: "Guardian",
+  sentinel: "Guardian",
+  weaver: "Plot weaver",
   reader: "Reader",
   auditor: "Auditor",
   director: "Director",
@@ -141,12 +143,13 @@ interface BuiltIdea {
 function buildIdea(item: ContributionIdea, entry: string, index: number, at: string): BuiltIdea {
   const text = memoryLine(item.idea, TEXT_MAX_CHARS);
   if (!text) throw new IdeasMemoryError("invalid", `The idea ${index + 1} of the contribution has no text: nothing was written.`);
-  const group = item.persona?.group === "provocateur" || item.persona?.group === "sentinel" ? item.persona.group : undefined;
-  const role: IdeaRole | undefined = item.role && IDEA_ROLES.includes(item.role) ? item.role : group ? undefined : "author";
-  const kind = item.kind === "finding" ? "finding" : "idea";
+  const group = teamFamilyOf(item.persona?.group);
+  // The old roles are written as this version names them (a sentinel, the weaver: a Guardian).
+  const role: IdeaRole | undefined = item.role && IDEA_ROLES.includes(item.role) ? canonicalIdeaRole(item.role) : group ? undefined : "author";
+  const kind = item.kind === "finding" || item.kind === "objection" || item.kind === "preservation" || item.kind === "connection" ? item.kind : "idea";
   const slug = memoryLine(item.persona?.slug, 120) || role || "voice";
   const name = memoryLine(item.persona?.name, 200) || (role ? ROLE_NAMES[role] : slug);
-  const personaId = memoryLine(item.persona?.id, 200) || (role ? `role:${role}` : `wildcard:${slug}`);
+  const personaId = memoryLine(item.persona?.id, 200) || (role ? `role:${role}` : `voice:${slug}`);
   const title = memoryLine(item.title, TITLE_MAX_CHARS) || memoryLine(text, 60);
   const id = item.id && ID.test(item.id) ? item.id : `idea-${wildcardStableId(`${entry}\n${role ?? personaId}\n${slug}\n${index}\n${title}`)}`;
   const changes = typeof item.changes === "object" && item.changes ? item.changes : {};
@@ -160,7 +163,7 @@ function buildIdea(item: ContributionIdea, entry: string, index: number, at: str
   const base: IdeasJournalIdea = {
     id,
     kind,
-    persona: { id: personaId, slug, name, group: group ?? (kind === "finding" ? "sentinel" : "provocateur") },
+    persona: { id: personaId, slug, name, group: group ?? teamFamilyOf(role) ?? (kind === "idea" ? "provocateur" : "guardian") },
     title,
     idea: text,
     why: memoryLine(item.why, TEXT_MAX_CHARS),
@@ -377,7 +380,7 @@ function archivedEntry(record: IdeasArchiveRecord, input: IdeaReopenInput, at: s
   const restored: IdeasJournalIdea = {
     id: record.id,
     kind,
-    persona: { id: role ? `role:${role}` : `wildcard:${slug}`, slug, name: role ? ROLE_NAMES[role] : slug, group: kind === "finding" ? "sentinel" : "provocateur" },
+    persona: { id: role ? `role:${role}` : `voice:${slug}`, slug, name: role ? ROLE_NAMES[role] : slug, group: teamFamilyOf(role) ?? (kind === "idea" ? "provocateur" : "guardian") },
     title: record.title,
     idea: record.summary || record.title,
     why: "",

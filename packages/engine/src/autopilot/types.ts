@@ -1,5 +1,6 @@
 import type { AutopilotEditorial } from "./editorial-runs.js";
 import type { ExistingContentOptions } from "./existing-content.js";
+import type { EnvironmentSelection } from "./environment-runs.js";
 import type { AiRouteStep, AiRoutingBudgetDetail, AiStreamEnd, AiTimeoutPhase, AiUsage } from "../ai/types.js";
 import type { AiStreamMode } from "../ai/config.js";
 import type { AiModelLearning, AiNoThinkingLearning, AiPromptCachingLearning } from "../ai/memory.js";
@@ -415,6 +416,12 @@ export interface AutopilotOptions {
    * Absent: the default, drafts the author chooses. It never concerns what is missing.
    */
   existing?: ExistingContentOptions;
+  /**
+   * The author's account profiles of the editorial team (the Provocateurs and the Guardians of `settings.team`), as the host recorded them when the run
+   * started: their ids, slugs and texts (B36). The voices the autopilot asks (the room at a plateau, the voting voices) and the editorial runs it makes use
+   * them over the built-in ones and under the book's, wherever the run is driven (the personal server has no account data). Absent: none.
+   */
+  teamAccount?: Array<{ id: string; slug: string; text: string }>;
   /** Simulated readers evaluate every finished chapter. */
   readers: boolean;
   /** Maximum simulated readers per panel (the enabled ones, in order). */
@@ -1858,5 +1865,5 @@ export interface StartOptions {
    * the overview of the work (a book-overview run, `AutopilotEditorial.purpose` `overview`). Runs that are not ones, or that the book does not
    * have, are refused (`AutopilotStartError`, `invalid_request`).
    */
-  editorial?: { runs: string[]; purpose?: "run" | "overview" | "campaign" };
+  editorial?: { runs: string[]; purpose?: "run" | "overview" | "campaign"; selection?: EnvironmentSelection };
 }

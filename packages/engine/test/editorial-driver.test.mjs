@@ -32,8 +32,8 @@ function defaultAnswer(request) {
       return { unchanged: false, rationale: `Version of round ${round}.`, changes: ["tightened"], integrated: [], version: { chapters: [1, 2, 3].map((number) => ({ number, title: `Chapter ${number} r${round}`, text: `In round ${round} chapter ${number} turns.` })) } };
     case "editorial_ideas":
       return { ideas: [{ title: `Idea of ${request.label}`, idea: `Make chapter 2 about ${request.label}.`, why: "Tension.", impact: "Chapter 2." }] };
-    case "editorial_sentinel":
-      return { preserve: [{ title: "The opening image", why: "It works." }], findings: [{ title: "A gap", problem: "Chapter 3 jumps.", evidence: "Chapter 3", severity: "major", suggestion: "Bridge it." }], improvements: [] };
+    case "editorial_guardian":
+      return { preserve: [{ title: "The opening image", why: "It works." }], contest: [{ title: "A gap", target: "version", argument: "Chapter 3 jumps.", evidence: "Chapter 3", alternative: "Bridge it." }], improvements: [] };
     case "editorial_weave":
       return { connections: [{ title: "The bell", idea: "The bell of chapter 1 rings again in chapter 3.", why: "Payoff.", kind: "callback", from: "chapter 1", to: "chapter 3" }], gaps: [] };
     case "editorial_reading":
@@ -57,7 +57,7 @@ async function start(store, request, extra = {}) {
     scope: { kind: "book", ref: "book:self", label: "The Synopsis" },
     objective: "A tighter middle.",
     rounds: { count: 2, mode: "exact" },
-    participants: { provocateurs: ["devils-advocate", "cliche-hunter"], sentinels: ["continuity-keeper"], weaver: true, readers: ["standard-general", "standard-emotional"], auditors: [] },
+    participants: { provocateurs: ["devils-advocate", "cliche-hunter"], guardians: ["continuity-keeper", "weaver"], readers: ["standard-general", "standard-emotional"], auditors: [] },
     ...request,
   }, { createdBy: "author", ...extra });
   assert.deepEqual(created.problems, []);
@@ -72,7 +72,7 @@ test("every participant is a call of its own, and the run proposes without touch
   const state = await editorial.driveEditorialRun({ store, ai, now: () => NOW }, created.config.runId);
   assert.equal(state.status, "completed_proposed");
   const labels = calls.map((request) => request.label);
-  for (const label of ["editorial:provocateur:devils-advocate", "editorial:provocateur:cliche-hunter", "editorial:sentinel:continuity-keeper", "editorial:weaver", "editorial:reader:standard-general", "editorial:reader:standard-emotional"]) {
+  for (const label of ["editorial:provocateur:devils-advocate", "editorial:provocateur:cliche-hunter", "editorial:guardian:continuity-keeper", "editorial:guardian:weaver", "editorial:reader:standard-general", "editorial:reader:standard-emotional"]) {
     assert.equal(labels.filter((entry) => entry === label).length, 2, `${label} once per round`);
   }
   assert.equal(labels.filter((entry) => entry.startsWith("editorial:director:")).length, 2);
@@ -99,7 +99,7 @@ test("the next version integrates the Director's decisions: accepted marked to u
 
 test("a reader reads alone: no secret, no plan, no idea, no other judgement; the ideas are voted in a separate call (A37)", async () => {
   const store = book();
-  const created = await start(store, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: ["devils-advocate"], sentinels: [], weaver: false, readers: ["standard-general", "standard-emotional"], readerIdeaReview: true, auditors: [] } });
+  const created = await start(store, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: ["devils-advocate"], guardians: [], readers: ["standard-general", "standard-emotional"], readerIdeaReview: true, auditors: [] } });
   const { ai, calls } = fakeAi();
   await editorial.driveEditorialRun({ store, ai, now: () => NOW }, created.config.runId);
   const readings = calls.filter((request) => request.label.startsWith("editorial:reader:"));
@@ -157,13 +157,13 @@ test("a run cancelled while its calls are on their way keeps nothing of them (A4
 
 test("costs are counted once per call; an unknown cost makes the total unknown, never zero (A41)", async () => {
   const known = book();
-  const run = await start(known, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], weaver: false, readers: [], auditors: [] } });
+  const run = await start(known, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } });
   const counted = fakeAi();
   const state = await editorial.driveEditorialRun({ store: known, ai: counted.ai, now: () => NOW }, run.config.runId);
   assert.equal(state.usage.calls, counted.calls.length);
   assert.ok(Math.abs(state.usage.cost - 0.01 * counted.calls.length) < 1e-9);
   const unknown = book();
-  const other = await start(unknown, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], weaver: false, readers: [], auditors: [] } });
+  const other = await start(unknown, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } });
   const unpriced = fakeAi({ cost: (request) => (request.label.startsWith("editorial:director") ? null : 0.01) });
   const after = await editorial.driveEditorialRun({ store: unknown, ai: unpriced.ai, now: () => NOW }, other.config.runId);
   assert.equal(after.usage.cost, null);
@@ -171,7 +171,7 @@ test("costs are counted once per call; an unknown cost makes the total unknown, 
 
 test("a reply that is not usable is asked again with the reason, within the retries, and every attempt is paid", async () => {
   const store = book();
-  const run = await start(store, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], weaver: false, readers: [], auditors: [] }, limits: { maxRetries: 1 } });
+  const run = await start(store, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] }, limits: { maxRetries: 1 } });
   let first = true;
   const { ai, calls } = fakeAi({ answer: (request) => {
     if (request.json?.name === "editorial_version" && first) {
@@ -190,7 +190,7 @@ test("a reply that is not usable is asked again with the reason, within the retr
 
 test("the Director's research goes through the host's Deep Research: reused when the archive answers, run otherwise, never invented (A58, A59, A60)", async () => {
   const store = book();
-  const run = await start(store, { rounds: { count: 2, mode: "exact" }, research: { enabled: true, maxRequests: 2 }, participants: { provocateurs: [], sentinels: [], weaver: false, readers: [], auditors: [], researcher: true } });
+  const run = await start(store, { rounds: { count: 2, mode: "exact" }, research: { enabled: true, maxRequests: 2 }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [], researcher: true } });
   const asked = [];
   const port = {
     find: async () => [],
@@ -216,14 +216,14 @@ test("the Director's research goes through the host's Deep Research: reused when
   assert.ok(state.usage.calls >= calls.length + 3, "the research calls count in the run");
 
   const unavailable = book();
-  const other = await start(unavailable, { rounds: { count: 1, mode: "exact" }, research: { enabled: true, maxRequests: 1 }, participants: { provocateurs: [], sentinels: [], weaver: false, readers: [], auditors: [], researcher: true } });
+  const other = await start(unavailable, { rounds: { count: 1, mode: "exact" }, research: { enabled: true, maxRequests: 1 }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [], researcher: true } });
   const asks = fakeAi({ answer: (entry) => entry.json?.name === "editorial_decision" && entry.label === "editorial:director:decide" ? { verdict: "revise", score: 6, summary: "Check.", decisions: [], instructions: [], preserve: [], research: [{ query: "When was glass first blown in Judea?", reason: "A detail.", depth: "low" }] } : undefined });
   const stopped = await editorial.driveEditorialRun({ store: unavailable, ai: asks.ai, now: () => NOW }, other.config.runId);
   assert.equal(stopped.research[0].status, "unavailable");
   assert.equal(stopped.research[0].sources, undefined, "no source is invented");
 
   const reused = book();
-  const third = await start(reused, { rounds: { count: 1, mode: "exact" }, research: { enabled: true, maxRequests: 1 }, participants: { provocateurs: [], sentinels: [], weaver: false, readers: [], auditors: [], researcher: true } });
+  const third = await start(reused, { rounds: { count: 1, mode: "exact" }, research: { enabled: true, maxRequests: 1 }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [], researcher: true } });
   let ran = 0;
   const archive = { find: async () => [{ path: "research/2026-11-01-glass.md", title: "Glass blowing in Judea", query: "When was glass first blown in Judea?", createdAt: "2026-11-01T00:00:00.000Z", depth: "medium", markdown: "# Glass\n\nGlass blowing appears in the 1st century BC.", sources: [{ title: "Museum", url: "https://example.org/m" }] }], run: async () => { ran += 1; return { status: "failed" }; } };
   const reusing = await editorial.driveEditorialRun({ store: reused, ai: asks.ai, research: archive, now: () => NOW }, third.config.runId);

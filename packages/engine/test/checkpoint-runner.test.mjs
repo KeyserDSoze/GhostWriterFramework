@@ -137,15 +137,15 @@ test("the record of every AI call names its logical request, the same id its sav
 });
 
 const REVIEWERS = ["devils-advocate", "cliche-hunter", "twist-engineer", "subversive", "poet"];
-const SENTINELS = ["continuity-keeper", "ledger-keeper"];
-const reviewLabels = [...REVIEWERS.map((slug) => `editorial:provocateur:${slug}`), ...SENTINELS.map((slug) => `editorial:sentinel:${slug}`)];
+const GUARDIANS = ["continuity-keeper", "ledger-keeper"];
+const reviewLabels = [...REVIEWERS.map((slug) => `editorial:provocateur:${slug}`), ...GUARDIANS.map((slug) => `editorial:guardian:${slug}`)];
 
 test("an exhausted chain of one participant pauses the run (never failed) with its reason; the resume asks only that participant (B57, D12)", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
-  const runId = await bookWithRun(store, { provocateurs: REVIEWERS.slice(0, 3), sentinels: SENTINELS });
+  const runId = await bookWithRun(store, { provocateurs: REVIEWERS.slice(0, 3), guardians: GUARDIANS });
   let down = true;
   const exhausted = () => Object.assign(new engine.AiProviderError("Every integration of the route failed.", 503, true, { transient: true }), { name: "AiChainExhaustedError", attempts: [], requestId: "req_0000000000000000" });
-  const ai = editorialAi({ fail: (request) => (down && request.label === "editorial:sentinel:ledger-keeper" ? exhausted() : null) });
+  const ai = editorialAi({ fail: (request) => (down && request.label === "editorial:guardian:ledger-keeper" ? exhausted() : null) });
   const { session, events } = sessionOf(store, ai);
   await session.start({ editorial: { runs: [runId] } });
   await session.waitForIdle();
@@ -161,8 +161,8 @@ test("an exhausted chain of one participant pauses the run (never failed) with i
   await session.waitForIdle();
   const run = await runOf(store, runId);
   assert.equal(run.status, "approved", run.stop?.message);
-  for (const label of ["editorial:provocateur:devils-advocate", "editorial:provocateur:cliche-hunter", "editorial:provocateur:twist-engineer", "editorial:sentinel:continuity-keeper"]) assert.equal(ai.count(label), 1, `${label} asked once`);
-  assert.equal(ai.count("editorial:sentinel:ledger-keeper"), 2, "only the participant that failed is asked again");
+  for (const label of ["editorial:provocateur:devils-advocate", "editorial:provocateur:cliche-hunter", "editorial:provocateur:twist-engineer", "editorial:guardian:continuity-keeper"]) assert.equal(ai.count(label), 1, `${label} asked once`);
+  assert.equal(ai.count("editorial:guardian:ledger-keeper"), 2, "only the participant that failed is asked again");
   assert.equal(ai.count("editorial:synopsis:materialize"), 1);
   assert.deepEqual(run.steps.filter((step) => step.phase === "review").map((step) => step.attempts), [1, 1, 1, 1, 1]);
   assert.deepEqual(checkpointPaths(store), []);
@@ -170,7 +170,7 @@ test("an exhausted chain of one participant pauses the run (never failed) with i
 
 test("the replies of a phase run three at a time and are saved as each completes, out of order; after a crash the resumed run asks only the missing ones (B58, B59)", async () => {
   const store = new KillableStore(seedBookFiles({ chapters: 2 }));
-  const runId = await bookWithRun(store, { provocateurs: REVIEWERS, sentinels: SENTINELS });
+  const runId = await bookWithRun(store, { provocateurs: REVIEWERS, guardians: GUARDIANS });
   const delays = { "devils-advocate": 40, "cliche-hunter": 5, "twist-engineer": 20, subversive: 1, poet: 30, "continuity-keeper": 10, "ledger-keeper": 15 };
   const never = new Promise(() => undefined);
   // The process dies once five replies of the review are saved: it writes nothing more, and its calls on their way never answer.
@@ -178,7 +178,7 @@ test("the replies of a phase run three at a time and are saved as each completes
   let saved = 0;
   store.beforeCommit = (changes) => {
     if (store.dead) throw new Error("Killed");
-    saved += changes.filter((change) => change.path.startsWith("autopilot/checkpoints/") && change.content !== null && /:(provocateur|sentinel):/.test(engine.readReplyCheckpoint(change.content)?.label ?? "")).length;
+    saved += changes.filter((change) => change.path.startsWith("autopilot/checkpoints/") && change.content !== null && /:(provocateur|guardian):/.test(engine.readReplyCheckpoint(change.content)?.label ?? "")).length;
     if (saved >= 5) {
       processDead = true;
       store.kill();
@@ -191,7 +191,7 @@ test("the replies of a phase run three at a time and are saved as each completes
   for (let waited = 0; !store.dead && waited < 400; waited += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(store.dead, true, "five replies of the review were saved one by one");
   assert.equal(first.maxActive, 3, "three calls at a time (limits.concurrency), as documented");
-  const kept = checkpointPaths(store).map((path) => engine.readReplyCheckpoint(store.files.get(path))).filter((entry) => /:(provocateur|sentinel):/.test(entry.label));
+  const kept = checkpointPaths(store).map((path) => engine.readReplyCheckpoint(store.files.get(path))).filter((entry) => /:(provocateur|guardian):/.test(entry.label));
   assert.ok(kept.length >= 5, `${kept.length} replies of the review saved before the crash`);
 
   store.revive();
@@ -203,7 +203,7 @@ test("the replies of a phase run three at a time and are saved as each completes
   await resumed.session.waitForIdle();
   const run = await runOf(store, runId);
   assert.equal(run.status, "approved", run.stop?.message);
-  const asked = ai.labels().filter((label) => /:(provocateur|sentinel):/.test(label)).sort();
+  const asked = ai.labels().filter((label) => /:(provocateur|guardian):/.test(label)).sort();
   assert.deepEqual(asked, reviewLabels.filter((label) => !kept.some((entry) => entry.label === label)).sort(), "only the reviewers whose reply was not saved");
   assert.equal(ai.count("editorial:synopsis:materialize"), 0);
   const step = resumed.events.find((event) => event.type === "task-finished" && event.activity.task === "editorial" && (event.activity.replayed ?? 0) > 0).activity;

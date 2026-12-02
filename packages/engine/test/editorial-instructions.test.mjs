@@ -43,7 +43,7 @@ function book(extra = {}) {
 
 async function drive(store, request) {
   const ai = createFakeAutopilotAi();
-  const created = await engine.createEditorialRun({ store, now: () => NOW }, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false }, ...request }, { createdBy: "author" });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] }, ...request }, { createdBy: "author" });
   assert.deepEqual(created.problems, []);
   const state = await engine.driveEditorialRun({ store, ai: (req) => ai.complete(req), now: () => NOW }, created.state.config.runId);
   return { state, ai };
@@ -131,6 +131,18 @@ test("B32: the agents of a run on chapter 5 read its instructions, those of chap
   assert.deepEqual(instructionTargetOfRun(five.state.config), { level: "design", chapter: { uid: UID5, number: 5 } });
 });
 
+test("B32: the Director's choice between the active version and the run's reads the instructions of the unit (the author delegated it)", async () => {
+  const store = book();
+  await saveInstruction(store, { scope: "chapter", target: `chapter:${UID5}`, text: "INSTR-FIVE: Mira never raises her voice.", now: NOW });
+  const { ai, state } = await drive(store, { ...chapterRun(5, UID5), apply: "delegate" });
+  const choice = ai.calls.find((request) => request.label === "editorial:director:choice");
+  assert.ok(choice, `the Director was asked to choose (${state.status})`);
+  assert.match(choice.user, /INSTR-FIVE/);
+  assert.match(choice.user, /PERSISTENT INSTRUCTIONS OF THE AUTHOR/);
+  const six = await drive(store, { ...chapterRun(6, UID6), apply: "delegate" });
+  assert.doesNotMatch(six.ai.calls.find((request) => request.label === "editorial:director:choice").user, /INSTR-FIVE/);
+});
+
 test("B33: an instruction survives a consolidation, a reopening, a regeneration, a reload and a renumbering of its chapter", async () => {
   const store = book();
   await saveInstruction(store, { scope: "chapter", target: `chapter:${UID5}`, text: "INSTR-FIVE: Mira never raises her voice.", now: NOW });
@@ -175,7 +187,7 @@ test("an unreadable instructions file is never written over, and the run that wo
   await assert.rejects(() => saveInstruction(store, { scope: "book", text: "Anything.", now: NOW }), (error) => error instanceof InstructionsError && error.code === "unreadable");
   assert.deepEqual(store.commits, []);
   await assert.rejects(
-    () => engine.createEditorialRun({ store, now: () => NOW }, { ...chapterRun(5, UID5), rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false } }, { createdBy: "author" }),
+    () => engine.createEditorialRun({ store, now: () => NOW }, { ...chapterRun(5, UID5), rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } }, { createdBy: "author" }),
     (error) => error instanceof engine.FrontmatterError && error.path === FILE,
     "no agent works without the instructions it should read",
   );

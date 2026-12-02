@@ -12,6 +12,8 @@ import {
   verifyServerIdentity,
   type AskDirectorRequest,
   type AskDirectorResponse,
+  type ServerResearchAnswer,
+  type ServerResearchRequest,
   type ConnectGitHubRequest,
   type KeepCallTaskRequest,
   type ErrorResponse,
@@ -467,6 +469,11 @@ export class NarrariumServerClient {
 
   askDirector(bookId: string, input: AskDirectorRequest, signal?: AbortSignal): Promise<AskDirectorResponse> {
     return this.request("POST", bookRoute(bookId, "/director/ask"), input, { timeoutMs: 600_000, signal });
+  }
+
+  /** A research of the book made on the server, through its network and its keys (`POST …/research`, needs `run`); its report is saved in the book there. */
+  research(bookId: string, input: ServerResearchRequest, signal?: AbortSignal): Promise<ServerResearchAnswer> {
+    return this.request("POST", bookRoute(bookId, "/research"), input, { timeoutMs: 300_000, signal });
   }
 
   /**

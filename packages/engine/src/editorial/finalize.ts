@@ -24,6 +24,8 @@ import type { QualityFinding } from "../quality/findings.js";
 import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, keepCurrentProseChanges, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
 import { listWritingUnits } from "../writing/units.js";
 import { promotionDerivedChanges } from "../writing/derived.js";
+import { finalizeScriptRun } from "../script/editorial.js";
+import { editorialRunInstructions } from "./instructions/operations.js";
 
 /**
  * What happens when an editorial run ends: its proposed version becomes a proposal where the app shows proposals — candidates of the Synopsis outside
@@ -67,13 +69,14 @@ async function memoryChanges(store: BookStore, state: EditorialRunState, now: Da
   let content = file?.content ?? null;
   let changed = false;
   for (const round of state.rounds) {
-    const ideas = [...round.ideas, ...round.findings].filter((idea) => idea.kind !== "preservation");
+    // What the Guardians defended is remembered too (what a later run should not lose), with every idea, objection, connection and finding.
+    const ideas = [...round.ideas, ...round.findings];
     if (!ideas.length) continue;
     const contribution: ContributionIdea[] = ideas.map((idea: EditorialIdea) => ({
       id: journalId(idea.id),
       role: idea.by.role === "reader-ideas" || idea.by.role === "researcher" ? "reader" : idea.by.role,
       persona: { id: idea.by.participant, name: idea.by.name },
-      kind: idea.kind === "finding" ? "finding" : "idea",
+      kind: idea.kind,
       title: idea.title,
       idea: idea.idea,
       ...(idea.why ? { why: idea.why } : {}),
@@ -299,6 +302,9 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
   const outline = await loadOutline(ports.store, snapshot);
   const open = [...state.open];
   const say = (en: string, it: string) => open.push(italian ? it : en);
+  // The Director's choice reads the author's persistent instructions of the unit (B32), as the run's agents did: what the text must respect.
+  const instructions = await editorialRunInstructions(ports.store, state.config);
+  const chooseVersion = (choice: Parameters<typeof askDirectorChoice>[1]) => askDirectorChoice(ports, instructions ? { ...choice, constraints: [choice.constraints, instructions].filter(Boolean).join("\n\n") } : choice);
   // A run that went on from drafts of the Synopsis not adopted yet (§9.6) leaves its version as a draft: never applied before they are adopted.
   if ((state.config.apply === "delegate" || state.config.apply === "replace") && state.config.assumes?.length) {
     const upstream = await editorialUpstreamState(ports.store, state);
@@ -306,6 +312,23 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
       say(`Not applied: it assumes the drafts of the Synopsis ${state.config.assumes.join(", ")}, which are not adopted. ${upstream.reason ?? ""}`.trim(), `Non applicato: presuppone le bozze della Sinossi ${state.config.assumes.join(", ")}, non adottate. ${upstream.reason ?? ""}`.trim());
       state = { ...state, config: { ...state.config, apply: "ask" } };
     }
+  }
+
+  if (payload.kind === "script") {
+    // The Scripts of the run: a proposal of the Scripting (never over a Script); under `delegate`/`replace`, used through the Scripts' one save path.
+    const done = await finalizeScriptRun({ store: ports.store, now: ports.now, language: ports.language }, {
+      state,
+      payload,
+      askChoice: async (current, draft) => {
+        const choice = await chooseVersion({ current, draft, seed: state.config.runId, onUsage: (response, ms) => { state.usage = addUsage(state.usage, response, ms); } });
+        return choice ? { choice: choice.choice, applicable: choice.applicable, rationale: choice.rationale } : null;
+      },
+    });
+    const opened = [...open, ...done.open];
+    if (!done.applied) return { state: { ...state, open: opened }, changes: [...changes, ...done.changes] };
+    const by = state.config.apply === "replace" ? "author" : "director";
+    const recorded = await recordAppliedChangeSet(ports.store, [...changes, ...done.changes], { title: italian ? `Script del capitolo ${payload.chapter.number}: la versione del giro` : `Scripts of chapter ${payload.chapter.number}: the run's version`, reason: state.config.objective || (state.config.apply === "replace" ? "Replaced with the author's authorisation." : "Chosen by the Director under the author's delegation."), by, now, source: { runId: state.config.runId }, ...(done.candidate ? { draftRefs: [done.candidate] } : {}) });
+    return { state: { ...state, status: "applied", open: opened }, changes: recorded };
   }
 
   if (preset.payload === "prose" || preset.payload === "resolution") {
@@ -354,7 +377,7 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
       return read(path);
     };
     if (state.config.apply === "delegate") {
-      const choice = await askDirectorChoice(ports, { current: base ? renderPayload(base, { forReaders: true }) : "", draft: renderPayload({ kind: "prose", scenes }, { forReaders: true }), seed: state.config.runId, onUsage: (response, ms) => { state.usage = addUsage(state.usage, response, ms); } });
+      const choice = await chooseVersion({ current: base ? renderPayload(base, { forReaders: true }) : "", draft: renderPayload({ kind: "prose", scenes }, { forReaders: true }), seed: state.config.runId, onUsage: (response, ms) => { state.usage = addUsage(state.usage, response, ms); } });
       if (choice && choice.choice === "draft" && !choice.applicable) {
         say(`The Director prefers the draft but says it needs work first: nothing was applied. ${choice.rationale}`, `Il Direttore preferisce la bozza ma dice che va prima lavorata: non è stato applicato nulla. ${choice.rationale}`);
         return { state: { ...state, open }, changes };
@@ -413,7 +436,7 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
       const book = candidate.target.kind === "book" ? outline.book ?? undefined : undefined;
       const active = book ? { title: book.title, body: book.body, contentDigest: book.contentDigest, frontmatter: book.frontmatter, ...(book.hash ? { hash: book.hash } : {}), path: OUTLINE_BOOK_FILE } : entry ? { ...entry } : null;
       if (state.config.apply === "delegate") {
-        const choice = await askDirectorChoice(ports, { current: activeText("synopsis", { ...(entry ? { entry } : {}), ...(book ? { book } : {}) }), draft: candidateText(candidate), seed: `${state.config.runId}:${candidate.id}`, onUsage: (response, ms) => { state.usage = addUsage(state.usage, response, ms); } });
+        const choice = await chooseVersion({ current: activeText("synopsis", { ...(entry ? { entry } : {}), ...(book ? { book } : {}) }), draft: candidateText(candidate), seed: `${state.config.runId}:${candidate.id}`, onUsage: (response, ms) => { state.usage = addUsage(state.usage, response, ms); } });
         if (!choice || choice.choice === "needs_author" || (choice.choice === "draft" && !choice.applicable)) {
           say(`Chapter ${candidate.target.number ?? "-"}: the Director asks you to choose.`, `Capitolo ${candidate.target.number ?? "-"}: il Direttore chiede a te di scegliere.`);
           continue;

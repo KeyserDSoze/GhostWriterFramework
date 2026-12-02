@@ -1,13 +1,17 @@
 import { Document, parseDocument } from "yaml";
-import { WILDCARD_SEVERITIES, WILDCARD_TARGET_KINDS, WILDCARD_VERDICTS, type WildcardDecider, type WildcardDecision, type WildcardIdea, type WildcardTarget } from "./ideas.js";
-import type { WildcardGroup } from "../profiles/wildcards.js";
+import { WILDCARD_RECORD_KINDS, WILDCARD_SEVERITIES, WILDCARD_TARGET_KINDS, WILDCARD_VERDICTS, type WildcardDecider, type WildcardDecision, type WildcardIdea, type WildcardRecordKind, type WildcardTarget } from "./ideas.js";
+import { teamFamilyOf, type TeamFamily } from "../team/families.js";
 import { forgottenIdeaIds, ideaAwaitsArchive, mergeJournalEntryExtra, mergeJournalIdeas } from "../editorial/memory/record.js";
 
 /**
- * The journal of the room (`bible/ideas.yml`, in the Story Bible): every consultation of the wildcards, with what each voice gave and what was decided of
- * it (adopted, adapted or rejected, why, and by whom: the Director in the autopilot, the author in the table of the ideas). It is the readable history and
- * a memory: the room is told the ideas already rejected, so that it does not give them again; nothing decides from it, and a book without it loses only
- * its history.
+ * The journal of the ideas (`bible/ideas.yml`, in the Story Bible): every consultation of the voices of the editorial team (the Provocateurs and the
+ * Guardians) and every contribution of an editorial run, with what each voice gave and what was decided of it (adopted, adapted or rejected, why, and by
+ * whom: the Director in the autopilot, the author in the table of the ideas). It is the readable history and a memory: the voices are told the ideas
+ * already rejected, so that they do not give them again; nothing decides from it, and a book without it loses only its history.
+ *
+ * The family of a voice (`persona.group`) is `provocateur` or `guardian`; what older versions wrote (`sentinel`, the old checking group) is read as a
+ * Guardian, and an idea whose group this version does not know is read in the family its role or its kind says, never left out: a sync merge of two
+ * copies never loses an idea for its group (D10).
  *
  * - One entry a consultation: `id`, `at`, `by` (who asked: the author, the Copilot, Brainstorming, the autopilot), the target, the voices, the ideas.
  * - Mergeable: two copies are one by putting their consultations together (by `id`), and an idea that two copies decided keeps the latest decision.
@@ -57,7 +61,7 @@ export interface IdeasJournal {
 const DAY_MS = 86_400_000;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 const ENTRY_KEYS = new Set(["id", "at", "by", "target", "preset", "voices", "ideas"]);
-const IDEA_KEYS = new Set(["id", "kind", "persona", "title", "idea", "why", "changes", "risk", "audacity", "evidence", "severity", "advisory", "decision"]);
+const IDEA_KEYS = new Set(["id", "kind", "persona", "title", "idea", "why", "changes", "risk", "audacity", "evidence", "severity", "answers", "advisory", "decision"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -103,23 +107,35 @@ function readTarget(value: unknown): WildcardTarget | undefined {
   return { kind, label: text(value.label, 200), ...(chapter ? { chapter } : {}), ...(paragraph ? { paragraph } : {}) };
 }
 
+/** The kinds that a Guardian gives, or that older versions filed with the checking voices: an idea of no known family with such a kind is a Guardian's. */
+const GUARDIAN_KINDS = new Set(["finding", "objection", "preservation", "connection"]);
+
+/** The family an idea is filed in: its group (the old names as aliases), else the family of its role, else the one its kind falls in. */
+function familyOfIdea(group: unknown, role: unknown, kind: string): TeamFamily {
+  return teamFamilyOf(group) ?? teamFamilyOf(role) ?? (GUARDIAN_KINDS.has(kind) ? "guardian" : "provocateur");
+}
+
 function readIdea(value: unknown): (WildcardIdea & { extra?: Record<string, unknown> }) | null {
   if (!isRecord(value)) return null;
   const id = typeof value.id === "string" && ID.test(value.id) ? value.id : undefined;
   const idea = text(value.idea);
   const persona = isRecord(value.persona) ? value.persona : {};
-  const group = oneOf<WildcardGroup>(persona.group, ["provocateur", "sentinel"]);
-  if (!id || !idea || !group) return null;
+  if (!id || !idea) return null;
+  const kind: WildcardRecordKind = oneOf(value.kind, WILDCARD_RECORD_KINDS) ?? "idea";
+  const group = familyOfIdea(persona.group, value.role, kind);
+  // A group of a later version this one does not know is kept as it was written (`group_as_written`), so that writing the idea back never changes it.
+  const written = typeof persona.group === "string" && persona.group !== group && teamFamilyOf(persona.group) === undefined ? persona.group : undefined;
   const changes = isRecord(value.changes) ? value.changes : {};
   const severity = oneOf(value.severity, WILDCARD_SEVERITIES);
   const decision = readDecision(value.decision);
   const evidence = text(value.evidence);
   const audacity = typeof value.audacity === "number" && Number.isFinite(value.audacity) ? Math.min(10, Math.max(1, Math.round(value.audacity))) : 5;
   const extra = extraOf(value, IDEA_KEYS);
+  const answers = typeof value.answers === "string" && ID.test(value.answers) ? value.answers : undefined;
   return {
     id,
-    kind: value.kind === "finding" ? "finding" : "idea",
-    persona: { id: text(persona.id, 200), slug: text(persona.slug, 120), name: text(persona.name, 200), group },
+    kind,
+    persona: { id: text(persona.id, 200), slug: text(persona.slug, 120), name: text(persona.name, 200), group, ...(written ? { group_as_written: written } : {}) } as WildcardIdea["persona"],
     title: text(value.title, 200),
     idea,
     why: text(value.why),
@@ -132,6 +148,7 @@ function readIdea(value: unknown): (WildcardIdea & { extra?: Record<string, unkn
     audacity,
     ...(evidence ? { evidence } : {}),
     ...(severity ? { severity } : {}),
+    ...(answers ? { answers } : {}),
     advisory: true,
     ...(decision ? { decision } : {}),
     ...(extra ? { extra } : {}),
@@ -226,16 +243,18 @@ export function pruneIdeasJournal(journal: IdeasJournal, now: Date = new Date())
 }
 
 const HEADER = [
-  " The journal of the room: every consultation of the wildcards (Fuori dal coro), what each voice proposed and what was decided of it.",
+  " The journal of the ideas: every consultation of the Provocateurs and the Guardians, and the contributions of the editorial runs, with what was decided of each.",
   ` Narrarium writes it with every consultation and keeps the last ${IDEAS_JOURNAL_KEEP_DAYS} days (at most ${IDEAS_JOURNAL_MAX_ENTRIES} consultations).`,
   " Nothing here is applied by itself, and nothing decides from it: deleting it loses only the history.",
 ].join("\n");
 
 function writeIdea(idea: WildcardIdea & { extra?: Record<string, unknown> }): Record<string, unknown> {
+  // A group of a later version is written back as it was read (`group_as_written`): this version never changes what it does not know.
+  const { group_as_written: written, ...persona } = idea.persona as WildcardIdea["persona"] & { group_as_written?: string };
   return {
     id: idea.id,
     kind: idea.kind,
-    persona: idea.persona,
+    persona: written ? { ...persona, group: written } : persona,
     title: idea.title,
     idea: idea.idea,
     why: idea.why,
@@ -244,6 +263,7 @@ function writeIdea(idea: WildcardIdea & { extra?: Record<string, unknown> }): Re
     audacity: idea.audacity,
     ...(idea.evidence ? { evidence: idea.evidence } : {}),
     ...(idea.severity ? { severity: idea.severity } : {}),
+    ...(idea.answers ? { answers: idea.answers } : {}),
     advisory: true,
     ...(idea.decision ? { decision: { ...idea.decision } } : {}),
     ...(idea.extra ?? {}),
@@ -280,7 +300,7 @@ export function appendIdeasJournal(raw: string | null | undefined, entry: IdeasJ
   return serializeIdeasJournal(pruneIdeasJournal(mergeIdeasJournals(raw, { entries: [entry] }), now));
 }
 
-/** The ideas the room gave and somebody rejected, newest first, for the room to be told not to give them again. */
+/** The ideas the voices gave and somebody rejected, newest first, for the voices to be told not to give them again. */
 export function rejectedIdeas(journal: IdeasJournal, max = 20): string[] {
   const rejected = journal.entries.flatMap((entry) => entry.ideas.filter((idea) => idea.decision?.verdict === "rejected").map((idea) => ({ at: idea.decision!.at, title: idea.title || idea.idea })));
   return rejected.sort((left, right) => (left.at < right.at ? 1 : -1)).slice(0, max).map((entry) => entry.title);

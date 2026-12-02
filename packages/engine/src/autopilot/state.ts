@@ -263,6 +263,16 @@ export function longRetryProblem(value: unknown): string | null {
   return null;
 }
 
+/** The account's profiles of the team as the options keep them: at most 64, each with an id of a family, a slug and the text of its file. */
+function readTeamAccount(value: unknown): AutopilotOptions["teamAccount"] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const entries = value
+    .filter((entry): entry is { id: string; slug: string; text: string } => Boolean(entry) && typeof entry === "object" && typeof (entry as Record<string, unknown>).id === "string" && /^(?:provocateur|guardian):/.test((entry as Record<string, string>).id) && typeof (entry as Record<string, unknown>).slug === "string" && typeof (entry as Record<string, unknown>).text === "string")
+    .slice(0, 64)
+    .map((entry) => ({ id: entry.id, slug: entry.slug, text: entry.text.slice(0, 64 * 1024) }));
+  return entries;
+}
+
 export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAULT_OPTIONS): AutopilotOptions {
   const source = asRecord(value);
   // `null` takes the author's choice back, so that the host decides again; a value nobody knows leaves it as it was.
@@ -275,8 +285,11 @@ export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAUL
   const review = source.review === undefined ? base.review : normalizeReviewPolicy(source.review, base.review);
   // `null` takes the policies for what exists back (the default again); a value that is not one keeps what it was.
   const existing = source.existing === null ? undefined : source.existing !== undefined ? normalizeExistingContentPolicy(source.existing, base.existing) : base.existing;
+  // The account's profiles of the team the host recorded (B36): `null` takes them back; what is not a list of {id, slug, text} keeps what it was.
+  const teamAccount = source.teamAccount === null ? undefined : readTeamAccount(source.teamAccount) ?? base.teamAccount;
   return {
     ...(existing ? { existing } : {}),
+    ...(teamAccount?.length ? { teamAccount } : {}),
     readers: asBoolean(source.readers, base.readers),
     maxReaders: asInteger(source.maxReaders, base.maxReaders, 1, 20),
     readersOnPlan: asBoolean(source.readersOnPlan, base.readersOnPlan),

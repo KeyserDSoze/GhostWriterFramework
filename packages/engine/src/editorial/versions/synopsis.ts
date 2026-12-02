@@ -183,6 +183,8 @@ export interface SynopsisCandidateInput {
   decisions?: string[];
   /** The candidate file as it was read, when it is written again. */
   existing?: { hash: string } | null;
+  /** Keys this module does not manage, kept in the candidate's frontmatter (where a merge or a regeneration came from: `version_op`). */
+  extra?: Record<string, unknown>;
 }
 
 /**
@@ -213,6 +215,7 @@ export function writeSynopsisCandidate(input: SynopsisCandidateInput): BookFileC
     status: "proposed",
     history: [],
     body: canonical(input.body),
+    ...(input.extra ? { extra: Object.fromEntries(Object.entries(input.extra).filter(([key]) => !KNOWN_KEYS.has(key))) } : {}),
   };
   return { path: synopsisCandidatePath(id), content: serializeSynopsisCandidate(candidate), expectedHash: input.existing?.hash ?? null };
 }

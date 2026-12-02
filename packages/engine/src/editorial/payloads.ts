@@ -3,6 +3,9 @@ import { AiReplyRejectedError } from "../ai/types.js";
 import { OUTLINE_DESIGN_FIELDS } from "../book/design.js";
 import { clipText, truncate } from "../util/text.js";
 import type { EditorialPayloadKind } from "./presets.js";
+import { readScriptPayload, renderScriptPayload, scriptPayloadSchema, type ScriptPayload } from "../script/editorial.js";
+
+export type { ScriptPayload } from "../script/editorial.js";
 
 /**
  * The versions an editorial run makes, by kind: what the materializer (the Brainstormer or the Ghostwriter) returns, how it is read (strictly:
@@ -111,7 +114,7 @@ export interface ComparisonPayload {
   versions: Array<{ id: string; label: string; text: string }>;
 }
 
-export type EditorialPayload = OverviewPayload | SynopsisPayload | ChapterDesignPayload | ScenePlanPayload | ProsePayload | ProposalPayload | ReviewPlanPayload | ResolutionPayload | ComparisonPayload;
+export type EditorialPayload = OverviewPayload | SynopsisPayload | ChapterDesignPayload | ScenePlanPayload | ProsePayload | ProposalPayload | ReviewPlanPayload | ResolutionPayload | ComparisonPayload | ScriptPayload;
 
 const text = (description: string) => ({ type: "string", description });
 const list = (description: string) => ({ type: "array", items: { type: "string" }, description });
@@ -234,6 +237,8 @@ export function payloadSchema(kind: EditorialPayloadKind): Record<string, unknow
       return { type: "object", properties: { fixes: { type: "array", description: "The smallest changes that resolve the findings: exact quote and replacement.", items: { type: "object", properties: { finding: text("The id of the finding."), target: text("The scene key."), quote: text("Exact text to replace."), replacement: text("The new text."), why: text("How it resolves the finding.") }, required: ["finding", "target", "quote", "replacement", "why"] } } }, required: ["fixes"] };
     case "comparison":
       return { type: "object", properties: {}, required: [] };
+    case "script":
+      return scriptPayloadSchema();
   }
 }
 
@@ -440,6 +445,11 @@ export function readMaterializerReply(value: unknown, kind: EditorialPayloadKind
     }
     case "comparison":
       problems.push("a comparison makes no version");
+      break;
+    case "script":
+      // A version of Scripts is read with the lossless parser of the Scripts: every scene a valid Script, its locked blocks kept (it throws the reasons).
+      payload = readScriptPayload(version, previous?.kind === "script" ? previous : undefined);
+      break;
   }
   if (problems.length) reject(problems);
   return { unchanged, rationale, changes, integrated, payload };
@@ -491,6 +501,10 @@ export function renderPayload(payload: EditorialPayload, options: { maxChars?: n
       break;
     case "comparison":
       for (const version of payload.versions) lines.push(`=== ${version.label}\n${version.text}`);
+      break;
+    case "script":
+      // A reader reads the direction of the scenes only (no truth, no guard of a secret, no note): `scriptForReaders`.
+      lines.push(renderScriptPayload(payload, { forReaders: options.forReaders }));
       break;
   }
   return truncate(lines.join("\n"), max);

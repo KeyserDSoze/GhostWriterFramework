@@ -8,6 +8,11 @@ import type { BookSnapshot } from "../book/snapshot.js";
 import type { BookStore } from "../book/store.js";
 import { assertFrontmatterReadable, parseMarkdown } from "../markdown/frontmatter.js";
 import { truncate } from "../util/text.js";
+import { consolidationLedgerPath, consolidationRecord, loadConsolidationLedger } from "../editorial/consolidation/ledger.js";
+import { designUnitRef, entryUid } from "../editorial/consolidation/units.js";
+import { instructionsBlock, instructionsFor } from "../editorial/instructions/resolve.js";
+import { loadInstructions } from "../editorial/instructions/operations.js";
+import { INSTRUCTIONS_FILE } from "../editorial/instructions/types.js";
 import type { AutopilotState } from "./types.js";
 
 /**
@@ -46,13 +51,18 @@ export function designLines(design: OutlineChapterDesign | undefined, keys: read
   return lines.join("\n");
 }
 
-/** The design of the chapter, with whether it binds: the author's entry binds, one the autopilot wrote is a proposal the story may contradict. */
-export function chapterDesignBlock(entry: OutlineChapterEntry | null | undefined, maxChars = WRITING_DESIGN_CHARS): string {
+/**
+ * The design of the chapter, with whether it binds: the author's entry binds, and so does one the author consolidated as it is (D15: her approval, even of
+ * an entry the autopilot wrote); one the autopilot wrote is otherwise a proposal the story may contradict.
+ */
+export function chapterDesignBlock(entry: OutlineChapterEntry | null | undefined, maxChars = WRITING_DESIGN_CHARS, options: { consolidated?: boolean } = {}): string {
   const lines = designLines(entry?.design);
   if (!entry || !lines) return "";
-  const label = entry.intact
-    ? `THE DESIGN OF CHAPTER ${entry.number} (proposed by the autopilot, not the author's: follow it unless the story so far contradicts it)`
-    : `THE DESIGN OF CHAPTER ${entry.number} (the author's: it binds the chapter; write what it plans)`;
+  const label = options.consolidated
+    ? `THE DESIGN OF CHAPTER ${entry.number} (consolidated by the author: it binds the chapter; write what it plans)`
+    : entry.intact
+      ? `THE DESIGN OF CHAPTER ${entry.number} (proposed by the autopilot, not the author's: follow it unless the story so far contradicts it)`
+      : `THE DESIGN OF CHAPTER ${entry.number} (the author's: it binds the chapter; write what it plans)`;
   return `${label}:\n${truncate(lines, maxChars)}`;
 }
 
@@ -224,23 +234,38 @@ export interface ChapterWritingContext {
  */
 export async function chapterWritingContext(input: { store: BookStore; snapshot: BookSnapshot; outline: OutlineReader; state: Pick<AutopilotState, "concept"> }, number: number, kind: WritingContextKind): Promise<ChapterWritingContext> {
   const { store, snapshot, outline, state } = input;
-  const [entries, ledgers, bible] = await Promise.all([
+  const [entries, ledgers, bible, design, instructions] = await Promise.all([
     outline.empty ? Promise.resolve([] as OutlineChapterEntry[]) : outline.chapters(),
     loadSecretLedgers(store, snapshot, new Map(state.concept.secrets.map((secret) => [secret.slug, secret.revealChapter]))),
     bibleConstraints(store, snapshot),
+    // Read only when the book has them (the list of its files says it): a book without consolidation or instructions is asked what it always was.
+    snapshot.files.has(consolidationLedgerPath("design")) ? loadConsolidationLedger(store, "design") : null,
+    snapshot.files.has(INSTRUCTIONS_FILE) ? loadInstructions(store) : null,
   ]);
   const entry = entries.find((item) => item.number === number);
+  // D15: the entry the author consolidated as it is now binds, whoever wrote it.
+  const record = entry && !entry.unreadable && design ? consolidationRecord(design.ledger, designUnitRef(entry)) : undefined;
+  const consolidated = Boolean(entry && record?.status === "consolidated" && record.fingerprint === entry.contentDigest);
   const characters = snapshot.canon.filter((item) => item.kind === "character");
   const nameOf = (character: string) => {
     const slug = /^character:(.+)$/.exec(character.trim())?.[1];
     return (slug && characters.find((item) => item.slug === slug)?.name) || character;
   };
   const sections = [
-    chapterDesignBlock(entry, kind === "write" ? 4000 : WRITING_DESIGN_CHARS),
+    chapterDesignBlock(entry, kind === "write" ? 4000 : WRITING_DESIGN_CHARS, { consolidated }),
     chapterSpoilerGuards(ledgers, number, nameOf, kind === "write" ? 2500 : WRITING_GUARDS_CHARS),
     bible,
   ];
   const designed = sections.some(Boolean);
+  // The author's persistent instructions of the chapter and its scenes (B32), at the level of the work: the plan of its scenes and of the chapter is
+  // Design, its prose and its review are Writing.
+  const written = snapshot.chapters.find((chapter) => chapter.number === number);
+  const uid = (entry && entryUid(entry)) ?? written?.uid;
+  if (instructions) sections.push(instructionsBlock(instructionsFor(instructions.set, {
+    level: kind === "write" || kind === "review" ? "writing" : "design",
+    chapter: { number, ...(uid ? { uid } : {}), ...(written ? { slug: written.slug } : {}) },
+    ...(written?.paragraphs.length ? { scenes: written.paragraphs.map((scene) => ({ ...(scene.uid ? { uid: scene.uid } : {}), key: `${written.slug}#${scene.slug}` })) } : {}),
+  })));
   if (kind === "scenes" || kind === "replan") sections.push(neighbourEntriesSection(entries, number), otherEntriesSection(entries, number));
   return { sections: sections.filter(Boolean), designed };
 }

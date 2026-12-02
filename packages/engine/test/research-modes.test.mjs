@@ -78,6 +78,21 @@ test("deep: providers that answer with nothing make the research Â«insufficientÂ
   assert.deepEqual(front.sources.map((source) => source.url), ["https://en.wikipedia.org/wiki/Roman_aqueduct"]);
 });
 
+test("deep: a result a provider gives that points at an internal address is never read and never a source (A61, B48)", async () => {
+  const store = new MemoryBookStore();
+  const duck = () => json({ Heading: "Aqueduct", AbstractText: "", RelatedTopics: [
+    { Text: "Metadata - the instance's secrets", FirstURL: "http://169.254.169.254/latest/meta-data/" },
+    { Text: "Admin - the server itself", FirstURL: "http://localhost:24242/api/v1/info" },
+    { Text: "Roman aqueduct - water by gravity", FirstURL: "https://duckduckgo.com/Roman_aqueduct" },
+  ] });
+  const fake = fakeNetwork({ "api.duckduckgo.com": duck, "duckduckgo.com": () => new Response("<html><body><p>Water by gravity.</p></body></html>", { status: 200, headers: { "content-type": "text/html" } }) });
+  const result = await engine.runResearch(profile({ providers: ["duckduckgo_instant"] }), ask({ intents: ["internet"] }), { ai: scriptedAi(), network: fake.network, archive: engine.bookStoreResearchArchive(store), now: () => NOW });
+  assert.equal(result.status, "done");
+  assert.ok(!fake.hosts().some((host) => host === "169.254.169.254" || host === "localhost"), `nothing internal was asked (${fake.hosts().join(", ")})`);
+  assert.deepEqual(result.sources.map((source) => source.url), ["https://duckduckgo.com/Roman_aqueduct"], "only the public result is a source");
+  assert.ok(frontmatterOf(store, result.path).errors.some((line) => /internal address/.test(line)), "the report says a result was left out");
+});
+
 test("ai-only never receives a network: no search, no fetch; its report is labelled as not verified and has no source, even when the model writes addresses", async () => {
   const store = new MemoryBookStore();
   const forbidden = forbiddenNetwork();

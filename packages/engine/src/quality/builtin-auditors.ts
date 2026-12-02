@@ -44,18 +44,19 @@ export interface BuiltinAuditorDefinition {
 }
 
 /**
- * Which sentinel wildcards («Fuori dal coro») a built-in auditor does the job of, by slug. A loop that asks both would ask twice for the same check:
- * `selectAuditors` skips the auditor when the sentinel is already in the room (or drops the sentinel, when the caller prefers the auditors).
+ * The Guardians of the editorial team whose themes a built-in auditor shares, by slug: a hint the interface may show («related Guardian»), never a
+ * reason to call one and not the other. The auditor checks criteria with evidence and gives findings; the Guardian takes part creatively (it defends,
+ * contests, proposes) and gives no findings — they are different jobs, and a run that selects both calls both (B37).
  *
- *   plot-keeper              covers ledger-keeper       (setups and payoffs, promises)
- *   continuity-keeper        covers continuity-keeper   (contradictions with the text and the canon)
- *   secrets-knowledge-keeper covers secrets-guardian    (premature reveals, impossible knowledge)
- *   fact-check-sources       covers domain-expert       (technical and factual plausibility)
- *   themes-symbolism         covers moral-stress-test   (dilemmas and themes tested, not stated)
+ *   plot-keeper              shares with ledger-keeper       (setups and payoffs, promises)
+ *   continuity-keeper        shares with continuity-keeper   (the coherence of events and characters)
+ *   secrets-knowledge-keeper shares with secrets-guardian    (the design of the reveals)
+ *   fact-check-sources       shares with domain-expert       (plausibility)
+ *   themes-symbolism         shares with moral-stress-test   (dilemmas and themes)
  *
- * The provocateurs propose and are never covered: the Devil's Advocate stays a wildcard, it is not an auditor.
+ * The Provocateurs share nothing with the auditors: the Devil's Advocate is a Provocateur, not an auditor.
  */
-export const AUDITOR_WILDCARD_COVERS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+export const AUDITOR_RELATED_GUARDIANS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "plot-keeper": Object.freeze(["ledger-keeper"]),
   "continuity-keeper": Object.freeze(["continuity-keeper"]),
   "secrets-knowledge-keeper": Object.freeze(["secrets-guardian"]),
@@ -64,7 +65,10 @@ export const AUDITOR_WILDCARD_COVERS: Readonly<Record<string, readonly string[]>
 });
 
 const PROSE: readonly AuditorContentType[] = ["prose"];
-const PLANNING: readonly AuditorContentType[] = ["prose", "synopsis", "design"];
+/** The plan of the book at every level, the Script of a scene included (B14: continuity, motivations, secrets, obligations, causality at script level). */
+const PLANNING: readonly AuditorContentType[] = ["prose", "synopsis", "design", "script"];
+/** Prose, and the direction of its scenes (dialogue, point of view and voices are judged at script level too: intentions, not sentences). */
+const PROSE_AND_SCRIPT: readonly AuditorContentType[] = ["prose", "script"];
 const PASSAGE: readonly AuditorScope[] = ["chapter", "scene", "paragraph"];
 
 /** The twenty-one built-in auditors, in their order of presentation (their `order` is their priority). */
@@ -182,7 +186,7 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     evidence: "quote",
     severity: { default: "low" },
     scopes: PASSAGE,
-    contentTypes: PROSE,
+    contentTypes: PROSE_AND_SCRIPT,
     maxFindings: 10,
     en: {
       name: "Dialogue and subtext",
@@ -290,7 +294,7 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     evidence: "quote",
     severity: { default: "medium" },
     scopes: PASSAGE,
-    contentTypes: PROSE,
+    contentTypes: PROSE_AND_SCRIPT,
     maxFindings: 10,
     en: {
       name: "Point of view and narrator",
@@ -329,7 +333,7 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     contentTypes: PLANNING,
     mode: "verify_and_propose",
     maxFindings: 10,
-    covers: AUDITOR_WILDCARD_COVERS["plot-keeper"],
+    covers: AUDITOR_RELATED_GUARDIANS["plot-keeper"],
     en: {
       name: "Plot keeper",
       description: "The Custode della trama: keeps the ledger of threads, setups, payoffs, promises and causes, and finds the details already written that could weave the story tighter.",
@@ -368,7 +372,7 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     scopes: ["book", "chapter", "scene", "paragraph"],
     contentTypes: PLANNING,
     maxFindings: 12,
-    covers: AUDITOR_WILDCARD_COVERS["continuity-keeper"],
+    covers: AUDITOR_RELATED_GUARDIANS["continuity-keeper"],
     en: {
       name: "Continuity keeper",
       description: "Checks the text against itself, the earlier chapters and the canon: facts, who is where, states that carry over, behaviour.",
@@ -406,7 +410,7 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     contentTypes: PLANNING,
     secrets: "author",
     maxFindings: 10,
-    covers: AUDITOR_WILDCARD_COVERS["secrets-knowledge-keeper"],
+    covers: AUDITOR_RELATED_GUARDIANS["secrets-knowledge-keeper"],
     en: {
       name: "Secrets and knowledge keeper",
       description: "Knows the secrets and their thresholds, and prevents premature reveals, impossible knowledge and unfair clues.",
@@ -513,7 +517,7 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     evidence: "quote",
     severity: { default: "low" },
     scopes: PASSAGE,
-    contentTypes: PROSE,
+    contentTypes: PROSE_AND_SCRIPT,
     maxFindings: 10,
     en: {
       name: "Voices keeper",
@@ -585,7 +589,7 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     evidence: "reference",
     severity: { default: "medium" },
     scopes: ["saga", "book", "chapter", "scene"],
-    contentTypes: ["prose", "synopsis", "design", "research"],
+    contentTypes: ["prose", "synopsis", "design", "research", "script"],
     maxFindings: 10,
     en: {
       name: "Universe and saga keeper",
@@ -699,7 +703,7 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     contentTypes: PLANNING,
     activation: { standalone: true, loop: false },
     maxFindings: 8,
-    covers: AUDITOR_WILDCARD_COVERS["themes-symbolism"],
+    covers: AUDITOR_RELATED_GUARDIANS["themes-symbolism"],
     en: {
       name: "Themes and symbolism",
       description: "Tests the themes, the dilemmas and the symbols: are they tested rather than stated, and do they keep and grow their meaning?",
@@ -734,9 +738,9 @@ export const BUILTIN_AUDITORS: readonly BuiltinAuditorDefinition[] = [
     evidence: "reference",
     severity: { default: "medium" },
     scopes: ["book", "chapter", "scene", "paragraph"],
-    contentTypes: ["prose", "synopsis", "design", "research"],
+    contentTypes: ["prose", "synopsis", "design", "research", "script"],
     maxFindings: 10,
-    covers: AUDITOR_WILDCARD_COVERS["fact-check-sources"],
+    covers: AUDITOR_RELATED_GUARDIANS["fact-check-sources"],
     en: {
       name: "Fact-check and sources",
       description: "Checks verifiable claims, anachronisms and technical plausibility against the book's research, and asks for research where it is missing.",

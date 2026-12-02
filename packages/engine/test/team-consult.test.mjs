@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
 
-// A consultation of the room from a book: the wildcards of the book (built-in, the account's, the book's files), the material of the target, the context
-// every voice shares, and the secrets each voice may know. Nothing is written: a book that never used the room stays as it was.
+// A quick consultation of the voices of the editorial team from a book: the Provocateurs and Guardians of the book (built-in, the account's, the book's
+// files — the old voices not migrated yet included), the material of the target, the context every voice shares, and the secrets each voice may know.
+// Nothing is written: a book that never consulted them stays as it was. Moved here from the consultation of the old container (wildcards-consult).
 
 const {
-  IDEAS_JOURNAL_FILE, appendIdeasJournal, consultWildcards, decideWildcardIdeas, emptyWildcard, loadBookSnapshot, loadWildcardPanel, mergeBookFileVersions,
-  parseIdeasJournal, serializeWildcard, wildcardMaterial, wildcardRoomSecrets, wildcardTargetLabel,
+  IDEAS_JOURNAL_FILE, appendIdeasJournal, builtinTeamProfiles, consultTeam, decideWildcardIdeas, emptyTeamProfile, loadBookSnapshot, loadTeamPanel, mergeBookFileVersions,
+  parseIdeasJournal, serializeTeamProfile, wildcardMaterial, wildcardRoomSecrets, wildcardTargetLabel,
 } = engine;
 
 const chapterRef = (number) => `chapter:${String(number).padStart(3, "0")}-ch`;
@@ -31,21 +32,28 @@ function book(extra = {}) {
   });
 }
 
-test("the wildcards of a book: the built-in ones, changed and added to by the author's account and by the book's files", async () => {
-  const poet = serializeWildcard({ ...engine.builtinWildcards("en").find((profile) => profile.slug === "poet"), enabled: false });
-  const lawyer = serializeWildcard({ ...emptyWildcard("en", "sentinel"), id: "wildcard:custom:lawyer", slug: "lawyer", name: "The Lawyer", domain: "criminal law" });
-  const store = book({ "wildcards/poet.md": poet, "wildcards/lawyer.md": lawyer, "wildcards/notes/ignored.md": "nested files are not wildcards" });
+test("the voices of a book: the built-in ones, changed and added to by the author's account, by the book's files and by its old voices not migrated yet", async () => {
+  const poet = serializeTeamProfile({ ...builtinTeamProfiles("en").find((profile) => profile.slug === "poet"), enabled: false });
+  const lawyer = serializeTeamProfile({ ...emptyTeamProfile("guardian", "en"), id: "guardian:custom:lawyer", slug: "lawyer", name: "The Lawyer", domain: "criminal law" });
+  const old = "---\ntype: wildcard\nid: wildcard:custom:pirate\nname: The Pirate\ngroup: provocateur\nmandate: Steals the scene.\n---\n\nTake what you want.\n";
+  const store = book({ "provocateurs/poet.md": poet, "guardians/lawyer.md": lawyer, "provocateurs/notes/ignored.md": "nested files are not voices", "wildcards/pirate.md": old });
   const snapshot = await loadBookSnapshot(store);
-  const account = [{ ...emptyWildcard("en"), id: "wildcard:custom:hacker", slug: "hacker", name: "The Hacker" }];
-  const panel = await loadWildcardPanel(store, snapshot, { account });
-  assert.equal(panel.length, 16);
+  const account = [{ ...emptyTeamProfile("provocateur", "en"), id: "provocateur:custom:hacker", slug: "hacker", name: "The Hacker" }];
+  const panel = await loadTeamPanel(store, snapshot, { account });
+  assert.equal(panel.length, 19);
   assert.equal(panel.find((profile) => profile.slug === "poet").enabled, false);
   assert.equal(panel.find((profile) => profile.slug === "poet").builtin, true);
   assert.equal(panel.find((profile) => profile.slug === "lawyer").source, "book");
-  assert.equal(panel.find((profile) => profile.slug === "lawyer").path, "wildcards/lawyer.md");
+  assert.equal(panel.find((profile) => profile.slug === "lawyer").family, "guardian");
+  assert.equal(panel.find((profile) => profile.slug === "lawyer").path, "guardians/lawyer.md");
   assert.equal(panel.find((profile) => profile.slug === "hacker").source, "account");
-  // A book without any file of the room has the fourteen built-in ones.
-  assert.equal((await loadWildcardPanel(book(), await loadBookSnapshot(book()))).length, 14);
+  const pirate = panel.find((profile) => profile.slug === "pirate");
+  assert.equal(pirate.id, "provocateur:custom:pirate", "an old voice of the author's is read in its family before the migration");
+  assert.equal(pirate.legacyId, "wildcard:custom:pirate");
+  // A book without any file of the team has the sixteen built-in voices: nine Provocateurs and seven Guardians.
+  const plain = await loadTeamPanel(book(), await loadBookSnapshot(book()));
+  assert.equal(plain.length, 16);
+  assert.equal(plain.filter((profile) => profile.family === "provocateur").length, 9);
 });
 
 test("the secrets a voice may know: the threshold lists only those already revealed at the chapter; the author's list every one with its rule", async () => {
@@ -81,33 +89,35 @@ test("the material of each target, and how a person names it in the language of 
   assert.equal(wildcardTargetLabel({ kind: "selection", chapter: 2, paragraph: 2 }, italian), "Selezione — Capitolo 2: The Harbour, scena 2: The Night");
 });
 
-test("a consultation: the voices of a preset, each told what it may know; the ideas rejected before; nothing written to the book", async () => {
+test("a consultation: the voices of a room, each told what it may know through its family's task; the ideas rejected before; nothing written to the book", async () => {
   const rejected = appendIdeasJournal(null, {
     id: "room-old", at: "2026-11-20T10:00:00.000Z", by: "author", target: { kind: "chapter", label: "Chapter 2", chapter: 2 }, voices: ["subversive"],
-    ideas: [{ id: "idea-0000000000000001", kind: "idea", persona: { id: "wildcard:subversive", slug: "subversive", name: "The Subversive", group: "provocateur" }, title: "Tell it backwards", idea: "Start from the flood.", why: "w", changes: { chapters: [2], secrets: [], summary: "" }, risk: "r", audacity: 9, advisory: true, decision: { verdict: "rejected", reason: "Not this book.", by: "author", at: "2026-11-20T10:05:00.000Z" } }],
+    ideas: [{ id: "idea-0000000000000001", kind: "idea", persona: { id: "provocateur:subversive", slug: "subversive", name: "The Subversive", group: "provocateur" }, title: "Tell it backwards", idea: "Start from the flood.", why: "w", changes: { chapters: [2], secrets: [], summary: "" }, risk: "r", audacity: 9, advisory: true, decision: { verdict: "rejected", reason: "Not this book.", by: "author", at: "2026-11-20T10:05:00.000Z" } }],
   }, new Date("2026-11-28T00:00:00.000Z"));
   const store = book({ [IDEAS_JOURNAL_FILE]: rejected });
   const before = store.toObject();
   const ai = createFakeAutopilotAi();
-  const result = await consultWildcards({ store, ai, target: { kind: "chapter", chapter: 2 }, preset: "quality-check", by: "author", bookId: "book", now: () => new Date("2026-11-28T08:00:00.000Z") });
-  assert.deepEqual(result.asked.map((profile) => profile.slug), ["ledger-keeper", "continuity-keeper", "secrets-guardian", "domain-expert"]);
+  // The old room of the checks (`quality-check`) is read as the defence of what works: four Guardians.
+  const result = await consultTeam({ store, ai, target: { kind: "chapter", chapter: 2 }, preset: "quality-check", by: "author", bookId: "book", now: () => new Date("2026-11-28T08:00:00.000Z") });
+  assert.deepEqual(result.asked.map((profile) => profile.slug), ["authors-advocate", "continuity-keeper", "ledger-keeper", "secrets-guardian"]);
   assert.equal(ai.calls.length, 4);
   for (const call of ai.calls) {
-    assert.equal(call.cacheKey, "book/wildcards");
+    assert.equal(call.cacheKey, "book/team");
+    assert.equal(call.capability, "guardians");
     assert.match(call.user, /WHAT THE ROOM READS: chapter — Chapter 2: The Harbour/);
     assert.match(call.user, /The Office ===[\s\S]*ledger closed/);
     assert.match(call.user, /ALREADY REJECTED[\s\S]*Tell it backwards/);
     assert.match(call.user, /Mira Vale/, "the canon is shared");
   }
-  const guardian = ai.calls.find((call) => call.label === "wildcards:secrets-guardian").user;
+  const guardian = ai.calls.find((call) => call.label === "team:guardian:secrets-guardian").user;
   assert.match(guardian, /sea wall cracked years ago/);
-  for (const call of ai.calls.filter((entry) => entry.label !== "wildcards:secrets-guardian")) {
+  for (const call of ai.calls.filter((entry) => entry.label !== "team:guardian:secrets-guardian")) {
     assert.doesNotMatch(call.user, /sea wall cracked/, call.label);
     assert.match(call.user, /Orrin owes the council/, "a secret already revealed is known");
   }
   assert.equal(result.ideas.length, 8);
-  assert.ok(result.ideas.every((idea) => idea.kind === "finding" && idea.changes.chapters[0] === 2));
-  assert.deepEqual(result.entry.voices, result.asked.map((profile) => profile.slug));
+  assert.ok(result.ideas.every((idea) => idea.kind !== "finding" && idea.persona.group === "guardian"), "a Guardian gives no findings");
+  assert.deepEqual(result.entry.voices, result.asked.map((profile) => profile.id));
   assert.equal(result.entry.preset, "quality-check");
   assert.equal(result.entry.at, "2026-11-28T08:00:00.000Z");
   assert.ok(result.entry.ideas.every((idea) => !idea.decision));
@@ -117,7 +127,7 @@ test("a consultation: the voices of a preset, each told what it may know; the id
 
 test("the decisions taken on a consultation go into the journal with it, and two devices' journals merge without a conflict", async () => {
   const store = book();
-  const result = await consultWildcards({ store, ai: createFakeAutopilotAi(), target: { kind: "paragraph", chapter: 2, paragraph: 1 }, voices: ["poet", "naive"], by: "copilot" });
+  const result = await consultTeam({ store, ai: createFakeAutopilotAi({ teamVoice: (name) => ({ ideas: [1, 2].map((index) => ({ title: `${name} ${index}`, idea: `Idea ${index} of ${name}.`, why: "w", impact: "i" })) }) }), target: { kind: "paragraph", chapter: 2, paragraph: 1 }, voices: ["poet", "naive"], by: "copilot" });
   assert.equal(result.target.label, "Chapter 2: The Harbour, scene 1: The Office");
   const [first, second] = result.ideas;
   const at = "2026-11-28T09:00:00.000Z";
@@ -131,13 +141,13 @@ test("the decisions taken on a consultation go into the journal with it, and two
   assert.equal(mergeBookFileVersions("bible/world.md", "a", "b"), null);
 });
 
-test("a book file of the room that cannot be read is never asked, and the warning names it", async () => {
-  const store = book({ "wildcards/broken.md": "---\nname: [unclosed\ngroup: provocateur\n---\nBody" });
+test("a book file of the team that cannot be read is never asked, and the warning names it", async () => {
+  const store = book({ "provocateurs/broken.md": "---\nname: [unclosed\n---\nBody" });
   const ai = createFakeAutopilotAi();
-  const result = await consultWildcards({ store, ai, target: { kind: "chapter", chapter: 1 }, voices: ["broken", "poet"], by: "author" });
+  const result = await consultTeam({ store, ai, target: { kind: "chapter", chapter: 1 }, voices: ["broken", "poet"], by: "author" });
   assert.deepEqual(result.asked.map((profile) => profile.slug), ["poet"]);
-  assert.ok(result.warnings.some((warning) => warning.startsWith("wildcards/broken.md:")));
-  const none = await consultWildcards({ store, ai, target: { kind: "chapter", chapter: 1 }, voices: ["broken"], by: "author" });
+  assert.ok(result.warnings.some((warning) => warning.startsWith("provocateurs/broken.md:")));
+  const none = await consultTeam({ store, ai, target: { kind: "chapter", chapter: 1 }, voices: ["broken"], by: "author" });
   assert.equal(none.asked.length, 0);
   assert.equal(none.ideas.length, 0);
 });

@@ -17,7 +17,7 @@ test("the Director may keep an earlier version over a worse new one, and the reg
     if (round < 3) return { verdict: "revise", score: round === 2 ? 8.5 : 6, summary: `Round ${round}.`, decisions, instructions: ["Sharpen the middle."], preserve: [] };
     return { verdict: "approve", score: 7, summary: "Round 3 lost the voice of round 2: round 2's version is kept.", decisions, instructions: [], preserve: [], best_candidate: "cand-r2" };
   } });
-  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "synopsis", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 3, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false } }, { createdBy: "author" });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "synopsis", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 3, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } }, { createdBy: "author" });
   const state = await engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), now: () => NOW }, created.state.config.runId);
   assert.equal(state.proposed, "cand-r2", JSON.stringify(state.candidates.map((candidate) => candidate.id)));
   const regression = state.regressions?.find((entry) => entry.round === 3);

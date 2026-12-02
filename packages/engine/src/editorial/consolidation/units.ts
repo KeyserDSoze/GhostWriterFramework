@@ -86,3 +86,39 @@ export function uidForNewChapter(entry?: Pick<OutlineChapterEntry, "frontmatter"
   const uid = entry ? entryUid(entry) : undefined;
   return uid && !taken.has(uid) ? uid : newUid("chapter");
 }
+
+/**
+ * The uids NEW Synopsis entries take (D16), the counterpart of `uidForNewChapter`: the entry made at the number of a written chapter takes that chapter's
+ * uid when no entry of the Synopsis holds it (one identity for the chapter in Design and Writing), else a new one; a uid given once in a series is not
+ * given again. The `uidFor` of `composeOutlineEdits`. `chapters`: the written chapters (number and uid); `entries`: the entries of the Synopsis now.
+ */
+export function newEntryUids(chapters: readonly { number: number; uid?: string }[], entries: readonly Pick<OutlineChapterEntry, "frontmatter">[]): (number: number) => string {
+  const taken = new Set(entries.flatMap((entry) => entryUid(entry) ?? []));
+  const written = new Map<number, string>();
+  for (const chapter of chapters) if (isUid(chapter.uid, "chapter") && !written.has(chapter.number)) written.set(chapter.number, chapter.uid!);
+  return (number) => {
+    const uid = written.get(number);
+    const given = uid && !taken.has(uid) ? uid : newUid("chapter");
+    taken.add(given);
+    return given;
+  };
+}
+
+/**
+ * `newEntryUids` for a host that has not read the entries (the personal server reads only what a series rewrites): `compose` runs the series with the
+ * `uidFor` it is given; only when the series adds an entry at the number of a written chapter that has a uid are the entries read (`entries`, once) and
+ * the series composed again with the uids they hold, so an outline of thousands of chapters is not read for an append.
+ */
+export async function composeWithEntryUids<T>(
+  compose: (uidFor: (number: number) => string) => Promise<T>,
+  chapters: readonly { number: number; uid?: string }[],
+  entries: () => Promise<readonly Pick<OutlineChapterEntry, "frontmatter">[]>,
+): Promise<T> {
+  const written = new Set(chapters.filter((chapter) => isUid(chapter.uid, "chapter")).map((chapter) => chapter.number));
+  let atWritten = false;
+  const first = await compose((number) => {
+    if (written.has(number)) atWritten = true;
+    return newUid("chapter");
+  });
+  return atWritten ? compose(newEntryUids(chapters, await entries())) : first;
+}

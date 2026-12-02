@@ -1,5 +1,6 @@
 import { readerRoundsOf } from "./config.js";
 import { editorialPreset, runMaterializer } from "./presets.js";
+import { EDITORIAL_RESEARCH_OPEN, researchFactsUnverified } from "./research.js";
 import { roundOf, stepKey, stepRecord } from "./state.js";
 import type { EditorialPhase, EditorialRole, EditorialRunState, EditorialRunStatus, EditorialStep } from "./types.js";
 
@@ -7,21 +8,24 @@ import type { EditorialPhase, EditorialRole, EditorialRunState, EditorialRunStat
  * The planner of the editorial loop: pure, it reads the state of a run and says what comes next — a batch of independent steps of one phase
  * (the driver may run them at the same time), the steps it skips and why, or the stop with its status. It never calls a model.
  *
- * A round is `materialize → review → [reader-ideas] → decide → [research → redecide] → [final-materialize → final-validate]`:
+ * A round is `[ideate → provoke → guard] → materialize → review → [counter] → [reader-ideas] → decide → [research → redecide] → [final-materialize → final-validate]`:
+ * - `ideate`, `provoke`, `guard`: only in the presets that discuss first (the Scripting, §6.3): the Brainstormer, each Provocateur, each Guardian, before
+ *   the version is made — then only the readers and the auditors review it;
  * - `materialize`: the Brainstormer (design) or the Ghostwriter (prose) makes the version of the round from the previous one and the decisions;
- * - `review`: every selected provocateur, sentinel, the weaver, every reader (its spontaneous reading) and every auditor, each a call of its own;
+ * - `review`: every selected Provocateur, the Brainstormer when it takes part without making the version (its improvements, §7.2), every Guardian
+ *   (unless they answer the Provocateurs), every reader (its spontaneous reading) and every auditor, each a call of its own;
+ * - `counter`: with `guardianDialogue`, every Guardian after the Provocateurs, with their proposals and the previous version (§5.1, §6.3);
  * - `reader-ideas`: the readers' separate review of the ideas of the round, when it is asked;
  * - `decide`: the Director decides on every relevant idea and finding, says what the next version must do, and may ask for research;
  * - `research` and `redecide`: in the last round, the research the Director asked is carried out and the Director decides again with it
  *   (in an earlier round the research feeds the next round instead);
  * - `final-materialize` and `final-validate`: only in the last round with the forced final decision, inside that round — never a round N+1.
+ * A Guardian is never skipped because an auditor is selected: a Guardian takes part creatively, an auditor checks (B37).
  */
 
 export interface EditorialPlannerContext {
-  /** Participants that cannot be called, by `role:participant`, with the reason in words (missing profile, disabled, not applicable). */
+  /** Participants that cannot be called, by `role:participant`, with the reason in words (missing profile, disabled, not for this workflow). */
   unavailable?: ReadonlyMap<string, string>;
-  /** Sentinels whose job a selected auditor does, by slug → the auditor id: the sentinel is skipped, never called twice for the same job. */
-  covered?: ReadonlyMap<string, string>;
   /** The host asks the run to stop: `cancel` ends it, `pause` keeps it to be resumed. */
   stopRequested?: "cancel" | "pause";
   /** Minutes the run has worked, for `limits.maxMinutes`. */
@@ -41,18 +45,48 @@ function step(round: number, phase: EditorialPhase, role: EditorialRole, partici
   return { key: stepKey(round, phase, role, participant), round, phase, role, participant, ...extra };
 }
 
+/** Whether a run discusses its work before it makes the version (`EditorialPreset.flow`, the Scripting): only when it makes one. */
+function discussesFirst(state: EditorialRunState): boolean {
+  const preset = editorialPreset(state.config.preset);
+  return preset.flow === "discuss-first" && runMaterializer(preset, state.config.mode) !== null;
+}
+
+/**
+ * The discussion before the version of a round, in the presets that discuss first (§6.3): the Brainstormer (`ideate`), then each Provocateur (`provoke`),
+ * then each Guardian (`guard`, with what they proposed) — each phase after the one before, each voice a call of its own.
+ */
+function discussionPhases(state: EditorialRunState, round: number): Array<{ phase: EditorialPhase; steps: EditorialStep[] }> {
+  if (!discussesFirst(state)) return [];
+  const { participants } = state.config;
+  return [
+    { phase: "ideate", steps: participants.brainstormer ? [step(round, "ideate", "brainstormer", participants.brainstormer)] : [] },
+    { phase: "provoke", steps: participants.provocateurs.map((slug) => step(round, "provoke", "provocateur", slug)) },
+    { phase: "guard", steps: participants.guardians.map((slug) => step(round, "guard", "guardian", slug)) },
+  ];
+}
+
 /** The participants of the review phase of a round, before what is done or skipped is taken out. */
 function reviewSteps(state: EditorialRunState, round: number): EditorialStep[] {
   const { participants } = state.config;
   const preset = editorialPreset(state.config.preset);
   const steps: EditorialStep[] = [];
-  for (const slug of participants.provocateurs) steps.push(step(round, "review", "provocateur", slug));
-  for (const slug of participants.sentinels) steps.push(step(round, "review", "sentinel", slug));
-  if (participants.weaver) steps.push(step(round, "review", "weaver", "weaver"));
-  if (round <= readerRoundsOf(state.config) && preset.readersRead !== "summaries") for (const slug of participants.readers) steps.push(step(round, "review", "reader", slug));
-  if (round <= readerRoundsOf(state.config) && preset.readersRead === "summaries") for (const slug of participants.readers) steps.push(step(round, "review", "reader", slug));
+  // A run that discussed before the version has heard its voices: only the readers and the auditors review it.
+  if (!discussesFirst(state)) {
+    for (const slug of participants.provocateurs) steps.push(step(round, "review", "provocateur", slug));
+    // The Brainstormer proposes improvements with the global context when it takes part without making the version (a writing run, §7.2; A35).
+    const materializer = runMaterializer(preset, state.config.mode);
+    if (participants.brainstormer && materializer !== "brainstormer") steps.push(step(round, "review", "brainstormer", participants.brainstormer));
+    if (!participants.guardianDialogue) for (const slug of participants.guardians) steps.push(step(round, "review", "guardian", slug));
+  }
+  if (round <= readerRoundsOf(state.config)) for (const slug of participants.readers) steps.push(step(round, "review", "reader", slug));
   for (const id of participants.auditors) steps.push(step(round, "review", "auditor", id));
   return steps;
+}
+
+/** The Guardians that answer the Provocateurs in a round (`guardianDialogue`): after the review, with its proposals. */
+function counterSteps(state: EditorialRunState, round: number): EditorialStep[] {
+  const { participants } = state.config;
+  return participants.guardianDialogue && !discussesFirst(state) ? participants.guardians.map((slug) => step(round, "counter", "guardian", slug)) : [];
 }
 
 function materializerOf(state: EditorialRunState): { role: "brainstormer" | "ghostwriter"; participant: string } | null {
@@ -89,6 +123,17 @@ function approved(state: EditorialRunState, round: number): boolean {
   return decision.score !== null && decision.score >= state.config.targets.score;
 }
 
+/**
+ * With facts blocking (`research.factsBlocking`), a version is not approved while a research the Director asked ended without its facts (failed,
+ * refused, insufficient, unavailable): the run stops for the author, saying which (a version that rests on unverified claims is never approved).
+ */
+function factsBlocked(state: EditorialRunState): EditorialPlan | null {
+  if (!state.config.research.factsBlocking) return null;
+  const unverified = researchFactsUnverified(state);
+  if (!unverified.length) return null;
+  return { kind: "stop", status: "needs_human", code: "facts_unverified", message: `The Director approved, but facts the work depends on could not be verified: ${unverified.map((entry) => `«${entry.query.slice(0, 120)}» (${entry.status}${entry.problem ? `: ${entry.problem.slice(0, 160)}` : ""})`).join("; ")}. The author decides.` };
+}
+
 function converged(state: EditorialRunState, round: number): boolean {
   if (round < 2) return false;
   const record = roundOf(state, round);
@@ -112,10 +157,14 @@ function overBudget(state: EditorialRunState, context: EditorialPlannerContext):
 function reserveAfter(state: EditorialRunState, round: number, phase: EditorialPhase): number {
   const last = round === state.config.rounds.count;
   const forced = last && state.config.rounds.forceFinalDecision && materializerOf(state) !== null;
-  const order: EditorialPhase[] = ["materialize", "review", "reader-ideas", "decide", "research", "redecide", "final-materialize", "final-validate"];
+  const order: EditorialPhase[] = ["ideate", "provoke", "guard", "materialize", "review", "counter", "reader-ideas", "decide", "research", "redecide", "final-materialize", "final-validate"];
   const index = order.indexOf(phase);
   let reserve = 0;
+  // The discussion before the version never takes the call of the version itself.
+  if (index < order.indexOf("materialize") && materializerOf(state)) reserve += 1;
   if (index < order.indexOf("decide")) reserve += 1;
+  // The research of the last round is followed by the Director's second decision: research never takes the calls of the decision it feeds (A41).
+  if (phase === "research" && last) reserve += 1;
   if (forced && index < order.indexOf("final-materialize")) reserve += 2;
   else if (forced && phase === "final-materialize") reserve += 1;
   return reserve;
@@ -137,6 +186,22 @@ export function planEditorialSteps(state: EditorialRunState, context: EditorialP
   for (let round = Math.max(1, state.round); round <= lastRound; round += 1) {
     const isLast = round === lastRound;
 
+    // ─ the discussion before the version (the presets that discuss first: the Scripting), phase by phase, each voice a call of its own
+    for (const discussion of discussionPhases(state, round)) {
+      const open: EditorialStep[] = [];
+      for (const candidate of discussion.steps) {
+        if (isFinished(state, candidate.key)) continue;
+        const unavailable = context.unavailable?.get(`${candidate.role}:${candidate.participant}`);
+        if (unavailable) {
+          skips.push({ step: candidate, reason: unavailable });
+          continue;
+        }
+        open.push(candidate);
+      }
+      if (open.length) return budgeted(state, context, round, discussion.phase, open, skips);
+      if (skips.length) return { kind: "steps", steps: [], skips };
+    }
+
     // ─ materialize
     if (materializer) {
       const make = step(round, "materialize", materializer.role, materializer.participant);
@@ -155,14 +220,23 @@ export function planEditorialSteps(state: EditorialRunState, context: EditorialP
         skips.push({ step: candidate, reason: unavailable });
         continue;
       }
-      const coveredBy = candidate.role === "sentinel" ? context.covered?.get(candidate.participant) : undefined;
-      if (coveredBy && config.participants.auditors.includes(coveredBy)) {
-        skips.push({ step: candidate, reason: `Its job is done by the auditor ${coveredBy}, which is selected: it is not called twice.` });
-        continue;
-      }
       review.push(candidate);
     }
     if (review.length) return budgeted(state, context, round, "review", review, skips);
+    if (skips.length) return { kind: "steps", steps: [], skips };
+
+    // ─ the Guardians answer the Provocateurs (when the run asks for it), each a call of its own
+    const counter: EditorialStep[] = [];
+    for (const candidate of counterSteps(state, round)) {
+      if (isFinished(state, candidate.key)) continue;
+      const unavailable = context.unavailable?.get(`${candidate.role}:${candidate.participant}`);
+      if (unavailable) {
+        skips.push({ step: candidate, reason: unavailable });
+        continue;
+      }
+      counter.push(candidate);
+    }
+    if (counter.length) return budgeted(state, context, round, "counter", counter, skips);
     if (skips.length) return { kind: "steps", steps: [], skips };
 
     // ─ the readers' separate review of the ideas
@@ -180,14 +254,16 @@ export function planEditorialSteps(state: EditorialRunState, context: EditorialP
     if (failedFor(state, decide.key)) return { kind: "stop", status: "failed", code: "director_failed", message: `The Director could not decide round ${round}: ${stepRecord(state, decide.key)?.reason ?? "the reply was not usable"}.` };
     const decision = roundOf(state, round)?.decision;
 
-    // ─ research asked in this round, carried out within the run's budget
-    const requested = state.research.filter((entry) => entry.round === round && entry.status === "requested");
+    // ─ research asked in this round, carried out within the run's budget (a request a drive began and never recorded — `running` — is planned
+    // again: its step adopts the report the research saved, §12)
+    const requested = state.research.filter((entry) => entry.round === round && EDITORIAL_RESEARCH_OPEN.has(entry.status));
     if (requested.length && config.participants.researcher) {
       const steps = requested.map((entry) => step(round, "research", "researcher", entry.id, { research: entry.id }));
       const open = steps.filter((entry) => !isFinished(state, entry.key));
       if (open.length) return budgeted(state, context, round, "research", open, skips);
     }
-    if (isLast && config.participants.researcher && state.research.some((entry) => entry.round === round && entry.status !== "requested" && entry.status !== "skipped")) {
+    // The Director decides again with what the research brought — or with why it brought nothing (a refusal, a failure: §12).
+    if (isLast && config.participants.researcher && state.research.some((entry) => entry.round === round && !EDITORIAL_RESEARCH_OPEN.has(entry.status) && entry.status !== "skipped")) {
       const redecide = step(round, "redecide", "director", config.participants.director);
       if (!isFinished(state, redecide.key)) return budgeted(state, context, round, "redecide", [redecide], skips);
     }
@@ -197,6 +273,7 @@ export function planEditorialSteps(state: EditorialRunState, context: EditorialP
     if (closing?.verdict === "needs_author") return { kind: "stop", status: "needs_human", code: "needs_author", message: closing.questions.length ? `The Director asks the author: ${closing.questions.join(" ")}` : "The Director asks the author to decide.", ...pendingSkips() };
 
     if (!isLast) {
+      if (config.rounds.mode === "up-to" && approved(state, round) && factsBlocked(state)) return factsBlocked(state)!;
       if (config.rounds.mode === "up-to" && approved(state, round)) return { kind: "stop", status: "approved", code: "approved", message: `The Director approved the version of round ${round}.`, ...pendingSkips() };
       if (config.rounds.mode === "up-to" && converged(state, round)) return { kind: "stop", status: "completed_proposed", code: "converged", message: `Round ${round} confirmed the version and accepted nothing new: the work converged.`, ...pendingSkips() };
       continue;
@@ -218,6 +295,7 @@ export function planEditorialSteps(state: EditorialRunState, context: EditorialP
         if (!isFinished(state, finalValidate.key)) return budgeted(state, context, round, "final-validate", [finalValidate], skips);
       }
     }
+    if (approved(state, round) && factsBlocked(state)) return factsBlocked(state)!;
     if (approved(state, round)) return { kind: "stop", status: "approved", code: "approved", message: `The Director approved the final version (round ${round}).`, ...pendingSkips() };
     return { kind: "stop", status: "completed_proposed", code: "rounds", message: `The ${lastRound} rounds are done: the best version is proposed.`, ...pendingSkips() };
   }
@@ -235,7 +313,7 @@ function budgeted(state: EditorialRunState, context: EditorialPlannerContext, ro
   if (reason) return exhausted(reason);
   const left = state.config.limits.maxCalls - state.usage.calls;
   const reserve = reserveAfter(state, round, phase);
-  const optional = phase === "review" || phase === "reader-ideas" || phase === "research";
+  const optional = phase === "ideate" || phase === "provoke" || phase === "guard" || phase === "review" || phase === "counter" || phase === "reader-ideas" || phase === "research";
   if (!optional) {
     // A mandatory step is begun only when the round can still be decided after it: never a version that nobody will judge.
     if (steps.length + reserve > left) return exhausted(`the calls left (${left}) do not pay for the ${phase} of round ${round} and what must follow it`);

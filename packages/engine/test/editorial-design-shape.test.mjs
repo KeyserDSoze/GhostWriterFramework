@@ -35,7 +35,7 @@ test("a plan of scenes for a written chapter starts from its scenes with their i
       { id: "s3", title: "The storm", goal: "The wall cracks.", beats: ["Rain"] },
     ] } };
   } });
-  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "scene-design", mode: "refine", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false } }, { createdBy: "author" });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "scene-design", mode: "refine", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } }, { createdBy: "author" });
   assert.deepEqual(created.problems, []);
   const state = await engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), now: () => NOW }, created.state.config.runId);
   assert.match(seen, /sc-aaaaaaaaaaa1/, "the writer is given the scenes that exist, with their ids");
@@ -48,7 +48,7 @@ test("completing a Synopsis that exists adds only what is missing and never rewr
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
   const before = Object.fromEntries([...store.files.entries()].filter(([path]) => path.startsWith("outline/")));
   const ai = createFakeAutopilotAi();
-  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "synopsis", mode: "complete", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false } }, { createdBy: "author" });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "synopsis", mode: "complete", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } }, { createdBy: "author" });
   assert.deepEqual(created.problems, []);
   await engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), now: () => NOW }, created.state.config.runId);
   const writer = ai.calls.find((request) => request.label === "editorial:synopsis:materialize");

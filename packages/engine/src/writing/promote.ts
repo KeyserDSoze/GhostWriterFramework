@@ -22,7 +22,9 @@ export type WritingPromotionRefusal =
   | { kind: "frozen"; messages: string[] }
   | { kind: "blocked"; messages: string[] }
   | { kind: "invalid"; message: string }
-  | { kind: "conflict"; path?: string };
+  | { kind: "conflict"; path?: string }
+  /** A proposal for the working draft would replace drafts the author has: only with her explicit word (`replaceDraft`). */
+  | { kind: "draft_exists"; paths: string[] };
 
 /** What using a proposal did. */
 export type WritingPromotionResult =
@@ -42,6 +44,11 @@ export interface WritingPromotionInput {
   reviewed?: Readonly<Record<string, string>>;
   /** The author's explicit approvals a ChangeSet may need (`frozen`: write a frozen chapter). */
   approvals?: ReadonlyArray<"frozen">;
+  /**
+   * A proposal for the working draft (a draft from the Script) replaces drafts the author has only when she says so: the previous ones are archived in
+   * `history/drafts`. Without it, `draft_exists` names them and nothing is written.
+   */
+  replaceDraft?: boolean;
 }
 
 function refusalOf(error: unknown): WritingPromotionRefusal | null {
@@ -68,6 +75,9 @@ export async function planWritingPromotion(store: BookStore, input: WritingPromo
     if (refusal) return { status: "refused", refusal };
     throw error;
   }
+  // The author's working draft is hers: a proposal takes its place only when she says so.
+  const replaced = promotion.target === "draft" ? promotion.promoted.filter((path) => path.startsWith("drafts/")) : [];
+  if (replaced.length && !input.replaceDraft) return { status: "refused", refusal: { kind: "draft_exists", paths: replaced } };
   const active = promotion.changes.filter((change) => !/^(?:editorial|history)\//.test(change.path));
   if (active.length) {
     const changeset = createChangeSet({ title: `Use the proposal ${promotion.candidate} of ${promotion.chapter}`, reason: "apply", items: changeSetItemsFromChanges(active) });

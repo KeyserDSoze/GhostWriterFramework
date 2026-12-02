@@ -1,5 +1,7 @@
 import { isValidProfileSlug } from "../book/paths.js";
 import { readRef } from "../refs/refs.js";
+import { resolveTeamRef, type TeamFamily } from "../team/families.js";
+import { DEFAULT_TEAM_PARTICIPANTS, builtinTeamFamilyOf } from "../team/profiles.js";
 import { editorialPreset, modeMaterializes } from "./presets.js";
 import {
   EDITORIAL_MODES,
@@ -14,6 +16,7 @@ import {
   type EditorialParticipants,
   type EditorialPresetId,
   type EditorialResearchPolicy,
+  type EditorialRole,
   type EditorialRoundMode,
   type EditorialRunConfig,
   type EditorialScope,
@@ -30,12 +33,23 @@ export const EDITORIAL_MAX_CALLS = 5000;
 export const EDITORIAL_MAX_CONCURRENCY = 8;
 export const EDITORIAL_MAX_RETRIES = 3;
 export const EDITORIAL_MAX_PROVOCATEURS = 8;
-export const EDITORIAL_MAX_SENTINELS = 8;
+export const EDITORIAL_MAX_GUARDIANS = 8;
 export const EDITORIAL_MAX_READERS = 12;
 export const EDITORIAL_MAX_AUDITORS = 24;
 export const EDITORIAL_MAX_RESEARCH = 10;
 export const EDITORIAL_OBJECTIVE_MAX_CHARS = 4000;
 const DEFAULT_TARGET = 8;
+
+/**
+ * The participants a caller may name: the ones of the run, and the names of schema 1 read as aliases (D10) — `sentinels` are Guardians, `weaver: true`
+ * adds the Guardian «Plot weaver». A configuration that uses them says so in `deprecations`.
+ */
+export type EditorialParticipantsRequest = Partial<EditorialParticipants> & {
+  /** @deprecated Read as `guardians`. */
+  sentinels?: string[];
+  /** @deprecated `true` adds the Guardian «Plot weaver» (`weaver`) to `guardians`. */
+  weaver?: boolean;
+};
 
 /** What a caller asks for (the interface, the MCP tool, the autopilot): every field optional but the preset and the scope. */
 export interface EditorialRunRequest {
@@ -45,7 +59,7 @@ export interface EditorialRunRequest {
   objective?: string;
   project?: { book?: string; saga?: string; branch?: string };
   rounds?: { count?: number; mode?: EditorialRoundMode; forceFinalDecision?: boolean; readerRounds?: number };
-  participants?: Partial<EditorialParticipants>;
+  participants?: EditorialParticipantsRequest;
   targets?: { score?: number; criteria?: Record<string, number> };
   apply?: EditorialApplyPolicy;
   limits?: Partial<EditorialLimits>;
@@ -101,7 +115,7 @@ function resolveInputs(raw: EditorialRunRequest["inputs"], problems: string[]): 
 export interface EditorialSettingsLayer {
   label: "engine" | "account" | "saga" | "book" | "run";
   rounds?: { count?: number; mode?: EditorialRoundMode; forceFinalDecision?: boolean; readerRounds?: number };
-  participants?: Partial<EditorialParticipants>;
+  participants?: EditorialParticipantsRequest;
   targets?: { score?: number; criteria?: Record<string, number> };
   apply?: EditorialApplyPolicy;
   limits?: Partial<EditorialLimits>;
@@ -114,6 +128,8 @@ export interface ResolvedEditorialConfig {
   problems: string[];
   /** Which layer each effective value came from (`rounds.count` → `book`). */
   sources: Record<string, EditorialSettingsLayer["label"]>;
+  /** Names of an older contract the request used, read as their new names (`participants.sentinels` → `participants.guardians`). */
+  deprecations?: string[];
 }
 
 const ENGINE_LIMITS: EditorialLimits = { maxCalls: 200, maxRetries: 1, concurrency: 3 };
@@ -211,12 +227,12 @@ export function resolveEditorialConfig(input: {
   const roles = new Set(preset.defaultRoles);
   const brainstormer = pick(layers, (layer) => layer.participants?.brainstormer, sources, "participants.brainstormer", roles.has("brainstormer") ? "brainstormer:main" : undefined as string | undefined);
   const ghostwriter = pick(layers, (layer) => layer.participants?.ghostwriter, sources, "participants.ghostwriter", undefined as string | undefined);
+  const deprecations: string[] = [];
+  const team = teamParticipants(layers, sources, roles, problems, deprecations);
   const participants: EditorialParticipants = {
     ...(brainstormer !== undefined ? { brainstormer } : {}),
     ...(ghostwriter !== undefined ? { ghostwriter } : {}),
-    provocateurs: uniqueSlugs(pick(layers, (layer) => layer.participants?.provocateurs, sources, "participants.provocateurs", roles.has("provocateur") ? ["devils-advocate", "cliche-hunter"] : []), "participants.provocateurs", EDITORIAL_MAX_PROVOCATEURS, problems),
-    sentinels: uniqueSlugs(pick(layers, (layer) => layer.participants?.sentinels, sources, "participants.sentinels", roles.has("sentinel") ? ["continuity-keeper"] : []), "participants.sentinels", EDITORIAL_MAX_SENTINELS, problems),
-    weaver: pick(layers, (layer) => layer.participants?.weaver, sources, "participants.weaver", roles.has("weaver")),
+    ...team,
     readers: uniqueSlugs(pick(layers, (layer) => layer.participants?.readers, sources, "participants.readers", [] as string[]), "participants.readers", EDITORIAL_MAX_READERS, problems),
     readerIdeaReview: pick(layers, (layer) => layer.participants?.readerIdeaReview, sources, "participants.readerIdeaReview", false),
     auditors: uniqueSlugs(pick(layers, (layer) => layer.participants?.auditors, sources, "participants.auditors", [] as string[]), "participants.auditors", EDITORIAL_MAX_AUDITORS, problems, AUDITOR_ID),
@@ -224,6 +240,8 @@ export function resolveEditorialConfig(input: {
     researcher: pick(layers, (layer) => layer.participants?.researcher, sources, "participants.researcher", false),
   };
   if (!DIRECTOR_ID.test(participants.director)) problems.push(`participants.director «${participants.director}» is not a Director profile id`);
+  // No Brainstormer (`""`): a run whose version it does not make leaves it out (it is not asked to propose); a design run still has the book's.
+  if (participants.brainstormer === "") delete participants.brainstormer;
   if (participants.brainstormer !== undefined && !BRAINSTORMER_ID.test(participants.brainstormer)) problems.push(`participants.brainstormer «${participants.brainstormer}» is not a Brainstormer profile id`);
   if (participants.ghostwriter !== undefined && participants.ghostwriter !== "" && !isValidProfileSlug(participants.ghostwriter)) problems.push(`participants.ghostwriter «${participants.ghostwriter}» is not a ghostwriter slug`);
   if (participants.ghostwriter === "") delete participants.ghostwriter;
@@ -297,7 +315,66 @@ export function resolveEditorialConfig(input: {
     createdAt: input.now,
     createdBy: input.createdBy,
   };
-  return { config, problems, sources };
+  return { config, problems, sources, ...(deprecations.length ? { deprecations } : {}) };
+}
+
+const TEAM_REF = /^(?:provocateur|guardian|wildcard):(?:custom:)?[\p{L}\p{N}][\p{L}\p{N}._-]{0,99}$/u;
+
+/**
+ * The ids or slugs of a family's participants, checked: an old id (`wildcard:poet`) is read as the new one, a voice of the other family is a problem,
+ * as is an id that is none (D10).
+ */
+function teamRefs(values: readonly string[] | undefined, family: TeamFamily, key: string, max: number, problems: string[]): string[] {
+  const list: string[] = [];
+  for (const raw of values ?? []) {
+    const value = String(raw).trim();
+    if (!value) continue;
+    if (!TEAM_REF.test(value) && !isValidProfileSlug(value)) {
+      problems.push(`${key} has an invalid id «${value}»`);
+      continue;
+    }
+    const resolved = value.includes(":") ? resolveTeamRef(value, family) : null;
+    const builtinFamily = value.includes(":") ? undefined : builtinTeamFamilyOf(value);
+    const of = resolved?.family ?? builtinFamily;
+    if (of && of !== family) {
+      problems.push(`${key}: «${value}» is a ${of === "guardian" ? "Guardian" : "Provocateur"}, not a ${family === "guardian" ? "Guardian" : "Provocateur"}`);
+      continue;
+    }
+    const id = resolved?.legacy ? resolved.id : value;
+    if (!list.includes(id)) list.push(id);
+  }
+  if (list.length > max) problems.push(`${key} lists ${list.length} participants: at most ${max}`);
+  return list.slice(0, max);
+}
+
+/**
+ * The voices of the team of a run, over the layers: the Provocateurs, the Guardians and whether the Guardians answer the Provocateurs. The names of the
+ * schema 1 are read as aliases, layer by layer: `sentinels` are Guardians, and `weaver` adds (or, `false`, removes) the Guardian «Plot weaver».
+ */
+function teamParticipants(layers: readonly EditorialSettingsLayer[], sources: Record<string, EditorialSettingsLayer["label"]>, roles: ReadonlySet<EditorialRole>, problems: string[], deprecations: string[]): Pick<EditorialParticipants, "provocateurs" | "guardians" | "guardianDialogue"> {
+  const provocateurs = teamRefs(pick(layers, (layer) => layer.participants?.provocateurs, sources, "participants.provocateurs", roles.has("provocateur") ? [...DEFAULT_TEAM_PARTICIPANTS.provocateurs] : []), "provocateur", "participants.provocateurs", EDITORIAL_MAX_PROVOCATEURS, problems);
+  let guardians: string[] = roles.has("guardian") ? [...DEFAULT_TEAM_PARTICIPANTS.designGuardians] : [];
+  let source: EditorialSettingsLayer["label"] = "engine";
+  for (const layer of layers) {
+    const named = layer.participants;
+    if (!named) continue;
+    if (named.sentinels !== undefined) deprecations.push(`participants.sentinels (${layer.label}) is read as participants.guardians`);
+    if (named.weaver !== undefined) deprecations.push(`participants.weaver (${layer.label}) is read as the Guardian «weaver» in participants.guardians`);
+    const base = named.guardians ?? named.sentinels;
+    if (base === undefined && named.weaver === undefined) continue;
+    let next = base !== undefined ? [...base] : [...guardians];
+    if (named.weaver === true && !next.includes("weaver") && !next.includes("guardian:weaver")) next.push("weaver");
+    if (named.weaver === false) next = next.filter((entry) => entry !== "weaver" && entry !== "guardian:weaver");
+    guardians = next;
+    source = layer.label;
+  }
+  sources["participants.guardians"] = source;
+  const guardianDialogue = pick(layers, (layer) => layer.participants?.guardianDialogue, sources, "participants.guardianDialogue", undefined as boolean | undefined);
+  return {
+    provocateurs,
+    guardians: teamRefs(guardians, "guardian", "participants.guardians", EDITORIAL_MAX_GUARDIANS, problems),
+    ...(guardianDialogue === true ? { guardianDialogue: true } : {}),
+  };
 }
 
 /** The rounds in which the readers read (all of them unless `readerRounds` says fewer). */

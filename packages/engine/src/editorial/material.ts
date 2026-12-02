@@ -11,7 +11,9 @@ import type { BrainstormerProfile } from "../profiles/brainstormer.js";
 import type { DirectorProfile } from "../profiles/director.js";
 import type { GhostwriterProfile } from "../profiles/ghostwriter.js";
 import type { ReaderPersonaProfile } from "../profiles/readers.js";
-import { mergeWildcards, parseWildcard, wildcardFilePaths, type WildcardProfile } from "../profiles/wildcards.js";
+import { loadTeamProfiles } from "../team/migration.js";
+import { parseTeamProfile, type TeamProfile } from "../team/profiles.js";
+import { parseTeamProfileId } from "../team/families.js";
 import { IDEAS_JOURNAL_FILE, parseIdeasJournal, rejectedIdeas } from "../wildcards/journal.js";
 import { IDEAS_ARCHIVE_FILE, memoryBlock, memoryForTarget, readIdeasArchive } from "./memory/index.js";
 import { BIBLE_VISION_FILE, composeAuthorVision, visionBlock, visionFreedom, type AuthorVision } from "../vision/constitution.js";
@@ -24,8 +26,10 @@ import { readSynopsisCandidate, synopsisCandidatePath, type SynopsisCandidate } 
 import { editorialPreset } from "./presets.js";
 import type { EditorialRole, EditorialRunConfig, EditorialRunState } from "./types.js";
 import { resolveGhostwriter } from "../writing/ghostwriter.js";
+import { writingMaterial, type WritingMaterial } from "../writing/sources.js";
 import { INSTRUCTIONS_FILE, instructionTargetOfRun, instructionsBlock, instructionsFor, requireInstructions } from "./instructions/index.js";
 import { entryUid } from "./consolidation/units.js";
+import { scriptBaseOf, scriptScopeText } from "../script/editorial.js";
 
 /**
  * The material of an editorial step: what the book says that the agents need, loaded once for a step and given to each role according to what
@@ -33,8 +37,8 @@ import { entryUid } from "./consolidation/units.js";
  * scope, the base version) come first in every prompt, in a fixed order and without timestamps, so that a provider that caches prompts serves
  * them from its cache; what changes with the round comes after.
  *
- * Who knows what: the materializer, the Director, the sentinels, the weaver and the auditors with author access know the secrets of the book;
- * the provocateurs and the auditors with threshold access know only what the scope may know; a reader of a first reading receives the version
+ * Who knows what: the materializer, the Director, the Guardians and the auditors with author access know the secrets of the book; the
+ * Provocateurs, the other Guardians and the auditors with threshold access know only what the scope may know; a reader of a first reading receives the version
  * and the story up to the scope, nothing of the plan, of the secrets, of the ideas or of what the others think.
  */
 
@@ -43,7 +47,7 @@ export interface EditorialContextProviders {
   /** The saga the book belongs to (its Constitution, shared canon, multi-book threads), for the agents that may know it. */
   saga?: (input: { state: EditorialRunState; snapshot: BookSnapshot; role: EditorialRole }) => Promise<string>;
   /** The obligations and the links of the network for the scope (incoming, here, outgoing), for a role. */
-  graph?: (input: { state: EditorialRunState; snapshot: BookSnapshot; outline: ParsedOutline; role: EditorialRole }) => Promise<string>;
+  graph?: (input: { state: EditorialRunState; snapshot: BookSnapshot; outline: ParsedOutline; role: EditorialRole; access?: "author" | "threshold" }) => Promise<string>;
   /** The memory of the book for the scope: decisions, rejected ideas with their reasons, accepted ones not implemented yet. */
   memory?: (input: { state: EditorialRunState; snapshot: BookSnapshot; role: EditorialRole }) => Promise<string>;
 }
@@ -84,7 +88,11 @@ export interface EditorialMaterial {
   director: DirectorProfile;
   brainstormer: BrainstormerProfile;
   ghostwriter: GhostwriterProfile | null;
-  wildcards: Map<string, WildcardProfile>;
+  /**
+   * The voices of the team in force for the run (both families): the built-in profiles, the account's ones the run recorded when it was created
+   * (`config.profiles`), the saga's and the book's (its new folders, and the old voices not migrated yet).
+   */
+  team: TeamProfile[];
   readers: Map<string, ReaderPersonaProfile>;
   /** The written chapter of the scope, when there is one. */
   chapter?: ChapterInfo;
@@ -176,6 +184,9 @@ async function baseOf(store: BookStore, config: EditorialRunConfig, snapshot: Bo
       }
       return scenes.scenes.some((scene) => scene.text) ? scenes : undefined;
     }
+    case "script":
+      // The Scripts of the chapter's scenes, or the one scene's (the Scripting's own reading of the chapter).
+      return scriptBaseOf(store, config, { snapshot, outline }, scopeChapter(config));
     default:
       return undefined;
   }
@@ -257,6 +268,11 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
   const number = scopeChapter(config);
   const chapter = number !== undefined ? snapshot.chapters.find((entry) => entry.number === number) : undefined;
   const entry = number !== undefined ? outline.chapters.find((item) => item.number === number) : undefined;
+  // A prose run reads what the Writing has of its chapter besides the consolidated text: the author's working draft and the Script of each scene (safe
+  // brief, consolidated or not), and a chapter written only as drafts starts from its draft (wave 2, §7).
+  const prosePreset = editorialPreset(config.preset).payload;
+  const sceneKey = config.scope.kind === "scene" || config.scope.kind === "paragraph" ? /scene:[^/]*#([^/]+)$/.exec(config.scope.ref)?.[1] : undefined;
+  const writing: WritingMaterial | undefined = number !== undefined && (prosePreset === "prose" || prosePreset === "resolution") ? await writingMaterial(store, snapshot, { chapter: number, ...(sceneKey ? { scene: sceneKey } : {}) }) : undefined;
   const [visionFile, themes, world, decisionsFile, outlineBook, journal, archive] = await Promise.all([
     readText(store, BIBLE_VISION_FILE),
     readText(store, BIBLE_THEMES_FILE),
@@ -272,15 +288,15 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     loadDirectorProfile(store, language),
     loadBrainstormerProfile(store, language),
     // The Ghostwriter in the shared order (B24): the run's pick, the chapter (its final, then its working draft), its entry of the Synopsis, the book.
-    chapter
-      ? resolveGhostwriter(store, { chapter: chapter.slug, ...(config.participants.ghostwriter ? { request: config.participants.ghostwriter } : {}) }, { available: snapshot.ghostwriterSlugs }).then((resolved) => resolved.profile)
+    chapter || writing?.chapter
+      ? resolveGhostwriter(store, { chapter: chapter?.slug ?? writing!.chapter!.slug, ...(config.participants.ghostwriter ? { request: config.participants.ghostwriter } : {}) }, { available: snapshot.ghostwriterSlugs }).then((resolved) => resolved.profile)
       : config.participants.ghostwriter && snapshot.ghostwriterSlugs.includes(config.participants.ghostwriter)
         ? loadGhostwriter(store, { ...snapshot, book: { ...snapshot.book, ghostwriter: config.participants.ghostwriter } }, undefined)
         : loadGhostwriter(store, snapshot, chapter),
     loadReaderPanel(store, snapshot),
   ]);
-  const wildcardFiles = await readMany(store, wildcardFilePaths(snapshot.files.keys()));
-  const wildcards = mergeWildcards(language, { book: wildcardFiles.map((file) => parseWildcard(file.path.slice("wildcards/".length, -3), file.content, file.path)) });
+  // The voices of the team: the account's ones come from the run (recorded when it was created), so every host runs the profiles the author chose.
+  const team = (await loadTeamProfiles(store, { language, account: recordedAccountProfiles(config), paths: snapshot.files.keys() })).team;
   const preset = editorialPreset(config.preset);
   // A run that assumes drafts of the Synopsis (§9.6) works from them as a hypothesis, said as such: the active entries stay the author's.
   const assumed = await assumedEntries(store, config);
@@ -293,14 +309,19 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
   let readerStory = "";
   if (preset.payload === "prose" || preset.payload === "resolution") {
     readerStory = await summariesBefore(store, snapshot, number);
-    scopeText = [readerStory ? `THE STORY BEFORE THIS CHAPTER:\n${readerStory}` : "", planEntry ? `${planned ? "THE PLAN OF THIS CHAPTER — A HYPOTHESIS (a draft of the Synopsis the author has not adopted yet: work from it; it may still be rejected)" : "THE PLAN OF THIS CHAPTER (the Synopsis)"}:\n${entryText(planEntry, true)}` : ""].filter(Boolean).join("\n\n");
+    scopeText = [readerStory ? `THE STORY BEFORE THIS CHAPTER:\n${readerStory}` : "", planEntry ? `${planned ? "THE PLAN OF THIS CHAPTER — A HYPOTHESIS (a draft of the Synopsis the author has not adopted yet: work from it; it may still be rejected)" : "THE PLAN OF THIS CHAPTER (the Synopsis)"}:\n${entryText(planEntry, true)}` : "", writing?.text ?? ""].filter(Boolean).join("\n\n");
   } else if (preset.readersRead === "summaries") {
     scopeText = `THE BOOK, CHAPTER BY CHAPTER:\n${await summariesBefore(store, snapshot, undefined)}`;
     readerStory = scopeText;
+  } else if (preset.payload === "script") {
+    // A Scripting run: the Synopsis around the chapter, the story before it (what its readers have read), its entry whole, its scenes, the Script syntax.
+    readerStory = await summariesBefore(store, snapshot, number);
+    scopeText = [outline.chapters.length || outline.book?.body ? `THE SYNOPSIS:\n${outlineText(outline, number)}` : "", readerStory ? `THE STORY BEFORE THIS CHAPTER:\n${readerStory}` : "", await scriptScopeText(store, config, { snapshot, outline }, number)].filter(Boolean).join("\n\n");
   } else {
     scopeText = outline.chapters.length || outline.book?.body ? `THE SYNOPSIS:\n${outlineText(outline, number)}` : "";
   }
-  const base = await baseOf(store, config, snapshot, outline, chapter, entry);
+  // A chapter not written yet whose author wrote its draft: the draft is the version the run starts from (its proposal gives the chapter its first final).
+  const base = (await baseOf(store, config, snapshot, outline, chapter, entry)) ?? (!chapter && prosePreset === "prose" ? writing?.draftBase : undefined);
   if (hypothesis) scopeText = `${scopeText}\n\n${hypothesis}`;
   // The author's persistent instructions for the unit of the run (§10): read strictly, as the decisions are (a file that cannot be read is a refusal).
   const instructionTarget = instructionTargetOfRun(config, {
@@ -331,9 +352,21 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     director,
     brainstormer,
     ghostwriter,
-    wildcards: new Map(wildcards.map((profile) => [profile.slug, profile])),
+    team,
     readers: new Map(readers.map((profile) => [profile.slug, profile])),
     ...(chapter ? { chapter } : {}),
     ...(entry ? { entry } : {}),
   };
+}
+
+/** The account's profiles of the team a run recorded when it was created (their texts in `config.profiles`), read back as the account layer. */
+export function recordedAccountProfiles(config: Pick<EditorialRunConfig, "profiles">): TeamProfile[] {
+  const read: TeamProfile[] = [];
+  for (const snapshot of config.profiles ?? []) {
+    const parsed = parseTeamProfileId(snapshot.id);
+    if (!parsed || !snapshot.text || snapshot.source !== "account") continue;
+    const profile = parseTeamProfile(parsed.family, snapshot.slug ?? parsed.key, snapshot.text, `run:${snapshot.id}`);
+    read.push({ ...profile, id: snapshot.id, source: "account" });
+  }
+  return read;
 }

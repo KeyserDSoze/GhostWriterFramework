@@ -25,7 +25,7 @@ export function editorialReply(request) {
   return {
     editorial_version: { unchanged: false, rationale: `Round ${round}.`, version: { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, text: `Round ${round}: chapter ${number} turns.` })) } },
     editorial_ideas: { ideas: [{ title: `Idea of ${request.label}`, idea: "The keeper lies.", why: "Tension.", impact: "Chapter 2." }] },
-    editorial_sentinel: { preserve: [{ title: "The opening", why: "It works." }], findings: [], improvements: [] },
+    editorial_guardian: { preserve: [{ title: "The opening", why: "It works." }], contest: [], improvements: [] },
     editorial_weave: { connections: [], gaps: [] },
     editorial_reading: { score: 7, reaction: `Read by ${request.label}.`, emotions: [], confusion: [], continue: true },
     editorial_decision: { verdict: "approve", score: 9, summary: `Round ${round} decided.`, decisions: [], instructions: [], preserve: [] },
@@ -80,7 +80,7 @@ export async function bookWithRun(store, participants = {}, extra = {}) {
     preset: "synopsis",
     scope: { kind: "book", ref: "book:self", label: "The Synopsis" },
     rounds: { count: 1, mode: "exact" },
-    participants: { provocateurs: ["devils-advocate", "cliche-hunter"], sentinels: [], weaver: false, readers: [], auditors: [], ...participants },
+    participants: { provocateurs: ["devils-advocate", "cliche-hunter"], guardians: [], readers: [], auditors: [], ...participants },
     ...extra,
   }, { createdBy: "autopilot" });
   assert.deepEqual(created.problems, []);

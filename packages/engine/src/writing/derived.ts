@@ -273,16 +273,41 @@ export async function promotionDerivedChanges(input: {
   ];
 
   // plot.md: the chapters and their first scenes, the secrets and the timeline, read as the commit will leave them.
-  const chapterSlugs = [...paths].map((path) => CHAPTER_FILE.exec(path)?.[1]).filter((slug): slug is string => Boolean(slug));
-  const scenePaths = [...paths].filter((path) => SCENE_FILE.test(path));
-  const secretPaths = [...paths].filter((path) => /^secrets\/[^/]+\.md$/.test(path));
-  const timelinePaths = [...paths].filter((path) => /^timelines\/events\/[^/]+\.md$/.test(path));
+  const plot = await plotChange({ store: input.store, paths: [...paths], read, staleSummaries: new Set(promotion.summaries.stale) });
+  if (plot.unreadable) pending.push({ kind: "plot" });
+  else if (plot.change) changes.push(plot.change);
+
+  // The story state: marked stale with what changed, as core marks it after a rewrite.
+  const status = await input.store.read(STORY_STATE_STATUS_FILE);
+  const dirty = storyStateDirtyContent(status?.content ?? null, changedPaths, input.now, "paragraph-updated");
+  if (dirty !== null) changes.push({ path: STORY_STATE_STATUS_FILE, content: dirty, expectedHash: status?.hash ?? null });
+
+  // What needs an AI call is recorded, never pretended done.
+  const record = await input.store.read(WRITING_MAINTENANCE_FILE);
+  const entry: WritingMaintenanceEntry = { id: `${input.now.toISOString().replace(/[:.]/g, "-")}-${promotion.candidate}`, at: input.now.toISOString(), by: input.by, candidate: promotion.candidate, chapter: promotion.chapter, items: pending };
+  const maintenance = addWritingMaintenance(record, entry);
+  if (maintenance) changes.push(maintenance);
+  return { changes, pending };
+}
+
+/**
+ * `plot.md` rebuilt as core's `sync_plot` builds it, from the files of the book (`paths`) as `read` gives them (a commit's pending content first): the
+ * chapters and their scenes (a scene in `staleSummaries` is read from its text, its summary describing a previous one), the secrets, the timeline.
+ * `unreadable`: its frontmatter cannot be read (it is never rewritten); `change`: `null` when it is already as it would be written.
+ */
+export async function plotChange(input: { store: Pick<BookStore, "read">; paths: readonly string[]; read?: (path: string) => Promise<{ content: string; hash: string } | null>; staleSummaries?: ReadonlySet<string> }): Promise<{ change: BookFileChange | null; unreadable: boolean }> {
+  const read = input.read ?? ((path: string) => input.store.read(path));
+  const paths = input.paths;
+  const chapterSlugs = paths.map((path) => CHAPTER_FILE.exec(path)?.[1]).filter((slug): slug is string => Boolean(slug));
+  const scenePaths = paths.filter((path) => SCENE_FILE.test(path));
+  const secretPaths = paths.filter((path) => /^secrets\/[^/]+\.md$/.test(path));
+  const timelinePaths = paths.filter((path) => /^timelines\/events\/[^/]+\.md$/.test(path));
   const plot = await input.store.read(PLOT_FILE);
   const plotDocument = plot ? parseMarkdown(plot.content) : null;
-  if (plotDocument?.error) pending.push({ kind: "plot" });
-  else {
+  if (plotDocument?.error) return { change: null, unreadable: true };
+  {
     const files = await readMany(read, [...chapterSlugs.map((slug) => `chapters/${slug}/chapter.md`), ...scenePaths, ...secretPaths, ...timelinePaths, "book.md"]);
-    const staleSummaries = new Set(promotion.summaries.stale);
+    const staleSummaries = input.staleSummaries ?? new Set<string>();
     const chapters: PlotChapter[] = chapterSlugs.flatMap((slug) => {
       const file = files.get(`chapters/${slug}/chapter.md`);
       const document = file ? parseMarkdown(file.content) : null;
@@ -311,18 +336,6 @@ export async function promotionDerivedChanges(input: {
     const book = frontmatterOf("book.md");
     const { type: _type, id: _id, title: _title, ...keys } = plotDocument?.frontmatter ?? {};
     const content = plotMarkdown({ ...(textOf(book?.title) ? { bookTitle: String(book!.title) } : {}), chapters, secrets, timelineEvents, frontmatter: keys });
-    if (content !== plot?.content) changes.push({ path: PLOT_FILE, content, expectedHash: plot?.hash ?? null });
+    return { change: content !== plot?.content ? { path: PLOT_FILE, content, expectedHash: plot?.hash ?? null } : null, unreadable: false };
   }
-
-  // The story state: marked stale with what changed, as core marks it after a rewrite.
-  const status = await input.store.read(STORY_STATE_STATUS_FILE);
-  const dirty = storyStateDirtyContent(status?.content ?? null, changedPaths, input.now, "paragraph-updated");
-  if (dirty !== null) changes.push({ path: STORY_STATE_STATUS_FILE, content: dirty, expectedHash: status?.hash ?? null });
-
-  // What needs an AI call is recorded, never pretended done.
-  const record = await input.store.read(WRITING_MAINTENANCE_FILE);
-  const entry: WritingMaintenanceEntry = { id: `${input.now.toISOString().replace(/[:.]/g, "-")}-${promotion.candidate}`, at: input.now.toISOString(), by: input.by, candidate: promotion.candidate, chapter: promotion.chapter, items: pending };
-  const maintenance = addWritingMaintenance(record, entry);
-  if (maintenance) changes.push(maintenance);
-  return { changes, pending };
 }

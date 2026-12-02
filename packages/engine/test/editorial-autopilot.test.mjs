@@ -33,7 +33,7 @@ async function bookWithRun(store) {
     preset: "synopsis",
     scope: { kind: "book", ref: "book:self", label: "The Synopsis" },
     rounds: { count: 3, mode: "up-to" },
-    participants: { provocateurs: ["devils-advocate"], sentinels: [], weaver: false, readers: [], auditors: [] },
+    participants: { provocateurs: ["devils-advocate"], guardians: [], readers: [], auditors: [] },
   }, { createdBy: "autopilot" });
   assert.deepEqual(created.problems, []);
   return created.state.config.runId;
@@ -91,7 +91,7 @@ test("a start on a book without a description begins with an overview the room p
       const json = {
         editorial_version: { unchanged: false, rationale: "A first overview, from nothing.", version: { description: "A harbour town of glassmakers waits for a father who drowned.", logline: "A daughter reads the tide.", premise: "The tide tells the truth.", themes: ["inheritance"], messages_primary: ["Truth costs."], experience: "Unease, then relief.", conflicts: ["Daughter against the town."], development: "From silence to confession.", assumptions: ["Literary mystery."], questions: ["Is the father alive?"] } },
         editorial_ideas: { ideas: [{ title: "Mirror town", idea: "The windows show another town.", why: "Uncanny.", impact: "Whole book." }] },
-        editorial_sentinel: { preserve: [], findings: [], improvements: [] },
+        editorial_guardian: { preserve: [], contest: [], improvements: [] },
         editorial_weave: { connections: [], gaps: [] },
         editorial_reading: { score: 7, reaction: "Curious." },
         editorial_decision: { verdict: "approve", score: 8.5, summary: "A good start for the author to choose.", decisions: [], instructions: [], preserve: [] },

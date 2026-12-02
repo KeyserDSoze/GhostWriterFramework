@@ -24,7 +24,7 @@ function book() {
   });
 }
 
-const request = (inputs) => ({ preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: ["standard-general"], auditors: [], weaver: false }, inputs });
+const request = (inputs) => ({ preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: ["standard-general"], auditors: [] }, inputs });
 
 test("the inputs of a request are checked: a protected passage needs its quote, a feedback needs its text", async () => {
   const store = book();

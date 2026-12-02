@@ -232,6 +232,11 @@ export interface AiChatModelConfig {
   /** The largest answer that can be asked of the model. */
   maxOutputTokens?: number;
   pricing?: AiPricingConfig;
+  /**
+   * Whether the model searches the web on its own (`native`: an online model, a «search» model) or not (`none`), as the author declares it. Absent: what
+   * the engine knows of its name (`modelBrowsesWeb`). An AI-only research never uses a model that browses, fallbacks included (B40, B41).
+   */
+  webAccess?: "native" | "none";
 }
 
 /**
@@ -466,6 +471,7 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
         maxInputTokens: positive(model.maxInputTokens),
         maxOutputTokens: positive(model.maxOutputTokens),
         pricing: pricing(model.pricing),
+        ...(model.webAccess === "native" || model.webAccess === "none" ? { webAccess: model.webAccess } : {}),
       });
     }
     const idleTimeoutMs = idleTimeout(item.idleTimeoutMs);

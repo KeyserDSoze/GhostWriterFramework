@@ -1,7 +1,8 @@
 import { likelyTextTokens } from "../ai/budget.js";
 import type { EstimateModel } from "../autopilot/estimate.js";
-import { WILDCARD_MAX_VOICES } from "../profiles/wildcards.js";
-import { WILDCARD_IDEAS_TOOL, WILDCARD_MAX_IDEAS_PER_VOICE } from "./ideas.js";
+import { TEAM_MAX_VOICES } from "../team/profiles.js";
+import { EDITORIAL_GUARDIAN_TOOL } from "../editorial/roles.js";
+import { WILDCARD_MAX_IDEAS_PER_VOICE } from "./ideas.js";
 import { WILDCARD_OUTPUT_TOKENS } from "./room.js";
 import { WILDCARD_TRIAGE_TOOL } from "./triage.js";
 
@@ -50,9 +51,10 @@ function price(model: EstimateModel | null | undefined): { input: number; output
 }
 
 export function estimateWildcardRoom(input: WildcardRoomEstimateInput): WildcardRoomEstimate {
-  const voices = Math.max(0, Math.min(WILDCARD_MAX_VOICES, Math.round(input.voices)));
+  const voices = Math.max(0, Math.min(TEAM_MAX_VOICES, Math.round(input.voices)));
   const outputLimit = Math.max(1, Math.round(input.outputTokens ?? WILDCARD_OUTPUT_TOKENS));
-  const tool = likelyTextTokens(JSON.stringify(WILDCARD_IDEAS_TOOL)) + 8;
+  // The largest tool a voice is given (a Guardian's defence).
+  const tool = likelyTextTokens(JSON.stringify(EDITORIAL_GUARDIAN_TOOL)) + 8;
   const shared = Math.ceil((Math.max(0, input.materialChars) + Math.max(0, input.contextChars ?? 0)) / 4);
   const own = Math.ceil(VOICE_FIXED_CHARS / 4) + tool;
   const perVoice = shared + own;

@@ -11,7 +11,7 @@ function config(overrides = {}) {
       scope: { kind: "book", ref: "book:self", label: "The book" },
       objective: "A tighter middle.",
       ...overrides,
-      participants: { provocateurs: ["devils-advocate", "cliche-hunter"], sentinels: ["continuity-keeper"], readers: ["avid", "casual"], auditors: [], weaver: true, ...(overrides.participants ?? {}) },
+      participants: { provocateurs: ["devils-advocate", "cliche-hunter"], guardians: ["continuity-keeper", "weaver"], readers: ["avid", "casual"], auditors: [], ...(overrides.participants ?? {}) },
     },
     runId: "run-test0000001",
     now: NOW,
@@ -49,7 +49,7 @@ function outcome(step, { approveAt = Infinity, score = 6, unchanged = false, acc
   if (step.phase === "materialize" || step.phase === "final-materialize") {
     return { status: "done", usage, candidate: { id: `c${step.round}${step.phase === "final-materialize" ? "f" : ""}`, round: step.round, origin: step.phase === "final-materialize" ? "final" : "round", path: `p${step.round}`, hash: `h${step.round}`, unchanged } };
   }
-  if (step.role === "provocateur" || step.role === "sentinel" || step.role === "weaver") {
+  if (step.role === "provocateur" || step.role === "guardian" || step.role === "brainstormer") {
     return { status: "done", usage, ideas: [{ id: `${step.key}:i1`, by: { role: step.role, participant: step.participant, name: step.participant }, title: "An idea", idea: "Do it", why: "Because", impact: "Chapter 2", refs: [], kind: "idea", fingerprint: step.key }] };
   }
   if (step.role === "reader") return { status: "done", usage, judgement: { reader: step.participant, name: step.participant, kind: "reading", score: 7, reaction: "Fine.", notes: [] } };
@@ -132,24 +132,50 @@ test("every selected participant is a separate step; with no optional participan
   const full = simulate(config({ rounds: { count: 1, mode: "exact" } }), (step) => outcome(step)).executed;
   assert.deepEqual(full.filter((step) => step.role === "provocateur").map((step) => step.participant).sort(), ["cliche-hunter", "devils-advocate"]);
   assert.deepEqual(full.filter((step) => step.role === "reader").map((step) => step.participant).sort(), ["avid", "casual"]);
-  assert.equal(full.filter((step) => step.role === "sentinel").length, 1);
-  assert.equal(full.filter((step) => step.role === "weaver").length, 1);
-  const bare = simulate(config({ rounds: { count: 2, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false } }), (step) => outcome(step)).executed;
+  assert.deepEqual(full.filter((step) => step.role === "guardian").map((step) => step.participant).sort(), ["continuity-keeper", "weaver"]);
+  assert.equal(full.filter((step) => step.role === "sentinel" || step.role === "weaver").length, 0, "no old role is planned");
+  const bare = simulate(config({ rounds: { count: 2, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } }), (step) => outcome(step)).executed;
   assert.deepEqual(bare.map((step) => `${step.round}:${step.phase}`), ["1:materialize", "1:decide", "2:materialize", "2:decide"]);
 });
 
-test("a participant that cannot be called is skipped with a visible reason, never called (A42)", () => {
-  const cfg = config({ rounds: { count: 1, mode: "exact" }, participants: { auditors: ["auditor:plot-keeper"], sentinels: ["ledger-keeper", "continuity-keeper"] } });
+test("a participant that cannot be called is skipped with a visible reason, never called; a Guardian is never skipped because an auditor is selected (A42, B37)", () => {
+  const cfg = config({ rounds: { count: 1, mode: "exact" }, participants: { auditors: ["auditor:plot-keeper"], guardians: ["ledger-keeper", "continuity-keeper"] } });
   const { state, executed } = simulate(cfg, (step) => outcome(step), {
-    unavailable: new Map([["provocateur:cliche-hunter", "The wildcard is disabled in this book."]]),
-    covered: new Map([["ledger-keeper", "auditor:plot-keeper"]]),
+    unavailable: new Map([["provocateur:cliche-hunter", "The Cliché Hunter is turned off."], ["guardian:continuity-keeper", "The Continuity Guardian does not take part in the design workflow."]]),
   });
   assert.equal(executed.some((step) => step.participant === "cliche-hunter"), false);
-  assert.equal(executed.some((step) => step.participant === "ledger-keeper"), false);
+  assert.equal(executed.some((step) => step.participant === "continuity-keeper"), false);
+  assert.ok(executed.some((step) => step.role === "guardian" && step.participant === "ledger-keeper"), "the Ledger keeper is called although the Plot keeper auditor shares its theme");
   assert.ok(executed.some((step) => step.participant === "auditor:plot-keeper"));
   const reasons = Object.fromEntries(state.steps.filter((step) => step.status === "skipped").map((step) => [step.participant, step.reason]));
-  assert.match(reasons["cliche-hunter"], /disabled/);
-  assert.match(reasons["ledger-keeper"], /auditor:plot-keeper/);
+  assert.match(reasons["cliche-hunter"], /turned off/);
+  assert.match(reasons["continuity-keeper"], /workflow/);
+});
+
+test("with the dialogue the Guardians answer the Provocateurs: a counter phase after the review, never before (§5.1, §6.3)", () => {
+  const cfg = config({ rounds: { count: 2, mode: "exact" }, participants: { guardians: ["authors-advocate"], guardianDialogue: true } });
+  const { executed } = simulate(cfg, (step) => outcome(step));
+  for (const round of [1, 2]) {
+    const steps = executed.filter((step) => step.round === round);
+    const lastProvocateur = Math.max(...steps.map((step, index) => (step.role === "provocateur" ? index : -1)));
+    const guardian = steps.findIndex((step) => step.role === "guardian");
+    assert.ok(guardian > lastProvocateur, `round ${round}: the Guardian comes after every Provocateur`);
+    assert.equal(steps[guardian].phase, "counter");
+    assert.equal(steps[guardian].key, `r${round}:counter:guardian:authors-advocate`);
+    assert.ok(guardian < steps.findIndex((step) => step.phase === "decide"));
+  }
+  const without = simulate(config({ rounds: { count: 1, mode: "exact" }, participants: { guardians: ["authors-advocate"] } }), (step) => outcome(step)).executed;
+  assert.equal(without.find((step) => step.role === "guardian").phase, "review", "without the dialogue the Guardians review beside the others");
+});
+
+test("in a writing run the Brainstormer proposes improvements: a call of its own in every round (A35, §7.2)", () => {
+  const cfg = editorial.resolveEditorialConfig({ request: { preset: "chapter-writing", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 2, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } }, runId: "run-test0000002", now: NOW, createdBy: "author" }).config;
+  assert.equal(cfg.participants.brainstormer, "brainstormer:main", "the Brainstormer is a participant of a writing run by default");
+  const { executed } = simulate(cfg, (step) => outcome(step));
+  const brainstormer = executed.filter((step) => step.role === "brainstormer");
+  assert.deepEqual(brainstormer.map((step) => `${step.round}:${step.phase}`), ["1:review", "2:review"]);
+  const design = simulate(config({ rounds: { count: 1, mode: "exact" } }), (step) => outcome(step)).executed;
+  assert.deepEqual(design.filter((step) => step.role === "brainstormer").map((step) => step.phase), ["materialize"], "in a design run the Brainstormer makes the version, it is not asked twice");
 });
 
 test("readers read only in the rounds the configuration gives them", () => {
@@ -232,7 +258,7 @@ test("the configuration refuses what is out of range instead of clamping it, and
 test("the estimate of a run is an interval: the fewest calls of an up-to run that stops at once, the most of every round, sub-phase, retry and research", () => {
   const cfg = config({ rounds: { count: 3, mode: "up-to", forceFinalDecision: true }, limits: { maxRetries: 0, maxCalls: 30 }, research: { enabled: true, maxRequests: 1 }, participants: { researcher: true } });
   const estimate = editorial.estimateEditorialCalls(cfg, { researchCallsEach: 3 });
-  // A round: the version, 2 provocateurs, 1 sentinel, the weaver, 2 readers and the Director = 8 calls.
+  // A round: the version, 2 Provocateurs, 2 Guardians (the Continuity Guardian and the Plot weaver), 2 readers and the Director = 8 calls.
   assert.equal(estimate.min, 8);
   assert.equal(estimate.max, 3 * 8 + 2 + 4);
   assert.equal(estimate.overLimit, false);

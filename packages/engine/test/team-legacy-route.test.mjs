@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 
-// The room of the wildcards has its own task in the router, `wildcards`, which follows the review's: its own route, else the review's, else what the
+// The old task both families shared, `wildcards` (each family now has its own and follows this one while it has none), follows the review: its own route, else the review's, else what the
 // review would be given with the room's own tags first. A setup made before the task existed keeps working with nothing to configure.
 
 const { AI_CAPABILITY_FOLLOWS, REVIEW_CAPABILITY, WILDCARDS_CAPABILITY, describeAiRoute, estimateModelOf, pickAiRuntimeConfig, resolveAiCandidates } = engine;

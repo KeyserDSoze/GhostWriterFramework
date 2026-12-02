@@ -89,7 +89,7 @@ test("the whole plan for what exists is prepared in one commit, with what each r
   const { store } = await book();
   await store.commit(engine.freezeChapterChanges(await engine.loadBookSnapshot(store), "002-two", "author", "2026-12-01T10:00:00.000Z"), "freeze");
   const before = new Set(store.files.keys());
-  const prepared = await engine.prepareExistingContentRuns(store, { policy: { synopsis: "draft", prose: "replace" }, targets: { synopsis: false, prose: [1, 2] }, language: "en", request: { rounds: { count: 2, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false } } }, { now: new Date("2026-12-01T10:00:00.000Z"), createdBy: "author" });
+  const prepared = await engine.prepareExistingContentRuns(store, { policy: { synopsis: "draft", prose: "replace" }, targets: { synopsis: false, prose: [1, 2] }, language: "en", request: { rounds: { count: 2, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } } }, { now: new Date("2026-12-01T10:00:00.000Z"), createdBy: "author" });
   assert.deepEqual(prepared.problems, []);
   assert.deepEqual(prepared.plan.held, [{ chapter: 2, reason: "frozen" }], "a frozen chapter is held, never revised by a policy");
   assert.equal(prepared.runs.length, 1);

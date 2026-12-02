@@ -2,7 +2,8 @@ import { BIBLE_DECISIONS_FILE, readBibleDecisions } from "../../book/bible.js";
 import type { BookStore } from "../../book/store.js";
 import { INSTRUCTION_HISTORY_MAX, INSTRUCTION_LABEL_MAX_CHARS, INSTRUCTIONS_FILE, InstructionsError, TARGETED_INSTRUCTION_SCOPES, isInstructionScope, type InstructionAuthor, type InstructionScope, type InstructionSet, type InstructionStatus, type UnitInstruction } from "./types.js";
 import { instructionTargetProblem, instructionText, nextInstructionId, readInstructions, serializeInstructions } from "./format.js";
-import { instructionConflicts, type InstructionConflict } from "./resolve.js";
+import { instructionConflicts, instructionsBlock, instructionsFor, instructionTargetOfRun, type InstructionConflict } from "./resolve.js";
+import type { EditorialRunConfig } from "../types.js";
 
 /**
  * Saving the author's instructions: each save is one commit of `editorial/instructions.md` alone, expecting the file as it was read (a change made
@@ -25,6 +26,16 @@ export async function loadInstructions(store: Pick<BookStore, "read">): Promise<
   const file = await store.read(INSTRUCTIONS_FILE);
   const reading = readInstructions(file?.content);
   return { set: reading.value, hash: file?.hash ?? null, problems: reading.problems, unreadable: reading.unreadable, content: file?.content ?? null };
+}
+
+/**
+ * The instructions of the work of an editorial run as its agents receive them (`instructionsBlock`), for a call outside its steps (the Director's choice
+ * between the active version and the run's): read leniently, a file that cannot be read gives none (the run's own material refused it already).
+ */
+export async function editorialRunInstructions(store: Pick<BookStore, "read">, config: Pick<EditorialRunConfig, "preset" | "scope">): Promise<string> {
+  const loaded = await loadInstructions(store).catch(() => null);
+  if (!loaded || loaded.unreadable || !loaded.set.instructions.length) return "";
+  return instructionsBlock(instructionsFor(loaded.set, instructionTargetOfRun(config)));
 }
 
 async function writable(store: Pick<BookStore, "read">): Promise<LoadedInstructions> {

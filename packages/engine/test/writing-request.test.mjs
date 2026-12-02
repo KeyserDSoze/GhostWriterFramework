@@ -91,8 +91,13 @@ test("the Ghostwriter is resolved by the shared order when the author picks none
 });
 
 test("from the Script only through the Scripting's safe context; a book without Scripts works from its drafts; a draft proposal is only for the drafts (B25)", async () => {
-  const store = handWrittenBook({ "scripts/003-the-flood/001-water.md": "---\ntype: script\n---\n\n[truth] Orrin opened the sluice himself.\n" });
-  await assert.rejects(engine.requestGhostwriterProposal(ports(store, ghostwriterAi()), { chapter: "003-the-flood", source: "script", target: "draft" }), { name: "GhostwriterRequestError", code: "no_script" });
+  const store = handWrittenBook({ "scripts/003-the-flood/001-water.md": "---\ntype: script\n---\n\n[action] The water comes in.\n{secret ref=secret:the-sluice mode=protect\n  [truth] Orrin opened the sluice himself.\n}\n" });
+  // A host without a Script port of its own gets the engine's: the Scripting's safe brief, never the raw file (wave 2: it used to be refused).
+  const safe = ghostwriterAi();
+  const viaEngine = await engine.requestGhostwriterProposal(ports(store, safe), { chapter: "003-the-flood", source: "script", target: "draft" });
+  assert.equal(viaEngine.status, "proposed", viaEngine.error);
+  assert.match(safe.calls[0].user, /The water comes in\./);
+  assert.doesNotMatch(safe.calls[0].user, /Orrin opened the sluice himself/);
   const script = async ({ chapter, scene }) => (scene === "001-water" ? { text: "{section pov=character:mira}\n[action] The water comes in.\n[line speaker=character:mira] «The ledger!»\n}", path: `scripts/${chapter}/${scene}.md`, hash: "script-hash", approved: true } : null);
   const ai = ghostwriterAi();
   const drafts = snapshotOf(store, "drafts/");

@@ -14,7 +14,7 @@ import type { AiUsage } from "../ai/types.js";
  * on its way when the run stopped may still be billed twice by its provider, and the autopilot says so (`stats.possibleDuplicateCalls`).
  */
 
-export const EDITORIAL_RUN_SCHEMA_VERSION = 1;
+export const EDITORIAL_RUN_SCHEMA_VERSION = 2;
 export const EDITORIAL_RUNS_DIRECTORY = "editorial/runs";
 
 export const EDITORIAL_PRESETS = [
@@ -31,6 +31,8 @@ export const EDITORIAL_PRESETS = [
   "book-review",
   "finding-resolution",
   "version-comparison",
+  "scene-scripting",
+  "chapter-scripting",
 ] as const;
 export type EditorialPresetId = (typeof EDITORIAL_PRESETS)[number];
 
@@ -58,8 +60,11 @@ export interface EditorialScope {
   versions?: string[];
 }
 
-/** The agents of the room. Each enabled participant is a separate call with its own profile and context. */
-export const EDITORIAL_ROLES = ["brainstormer", "ghostwriter", "provocateur", "sentinel", "weaver", "reader", "reader-ideas", "auditor", "director", "researcher"] as const;
+/**
+ * The agents of the room. Each enabled participant is a separate call with its own profile and context. The two families of voices are
+ * `provocateur` and `guardian` (`team/families.ts`); the old roles `sentinel` and `weaver` are read only from runs of the schema 1 (`readEditorialRun`).
+ */
+export const EDITORIAL_ROLES = ["brainstormer", "ghostwriter", "provocateur", "guardian", "reader", "reader-ideas", "auditor", "director", "researcher"] as const;
 export type EditorialRole = (typeof EDITORIAL_ROLES)[number];
 
 /** Who may decide what the run produced, once it is produced. */
@@ -102,12 +107,18 @@ export interface EditorialParticipants {
   brainstormer?: string;
   /** The Ghostwriter (`ghostwriters/<slug>.md`), when the preset writes prose; absent: the one the book, chapter or scene selects. */
   ghostwriter?: string;
-  /** Wildcard provocateurs («Fuori dal coro»), by slug: each one a call of its own. */
+  /** The Provocateurs, by id (`provocateur:<slug>`, `provocateur:custom:<key>`) or slug: each one a call of its own. */
   provocateurs: string[];
-  /** Wildcard sentinels, by slug: each one a call of its own. */
-  sentinels: string[];
-  /** The weaving of the network (the Custode della Trama in proposal mode): one call that proposes links, setups, payoffs. */
-  weaver: boolean;
+  /**
+   * The Guardians, by id (`guardian:<slug>`, `guardian:custom:<key>`) or slug: each one a call of its own. The Plot weaver (`weaver`) is one of them: the
+   * creative weaving of the network that the old fixed role did.
+   */
+  guardians: string[];
+  /**
+   * The Guardians answer the Provocateurs: they are called after them in the round (the phase `counter`), with the round's proposals and the previous
+   * version. Off (absent): they review the version beside the others, without seeing them.
+   */
+  guardianDialogue?: boolean;
   /** Simulated readers, by slug (`personas/<slug>.md` or built-in). */
   readers: string[];
   /** A separate review of the ideas by the readers (never mixed with their spontaneous reading). */
@@ -182,9 +193,30 @@ export interface EditorialRunConfig {
    * waits while they wait, is stale when the author rejects one, clear when she adopts them — and is never applied before they are adopted.
    */
   assumes?: string[];
+  /**
+   * The profiles of the voices the run uses (§3: «partecipanti e versioni profili»), recorded when it is created: each with its version and hash, and
+   * with its text when it came from a layer the book does not hold (the author's account), so that every host — the personal server too — runs the
+   * same profiles the author chose. Absent in runs created before it existed (they read the book's profiles as they are).
+   */
+  profiles?: EditorialProfileSnapshot[];
   language: string;
   createdAt: string;
   createdBy: "author" | "autopilot" | "mcp" | "brainstorming" | "server";
+}
+
+/** One profile a run uses, as the run recorded it when it was created. */
+export interface EditorialProfileSnapshot {
+  id: string;
+  /** The slug of its file (what a participant may name it by). */
+  slug?: string;
+  role: EditorialRole;
+  /** The format version of its file, and a hash of what reaches its prompt and its call (`teamProfileFingerprint`). */
+  version: number;
+  hash: string;
+  /** Where it was read from when the run was created. */
+  source: "builtin" | "account" | "saga" | "book" | "run";
+  /** The text of its file, for a profile of a layer the book does not hold (the account): what every host runs. */
+  text?: string;
 }
 
 export const EDITORIAL_STATUSES = [
@@ -210,8 +242,12 @@ export type EditorialRunStatus = (typeof EDITORIAL_STATUSES)[number];
 /** The statuses after which nothing runs any more (a new run, or the author's decision, continues from them). */
 export const EDITORIAL_FINAL_STATUSES: readonly EditorialRunStatus[] = ["cancelled", "failed", "budget_exhausted", "incomplete", "needs_human", "completed_proposed", "approved", "applied", "verified", "superseded"];
 
-/** The phases of a round, in order. `final-*` happen only in the last round with the forced final decision, inside that round. */
-export const EDITORIAL_PHASES = ["materialize", "review", "reader-ideas", "decide", "research", "redecide", "final-materialize", "final-validate"] as const;
+/**
+ * The phases of a round, in order. `counter` is the Guardians' answer to the Provocateurs, when the run asks for it (`guardianDialogue`). `final-*`
+ * happen only in the last round with the forced final decision, inside that round. `ideate`, `provoke` and `guard` come before the version is made,
+ * only in the presets that discuss first (`EditorialPreset.flow`: the Scripting — the Brainstormer, then each Provocateur, then each Guardian).
+ */
+export const EDITORIAL_PHASES = ["ideate", "provoke", "guard", "materialize", "review", "counter", "reader-ideas", "decide", "research", "redecide", "final-materialize", "final-validate"] as const;
 export type EditorialPhase = (typeof EDITORIAL_PHASES)[number];
 
 /** One unit of work: one call of one participant in one phase of one round. */
@@ -241,6 +277,10 @@ export interface EditorialStepRecord {
   attempts: number;
   at: string;
   usage?: EditorialUsage;
+  /** The profile the step used (its id, version and hash), for a voice of the team. */
+  profile?: { id: string; version: number; hash: string };
+  /** The router's task the step was asked through. */
+  capability?: string;
 }
 
 export interface EditorialUsage {
@@ -252,6 +292,8 @@ export interface EditorialUsage {
   cost: number | null;
   currency?: string;
   ms: number;
+  /** Requests of the run's research to the providers and pages it read (their fees are not priced); absent: none. */
+  networkRequests?: number;
 }
 
 export interface EditorialIdea {
@@ -265,13 +307,18 @@ export interface EditorialIdea {
   impact: string;
   risk?: string;
   refs: string[];
-  /** For the weaver: a proposed link of the narrative network (a GraphDelta fragment, applied only through a ChangeSet). */
+  /** For a weaving Guardian: a proposed link of the narrative network (a GraphDelta fragment, applied only through a ChangeSet). */
   graph?: Record<string, unknown>;
-  /** A finding of a sentinel or an auditor, as opposed to an idea. */
+  /**
+   * What it is: an idea, an objection (a Provocateur's, or a Guardian's contest), what a Guardian defends (`preservation`), a connection of the network,
+   * or a finding — an auditor's only.
+   */
   kind: "idea" | "objection" | "preservation" | "finding" | "connection";
   severity?: "minor" | "major" | "critical";
   /** Quoted or located passage, for a finding. */
   evidence?: string;
+  /** The id of the proposal of the round a Guardian's contest answers. */
+  answers?: string;
   fingerprint: string;
   /** For a finding of an auditor: the finding as the quality engine made it (its anchor, kind, certainty, criteria), for the audit reports. */
   quality?: Record<string, unknown>;
@@ -300,6 +347,8 @@ export interface EditorialReaderJudgement {
   notes: string[];
   /** For an ideas review: the vote of each idea by its id. */
   ideaVotes?: Array<{ id: string; vote: "for" | "against" | "unsure"; why: string }>;
+  /** The criteria of a rubric the reading scored (a Script's: events, staging, rhythm…), each 1–10 or null when the reader could not judge it. */
+  criteria?: Array<{ criterion: string; score: number | null; note?: string }>;
 }
 
 export type EditorialVerdict = "accept" | "adapt" | "reject" | "defer" | "refine" | "research" | "needs_author";
@@ -321,13 +370,37 @@ export interface EditorialResearchRequest {
   reason: string;
   depth: "low" | "medium" | "high";
   refs: string[];
-  status: "requested" | "running" | "done" | "reused" | "failed" | "unavailable" | "skipped";
+  /**
+   * `requested` by the Director; `running` once the run waits for it (written before it is asked); `done`, `reused` (an earlier report answers it),
+   * `insufficient` (nothing found), `failed` (providers or model, `errorKind` says how), `unavailable` (nothing can run it here), `refused` (the
+   * researcher is off, or its mode or policy does not allow it), `skipped` (over the run's limit, research off, asked twice in a round).
+   */
+  status: "requested" | "running" | "done" | "reused" | "insufficient" | "failed" | "unavailable" | "refused" | "skipped";
   /** The report in the Deep Research archive (`research/<…>.md`). */
   report?: string;
   digest?: string;
   sources?: Array<{ title: string; url?: string }>;
   problem?: string;
+  /** Why it did not give facts, as a code (`offline`, `rate-limited`, `timeout`, `profile`, `budget`…). */
+  errorKind?: string;
   cost?: number | null;
+  /** The researcher the Director chose (its id; absent: the General researcher), its name as it answered, and the mode asked or used. */
+  researcher?: string;
+  researcherName?: string;
+  mode?: "deep" | "ai-only" | "internal";
+  /** The structured request (§12): period, place, constraints, kinds of source allowed, output wanted. */
+  period?: string;
+  place?: string;
+  constraints?: string[];
+  intents?: Array<"news" | "encyclopedia" | "internet">;
+  output?: string;
+  /** When the run began waiting for it, and when it ended. */
+  startedAt?: string;
+  endedAt?: string;
+  /** Its report was already in the archive when a later drive came back to it: adopted by its id, not asked again. */
+  adopted?: boolean;
+  /** What it spent: model calls, tokens and cost (counted in the run's), and its requests to the providers. */
+  usage?: { calls: number; inputTokens: number | null; outputTokens: number | null; cost: number | null; currency?: string; requests: number };
 }
 
 export interface EditorialDirectorDecision {
@@ -424,6 +497,7 @@ export function addUsage(total: EditorialUsage, usage: { usage?: AiUsage; usageK
     cost: total.cost === null || !costKnown ? null : total.cost + (usage?.cost ?? 0),
     ...(total.currency || usage?.currency ? { currency: total.currency ?? usage?.currency } : {}),
     ms: total.ms + ms,
+    ...(total.networkRequests ? { networkRequests: total.networkRequests } : {}),
   };
 }
 
@@ -438,5 +512,6 @@ export function sumUsage(left: EditorialUsage, right: EditorialUsage): Editorial
     cost: sameCurrency ? add(left.cost, right.cost) : null,
     ...(left.currency || right.currency ? { currency: left.currency ?? right.currency } : {}),
     ms: left.ms + right.ms,
+    ...(left.networkRequests || right.networkRequests ? { networkRequests: (left.networkRequests ?? 0) + (right.networkRequests ?? 0) } : {}),
   };
 }

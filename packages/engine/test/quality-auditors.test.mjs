@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as quality from "../dist/quality/index.js";
-import { builtinWildcards } from "../dist/profiles/wildcards.js";
+import * as engine from "../dist/index.js";
 import { parseEvaluationStyle } from "../dist/profiles/evaluation-style.js";
 import { MemoryBookStore, seedBookFiles } from "../dist/testing/index.js";
 
@@ -12,7 +12,7 @@ import { MemoryBookStore, seedBookFiles } from "../dist/testing/index.js";
 const {
   AUDITOR_MAX_FINDINGS,
   AUDITOR_LOOP_MAX_CALLS,
-  AUDITOR_WILDCARD_COVERS,
+  AUDITOR_RELATED_GUARDIANS,
   BUILTIN_AUDITORS,
   BUILTIN_AUDITOR_SLUGS,
   auditorFilePaths,
@@ -84,20 +84,24 @@ test("twenty-one built-in auditors in English and Italian, each with its own man
   assert.equal(of(it, "show-dont-tell").language, "it");
 });
 
-test("the Custodi cover the sentinels' jobs, as the mapping documents, and the Devil's Advocate stays a provocateur: it is not an auditor", () => {
-  assert.deepEqual(AUDITOR_WILDCARD_COVERS, {
+test("the Custodians are auditors and share themes with Guardians only as a hint; the Devil's Advocate is a Provocateur, not an auditor (A53, B37)", () => {
+  assert.deepEqual(AUDITOR_RELATED_GUARDIANS, {
     "plot-keeper": ["ledger-keeper"],
     "continuity-keeper": ["continuity-keeper"],
     "secrets-knowledge-keeper": ["secrets-guardian"],
     "fact-check-sources": ["domain-expert"],
     "themes-symbolism": ["moral-stress-test"],
   });
-  const sentinels = builtinWildcards("en").filter((profile) => profile.group === "sentinel").map((profile) => profile.slug).sort();
-  assert.deepEqual(builtinAuditors("en").flatMap((profile) => profile.covers ?? []).sort(), sentinels, "every sentinel's job has its auditor");
-  for (const profile of builtinAuditors("en")) assert.deepEqual(profile.covers ?? [], AUDITOR_WILDCARD_COVERS[profile.slug] ?? [], profile.slug);
+  for (const profile of builtinAuditors("en")) assert.deepEqual(profile.covers ?? [], AUDITOR_RELATED_GUARDIANS[profile.slug] ?? [], profile.slug);
+  // Every slug an auditor names is a Guardian's (a hint for the interface), never a Provocateur's.
+  const guardians = new Set(engine.BUILTIN_TEAM_SLUGS.guardian);
+  assert.ok(builtinAuditors("en").flatMap((profile) => profile.covers ?? []).every((slug) => guardians.has(slug)));
+  // Selecting an auditor never removes a voice: the selection of the auditors knows no voices at all.
+  const selection = selectAuditors(builtinAuditors("en"), { scope: "chapter", contentType: "prose", mode: "loop", explicitIds: ["auditor:continuity-keeper"] });
+  assert.deepEqual(Object.keys(selection).sort(), ["selected", "skipped"]);
   assert.ok(!BUILTIN_AUDITOR_SLUGS.includes("devils-advocate"));
   assert.ok(builtinAuditors("en").every((profile) => !(profile.covers ?? []).includes("devils-advocate")));
-  assert.equal(builtinWildcards("en").find((profile) => profile.slug === "devils-advocate").group, "provocateur");
+  assert.equal(engine.builtinTeamProfiles("en").find((profile) => profile.slug === "devils-advocate").family, "provocateur");
   assert.equal(parseAuditor("---\nname: Devil\n---\n\nObject to everything.\n", { path: "auditors/devils-advocate.md" }).id, "auditor:custom:devils-advocate", "a file named after it is one of the author's own");
 });
 
@@ -321,7 +325,7 @@ test("the legacy evaluation styles become the editorial-evaluation auditors: cri
   assert.equal(store.files.get("evaluation-guidelines.md"), main);
 });
 
-test("the auditors of a run: applicability first (scope, content type, genre), then the mode, the covered sentinels and the budget; each one left out says why", () => {
+test("the auditors of a run: applicability first (scope, content type, genre), then the mode and the budget; each one left out says why; no voice of the team takes an auditor's place (B37)", () => {
   const panel = builtinAuditors("en").map((profile) => (profile.slug === "grammar-syntax" ? { ...profile, enabled: false } : profile.slug === "voices-keeper" ? { ...profile, activation: { standalone: true, loop: false } } : profile));
   const micro = selectAuditors(panel, { scope: "paragraph", contentType: "prose", mode: "loop", maxCalls: 3 });
   assert.equal(micro.selected.length, 3, "never twenty calls for a micro-fix");
@@ -346,15 +350,10 @@ test("the auditors of a run: applicability first (scope, content type, genre), t
   assert.equal(reasonOf(selectAuditors(genrePanel, { scope: "chapter", contentType: "prose", mode: "standalone", genre: "thriller", maxCalls: 40 }), "auditor:custom:romance-beats"), "not_applicable");
   assert.ok(selectAuditors(genrePanel, { scope: "chapter", contentType: "prose", mode: "standalone", genre: "romance", maxCalls: 40 }).selected.some((profile) => profile.slug === "romance-beats"));
 
-  const covered = selectAuditors(panel, { scope: "chapter", contentType: "prose", mode: "loop", maxCalls: 40, coveredWildcards: ["continuity-keeper", "secrets-guardian"] });
-  assert.equal(reasonOf(covered, "auditor:continuity-keeper"), "covered");
-  assert.equal(reasonOf(covered, "auditor:secrets-knowledge-keeper"), "covered");
-  assert.deepEqual(covered.droppedWildcards, []);
-  const preferred = selectAuditors(panel, { scope: "chapter", contentType: "prose", mode: "loop", maxCalls: 40, coveredWildcards: ["continuity-keeper", "secrets-guardian"], preferAuditors: true });
-  assert.ok(preferred.selected.some((profile) => profile.slug === "continuity-keeper"));
-  assert.deepEqual(preferred.droppedWildcards.map((entry) => [entry.slug, entry.by]).sort(), [["continuity-keeper", "auditor:continuity-keeper"], ["secrets-guardian", "auditor:secrets-knowledge-keeper"]]);
-  const cut = selectAuditors(panel, { scope: "chapter", contentType: "prose", mode: "loop", maxCalls: 0, coveredWildcards: ["secrets-guardian"], preferAuditors: true });
-  assert.deepEqual(cut.droppedWildcards, [], "a sentinel is dropped only for an auditor that runs");
+  // The old way to skip an auditor for a voice of the room is gone: an option of the kind changes nothing.
+  const asked = selectAuditors(panel, { scope: "chapter", contentType: "prose", mode: "loop", maxCalls: 40, explicitIds: ["auditor:continuity-keeper", "auditor:secrets-knowledge-keeper"], coveredWildcards: ["continuity-keeper", "secrets-guardian"], preferAuditors: true });
+  assert.deepEqual(asked.selected.map((profile) => profile.id), ["auditor:continuity-keeper", "auditor:secrets-knowledge-keeper"]);
+  assert.equal(asked.droppedWildcards, undefined);
 
   const explicit = selectAuditors(panel, { scope: "chapter", contentType: "prose", mode: "loop", explicitIds: ["auditor:voices-keeper", "show-dont-tell", "auditor:custom:nope", "auditor:grammar-syntax"] });
   assert.deepEqual(explicit.selected.map((profile) => profile.id), ["auditor:voices-keeper", "auditor:show-dont-tell"], "in the order asked, also outside its default mode");

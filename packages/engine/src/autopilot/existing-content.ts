@@ -31,8 +31,10 @@ export const EXISTING_CONTENT_POLICIES: readonly ExistingContentPolicy[] = ["kee
 export interface ExistingContentOptions {
   synopsis: ExistingContentPolicy;
   prose: ExistingContentPolicy;
+  /** The Scripts of the scenes (the selective autopilot's Scripting phase); absent: `draft`, alternatives the author chooses. */
+  script?: ExistingContentPolicy;
   /** Overrides by chapter number. */
-  chapters?: Record<number, { synopsis?: ExistingContentPolicy; prose?: ExistingContentPolicy }>;
+  chapters?: Record<number, { synopsis?: ExistingContentPolicy; prose?: ExistingContentPolicy; script?: ExistingContentPolicy }>;
 }
 
 export const DEFAULT_EXISTING_CONTENT: ExistingContentOptions = Object.freeze({ synopsis: "draft", prose: "draft" }) as ExistingContentOptions;
@@ -44,7 +46,7 @@ function policyOf(value: unknown): ExistingContentPolicy | undefined {
 /** The policies as the engine reads them: a value it does not know is left out (the default, or what was there, stays). */
 export function normalizeExistingContentPolicy(value: unknown, base: ExistingContentOptions = DEFAULT_EXISTING_CONTENT): ExistingContentOptions {
   const source = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  const chapters: Record<number, { synopsis?: ExistingContentPolicy; prose?: ExistingContentPolicy }> = {};
+  const chapters: Record<number, { synopsis?: ExistingContentPolicy; prose?: ExistingContentPolicy; script?: ExistingContentPolicy }> = {};
   const raw = source.chapters && typeof source.chapters === "object" && !Array.isArray(source.chapters) ? (source.chapters as Record<string, unknown>) : base.chapters ?? {};
   for (const [key, entry] of Object.entries(raw)) {
     const number = Number(key);
@@ -52,11 +54,14 @@ export function normalizeExistingContentPolicy(value: unknown, base: ExistingCon
     const record = entry as Record<string, unknown>;
     const synopsis = policyOf(record.synopsis);
     const prose = policyOf(record.prose);
-    if (synopsis || prose) chapters[number] = { ...(synopsis ? { synopsis } : {}), ...(prose ? { prose } : {}) };
+    const script = policyOf(record.script);
+    if (synopsis || prose || script) chapters[number] = { ...(synopsis ? { synopsis } : {}), ...(prose ? { prose } : {}), ...(script ? { script } : {}) };
   }
+  const script = policyOf(source.script) ?? base.script;
   return {
     synopsis: policyOf(source.synopsis) ?? base.synopsis,
     prose: policyOf(source.prose) ?? base.prose,
+    ...(script ? { script } : {}),
     ...(Object.keys(chapters).length ? { chapters } : {}),
   };
 }
@@ -97,7 +102,7 @@ export interface ExistingContentPlan {
  * What a change of the entry of written chapters leaves behind (A13): their prose stays as it is, and adopting a changed entry leaves the chapter's
  * prose to rewrite, in the drafts, never overwritten. Said in the objective of a run that works on the Synopsis of a book whose chapters are written.
  */
-function writtenChaptersImpact(written: readonly number[], language: string): string {
+export function writtenChaptersImpact(written: readonly number[], language: string): string {
   if (!written.length) return "";
   const list = [...written].sort((left, right) => left - right).join(", ");
   const many = written.length > 1;

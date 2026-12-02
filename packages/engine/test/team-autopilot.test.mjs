@@ -5,9 +5,9 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/t
 import { FAST, finishedBook, insights, newSession, run as runReview } from "./review-fakes.mjs";
 import { bookRoundAi } from "./book-round-fakes.mjs";
 
-// The room of the wildcards in the autopilot (#127, `ReviewPolicy.wildcards`): consulted when a review of the book stalls (the plateau breaker the host registers). The
-// director triages what the room gives; only the ideas it accepts go on, into the corrections of the whole book, and the journal of the room keeps the consultation with
-// every decision. Off by default.
+// The voices of the editorial team in the autopilot (#127, `ReviewPolicy.wildcards`, the stall room): consulted when a review of the book stalls (the plateau breaker the
+// host registers). The director triages what they give; only the ideas it accepts go on, into the corrections of the whole book, and the journal of the ideas keeps the
+// consultation with every decision. Off by default. The author's account profiles recorded with the run are asked as in the web app (B36).
 
 const {
   IDEAS_JOURNAL_FILE, normalizeReviewPolicy, parseIdeasJournal, plateauBreakers, registerWildcardsPlateauBreaker, reviewWildcards, wildcardsPlateauBreaker,
@@ -77,17 +77,18 @@ test("the plateau breaker of the room: the creative room reads the book and the 
   const { context, told } = plateauContext(store, snapshot, { wildcards: { plateau: true, voices: 2 } }, ai);
   const answer = await wildcardsPlateauBreaker(plateau, context);
   assert.equal(answer.action, "continue");
-  assert.match(answer.material, /^IDEAS ACCEPTED FROM THE ROOM \(Fuori dal coro\)/);
-  const voices = asked(ai, "wildcard_ideas");
+  assert.match(answer.material, /^IDEAS ACCEPTED FROM THE PROVOCATEURS AND THE GUARDIANS/);
+  const voices = asked(ai, "editorial_ideas");
   assert.deepEqual(voices.map((call) => /You are «([^»]+)»/.exec(call.user)?.[1]), ["The Subversive", "The Cliché Hunter"], "the creative room");
   for (const call of voices) {
-    assert.match(call.user, /The director asks the room: The review of this book has stalled: every chapter has reached its target \(7\.5\/10\), and the book is still at 6\/10/);
+    assert.equal(call.capability, "provocateurs");
+    assert.match(call.user, /The director asks: The review of this book has stalled: every chapter has reached its target \(7\.5\/10\), and the book is still at 6\/10/);
     assert.match(call.user, /1\. Arrival — Summary of Arrival\.\n2\. The Harbour — Summary of The Harbour\./);
     assert.match(call.user, /WHAT THE DIRECTOR SAID OF THE WHOLE BOOK[^\n]*\n1\. next step: Tighten the middle chapters/);
     assert.doesNotMatch(call.user, /Wall Is Failing/, "a point that names a secret still hidden at the end of what is written is not told to the voices");
     assert.match(call.user, /The Debt: revealed in chapter 1/, "a secret already revealed is");
   }
-  const triage = asked(ai, "wildcard_triage");
+  const triage = asked(ai, "team_triage");
   assert.equal(triage.length, 1);
   assert.match(triage[0].user, /The author's rules, which bind you[\s\S]*Never kill Mira\./, "the director weighs the author's rules, as instructions");
   assert.match(triage[0].user, /LOCKED DECISIONS[^\n]*\n- d-001: Orrin never confesses\./, "and the decisions the author locked in the Bible");
@@ -96,14 +97,14 @@ test("the plateau breaker of the room: the creative room reads the book and the 
   assert.equal(answer.changes[0].path, IDEAS_JOURNAL_FILE);
   assert.equal(answer.changes[0].expectedHash, null);
   const [entry] = parseIdeasJournal(answer.changes[0].content).entries;
-  assert.deepEqual([entry.by, entry.target.kind, entry.at, entry.ideas.filter((idea) => idea.decision?.by === "director").length], ["autopilot", "book", clock().toISOString(), 4]);
-  assert.deepEqual(told.map((entry) => [entry.code, entry.figures]), [["wildcardsTriaged", { voices: 2, ideas: 4, accepted: 2 }]]);
+  assert.deepEqual([entry.by, entry.target.kind, entry.at, entry.ideas.filter((idea) => idea.decision?.by === "director").length], ["autopilot", "book", clock().toISOString(), 2]);
+  assert.deepEqual(told.map((entry) => [entry.code, entry.figures]), [["wildcardsTriaged", { voices: 2, ideas: 2, accepted: 2 }]]);
 
   // The same step tried again (the corrections failed after the room answered) does not pay the room twice: only the director triages again.
   const before = ai.calls.length;
   const again = await wildcardsPlateauBreaker(plateau, context);
   assert.equal(again.action, "continue");
-  assert.deepEqual(ai.calls.slice(before).map((call) => call.json?.name), ["wildcard_triage"]);
+  assert.deepEqual(ai.calls.slice(before).map((call) => call.json?.name), ["team_triage"]);
 });
 
 test("the plateau breaker stops when the director accepts nothing, keeping the rejections in the journal; and it is never asked for a book whose policy leaves the room off", async () => {
@@ -113,7 +114,7 @@ test("the plateau breaker stops when the director accepts nothing, keeping the r
   const { context } = plateauContext(store, snapshot, { wildcards: { plateau: true, voices: 1 } }, ai);
   const answer = await wildcardsPlateauBreaker(plateau, context);
   assert.equal(answer.action, "stop");
-  assert.deepEqual(parseIdeasJournal(answer.changes[0].content).entries[0].ideas.map((idea) => idea.decision.verdict), ["rejected", "rejected"]);
+  assert.deepEqual(parseIdeasJournal(answer.changes[0].content).entries[0].ideas.map((idea) => idea.decision.verdict), ["rejected"]);
 
   const off = plateauContext(store, snapshot, { bookRound: "apply" }, ai);
   const calls = ai.calls.length;
@@ -143,9 +144,9 @@ test("registered by the host, the room takes on the plateau of a review that tur
     await newSession(store, ai).session.reviewBook({ targetScore: 7.5, bookRound: "apply" });
     const { events, state } = await runReview(store, ai);
     assert.equal(state.status, "completed", state.lastError?.message);
-    assert.equal(asked(ai, "wildcard_ideas").length, 2, "one consultation of two voices, at the plateau");
-    assert.equal(asked(ai, "wildcard_triage").length, 1);
-    const withRoom = ai.asked.filter((entry) => /WHAT THE ROOM FOUND:\nIDEAS ACCEPTED FROM THE ROOM \(Fuori dal coro\)/.test(entry.user));
+    assert.equal(asked(ai, "editorial_ideas").length, 2, "one consultation of two voices, at the plateau");
+    assert.equal(asked(ai, "team_triage").length, 1);
+    const withRoom = ai.asked.filter((entry) => /WHAT THE PROVOCATEURS AND THE GUARDIANS PROPOSED:\nIDEAS ACCEPTED FROM THE PROVOCATEURS AND THE GUARDIANS/.test(entry.user));
     assert.equal(withRoom.length, 1, "the corrections of the round the room made read its accepted ideas");
     assert.equal(insights(events, "plateauBroken").length, 1);
     assert.equal(insights(events, "wildcardsTriaged").length, 1);
@@ -170,7 +171,7 @@ test("registered, the room changes nothing for a review whose policy leaves it o
     const { events, state } = await runReview(store, ai);
     assert.equal(state.status, "completed", state.lastError?.message);
     assert.equal(ai.asked.length, 2, "two rounds, then the stall ends it, as without a breaker");
-    assert.equal(asked(ai, "wildcard_ideas").length, 0);
+    assert.equal(asked(ai, "editorial_ideas").length, 0);
     assert.equal(insights(events, "plateauBroken").length, 0);
     assert.deepEqual([state.reviews.at(-1).outcome, state.reviews.at(-1).rounds], ["plateau", 2]);
     assert.equal(store.files.has(IDEAS_JOURNAL_FILE), false);

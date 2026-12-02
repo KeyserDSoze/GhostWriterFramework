@@ -51,7 +51,7 @@ test("a run of a member book carries the saga block in the prompts of its agents
   const saga = sagaStore();
   const ai = createFakeAutopilotAi();
   const providers = { saga: engine.sagaContextProvider({ sagaStore: async () => saga, allowedBooks: () => new Set([B1]), bookStore: book }) };
-  const created = await engine.createEditorialRun({ store: book, now: () => NOW }, { preset: "synopsis", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: ["devils-advocate"], sentinels: [], readers: [], auditors: [], weaver: false } }, { createdBy: "author" });
+  const created = await engine.createEditorialRun({ store: book, now: () => NOW }, { preset: "synopsis", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: ["devils-advocate"], guardians: [], readers: [], auditors: [] } }, { createdBy: "author" });
   await engine.driveEditorialRun({ store: book, ai: (request) => ai.complete(request), now: () => NOW, providers }, created.state.config.runId);
   const voice = ai.calls.find((request) => request.label === "editorial:provocateur:devils-advocate");
   assert.match(voice.system + voice.user, /Every volume ends where it began\./);
@@ -68,7 +68,7 @@ test("the narrative network's obligations of a chapter reach its ghostwriter, ne
     "bible/threads.md": "---\ntype: bible\nid: bible:threads\nschema_version: 2\nthreads:\n  - id: t-001\n    title: The broken lantern\n    status: open\n    points:\n      - id: p-lantern01\n        role: setup\n        target: chapter:1\n        instruction: The lantern cracks in the storm.\n      - id: p-lantern02\n        role: payoff\n        target: chapter:2\n        instruction: The cracked lantern is the signal.\n---\n",
   });
   const ai = createFakeAutopilotAi();
-  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: ["standard-general"], auditors: [], weaver: false } }, { createdBy: "author" });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: ["standard-general"], auditors: [] } }, { createdBy: "author" });
   assert.deepEqual(created.problems, []);
   await engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), now: () => NOW }, created.state.config.runId);
   const writer = ai.calls.find((request) => request.label === "editorial:chapter-writing:materialize");

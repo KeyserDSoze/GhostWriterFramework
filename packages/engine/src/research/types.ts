@@ -130,6 +130,8 @@ export interface ResearchAsk {
   period?: string;
   place?: string;
   output?: string;
+  /** Spoiler and privacy constraints the research keeps (what it must not ask about or reveal). */
+  constraints?: string[];
   /** Absent: the profile's depth (never above its `maxDepth`). */
   depth?: ResearchDepth;
   language: string;
@@ -138,13 +140,15 @@ export interface ResearchAsk {
   /** The intents asked; absent or `auto`: the words of the question decide. */
   intents?: ResearchIntent[];
   relatedEntity?: { id: string; type: string };
-  origin: { kind: ResearchOriginKind; runId?: string; round?: number; refs?: string[]; saga?: string };
+  /** Who asked it, and for what: the run, its round and the step that carries it out (`r<round>:research:researcher:<request>`), the references, the saga. */
+  origin: { kind: ResearchOriginKind; runId?: string; round?: number; refs?: string[]; saga?: string; step?: string };
   /** The report this one deepens (a new report, never written over the old one). */
   deepenedFrom?: string;
 }
 
 /** Why a research ended as it did, beyond its status: what a host shows and what a run decides on. */
 export type ResearchErrorKind = "offline" | "rate-limited" | "timeout" | "provider-error" | "no-provider" | "ai-unavailable" | "ai-error" | "browsing-model" | "not-allowed" | "profile" | "no-network" | "no-internal" | "budget";
+export const RESEARCH_ERROR_KINDS: readonly ResearchErrorKind[] = ["offline", "rate-limited", "timeout", "provider-error", "no-provider", "ai-unavailable", "ai-error", "browsing-model", "not-allowed", "profile", "no-network", "no-internal", "budget"];
 
 /**
  * `done` (a report), `insufficient` (the providers answered, with nothing usable), `failed` (the providers or the model failed: `errorKind` says
@@ -172,8 +176,11 @@ export interface ResearchUsage {
   costKnown: boolean;
   currency?: string;
   inputTokens: number;
+  cachedInputTokens?: number;
   outputTokens: number;
   ms: number;
+  /** HTTP requests the research made through the host's network (the providers' APIs and the pages read, every redirect hop). */
+  requests?: number;
 }
 
 export interface ResearchRunResult {

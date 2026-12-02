@@ -253,3 +253,50 @@ test("D15: an entry changed after it was consolidated does not satisfy the gate"
   const state = engine.parseAutopilotState(store.files.get("autopilot/state.json"));
   assert.notEqual(state.planning?.gates?.["synopsis-consolidated"]?.status, "acknowledged");
 });
+
+test("D16: a NEW Synopsis entry for a written chapter takes that chapter's uid (one identity), never one an entry already holds", async () => {
+  const outline = await outlineOf(book());
+  // Written chapters 2 (uid b, held by entry 2), 5 (uid e, no entry yet) and 6 (no uid).
+  const uidFor = engine.newEntryUids([{ number: 2, uid: "ch-bbbbbbbbbbbb" }, { number: 5, uid: "ch-eeeeeeeeeeee" }, { number: 6 }], outline.chapters);
+  assert.equal(uidFor(5), "ch-eeeeeeeeeeee", "the entry of written chapter 5 is chapter 5 in Design too");
+  assert.notEqual(uidFor(2), "ch-bbbbbbbbbbbb", "entry 2 holds chapter 2's uid: a new entry at 2 is another chapter");
+  assert.ok(engine.isUid(uidFor(6), "chapter"), "a written chapter without uid: a new one");
+  assert.ok(engine.isUid(uidFor(9), "chapter"), "no written chapter: a new one");
+  assert.notEqual(uidFor(5), "ch-eeeeeeeeeeee", "a uid given in a series is not given twice");
+
+  // Through the composer, as the web app and the MCP tool call it.
+  const store = book();
+  const source = { index: engine.outlineIndex((await store.list()).filter((file) => file.path.startsWith("outline/")).map((file) => [file.path, file.hash])), paths: (await store.list()).map((file) => file.path).filter((path) => path.startsWith("outline/")), read: (path) => store.read(path).catch(() => null) };
+  const composed = await engine.composeOutlineEdits(source, [{ kind: "update", number: 5, entry: { title: "Five", body: "The written chapter five." } }], { uidFor: engine.newEntryUids([{ number: 5, uid: "ch-eeeeeeeeeeee" }], outline.chapters) });
+  const created = composed.changes.find((change) => change.path === "outline/chapters/005.md");
+  assert.match(created.content, /^uid: ch-eeeeeeeeeeee$/m);
+});
+
+test("D16: a host that has not read the entries (the personal server) gives the same uids, and reads the entries only when it adds one at a written chapter's number", async () => {
+  const store = book();
+  const paths = (await store.list()).map((file) => file.path).filter((path) => path.startsWith("outline/"));
+  const source = { index: engine.outlineIndex((await store.list()).filter((file) => paths.includes(file.path)).map((file) => [file.path, file.hash])), paths, read: (path) => store.read(path).catch(() => null) };
+  let reads = 0;
+  const entries = async () => { reads += 1; return (await outlineOf(store)).chapters; };
+  const compose = (uidFor) => engine.composeOutlineEdits(source, [{ kind: "append", entry: { title: "Five" } }], { uidFor });
+  const uidOf = (composed) => engine.parseMarkdown(composed.changes.find((change) => change.path === "outline/chapters/005.md").content).frontmatter.uid;
+
+  const elsewhere = await engine.composeWithEntryUids(compose, [{ number: 2, uid: "ch-bbbbbbbbbbbb" }, { number: 9, uid: "ch-999999999999" }], entries);
+  assert.equal(reads, 0, "no written chapter at 5: no entry is read");
+  assert.ok(engine.isUid(uidOf(elsewhere), "chapter"));
+  const written = await engine.composeWithEntryUids(compose, [{ number: 5, uid: "ch-eeeeeeeeeeee" }], entries);
+  assert.equal(reads, 1, "the uids the entries hold, read once");
+  assert.equal(uidOf(written), "ch-eeeeeeeeeeee");
+  const held = await engine.composeWithEntryUids(compose, [{ number: 5, uid: "ch-bbbbbbbbbbbb" }], entries);
+  assert.notEqual(uidOf(held), "ch-bbbbbbbbbbbb", "entry 2 holds it");
+});
+
+test("a batch says, unit by unit, how each was consolidated (the run of the Director that applied it)", async () => {
+  const store = book();
+  const list = (await units(store)).filter((item) => item.chapter === 1 || item.chapter === 2);
+  const result = await consolidateUnits(store, { level: "design", units: list, by: "director", via: "autopilot", vias: new Map([[list[0].ref, "run:run-aaaaaaaaaaaa"]]), now: NOW });
+  assert.equal(result.committed, true);
+  const ledger = (await loadConsolidationLedger(store, "design")).ledger;
+  assert.deepEqual([consolidationRecord(ledger, list[0].ref).via, consolidationRecord(ledger, list[1].ref).via, consolidationRecord(ledger, list[0].ref).by], ["run:run-aaaaaaaaaaaa", "autopilot", "director"]);
+  await assert.rejects(consolidateUnits(store, { level: "design", units: list, vias: new Map([[list[0].ref, "../nope"]]), now: NOW }), (error) => error instanceof ConsolidationError && error.code === "invalid_input");
+});

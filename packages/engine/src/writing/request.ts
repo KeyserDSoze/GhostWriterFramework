@@ -16,6 +16,7 @@ import { BIBLE_VISION_FILE, composeAuthorVision, visionBlock } from "../vision/c
 import { countWords, isItalian, languageName, tail, truncate } from "../util/text.js";
 import { resolveGhostwriter, type ResolvedGhostwriter } from "./ghostwriter.js";
 import { listWritingUnits, type WritingChapter, type WritingScene } from "./units.js";
+import { writingScriptSource } from "./script.js";
 
 /**
  * A point request to the Ghostwriter, without the autopilot and without a loop (B21, B23, B25): one round, no Director, no reader — the Ghostwriter the
@@ -24,7 +25,8 @@ import { listWritingUnits, type WritingChapter, type WritingScene } from "./unit
  * a draft from the Script», or the consolidated directly when the author asks), or from the current text with a prompt. What it writes is a PROPOSAL
  * (`editorial/candidates/prose/<id>/`, target the consolidated text or the working draft): nothing in the drafts or the chapter changes until the author
  * uses it. Each reply is committed as it arrives (the candidate grows scene by scene, `generating`), so a stop keeps what was paid for and a resumed
- * request goes on from the next scene. A book without Scripts works: the Script is a source only when the host gives the Scripting's safe context of it.
+ * request goes on from the next scene. The Script is read only through the Scripting's safe brief (`writingScriptSource`, or the host's own port), never
+ * as its raw file; a book without Scripts works from its drafts.
  */
 
 /** What one scene's reply is: its prose and a summary of it (the summary the final takes when the proposal is used). */
@@ -54,9 +56,11 @@ export interface WritingScriptContext {
   path: string;
   hash: string;
   approved: boolean;
+  /** The words of the scene's secrets the page must never write: the prose is checked against them. */
+  forbidden?: string[];
 }
 
-/** How a host gives the Script of a scene (the Scripting's safe writing context); without it no Script is read (never the raw file). */
+/** How a host gives the Script of a scene (the Scripting's safe writing context); the engine's own is `writingScriptSource` (never the raw file). */
 export type WritingScriptPort = (input: { store: BookStore; chapter: string; scene: string }) => Promise<WritingScriptContext | null>;
 
 /** What the author asks. */
@@ -86,7 +90,7 @@ export interface GhostwriterRequestPorts {
   now: () => Date;
   language?: string;
   signal?: AbortSignal;
-  /** The Scripting's safe context of a scene's Script; absent: no Script is read. */
+  /** The Scripting's safe context of a scene's Script; absent: the engine's own (`writingScriptSource`). */
   script?: WritingScriptPort;
   /** The saga the book belongs to, as a prompt block (absent or empty: none). */
   saga?: () => Promise<string>;
@@ -229,7 +233,6 @@ export async function requestGhostwriterProposal(ports: GhostwriterRequestPorts,
   const units = await listWritingUnits(store, { snapshot });
   const chapter = units.find((unit) => unit.slug === request.chapter);
   if (!chapter) throw new GhostwriterRequestError("no_chapter", italian ? `Il capitolo ${request.chapter} non esiste né come testo né come bozza.` : `The chapter ${request.chapter} exists neither as text nor as a draft.`);
-  if (request.source === "script" && !ports.script) throw new GhostwriterRequestError("no_script", italian ? "Lo Script non si può ancora leggere in modo sicuro qui: genera dalla bozza, oppure dalla sezione Scripting." : "The Script cannot be read safely here yet: generate from the draft, or from the Scripting section.");
   const problems: string[] = [];
   const read = (path: string) => store.read(path);
   const resumed = request.resume ? (await loadProseCandidate(read, request.resume))?.candidate ?? null : null;
@@ -242,9 +245,9 @@ export async function requestGhostwriterProposal(ports: GhostwriterRequestPorts,
   for (const scene of wanted) {
     const ref = request.source === "draft" ? scene.draft : request.source === "final" ? scene.final : undefined;
     let script: WritingScriptContext | null = null;
-    if (ports.script && (request.source === "script" || request.source === "draft")) {
+    if (request.source === "script" || request.source === "draft") {
       try {
-        script = await ports.script({ store, chapter: chapter.slug, scene: scene.slot });
+        script = await (ports.script ?? writingScriptSource)({ store, chapter: chapter.slug, scene: scene.slot });
       } catch (error) {
         problems.push(italian ? `Lo Script della scena ${scene.slot} non si legge: ${error instanceof Error ? error.message : String(error)}` : `The Script of the scene ${scene.slot} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -281,6 +284,8 @@ export async function requestGhostwriterProposal(ports: GhostwriterRequestPorts,
   let costKnown = true;
   let calls = 0;
   const written: string[] = [];
+  /** What the author must know about the proposal (a word its Script forbids, written anyway): said in the proposal and in the result. */
+  const warnings: string[] = [];
   const first = jobs[0].ghostwriter;
   const requestGhostwriter = first.slug ? { slug: first.slug, ...(first.level ? { level: first.level } : {}) } : undefined;
   const sources: ProseCandidateSource[] = [
@@ -305,7 +310,7 @@ export async function requestGhostwriterProposal(ports: GhostwriterRequestPorts,
       status,
       ...(error ? { error } : {}),
       extra: { planned: jobs.map((job) => job.scene.slot) },
-      note: italian ? `Richiesta al Ghostwriter (${request.source === "draft" ? "dalla bozza" : request.source === "script" ? "dallo Script" : "dal testo attuale"}).` : `A request to the Ghostwriter (${request.source === "draft" ? "from the working draft" : request.source === "script" ? "from the Script" : "from the current text"}).`,
+      note: [italian ? `Richiesta al Ghostwriter (${request.source === "draft" ? "dalla bozza" : request.source === "script" ? "dallo Script" : "dal testo attuale"}).` : `A request to the Ghostwriter (${request.source === "draft" ? "from the working draft" : request.source === "script" ? "from the Script" : "from the current text"}).`, ...warnings].join("\n\n"),
       now: ports.now(),
     });
     const changes = [...write.changes];
@@ -358,6 +363,14 @@ export async function requestGhostwriterProposal(ports: GhostwriterRequestPorts,
         if (response.currency) usage.currency = response.currency;
       } else costKnown = false;
       const reply = readReply(response);
+      // The words of a secret the page must never write (the Script's spoiler guards), checked on the prose: said, never silently kept.
+      const prose = reply.prose.toLowerCase();
+      const leaked = (job.script?.forbidden ?? []).map((words) => words.trim()).filter((words) => words && prose.includes(words.toLowerCase()));
+      if (leaked.length) {
+        const warning = italian ? `La scena ${job.scene.slot} usa parole che il suo Script vieta: ${leaked.join(", ")}. Controllala prima di usarla.` : `The scene ${job.scene.slot} uses words its Script forbids: ${leaked.join(", ")}. Check it before using it.`;
+        warnings.push(warning);
+        problems.push(warning);
+      }
       scenes.push({ slug: job.scene.slot, number: job.scene.number, title: job.scene.title, body: reply.prose, ...(job.scene.uid ? { uid: job.scene.uid } : {}), ...(reply.summary ? { summary: reply.summary } : {}), ...(job.ghostwriter.slug && job.ghostwriter.slug !== requestGhostwriter?.slug ? { ghostwriter: job.ghostwriter.slug } : {}) });
       // The reply is the book's as soon as it arrives: committed before the next call (the last one with the proposal ready).
       await commit(index === pendingJobs.length - 1 ? "proposed" : "generating");

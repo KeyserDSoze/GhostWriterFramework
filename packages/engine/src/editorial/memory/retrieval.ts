@@ -2,7 +2,7 @@ import type { BibleDecisions } from "../../book/bible.js";
 import { isItalian, truncate } from "../../util/text.js";
 import type { IdeasJournal, IdeasJournalEntry, IdeasJournalIdea } from "../../wildcards/journal.js";
 import type { IdeasArchive, IdeasArchiveRecord } from "./archive.js";
-import { ideaFingerprint, readIdeaMemory, type IdeaStatus } from "./record.js";
+import { canonicalIdeaRole, ideaFingerprint, readIdeaMemory, type IdeaStatus } from "./record.js";
 import { similarIdeas } from "./similarity.js";
 
 /**
@@ -38,7 +38,7 @@ export interface MemoryRecord {
   /** The role it is filed under: its agent's, or the group of its wildcard voice. Absent for a decision of the Bible. */
   role?: string;
   voice?: string;
-  kind: "idea" | "finding" | "decision";
+  kind: "idea" | "finding" | "objection" | "preservation" | "connection" | "decision";
   target_refs: string[];
   chapters: number[];
   cluster?: string;
@@ -76,7 +76,7 @@ function recordOfIdea(entry: IdeasJournalEntry, idea: IdeasJournalIdea): MemoryR
     reason: last?.reason || idea.why,
     by: last?.by || idea.persona.name || idea.persona.slug,
     at: last?.at ?? entry.at,
-    role: memo.role ?? idea.persona.group,
+    role: canonicalIdeaRole(memo.role) ?? idea.persona.group,
     voice: idea.persona.slug,
     kind: idea.kind,
     target_refs: memo.target_refs,
@@ -99,7 +99,7 @@ function recordOfArchive(record: IdeasArchiveRecord): MemoryRecord {
     reason: record.reason,
     by: record.by,
     at: record.at,
-    ...(record.role ? { role: record.role } : record.kind === "finding" ? { role: "sentinel" } : {}),
+    ...(record.role ? { role: canonicalIdeaRole(record.role) } : record.kind === "finding" ? { role: "guardian" } : {}),
     ...(record.voice ? { voice: record.voice } : {}),
     kind: record.kind ?? "idea",
     target_refs: record.target_refs,
@@ -182,7 +182,7 @@ export interface MemoryQuery {
   targetRefs?: readonly string[];
   /** Its chapters: the records about the same chapters come next. */
   chapters?: readonly number[];
-  /** Only the records of these roles (an agent's role, or `provocateur`/`sentinel` for the wildcard voices). */
+  /** Only the records of these roles (an agent's role, or `provocateur`/`guardian` for the voices of the team; the old `sentinel` and `weaver` are `guardian`). */
   roles?: readonly string[];
   /** Only the records in these statuses. */
   statuses?: readonly IdeaStatus[];
@@ -233,7 +233,7 @@ export function memoryForTarget(sources: MemorySources, query: MemoryQuery = {})
     return scoped ? 0 : 1;
   };
   const ranked = memoryRecords(sources)
-    .filter((record) => !query.roles || (record.role !== undefined && query.roles.includes(record.role)))
+    .filter((record) => !query.roles || (record.role !== undefined && query.roles.map((role) => canonicalIdeaRole(role)).includes(canonicalIdeaRole(record.role))))
     .filter((record) => !query.statuses || query.statuses.includes(record.status))
     .map((record) => ({ record, relevance: relevance(record), importance: importance(record) }))
     .filter((entry) => entry.relevance > 0)

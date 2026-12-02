@@ -40,7 +40,7 @@ async function runInSandbox(store, id, request = {}, ai = createFakeAutopilotAi(
     mode: "rewrite",
     apply: "replace",
     rounds: { count: 1, mode: "exact" },
-    participants: { provocateurs: ["devils-advocate"], sentinels: [], readers: [], auditors: [], weaver: false },
+    participants: { provocateurs: ["devils-advocate"], guardians: [], readers: [], auditors: [] },
     scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" },
     ...request,
   }, { createdBy: "author" });
@@ -409,7 +409,7 @@ test("an idea of the sandbox goes into the book's memory only by explicit choice
   const store = book();
   const { id } = await sandbox.createSandbox(store, { title: "A tragic ending", now: NOW });
   const ai = createFakeAutopilotAi({ answer: (request) => (request.json?.name === "editorial_ideas" ? { ideas: [{ title: `Idea of ${request.label}`, idea: `Flood the harbour because of ${request.label}.`, why: "Tension.", impact: "Chapter 1." }] } : undefined) });
-  const { sb, runId } = await runInSandbox(store, id, { participants: { provocateurs: ["devils-advocate", "cliche-hunter"], sentinels: [], readers: [], auditors: [], weaver: false } }, ai);
+  const { sb, runId } = await runInSandbox(store, id, { participants: { provocateurs: ["devils-advocate", "cliche-hunter"], guardians: [], readers: [], auditors: [] } }, ai);
   const sandboxJournal = (await sb.read("bible/ideas.yml")).content;
   const ideas = engine.parseIdeasJournal(sandboxJournal).entries.filter((entry) => entry.run === runId).flatMap((entry) => entry.ideas);
   assert.ok(ideas.length >= 2, "two ideas in the sandbox's memory");
