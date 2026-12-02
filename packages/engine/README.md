@@ -29,6 +29,11 @@ npm install narrarium-engine
 | Model catalog | `fetchModelCatalog` (the models of an OpenAI-compatible endpoint, with the window, the largest answer and the capabilities its gateway declares), `probeEndpoint` (does it answer, and how), `fetchLmStudioModels`, the pure parsers `parseModelList`, `parseModelDetails`, `parseModalities`, `tokenLimitsFromDetails`, `modelFieldsFromCatalogEntry`, `parseLmStudioModels`, `lmStudioContext`, `AiCatalogError`, `AI_MODEL_TYPES`, `catalogTarget`: see *Model catalog and declared capabilities* |
 | Personal server | `NarrariumServerClient`, `pairWithServer`, `pairWithServerDetailed`, `verifyServerIdentity`, `serverCompatibility`, `serverSupportsAutopilotControls`, `serverSupportsAutopilotRules`, `serverSupportsFrozenChapters`, `serverSupportsAutopilotRetry`, `serverSupportsGithubConflicts`, `remoteBookStore`, protocol types (scopes, pairing, updates, the conflicts with GitHub), `ServerSentEventParser` |
 | Sync | `planFileSync`, `syncBookStores` (three-way sync of two book stores, with the files it leaves out in `skipped`) |
+| Editorial loop engine | `createEditorialRun`, `driveEditorialRun`, `prepareEditorialRun`, `cancelEditorialRun`, `resumeEditorialRun`, `planEditorialSteps`, `executeEditorialStep`, `resolveEditorialConfig`, `EDITORIAL_PRESETS`, `estimateEditorialCalls`, `finalizeEditorialRun`, `registerEditorialServices`, `editorialUpstreamState`, `proseDraftUpstream`, `researchRequestLeaks`: see *Editorial runs* and `docs/editorial-engine.md` |
+| Editorial memory, ChangeSets, versions | `recordContributionIdeas`, `setIdeaStatus`, `reopenIdea`, `clusterIdeas`, `memoryForTarget`, `ideasMemoryCompactionChanges`; `createChangeSet`, `validateChangeSet`, `applyChangeSet`, `undoChangeSet`, `applyMultiRepoChangeSet`; `writeSynopsisCandidate`, `keepCurrentChanges`, `useDraftChanges`, `writeProseCandidate`, `promoteProseCandidate`, `directorChoicePrompt`, `readDirectorChoice`: see `docs/editorial-memory.md` |
+| Sagas and the Author Vision | `readSagaManifest`, `serializeSagaManifest`, `addBookToSaga`, `resolveSagaScope`, `sagaContextBlock`, `visibleSagaBooks`; `composeAuthorVision`, `visionBlock`, `proposeVisionItems`, `setVisionItemStatus`: see `docs/sagas.md` |
+| Narrative network | `readNarrativeThreads`, `serializeNarrativeThreads`, `migrateThreadsFile`, `readThreadsView`, `serializeThreadsView`, `buildNarrativeGraph`, `chapterThreads`, `sceneObligations`, `checkNarrativeGraph`, `projectGraph`, `analyzeNarrativeImpact`, `applyGraphDelta`: see `docs/narrative-network.md` |
+| Quality engine (auditors) | `builtinAuditors`, `parseAuditor`, `mergeAuditors`, `selectAuditors`, `auditorPrompt`, `readAuditorReply`, `transitionFinding`, `mergeRerun`, `refreshFindingStates`, `parseAuditReportFile`, `compareVersions`, `loadBookAuditors`: see `docs/auditors.md` |
 | Testing | `narrarium-engine/testing`: `MemoryBookStore`, `seedBookFiles`, `createFakeAutopilotAi` |
 
 ## Running the autopilot
@@ -425,6 +430,36 @@ The personal server serves `POST` and `DELETE /api/v1/books/:id/autopilot/campai
 - **The checks** (`designChecks`, `designFindingText`): a mystery without a reveal, a reveal out of the book or before `known_from`, a clue in or after the reveal, a reveal without a clue before it, a ledger chapter out of the book, a point of view that reveals what that character learns later, a character or a place the canon does not have. Findings, never blockers: an insight (`designChecks`) and the director's data.
 - **The review and the stop.** The policy is the design's (`DesignStartInput.review`: `targetScore`, else the director's approval score; `maxRounds`, else 3; `readerRounds`, else 1; `forceFinalDecision`, off unless asked). A score alone never approves: a `critical` inconsistency goes to the next rewrite. Without the option the ordinary stop leaves what remains as open guidance and never waits for an author question; with it, exactly one extra Brainstormer pass is followed by a Director decision that closes every blocking finding. `design.finalDecisionAt` is persisted, so a resume cannot ask that pass twice. Two reviews that do not raise the vote end the ordinary loop (`plateau`). The approval (`designReady`, with `figures`) makes the folders of the chapters, sets `endedAt` and `outcome` and opens both planning gates. A normal start never writes past them. The money and token caps stop it as any run.
 - **Estimate**: `estimateAutopilotRun({ design: { maxRounds?, readerRounds? } })`; the UI adds one review and its rewrite to the maximum when the forced final decision is on. A personal server announces `autopilot-design` (`serverSupportsDesign`); the final option separately announces `autopilot-design-final-decision`.
+
+## Editorial runs
+
+One engine runs every editorial loop of a book or a saga — the overview of the work, the Synopsis, the design of a chapter or of its scenes,
+the prose, a review, the resolution of findings, a comparison of versions — as a run of rounds (`editorial/`). A run is a file
+(`editorial/runs/<runId>/run.json`) and its versions are files beside it; every step is committed with the run's state, expecting the state
+it read, so that two drivers never both write a step and a cancelled run writes no late reply.
+
+- **Rounds.** `rounds: { count, mode: "exact" | "up-to", forceFinalDecision }`: an exact run makes N rounds; an up-to run stops early when
+  the Director approves. The final decision is the last sub-phase of round N (materialized and validated in it), never a round N+1.
+- **Participants.** Every selected Brainstormer or Ghostwriter, wildcard voice, sentinel, weaver, simulated reader and auditor is a call of
+  its own; a reader reads only the version (no plan, no secrets, no other judgement); a sentinel whose job a selected auditor does is not
+  called twice; what cannot be called is skipped with its reason.
+- **The Director** decides every idea and finding with its reason, may prefer an earlier version (the regression is recorded) and may ask
+  real research through the host's Deep Research (`ResearchPort`; none on the personal server). A request that would carry a secret of the
+  book out of it, or reach an internal address, is never sent.
+- **The end of a run** (`finalizeEditorialRun`): the version becomes drafts — candidates of the Synopsis in `editorial/candidates/synopsis/`,
+  prose in the core's `drafts/` (an author's draft archived, never overwritten) —, its ideas and decisions go to the memory, and its policy
+  is honoured: `never`/`ask` leave the choice to the author, `delegate` has the Director choose with a real blind call, `replace` applies the
+  final valid version with the original archived; a lock, a frozen chapter or a stale draft is never applied.
+- **Context.** The Author Vision (`bible/vision.md`), the locked decisions, the canon, the saga (a provider the host lends), the network's
+  obligations for the scope (`graphContextProvider`), the memory of the scope, the author's notes and real readers' feedback (`inputs`,
+  with protected passages a version may never lose), and the drafts of the Synopsis the run assumes as a hypothesis (`assumes`: what it makes
+  waits for them, is stale once they are rejected).
+- **Drivers.** `driveEditorialRun` (the web app, tests), the autopilot's task `editorial` (`StartOptions.editorial`: one phase per step,
+  under the autopilot's lease, budget and pause), and the personal server's MCP tools `editorial_runs`, `editorial_run`, `editorial_start`.
+- **What exists.** The autopilot's policies for what already exists (`options.existing`: `keep`, `draft`, `draft-director`, `delegate`,
+  `replace`, with overrides by chapter) make editorial runs for the existing Synopsis and prose (`existingContentPlan`,
+  `prepareExistingContentRuns`); a design asked over chapters already written becomes a review of the Synopsis in drafts, and a book with no
+  description begins with an overview (adopted by the Director and followed by the design when the author delegated it).
 
 ## Evaluation style
 
