@@ -168,3 +168,62 @@ export function researchDigest(report: ResearchReport, maxChars = RESEARCH_DIGES
   ].filter(Boolean);
   return truncate(parts.join("\n\n"), maxChars);
 }
+
+/** The longest fragments of the book's secrets a request may not carry out (A61): their names, summaries and the sentences of their truth. */
+export const RESEARCH_SECRET_FRAGMENTS_MAX = 400;
+const FRAGMENT_MIN_CHARS = 24;
+/** The words in a row a request may not share with a fragment of a secret. */
+const LEAK_RUN_WORDS = 5;
+
+const flatText = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** The fragments of the secrets a research request must never quote: each name of two words or more, each summary, each sentence of the truth. */
+export function researchSecretFragments(secrets: ReadonlyArray<{ name: string; summary?: string; aliases?: readonly string[]; body?: string }>): string[] {
+  const fragments = new Set<string>();
+  const add = (text: string | undefined, minimum = FRAGMENT_MIN_CHARS) => {
+    const flat = flatText(text ?? "");
+    if (flat.length >= minimum) fragments.add(flat);
+  };
+  for (const secret of secrets) {
+    if (secret.name.trim().split(/\s+/).length >= 2) add(secret.name, 12);
+    add(secret.summary);
+    for (const sentence of (secret.body ?? "").split(/(?<=[.!?…])\s+|\n+/)) add(sentence.replace(/^#+\s*/, ""));
+  }
+  return [...fragments].slice(0, RESEARCH_SECRET_FRAGMENTS_MAX);
+}
+
+const INTERNAL_HOST = /^(?:localhost|.*\.local|.*\.internal|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|169\.254(?:\.\d{1,3}){2}|0\.0\.0\.0|\[?::1\]?|\[?f[cd][0-9a-f]{2}:.*\]?|\[?fe80:.*\]?)$/i;
+
+/** Whether a text names an address a research must never reach: a local or private host, a file or another non-web scheme. */
+function internalAddresses(text: string): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(/\b([a-z][a-z0-9+.-]*):\/\/(\[[^\]]+\]|[^\s/:?#]+)?/gi)) {
+    const scheme = match[1].toLowerCase();
+    const host = (match[2] ?? "").toLowerCase();
+    if ((scheme !== "http" && scheme !== "https") || !host || INTERNAL_HOST.test(host)) found.push(match[0]);
+  }
+  return found;
+}
+
+/**
+ * Why a research request must not be sent (an empty list: it may): it quotes a secret of the book (a fragment of `researchSecretFragments`, in the
+ * question, the sub-questions, the context or the reason), or it names an internal address. The book's secrets never leave the book; the research
+ * reaches only public sources.
+ */
+export function researchRequestLeaks(request: Pick<ResearchRequestInput, "query" | "questions" | "context" | "reason">, guard: { secretFragments: readonly string[] }): string[] {
+  const reasons: string[] = [];
+  const asked = [request.query, ...request.questions, request.context, request.reason].join("\n");
+  const flat = ` ${flatText(asked)} `;
+  // A fragment is carried out when the request has it whole (a short one, a name) or shares a run of words with it: a paraphrase that keeps the
+  // facts in the same words is still the secret.
+  const quoted = guard.secretFragments.find((fragment) => {
+    const words = fragment.split(" ");
+    if (words.length < LEAK_RUN_WORDS) return flat.includes(` ${fragment} `);
+    for (let index = 0; index + LEAK_RUN_WORDS <= words.length; index += 1) if (flat.includes(` ${words.slice(index, index + LEAK_RUN_WORDS).join(" ")} `)) return true;
+    return false;
+  });
+  if (quoted) reasons.push(`it would carry a secret of the book out of it («${quoted.slice(0, 80)}»): research asks about the world, never about the book's secrets`);
+  const addresses = internalAddresses(asked);
+  if (addresses.length) reasons.push(`it names an internal address (${addresses.slice(0, 3).join(", ")}): research reaches only public sources`);
+  return reasons;
+}

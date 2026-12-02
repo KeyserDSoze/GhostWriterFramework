@@ -12,7 +12,7 @@ import type { BookFileChange } from "../book/store.js";
 import type { EditorialContextProviders, EditorialMaterial } from "./material.js";
 import { materializerTool, readMaterializerReply, renderPayload, type EditorialPayload } from "./payloads.js";
 import { editorialPreset } from "./presets.js";
-import { readResearchRequest, researchDigest, reusableResearch, type ResearchPort } from "./research.js";
+import { readResearchRequest, researchDigest, researchRequestLeaks, reusableResearch, type ResearchPort } from "./research.js";
 import {
   EDITORIAL_DECISION_TOOL,
   EDITORIAL_IDEAS_TOOL,
@@ -358,6 +358,9 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     }
     const reading = readResearchRequest({ query: request.query, questions: request.questions, context: request.context, reason: request.reason, depth: request.depth }, { id: request.id, depth: request.depth, language: material.language, origin: { kind: "director", runId: config.runId, round: request.round, refs: request.refs, ...(config.project.saga ? { saga: config.project.saga } : {}) } });
     if (!reading.request) return { outcome: { status: "done", attempts: 0, researchDone: { ...request, status: "failed", problem: reading.problems.join("; ") } }, files: [] };
+    // Nothing of the book's secrets leaves the book, and research reaches only public sources (A61): such a request is never sent.
+    const leaks = researchRequestLeaks(reading.request, { secretFragments: material.secretFragments });
+    if (leaks.length) return { outcome: { status: "done", attempts: 0, researchDone: { ...request, status: "failed", problem: `The research was not sent: ${leaks.join("; ")}.` } }, files: [] };
     const existing = await ports.research.find(reading.request);
     const reuse = reusableResearch(existing, reading.request, ports.now());
     if (reuse) return { outcome: { status: "done", attempts: 0, researchDone: { ...request, status: "reused", report: reuse.path, digest: researchDigest(reuse), sources: reuse.sources.map((source) => ({ title: source.title, ...(source.url ? { url: source.url } : {}) })) } }, files: [] };

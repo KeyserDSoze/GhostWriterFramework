@@ -19,6 +19,7 @@ import { truncate } from "../util/text.js";
 import { annotationsChapterPath } from "../annotations/paths.js";
 import { liveAnnotations, parseChapterAnnotations } from "../annotations/format.js";
 import type { EditorialPayload, ProsePayload } from "./payloads.js";
+import { researchSecretFragments } from "./research.js";
 import { editorialPreset } from "./presets.js";
 import type { EditorialRole, EditorialRunConfig, EditorialRunState } from "./types.js";
 
@@ -72,6 +73,8 @@ export interface EditorialMaterial {
   humanText: string;
   /** The passages the author protects (verbatim): a version that loses one of them is refused. */
   protectedQuotes: string[];
+  /** The fragments of the book's secrets a research request must never carry out of the book (`researchRequestLeaks`). */
+  secretFragments: string[];
   director: DirectorProfile;
   brainstormer: BrainstormerProfile;
   ghostwriter: GhostwriterProfile | null;
@@ -166,6 +169,15 @@ async function baseOf(store: BookStore, config: EditorialRunConfig, snapshot: Bo
     default:
       return undefined;
   }
+}
+
+/** The fragments of the book's secrets (their names, summaries and the sentences of their files) that research must never quote. */
+async function secretFragmentsOf(store: BookStore, snapshot: BookSnapshot): Promise<string[]> {
+  const secrets = snapshot.canon.filter((entry) => entry.kind === "secret").slice(0, 60);
+  if (!secrets.length) return [];
+  const files = await readMany(store, secrets.map((entry) => entry.path));
+  const bodies = new Map(files.map((file) => [file.path, parseMarkdown(file.content).body]));
+  return researchSecretFragments(secrets.map((entry) => ({ name: entry.name, ...(entry.summary ? { summary: entry.summary } : {}), body: bodies.get(entry.path) ?? "" })));
 }
 
 const OPEN_ANNOTATION_STATUSES = new Set(["open", "later"]);
@@ -270,6 +282,7 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     ...(base ? { base } : {}),
     rejected: rejectedIdeas(parseIdeasJournal(journal), 30),
     ...(await humanInputs(store, config, chapter)),
+    secretFragments: await secretFragmentsOf(store, snapshot),
     memoryText: memoryBlock(memoryForTarget({ journal: parseIdeasJournal(journal), archive: archive ? readIdeasArchive(archive).value : null, decisions }, { ...(number !== undefined ? { chapters: [number] } : {}), targetRefs: [config.scope.ref], limit: 30, maxChars: 5000, language }), language),
     director,
     brainstormer,
