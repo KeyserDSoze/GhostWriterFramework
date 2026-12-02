@@ -236,8 +236,9 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
         : "You are the co-author who makes the version of this round: a concrete version, never advice. Design, never prose: dialogues as intentions (who speaks, what each wants, what passes), never written out.",
       "Start from the version you are given and improve it without assuming it must be replaced. Integrate exactly what the Director decided; never what was rejected; never contradict a locked decision or the author's Constitution.",
       "When the previous version should stand as it is, say so (unchanged, with the reason): an exact round may confirm a version.",
+      config.mode === "complete" ? "Complete only what is missing: keep every part that exists exactly as it is (the same titles, texts and fields) and add what lacks; never rewrite what the author has." : "",
       languageRule(material),
-    ].join("\n\n");
+    ].filter(Boolean).join("\n\n");
     const stable = [...stableMaterial(material, extra, { secrets: true }), working.id === "base" && working.payload ? `THE CURRENT VERSION (${working.id}):\n${renderPayload(working.payload)}` : ""];
     const changing = [
       objectiveLine(state),

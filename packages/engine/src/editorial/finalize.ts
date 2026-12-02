@@ -99,6 +99,14 @@ function entryOf(outline: ParsedOutline, number: number): OutlineChapterEntry | 
   return outline.chapters.find((entry) => entry.number === number);
 }
 
+function isEmptyField(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "string") return !value.trim();
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === "object") return Object.keys(value as Record<string, unknown>).length === 0;
+  return false;
+}
+
 function designOf(entry: OutlineChapterEntry | undefined): Record<string, unknown> {
   const design = entry?.frontmatter.design;
   return design && typeof design === "object" && !Array.isArray(design) ? { ...(design as Record<string, unknown>) } : {};
@@ -111,6 +119,7 @@ async function synopsisDrafts(state: EditorialRunState, payload: EditorialPayloa
   const changes: BookFileChange[] = [];
   const candidates: string[] = [];
   const base = { run: state.config.runId, round: Math.max(0, ...state.candidates.filter((candidate) => candidate.id === state.proposed).map((candidate) => candidate.round)), origin: "editorial" as const, now };
+  const completing = state.config.mode === "complete";
   const push = (input: Parameters<typeof writeSynopsisCandidate>[0]) => {
     const id = newUid("candidate");
     changes.push(writeSynopsisCandidate({ ...input, id }));
@@ -118,7 +127,7 @@ async function synopsisDrafts(state: EditorialRunState, payload: EditorialPayloa
   };
   if (payload.kind === "overview") {
     const book = outline.book;
-    push({ ...base, target: { kind: "book" }, op: book ? "update" : "create", active: book ? { hash: book.hash, contentDigest: book.contentDigest } : null, title: book?.title ?? "", body: payload.description, note: [payload.logline, payload.premise].filter(Boolean).join(" — ") });
+    if (!(completing && book?.body.trim())) push({ ...base, target: { kind: "book" }, op: book ? "update" : "create", active: book ? { hash: book.hash, contentDigest: book.contentDigest } : null, title: book?.title ?? "", body: payload.description, note: [payload.logline, payload.premise].filter(Boolean).join(" — ") });
     // What the overview says the work communicates becomes proposals of the Constitution: drafts, never the author's will.
     const vision = await store.read(BIBLE_VISION_FILE);
     const proposals = OVERVIEW_VISION.flatMap(([key, section]) => ((payload[key] as string[]) ?? []).map((text) => ({ section, text, reason: "Proposed by an editorial run from the overview of the work." })));
@@ -136,6 +145,8 @@ async function synopsisDrafts(state: EditorialRunState, payload: EditorialPayloa
   if (payload.kind === "synopsis") {
     for (const chapter of payload.chapters) {
       const entry = entryOf(outline, chapter.number);
+      // Completing adds what is missing: an entry that exists is never rewritten (A11), whatever the version says of it.
+      if (completing && entry && (entry.title.trim() || entry.body.trim())) continue;
       if (entry && entry.title.trim() === chapter.title.trim() && entry.body.trim() === chapter.text.trim()) continue;
       const design = { ...designOf(entry), ...(chapter.goal ? { goal: chapter.goal } : {}), ...(chapter.pov?.length ? { pov: chapter.pov } : {}), ...(chapter.events?.length ? { events: chapter.events } : {}), ...(chapter.ending ? { ending: chapter.ending } : {}) };
       push({ ...base, target: entry ? { kind: "entry", number: chapter.number } : { kind: "new-entry", number: chapter.number }, op: entry ? "update" : "create", active: entry ? { hash: entry.hash, contentDigest: entry.contentDigest } : null, title: chapter.title, body: chapter.text, ...(Object.keys(design).length ? { design } : {}), ...(entry?.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}) });
@@ -146,7 +157,12 @@ async function synopsisDrafts(state: EditorialRunState, payload: EditorialPayloa
   if (number === undefined) return { changes, candidates };
   const entry = entryOf(outline, number);
   if (payload.kind === "chapter-design") {
-    push({ ...base, target: entry ? { kind: "entry", number } : { kind: "new-entry", number }, op: entry ? "update" : "create", active: entry ? { hash: entry.hash, contentDigest: entry.contentDigest } : null, title: payload.title ?? entry?.title ?? "", body: payload.text ?? entry?.body ?? "", design: { ...designOf(entry), ...payload.design }, ...(entry?.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}) });
+    const existing = designOf(entry);
+    // Completing fills the fields of the design that are empty: what the author wrote stays as it is (A11).
+    const design = completing ? { ...Object.fromEntries(Object.entries(payload.design).filter(([key]) => isEmptyField(existing[key]))), ...existing } : { ...existing, ...payload.design };
+    const title = completing && entry?.title.trim() ? entry.title : payload.title ?? entry?.title ?? "";
+    const body = completing && entry?.body.trim() ? entry.body : payload.text ?? entry?.body ?? "";
+    push({ ...base, target: entry ? { kind: "entry", number } : { kind: "new-entry", number }, op: entry ? "update" : "create", active: entry ? { hash: entry.hash, contentDigest: entry.contentDigest } : null, title, body, design, ...(entry?.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}) });
   } else if (payload.kind === "scene-plan") {
     push({ ...base, target: entry ? { kind: "entry", number } : { kind: "new-entry", number }, op: entry ? "update" : "create", active: entry ? { hash: entry.hash, contentDigest: entry.contentDigest } : null, title: entry?.title ?? "", body: entry?.body ?? "", design: { ...designOf(entry), scene_plan: payload.scenes }, ...(entry?.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}) });
   }

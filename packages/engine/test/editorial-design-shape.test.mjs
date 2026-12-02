@@ -43,3 +43,17 @@ test("a plan of scenes for a written chapter starts from its scenes with their i
   assert.deepEqual(changes, { kept: ["sc-aaaaaaaaaaa2", "sc-aaaaaaaaaaa1"], added: ["s3"], removed: [], reordered: true });
   assert.ok(state.open.some((line) => /added.*s3|aggiunt.*s3/i.test(line)) || state.open.some((line) => /reorder|riordin/i.test(line)), state.open.join("; "));
 });
+
+test("completing a Synopsis that exists adds only what is missing and never rewrites an entry (A11)", async () => {
+  const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
+  const before = Object.fromEntries([...store.files.entries()].filter(([path]) => path.startsWith("outline/")));
+  const ai = createFakeAutopilotAi();
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "synopsis", mode: "complete", scope: { kind: "book", ref: "book:self", label: "The Synopsis" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false } }, { createdBy: "author" });
+  assert.deepEqual(created.problems, []);
+  await engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), now: () => NOW }, created.state.config.runId);
+  const writer = ai.calls.find((request) => request.label === "editorial:synopsis:materialize");
+  assert.match(writer.system + writer.user, /Complete only what is missing/);
+  const candidates = [...store.files.keys()].filter((path) => path.startsWith("editorial/candidates/synopsis/")).map((path) => engine.readSynopsisCandidate(store.files.get(path), path).value);
+  assert.deepEqual(candidates.map((candidate) => [candidate.op, candidate.target.number]), [["create", 3]], "only the missing chapter, never the two that exist");
+  assert.deepEqual(Object.fromEntries([...store.files.entries()].filter(([path]) => path.startsWith("outline/"))), before);
+});
