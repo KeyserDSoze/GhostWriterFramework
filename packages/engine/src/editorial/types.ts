@@ -175,6 +175,11 @@ export interface EditorialRunConfig {
   dependencies: Array<{ path: string; hash: string | null }>;
   /** The author's notes and the real readers' feedback the run works from (absent: none). */
   inputs?: EditorialInputs;
+  /**
+   * The drafts of the Synopsis (candidate ids) the run takes as if they were adopted (§9.6): a hypothesis. What the run makes depends on them — it
+   * waits while they wait, is stale when the author rejects one, clear when she adopts them — and is never applied before they are adopted.
+   */
+  assumes?: string[];
   language: string;
   createdAt: string;
   createdBy: "author" | "autopilot" | "mcp" | "brainstorming" | "server";

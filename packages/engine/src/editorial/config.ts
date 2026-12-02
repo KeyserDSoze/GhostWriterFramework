@@ -53,7 +53,12 @@ export interface EditorialRunRequest {
   language?: string;
   /** The author's notes and the real readers' feedback to work from. */
   inputs?: { annotations?: boolean; feedback?: ReadonlyArray<Partial<EditorialHumanInput> & { text: string }> };
+  /** The drafts of the Synopsis (candidate ids) the run takes as a hypothesis (§9.6). */
+  assumes?: readonly string[];
 }
+
+export const EDITORIAL_ASSUMES_MAX = 20;
+const CANDIDATE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 export const EDITORIAL_FEEDBACK_MAX = 40;
 export const EDITORIAL_FEEDBACK_MAX_CHARS = 4000;
@@ -267,6 +272,9 @@ export function resolveEditorialConfig(input: {
   if (!research.enabled) participants.researcher = false;
 
   const inputs = resolveInputs(request.inputs, problems);
+  const assumes = [...new Set((request.assumes ?? []).map((id) => String(id).trim()).filter(Boolean))];
+  if (assumes.length > EDITORIAL_ASSUMES_MAX) problems.push(`assumes lists ${assumes.length} drafts: at most ${EDITORIAL_ASSUMES_MAX}`);
+  for (const id of assumes) if (!CANDIDATE_ID.test(id) || id.includes("..")) problems.push(`assumes has an invalid draft id «${id}»`);
   const config: EditorialRunConfig = {
     schemaVersion: EDITORIAL_RUN_SCHEMA_VERSION,
     runId: input.runId,
@@ -284,6 +292,7 @@ export function resolveEditorialConfig(input: {
     ...(input.base ? { base: input.base } : {}),
     dependencies: input.dependencies ?? [],
     ...(inputs ? { inputs } : {}),
+    ...(assumes.length ? { assumes: assumes.slice(0, EDITORIAL_ASSUMES_MAX) } : {}),
     language: request.language ?? input.defaultLanguage ?? "en",
     createdAt: input.now,
     createdBy: input.createdBy,

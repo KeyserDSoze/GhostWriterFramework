@@ -18,3 +18,4 @@ export * from "./finalize.js";
 export * from "./providers.js";
 export * from "./auditors.js";
 export * from "./defaults.js";
+export * from "./dependencies.js";

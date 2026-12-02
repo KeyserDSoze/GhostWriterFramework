@@ -20,6 +20,7 @@ import { annotationsChapterPath } from "../annotations/paths.js";
 import { liveAnnotations, parseChapterAnnotations } from "../annotations/format.js";
 import type { EditorialPayload, ProsePayload } from "./payloads.js";
 import { researchSecretFragments } from "./research.js";
+import { readSynopsisCandidate, synopsisCandidatePath, type SynopsisCandidate } from "./versions/synopsis.js";
 import { editorialPreset } from "./presets.js";
 import type { EditorialRole, EditorialRunConfig, EditorialRunState } from "./types.js";
 
@@ -180,6 +181,20 @@ async function secretFragmentsOf(store: BookStore, snapshot: BookSnapshot): Prom
   return researchSecretFragments(secrets.map((entry) => ({ name: entry.name, ...(entry.summary ? { summary: entry.summary } : {}), body: bodies.get(entry.path) ?? "" })));
 }
 
+/** The drafts of the Synopsis a run assumes, by chapter: only those still waiting or adopted (a rejected one is no hypothesis any more). */
+async function assumedEntries(store: BookStore, config: EditorialRunConfig): Promise<Map<number, SynopsisCandidate>> {
+  const entries = new Map<number, SynopsisCandidate>();
+  for (const id of config.assumes ?? []) {
+    const file = await store.read(synopsisCandidatePath(id));
+    if (!file) continue;
+    const candidate = readSynopsisCandidate(file.content, file.path, file.hash).value;
+    if (!candidate || candidate.target.kind === "book" || candidate.target.number === undefined) continue;
+    if (candidate.status !== "proposed" && candidate.status !== "adopted" && candidate.status !== "applied") continue;
+    entries.set(candidate.target.number, candidate);
+  }
+  return entries;
+}
+
 const OPEN_ANNOTATION_STATUSES = new Set(["open", "later"]);
 const HUMAN_TEXT_MAX_CHARS = 8000;
 
@@ -253,11 +268,18 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
   const wildcardFiles = await readMany(store, wildcardFilePaths(snapshot.files.keys()));
   const wildcards = mergeWildcards(language, { book: wildcardFiles.map((file) => parseWildcard(file.path.slice("wildcards/".length, -3), file.content, file.path)) });
   const preset = editorialPreset(config.preset);
+  // A run that assumes drafts of the Synopsis (§9.6) works from them as a hypothesis, said as such: the active entries stay the author's.
+  const assumed = await assumedEntries(store, config);
+  const planned = number !== undefined ? assumed.get(number) : undefined;
+  const planEntry = entry && planned ? { ...entry, title: planned.title || entry.title, body: planned.body, ...(planned.design ? { design: planned.design as OutlineChapterEntry["design"] } : {}) } : entry;
+  const hypothesis = assumed.size && !planned
+    ? `HYPOTHESIS — DRAFTS OF THE SYNOPSIS NOT ADOPTED YET (work from them; the author may still reject them):\n${[...assumed.entries()].map(([chapterNumber, item]) => `- Chapter ${chapterNumber}: ${item.title} — ${truncate(item.body, 600)}`).join("\n")}`
+    : "";
   let scopeText: string;
   let readerStory = "";
   if (preset.payload === "prose" || preset.payload === "resolution") {
     readerStory = await summariesBefore(store, snapshot, number);
-    scopeText = [readerStory ? `THE STORY BEFORE THIS CHAPTER:\n${readerStory}` : "", entry ? `THE PLAN OF THIS CHAPTER (the Synopsis):\n${entryText(entry, true)}` : ""].filter(Boolean).join("\n\n");
+    scopeText = [readerStory ? `THE STORY BEFORE THIS CHAPTER:\n${readerStory}` : "", planEntry ? `${planned ? "THE PLAN OF THIS CHAPTER — A HYPOTHESIS (a draft of the Synopsis the author has not adopted yet: work from it; it may still be rejected)" : "THE PLAN OF THIS CHAPTER (the Synopsis)"}:\n${entryText(planEntry, true)}` : ""].filter(Boolean).join("\n\n");
   } else if (preset.readersRead === "summaries") {
     scopeText = `THE BOOK, CHAPTER BY CHAPTER:\n${await summariesBefore(store, snapshot, undefined)}`;
     readerStory = scopeText;
@@ -265,6 +287,7 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     scopeText = outline.chapters.length || outline.book?.body ? `THE SYNOPSIS:\n${outlineText(outline, number)}` : "";
   }
   const base = await baseOf(store, config, snapshot, outline, chapter, entry);
+  if (hypothesis) scopeText = `${scopeText}\n\n${hypothesis}`;
   return {
     snapshot,
     outline,

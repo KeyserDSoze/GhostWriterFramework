@@ -13,6 +13,7 @@ import { isItalian } from "../util/text.js";
 import { createChangeSet, validateChangeSet } from "./changes/index.js";
 import { recordContributionIdeas, setIdeaStatus, type ContributionIdea } from "./memory/index.js";
 import { loadOutline } from "./material.js";
+import { editorialUpstreamState } from "./dependencies.js";
 import type { EditorialPayload, OverviewPayload, ProsePayload } from "./payloads.js";
 import { applyProseEdits, renderPayload } from "./payloads.js";
 import { editorialPreset } from "./presets.js";
@@ -234,6 +235,14 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
   const outline = await loadOutline(ports.store, snapshot);
   const open = [...state.open];
   const say = (en: string, it: string) => open.push(italian ? it : en);
+  // A run that went on from drafts of the Synopsis not adopted yet (§9.6) leaves its version as a draft: never applied before they are adopted.
+  if ((state.config.apply === "delegate" || state.config.apply === "replace") && state.config.assumes?.length) {
+    const upstream = await editorialUpstreamState(ports.store, state);
+    if (upstream.state !== "clear") {
+      say(`Not applied: it assumes the drafts of the Synopsis ${state.config.assumes.join(", ")}, which are not adopted. ${upstream.reason ?? ""}`.trim(), `Non applicato: presuppone le bozze della Sinossi ${state.config.assumes.join(", ")}, non adottate. ${upstream.reason ?? ""}`.trim());
+      state = { ...state, config: { ...state.config, apply: "ask" } };
+    }
+  }
 
   if (preset.payload === "prose" || preset.payload === "resolution") {
     const number = state.config.scope.chapter;
