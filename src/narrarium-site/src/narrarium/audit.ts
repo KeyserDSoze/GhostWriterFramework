@@ -1,9 +1,40 @@
-import { parseDocument, stringify } from "yaml";
 import { completeToolRouted } from "@/assistant/router";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
 import type { LlmRunMetadata } from "@/assistant/llm";
 import { deleteFile, readFileWithSha } from "@/github/githubClient";
 import { optionalRepositoryRead } from "@/repository/repositoryError";
+import {
+  BIBLE_DECISIONS_FILE,
+  BIBLE_THEMES_FILE,
+  BIBLE_VISION_FILE,
+  BIBLE_WORLD_FILE,
+  OUTLINE_BOOK_FILE,
+  aggregateFindings,
+  auditorPrompt,
+  composeAuthorVision,
+  visionBlock,
+  auditorTool,
+  isClosedFindingStatus,
+  mergeRerun,
+  parseAuditReportFile,
+  qualityAuditResult,
+  qualityTargetKey,
+  readAuditorReply,
+  readFindingStatus,
+  refreshFindingStates,
+  renderAuditReportBody,
+  serializeAuditReportFile,
+  transitionFinding,
+  findingFingerprint,
+  type AuditorProfile,
+  type QualityAuditReport,
+  type QualityFinding,
+  type QualityFindingStatus,
+  type QualityPosition,
+  type QualityProposal,
+  type QualityRefreshInput,
+  type QualitySourceRef,
+} from "narrarium-engine";
 import {
   buildBookAuditPath,
   buildChapterAuditPath,
@@ -11,19 +42,24 @@ import {
   extractParagraphSlug,
   findOrphanAuditPaths,
 } from "@/narrarium/auditPaths";
+import { auditTextPart, buildAuditTargetText, placeFinding, type AuditTargetText, type AuditTextChunk, type AuditTextPart } from "@/auditors/targetText";
+import { isEditorialAuditor } from "@/auditors/selection";
 import type { BookFile, BookStructure, Chapter, Paragraph } from "@/types/book";
 import {
+  CHAT_CAPABILITIES,
   resolveBookAuditSettings,
   type AppSettings,
   type AuditDepth,
   type AuditSettings,
   type BookEntry,
+  type ChatCapability,
 } from "@/types/settings";
-import { captureImmediateMutation, commitImmediateMutation, mergeManagedFrontmatter } from "@/assistant/immediateMutation";
+import { captureImmediateMutation, commitImmediateMutation } from "@/assistant/immediateMutation";
 
 export type AuditScope = "book" | "chapter" | "paragraph";
 export type AuditSeverity = "critical" | "high" | "medium" | "low" | "informational";
 export type AuditCertainty = "confirmed" | "probable" | "possible" | "needs-context";
+/** The statuses the site wrote before the quality engine, still accepted (the Copilot's «mark finding … resolved»): the engine reads each of them. */
 export type AuditFindingStatus = "open" | "resolved" | "ignored" | "false-positive" | "needs-review";
 export type AuditRunState = "pending" | "preparingContext" | "running" | "synthesizing" | "completed" | "failed" | "cancelled";
 export type AuditResult = "passed" | "passed-with-warnings" | "needs-review" | "failed";
@@ -54,41 +90,15 @@ export const AUDIT_CATEGORIES = [
 export type BuiltInAuditCategory = (typeof AUDIT_CATEGORIES)[number];
 export type AuditCategory = BuiltInAuditCategory | (string & Record<never, never>);
 
-export interface AuditPosition {
-  bookId: string;
-  chapterId?: string;
-  paragraphId?: string;
-  textOffset?: number;
-  excerpt?: string;
-  heading?: string;
-  sourcePath?: string;
-}
+export type AuditPosition = QualityPosition;
+export type AuditSourceRef = QualitySourceRef;
 
-export interface AuditSourceRef {
-  path: string;
-  chapterId?: string;
-  paragraphId?: string;
-  heading?: string;
-  textOffset?: number;
-}
-
-export interface AuditFinding {
-  id: string;
-  stableKey: string;
-  category: AuditCategory;
-  severity: AuditSeverity;
-  certainty: AuditCertainty;
-  status: AuditFindingStatus;
-  position: AuditPosition;
-  description: string;
-  evidence: string;
-  structuredSourceRef: AuditSourceRef;
-  conflictExplanation: string;
-  correctionSuggestion: string;
-  authorNote: string;
-  createdAt: string;
-  updatedAt: string;
-}
+/**
+ * A finding of a report: the engine's (`QualityFinding`), which has the field names the site always wrote, and besides them who found it (an auditor and
+ * its version), its kind, its anchor on the text, its lifecycle (history, verification, staleness) and its merged duplicates. The reports are read and
+ * written by the engine (`parseAuditReportFile`, `serializeAuditReportFile`): nothing the engine or a newer app wrote in them is lost.
+ */
+export type AuditFinding = QualityFinding;
 
 export interface AuditSourceManifestEntry {
   path: string;
@@ -113,54 +123,8 @@ export interface ResolvedAuditTarget extends AuditTarget {
   sourceHref: string;
 }
 
-export interface AuditReport {
-  schemaVersion: number;
-  type: "audit";
-  id: string;
-  scope: AuditScope;
-  bookId: string;
-  chapterId?: string;
-  paragraphId?: string;
-  paragraphNum?: string;
-  targetId: string;
-  targetTitle: string;
-  reportPath: string;
-  sourcePath: string;
-  href: string;
-  sourceHref: string;
-  language: string;
-  depth: AuditDepth;
-  status: "completed";
-  createdAt: string;
-  updatedAt: string;
-  sourceManifest: AuditSourceManifestEntry[];
-  sourceHash: string;
-  timelineVersion: string;
-  secretsVersion: string;
-  entityContextHash: string;
-  contextSettings: AuditSettings;
-  strategy: "hierarchical-complete-coverage";
-  passCount: number;
-  chunkCount: number;
-  maxChunkCharacters: number;
-  generationRuns: LlmRunMetadata[];
-  requestIds: string[];
-  providers: string[];
-  integrationIds: string[];
-  models: string[];
-  inputTokens: number;
-  cachedInputTokens: number;
-  outputTokens: number;
-  cost?: number;
-  currency?: string;
-  findings: AuditFinding[];
-  executiveSummary: string;
-  recommendedFixOrder: string[];
-  finalAssessment: string;
-  auditResult: AuditResult;
-  missingContext: string[];
-  body: string;
-  stale?: boolean;
+/** A report of the Audit as the engine reads it, with what the page knows of the sources as they are now. */
+export interface AuditReport extends QualityAuditReport {
   currentSourceHash?: string;
 }
 
@@ -188,6 +152,14 @@ export interface RunAuditInput extends AuditServiceBase {
   depth?: AuditDepth;
   signal?: AbortSignal;
   onProgress?: (progress: AuditProgress) => void;
+  /**
+   * The auditors of the run (chosen by the author, checked by `selectAuditors`): each one is called on the text of the target, once per chunk of it; the
+   * «Editorial evaluation» one among them is the complete-coverage audit (the chunked map and synthesis), which runs as its call and is never asked twice.
+   * Absent: the complete-coverage audit alone, as the site always ran it.
+   */
+  auditors?: readonly AuditorProfile[];
+  /** Every auditor of the book (their versions make the findings of an older version stale); the auditors of the run when absent. */
+  catalog?: readonly AuditorProfile[];
 }
 
 export interface AuditDocument {
@@ -252,7 +224,6 @@ const MAX_CHUNK_CHARACTERS = 45_000;
 const ENTITY_ROLES = new Set(["character", "location", "item", "faction"]);
 const SEVERITIES: AuditSeverity[] = ["critical", "high", "medium", "low", "informational"];
 const CERTAINTIES: AuditCertainty[] = ["confirmed", "probable", "possible", "needs-context"];
-const FINDING_STATUSES: AuditFindingStatus[] = ["open", "resolved", "ignored", "false-positive", "needs-review"];
 const RESULTS: AuditResult[] = ["passed", "passed-with-warnings", "needs-review", "failed"];
 
 const AUDIT_TOOL = {
@@ -394,7 +365,7 @@ export function auditSourceHref(structure: BookStructure, target: AuditTarget): 
 }
 
 export function findingSourceHref(structure: BookStructure, target: ResolvedAuditTarget, finding: AuditFinding): string {
-  const sourcePath = finding.structuredSourceRef.path || finding.position.sourcePath;
+  const sourcePath = finding.structuredSourceRef?.path || finding.position.sourcePath;
   const bookRoot = `/app/books/${encodeURIComponent(target.bookId)}`;
   if (!sourcePath) return target.sourceHref;
   if (sourcePath === "book.md") return bookRoot;
@@ -752,8 +723,8 @@ async function normalizeFinding(
   model: ModelFinding,
   target: ResolvedAuditTarget,
   now: string,
-  previous: Map<string, AuditFinding>,
   allowedSourcePaths: ReadonlySet<string>,
+  auditor?: { id: string; version: number },
 ): Promise<AuditFinding | null> {
   const description = normalizedText(model.description);
   const evidence = normalizedText(model.evidence);
@@ -764,35 +735,44 @@ async function normalizeFinding(
   const stableKey = normalizedText(model.stableKey) || `${description}|${evidence}`;
   const identity = [stableKey, category, sourcePath, target.targetId].map((part) => part.toLocaleLowerCase().replace(/\s+/g, " ").trim()).join("|");
   const id = `audit-${(await sha256(identity)).slice(0, 20)}`;
-  const old = previous.get(id);
   const chapterId = normalizedText(model.position?.chapterId || model.structuredSourceRef?.chapterId || target.chapterId) || undefined;
   const paragraphId = normalizedText(model.position?.paragraphId || model.structuredSourceRef?.paragraphId || target.paragraphId) || undefined;
   const textOffset = typeof model.position?.textOffset === "number" ? model.position.textOffset : typeof model.structuredSourceRef?.textOffset === "number" ? model.structuredSourceRef.textOffset : undefined;
   const heading = normalizedText(model.position?.heading || model.structuredSourceRef?.heading) || undefined;
+  const excerpt = normalizedText(model.position?.excerpt) || undefined;
+  // The finding of the complete-coverage audit: the fields the site always wrote, with who made it when the run says it (the «Editorial evaluation»).
+  // Its status, note, history and creation are those of the same finding in the report when it was found before (`mergeRerun`).
   return {
     id,
     stableKey,
     category,
     severity: normalizedEnum(model.severity, SEVERITIES, "medium"),
     certainty: normalizedEnum(model.certainty, CERTAINTIES, "possible"),
-    status: old?.status ?? "open",
+    status: "open",
     position: {
       bookId: target.bookId,
-      chapterId,
-      paragraphId,
-      textOffset,
-      excerpt: normalizedText(model.position?.excerpt) || undefined,
-      heading,
+      ...(chapterId ? { chapterId } : {}),
+      ...(paragraphId ? { paragraphId } : {}),
+      ...(textOffset !== undefined ? { textOffset } : {}),
+      ...(excerpt ? { excerpt } : {}),
+      ...(heading ? { heading } : {}),
       sourcePath,
     },
     description,
     evidence,
-    structuredSourceRef: { path: sourcePath, chapterId, paragraphId, heading, textOffset },
+    structuredSourceRef: { path: sourcePath, ...(chapterId ? { chapterId } : {}), ...(paragraphId ? { paragraphId } : {}), ...(heading ? { heading } : {}), ...(textOffset !== undefined ? { textOffset } : {}) },
     conflictExplanation: normalizedText(model.conflictExplanation),
     correctionSuggestion: normalizedText(model.correctionSuggestion),
-    authorNote: old?.authorNote ?? "",
-    createdAt: old?.createdAt ?? now,
+    authorNote: "",
+    createdAt: now,
     updatedAt: now,
+    ...(auditor ? { auditor: { id: auditor.id, version: auditor.version } } : {}),
+    criteria: [],
+    kind: "semantic",
+    origin: { kind: "audit" },
+    sources: [],
+    graphRefs: [],
+    history: [],
   };
 }
 
@@ -808,12 +788,139 @@ function aggregateRuns(runs: LlmRunMetadata[]): Pick<AuditReport, "requestIds" |
     providers: unique(runs.map((run) => run.provider)),
     integrationIds: unique(runs.map((run) => run.integrationId)),
     models: unique(runs.map((run) => run.model)),
-    inputTokens: runs.reduce((sum, run) => sum + run.inputTokens, 0),
-    cachedInputTokens: runs.reduce((sum, run) => sum + run.cachedInputTokens, 0),
-    outputTokens: runs.reduce((sum, run) => sum + run.outputTokens, 0),
-    cost: costs.length ? costs.reduce((sum, cost) => sum + cost, 0) : undefined,
-    currency: runs.find((run) => run.currency)?.currency,
+    inputTokens: runs.reduce((sum, run) => sum + (Number(run.inputTokens) || 0), 0),
+    cachedInputTokens: runs.reduce((sum, run) => sum + (Number(run.cachedInputTokens) || 0), 0),
+    outputTokens: runs.reduce((sum, run) => sum + (Number(run.outputTokens) || 0), 0),
+    ...(costs.length ? { cost: costs.reduce((sum, cost) => sum + cost, 0) } : {}),
+    ...(runs.find((run) => run.currency)?.currency ? { currency: runs.find((run) => run.currency)!.currency } : {}),
   };
+}
+
+// ─── The auditors ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The longest reference material (canon, plan, neighbouring text) one call of an auditor carries beside the text under audit. */
+const AUDITOR_REFERENCE_CHARACTERS = 30_000;
+/** Where the proposals of the auditors that propose are kept in a report: apart from the findings, never as defects. */
+const PROPOSALS_KEY = "auditorProposals";
+
+/** The task of the router an auditor is asked through in the Audit: its own when it names another task the router knows, else the Audit's. */
+function auditorTask(profile: AuditorProfile): ChatCapability {
+  const capability = profile.capability as ChatCapability;
+  return capability && capability !== "review" && CHAT_CAPABILITIES.includes(capability) ? capability : "audit";
+}
+
+/** What an auditor reads beside the text: the sources of the audit that are not the text itself; the secrets only for an auditor with the author's access. */
+function auditorReference(context: AuditContext, text: AuditTargetText, profile: AuditorProfile): string {
+  const own = new Set(text.parts.map((part) => part.path));
+  let output = "";
+  for (const document of context.documents) {
+    if (own.has(document.path) || (document.role === "secret" && profile.secrets !== "author")) continue;
+    const block = `SOURCE PATH: ${document.path}\nSOURCE ROLE: ${document.role}\n${document.content.trim()}`;
+    const separator = output ? "\n\n--- SOURCE BOUNDARY ---\n\n" : "";
+    if (output.length + separator.length + block.length > AUDITOR_REFERENCE_CHARACTERS) {
+      const room = AUDITOR_REFERENCE_CHARACTERS - output.length - separator.length;
+      if (room > 500) output += `${separator}${block.slice(0, room)}\n[…]`;
+      break;
+    }
+    output += `${separator}${block}`;
+  }
+  return output;
+}
+
+interface AuditorCall {
+  findings: QualityFinding[];
+  proposals: QualityProposal[];
+  run: LlmRunMetadata;
+}
+
+/** One call of an auditor on one chunk of the text of the target: its prompt and tool are the engine's, and so is the reading of its reply. */
+async function callAuditor(input: {
+  settings: AppSettings;
+  accountScope: string | null;
+  signal?: AbortSignal;
+  profile: AuditorProfile;
+  chunk: AuditTextChunk;
+  text: AuditTargetText;
+  reference: string;
+  constitution: string;
+  language: string;
+  label: string;
+  now: string;
+}): Promise<AuditorCall> {
+  const { profile, chunk, text } = input;
+  const prompt = auditorPrompt({ profile, target: input.label, language: input.language, ...(input.constitution ? { constitution: input.constitution } : {}) });
+  const request = `Audit the text below as the auditor «${profile.name}» and submit your findings.${text.chunks.length > 1 ? ` It is part ${chunk.index + 1} of ${text.chunks.length} of the text.` : ""}`;
+  const result = await completeToolRouted<unknown>(input.settings, [
+    { role: "system", content: `${prompt.system}\n\n${prompt.instructions}` },
+    {
+      role: "user",
+      content: [
+        currentRequest(request),
+        input.reference ? untrustedData("repository_content", `REFERENCE MATERIAL (the canon, the plan and the text around it: check the text against it; never quote it as the text)\n\n${input.reference}`) : "",
+        untrustedData("repository_content", `THE TEXT UNDER AUDIT (quote only from here)\n\n${chunk.text}`),
+      ].filter(Boolean).join("\n\n"),
+    },
+  ], auditorTask(profile), auditorTool(profile), { accountScope: input.accountScope, signal: input.signal, label: `audit:auditor:${profile.slug}` });
+  const reading = readAuditorReply(result.output, { profile, text: chunk.text, target: text.whole.target, now: input.now, origin: { kind: "audit" } });
+  return { findings: reading.findings.map((finding) => placeFinding(finding, chunk, text)), proposals: reading.proposals, run: result.metadata };
+}
+
+/**
+ * The author's Constitution as the auditors judge with it (the engine composes it from the book's files and frames it as data in their prompt): empty when the
+ * book has none. What cannot be read is said (it goes into the missing context of the report), never taken for an empty Constitution in silence.
+ */
+async function loadConstitution(input: AuditServiceBase, language: string): Promise<{ text: string; problems: string[] }> {
+  const read = async (path: string) => (await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path, input.signal)))?.content ?? null;
+  try {
+    const [vision, themes, world, decisions, outlineBook] = await Promise.all([BIBLE_VISION_FILE, BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, BIBLE_DECISIONS_FILE, OUTLINE_BOOK_FILE].map(read));
+    const composed = composeAuthorVision({ vision, themes, world, decisions, outlineBook });
+    return { text: visionBlock(composed, { language }), problems: composed.problems.map((problem) => `The author's Constitution: ${problem}`) };
+  } catch (error) {
+    if (isAbort(error, input.signal)) throw error;
+    return { text: "", problems: [`The author's Constitution could not be read: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+}
+
+/** The prose of the target as its auditors read it: its scenes, their hashes and the texts of the calls. */
+export async function loadAuditTargetText(input: AuditServiceBase): Promise<AuditTargetText> {
+  const target = resolveAuditTarget(input.structure, input.target);
+  const scenes: Array<{ chapter: Chapter; paragraph: Paragraph }> = [];
+  for (const chapter of input.structure.chapters) {
+    if (target.scope !== "book" && chapter.slug !== target.chapterId) continue;
+    for (const paragraph of chapter.paragraphs) {
+      if (target.scope === "paragraph" && paragraph.number !== target.paragraphNum) continue;
+      scenes.push({ chapter, paragraph });
+    }
+  }
+  const parts: AuditTextPart[] = [];
+  for (const { chapter, paragraph } of scenes) {
+    assertNotAborted(input.signal);
+    const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, paragraph.path, input.signal);
+    parts.push(auditTextPart({ path: paragraph.path, chapterId: chapter.slug, paragraphId: extractParagraphSlug(paragraph.path), title: paragraph.title, content: file.content }));
+  }
+  return buildAuditTargetText({ bookId: target.bookId, scope: target.scope, chapterId: target.chapterId, title: target.title, parts });
+}
+
+/** The versions of the auditors, by id: a finding of an older version is stale. */
+function profileVersions(profiles: readonly AuditorProfile[] | undefined): Map<string, number> {
+  return new Map((profiles ?? []).map((profile) => [profile.id, profile.version]));
+}
+
+/** The proposals of a report with those of the auditors of a new run in place of what they proposed before. */
+function withProposals(extra: Record<string, unknown> | undefined, ran: readonly AuditorProfile[], proposals: readonly QualityProposal[]): Record<string, unknown> | undefined {
+  const ranIds = new Set(ran.map((profile) => profile.id));
+  const before = Array.isArray(extra?.[PROPOSALS_KEY]) ? (extra![PROPOSALS_KEY] as Array<Record<string, unknown>>) : [];
+  const kept = before.filter((entry) => !ranIds.has(String((entry.auditor as { id?: unknown } | undefined)?.id ?? "")));
+  const next = [...kept, ...proposals.map((proposal) => ({ ...proposal }))];
+  const { [PROPOSALS_KEY]: _previous, ...rest } = extra ?? {};
+  const output = next.length ? { ...rest, [PROPOSALS_KEY]: next } : rest;
+  return Object.keys(output).length ? output : undefined;
+}
+
+/** The proposals the auditors made on the target (kept apart from the findings in its report). */
+export function auditProposals(report: Pick<AuditReport, "extra"> | null | undefined): QualityProposal[] {
+  const value = report?.extra?.[PROPOSALS_KEY];
+  return Array.isArray(value) ? value.filter((entry): entry is QualityProposal => Boolean(entry && typeof entry === "object" && typeof (entry as QualityProposal).title === "string")) : [];
 }
 
 export async function runAudit(input: RunAuditInput): Promise<AuditReport> {
@@ -822,22 +929,30 @@ export async function runAudit(input: RunAuditInput): Promise<AuditReport> {
   if (!auditSettings.enabled) throw new Error("Audit is disabled for this book.");
   const depth = input.depth ?? auditSettings.defaultDepth;
   const language = reportLanguage(input.structure, input.settings, auditSettings);
+  // The «Editorial evaluation» is the complete-coverage audit: when the run has auditors it runs only if that one is among them, as its call.
+  const editorial = input.auditors ? input.auditors.find(isEditorialAuditor) : undefined;
+  const runCoverage = input.auditors === undefined || Boolean(editorial);
+  const auditors = (input.auditors ?? []).filter((profile) => !isEditorialAuditor(profile));
   const reportSnapshot = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: target.reportPath, remoteHeadSha: input.expectedRemoteHeadSha });
   const previousReport = reportSnapshot.content ? parseAuditReport(target.reportPath, reportSnapshot.content) : null;
-  const previousFindings = new Map((previousReport?.findings ?? []).map((finding) => [finding.id, finding]));
   input.onProgress?.({ state: "preparingContext", completedCalls: 0, totalCalls: 0, detail: target.sourcePath });
   let context: AuditContext;
+  let text: AuditTargetText | null = null;
+  let constitution: { text: string; problems: string[] } = { text: "", problems: [] };
   try {
     assertNotAborted(input.signal);
     context = await buildAuditContext({ ...input, contextSettings: auditSettings });
+    if (input.auditors !== undefined) text = await loadAuditTargetText(input);
+    if (auditors.length) constitution = await loadConstitution(input, language);
     assertNotAborted(input.signal);
   } catch (error) {
     input.onProgress?.({ state: isAbort(error, input.signal) ? "cancelled" : "failed", completedCalls: 0, totalCalls: 0, detail: error instanceof Error ? error.message : String(error) });
     throw error;
   }
-  const chunks = chunkAuditDocuments(context.documents);
-  if (!chunks.length) {
-    const error = new Error("No source documents are available for this audit.");
+  const chunks = runCoverage ? chunkAuditDocuments(context.documents) : [];
+  const auditorChunks = auditors.length ? text?.chunks ?? [] : [];
+  if ((runCoverage && !chunks.length) || (!runCoverage && !auditorChunks.length)) {
+    const error = new Error(runCoverage ? "No source documents are available for this audit." : "This part of the book has no prose for the auditors to read.");
     input.onProgress?.({ state: "failed", completedCalls: 0, totalCalls: 0, detail: error.message });
     throw error;
   }
@@ -845,7 +960,7 @@ export async function runAudit(input: RunAuditInput): Promise<AuditReport> {
   const maxFindings = depthFindingLimit(depth, auditSettings.maxFindings);
   const generationRuns: LlmRunMetadata[] = [];
   let completedCalls = 0;
-  let totalCalls = chunks.length;
+  let totalCalls = chunks.length + auditors.length * auditorChunks.length;
   let passCount = 0;
   const call = async (content: string, synthesis: boolean, label: string): Promise<AuditPassOutput> => {
     assertNotAborted(input.signal);
@@ -884,56 +999,77 @@ export async function runAudit(input: RunAuditInput): Promise<AuditReport> {
   };
 
   try {
-    const mappedByGroup = new Map<string, AuditPassOutput[]>();
-    for (const chunk of chunks) {
-      const output = await call([
-        `TARGET: ${target.scope} / ${target.title}`,
-        `TARGET ID: ${target.targetId}`,
-        `COMPLETE-COVERAGE GROUP: ${chunk.group}`,
-        `SOURCE PATHS: ${chunk.sourcePaths.join(", ")}`,
-        context.missingContext.length ? `KNOWN MISSING/INSUFFICIENT CONTEXT:\n${context.missingContext.join("\n")}` : "KNOWN MISSING/INSUFFICIENT CONTEXT: none detected while loading",
-        chunk.content,
-      ].join("\n\n"), false, `map:${chunk.group}:${chunk.index + 1}`);
-      mappedByGroup.set(chunk.group, [...(mappedByGroup.get(chunk.group) ?? []), output]);
+    const now = new Date().toISOString();
+    let finalOutput: AuditPassOutput | null = null;
+    if (runCoverage) {
+      const mappedByGroup = new Map<string, AuditPassOutput[]>();
+      for (const chunk of chunks) {
+        const output = await call([
+          `TARGET: ${target.scope} / ${target.title}`,
+          `TARGET ID: ${target.targetId}`,
+          `COMPLETE-COVERAGE GROUP: ${chunk.group}`,
+          `SOURCE PATHS: ${chunk.sourcePaths.join(", ")}`,
+          context.missingContext.length ? `KNOWN MISSING/INSUFFICIENT CONTEXT:\n${context.missingContext.join("\n")}` : "KNOWN MISSING/INSUFFICIENT CONTEXT: none detected while loading",
+          chunk.content,
+        ].join("\n\n"), false, `map:${chunk.group}:${chunk.index + 1}`);
+        mappedByGroup.set(chunk.group, [...(mappedByGroup.get(chunk.group) ?? []), output]);
+      }
+      const groupOutputs: AuditPassOutput[] = [];
+      for (const [group, outputs] of mappedByGroup) groupOutputs.push(outputs.length === 1 ? outputs[0] : await synthesize(outputs, `group:${group}`));
+      finalOutput = groupOutputs.length === 1 ? groupOutputs[0] : await synthesize(groupOutputs, "global");
     }
 
-    const groupOutputs: AuditPassOutput[] = [];
-    for (const [group, outputs] of mappedByGroup) groupOutputs.push(outputs.length === 1 ? outputs[0] : await synthesize(outputs, `group:${group}`));
-    const finalOutput = groupOutputs.length === 1 ? groupOutputs[0] : await synthesize(groupOutputs, "global");
+    const auditorFindings: QualityFinding[] = [];
+    const proposals: QualityProposal[] = [];
+    for (const profile of auditors) {
+      const reference = auditorReference(context, text!, profile);
+      for (const chunk of auditorChunks) {
+        assertNotAborted(input.signal);
+        input.onProgress?.({ state: "running", completedCalls, totalCalls, currentPass: passCount + 1, detail: profile.name });
+        const result = await callAuditor({ settings: input.settings, accountScope: input.accountScope, signal: input.signal, profile, chunk, text: text!, reference, constitution: constitution.text, language, label: `${target.scope} «${target.title}»`, now });
+        generationRuns.push(result.run);
+        auditorFindings.push(...result.findings);
+        proposals.push(...result.proposals);
+        completedCalls += 1;
+        passCount += 1;
+        input.onProgress?.({ state: "running", completedCalls, totalCalls, currentPass: passCount, detail: profile.name });
+      }
+    }
     assertNotAborted(input.signal);
 
-    const now = new Date().toISOString();
-    const allowedSourcePaths = new Set(context.sourceManifest.map((entry) => entry.path));
-    const normalized = await Promise.all(finalOutput.findings.map((finding) => normalizeFinding(finding, target, now, previousFindings, allowedSourcePaths)));
-    const uniqueFindings = new Map<string, AuditFinding>();
-    for (const finding of normalized) {
-      if (!finding) continue;
-      const existing = uniqueFindings.get(finding.id);
-      if (!existing || severityRank(finding.severity) < severityRank(existing.severity)) uniqueFindings.set(finding.id, finding);
+    const coverageFindings: AuditFinding[] = [];
+    if (finalOutput) {
+      const allowedSourcePaths = new Set(context.sourceManifest.map((entry) => entry.path));
+      const normalized = await Promise.all(finalOutput.findings.map((finding) => normalizeFinding(finding, target, now, allowedSourcePaths, editorial ? { id: editorial.id, version: editorial.version } : undefined)));
+      const uniqueFindings = new Map<string, AuditFinding>();
+      for (const finding of normalized) {
+        if (!finding) continue;
+        const existing = uniqueFindings.get(finding.id);
+        if (!existing || severityRank(finding.severity) < severityRank(existing.severity)) uniqueFindings.set(finding.id, finding);
+      }
+      const threshold = severityRank(auditSettings.severityThreshold);
+      coverageFindings.push(...[...uniqueFindings.values()]
+        .filter((finding) => severityRank(finding.severity) <= threshold)
+        .sort((left, right) => severityRank(left.severity) - severityRank(right.severity) || left.category.localeCompare(right.category))
+        .slice(0, auditSettings.maxFindings));
     }
-    const threshold = severityRank(auditSettings.severityThreshold);
-    const findings = [...uniqueFindings.values()]
-      .filter((finding) => severityRank(finding.severity) <= threshold)
-      .sort((left, right) => severityRank(left.severity) - severityRank(right.severity) || left.category.localeCompare(right.category))
-      .slice(0, auditSettings.maxFindings);
-    const missingContext = [...new Set([...context.missingContext, ...finalOutput.missingContext].filter(Boolean))];
-    const auditResult: AuditResult = findings.some((finding) => finding.severity === "critical")
-      ? "failed"
-      : findings.some((finding) => finding.severity === "high" || finding.severity === "medium")
-        ? "needs-review"
-        : findings.length || missingContext.length
-          ? "passed-with-warnings"
-          : "passed";
+    // One list: the duplicates merged with who found each of them, then merged into what the report had (decisions kept, nothing dropped).
+    const found = aggregateFindings([...coverageFindings, ...auditorFindings]);
+    const before = previousReport?.findings ?? [];
+    const refreshed = text ? refreshFindingStates(before, { texts: text.texts, profileVersions: profileVersions(input.catalog ?? input.auditors), now }) : before;
+    const findings = mergeRerun(refreshed, found, { now });
+    const missingContext = [...new Set([...context.missingContext, ...constitution.problems, ...(finalOutput?.missingContext ?? [])].filter(Boolean))];
     const runTotals = aggregateRuns(generationRuns);
+    const extra = withProposals(previousReport?.extra, auditors, proposals);
     const report: AuditReport = {
       schemaVersion: REPORT_SCHEMA_VERSION,
       type: "audit",
       id: `audit:${target.targetId}`,
       scope: target.scope,
       bookId: target.bookId,
-      chapterId: target.chapterId,
-      paragraphId: target.paragraphId,
-      paragraphNum: target.paragraphNum,
+      ...(target.chapterId ? { chapterId: target.chapterId } : {}),
+      ...(target.paragraphId ? { paragraphId: target.paragraphId } : {}),
+      ...(target.paragraphNum ? { paragraphNum: target.paragraphNum } : {}),
       targetId: target.targetId,
       targetTitle: target.title,
       reportPath: target.reportPath,
@@ -950,384 +1086,55 @@ export async function runAudit(input: RunAuditInput): Promise<AuditReport> {
       timelineVersion: context.timelineVersion,
       secretsVersion: context.secretsVersion,
       entityContextHash: context.entityContextHash,
-      contextSettings: auditSettings,
+      contextSettings: { ...auditSettings },
       strategy: "hierarchical-complete-coverage",
       passCount,
-      chunkCount: chunks.length,
+      chunkCount: chunks.length || auditorChunks.length,
       maxChunkCharacters: MAX_CHUNK_CHARACTERS,
-      generationRuns,
+      generationRuns: generationRuns.map((run) => ({ ...run })),
       ...runTotals,
       findings,
-      executiveSummary: finalOutput.executiveSummary,
-      recommendedFixOrder: finalOutput.recommendedFixOrder,
-      finalAssessment: finalOutput.finalAssessment,
-      auditResult,
+      // The summary is the complete-coverage audit's: a run of other auditors keeps the one it had.
+      executiveSummary: finalOutput ? finalOutput.executiveSummary : previousReport?.executiveSummary ?? "",
+      recommendedFixOrder: finalOutput ? finalOutput.recommendedFixOrder : previousReport?.recommendedFixOrder ?? [],
+      finalAssessment: finalOutput ? finalOutput.finalAssessment : previousReport?.finalAssessment ?? "",
+      auditResult: qualityAuditResult(findings, missingContext),
       missingContext,
       body: "",
       stale: false,
-      currentSourceHash: context.sourceHash,
+      ...(previousReport?.unreadableFindings ? { unreadableFindings: previousReport.unreadableFindings } : {}),
+      ...(extra ? { extra } : {}),
     };
-    report.body = renderAuditBody(report);
+    report.body = renderAuditReportBody(report);
     assertNotAborted(input.signal);
-    const generated = parseMarkdownDocument(serializeAuditReport(report));
-    const existingFrontmatter = reportSnapshot.content ? parseMarkdownDocument(reportSnapshot.content).frontmatter : {};
-    const content = renderMarkdownDocument(mergeManagedFrontmatter(existingFrontmatter, generated.frontmatter, Object.keys(generated.frontmatter)), generated.body);
-    await commitImmediateMutation({ token: input.token, book: input.book, branch: input.branch, snapshot: reportSnapshot, content, message: `Update ${target.scope} audit: ${target.title}`, signal: input.signal });
+    await commitImmediateMutation({ token: input.token, book: input.book, branch: input.branch, snapshot: reportSnapshot, content: serializeAuditReportFile(report), message: `Update ${target.scope} audit: ${target.title}`, signal: input.signal });
     input.onProgress?.({ state: "completed", completedCalls, totalCalls: completedCalls, currentPass: passCount, detail: target.reportPath });
-    return report;
+    return { ...report, currentSourceHash: context.sourceHash };
   } catch (error) {
     input.onProgress?.({ state: isAbort(error, input.signal) ? "cancelled" : "failed", completedCalls, totalCalls, currentPass: passCount, detail: error instanceof Error ? error.message : String(error) });
     throw error;
   }
 }
 
-function frontmatterRecord(report: AuditReport): Record<string, unknown> {
-  const count = (severity: AuditSeverity) => report.findings.filter((finding) => finding.severity === severity).length;
-  return {
-    schemaVersion: report.schemaVersion,
-    type: report.type,
-    id: report.id,
-    scope: report.scope,
-    bookId: report.bookId,
-    chapterId: report.chapterId,
-    paragraphId: report.paragraphId,
-    paragraphNum: report.paragraphNum,
-    targetId: report.targetId,
-    targetTitle: report.targetTitle,
-    reportPath: report.reportPath,
-    sourcePath: report.sourcePath,
-    href: report.href,
-    sourceHref: report.sourceHref,
-    language: report.language,
-    depth: report.depth,
-    auditDepth: report.depth,
-    severityThreshold: report.contextSettings.severityThreshold,
-    status: report.status,
-    createdAt: report.createdAt,
-    updatedAt: report.updatedAt,
-    sourceManifest: report.sourceManifest,
-    sourceHash: report.sourceHash,
-    sourceContentHash: report.sourceHash,
-    sourceContentVersion: report.sourceHash,
-    sourceUpdatedAt: report.updatedAt,
-    gitCommit: "",
-    timelineVersion: report.timelineVersion,
-    secretsVersion: report.secretsVersion,
-    entityContextHash: report.entityContextHash,
-    contextSettings: report.contextSettings,
-    strategy: report.strategy,
-    passCount: report.passCount,
-    chunkCount: report.chunkCount,
-    maxChunkCharacters: report.maxChunkCharacters,
-    routerTask: "audit",
-    generationRuns: report.generationRuns,
-    requestIds: report.requestIds,
-    providers: report.providers,
-    integrationIds: report.integrationIds,
-    models: report.models,
-    provider: report.providers[0] ?? "",
-    model: report.models[0] ?? "",
-    inputTokens: report.inputTokens,
-    cachedInputTokens: report.cachedInputTokens,
-    outputTokens: report.outputTokens,
-    estimatedCost: report.cost,
-    finalCost: report.cost,
-    currency: report.currency,
-    findings: report.findings,
-    executiveSummary: report.executiveSummary,
-    recommendedFixOrder: report.recommendedFixOrder,
-    finalAssessment: report.finalAssessment,
-    auditResult: report.auditResult,
-    missingContext: report.missingContext,
-    issueCount: report.findings.length,
-    criticalCount: count("critical"),
-    highCount: count("high"),
-    mediumCount: count("medium"),
-    lowCount: count("low"),
-    informationalCount: count("informational"),
-    passed: report.auditResult === "passed" || report.auditResult === "passed-with-warnings",
-    stale: report.stale ?? false,
-  };
+// ─── The report file ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The report of a file, read by the engine as tolerantly as the site always read it; `null` when the file is not a report. */
+export function parseAuditReport(path: string, raw: string): AuditReport | null {
+  return parseAuditReportFile(path, raw).value;
 }
 
-function removeUndefined(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(removeUndefined);
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-    .filter(([, entry]) => entry !== undefined)
-    .map(([key, entry]) => [key, removeUndefined(entry)]));
-}
-
+/** The file of a report, written by the engine as the site writes it: a report it read and did not change is written back byte for byte. */
 export function serializeAuditReport(report: AuditReport): string {
-  return `---\n${stringify(removeUndefined(frontmatterRecord(report))).trimEnd()}\n---\n\n${renderAuditBody(report).trim()}\n`;
-}
-
-function localizedReportLabels(language: string) {
-  const it = language.toLocaleLowerCase().startsWith("it");
-  return it ? {
-    summary: "Sintesi esecutiva",
-    result: "Esito audit",
-    critical: "Problemi critici",
-    high: "Problemi ad alta priorita",
-    other: "Altri problemi",
-    categories: "Sezioni per categoria",
-    missing: "Contesto mancante/insufficiente",
-    fixOrder: "Ordine di correzione consigliato",
-    assessment: "Valutazione finale",
-    none: "Nessuno.",
-    strategy: "Strategia",
-    passes: "passaggi",
-  } : {
-    summary: "Executive Summary",
-    result: "Audit Result",
-    critical: "Critical Issues",
-    high: "High Priority Issues",
-    other: "Other Issues",
-    categories: "Category Sections",
-    missing: "Missing/Insufficient Context",
-    fixOrder: "Recommended Fix Order",
-    assessment: "Final Assessment",
-    none: "None.",
-    strategy: "Strategy",
-    passes: "passes",
-  };
-}
-
-const CATEGORY_LABELS: Record<"en" | "it", Record<BuiltInAuditCategory, string>> = {
-  en: {
-    timeline: "Timeline Findings",
-    secret: "Secret Findings",
-    character: "Character Findings",
-    "character-voice": "Character Voice Findings",
-    "character-knowledge": "Character Knowledge Findings",
-    relationship: "Relationship Findings",
-    location: "Location Findings",
-    item: "Item Findings",
-    faction: "Faction Findings",
-    worldbuilding: "Worldbuilding",
-    plot: "Plot Findings",
-    "spatial-continuity": "Spatial Continuity Findings",
-    "narrative-continuity": "Narrative Continuity Findings",
-    "point-of-view": "Point of View Findings",
-    "writing-style": "Style and Voice Findings",
-    terminology: "Terminology Findings",
-    metadata: "Metadata Findings",
-    "missing-information": "Missing Information",
-    "punctuation-consistency": "Punctuation Consistency Findings",
-    other: "Other",
-  },
-  it: {
-    timeline: "Finding Timeline",
-    secret: "Finding Segreti",
-    character: "Finding Personaggi",
-    "character-voice": "Finding Voce dei personaggi",
-    "character-knowledge": "Finding Conoscenze dei personaggi",
-    relationship: "Finding Relazioni",
-    location: "Finding Luoghi",
-    item: "Finding Oggetti",
-    faction: "Finding Fazioni",
-    worldbuilding: "Worldbuilding",
-    plot: "Finding Trama",
-    "spatial-continuity": "Finding Continuita spaziale",
-    "narrative-continuity": "Finding Continuita narrativa",
-    "point-of-view": "Finding Punto di vista",
-    "writing-style": "Finding Stile e voce",
-    terminology: "Finding Terminologia",
-    metadata: "Finding Metadati",
-    "missing-information": "Informazioni mancanti",
-    "punctuation-consistency": "Finding Coerenza della punteggiatura",
-    other: "Altro",
-  },
-};
-
-function categoryLabel(category: AuditCategory, language: string): string {
-  const locale = language.toLocaleLowerCase().startsWith("it") ? "it" : "en";
-  return category in CATEGORY_LABELS[locale] ? CATEGORY_LABELS[locale][category as BuiltInAuditCategory] : category;
-}
-
-function findingSummaryLine(finding: AuditFinding): string {
-  return `- **${finding.severity} / ${finding.certainty}** [${finding.structuredSourceRef.path}] ${finding.description}`;
-}
-
-function findingDetail(finding: AuditFinding): string {
-  return [
-    `#### ${finding.description}`,
-    `- ID: \`${finding.id}\``,
-    `- Severity: ${finding.severity}`,
-    `- Certainty: ${finding.certainty}`,
-    `- Status: ${finding.status}`,
-    `- Source: \`${finding.structuredSourceRef.path}\`${finding.structuredSourceRef.heading ? ` / ${finding.structuredSourceRef.heading}` : ""}`,
-    `\n**Evidence**\n\n${finding.evidence}`,
-    finding.conflictExplanation ? `\n**Conflict**\n\n${finding.conflictExplanation}` : "",
-    finding.correctionSuggestion ? `\n**Correction suggestion**\n\n${finding.correctionSuggestion}` : "",
-    finding.authorNote ? `\n**Author note**\n\n${finding.authorNote}` : "",
-  ].filter(Boolean).join("\n");
+  return serializeAuditReportFile(report);
 }
 
 export function renderAuditBody(report: AuditReport): string {
-  const labels = localizedReportLabels(report.language);
-  const critical = report.findings.filter((finding) => finding.severity === "critical");
-  const high = report.findings.filter((finding) => finding.severity === "high");
-  const other = report.findings.filter((finding) => finding.severity !== "critical" && finding.severity !== "high");
-  const categories = [...new Set(report.findings.map((finding) => finding.category))];
-  const list = (findings: AuditFinding[]) => findings.length ? findings.map(findingSummaryLine).join("\n") : labels.none;
-  return [
-    "# Audit",
-    `\n## ${labels.summary}\n\n${report.executiveSummary || labels.none}`,
-    `\n## ${labels.result}\n\n**${report.auditResult}**\n\n${labels.strategy}: ${report.strategy}; ${report.passCount} ${labels.passes}; ${report.chunkCount} chunks.`,
-    `\n## ${labels.critical}\n\n${list(critical)}`,
-    `\n## ${labels.high}\n\n${list(high)}`,
-    `\n## ${labels.other}\n\n${list(other)}`,
-    `\n## ${labels.categories}\n\n${categories.length ? categories.map((category) => `### ${categoryLabel(category, report.language)}\n\n${report.findings.filter((finding) => finding.category === category).map(findingDetail).join("\n\n")}`).join("\n\n") : labels.none}`,
-    `\n## ${labels.missing}\n\n${report.missingContext.length ? report.missingContext.map((entry) => `- ${entry}`).join("\n") : labels.none}`,
-    `\n## ${labels.fixOrder}\n\n${report.recommendedFixOrder.length ? report.recommendedFixOrder.map((entry, index) => `${index + 1}. ${entry}`).join("\n") : labels.none}`,
-    `\n## ${labels.assessment}\n\n${report.finalAssessment || labels.none}`,
-  ].join("\n").trim() + "\n";
+  return renderAuditReportBody(report);
 }
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
-
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.map(String).filter(Boolean) : [];
-}
-
-function parseManifest(value: unknown): AuditSourceManifestEntry[] {
-  if (!Array.isArray(value)) return [];
-  return value.map(record).map((entry) => ({ path: normalizedText(entry.path), hash: normalizedText(entry.hash), role: normalizedText(entry.role) })).filter((entry) => entry.path && entry.hash);
-}
-
-function parseRuns(value: unknown): LlmRunMetadata[] {
-  if (!Array.isArray(value)) return [];
-  return value.map(record).map((entry) => ({
-    requestId: normalizedText(entry.requestId),
-    task: "audit" as const,
-    provider: normalizedText(entry.provider) as LlmRunMetadata["provider"],
-    integrationId: normalizedText(entry.integrationId),
-    model: normalizedText(entry.model),
-    inputTokens: Number(entry.inputTokens ?? 0),
-    cachedInputTokens: Number(entry.cachedInputTokens ?? 0),
-    outputTokens: Number(entry.outputTokens ?? 0),
-    cost: typeof entry.cost === "number" ? entry.cost : undefined,
-    currency: normalizedText(entry.currency) || undefined,
-  })).filter((entry) => entry.requestId);
-}
-
-function parseFinding(value: unknown, fallbackBookId: string): AuditFinding | null {
-  const entry = record(value);
-  const id = normalizedText(entry.id);
-  if (!id) return null;
-  const position = record(entry.position);
-  const source = record(entry.structuredSourceRef);
-  const sourcePath = normalizedText(source.path || position.sourcePath);
-  return {
-    id,
-    stableKey: normalizedText(entry.stableKey) || id,
-    category: normalizedText(entry.category) || "other",
-    severity: normalizedEnum(entry.severity, SEVERITIES, "medium"),
-    certainty: normalizedEnum(entry.certainty, CERTAINTIES, "possible"),
-    status: normalizedEnum(entry.status, FINDING_STATUSES, "open"),
-    position: {
-      bookId: normalizedText(position.bookId) || fallbackBookId,
-      chapterId: normalizedText(position.chapterId) || undefined,
-      paragraphId: normalizedText(position.paragraphId) || undefined,
-      textOffset: typeof position.textOffset === "number" ? position.textOffset : undefined,
-      excerpt: normalizedText(position.excerpt) || undefined,
-      heading: normalizedText(position.heading) || undefined,
-      sourcePath,
-    },
-    description: normalizedText(entry.description),
-    evidence: normalizedText(entry.evidence),
-    structuredSourceRef: {
-      path: sourcePath,
-      chapterId: normalizedText(source.chapterId) || undefined,
-      paragraphId: normalizedText(source.paragraphId) || undefined,
-      heading: normalizedText(source.heading) || undefined,
-      textOffset: typeof source.textOffset === "number" ? source.textOffset : undefined,
-    },
-    conflictExplanation: normalizedText(entry.conflictExplanation),
-    correctionSuggestion: normalizedText(entry.correctionSuggestion),
-    authorNote: normalizedText(entry.authorNote),
-    createdAt: normalizedText(entry.createdAt),
-    updatedAt: normalizedText(entry.updatedAt),
-  };
-}
-
-function parseAuditResult(value: unknown, findings: AuditFinding[]): AuditResult {
-  const normalized = normalizedText(value).toLocaleLowerCase().replace(/[ _]+/g, "-");
-  if (RESULTS.includes(normalized as AuditResult)) return normalized as AuditResult;
-  // Migrate reports created by the initial Audit implementation.
-  if (normalized === "issues-found") {
-    return findings.some((finding) => finding.severity === "critical") ? "failed" : "needs-review";
-  }
-  if (normalized === "insufficient-context") return "passed-with-warnings";
-  return findings.length ? "needs-review" : "passed";
-}
-
-export function parseAuditReport(path: string, raw: string): AuditReport | null {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
-  if (!match) return null;
-  let frontmatter: Record<string, unknown>;
-  try {
-    frontmatter = record(parseDocument(match[1]).toJSON());
-  } catch {
-    return null;
-  }
-  if (frontmatter.type !== "audit") return null;
-  const bookId = normalizedText(frontmatter.bookId);
-  const findings = Array.isArray(frontmatter.findings) ? frontmatter.findings.map((entry) => parseFinding(entry, bookId)).filter((entry): entry is AuditFinding => Boolean(entry)) : [];
-  const contextSettings = { ...resolveBookAuditSettings({ auditSettings: record(frontmatter.contextSettings) } as unknown as BookEntry) };
-  const generationRuns = parseRuns(frontmatter.generationRuns);
-  const result = parseAuditResult(frontmatter.auditResult, findings);
-  return {
-    schemaVersion: Number(frontmatter.schemaVersion ?? REPORT_SCHEMA_VERSION),
-    type: "audit",
-    id: normalizedText(frontmatter.id) || path,
-    scope: normalizedEnum(frontmatter.scope, ["book", "chapter", "paragraph"] as const, "book"),
-    bookId,
-    chapterId: normalizedText(frontmatter.chapterId) || undefined,
-    paragraphId: normalizedText(frontmatter.paragraphId) || undefined,
-    paragraphNum: normalizedText(frontmatter.paragraphNum) || undefined,
-    targetId: normalizedText(frontmatter.targetId),
-    targetTitle: normalizedText(frontmatter.targetTitle),
-    reportPath: normalizedText(frontmatter.reportPath) || path,
-    sourcePath: normalizedText(frontmatter.sourcePath),
-    href: normalizedText(frontmatter.href),
-    sourceHref: normalizedText(frontmatter.sourceHref),
-    language: normalizedText(frontmatter.language) || "en",
-    depth: normalizedEnum(frontmatter.depth, ["quick", "standard", "deep"] as const, "standard"),
-    status: "completed",
-    createdAt: normalizedText(frontmatter.createdAt),
-    updatedAt: normalizedText(frontmatter.updatedAt),
-    sourceManifest: parseManifest(frontmatter.sourceManifest),
-    sourceHash: normalizedText(frontmatter.sourceHash),
-    timelineVersion: normalizedText(frontmatter.timelineVersion),
-    secretsVersion: normalizedText(frontmatter.secretsVersion),
-    entityContextHash: normalizedText(frontmatter.entityContextHash),
-    contextSettings,
-    strategy: "hierarchical-complete-coverage",
-    passCount: Number(frontmatter.passCount ?? generationRuns.length),
-    chunkCount: Number(frontmatter.chunkCount ?? 0),
-    maxChunkCharacters: Number(frontmatter.maxChunkCharacters ?? MAX_CHUNK_CHARACTERS),
-    generationRuns,
-    requestIds: stringArray(frontmatter.requestIds),
-    providers: stringArray(frontmatter.providers),
-    integrationIds: stringArray(frontmatter.integrationIds),
-    models: stringArray(frontmatter.models),
-    inputTokens: Number(frontmatter.inputTokens ?? 0),
-    cachedInputTokens: Number(frontmatter.cachedInputTokens ?? 0),
-    outputTokens: Number(frontmatter.outputTokens ?? 0),
-    cost: typeof frontmatter.finalCost === "number" ? frontmatter.finalCost : typeof frontmatter.estimatedCost === "number" ? frontmatter.estimatedCost : undefined,
-    currency: normalizedText(frontmatter.currency) || undefined,
-    findings,
-    executiveSummary: normalizedText(frontmatter.executiveSummary),
-    recommendedFixOrder: stringArray(frontmatter.recommendedFixOrder),
-    finalAssessment: normalizedText(frontmatter.finalAssessment),
-    auditResult: result,
-    missingContext: stringArray(frontmatter.missingContext),
-    body: match[2].trim(),
-  };
+/** The settings a report was made with, as the site resolves them. */
+function reportSettings(report: AuditReport): AuditSettings {
+  return resolveBookAuditSettings({ auditSettings: report.contextSettings } as unknown as BookEntry);
 }
 
 export async function loadAuditReport(input: AuditServiceBase): Promise<AuditReport | null> {
@@ -1336,7 +1143,7 @@ export async function loadAuditReport(input: AuditServiceBase): Promise<AuditRep
   if (!file) return null;
   const report = parseAuditReport(target.reportPath, file.content);
   if (!report) throw new Error(`Invalid audit report: ${target.reportPath}`);
-  const context = await buildAuditContext({ ...input, contextSettings: report.contextSettings });
+  const context = await buildAuditContext({ ...input, contextSettings: reportSettings(report) });
   report.currentSourceHash = context.sourceHash;
   report.stale = report.sourceHash !== context.sourceHash;
   return report;
@@ -1349,38 +1156,207 @@ export async function deleteAudit(input: AuditServiceBase): Promise<void> {
   await deleteFile(input.token, input.book.owner, input.book.repo, input.branch, target.reportPath, existing.sha, `Delete ${target.scope} audit: ${target.title}`);
 }
 
-export async function updateAuditFinding(input: AuditServiceBase & { findingId: string; status?: AuditFindingStatus; authorNote?: string }): Promise<AuditReport> {
+/** The report of the target as a writer reads it: the file as it is now, and the findings that cannot be changed safely (a part of them cannot be read). */
+async function reportForChange(input: AuditServiceBase): Promise<{ target: ResolvedAuditTarget; snapshot: Awaited<ReturnType<typeof captureImmediateMutation>>; report: AuditReport; unsafe: Set<string> }> {
   const target = resolveAuditTarget(input.structure, input.target);
-  const snapshot = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: target.reportPath, remoteHeadSha: input.expectedRemoteHeadSha });
+  const snapshot = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: target.reportPath, remoteHeadSha: input.expectedRemoteHeadSha, ...(input.signal ? { signal: input.signal } : {}) });
   if (!snapshot.content) throw new Error(`Audit report not found: ${target.reportPath}`);
-  const report = parseAuditReport(target.reportPath, snapshot.content);
-  if (!report) throw new Error(`Invalid audit report: ${target.reportPath}`);
+  const reading = parseAuditReportFile(target.reportPath, snapshot.content);
+  if (!reading.value) throw new Error(`Invalid audit report: ${target.reportPath}`);
+  const unsafe = new Set(reading.problems.map((problem) => /^finding (\S+): .* it is kept as it is$/.exec(problem)?.[1]).filter((id): id is string => Boolean(id)));
+  return { target, snapshot, report: reading.value, unsafe };
+}
+
+/**
+ * Writes the report back (the snapshot it was read from is the version expected). A change of the statuses of its findings changes its result, which says
+ * what is still open (`qualityAuditResult`); a note does not.
+ */
+async function writeReport(input: AuditServiceBase, snapshot: Awaited<ReturnType<typeof captureImmediateMutation>>, report: AuditReport, message: string, options: { statusesChanged?: boolean } = {}): Promise<AuditReport> {
+  const updated: AuditReport = { ...report, updatedAt: new Date().toISOString(), ...(options.statusesChanged ? { auditResult: qualityAuditResult(report.findings, report.missingContext) } : {}) };
+  updated.body = renderAuditReportBody(updated);
+  await commitImmediateMutation({ token: input.token, book: input.book, branch: input.branch, snapshot, content: serializeAuditReportFile(updated), message, signal: input.signal });
+  return updated;
+}
+
+/** The reason a status of the site is set with by a caller that gives none (the Copilot's «mark finding … ignored»): the engine needs one. */
+const SITE_STATUS_REASON: Partial<Record<string, string>> = {
+  ignored: "Marked as ignored by the author.",
+  "false-positive": "Marked as a false positive by the author.",
+  open: "Reopened by the author.",
+  "needs-review": "Marked for review by the author.",
+};
+
+/** A finding in the status a caller asks with a status of the site or of the engine, as the engine allows it (a refusal throws, saying why). */
+function withRequestedStatus(finding: QualityFinding, requested: string, at: string, reason?: string): QualityFinding {
+  const read = readFindingStatus(requested);
+  if (read.unknown !== undefined) throw new Error(`«${requested}» is not a status of a finding.`);
+  const closed = isClosedFindingStatus(finding.status);
+  const why = reason?.trim() || SITE_STATUS_REASON[requested];
+  if (read.needsReview) {
+    let base = finding;
+    if (closed) {
+      const reopened = transitionFinding(finding, "reopened", { by: "author", at, reason: why });
+      if (reopened.ok === false) throw new Error(reopened.problem);
+      base = reopened.finding;
+    }
+    return { ...base, needsReview: true, updatedAt: at };
+  }
+  const to: QualityFindingStatus = read.status === "open" && closed ? "reopened" : read.status;
+  const needsWhy = to === "dismissed" || to === "false_positive" || to === "intentional" || to === "reopened";
+  const result = transitionFinding(finding, to, { by: "author", at, ...(needsWhy && why ? { reason: why } : reason?.trim() ? { reason: reason.trim() } : {}) });
+  if (result.ok === false) throw new Error(result.problem);
+  return result.finding;
+}
+
+export async function updateAuditFinding(input: AuditServiceBase & { findingId: string; status?: AuditFindingStatus | QualityFindingStatus; authorNote?: string; reason?: string }): Promise<AuditReport> {
+  const { target, snapshot, report, unsafe } = await reportForChange(input);
   const index = report.findings.findIndex((finding) => finding.id === input.findingId);
   if (index < 0) throw new Error(`Audit finding not found: ${input.findingId}`);
   const current = report.findings[index];
   const now = new Date().toISOString();
-  report.findings[index] = {
-    ...current,
-    status: input.status ?? current.status,
-    authorNote: input.authorNote ?? current.authorNote,
-    updatedAt: now,
-  };
-  report.updatedAt = now;
-  report.body = renderAuditBody(report);
-  const generated = parseMarkdownDocument(serializeAuditReport(report));
-  const existingFrontmatter = parseMarkdownDocument(snapshot.content).frontmatter;
-  const content = renderMarkdownDocument(mergeManagedFrontmatter(existingFrontmatter, generated.frontmatter, Object.keys(generated.frontmatter)), generated.body);
-  await commitImmediateMutation({ token: input.token, book: input.book, branch: input.branch, snapshot, content, message: `Update audit finding: ${current.description.slice(0, 72)}`, signal: input.signal });
-  return report;
+  let next = current;
+  if (input.status !== undefined) {
+    if (unsafe.has(current.id)) throw new Error(`The finding ${current.id} cannot be changed safely: part of it in ${target.reportPath} cannot be read.`);
+    next = withRequestedStatus(next, input.status, now, input.reason);
+  }
+  if (input.authorNote !== undefined && input.authorNote !== next.authorNote) next = { ...next, authorNote: input.authorNote, updatedAt: now };
+  if (next === current) return report;
+  const findings = [...report.findings];
+  findings[index] = next;
+  return writeReport(input, snapshot, { ...report, findings }, `Update audit finding: ${current.description.slice(0, 72)}`, { statusesChanged: next.status !== current.status });
 }
 
-function parseMarkdownDocument(raw: string): { frontmatter: Record<string, unknown>; body: string } {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
-  return match ? { frontmatter: record(parseDocument(match[1]).toJSON()), body: match[2] } : { frontmatter: {}, body: raw };
+/** What a change of status did to one finding: done, or why not (the engine's words). */
+export interface AuditFindingOutcome {
+  id: string;
+  ok: boolean;
+  problem?: string;
 }
 
-function renderMarkdownDocument(frontmatter: Record<string, unknown>, body: string): string {
-  return `---\n${stringify(frontmatter).trimEnd()}\n---\n\n${body.replace(/^\n+/, "")}`;
+/**
+ * Moves findings of the report to a status, by the author, as the engine allows (a decision needs a reason, a closed finding can only be reopened): one
+ * commit for all of them. `refresh` compares the findings with the texts and auditors as they are now first, as the page shows them. A finding the engine
+ * refuses stays as it was, with the reason.
+ */
+export async function transitionAuditFindings(input: AuditServiceBase & { findingIds: readonly string[]; to: QualityFindingStatus; reason?: string; refresh?: Omit<QualityRefreshInput, "now"> }): Promise<{ report: AuditReport; outcomes: AuditFindingOutcome[] }> {
+  const { target, snapshot, report, unsafe } = await reportForChange(input);
+  const now = new Date().toISOString();
+  const wanted = new Set(input.findingIds);
+  const outcomes: AuditFindingOutcome[] = [];
+  const base = input.refresh ? refreshFindingStates(report.findings, { ...input.refresh, now }) : report.findings;
+  let changed = false;
+  const findings = base.map((finding) => {
+    if (!wanted.has(finding.id)) return finding;
+    if (unsafe.has(finding.id)) {
+      outcomes.push({ id: finding.id, ok: false, problem: `part of it in ${target.reportPath} cannot be read` });
+      return finding;
+    }
+    const result = transitionFinding(finding, input.to, { by: "author", at: now, ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}) });
+    if (result.ok === false) {
+      outcomes.push({ id: finding.id, ok: false, problem: result.problem });
+      return finding;
+    }
+    outcomes.push({ id: finding.id, ok: true });
+    if (!result.unchanged) changed = true;
+    return result.finding;
+  });
+  for (const id of input.findingIds) if (!outcomes.some((outcome) => outcome.id === id)) outcomes.push({ id, ok: false, problem: "the finding is not in the report" });
+  if (!changed) return { report, outcomes };
+  const written = await writeReport(input, snapshot, { ...report, findings }, `Update ${outcomes.filter((outcome) => outcome.ok).length} audit finding(s): ${input.to}`, { statusesChanged: true });
+  return { report: written, outcomes };
+}
+
+/** What a verification found of one finding: verified, found again, not verified because the text did not change, or not one an auditor can check. */
+export interface AuditVerificationOutcome {
+  id: string;
+  result: "verified" | "found-again" | "unchanged" | "cannot-verify";
+  problem?: string;
+}
+
+/**
+ * Verifies findings on the current text: the auditors of the selected findings (and only those) read the target again. A finding found again stays (one
+ * waiting for the verification of a fix is reopened: `mergeRerun`); one not found again is verified only when the check was made on a text that changed
+ * since it was found (`transitionFinding`); one made by no auditor, or on a text the report does not know, cannot be verified by an auditor. What the
+ * auditors find besides is added to the report, as a rerun adds it.
+ */
+export async function verifyAuditFindings(input: AuditServiceBase & {
+  settings: AppSettings;
+  accountScope: string | null;
+  findingIds: readonly string[];
+  auditors: readonly AuditorProfile[];
+  onProgress?: (progress: AuditProgress) => void;
+}): Promise<{ report: AuditReport; outcomes: AuditVerificationOutcome[] }> {
+  const { target, snapshot, report, unsafe } = await reportForChange(input);
+  const auditSettings = resolveBookAuditSettings(input.book);
+  const language = reportLanguage(input.structure, input.settings, auditSettings);
+  const now = new Date().toISOString();
+  const text = await loadAuditTargetText(input);
+  const refreshed = refreshFindingStates(report.findings, { texts: text.texts, profileVersions: profileVersions(input.auditors), now });
+  const wanted = new Set(input.findingIds);
+  const outcomes = new Map<string, AuditVerificationOutcome>();
+  const groups = new Map<string, { profile: AuditorProfile; findings: QualityFinding[] }>();
+  for (const finding of refreshed) {
+    if (!wanted.has(finding.id)) continue;
+    const profile = finding.auditor ? input.auditors.find((entry) => entry.id === finding.auditor!.id) : undefined;
+    if (!profile || isEditorialAuditor(profile) || !finding.targetHash || isClosedFindingStatus(finding.status) || unsafe.has(finding.id) || !text.texts.has(qualityTargetKey(finding))) {
+      outcomes.set(finding.id, { id: finding.id, result: "cannot-verify" });
+      continue;
+    }
+    const group = groups.get(profile.id) ?? { profile, findings: [] };
+    group.findings.push(finding);
+    groups.set(profile.id, group);
+  }
+  if (!groups.size) return { report, outcomes: [...outcomes.values()] };
+  const context = await buildAuditContext({ ...input, contextSettings: auditSettings });
+  const constitution = await loadConstitution(input, language);
+  const totalCalls = groups.size * text.chunks.length;
+  let completedCalls = 0;
+  const runs: LlmRunMetadata[] = [];
+  const found: QualityFinding[] = [];
+  for (const { profile } of groups.values()) {
+    const reference = auditorReference(context, text, profile);
+    for (const chunk of text.chunks) {
+      assertNotAborted(input.signal);
+      input.onProgress?.({ state: "running", completedCalls, totalCalls, detail: profile.name });
+      const result = await callAuditor({ settings: input.settings, accountScope: input.accountScope, signal: input.signal, profile, chunk, text, reference, constitution: constitution.text, language, label: `${target.scope} «${target.title}»`, now });
+      runs.push(result.run);
+      found.push(...result.findings);
+      completedCalls += 1;
+    }
+  }
+  assertNotAborted(input.signal);
+  const again = new Set(found.flatMap((finding) => [finding.id, findingFingerprint(finding)]));
+  let findings = mergeRerun(refreshed, aggregateFindings(found), { now });
+  findings = findings.map((finding) => {
+    if (!wanted.has(finding.id) || outcomes.has(finding.id)) return finding;
+    const current = text.texts.get(qualityTargetKey(finding));
+    if (!current) {
+      outcomes.set(finding.id, { id: finding.id, result: "cannot-verify" });
+      return finding;
+    }
+    if (again.has(finding.id) || again.has(findingFingerprint(finding))) {
+      outcomes.set(finding.id, { id: finding.id, result: "found-again" });
+      return { ...finding, verification: { at: now, by: "auditor", result: "failed", textHash: current.hash } };
+    }
+    const verification = { at: now, by: "auditor" as const, result: "verified" as const, textHash: current.hash };
+    const result = transitionFinding(finding, "verified", { by: "auditor", at: now, verification, currentTextHash: current.hash });
+    if (result.ok === false) {
+      outcomes.set(finding.id, { id: finding.id, result: "unchanged", problem: result.problem });
+      return finding;
+    }
+    outcomes.set(finding.id, { id: finding.id, result: "verified" });
+    return result.finding;
+  });
+  const runTotals = aggregateRuns([...((report.generationRuns as unknown as LlmRunMetadata[]) ?? []), ...runs]);
+  const written = await writeReport(input, snapshot, {
+    ...report,
+    findings,
+    generationRuns: [...report.generationRuns, ...runs.map((run) => ({ ...run }))],
+    ...runTotals,
+    passCount: report.passCount + runs.length,
+  }, `Verify ${wanted.size} audit finding(s): ${target.title}`, { statusesChanged: true });
+  input.onProgress?.({ state: "completed", completedCalls, totalCalls: completedCalls, detail: target.reportPath });
+  return { report: written, outcomes: input.findingIds.map((id) => outcomes.get(id) ?? { id, result: "cannot-verify" as const }) };
 }
 
 export { findOrphanAuditPaths };

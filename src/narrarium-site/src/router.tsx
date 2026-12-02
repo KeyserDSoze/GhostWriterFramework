@@ -94,6 +94,7 @@ export const router = createBrowserRouter([
       { path: "books/:bookId/wildcards", lazy: appPage("WildcardsPage") },
       { path: "books/:bookId/settings", lazy: appPage("BookSettingsPage") },
       { path: "books/:bookId/audit", lazy: appPage("AuditPage") },
+      { path: "books/:bookId/auditors", lazy: appPage("AuditorsPage") },
       { path: "books/:bookId/canon/:section/:slug", lazy: appPage("CanonEntityPage") },
       { path: "books/:bookId/chapters/:chapterId/workspace/:workspaceKind", lazy: appPage("WorkspaceDocPage") },
       { path: "books/:bookId/chapters/:chapterId/drafts", lazy: appPage("StageRoutes", "DraftStageRoute") },

@@ -46,6 +46,7 @@ const routeCases = [
   ["/app/books/book/research", "research"],
   ["/app/books/book/research/rome", "research-detail"],
   ["/app/books/book/audit", "book-audit"],
+  ["/app/books/book/auditors", "book-auditors"],
   ["/app/books/book/canon/characters/lyra", "canon"],
   ["/app/books/book/chapters/001-start", "chapter"],
   ["/app/books/book/chapters/001-start/drafts", "chapter"],
