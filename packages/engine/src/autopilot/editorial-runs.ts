@@ -8,6 +8,8 @@ import { recordStep, stopRun, type EditorialStepOutcome } from "../editorial/sta
 import { executeEditorialStep, stepSummary } from "../editorial/steps.js";
 import { finalizeEditorialRun } from "../editorial/finalize.js";
 import { existingApplyPolicy, normalizeExistingContentPolicy } from "./existing-content.js";
+import { normalizeDesignStart } from "./design.js";
+import type { DesignStartInput } from "./types.js";
 import { editorialDefaults } from "../editorial/defaults.js";
 import { graphContextProvider } from "../editorial/providers.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
@@ -35,6 +37,11 @@ export interface AutopilotEditorial {
   startedAt: string;
   /** Steps carried out: the marker of progress of the task (so that the autopilot never takes two phases for one repeated step). */
   cursor: number;
+  /**
+   * The design to begin once the overview is adopted, when the author delegated the first steps (§9.1): the Director's choice applied the
+   * description, and the run goes on with the design from it instead of stopping. Absent: the run stops for the author's choice.
+   */
+  continueDesign?: DesignStartInput;
 }
 
 export const EDITORIAL_DONE_KEPT = 50;
@@ -64,7 +71,25 @@ export function normalizeAutopilotEditorial(value: unknown): AutopilotEditorial 
     purpose: record.purpose === "overview" || record.purpose === "campaign" ? record.purpose : "run",
     startedAt: typeof record.startedAt === "string" ? record.startedAt : new Date(0).toISOString(),
     cursor: typeof record.cursor === "number" && Number.isSafeInteger(record.cursor) && record.cursor >= 0 ? record.cursor : 0,
+    ...(continueDesignOf(record.continueDesign) ? { continueDesign: continueDesignOf(record.continueDesign)! } : {}),
   };
+}
+
+function continueDesignOf(value: unknown): DesignStartInput | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  try {
+    const read = normalizeDesignStart(value);
+    return read && typeof read === "object" ? read : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the overview the run began with was applied (the author delegated the choice and it was valid): the design can begin from it. */
+export function overviewApplied(editorial: AutopilotEditorial | undefined): boolean {
+  if (!editorial || editorial.purpose !== "overview" || !editorial.continueDesign || editorial.runs.length) return false;
+  const last = editorial.done[editorial.done.length - 1];
+  return last?.status === "applied";
 }
 
 /** What the run says when its editorial runs are over. */
@@ -199,9 +224,14 @@ export function overviewRequest(brief: AutopilotBrief, language: string, state: 
     brief.audience ? (italian ? `Pubblico: ${brief.audience}.` : `Audience: ${brief.audience}.`) : "",
     brief.synopsis ? (italian ? `Appunti di trama dell'autore: ${brief.synopsis.slice(0, 3000)}` : `The author's plot notes: ${brief.synopsis.slice(0, 3000)}`) : "",
   ].filter(Boolean).join(" ");
+  // The first steps may be delegated (§9.1): with the author's policy for the Synopsis the Director chooses, or the overview replaces nothing (there
+  // is no description) and is adopted; otherwise it waits for the author.
+  const policy = normalizeExistingContentPolicy(state.options.existing).synopsis;
+  const apply = policy === "delegate" ? "delegate" : policy === "replace" ? "replace" : "ask";
   return {
     preset: "book-overview",
     mode: "create",
+    apply,
     scope: { kind: "book", ref: "book:self", label: italian ? "La descrizione del libro" : "The description of the book" },
     objective: [italian ? "L'autore non ha ancora scritto la descrizione del libro: proponi la visione d'insieme dell'opera. Dove l'autore non ha detto nulla, fai ipotesi e dichiarale." : "The author has not written the description of the book yet: propose the overview of the work. Where the author said nothing, make hypotheses and say so.", notes].filter(Boolean).join(" "),
     rounds: { count: 2, mode: "up-to" },

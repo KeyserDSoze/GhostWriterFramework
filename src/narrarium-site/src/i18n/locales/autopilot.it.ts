@@ -865,6 +865,7 @@ const autopilotIt = {
       mergeReady: "I tuoi prompt sono stati eseguiti: le versioni dell'AI ti aspettano in Prima e dopo, nello Studio della Sinossi.",
       editorialReady: "I giri editoriali sono finiti: le proposte ti aspettano nello Studio della Sinossi, accanto alla versione attiva.",
       editorialRunEnded: "Un giro editoriale è finito: le proposte ti aspettano nello Studio.",
+      designContinued: "Il Direttore ha adottato la visione d'insieme che gli hai delegato: la progettazione comincia da lì.",
       findingSolutionsReady: "Le nuove soluzioni ti aspettano nei problemi del progetto, nello Studio della Sinossi: scegli quella che vale.",
       budgetReached: "Tetto di spesa raggiunto: {{used}} spesi su {{limit}}. Alza il tetto per continuare.",
       tokenBudgetReached: "Tetto di token raggiunto: {{used}} token su {{limit}}. Alza il tetto per continuare.",

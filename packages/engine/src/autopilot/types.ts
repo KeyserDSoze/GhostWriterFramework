@@ -1797,7 +1797,11 @@ export interface AutopilotActivity {
 
 export type InsightTone = "info" | "ok" | "warning" | "critical";
 
-/** Stable codes of the runner's own messages, so clients can show them in their language. */
+/**
+ * Stable codes of the runner's own messages, so clients can show them in their language. `editorialReady`: the editorial runs the autopilot drove
+ * are over and their proposals wait for the author (`AutopilotState.editorial`); `editorialRunEnded`: one editorial run ended (an insight);
+ * `designContinued`: the overview the author delegated was adopted and the design began from it in the same run (an insight).
+ */
 export type AutopilotMessageCode =
   | "conflictRetry"
   | "failureRetry"
@@ -1875,10 +1879,9 @@ export type AutopilotMessageCode =
   | "designCompletionReady"
   | "mergeReady"
   | "findingSolutionsReady"
-  /** The editorial runs the autopilot drove are over: their proposals wait for the author (`AutopilotState.editorial`). */
   | "editorialReady"
-  /** One editorial run ended (an insight). */
-  | "editorialRunEnded";
+  | "editorialRunEnded"
+  | "designContinued";
 
 /**
  * Which candidate of the route a call asks now, and how: what the `call-attempt` event says and `AutopilotLive.trying` keeps, so that a client shows it as the request is sent. Only

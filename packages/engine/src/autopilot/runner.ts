@@ -38,7 +38,7 @@ import { readEditorialStart } from "./editorial-runs.js";
 import { runStatePath } from "../editorial/run-store.js";
 import { prepareEditorialRun } from "../editorial/driver.js";
 import { editorialLayerFromDesignPolicy } from "../editorial/config.js";
-import { overviewRequest, writtenDesignRequest } from "./editorial-runs.js";
+import { overviewApplied, overviewRequest, writtenDesignRequest } from "./editorial-runs.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
 import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindings } from "./design-solutions.js";
@@ -1383,7 +1383,12 @@ export class AutopilotRun {
       next = structuredClone(next);
       delete next.editorial;
     }
-    if (overviewRun) next = { ...next, editorial: { runs: [overviewRun], done: [], purpose: overviewPurpose, startedAt, cursor: 0 } };
+    if (overviewRun) {
+      // A delegated overview (§9.1): once it is adopted the design begins from it, as the start asked.
+      const asked = overviewRequest(brief, this.language, next).apply;
+      const delegated = overviewPurpose === "overview" && Boolean(design) && typeof design === "object" && !design.reviewOnly && (asked === "delegate" || asked === "replace");
+      next = { ...next, editorial: { runs: [overviewRun], done: [], purpose: overviewPurpose, startedAt, cursor: 0, ...(delegated && design && typeof design === "object" ? { continueDesign: design } : {}) } };
+    }
     // The prompts of «Before and after»: asked now, they are the run; finished by a start, they go on; any other start leaves them.
     if (merge) next = { ...next, merge: { ...merge, done: [], startedAt } };
     else if (!finishesMerge && next.merge) {
@@ -1546,6 +1551,14 @@ export class AutopilotRun {
           // Interventions recorded during the previous step steer the choice of this one.
           state = advanceState(this.drainQueue(state, step.kind === "task" ? step.task.title : step.message), context.planner);
           step = nextStep(state, context.planner);
+        }
+        if (step.kind === "stop" && step.code === "editorialReady" && overviewApplied(state.editorial)) {
+          // The overview the author delegated was adopted: the design begins from it in this run (§9.1).
+          const continued = await this.beginDesignAfterOverview(state);
+          if (continued) {
+            state = continued;
+            continue;
+          }
         }
         if (step.kind === "stop") {
           // A review on request that is done says when: the Studio tells it from one that was cut short, which the next start finishes.
@@ -2093,6 +2106,35 @@ export class AutopilotRun {
     if (!this.calls) return;
     this.calls.saveTask({ bookId: this.config.bookId, activityId: activity.id, title: activity.title, kind: activity.task, chapter: activity.chapterNumber ?? null, scene: activity.sceneNumber ?? null, status, startedAt: activity.startedAt, endedAt: activity.endedAt ?? null });
     if (status !== "running") this.calls.prune();
+  }
+
+  /** The design a delegated overview leads to (§9.1): the brief read again (its description is the adopted one), the design begun, in one commit. */
+  private async beginDesignAfterOverview(state: AutopilotState): Promise<AutopilotState | null> {
+    const design = state.editorial?.continueDesign;
+    if (!design) return null;
+    const stored = await readStoredAutopilot(this.store);
+    assertStoredStateReadable(stored);
+    if (this.lostLease(stored)) return null;
+    const { brief, changes: briefChanges } = await readBrief(this.store, stored.state);
+    if (!brief.idea.trim()) return null;
+    const outlineChapters = await this.outlineChapters();
+    const at = this.now().toISOString();
+    let next: AutopilotState = structuredClone({ ...state, brief });
+    delete next.editorial;
+    let begun: { state: AutopilotState; chapters: number };
+    try {
+      begun = beginDesign(next, design, { now: at, outlineChapters, idea: brief.idea, language: this.language });
+    } catch (error) {
+      if (error instanceof AutopilotDesignError) return null;
+      throw error;
+    }
+    next = stampState(extendPlanIfNeeded(begun.state, Math.max(outlineChapters, begun.chapters)), this.now());
+    await this.store.commit([...briefChanges, ...designPlaceholderChanges(outlineChapters, begun.chapters), stateChange(next, stored.stateHash)], "Autopilot: the design begins from the adopted description");
+    this.known = next;
+    const italian = isItalian(this.language);
+    this.emit({ type: "insight", tone: "ok", code: "designContinued", title: italian ? "Il Direttore ha adottato la visione d'insieme: la progettazione comincia da lì." : "The Director adopted the overview: the design begins from it." });
+    this.emit({ type: "state", state: this.summarize(next) });
+    return next;
   }
 
   private async finish(state: AutopilotState, status: AutopilotState["status"], message: string | null, code?: AutopilotMessageCode): Promise<AutopilotState> {

@@ -361,3 +361,19 @@ test("what a start says of a design is checked: true, false, the chapters and th
     assert.throws(() => normalizeDesignStart(wrong), (error) => error instanceof AutopilotDesignError && error.code === "invalid_request", JSON.stringify(wrong));
   }
 });
+
+test("a book with no description whose author delegated the first steps: the Director adopts the overview and the design begins from it (§9.1)", async () => {
+  const bare = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
+  // The Director of the fake prefers the version that says something (the overview), whatever label the blind order gave it.
+  const { ai } = scriptedAi([], { versionChoice: (request) => {
+    const a = /VERSION A:\n([\s\S]*?)(?:\nVERSION B:|$)/.exec(request.user)?.[1] ?? "";
+    return { choice: a.trim().length > 20 ? "A" : "B", rationale: "The overview gives the book a direction.", strengths: { A: [], B: [] }, weaknesses: { A: [], B: [] }, risks: [], evidence: [], decision_applicable: true };
+  } });
+  const result = await run(bare, ai, { design: { chapters: 3 }, options: { readersOnPlan: false, existing: { synopsis: "delegate", prose: "draft" } } });
+  assert.notEqual(result.state.status, "error", result.state.lastError?.message);
+  const book = parseMarkdown(bare.files.get("outline/book.md") ?? "");
+  assert.match(book.body, /harbour town of glassmakers/i, "the description the Director adopted is the book's");
+  assert.ok(result.state.design, "the design began from it, in the same run");
+  assert.equal(result.state.editorial, undefined, "the overview is over");
+  assert.equal(insights(result.events, "designContinued").length, 1);
+});
