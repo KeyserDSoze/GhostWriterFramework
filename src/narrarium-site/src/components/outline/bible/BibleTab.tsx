@@ -24,6 +24,7 @@ import type { BookEntry } from "@/types/settings";
 import { cn } from "@/lib/utils";
 
 const DesignTable = lazy(() => import("@/components/outline/bible/DesignTable"));
+const ConstitutionSection = lazy(() => import("@/components/outline/bible/ConstitutionSection").then((module) => ({ default: module.ConstitutionSection })));
 
 export interface BibleTabProps {
   bookId: string;
@@ -41,7 +42,7 @@ export interface BibleTabProps {
   onSaveState?: (state: { dirty: boolean; save: () => Promise<boolean> } | null) => void;
 }
 
-const SECTION_IDS = { premise: "bible-premise", themes: "bible-themes", decisions: "bible-decisions", world: "bible-world", cast: "bible-cast", places: "bible-places", factions: "bible-factions", items: "bible-items", secrets: "bible-secrets", threads: "bible-threads", timeline: "bible-timeline", table: "bible-table", guidelines: "bible-guidelines", checks: "bible-checks" } as const;
+const SECTION_IDS = { constitution: "bible-constitution", premise: "bible-premise", themes: "bible-themes", decisions: "bible-decisions", world: "bible-world", cast: "bible-cast", places: "bible-places", factions: "bible-factions", items: "bible-items", secrets: "bible-secrets", threads: "bible-threads", timeline: "bible-timeline", table: "bible-table", guidelines: "bible-guidelines", checks: "bible-checks" } as const;
 
 /**
  * The Bible: the parts of the book that make its story, composed from its own files and read again when the autopilot or a sync changes them. The themes, the
@@ -95,6 +96,12 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
           </Alert>
         )}
       </header>
+
+      <Section id={SECTION_IDS.constitution} title={t("design.bible.sections.constitution")}>
+        <Suspense fallback={<Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}>
+          <ConstitutionSection source={source} refreshKey={refreshKey} language={language} onSaved={reload} />
+        </Suspense>
+      </Section>
 
       <Section id={SECTION_IDS.premise} title={t("design.bible.sections.premise")}>
         <div className="grid gap-4 md:grid-cols-2">

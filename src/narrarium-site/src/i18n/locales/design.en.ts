@@ -19,6 +19,7 @@ const designEn = {
       noFolder: "The Bible reads the working copy of the book in this browser, which is not available here.",
       nav: "Parts of the Bible",
       sections: {
+        constitution: "Constitution",
         premise: "Story design and world",
         themes: "Themes, tone and audience",
         world: "Rules of the world",

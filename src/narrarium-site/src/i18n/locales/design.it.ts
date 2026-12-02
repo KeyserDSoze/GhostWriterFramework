@@ -19,6 +19,7 @@ const designIt = {
       noFolder: "La Bibbia legge la copia di lavoro del libro in questo browser, che qui non è disponibile.",
       nav: "Parti della Bibbia",
       sections: {
+        constitution: "Costituzione narrativa",
         premise: "Progetto della storia e mondo",
         themes: "Temi, tono e pubblico",
         world: "Regole del mondo",
