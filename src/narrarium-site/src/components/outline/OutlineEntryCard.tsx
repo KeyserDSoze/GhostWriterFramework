@@ -1,7 +1,7 @@
 import { memo, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowDown, ArrowUp, BetweenHorizontalEnd, BetweenHorizontalStart, BookOpen, Bot, CheckCircle2, History, Info, Loader2, Lock, PenLine, RefreshCcw, Save, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BetweenHorizontalEnd, BetweenHorizontalStart, BookOpen, Bot, CheckCircle2, History, Info, Loader2, Lock, PenLine, RefreshCcw, Repeat, Save, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import type { OutlineChapterEntry } from "narrarium-engine";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { DesignSection } from "@/components/outline/DesignSection";
 import type { Ghostwriter } from "@/types/book";
 import { cn } from "@/lib/utils";
 import { formatCount } from "@/autopilot/format";
+import { editorialRunHref } from "@/editorial/links";
 
 /** The value of the ghostwriter field that stands for the book's ghostwriter: no ghostwriter in the entry. */
 const BOOK_GHOSTWRITER = "__book__";
@@ -101,6 +102,9 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
           {iconButton(t("outline.entry.insertBefore", { number }), <BetweenHorizontalStart className="h-4 w-4" aria-hidden="true" />, () => props.onInsert(number, "before"))}
           {iconButton(t("outline.entry.insertAfter", { number }), <BetweenHorizontalEnd className="h-4 w-4" aria-hidden="true" />, () => props.onInsert(number, "after"))}
           {iconButton(t("outline.entry.remove", { number }), <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />, () => props.onRemove(number), false, { "data-outline-action": "remove" })}
+          <Button asChild variant="ghost" size="icon" className="h-8 w-8">
+            <Link to={editorialRunHref(bookId, { preset: "chapter-design", chapter: number, mode: "refine" })} aria-label={t("outline.entry.editorialRun", { number })} title={t("outline.entry.editorialRun", { number })} data-outline-action="editorial-run"><Repeat className="h-4 w-4" aria-hidden="true" /></Link>
+          </Button>
         </div>
       </div>
 

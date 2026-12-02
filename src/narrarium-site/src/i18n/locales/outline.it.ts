@@ -55,6 +55,7 @@ const outlineIt = {
       discardLabel: "Scarta",
       unsaved: "Modifiche non salvate",
       actions: "Azioni del capitolo {{number}}",
+      editorialRun: "Lavora sul capitolo {{number}} a giri con la stanza",
       insertBefore: "Inserisci un capitolo prima del capitolo {{number}}",
       insertAfter: "Inserisci un capitolo dopo il capitolo {{number}}",
       moveUp: "Sposta su il capitolo {{number}}",

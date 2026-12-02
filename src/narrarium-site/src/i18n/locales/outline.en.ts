@@ -55,6 +55,7 @@ const outlineEn = {
       discardLabel: "Discard",
       unsaved: "Unsaved changes",
       actions: "Actions of chapter {{number}}",
+      editorialRun: "Work on chapter {{number}} in rounds with the room",
       insertBefore: "Insert a chapter before chapter {{number}}",
       insertAfter: "Insert a chapter after chapter {{number}}",
       moveUp: "Move chapter {{number}} up",
