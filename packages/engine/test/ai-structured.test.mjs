@@ -286,7 +286,8 @@ test("redactSecrets removes the configured keys in both forms and the usual cred
 });
 
 const KEY = "sk-live-0123456789ABCDEF";
-const keyed = (extra = {}) => pickAiRuntimeConfig({ aiIntegrations: [{ id: "a", name: "A", provider: "openai", endpoint: "http://a.test/v1", apiKey: KEY, chatModels: [{ id: "1", name: "m", capabilities: ["default"] }], ...extra }] });
+// Each request once: what a failure keeps of the key is the subject here; how a candidate is asked again is ai-retry-policy.test.mjs's.
+const keyed = (extra = {}) => pickAiRuntimeConfig({ aiIntegrations: [{ id: "a", name: "A", provider: "openai", endpoint: "http://a.test/v1", apiKey: KEY, chatModels: [{ id: "1", name: "m", capabilities: ["default"] }], ...extra }], aiRetryPolicy: { retries: 0 } });
 
 test("HTTP, stream and network errors never carry the API key", async () => {
   const echo = `Incorrect API key provided: ${KEY}. Retry with ${encodeURIComponent(KEY)} via Bearer ${KEY}, api-key: ${KEY}`;
@@ -325,7 +326,9 @@ test("an Azure key, which has no recognizable shape, is removed by value; the ho
 test("the key never reaches state.json, activity.json or the events of a run that failed because of it", async () => {
   const host = { fetch: async () => new Response(JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}`, type: "invalid_request_error", code: "invalid_api_key" } }), { status: 401 }) };
   const { state, events: emitted, store } = await runOver(host, keyed());
-  assert.equal(state.status, "error");
+  // The engine's client tried every integration of the route: the run pauses with the reason, recoverable (D12).
+  assert.equal(state.status, "paused");
+  assert.equal(state.lastError.code, "aiExhausted");
   assert.match(state.lastError.message, /Incorrect API key/);
   assert.equal(JSON.stringify(state).includes("0123456789ABCDEF"), false);
   assert.equal(store.files.get("autopilot/state.json").includes("0123456789ABCDEF"), false);

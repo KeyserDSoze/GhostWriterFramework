@@ -21,15 +21,17 @@ import { readCandidateFile } from "./run-store.js";
 import { addUsage, type EditorialIdea, type EditorialRunState, type EditorialVerdict } from "./types.js";
 import { auditReportFileChange, auditReportPath, parseAuditReportFile, upsertLoopFindings } from "../quality/report.js";
 import type { QualityFinding } from "../quality/findings.js";
-import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
+import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, keepCurrentProseChanges, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
+import { listWritingUnits } from "../writing/units.js";
+import { promotionDerivedChanges } from "../writing/derived.js";
 
 /**
- * What happens when an editorial run ends: its proposed version becomes a draft where the app shows drafts — candidates of the Synopsis outside
- * `outline/`, prose in the core's `drafts/` (an author's draft archived, never overwritten) —, its ideas and the Director's decisions go to the
- * editorial memory (so that no rejected idea comes back), and the run's policy is honoured: `never`/`ask` leave the drafts to the author; `delegate`
- * has the Director compare the active version and the draft and choose (a real call), and applies its choice only when it is valid; `replace`
- * applies the final valid draft, the original archived. A lock, a frozen chapter or a draft that went stale is never applied: it stays a proposal,
- * and the run says why.
+ * What happens when an editorial run ends: its proposed version becomes a proposal where the app shows proposals — candidates of the Synopsis outside
+ * `outline/`, prose in its own folder `editorial/candidates/prose/<id>/` (D11: the author's working draft and the chapter untouched) —, its ideas and the
+ * Director's decisions go to the editorial memory (so that no rejected idea comes back), and the run's policy is honoured: `never`/`ask` leave the
+ * proposals to the author; `delegate` has the Director compare the active version and the proposal and choose (a real call), and applies its choice only
+ * when it is valid; `replace` applies the final valid proposal, the original archived (with what the book derives from its text refreshed in the same
+ * commit). A lock, a frozen chapter or a proposal that went stale is never applied: it stays a proposal, and the run says why.
  */
 
 export interface EditorialFinalizePorts {
@@ -308,7 +310,12 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
 
   if (preset.payload === "prose" || preset.payload === "resolution") {
     const number = state.config.scope.chapter;
-    const chapter = snapshot.chapters.find((entry) => entry.number === number);
+    const found = snapshot.chapters.find((entry) => entry.number === number);
+    // A chapter written only as drafts (B23) gets a proposal too: using it gives the chapter its first final.
+    const draftOnly = !found && number !== undefined ? (await listWritingUnits(ports.store, { snapshot })).find((unit) => unit.number === number && unit.draftOnly) : undefined;
+    const chapter = found
+      ? { slug: found.slug, number: found.number, title: found.title, ...(found.uid ? { uid: found.uid } : {}), slots: found.paragraphs.map((paragraph) => paragraph.slug) }
+      : draftOnly ? { slug: draftOnly.slug, number: draftOnly.number, title: draftOnly.title, ...(draftOnly.uid ? { uid: draftOnly.uid } : {}), slots: draftOnly.scenes.map((scene) => scene.slot) } : undefined;
     if (!chapter) {
       say("The chapter of the run is not written: its prose stays in the run.", "Il capitolo del giro non è scritto: la sua prosa resta nel giro.");
       return { state: { ...state, open }, changes };
@@ -316,16 +323,28 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
     const base = await loadPayload(ports.store, state, "base");
     const scenes = proseScenes(payload, base?.kind === "prose" ? base : undefined);
     if (!scenes.length) return { state, changes };
-    const candidateId = newUid("candidate");
     const read = async (path: string) => {
       const file = await ports.store.read(path);
       return file ? { content: file.content, hash: file.hash } : null;
     };
-    const written = await writeProseCandidate({ read, chapter: { slug: chapter.slug, ...(chapter.uid ? { uid: chapter.uid } : {}), title: chapter.title }, scenes: scenes.map((scene) => ({ ...(chapter.paragraphs.some((paragraph) => paragraph.slug === scene.key) ? { slug: scene.key } : {}), number: scene.number, title: scene.title, body: scene.text })), candidateId, run: state.config.runId, origin: "editorial", now });
+    // The run's version is a proposal of its own (D11), outside the working drafts and the chapter: the author's draft is never touched.
+    const round = Math.max(0, ...state.candidates.filter((candidate) => candidate.id === state.proposed).map((candidate) => candidate.round));
+    const written = await writeProseCandidate({
+      read,
+      chapter: { slug: chapter.slug, ...(chapter.uid ? { uid: chapter.uid } : {}), number: chapter.number, title: chapter.title },
+      scenes: scenes.map((scene) => ({ ...(chapter.slots.includes(scene.key) ? { slug: scene.key } : {}), number: scene.number, title: scene.title, body: scene.text })),
+      run: state.config.runId,
+      ...(round ? { round } : {}),
+      origin: "editorial",
+      ...(state.config.participants.ghostwriter ? { ghostwriter: { slug: state.config.participants.ghostwriter, level: "request" } } : {}),
+      sources: [{ kind: "run", id: state.config.runId }],
+      now,
+    });
+    const candidateId = written.id;
     changes.push(...written.changes);
     state.open = open;
     if (state.config.apply !== "delegate" && state.config.apply !== "replace") return { state, changes };
-    // The draft is applied only from what the commit of the draft will have written: the promotion reads the files as they will be.
+    // The proposal is applied only from what the commit of the proposal will have written: the promotion reads the files as they will be.
     const pending = new Map(written.changes.map((change) => [change.path, change.content]));
     const readAfter = async (path: string) => {
       if (pending.has(path)) {
@@ -342,20 +361,29 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
       }
       if (!choice || choice.choice !== "draft") {
         say(choice ? (choice.choice === "current" ? `The Director kept the active text: ${choice.rationale}` : `The Director asks you to choose: ${choice.rationale}`) : "The Director's choice could not be read: nothing was applied.", choice ? (choice.choice === "current" ? `Il Direttore ha tenuto il testo attivo: ${choice.rationale}` : `Il Direttore chiede a te di scegliere: ${choice.rationale}`) : "La scelta del Direttore non si legge: non è stato applicato nulla.");
+        if (choice?.choice === "current") {
+          // The Director's choice is kept with the proposal (the proposal stays, kept current).
+          const kept = keepCurrentProseChanges(written.candidate, "director", now, choice.rationale)[0];
+          const index = changes.findIndex((change) => change.path === kept.path);
+          if (index >= 0) changes[index] = { ...changes[index], content: kept.content };
+        }
         return { state: { ...state, open }, changes };
       }
     }
-    const promotion = await promoteProseCandidate({ read: readAfter, chapterSlug: chapter.slug, now, by: state.config.apply === "replace" ? "author" : "director", candidateId });
+    const by = state.config.apply === "replace" ? "author" : "director";
+    const promotion = await promoteProseCandidate({ read: readAfter, candidateId, now, by });
     const finalChanges = promotion.changes.map((change) => (change.expectedHash === "pending" ? { ...change, expectedHash: undefined } : change));
     const blocked = await blockedByGuards(ports.store, finalChanges.filter((change) => !pending.has(change.path)), snapshot, ports.language);
     if (blocked.length) {
       say(`Not applied: ${blocked.join("; ")}`, `Non applicato: ${blocked.join("; ")}`);
       return { state: { ...state, open }, changes };
     }
+    // What the book derives from its text (plot, story state, the refreshes left to do), from the text adopted, in the same commit (B27).
+    const derived = await promotionDerivedChanges({ store: ports.store, files: [...snapshot.files.keys()], promotion: { ...promotion, changes: finalChanges }, now, by });
     const merged = new Map(changes.map((change) => [change.path, change]));
-    for (const change of finalChanges) merged.set(change.path, { ...change, expectedHash: merged.get(change.path)?.expectedHash ?? change.expectedHash });
+    for (const change of [...finalChanges, ...derived.changes]) merged.set(change.path, { ...change, expectedHash: merged.get(change.path)?.expectedHash ?? change.expectedHash });
     // The application is a ChangeSet of the book: listed with its archive, undone while nobody changed it since.
-    const recorded = await recordAppliedChangeSet(ports.store, [...merged.values()], { title: italian ? `Prosa del capitolo ${chapter.number}: la versione del giro` : `Prose of chapter ${chapter.number}: the run's version`, reason: state.config.objective || (state.config.apply === "replace" ? "Replaced with the author's authorisation." : "Chosen by the Director under the author's delegation."), by: state.config.apply === "replace" ? "author" : "director", now, source: { runId: state.config.runId }, draftRefs: [candidateId] });
+    const recorded = await recordAppliedChangeSet(ports.store, [...merged.values()], { title: italian ? `Prosa del capitolo ${chapter.number}: la versione del giro` : `Prose of chapter ${chapter.number}: the run's version`, reason: state.config.objective || (state.config.apply === "replace" ? "Replaced with the author's authorisation." : "Chosen by the Director under the author's delegation."), by, now, source: { runId: state.config.runId }, draftRefs: [candidateId] });
     return { state: { ...state, status: "applied", open }, changes: recorded };
   }
 

@@ -1,5 +1,5 @@
 import { normalizeApiProtocol, normalizeEndpointUrl, normalizePromptCaching, normalizeReasoningParameter, normalizeThinking, type AiChatModelConfig, type AiNoThinkingWithTools, type AiPromptCaching, type AiIntegrationConfig, type AiPricingConfig, type AiReasoningParameter, type AiRouteTarget, type AiRuntimeConfig, type AiTaskRoute, type AiThinking } from "./config.js";
-import { AI_CAPABILITY_FOLLOWS, type AiUnusableWhy } from "./types.js";
+import { aiCapabilityChain, type AiUnusableWhy } from "./types.js";
 
 export interface AiCandidate {
   integration: AiIntegrationConfig;
@@ -44,12 +44,11 @@ export function integrationChatModels(integration: AiIntegrationConfig): AiChatM
 }
 
 /**
- * The task, then the task it follows (`AI_CAPABILITY_FOLLOWS`): the order in which a task takes a route and a tag. Brainstorming takes its own route, else the
- * Copilot's; a model tagged for it, else one tagged for the Copilot.
+ * The task, then the task it follows, and so on (`AI_CAPABILITY_FOLLOWS`, `aiCapabilityChain`): the order in which a task takes a route and a tag. Brainstorming takes its own
+ * route, else the Copilot's; a model tagged for it, else one tagged for the Copilot. The Provocateurs take theirs, else the wildcards', else the review's.
  */
 function followOrder(capability: string): string[] {
-  const follows = Object.prototype.hasOwnProperty.call(AI_CAPABILITY_FOLLOWS, capability) ? AI_CAPABILITY_FOLLOWS[capability] : undefined;
-  return follows === undefined ? [capability] : [capability, follows];
+  return aiCapabilityChain(capability);
 }
 
 function supports(model: AiChatModelConfig, capability: string): boolean {

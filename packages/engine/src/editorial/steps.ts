@@ -6,6 +6,7 @@ import { ghostwriterPrompt } from "../profiles/ghostwriter.js";
 import { readerPersonaSystemPrompt } from "../profiles/readers.js";
 import { wildcardPersonaPrompt } from "../profiles/wildcards.js";
 import { currentRequest, untrustedData } from "../prompt/trust.js";
+import { isAbortError, throwIfAborted } from "../util/abort.js";
 import { sha256Hex } from "../util/hash.js";
 import { languageName, truncate } from "../util/text.js";
 import type { BookFileChange } from "../book/store.js";
@@ -29,7 +30,7 @@ import {
   readWeaveReply,
 } from "./roles.js";
 import { candidatePayloadPath, serializeCandidateFile } from "./run-store.js";
-import { AI_CAPABILITIES, WILDCARDS_CAPABILITY } from "../ai/types.js";
+import { AI_CAPABILITIES, AUDITORS_CAPABILITY, BRAINSTORMER_CAPABILITY, GHOSTWRITER_CAPABILITY, GUARDIANS_CAPABILITY, PROVOCATEURS_CAPABILITY } from "../ai/types.js";
 import type { EditorialStepOutcome } from "./state.js";
 import { roundOf } from "./state.js";
 import { addUsage, emptyUsage, type EditorialCandidate, type EditorialIdea, type EditorialResearchRequest, type EditorialRunState, type EditorialStep, type EditorialUsage } from "./types.js";
@@ -47,6 +48,8 @@ export type EditorialAi = (request: Omit<AiRequest, "signal">) => Promise<AiResp
 export interface EditorialAuditor {
   id: string;
   name: string;
+  /** The task of the AI Router the auditor is asked through (`auditorCapabilityOf` of its profile): its own, else the auditors'. */
+  capability?: string;
   /** The system prompt of the auditor (role, mandate, rules). */
   system: string;
   tool: AiRequest["json"];
@@ -152,6 +155,7 @@ function stableMaterial(material: EditorialMaterial, extra: { saga: string; grap
     material.visionText,
     material.freedom,
     material.decisionsText,
+    material.instructionsText,
     extra.saga,
     `THE CANON:\n${options.secrets ? material.canonAuthor : material.canonPublic}`,
     options.secrets ? material.secretsText : "",
@@ -183,22 +187,32 @@ export function lostProtectedPassages(quotes: readonly string[], before: string,
   });
 }
 
+/**
+ * One call of a step, with the repair of a reply that cannot be used: a reply the step cannot read, or one the client already rejected, is asked
+ * again with the reason, within `attempts`. Anything else that stops the call is not an attempt of the run and is thrown as it is: a stop of the
+ * host (a pause, a cancellation, a server that stops, an interrupting intervention) and a failure of the provider or of the transport, which the
+ * driver or the autopilot handles (its retries, «Retry later», a pause that keeps what the run has done). The usage counts the calls that answered.
+ */
 async function call(ports: EditorialStepPorts, request: Omit<AiRequest, "signal">, attempts: number, read: (response: AiResponse) => void): Promise<{ usage: EditorialUsage; attempts: number; error?: string }> {
   let usage = emptyUsage();
   let lastError = "";
   let note = "";
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    if (ports.signal?.aborted) return { usage, attempts: attempt - 1, error: "cancelled" };
+    throwIfAborted(ports.signal);
     const started = Date.now();
     let response: AiResponse;
     try {
       response = await ports.ai(note ? { ...request, user: `${request.user}\n\n${currentRequest(`Your previous reply was rejected: ${note} Answer again, fixing exactly that.`)}` } : request);
     } catch (error) {
-      // A call that failed is still a call, and what the provider says it cost is counted.
-      const known = error as { usage?: AiResponse["usage"]; cost?: number; costKnown?: boolean; usageKnown?: boolean; currency?: string };
-      usage = addUsage(usage, known.usage ? { usage: known.usage, usageKnown: known.usageKnown, cost: known.cost, costKnown: known.costKnown, currency: known.currency } : undefined, Date.now() - started);
-      return { usage, attempts: attempt, error: error instanceof Error ? error.message : String(error) };
+      // A reply the client rejected is a reply that cannot be used, repaired like one the step cannot read; whatever else stopped the call is the caller's.
+      if (!(error instanceof AiReplyRejectedError) || isAbortError(error) || ports.signal?.aborted) throw error;
+      // The provider answered, and what it says the reply cost is counted.
+      if (error.usage || error.cost !== undefined) usage = addUsage(usage, { usage: error.usage, usageKnown: error.usageKnown, cost: error.cost, costKnown: error.costKnown, currency: error.currency }, Date.now() - started);
+      lastError = error.message;
+      note = lastError;
+      continue;
     }
+    throwIfAborted(ports.signal);
     usage = addUsage(usage, response, Date.now() - started);
     try {
       read(response);
@@ -254,7 +268,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
       : `There is no version yet: make the first one from the material and the objective. Where the author said nothing, make proposals and list them as assumptions, never as the author's will.`;
     const prompt = stableFirst(stable, changing, asked);
     let reply: ReturnType<typeof readMaterializerReply> | undefined;
-    const result = await call(ports, { capability: AI_CAPABILITIES.writer, label: `editorial:${config.preset}:${step.phase}`, system, ...prompt, cacheKey, json: materializerTool(preset.payload), maxOutputTokens: prose ? 16_000 : 8_000 }, attempts, (response) => {
+    const result = await call(ports, { capability: step.role === "brainstormer" ? BRAINSTORMER_CAPABILITY : GHOSTWRITER_CAPABILITY, label: `editorial:${config.preset}:${step.phase}`, system, ...prompt, cacheKey, json: materializerTool(preset.payload), maxOutputTokens: prose ? 16_000 : 8_000 }, attempts, (response) => {
       reply = readMaterializerReply(response.json, preset.payload, working.payload);
       if (prose && reply.payload) {
         const lost = lostProtectedPassages(material.protectedQuotes, working.payload ? renderPayload(working.payload, { forReaders: true }) : "", renderPayload(reply.payload, { forReaders: true }));
@@ -287,7 +301,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     let ideas: EditorialIdea[] = [];
     let findings: EditorialIdea[] = [];
     const who = { stepKey: step.key, role: step.role, participant: step.participant, name: profile.name };
-    const result = await call(ports, { capability: WILDCARDS_CAPABILITY, label: `editorial:${step.role}:${profile.slug}`, system, ...prompt, cacheKey, json: step.role === "provocateur" ? EDITORIAL_IDEAS_TOOL : EDITORIAL_SENTINEL_TOOL, maxOutputTokens: 3000 }, attempts, (response) => {
+    const result = await call(ports, { capability: step.role === "provocateur" ? PROVOCATEURS_CAPABILITY : GUARDIANS_CAPABILITY, label: `editorial:${step.role}:${profile.slug}`, system, ...prompt, cacheKey, json: step.role === "provocateur" ? EDITORIAL_IDEAS_TOOL : EDITORIAL_SENTINEL_TOOL, maxOutputTokens: 3000 }, attempts, (response) => {
       if (step.role === "provocateur") ideas = readIdeasReply(response.json, who);
       else ({ ideas, findings } = readSentinelReply(response.json, who));
     });
@@ -344,7 +358,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     const plain = reviewed.payload ? renderPayload(reviewed.payload, { forReaders: preset.payload === "prose" }) : "";
     const prompt = stableFirst(stableMaterial(material, extra, { secrets: auditor.secrets === "author" }), [objectiveLine(state), `THE TEXT UNDER AUDIT (${reviewed.id}):\n${plain}`], "Audit this text with your mandate. Quote the text exactly, or mark the finding as general.");
     let read: { findings: EditorialIdea[]; proposals: EditorialIdea[] } = { findings: [], proposals: [] };
-    const result = await call(ports, { capability: AI_CAPABILITIES.specialist, label: `editorial:auditor:${auditor.id}`, system: [auditor.system, languageRule(material)].join("\n\n"), ...prompt, cacheKey, json: auditor.tool, maxOutputTokens: 4000 }, attempts, (response) => {
+    const result = await call(ports, { capability: auditor.capability ?? AUDITORS_CAPABILITY, label: `editorial:auditor:${auditor.id}`, system: [auditor.system, languageRule(material)].join("\n\n"), ...prompt, cacheKey, json: auditor.tool, maxOutputTokens: 4000 }, attempts, (response) => {
       read = auditor.read(response.json, { text: plain, stepKey: step.key });
     });
     if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage }, files: [] };

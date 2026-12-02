@@ -108,12 +108,14 @@ test("a run that ends on an idle timeout of the real client says so in its state
   await session.waitForIdle();
   const snapshot = await session.snapshot();
   const state = parseAutopilotState(store.files.get(STATE));
-  assert.equal(state.status, "error");
+  // The client's chain is over: the run pauses with the reason, recoverable (D12); the retries are the client's, not the run's.
+  assert.equal(state.status, "paused");
+  assert.equal(state.lastError.code, "aiExhausted");
   assert.equal(state.lastError.errorKind, "timeout");
   assert.equal(state.lastError.errorDetail.timeoutMs, 40);
   assert.equal(state.lastError.errorDetail.timeoutPhase, "idle");
   assert.equal(state.lastError.errorDetail.endpoint, "https://proxy.example.com:8443");
-  assert.equal(state.lastError.errorDetail.attempt, 3, "a timeout is retried as it always was");
+  assert.equal(state.lastError.errorDetail.attempt, undefined, "the run does not repeat the step after the client's chain");
   assert.match(state.lastError.message, /the provider sent nothing for 40 ms while answering/);
   assert.deepEqual(snapshot.summary.lastError.detail, state.lastError.errorDetail);
   const { activities } = await readStoredAutopilot(store);

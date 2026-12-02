@@ -419,6 +419,11 @@ export interface OutlineChangesInput {
   edit: OutlineEdit;
   /** The ghostwriters of the book (the slugs of `ghostwriters/<slug>.md`). Without the list, the ghostwriters are not checked. */
   ghostwriters?: readonly string[];
+  /**
+   * The stable uid a NEW entry takes (D16), by the number it gets: the host gives the uid of the written chapter of that number when it has one (one
+   * identity in Design and Writing), else a new one (`newUid("chapter")`). Absent: new entries get none (the engine's own, deterministic edits).
+   */
+  uidFor?: (number: number) => string | undefined;
 }
 
 export interface OutlineChangesResult {
@@ -553,7 +558,8 @@ export function outlineChanges(input: OutlineChangesInput): OutlineChangesResult
     const path = outlineChapterPath(number);
     if (placement.input) {
       const value = checkedInput(number, placement.input, entry, ghostwriters, warnings);
-      writes.set(path, serializeOutlineChapter({ number, ...value, origin: "author", frontmatter: entry && !entry.unreadable ? entry.frontmatter : undefined }));
+      const uid = entry ? undefined : input.uidFor?.(number);
+      writes.set(path, serializeOutlineChapter({ number, ...value, origin: "author", frontmatter: entry && !entry.unreadable ? entry.frontmatter : uid ? { uid } : undefined }));
     } else if (entry?.unreadable && entry.raw !== undefined) {
       writes.set(path, entry.raw);
     } else if (entry) {

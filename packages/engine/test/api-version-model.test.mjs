@@ -66,6 +66,8 @@ test("the client asks each model with its own version, whatever order they are a
       azure({ id: "b", name: "Azure B", endpoint: "https://b.openai.azure.com", chatModels: [modelOf("mira")] }),
     ],
     taskRouting: { autopilot: { primary: { integrationId: "a", model: "luna" }, fallbacks: [{ integrationId: "a", model: "sol" }, { integrationId: "b", model: "mira" }] } },
+    // Each candidate once: the versions of a chain of fallbacks are the subject here, the retries of each candidate are ai-retry-policy.test.mjs's.
+    retryPolicy: { retries: 0 },
   };
   const { fetch, calls } = recording((entry) => (entry.url.includes("mira") ? answer("done") : new Response(JSON.stringify({ error: { message: "nope" } }), { status: 500, headers: { "content-type": "application/json" } })));
   const attempts = [];

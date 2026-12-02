@@ -108,6 +108,8 @@ test("fetch client streams text, reads usage and falls back between candidates",
       { id: "a", name: "A", provider: "azure_openai", endpoint: "https://res.openai.azure.com/", apiKey: "key-a", apiVersion: "2024-10-21", chatModels: [{ id: "1", name: "dep-a", capabilities: ["default"], underlyingModel: "gpt-5-mini" }] },
       { id: "b", name: "B", provider: "openai", endpoint: "https://llm.example/v1", apiKey: "key-b", chatModels: [{ id: "2", name: "gpt-4o", capabilities: ["default"], pricing: { inputPerMTok: 1, cachedPerMTok: 0.5, outputPerMTok: 2 } }] },
     ],
+    // The fallback after one failure: how a candidate is asked again first is ai-retry-policy.test.mjs's subject.
+    aiRetryPolicy: { retries: 0 },
   }), { fetch });
   const seen = [];
   const response = await ai.complete({ capability: "autopilot", label: "t", system: "s", user: "u", maxOutputTokens: 100, temperature: 0.5, onText: (text) => seen.push(text) });

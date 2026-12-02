@@ -1,6 +1,7 @@
 import type { AutopilotTaskKind, AutopilotTransportDetail } from "../types.js";
 import { clipWithEllipsis, normalizeErrorBody } from "../../ai/provider-error.js";
 import { redactSecrets } from "../../ai/redact.js";
+import type { AiAttemptCause, AiNoRetryReason } from "../../ai/retry.js";
 import type { AiCallStore } from "./port.js";
 import { cutHead, endsWithHighSurrogate, suffixStart, utf8Length } from "./utf8.js";
 import {
@@ -21,6 +22,18 @@ import {
   type AiCallTextInfo,
   type AiCallUsage,
 } from "./types.js";
+
+/** Why an attempt was made and why it was not followed by a retry, as a record keeps them: the known words only. */
+const ATTEMPT_CAUSES = new Set<AiAttemptCause>(["first", "retry", "fallback", "repair"]);
+const NO_RETRY_REASONS = new Set<AiNoRetryReason>(["exhausted", "disabled", "permanent", "rejected", "streamed", "retry-after-beyond-deadline", "out-of-time"]);
+
+/** Where a call belongs beyond its run, as the runner says it (see `AiCallRecord`). */
+export interface AiCallTrace {
+  round?: number;
+  step?: string;
+  agent?: string;
+  family?: string;
+}
 
 /** The live text stops this many characters short of the newest one until the next checkpoint, so a key split across two checkpoints is never kept. */
 export const AI_CALL_HOLDBACK_CHARACTERS = 256;
@@ -62,6 +75,10 @@ export interface CallRecorderOptions {
   system: string;
   user: string;
   request?: Partial<Omit<AiCallRequestInfo, "system" | "user">>;
+  /** The logical request of the call, when the caller knows it (see `AiCallRecord.requestId`). */
+  requestId?: string;
+  /** Where the call belongs beyond its run: the round, the step, the agent and its family (see `AiCallRecord`). */
+  trace?: AiCallTrace;
   /** Known secret values (the keys of the integrations, the tokens): replaced in every string before it is written. */
   secrets?: readonly string[];
   clock?: AiCallClock;
@@ -193,6 +210,7 @@ export class CallRecorder {
       timing: { startedAt: this.startedAt, firstTextAt: null, endedAt: null },
       storedBytes: this.fixedBytes,
       dropped: this.fixedTruncated ? "limit" : null,
+      ...this.correlation(options.requestId, options.trace),
     };
     this.write(() => this.store.begin({ record, system: system.text, user: user.text }), true);
   }
@@ -415,10 +433,25 @@ export class CallRecorder {
     return value == null ? null : clip(this.redact(String(value)), 200);
   }
 
+  /** The correlation of a call as its record keeps it: a request id that is safe as a name, a whole round, short texts. Nothing for what was not said. */
+  private correlation(requestId: string | undefined, trace: AiCallTrace | undefined): Pick<AiCallRecord, "requestId" | "round" | "step" | "agent" | "family"> {
+    const output: Pick<AiCallRecord, "requestId" | "round" | "step" | "agent" | "family"> = {};
+    if (typeof requestId === "string" && isSafeAiCallId(requestId)) output.requestId = requestId;
+    if (typeof trace?.round === "number" && Number.isInteger(trace.round) && trace.round >= 0) output.round = trace.round;
+    for (const key of ["step", "agent", "family"] as const) {
+      const value = this.short(trace?.[key]);
+      if (value) output[key] = value;
+    }
+    return output;
+  }
+
   private cleanAttempt(attempt: AiCallAttemptReport): AiCallAttempt {
     const text = attempt.textAttempt === null ? null : this.infos.get(attempt.textAttempt) ?? null;
     const usage: AiCallUsage | null = attempt.usage
-      ? { inputTokens: number(attempt.usage.inputTokens) ?? 0, outputTokens: number(attempt.usage.outputTokens) ?? 0, cachedInputTokens: number(attempt.usage.cachedInputTokens) ?? 0 }
+      ? { inputTokens: number(attempt.usage.inputTokens) ?? 0, outputTokens: number(attempt.usage.outputTokens) ?? 0, cachedInputTokens: attempt.usage.cachedInputTokens === null ? null : number(attempt.usage.cachedInputTokens) ?? 0 }
+      : null;
+    const retry = attempt.retry && number(attempt.retry.number) !== null && number(attempt.retry.of) !== null && number(attempt.retry.waitedMs) !== null
+      ? { number: attempt.retry.number, of: attempt.retry.of, reason: this.short(attempt.retry.reason) ?? "error", waitedMs: attempt.retry.waitedMs }
       : null;
     return {
       index: attempt.index,
@@ -456,6 +489,11 @@ export class CallRecorder {
         : null,
       partialCharacters: number(attempt.partialCharacters),
       ...(attempt.skip ? { skip: this.cleanSkip(attempt.skip) } : {}),
+      ...(typeof attempt.requestId === "string" && isSafeAiCallId(attempt.requestId) ? { requestId: attempt.requestId } : {}),
+      ...(attempt.cause && ATTEMPT_CAUSES.has(attempt.cause) ? { cause: attempt.cause } : {}),
+      ...(number(attempt.candidateAttempt) !== null ? { candidateAttempt: attempt.candidateAttempt } : {}),
+      ...(retry ? { retry } : {}),
+      ...(attempt.noRetry && NO_RETRY_REASONS.has(attempt.noRetry) ? { noRetry: attempt.noRetry } : {}),
     };
   }
 

@@ -26,7 +26,8 @@ const finish = (reason) => data({ choices: [{ delta: {}, finish_reason: reason }
 const usageChunk = (prompt, completion) => data({ choices: [], usage: { prompt_tokens: prompt, completion_tokens: completion } });
 
 function model(name, extra = {}, integrationExtra = {}) {
-  return pickAiRuntimeConfig({ aiIntegrations: [{ id: "a", name: "A", provider: "openai", endpoint: "http://a.test/v1", apiKey: "k", chatModels: [{ id: "1", name, capabilities: ["default"], ...extra }], ...integrationExtra }] });
+  // Each request once: the limits of a request are the subject here; how a candidate is asked again is ai-retry-policy.test.mjs's.
+  return pickAiRuntimeConfig({ aiIntegrations: [{ id: "a", name: "A", provider: "openai", endpoint: "http://a.test/v1", apiKey: "k", chatModels: [{ id: "1", name, capabilities: ["default"], ...extra }], ...integrationExtra }], aiRetryPolicy: { retries: 0 } });
 }
 
 // ─── M2: output limits and reasoning models ─────────────────────────────────

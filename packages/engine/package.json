@@ -27,6 +27,10 @@
     "./annotations": {
       "types": "./dist/annotations/index.d.ts",
       "import": "./dist/annotations/index.js"
+    },
+    "./script": {
+      "types": "./dist/script/index.d.ts",
+      "import": "./dist/script/index.js"
     }
   },
   "files": [

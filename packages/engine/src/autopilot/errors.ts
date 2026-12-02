@@ -18,6 +18,10 @@ const MAX_TIMEOUT_MS = 86_400_000;
 /** The most files a conflict with GitHub is said to have: a book holds far fewer. */
 const MAX_CONFLICT_FILES = 1_000_000;
 const TIMEOUT_PHASES: readonly AiTimeoutPhase[] = ["start", "idle", "total"];
+/** Why a step of a route was not asked again, as a detail may say it (`AiRouteStep.noRetry`). */
+const ROUTE_NO_RETRY = ["exhausted", "streamed", "out-of-time", "retry-after-beyond-deadline"] as const;
+/** The most steps of a route a detail reads before it keeps `MAX_ROUTE_STEPS` of them: the client's retries multiply the attempts of a call. */
+const MAX_ROUTE_READ = 200;
 
 /** The runner stopped before another identical successful step: the planner selected the same unfinished work again. */
 export class AutopilotNoProgressError extends Error {
@@ -73,6 +77,8 @@ function wordsOf(error: unknown): string {
 function kindOf(error: unknown): AutopilotErrorKind {
   if (isBookConflictError(error)) return "conflict";
   const source = record(error);
+  // A reply the run could not save in the book's store (D13): the storage is what does not work.
+  if (source.name === "CheckpointSaveError" || source.code === "checkpoint_save_failed") return "persistence";
   if (source.code === "autopilot_no_progress" || source.name === "AutopilotNoProgressError" || error instanceof AutopilotNoProgressError) return "progress";
   if (source.name === "LockedDecisionError" || source.code === "locked_decision") return "locked_decision";
   // The server's commits and GitHub's changed the same files: the author chooses, and repeating the step cannot settle it.
@@ -247,6 +253,9 @@ function routeStepOf(value: unknown): AutopilotRouteStep | undefined {
   const why = UNUSABLE_WHYS.find((entry) => entry === source.why);
   const promptTokens = wholeNumber(source.promptTokens, MAX_STEP_TOKENS);
   const windowTokens = wholeNumber(source.windowTokens, MAX_STEP_TOKENS);
+  const retry = wholeNumber(source.retry, MAX_RETRY_COUNT);
+  const waitedMs = wholeNumber(source.waitedMs, MAX_TIMEOUT_MS);
+  const noRetry = ROUTE_NO_RETRY.find((entry) => entry === source.noRetry);
   return {
     position,
     integrationId,
@@ -270,14 +279,26 @@ function routeStepOf(value: unknown): AutopilotRouteStep | undefined {
     ...(promptTokens !== undefined ? { promptTokens } : {}),
     ...(windowTokens !== undefined ? { windowTokens } : {}),
     ...(source.windowDefault === true ? { windowDefault: true } : {}),
+    ...(retry ? { retry } : {}),
+    ...(waitedMs !== undefined ? { waitedMs } : {}),
+    ...(noRetry ? { noRetry } : {}),
   };
 }
 
-/** The route of a failed call as a detail keeps it: every step that is valid, in order, at most `MAX_ROUTE_STEPS`. `undefined` when none is. */
+/**
+ * The route of a failed call as a detail keeps it: every step that is valid, in order, at most `MAX_ROUTE_STEPS`. When the client's retries made it longer, an attempt that the same
+ * candidate was asked again after goes first, so that every candidate keeps its last attempt (which says how many retries it had). `undefined` when no step is valid.
+ */
 function routeDetailOf(value: unknown): AutopilotRouteStep[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const steps = value.slice(0, MAX_ROUTE_STEPS).map(routeStepOf).filter((step): step is AutopilotRouteStep => step !== undefined);
-  return steps.length ? steps : undefined;
+  const steps = value.slice(0, MAX_ROUTE_READ).map(routeStepOf).filter((step): step is AutopilotRouteStep => step !== undefined);
+  while (steps.length > MAX_ROUTE_STEPS) {
+    const superseded = steps.findIndex((step, index) => steps[index + 1]?.retry !== undefined && steps[index + 1].position === step.position);
+    if (superseded < 0) break;
+    steps.splice(superseded, 1);
+  }
+  const kept = steps.slice(0, MAX_ROUTE_STEPS);
+  return kept.length ? kept : undefined;
 }
 
 function detailOf(error: unknown): AutopilotErrorDetail {

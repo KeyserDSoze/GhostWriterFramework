@@ -1015,6 +1015,11 @@ export interface AutopilotStats {
    * the steps since `workedMsSince`, not of the whole book. Absent when the count was born with the book, and from the states of older engines.
    */
   workedMsPartial?: true;
+  /**
+   * Calls that may have been billed twice (D13, mandate §17): the run stopped (a crash, a page closed, a pause «now») before their reply was saved, and
+   * the call was made again. Never a claim that any other call happened exactly once. Absent while there was none.
+   */
+  possibleDuplicateCalls?: number;
 }
 /** The director's judgement of the whole book, as data: what the final step saved. */
 export interface AutopilotFinalReview {
@@ -1041,11 +1046,12 @@ export interface AutopilotFinalReview {
  * a profile or a chapter, that cannot be read: the author fixes it), `locked_decision` (the result would contradict a decision in the Bible),
  * `config` (the AI configuration has to change: with "Tools only" on, no
  * model of the task can call a function), `provider` (any other failure of the provider or of its reply), `progress` (the planner keeps selecting
- * the same unfinished work after successful steps) and `unknown` (everything else).
+ * the same unfinished work after successful steps), `persistence` (the book's store could not save the step or the replies of its calls: what was
+ * received is kept where it could be, and the run resumes from it) and `unknown` (everything else).
  */
-export type AutopilotErrorKind = "network" | "auth" | "rate_limit" | "timeout" | "truncated" | "refused" | "conflict" | "budget" | "limit" | "profile" | "locked_decision" | "config" | "provider" | "progress" | "unknown";
+export type AutopilotErrorKind = "network" | "auth" | "rate_limit" | "timeout" | "truncated" | "refused" | "conflict" | "budget" | "limit" | "profile" | "locked_decision" | "config" | "provider" | "progress" | "persistence" | "unknown";
 
-export const AUTOPILOT_ERROR_KINDS: readonly AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"];
+export const AUTOPILOT_ERROR_KINDS: readonly AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "persistence", "unknown"];
 
 /**
  * What the transport saw of the call that failed (`AiTransportDiagnostics`, kept short), so that a stream that was cut can be told from one that was slow: the HTTP status of the response, how much
@@ -1136,10 +1142,12 @@ export interface AutopilotErrorDetail {
 
 /**
  * The codes that say, in the state, why a run ended with an error: the `code` of its `run-ended` event, when that code is one of these. «Retry later»
- * stopped the run after its last cycle (`longRetryExhausted`), or was turned off while the run waited for it (`longRetryOff`). A closed list: a code
+ * stopped the run after its last cycle (`longRetryExhausted`), or was turned off while the run waited for it (`longRetryOff`). Two codes say why a run
+ * PAUSED by itself with its `lastError`, recoverable, its saved replies kept (D12, D13): every integration of a call's route was tried as its policy
+ * allows and none answered (`aiExhausted`), or the book's store could not save the step or its replies (`persistenceFailed`). A closed list: a code
  * that is not in it is dropped when a file is read.
  */
-export const LAST_ERROR_CODES = ["longRetryExhausted", "longRetryOff"] as const satisfies readonly AutopilotMessageCode[];
+export const LAST_ERROR_CODES = ["longRetryExhausted", "longRetryOff", "aiExhausted", "persistenceFailed"] as const satisfies readonly AutopilotMessageCode[];
 export type AutopilotLastErrorCode = (typeof LAST_ERROR_CODES)[number];
 
 /** A failure the run could not get past: what it said, when, in which step, and what kind it was. */
@@ -1152,8 +1160,9 @@ export interface AutopilotLastError {
   errorKind?: AutopilotErrorKind;
   errorDetail?: AutopilotErrorDetail;
   /**
-   * Why the run ended, when «Retry later» did it (see `LAST_ERROR_CODES`): what the `run-ended` event said, kept in the state so that a page opened after the
-   * run, or another device, can say it too. Absent for any other failure, and for an error saved by an engine that did not say it.
+   * Why the run ended, when «Retry later» did it, or why it paused by itself on a failure it keeps what it received of (see `LAST_ERROR_CODES`): what the
+   * `run-ended` event said, kept in the state so that a page opened after the run, or another device, can say it too. Absent for any other failure, and for an
+   * error saved by an engine that did not say it.
    */
   code?: AutopilotLastErrorCode;
 }
@@ -1408,6 +1417,20 @@ export interface AutopilotActivity {
   errorDetail?: AutopilotErrorDetail;
   interventionIds?: string[];
   host?: "browser" | "server";
+  /** Replies of the step's AI calls that an earlier execution of the step saved and this one reused instead of calling the AI (D13). Absent when none. */
+  replayed?: number;
+  /**
+   * Replies this execution saved as its calls completed and left for the next execution of the step (a step that failed or was stopped): their cost is
+   * counted when they are used. Absent when none.
+   */
+  saved?: number;
+  /**
+   * The calls of the step that may have been billed twice: the run stopped (a crash, a page closed, a pause «now») before their reply was saved, and
+   * the step asked them again. Each with its logical request id, as the AI call records and the cost ledger have it. Absent when none.
+   */
+  possibleDuplicates?: Array<{ requestId: string; label: string }>;
+  /** The calls that were on their way when the step was stopped (a pause «now», an interrupting intervention): the provider may still bill them. */
+  abandoned?: Array<{ requestId: string; label: string }>;
 }
 
 export type InsightTone = "info" | "ok" | "warning" | "critical";
@@ -1416,6 +1439,9 @@ export type InsightTone = "info" | "ok" | "warning" | "critical";
  * Stable codes of the runner's own messages, so clients can show them in their language. `editorialReady`: the editorial runs the autopilot drove
  * are over and their proposals wait for the author (`AutopilotState.editorial`); `editorialRunEnded`: one editorial run ended (an insight);
  * `planningContinued`: the overview the author delegated was adopted and the ordinary planning goes on from it in the same run (an insight).
+ * `repliesReused`: a step reused replies an earlier execution of it saved (`figures.used`: how many); `possibleDuplicateBilling`: a call is made again
+ * because the run stopped before its reply was saved, so the provider may bill it twice; `aiExhausted` and `persistenceFailed`: the run paused by itself,
+ * recoverable, because every integration of a call failed, or because the book's store did not work (D12, D13).
  */
 export type AutopilotMessageCode =
   | "conflictRetry"
@@ -1481,17 +1507,29 @@ export type AutopilotMessageCode =
   | "wildcardsNone"
   | "editorialReady"
   | "editorialRunEnded"
-  | "planningContinued";
+  | "planningContinued"
+  | "repliesReused"
+  | "possibleDuplicateBilling"
+  | "aiExhausted"
+  | "persistenceFailed";
 
 /**
  * Which candidate of the route a call asks now, and how: what the `call-attempt` event says and `AutopilotLive.trying` keeps, so that a client shows it as the request is sent. Only
  * names and numbers: never a prompt, a reply or a key (the names are cleaned of the credentials of the configuration).
  */
 export interface AutopilotAttemptInfo {
-  /** Which request of the call this is, from 1: every request counts, the ones that failed before it too. */
+  /**
+   * Which candidate of the route the call asks now, counted in the order the call asked them, from 1: the primary is 1, the first fallback the call goes on to is 2. A retry or a
+   * repaired request of the same candidate is not a new attempt: the client's retries are said apart (`retry`), so that «attempt N/M» never counts them on one side only.
+   */
   attempt: number;
-  /** The most requests the call can make: the candidates of the route that its plan did not leave out. */
+  /** The most candidates the call can ask: the candidates of the route that its plan did not leave out. */
   attempts: number;
+  /**
+   * For a request that asks the same candidate again after a failure of the moment: which retry it is (from 1) and how many its policy allows (`AiRetryPolicy.retries`). Absent for the
+   * first request to a candidate, and from a host that does not say it.
+   */
+  retry?: { number: number; of: number };
   /** The place of the candidate in the route as the author wrote it: 0 is the primary, 1 the first fallback. */
   candidateIndex: number;
   /** How many candidates the route has as written. */
@@ -1535,7 +1573,8 @@ export interface AutopilotAttemptInfo {
  * call of the step it is (from 1), and `callId` names it when the book keeps AI call records (`call-started` and `call-ended`, see
  * `AutopilotSessionConfig.calls`); those two events carry ids, sizes and times, never text. A client follows the events with `applyLiveProgress`, as
  * `snapshot().live` does: the shown text of a call never goes back to nothing until the call ends, and nothing of a call is shown as another's.
- * `call-attempt` says which candidate of the AI Router the call of the running step asks now, as its request is sent (see `AutopilotAttemptInfo`): which request of the call it is (`attempt` of `attempts`),
+ * `call-attempt` says which candidate of the AI Router the call of the running step asks now, as its request is sent (see `AutopilotAttemptInfo`): which candidate of the call it is (`attempt` of `attempts`),
+ * and, when the client asks the same candidate again after a failure of the moment, which retry of its policy it is (`retry`),
  * its place in the route as written (`candidateIndex` of `candidateCount`: 0 is the primary, above that a `fallback`), the integration and the `model`, the `thinking` the request carries and the integration's
  * `streamMode`. It names its call as `task-progress` does and is said whether or not the book keeps records; a call that goes on to its fallback says the next one, which replaces it. Never a prompt, a reply or
  * a key. A client follows it with `applyLiveAttempt`, as `snapshot().live` does (`live.trying`): it stays until the next call says its own or the step ends, and a host older than this one never says it, so a
@@ -1565,7 +1604,12 @@ export type AutopilotEventBody =
   | { type: "task-finished"; activity: AutopilotActivity }
   | { type: "insight"; activityId?: string; tone: InsightTone; title: string; detail?: string; code?: AutopilotMessageCode; attempt?: number; retries?: number; waitMs?: number; cycle?: number; cycles?: number | null; chapterNumber?: number; ghostwriter?: string; model?: string; figures?: AutopilotInsightFigures }
   | { type: "state"; state: AutopilotStateSummary }
-  | { type: "sync"; activityId?: string; tone: InsightTone; title: string; detail?: string; code?: AutopilotMessageCode };
+  | { type: "sync"; activityId?: string; tone: InsightTone; title: string; detail?: string; code?: AutopilotMessageCode }
+  /**
+   * A reply of the running step was saved in the book's store as it completed (D13): what `summary.checkpoint` says from now on. Like `task-progress` it is
+   * not kept in the replay of the session (a client that connects later reads it in the summary of `snapshot()`).
+   */
+  | { type: "checkpoint"; activityId: string; checkpoint: AutopilotCheckpointInfo };
 
 export type AutopilotEvent = AutopilotEventBody & { bookId: string; at: string; seq: number };
 
@@ -1646,6 +1690,29 @@ export interface AutopilotStateSummary {
    * from a summary made from the state file alone.
    */
   retry?: AutopilotRetryInfo;
+  /**
+   * Not saved, and absent from a summary made from the state file alone: what the run saved last in the book's store — a reply of the step in progress,
+   * as each completes, or a whole step — with the revision of the store's commit, so that a host tells «saved on this device» from «synced» (D13). Every
+   * change of it is a `state` event.
+   */
+  checkpoint?: AutopilotCheckpointInfo;
+}
+
+/** What a run saved last in the book's store (`AutopilotStateSummary.checkpoint`). Never a prompt or a reply. */
+export interface AutopilotCheckpointInfo {
+  /** A reply of a call of the step in progress (`reply`), or a whole step and its results (`step`). */
+  kind: "reply" | "step";
+  at: string;
+  /** The call that was answered (`reply`), or the title of the step (`step`). */
+  label: string;
+  /** The logical request of the reply, as the AI call records and the cost ledger name it. */
+  requestId?: string;
+  /** The revision of the store's commit (a local commit id in a browser, a git sha on a personal server); absent when the store does not say. */
+  revision?: string;
+  /** The step in progress: replies saved so far, replies reused from an earlier execution, and replies received that the store has not taken yet. */
+  replies?: number;
+  reused?: number;
+  unsaved?: number;
 }
 
 /**

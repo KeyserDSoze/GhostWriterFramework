@@ -119,11 +119,13 @@ test("a failure that «Retry later» did not stop has no code, and a run that go
 
 // ─── Read tolerantly ────────────────────────────────────────────────────────
 
-test("the code of the last error is read tolerantly: the two codes that end a run are kept, anything else is dropped, never made up", () => {
-  assert.deepEqual([...LAST_ERROR_CODES], ["longRetryExhausted", "longRetryOff"]);
+test("the code of the last error is read tolerantly: the codes that end or pause a run are kept, anything else is dropped, never made up", () => {
+  assert.deepEqual([...LAST_ERROR_CODES], ["longRetryExhausted", "longRetryOff", "aiExhausted", "persistenceFailed"]);
   const read = (code) => normalizeAutopilotState({ lastError: { message: "boom", at: "2026-01-01T00:00:00.000Z", code } }).lastError;
   assert.equal(read("longRetryExhausted").code, "longRetryExhausted");
   assert.equal(read("longRetryOff").code, "longRetryOff");
+  assert.equal(read("aiExhausted").code, "aiExhausted");
+  assert.equal(read("persistenceFailed").code, "persistenceFailed");
   assert.equal(read(" LongRetryOff ").code, undefined, "exactly as written: a code is not a word the author typed");
   for (const odd of ["takenOver", "someNewCode", "", 7, null, true, ["longRetryOff"], { code: "longRetryOff" }]) {
     assert.equal("code" in read(odd), false, `not a code: ${JSON.stringify(odd)}`);

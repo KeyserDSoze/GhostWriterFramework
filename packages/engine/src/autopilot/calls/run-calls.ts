@@ -2,7 +2,7 @@ import { AiProviderError, AiStreamInterruptedError, type AiResponse, type AiRout
 import type { FetchAiAttempt, FetchAiAttemptEnd } from "../../ai/fetch-client.js";
 import { isAbortError } from "../../util/abort.js";
 import type { AutopilotTaskKind } from "../types.js";
-import { CallRecorder } from "./recorder.js";
+import { CallRecorder, type AiCallTrace } from "./recorder.js";
 import type { AiCallStore } from "./port.js";
 import { AI_CALL_BUDGETS, type AiCallAttempt, type AiCallAttemptOutcome, type AiCallDropReason, type AiCallError, type AiCallHost, type AiCallStatus, type AiCallTaskDraft } from "./types.js";
 import { utf8Length } from "./utf8.js";
@@ -42,6 +42,10 @@ export interface CallStart {
   toolSchemaHash: string | null;
   maxOutputTokens: number | null;
   temperature: number | null;
+  /** The logical request of the call, when the runner knows it (`resolveAiRequestId` of the request's trace): the record says it. */
+  requestId?: string;
+  /** Where the call belongs beyond its run: the round, the step, the agent and its family (the request's `trace`). */
+  trace?: AiCallTrace;
 }
 
 /** What a call kept, once it ended: what the runner tells its listeners (never the text). */
@@ -99,6 +103,8 @@ export class RunCalls {
         system: input.system,
         user: input.user,
         request: { images: 0, tool: input.tool, toolSchemaHash: input.toolSchemaHash, structured: input.structured, maxOutputTokens: input.maxOutputTokens, temperature: input.temperature },
+        ...(input.requestId ? { requestId: input.requestId } : {}),
+        ...(input.trace ? { trace: input.trace } : {}),
         secrets: this.options.secrets(),
         clock: { now: () => this.options.now().getTime(), setTimer: (callback, ms) => globalThis.setTimeout(callback, ms), clearTimer: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>) },
         onError: (error) => this.fail(error),
@@ -140,6 +146,8 @@ export class CallRecording {
   readonly userBytes: number;
   private readonly startedMs: number;
   private readonly open = new Map<string, { index: number; position: number; start: FetchAiAttempt; texts: number }>();
+  /** The attempts that ended: an end, or a start, that comes again for one of them is a replay. */
+  private readonly ended = new Set<string>();
   /** The attempts that ended, each with the place of its candidate in the route. */
   private readonly reports: Array<{ position: number; report: AttemptReport }> = [];
   /** The candidates of the route that the call left out, as the last attempt that began knew them. */
@@ -169,6 +177,8 @@ export class CallRecording {
 
   readonly onAttempt = (attempt: FetchAiAttempt): void => {
     this.hooked = true;
+    // A host that reports the same attempt twice (it replays its hooks) has made one request: it is kept once.
+    if (this.open.has(attempt.attemptId) || this.ended.has(attempt.attemptId)) return;
     this.index += 1;
     this.open.set(attempt.attemptId, { index: this.index, position: attempt.index, start: attempt, texts: this.recorder.textAttempts });
     if (attempt.leftOut) this.leftOut = attempt.leftOut;
@@ -178,6 +188,7 @@ export class CallRecording {
     const started = this.open.get(end.attemptId);
     if (!started) return;
     this.open.delete(end.attemptId);
+    this.ended.add(end.attemptId);
     const textAttempt = this.recorder.textAttempts > started.texts ? this.recorder.textAttempts : null;
     this.reports.push({ position: started.position, report: reportOf(started.index, started.start, end, textAttempt) });
   };
@@ -318,6 +329,11 @@ function reportOf(index: number, start: FetchAiAttempt, end: FetchAiAttemptEnd, 
   const outcome = outcomeOfEnd(end);
   const failed = end.outcome !== "ok";
   const transport: AiTransportDiagnostics | undefined = end.transport;
+  // A provider that did not say how many tokens it served from its cache leaves that count unknown: never an invented zero.
+  const usage = end.usage ? { ...end.usage, ...(end.cachedReported === false ? { cachedInputTokens: null } : {}) } : null;
+  const requestId = end.requestId ?? start.requestId;
+  const cause = end.cause ?? start.cause;
+  const candidateAttempt = end.candidateAttempt ?? start.candidateAttempt;
   return {
     index,
     textAttempt,
@@ -335,7 +351,7 @@ function reportOf(index: number, start: FetchAiAttempt, end: FetchAiAttemptEnd, 
     outcome,
     finishReason: end.finishReason ?? null,
     reasoningCharacters: end.reasoningCharacters ?? null,
-    usage: end.usage ?? null,
+    usage,
     usageKnown: end.usageKnown,
     cost: end.cost ?? null,
     costKnown: end.costKnown,
@@ -352,5 +368,10 @@ function reportOf(index: number, start: FetchAiAttempt, end: FetchAiAttemptEnd, 
         }
       : null,
     partialCharacters: failed ? end.replyCharacters ?? end.partialText?.length ?? null : null,
+    ...(requestId ? { requestId } : {}),
+    ...(cause ? { cause } : {}),
+    ...(typeof candidateAttempt === "number" ? { candidateAttempt } : {}),
+    ...(start.retry ? { retry: { number: start.retry.number, of: start.retry.of, reason: start.retry.reason, waitedMs: start.retry.waitedMs } } : {}),
+    ...(end.noRetry ? { noRetry: end.noRetry } : {}),
   };
 }

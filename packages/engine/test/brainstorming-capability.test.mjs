@@ -21,7 +21,10 @@ const INTEGRATIONS = [
 test("the task has a stable name, and follows the Copilot's", () => {
   assert.equal(BRAINSTORMING_CAPABILITY, "brainstorming");
   assert.equal(COPILOT_CAPABILITY, "copilot");
-  assert.deepEqual({ ...AI_CAPABILITY_FOLLOWS }, { brainstorming: "copilot", wildcards: "review" });
+  assert.equal(AI_CAPABILITY_FOLLOWS.brainstorming, "copilot");
+  assert.equal(AI_CAPABILITY_FOLLOWS.wildcards, "review");
+  // The families of the editorial team follow what they used before (ai-family-capabilities.test.mjs); nothing else follows another task.
+  assert.deepEqual(Object.keys(AI_CAPABILITY_FOLLOWS).sort(), ["auditors", "brainstormer", "brainstorming", "ghostwriter", "guardians", "merge", "provocateurs", "researchers", "script", "wildcards"]);
   assert.ok(Object.isFrozen(AI_CAPABILITY_FOLLOWS));
 });
 

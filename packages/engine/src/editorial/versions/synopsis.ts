@@ -424,7 +424,7 @@ export async function useDraftChanges(candidate: SynopsisCandidate, active: Syno
     const last = options.outline?.chapters.reduce((highest, entry) => Math.max(highest, entry.number), 0);
     const number = candidate.target.number ?? (last !== undefined ? last + 1 : undefined);
     if (!number) throw new EditorialVersionError("invalid", "A new entry needs its chapter, or the Synopsis to be placed after.");
-    outline.push({ path: outlineChapterPath(number), content: await entryContent(number, candidate.target.uid ? { uid: candidate.target.uid } : {}), expectedHash: null });
+    outline.push({ path: outlineChapterPath(number), content: await entryContent(number, { uid: candidate.target.uid ?? newUid("chapter") }), expectedHash: null });
   } else if (!isIdentical(candidate, active!)) {
     const number = active!.number ?? candidate.target.number;
     if (!number) throw new EditorialVersionError("invalid", "The entry to change has no chapter.");

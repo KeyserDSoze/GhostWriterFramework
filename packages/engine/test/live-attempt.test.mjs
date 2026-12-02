@@ -230,7 +230,7 @@ function routedConfig({ alpha = {}, beta = {}, primary = {}, fallback = {} } = {
  * The real client behind the real runner: the fake AI of the autopilot says what each call must answer, and the real `createFetchAi` asks a fake `fetch` for it, so that the attempts, their
  * reports and the events they become are the ones a real run has. `onRequest(host, body, live)` sees the live part of the session at the moment each request is sent.
  */
-function routedRun({ config, alphaFails = false, onRequest, records = false, steps = 6 } = {}) {
+function routedRun({ config, alphaFails = false, onRequest, answer, records = false, steps = 6 } = {}) {
   const base = createFakeAutopilotAi({ reviewVerdict: () => "approve", scenes: 1, words: 200 });
   let reply = null;
   let session = null;
@@ -241,6 +241,8 @@ function routedRun({ config, alphaFails = false, onRequest, records = false, ste
     asked.push({ host, model: entry.body.model, live });
     await onRequest?.(host, entry.body, live);
     if (host === "a" && alphaFails) return failing(404, "The model `alpha-model` does not exist or you do not have access to it.");
+    const answered = answer?.(host, entry.body);
+    if (answered) return answered;
     const tool = entry.body.tools?.[0]?.function?.name;
     return tool ? toolReply(tool, reply.json) : textReply(reply.text);
   });
@@ -290,6 +292,27 @@ test("through the client, the runner and the session: the primary that fails at 
     assert.equal(request.live.callSeq, wanted.callSeq);
   }
   assert.ok(events.filter((event) => event.type === "task-finished").length >= 3, "the run went on to the end of its steps, the fallback answering each call");
+});
+
+test("a retry of the same candidate is said as a retry: «attempt N/M» counts the candidates of the route, and the client's retries are said apart, as the policy counts them", async () => {
+  // Alpha is busy for the first two requests of the run (a failure of the moment): the client asks it again, as its policy says, and then it answers.
+  let busy = 2;
+  const answer = (host) => (host === "a" && busy > 0 ? (busy -= 1, failing(503, "The server is busy.")) : undefined);
+  const { run } = routedRun({ config: routedConfig({ alpha: { retryPolicy: { retries: 3, waitMs: 0 } } }), answer, steps: 2 });
+  const { attempts, asked } = await run();
+  const first = attempts.filter((event) => event.callSeq === 1 && event.activityId === attempts[0].activityId);
+  assert.deepEqual(first.map((event) => [event.integrationName, event.attempt, event.attempts, event.fallback, event.retry ?? null]), [
+    ["Alpha", 1, 2, false, null],
+    ["Alpha", 1, 2, false, { number: 1, of: 3 }],
+    ["Alpha", 1, 2, false, { number: 2, of: 3 }],
+  ], "the primary, asked again twice: still the first candidate of two, and retry 1 then 2 of the 3 its policy allows");
+  assert.ok(attempts.slice(first.length).every((event) => event.attempt === 1 && event.retry === undefined), "a call that is answered at once says no retry");
+  // What a client that connects in the middle of the retries shows: the live part has the retry too.
+  assert.deepEqual(asked.filter((request) => request.host === "a").slice(1, 3).map((request) => request.live?.trying?.retry), [{ number: 1, of: 3 }, { number: 2, of: 3 }]);
+  // The same retry read from elsewhere (an event of another host, a snapshot): a retry that does not say its numbers is dropped, never made up.
+  assert.deepEqual(normalizeAttempt(trying({ retry: { number: 2, of: 3 } })).retry, { number: 2, of: 3 });
+  assert.deepEqual(normalizeAttempt(trying({ retry: { number: 4, of: 3 } })).retry, { number: 4, of: 4 }, "never past the most its policy allows");
+  for (const odd of [{ number: 0, of: 3 }, { number: "1", of: 3 }, { of: 3 }, "retry", null]) assert.equal("retry" in normalizeAttempt(trying({ retry: odd })), false, JSON.stringify(odd));
 });
 
 test("the attempt is said when the book keeps no records, and with them it names its call as the call events do; the events are kept for a client that connects later", async () => {

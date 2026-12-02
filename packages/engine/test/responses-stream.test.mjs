@@ -62,7 +62,8 @@ const pieces = (text, size) => Array.from({ length: Math.ceil(text.length / size
 // ─── A call through the client ───────────────────────────────────────────────
 
 const model = (extra = {}) => ({ id: "m", name: "gpt-5.2", capabilities: ["default"], apiProtocol: "responses", ...extra });
-const integrationOf = (extra = {}, modelExtra = {}) => ({ id: "az", name: "oai-gw-002", provider: "azure_openai", endpoint: "https://oai-gw-002.openai.azure.com", apiKey: KEY, chatModels: [model(modelExtra)], ...extra });
+// Each request once: how the Responses API is read is the subject here; how a candidate is asked again is ai-retry-policy.test.mjs's.
+const integrationOf = (extra = {}, modelExtra = {}) => ({ id: "az", name: "oai-gw-002", provider: "azure_openai", endpoint: "https://oai-gw-002.openai.azure.com", apiKey: KEY, chatModels: [model(modelExtra)], retryPolicy: { retries: 0 }, ...extra });
 const configOf = (extra = {}, modelExtra = {}, more = {}) => ({ aiIntegrations: [integrationOf(extra, modelExtra)], taskRouting: { autopilot: { primary: { integrationId: "az", model: "gpt-5.2" }, fallbacks: [] } }, ...more });
 
 /** Runs one call against a stream (or any answer of a fake fetch) and keeps what the hooks heard. */

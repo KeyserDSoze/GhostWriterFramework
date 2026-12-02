@@ -213,6 +213,31 @@ export function pendingPlanningGate(state: Pick<AutopilotState, "planning" | "pl
   return undefined;
 }
 
+/** The note an acknowledgement made by the consolidation of the Synopsis carries. */
+export const CONSOLIDATED_SYNOPSIS_NOTE = "Acknowledged by the author's consolidation of every entry of the Synopsis in Design (editorial/consolidation/design.yml).";
+
+/**
+ * The `synopsis-consolidated` gate is satisfied by the author's consolidation of the Synopsis in Design (D15): when every chapter of the approved
+ * plan follows an entry (`outlineDigest`) and `consolidated` (chapter number → the fingerprint the author consolidated, current) holds that very
+ * fingerprint, the gate that waits is acknowledged in the author's name, as an explicit acknowledgement would be, without touching the status of the
+ * run. Mutates the state; returns the gate it acknowledged (`undefined`: the consolidation does not cover the plan, or no gate waits).
+ */
+export function acknowledgeConsolidatedSynopsis(state: AutopilotState, consolidated: ReadonlyMap<number, string>, at: string): PlanningGate | undefined {
+  const gate = state.planning?.gates["synopsis-consolidated"];
+  const chapters = state.plan?.approved === true ? state.plan.chapters : [];
+  if (gate?.status !== "waiting-author" || !chapters.length) return undefined;
+  if (!chapters.every((chapter) => chapter.outlineDigest && consolidated.get(chapter.number) === chapter.outlineDigest)) return undefined;
+  const request = authorReviewRequest(state, gate.reviewRequestId);
+  if (!request || request.status !== "waiting-author") return undefined;
+  const decision: AuthorReviewDecision & { action: "acknowledge" } = { action: "acknowledge", at, by: "author", note: CONSOLIDATED_SYNOPSIS_NOTE };
+  request.status = "acknowledged";
+  request.updatedAt = at;
+  request.decision = decision;
+  gate.status = "acknowledged";
+  gate.acknowledgement = decision;
+  return gate;
+}
+
 function reference(kind: AuthorReviewReference["kind"], digest: string, ref?: string, stateVersion?: number): AuthorReviewReference {
   return { kind, ...(ref ? { ref } : {}), digest, ...(stateVersion !== undefined ? { stateVersion } : {}) };
 }

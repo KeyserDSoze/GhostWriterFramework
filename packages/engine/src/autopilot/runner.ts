@@ -1,5 +1,22 @@
 import { redactSecrets } from "../ai/redact.js";
+import { isAiChainExhausted } from "../ai/retry.js";
 import { AiProviderError, AiReplyRejectedError, type AiPort, type AiProgress, type AiRequest, type AiResponse, type AiUsage } from "../ai/types.js";
+import {
+  AI_REPLY_CHECKPOINT_TYPE,
+  AI_REPLY_CHECKPOINT_VERSION,
+  AUTOPILOT_CHECKPOINTS_DIRECTORY,
+  CheckpointJournal,
+  CheckpointSaveError,
+  checkpointFolder,
+  checkpointResponseOf,
+  checkpointScopeOf,
+  listReplyCheckpoints,
+  removalOf,
+  replyOfCheckpoint,
+  type AiReplyCheckpoint,
+  type CheckpointSaved,
+  type StoredReplyCheckpoint,
+} from "../checkpoints/journal.js";
 import { activeReaders, isThinDocument, loadDirectorProfile, loadEvaluationStyle, loadReaderPanel, readBody } from "../book/context.js";
 import { OutlineCache, OutlineReader } from "../book/outline.js";
 import { AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_STATE_FILE, STORY_DESIGN_FILE } from "../book/paths.js";
@@ -29,25 +46,26 @@ import { applyFrozenDecision, authorHeldChapters, campaignGoesOn, frozenAnswerAc
 import { mergeCampaign, resumeCampaign } from "./campaign.js";
 import { outlinePlanStatus } from "./outline-check.js";
 import { chaptersWrittenByAutopilot } from "./chapter-state.js";
-import { DEFAULT_PLAN_CHAPTERS, outlinePlaceholderChanges, overviewApplied, overviewRequest, readEditorialStart } from "./editorial-runs.js";
+import { DEFAULT_PLAN_CHAPTERS, editorialAwaitingChange, outlinePlaceholderChanges, overviewApplied, overviewRequest, readEditorialStart } from "./editorial-runs.js";
 import { isEditorialRunId, runStatePath } from "../editorial/run-store.js";
 import { prepareEditorialRun, readEditorialRunFromStore } from "../editorial/driver.js";
 import { SYNOPSIS_CANDIDATES_DIRECTORY, readSynopsisCandidate } from "../editorial/versions/synopsis.js";
 import type { EditorialRunStatus } from "../editorial/types.js";
 import { acknowledgePlanningGate, continueQualityReview, pendingPlanningGate, reconcilePlanningGates } from "./author-review.js";
+import { acknowledgeConsolidatedSynopsisGate } from "../editorial/consolidation/gate.js";
 import { loadWildcardPanel } from "../wildcards/context.js";
 import { recordTaskParticipation, recordTaskParticipationProblems } from "./participation.js";
 import { withDefaultReviewQuality } from "./review-policy.js";
 import { advanceState, bookChapters, extensionNote, nextStep, phaseOf, type PlanNote, type PlannerContext, type TaskDescriptor } from "./planner.js";
 import { profileProblems, profileProblemsMessage, profileProblemsTitle } from "./profile-check.js";
 import {
-  MAX_INTERVENTIONS,
   MAX_REVISION_NOTES,
   capConstraints,
   createAutopilotState,
   effectivePublish,
   hostDefaultPublish,
   inspectAutopilotState,
+  keepInterventions,
   normalizeOptions,
   normalizeRuleText,
   normalizeRunLimits,
@@ -62,6 +80,7 @@ import { TASK_EXECUTORS, type TaskContext } from "./tasks.js";
 import {
   LIVE_AUTOPILOT_OPTIONS,
   type AutopilotActivity,
+  type AutopilotCheckpointInfo,
   type AutopilotEventBody,
   type AutopilotLastErrorCode,
   type AutopilotLimitReached,
@@ -245,7 +264,7 @@ export function applyIntervention(state: AutopilotState, input: InterventionInpu
   };
   if (input.scope !== "next_step" && !next.constraints.includes(text)) next.constraints = capConstraints([...next.constraints, text]);
   if (input.scope === "rewrite") applyRewrite(next, text, at);
-  next.interventions = [...next.interventions, entry].slice(-MAX_INTERVENTIONS);
+  next.interventions = keepInterventions([...next.interventions, entry]);
   return next;
 }
 
@@ -270,16 +289,16 @@ export function applyAnswer(state: AutopilotState, answer: QuestionAnswer, now: 
   next.question = null;
   if (rule) {
     if (!next.constraints.includes(rule)) next.constraints = capConstraints([...next.constraints, rule]);
-    next.interventions = [...next.interventions, { id: randomId("intervention"), scope: "from_now" as const, text: rule, createdAt: at, during: question.question, status: "applied" as const, appliedAt: at, appliedBy: "rules" }].slice(-MAX_INTERVENTIONS);
+    next.interventions = keepInterventions([...next.interventions, { id: randomId("intervention"), scope: "from_now" as const, text: rule, createdAt: at, during: question.question, status: "applied" as const, appliedAt: at, appliedBy: "rules" }]);
   } else if (!answer.accept && text) {
-    next.interventions = [...next.interventions, {
+    next.interventions = keepInterventions([...next.interventions, {
       id: randomId("intervention"),
       scope: "next_step" as const,
       text: `Answer to the director's question «${question.question}»: ${text}`,
       createdAt: at,
       during: question.question,
       status: "pending" as const,
-    }].slice(-MAX_INTERVENTIONS);
+    }]);
   }
   if (next.status === "waiting-author") next.status = "paused";
   next.message = null;
@@ -354,7 +373,7 @@ export function reconcileAuthorChanges(working: AutopilotState, base: AutopilotS
     }
     merged.options = options as unknown as AutopilotState["options"];
   }
-  merged.interventions = [...merged.interventions, ...added].slice(-MAX_INTERVENTIONS);
+  merged.interventions = keepInterventions([...merged.interventions, ...added]);
   for (const entry of added) if (entry.scope === "rewrite") applyRewrite(merged, entry.text, entry.createdAt);
   return { state: merged, foreign };
 }
@@ -692,6 +711,60 @@ function withSpend(stats: AutopilotState["stats"], spend: StepSpend): AutopilotS
   };
 }
 
+/** The statistics with `count` more calls that may have been billed twice (`AutopilotStats.possibleDuplicateCalls`). */
+function withPossibleDuplicates(stats: AutopilotState["stats"], count: number): AutopilotState["stats"] {
+  return count > 0 ? { ...stats, possibleDuplicateCalls: (stats.possibleDuplicateCalls ?? 0) + count } : stats;
+}
+
+/** What saved replies cost, as the spend of the calls that made them: what is counted when a step uses (or drops) replies that its own calls did not pay. */
+function spendOfReplies(replies: readonly AiReplyCheckpoint[]): StepSpend {
+  const spend = newSpend();
+  for (const reply of replies) recordSpend(spend, reply.response);
+  return spend;
+}
+
+/** Two spends together. */
+function joinSpend(left: StepSpend, right: StepSpend): StepSpend {
+  return {
+    calls: left.calls + right.calls,
+    usage: { inputTokens: left.usage.inputTokens + right.usage.inputTokens, outputTokens: left.usage.outputTokens + right.usage.outputTokens, cachedInputTokens: left.usage.cachedInputTokens + right.usage.cachedInputTokens },
+    cost: left.cost + right.cost,
+    model: right.model ?? left.model,
+    provider: right.provider ?? left.provider,
+    currency: right.currency ?? left.currency,
+    usageUnknown: left.usageUnknown + right.usageUnknown,
+    costUnknown: left.costUnknown + right.costUnknown,
+  };
+}
+
+/** A spend without the part `minus` says (never below zero): what a failed step counts now when some of its replies stay saved, to be counted when they are used. */
+function withoutSpend(spend: StepSpend, minus: StepSpend): StepSpend {
+  const less = (value: number, by: number) => Math.max(0, value - by);
+  return {
+    ...spend,
+    calls: less(spend.calls, minus.calls),
+    usage: { inputTokens: less(spend.usage.inputTokens, minus.usage.inputTokens), outputTokens: less(spend.usage.outputTokens, minus.usage.outputTokens), cachedInputTokens: less(spend.usage.cachedInputTokens, minus.usage.cachedInputTokens) },
+    cost: less(spend.cost, minus.cost),
+    usageUnknown: less(spend.usageUnknown, minus.usageUnknown),
+    costUnknown: less(spend.costUnknown, minus.costUnknown),
+  };
+}
+
+/** Errors thrown by the AI client for one call of a step (as opposed to what a task found wrong in a reply it received). */
+const clientFailures = new WeakSet<object>();
+
+/**
+ * Whether the replies a failed step saved stay for its next execution. They do when the failure says nothing against them: a stop (a pause, a server that stops,
+ * an intervention, another runner), the store, a conflict with a change of the book (a prompt that changed asks again by its hash), a failure of the provider or a
+ * reply the client refused for one call (the others are valid). Anything else — a reply the task found unusable after it received it, a locked decision, an error
+ * nobody classified — drops them, so that a failure that comes from a reply never comes back by reusing it.
+ */
+function keepsReplies(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  if (isAbortError(error) || storeFailures.has(error) || error instanceof CheckpointSaveError || isBookConflictError(error) || clientFailures.has(error) || isAiChainExhausted(error)) return true;
+  return error instanceof AiProviderError && !(error instanceof AiReplyRejectedError) && error.truncated !== true;
+}
+
 function taskKey(task: TaskDescriptor): string {
   return [task.kind, task.chapterNumber ?? "", task.sceneNumber ?? "", task.reader ?? "", ...(task.chapterSlug ? [task.chapterSlug] : []), ...(task.progressKey ? [task.progressKey] : [])].join(":");
 }
@@ -732,6 +805,18 @@ function chapterLimitMessage(italian: boolean, chapters: number): string {
 /** Why the run is paused when the server that ran it was stopping (`stoppedBy: "server-shutdown"`). */
 function serverShutdownMessage(italian: boolean): string {
   return italian ? "In pausa perché il server si è fermato." : "Paused because the server stopped.";
+}
+
+/** Why the run paused by itself, recoverable (`aiExhausted`, `persistenceFailed`): what happened, and that what it received is kept. */
+function pausedMessage(italian: boolean, code: "aiExhausted" | "persistenceFailed"): string {
+  if (code === "aiExhausted") {
+    return italian
+      ? "In pausa: nessuna integrazione AI ha risposto dopo i tentativi e i fallback. Le risposte già ricevute sono salvate: riprendi quando il servizio torna disponibile."
+      : "Paused: no AI integration answered after the retries and the fallbacks. The replies already received are saved: resume when the service is back.";
+  }
+  return italian
+    ? "In pausa: l'archivio del libro non ha funzionato (non ha potuto salvare o leggere il libro). Le risposte già ricevute sono conservate: riprendi quando l'archivio funziona di nuovo."
+    : "Paused: the book's storage did not work (it could not save or read the book). The replies already received are kept: resume when the storage works again.";
 }
 
 /** What the run says first when the server resumed it by itself after it started again (`options.resumeAfterRestart`). */
@@ -828,16 +913,52 @@ export class AutopilotRun {
   private heartbeatInFlight: Promise<void> | null = null;
   /** The run is writing the state itself (a step, a failure): no heartbeat is started, and none is left in flight. */
   private holds = 0;
+  /** A reply of the step being saved now: a heartbeat waits for it, and it waits for a heartbeat on its way (they never overlap). */
+  private checkpointWrite: Promise<unknown> | null = null;
+  /** The store as the journal of a step writes through it: its saves never overlap a heartbeat (`checkpointWrite`). */
+  private readonly checkpointStore: BookStore;
   /** The run is closing or over: no more heartbeats. */
   private closed = false;
   /** The state as the run last read or wrote it: what the author's changes are measured against. */
   private known: AutopilotState | null = null;
   /** How many chapters had a change waiting for the author before the last step (`summary.frozenChanges`); `null` until the run looked. */
   private frozenWaitingCount: number | null = null;
+  /**
+   * The run started on a state that another process left running (a crash, a page that was closed, a server that stopped without pausing it): the
+   * first step it executes may ask again a call whose reply was on its way and was lost. Those calls are said to have perhaps been billed twice.
+   */
+  private resumedFromInterruption = false;
+  /** The first execution of a step in this run is over: no later call is one that the interrupted process may have made. */
+  private firstExecutionDone = false;
+  /**
+   * The replies saved by earlier runs (`autopilot/checkpoints/<step>/`), by folder, as the run found them when it started: the first step this run saves
+   * removes those of the other steps and counts what they cost (their step did not come back first, so their prompts changed or will be asked anew).
+   */
+  private leftovers: Map<string, StoredReplyCheckpoint[]> | null = null;
+  /** What the run saved last (`summary.checkpoint`): a reply of the step in progress, or a whole step. */
+  private lastSave: AutopilotCheckpointInfo | null = null;
+  /** The revision the store gave the last step commit (a local commit id, a git sha), when it gives one. */
+  private lastRevision: string | undefined;
 
   constructor(private readonly config: AutopilotRunConfig) {
     this.now = config.now ?? (() => new Date());
     this.store = transientStore(config.store);
+    this.checkpointStore = {
+      list: () => this.store.list(),
+      read: (path) => this.store.read(path),
+      ...(this.store.readMany ? { readMany: (paths: string[]) => this.store.readMany!(paths) } : {}),
+      commit: async (changes, message) => {
+        while (this.heartbeatInFlight) await this.heartbeatInFlight;
+        const writing = this.store.commit(changes, message);
+        const settled = writing.then(() => undefined, () => undefined);
+        this.checkpointWrite = settled;
+        try {
+          return await writing;
+        } finally {
+          if (this.checkpointWrite === settled) this.checkpointWrite = null;
+        }
+      },
+    };
     this.defaultPublish = hostDefaultPublish(config.host, config.defaultPublish);
     this.persistHeartbeatMs = typeof config.persistHeartbeatMs === "number" && Number.isFinite(config.persistHeartbeatMs) ? config.persistHeartbeatMs : DEFAULT_PERSIST_HEARTBEAT_MS;
     this.calls = config.calls
@@ -963,10 +1084,12 @@ export class AutopilotRun {
    * What the run knows that the state file does not: the pause that waits, the limits of the run with how far it got, and the retry it is
    * waiting for (only while it is). A run that is over has none of them.
    */
-  runtime(): { pausePending: AutopilotPausePending | null; limits: AutopilotLimitsSummary | null; retry?: AutopilotRetryInfo; frozenChanges?: number } {
+  runtime(): { pausePending: AutopilotPausePending | null; limits: AutopilotLimitsSummary | null; retry?: AutopilotRetryInfo; frozenChanges?: number; checkpoint?: AutopilotCheckpointInfo } {
     // What the run found of the changes is a fact of the book, not of the run: it is said after the run too.
     const frozen = this.frozenWaitingCount === null ? {} : { frozenChanges: this.frozenWaitingCount };
-    if (this.closed) return { pausePending: null, limits: null, ...frozen };
+    // What the run saved last is said after it too, until the session forgets the run: a host compares it with what it published.
+    const saved = this.lastSave ? { checkpoint: this.lastSave } : {};
+    if (this.closed) return { pausePending: null, limits: null, ...frozen, ...saved };
     const steps = this.limits.steps ?? 0;
     const chapters = this.chaptersLimit(this.known?.options.chaptersPerRun ?? 0);
     return {
@@ -974,6 +1097,7 @@ export class AutopilotRun {
       limits: steps || chapters ? { ...(steps ? { steps } : {}), ...(chapters ? { chapters } : {}), stepsDone: this.stepsThisRun, chaptersDone: this.chaptersThisRun } : null,
       ...(this.retry ? { retry: this.retry } : {}),
       ...frozen,
+      ...saved,
     };
   }
 
@@ -998,11 +1122,16 @@ export class AutopilotRun {
     if (input.interrupt) this.interrupt();
   }
 
-  /** Abandon the step in flight: it is repeated on the latest saved state, which already holds the intervention that asked for it. */
-  interrupt(): void {
+  /** Abandon the step in flight: it is repeated on the latest saved state, which already holds the intervention (or the cancellation) that asked for it. */
+  interrupt(reason = "Interrupted by an author intervention."): void {
     if (!this.stepController) return;
     this.interrupted = true;
-    this.stepController.abort(abortError("Interrupted by an author intervention."));
+    this.stepController.abort(abortError(reason));
+  }
+
+  /** Whether the step in flight carries out this editorial run (the first of `state.editorial.runs`): what a cancellation of the run stops. */
+  worksOnEditorialRun(runId: string): boolean {
+    return this.current?.task === "editorial" && this.known?.editorial?.runs[0] === runId;
   }
 
   /** A call learned something about a model: said as an event for a host to persist, and as an insight for the author (the words of the provider, and the two ways out). */
@@ -1168,6 +1297,9 @@ export class AutopilotRun {
       if (!stored.state.runner) return;
       const at = this.now();
       const next = stampState({ ...stored.state, runner: { ...stored.state.runner, heartbeatAt: at.toISOString() } }, at);
+      // A reply being saved is never overlapped by a heartbeat: it waits for it.
+      while (this.checkpointWrite) await this.checkpointWrite;
+      if (this.holds > 0 || this.closed || this.leaseLost) return;
       await this.store.commit([stateChange(next, stored.stateHash)], "Autopilot: heartbeat");
       this.savedHeartbeatAt = next.runner?.heartbeatAt ?? null;
       this.noteOptions(next);
@@ -1197,6 +1329,9 @@ export class AutopilotRun {
     }
     const stored = await readStoredAutopilot(store);
     assertStoredStateReadable(stored);
+    // A state that another process left with its runner (a crash, a page closed, a server that stopped without pausing it, a runner taken over): the first
+    // step of this run may ask again a call whose reply was on its way and was lost, and says so. A run that ended cleanly leaves no runner.
+    this.resumedFromInterruption = Boolean(stored.state?.runner);
     const { brief, changes: briefChanges } = await readBrief(store, stored.state);
     let state = stored.state ?? createAutopilotState(this.now(), brief, start.options);
     const startedAt = this.now().toISOString();
@@ -1264,6 +1399,15 @@ export class AutopilotRun {
     state = stampState(this.drainQueue(state, "start"), this.now());
     await store.commit([...briefChanges, ...startChanges, stateChange(state, stored.stateHash)], "Autopilot: started");
     this.known = state;
+    // The replies earlier runs saved for steps that were not saved: the step that comes back takes its own, the first step this run saves removes the others.
+    const leftovers = await listReplyCheckpoints(store, AUTOPILOT_CHECKPOINTS_DIRECTORY, { deep: true }).catch((): StoredReplyCheckpoint[] => []);
+    if (leftovers.length) {
+      this.leftovers = new Map();
+      for (const entry of leftovers) {
+        const folder = entry.path.slice(0, entry.path.lastIndexOf("/"));
+        this.leftovers.set(folder, [...(this.leftovers.get(folder) ?? []), entry]);
+      }
+    }
     this.emit({ type: "run-started", runId: this.runId, host: this.config.host });
     this.emit({ type: "state", state: this.summarize(state) });
     if (start.afterRestart) {
@@ -1325,6 +1469,11 @@ export class AutopilotRun {
       let task: TaskDescriptor | null = null;
       const spend = newSpend();
       let lastLabel: string | undefined;
+      /** The replies of this execution of the step, saved as each completes (D13); opened once the step is known. */
+      let journal: CheckpointJournal | null = null;
+      /** The calls of this execution that may have been billed twice, and the calls on their way (by request id), for a stop. */
+      const uncertain: Array<{ requestId: string; label: string }> = [];
+      const inFlight = new Map<string, string>();
       const stepController = new AbortController();
       this.stepController = stepController;
       const onRunAbort = () => stepController.abort(this.controller.signal.reason);
@@ -1368,6 +1517,8 @@ export class AutopilotRun {
         if (settled.state !== state || settled.state.pendingReviews?.some((entry) => !entry.started) || campaignGoesOn(settled.state)) state = advanceState(settled.state, context.planner);
         state = extendPlanIfNeeded(state, bookLength);
         reconcilePlanningGates(state, at);
+        // The Synopsis the author consolidated in Design, entry by entry with the fingerprints of the plan, is the review its gate asks for (D15).
+        await acknowledgeConsolidatedSynopsisGate(store, state, { at, outline: context.outline });
         if (this.config.testingPlanning?.enabled) {
           const requestId = state.review?.qualityReviewId ?? state.bookQualityReviewId;
           const request = (state.reviewRequests ?? []).find((entry) => entry.id === requestId && entry.status === "waiting-author");
@@ -1477,10 +1628,53 @@ export class AutopilotRun {
         this.current = activity;
         this.emit({ type: "task-started", activity });
         this.recordTask(activity, "running");
+        // The replies this step saved when it was executed before (a crash, a pause, a save that failed, a provider that was down) are given back
+        // instead of new calls; every new reply is saved as it completes, before any call that may depend on it.
+        const scale = (this.config.retryDelayMs ?? BASE_RETRY_DELAY_MS) / BASE_RETRY_DELAY_MS;
+        const stepJournal = await CheckpointJournal.open({
+          store: this.checkpointStore,
+          folder: checkpointFolder(AUTOPILOT_CHECKPOINTS_DIRECTORY, await checkpointScopeOf(key)),
+          namespace: this.config.bookId,
+          writer: this.runId,
+          mayWrite: () => this.mayWriteCheckpoint(),
+          retryDelayMs: Math.round(500 * scale),
+          message: (replies) => `Autopilot: ${replies.length === 1 ? "reply" : `${replies.length} replies`} saved (${activity.title})`,
+          onSaved: (saved) => this.noteReplySaved(saved, stepJournal),
+        });
+        journal = stepJournal;
+        /** Calls this step left on their way when it was stopped before (a pause «now», an intervention): asked again, they may be billed twice. */
+        const abandonedBefore = new Set(latest.activities.slice(-20).flatMap((entry) => (entry.abandoned ?? []).map((call) => call.requestId)));
+        /** A call of this execution answered already: the calls that start after it were not on their way when an earlier process died. */
+        let answered = false;
+        const firstExecution = this.resumedFromInterruption && !this.firstExecutionDone;
         let callSeq = 0;
         const ai = async (request: Omit<AiRequest, "signal">): Promise<AiResponse> => {
           lastLabel = request.label;
           const user = correction?.label === request.label ? `${request.user}\n\n${currentRequest(correction.note)}` : request.user;
+          const identity = await stepJournal.identify({ ...request, user });
+          const saved = stepJournal.saved(identity);
+          if (saved) {
+            // The reply an earlier execution of this step saved for the same prompt: no call, nothing billed now (it is counted once, when the step is saved).
+            const reused = replyOfCheckpoint(saved);
+            if (!request.json && reused.text) (request.onText ?? ((text: string) => this.emit({ type: "task-progress", activityId: activity.id, characters: text.length, preview: tail(text, 700) })))(reused.text);
+            return reused.json === undefined ? reused : { ...reused, json: unescapePromptDataDeep(reused.json) };
+          }
+          // What the calls before this one received is durable before a call that may depend on it; a reply that cannot be saved stops the step.
+          try {
+            await stepJournal.settle();
+          } catch (error) {
+            if (error && typeof error === "object") storeFailures.add(error);
+            stepController.abort(error);
+            throw error;
+          }
+          stepController.signal.throwIfAborted();
+          // A call made again after a process died before its reply was saved, or after a stop left it on its way: it may be billed twice.
+          if ((firstExecution && !answered) || abandonedBefore.has(identity.requestId)) {
+            uncertain.push({ requestId: identity.requestId, label: request.label });
+            if (uncertain.length === 1) this.emit({ type: "insight", activityId: activity.id, tone: "warning", code: "possibleDuplicateBilling", title: italian ? "Una richiesta all'AI viene rifatta: la corsa si era fermata prima di salvarne la risposta, e il fornitore potrebbe addebitarla due volte." : "An AI request is made again: the run stopped before its reply was saved, and the provider may bill it twice." });
+          }
+          inFlight.set(identity.requestId, request.label);
+          const callStarted = Date.now();
           const seq = ++callSeq;
           // What this call says of itself while it answers: its own text, its own pace, nothing of the call before it.
           let lastProgress = 0;
@@ -1505,6 +1699,9 @@ export class AutopilotRun {
             toolSchemaHash: request.json ? schemaHashOf(request.json.parameters) : null,
             maxOutputTokens: request.maxOutputTokens ?? null,
             temperature: request.temperature ?? null,
+            // The logical request of the call (D13): the record names it as the trace of the client and the saved reply do, also after a resume.
+            requestId: identity.requestId,
+            trace: { step: key },
           }) ?? null;
           if (call) this.emit({ type: "call-started", activityId: activity.id, callId: call.callId, seq: call.seq, label: request.label, capability: request.capability, structured: Boolean(request.json), systemBytes: call.systemBytes, userBytes: call.userBytes });
           const callId = { ...(call ? { callId: call.callId } : {}), callSeq: seq };
@@ -1549,6 +1746,8 @@ export class AutopilotRun {
           } : undefined;
           let response: AiResponse;
           const boost = this.outputBoosts.get(boostKey) ?? 1;
+          /** The candidates of the route this call has asked: a retry of the same one is not another attempt (`AutopilotAttemptInfo`). */
+          const askedCandidates = new Set<number>();
           try {
             response = await this.config.ai.complete({
               ...request,
@@ -1562,7 +1761,8 @@ export class AutopilotRun {
               // Which candidate of the route the call asks now is said whether or not the book keeps records (`call-attempt`, which a client shows as it is sent).
               onAttempt: (attempt) => {
                 call?.onAttempt(attempt);
-                const trying = attemptInfoOf(attempt);
+                askedCandidates.add(attempt.index);
+                const trying = attemptInfoOf(attempt, askedCandidates.size);
                 if (trying) this.emit({ type: "call-attempt", activityId: activity.id, ...callId, ...trying });
               },
               // What a refusal teaches about a model is remembered by the session, and said: to a host that keeps settings (`model-learned`), and to the author, in words (the insight).
@@ -1570,8 +1770,15 @@ export class AutopilotRun {
               onLearned: (learning) => this.learned(activity.id, learning, italian),
               ...(call ? { onAttemptEnd: call.onAttemptEnd } : {}),
               ...(boost > 1 ? { outputBoost: boost } : {}),
+              // The logical request of the call (D13): the same id in the AI call records, the cost ledger and the saved reply, also after a resume.
+              trace: { ...request.trace, requestId: identity.requestId, requestKey: identity.requestKey, runId: this.runId, step: key, origin: "autopilot" },
+              // The run's listeners apply nothing before the call returns and take a restart: a reply cut while it streamed may be asked again of the same integration.
+              ...(request.onText ? {} : { restartableStream: true }),
             });
           } catch (error) {
+            // A call the stop abandoned stays named (the provider may still bill it); any other failure ends it.
+            if (!stepController.signal.aborted) inFlight.delete(identity.requestId);
+            if (error && typeof error === "object") clientFailures.add(error);
             finishCall(statusOf(error, stepController.signal.aborted), { error });
             // A failed attempt may still have been billed: count what the provider reported.
             if (error instanceof AiProviderError && (error.usage || error.cost !== undefined || error.model)) recordSpend(spend, error);
@@ -1582,6 +1789,8 @@ export class AutopilotRun {
             }
             throw error;
           }
+          inFlight.delete(identity.requestId);
+          answered = true;
           recordSpend(spend, response);
           if (response.costKnown === false && response.cost === undefined && state.options.budgetLimit > 0 && !this.budgetWarned) {
             this.budgetWarned = true;
@@ -1590,10 +1799,15 @@ export class AutopilotRun {
           }
           if (response.truncated) {
             const failure = new AiProviderError(`${[response.provider, response.model].filter(Boolean).join(" ") || "The model"}: the reply was cut by the output token limit. Nothing was applied.`, undefined, false, { truncated: true });
+            clientFailures.add(failure);
             finishCall("failed", { response, error: failure });
             throw failure;
           }
           finishCall("ok", { response });
+          // A reply that arrives after the step was stopped is a late reply: never saved, never used.
+          stepController.signal.throwIfAborted();
+          // The reply is saved as it completes (its own file, written after the ones before it): the next execution of the step takes it instead of a call.
+          stepJournal.record({ type: AI_REPLY_CHECKPOINT_TYPE, version: AI_REPLY_CHECKPOINT_VERSION, requestId: identity.requestId, label: request.label, occurrence: identity.occurrence, promptHash: identity.promptHash, capability: request.capability, writer: this.runId, activityId: activity.id, at: this.now().toISOString(), ms: Date.now() - callStarted, response: checkpointResponseOf(response) });
           // The model repeats what it read, and what it read was escaped: the book gets the text as written.
           return response.json === undefined ? response : { ...response, json: unescapePromptDataDeep(response.json) };
         };
@@ -1632,6 +1846,9 @@ export class AutopilotRun {
           bibleAudience: context.bibleAudience,
         };
         const result = await TASK_EXECUTORS[task.kind](taskContext);
+        // A step that was stopped while it ran (a pause «now», a server that stops, an interrupting intervention, another runner) is never
+        // committed, whatever its task made of the stop: what it produced after the stop is a late reply.
+        stepController.signal.throwIfAborted();
         await recordTaskParticipation(working, task, {
           store,
           snapshot,
@@ -1648,16 +1865,25 @@ export class AutopilotRun {
         // The director's question about the story is an open question of the book too (`bible/decisions.md`), and closed there when the author has answered.
         const questionChange = await syncDirectorQuestions(this.store, working, finishedAt);
         const changes = normalizeChanges(questionChange ? [...result.changes, questionChange] : result.changes);
+        // The replies of the step are not needed once the step is saved: the commit removes them, and counts once what this execution did not pay itself
+        // (the replies an earlier execution saved). The replies earlier runs left for steps that did not come back first go with the first step saved.
+        const completion = await stepJournal.completion();
+        const stale = this.leftovers ? [...this.leftovers].filter(([folder]) => folder !== stepJournal.folder).flatMap(([, entries]) => entries) : [];
+        const earlier = joinSpend(spendOfReplies(completion.charge), spendOfReplies(stale.map((entry) => entry.entry)));
+        const counted = joinSpend(spend, earlier);
+        const reused = stepJournal.reusedCount;
         const done: AutopilotActivity = {
           ...activity,
           status: "succeeded",
           endedAt: finishedAt.toISOString(),
           summary: result.summary,
           changedPaths: changes.map((change) => change.path),
-          model: spend.model,
-          provider: spend.provider,
-          usage: spend.usage,
-          cost: spend.cost || undefined,
+          model: counted.model,
+          provider: counted.provider,
+          usage: counted.usage,
+          cost: counted.cost || undefined,
+          ...(reused ? { replayed: reused } : {}),
+          ...(uncertain.length ? { possibleDuplicates: [...uncertain] } : {}),
         };
         let next: AutopilotState = {
           ...working,
@@ -1666,10 +1892,11 @@ export class AutopilotRun {
           // first step it counts, and the moment that step began is the moment the count began: said once, never moved, and not made up for a count that was born without it.
           // A count born on a book that had already saved steps says that it is partial.
           stats: {
-            ...withSpend(working.stats, spend),
+            ...withSpend(working.stats, counted),
             tasks: working.stats.tasks + 1,
             workedMs: (working.stats.workedMs ?? 0) + Math.max(0, Math.round(finishedAt.getTime() - startedAt.getTime())),
             ...(working.stats.workedMs === undefined && working.stats.workedMsSince === undefined ? { workedMsSince: startedAt.toISOString(), ...(working.stats.tasks > 0 ? { workedMsPartial: true as const } : {}) } : {}),
+            ...(uncertain.length ? { possibleDuplicateCalls: (working.stats.possibleDuplicateCalls ?? 0) + uncertain.length } : {}),
           },
           runner: state.runner ? { ...state.runner, heartbeatAt: finishedAt.toISOString() } : null,
           lastError: null,
@@ -1679,10 +1906,14 @@ export class AutopilotRun {
         const message = `Autopilot: ${task.title}`;
         await this.holdHeartbeat();
         try {
-          state = await this.commitStep(changes, activityChange([...latest.activities, done], latest.activityHash), next, latest, message);
+          state = await this.commitStep([...changes, ...completion.changes, ...removalOf(stale)], activityChange([...latest.activities, done], latest.activityHash), next, latest, message);
         } finally {
           this.releaseHeartbeat();
         }
+        this.leftovers = null;
+        this.firstExecutionDone = true;
+        this.lastSave = { kind: "step", at: finishedAt.toISOString(), label: task.title, ...(this.lastRevision ? { revision: this.lastRevision } : {}) };
+        if (reused) this.emit({ type: "insight", activityId: activity.id, tone: "info", code: "repliesReused", title: italian ? (reused === 1 ? "Una risposta salvata prima è stata riusata: nessuna nuova richiesta all'AI per essa." : `${reused} risposte salvate prima sono state riusate: nessuna nuova richiesta all'AI per esse.`) : (reused === 1 ? "A reply saved earlier was reused: no new AI request for it." : `${reused} replies saved earlier were reused: no new AI request for them.`), figures: { used: reused } });
         this.known = state;
         this.noteOptions(state);
         this.current = null;
@@ -1736,24 +1967,48 @@ export class AutopilotRun {
         const runAborted = this.controller.signal.aborted;
         const interrupted = this.interrupted && isAbortError(error) && !runAborted;
         this.interrupted = false;
+        this.firstExecutionDone = true;
+        if (error instanceof CheckpointSaveError) storeFailures.add(error);
+        // The replies that completed before the failure are saved (paid, and valid unless the failure says otherwise), then the step writes nothing more.
+        const stepJournal = journal;
+        if (stepJournal && !this.leaseLost) await stepJournal.settle().catch(() => undefined);
+        await stepJournal?.close();
+        const keep = keepsReplies(error);
+        const kept = keep && stepJournal ? stepJournal.ownReplies() : [];
+        /** A failure that says nothing against the replies keeps them for the next execution; any other drops them, counting what they cost. */
+        const dropReplies = async (): Promise<StoredReplyCheckpoint[]> => (!keep && stepJournal ? await listReplyCheckpoints(store, stepJournal.folder).catch(() => []) : []);
+        const persistence = storeFailures.has(error as object);
+        const exhausted = isAiChainExhausted(error);
         // What the failure is owed is known before it is saved, so that its activity says how far the retries of its kind have got. A step the author cancelled is no failure.
         const plan = isAbortError(error) ? null : planRetry(error, { transient: transientRetries, other: otherRetries, lastFailure });
-        const failure = isAbortError(error) ? {} : autopilotErrorFields(error, plan ? { attempt: plan.attempt, retries: plan.retries } : undefined);
+        // The client tried every integration of the route as their policies allow (D12): the step is not tried again at once, the run pauses (or «Retry later» waits).
+        if (plan && exhausted) plan.granted = false;
+        const classified = isAbortError(error) ? {} : autopilotErrorFields(error, plan && !exhausted ? { attempt: plan.attempt, retries: plan.retries } : undefined);
+        const failure = persistence ? { ...classified, errorKind: "persistence" as const } : classified;
+        const abandoned = isAbortError(error) ? [...inFlight].map(([requestId, label]) => ({ requestId, label })) : [];
         if (activity) {
-          const spent = spentSomething(spend);
+          const dropped = await dropReplies();
+          // What this execution paid and nobody will count later: its calls, without the replies it leaves saved (counted when they are used), with the ones
+          // of earlier executions it drops.
+          const charged = joinSpend(withoutSpend(spend, spendOfReplies(kept.map((entry) => entry.entry))), spendOfReplies(dropped.filter((entry) => !stepJournal?.wrote(entry.entry.requestId)).map((entry) => entry.entry)));
+          const spent = spentSomething(charged);
           const failed: AutopilotActivity = {
             ...activity,
             status: isAbortError(error) ? "cancelled" : "failed",
             endedAt: this.now().toISOString(),
             error: describeError(error),
             ...failure,
-            ...(spent ? { model: spend.model, provider: spend.provider, usage: spend.usage, cost: spend.cost || undefined } : {}),
+            ...(spent ? { model: charged.model, provider: charged.provider, usage: charged.usage, cost: charged.cost || undefined } : {}),
+            ...(kept.length ? { saved: kept.length } : {}),
+            ...(stepJournal?.reusedCount ? { replayed: stepJournal.reusedCount } : {}),
+            ...(uncertain.length ? { possibleDuplicates: [...uncertain] } : {}),
+            ...(abandoned.length ? { abandoned } : {}),
           };
           this.emit({ type: "task-finished", activity: failed });
           this.recordTask(failed, failed.status === "cancelled" ? "stopped" : "failed");
           if (task) stepFailedKey = taskKey(task);
-          const saved = await this.persistFailure(failed, spent ? spend : null).catch(() => null);
-          if (spent) state = { ...state, stats: saved?.stats ?? withSpend(state.stats, spend) };
+          const saved = await this.persistFailure(failed, spent ? charged : null, { duplicates: uncertain.length, changes: async () => removalOf(await dropReplies()) }).catch(() => null);
+          if (spent || uncertain.length) state = { ...state, stats: saved?.stats ?? withPossibleDuplicates(withSpend(state.stats, charged), uncertain.length) };
         }
         if (this.leaseLost) break;
         if (interrupted) continue;
@@ -1834,6 +2089,20 @@ export class AutopilotRun {
             }
           }
         }
+        // Every integration of the route failed as its policy allows, or the book could not be saved: a recoverable pause with its reason, never a failure
+        // that ends the run. What the step received is kept (its saved replies), and «Resume» goes on from the call that failed (D12, D13, B57, B60).
+        if (!ended && (exhausted || persistence)) {
+          const code: AutopilotLastErrorCode = exhausted ? "aiExhausted" : "persistenceFailed";
+          const message = pausedMessage(italian, code);
+          this.emit({ type: "insight", tone: "warning", code, title: message, detail: describeError(error) });
+          const editorialRun = exhausted && task?.kind === "editorial" ? state.editorial?.runs[0] : undefined;
+          state = await this.finish({
+            ...state,
+            stats: { ...state.stats, failures: state.stats.failures + 1 },
+            lastError: { message: describeError(error), at: this.now().toISOString(), task: task?.kind, ...(activity ? { activityId: activity.id } : {}), ...failure, code },
+          }, "paused", message, code, editorialRun ? () => editorialAwaitingChange(store, editorialRun, describeError(error), this.now().toISOString()) : undefined);
+          break;
+        }
         state = await this.finish({
           ...state,
           stats: { ...state.stats, failures: state.stats.failures + 1 },
@@ -1884,7 +2153,8 @@ export class AutopilotRun {
       }
       expected = fresh.stateHash;
       try {
-        await this.store.commit(normalizeChanges([...changes, stateChange(candidate, fresh.stateHash), activity]), message);
+        const committed = await this.store.commit(normalizeChanges([...changes, stateChange(candidate, fresh.stateHash), activity]), message);
+        this.lastRevision = committed?.revision;
         return candidate;
       } catch (error) {
         if (!isBookConflictError(error)) throw error;
@@ -1908,10 +2178,48 @@ export class AutopilotRun {
   }
 
   /**
-   * Save a failed or cancelled step. What its AI calls cost is added to the state's statistics
-   * in the same commit, so the budget limit never under-counts rejected replies.
+   * Whether the run may still save a reply: the book is its own. A reply that arrives when another runner owns the book (the run lost it) stops the step and is
+   * never saved (no late write); one that arrives when nobody owns it (the run was ended elsewhere) is not saved either. A state that cannot be read right now
+   * does not stop the write (the save itself says whether the store works).
    */
-  private async persistFailure(activity: AutopilotActivity, spend: StepSpend | null): Promise<AutopilotState | null> {
+  private async mayWriteCheckpoint(): Promise<boolean> {
+    if (this.leaseLost) return false;
+    let stored: StoredAutopilot;
+    try {
+      stored = await readStoredAutopilot(this.store);
+    } catch {
+      return true;
+    }
+    if (stored.state?.runner?.runId === this.runId) return true;
+    if (this.lostLease(stored)) {
+      this.loseLease();
+      this.stepController?.abort(abortError(TAKEN_OVER));
+    }
+    return false;
+  }
+
+  /** A reply of the step in progress was saved: what the summary says as the last checkpoint, told at once (a `checkpoint` event, not kept for replay). */
+  private noteReplySaved(saved: CheckpointSaved, journal: CheckpointJournal): void {
+    const last = saved.replies[saved.replies.length - 1];
+    if (!last) return;
+    this.lastSave = {
+      kind: "reply",
+      at: saved.at,
+      label: last.label,
+      requestId: last.requestId,
+      ...(saved.revision ? { revision: saved.revision } : {}),
+      replies: saved.saved,
+      ...(journal.reusedCount ? { reused: journal.reusedCount } : {}),
+      ...(journal.unsaved ? { unsaved: journal.unsaved } : {}),
+    };
+    if (!this.closed && this.current) this.emit({ type: "checkpoint", activityId: this.current.id, checkpoint: this.lastSave });
+  }
+
+  /**
+   * Save a failed or cancelled step. What its AI calls cost is added to the state's statistics in the same commit, so the budget limit never under-counts
+   * rejected replies; the replies the step drops go in the same commit, and the calls that may have been billed twice are counted with it.
+   */
+  private async persistFailure(activity: AutopilotActivity, spend: StepSpend | null, extra: { duplicates?: number; changes?: () => Promise<BookFileChange[]> } = {}): Promise<AutopilotState | null> {
     await this.holdHeartbeat();
     try {
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -1922,8 +2230,9 @@ export class AutopilotRun {
           return null;
         }
         this.noteOptions(stored.state);
-        const changes = [activityChange([...stored.activities, activity], stored.activityHash)];
-        const next = spend && stored.state ? stampState({ ...stored.state, stats: withSpend(stored.state.stats, spend) }, this.now()) : null;
+        const changes = [activityChange([...stored.activities, activity], stored.activityHash), ...(extra.changes ? await extra.changes() : [])];
+        const duplicates = extra.duplicates ?? 0;
+        const next = (spend || duplicates) && stored.state ? stampState({ ...stored.state, stats: withPossibleDuplicates(spend ? withSpend(stored.state.stats, spend) : stored.state.stats, duplicates) }, this.now()) : null;
         if (next) changes.push(stateChange(next, stored.stateHash));
         try {
           await this.store.commit(changes, `Autopilot: ${activity.title} (${activity.status})`);
@@ -1974,7 +2283,7 @@ export class AutopilotRun {
     return saved;
   }
 
-  private async finish(state: AutopilotState, status: AutopilotState["status"], message: string | null, code?: AutopilotMessageCode): Promise<AutopilotState> {
+  private async finish(state: AutopilotState, status: AutopilotState["status"], message: string | null, code?: AutopilotMessageCode, extra?: () => Promise<BookFileChange[]>): Promise<AutopilotState> {
     const ending = state.question ? "waiting-author" : status;
     // A pause that the server's stop caused (and nothing else: a limit, a budget, the end of a chapter have their own words) says so, so that the
     // server can resume the run when it starts again.
@@ -2008,7 +2317,9 @@ export class AutopilotRun {
       const closing = stored.state && this.known ? reconcileAuthorChanges(ended, this.known, stored.state).state : ended;
       final = stampState(this.drainQueue({ ...closing, phase: phaseOf(closing) }, message ?? status), this.now());
       try {
-        await this.store.commit([stateChange(final, stored.stateHash)], `Autopilot: ${final.status}`);
+        // What the end changes besides the state (the editorial run that waits for its agent), read again at every try.
+        const others = extra ? await extra().catch(() => []) : [];
+        await this.store.commit([...others, stateChange(final, stored.stateHash)], `Autopilot: ${final.status}`);
         this.emit({ type: "state", state: this.summarize(final) });
         return final;
       } catch (error) {

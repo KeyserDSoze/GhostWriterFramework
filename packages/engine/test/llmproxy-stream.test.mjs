@@ -24,7 +24,8 @@ after(async () => {
 
 function clientFor(scenario, { idle = 5000, start = 5000, extra = {}, options = {} } = {}) {
   const ends = [];
-  const integration = { id: "p", name: "LlmProxy", provider: "openai", endpoint: fake.base(scenario), apiKey: KEY, chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], idleTimeoutMs: idle, requestTimeoutMs: start, ...extra };
+  // Each request once unless a test says otherwise (`extra.retryPolicy`): how a candidate is asked again is the subject of ai-retry-policy.test.mjs.
+  const integration = { id: "p", name: "LlmProxy", provider: "openai", endpoint: fake.base(scenario), apiKey: KEY, chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], idleTimeoutMs: idle, requestTimeoutMs: start, retryPolicy: { retries: 0 }, ...extra };
   const ai = engine.createFetchAi({ aiIntegrations: [integration] }, { minimumTimeoutMs: 1, onAttemptEnd: (end) => ends.push(end), ...options });
   return { ai, ends };
 }
@@ -367,9 +368,14 @@ const GATEWAY = {
   "cloudflare-524": [524, true, true, undefined],
 };
 
+/** A clock that does not wait: the waits of the retries are counted, not slept. */
+const instantClock = () => ({ waits: [], now: () => 0, random: () => 0.5, sleep(ms) { this.waits.push(ms); return Promise.resolve(); } });
+
 for (const [scenario, [status, retryable, transient, retryAfterMs]] of Object.entries(GATEWAY)) {
   test(`the gateway answers ${scenario} (${status}): ${retryable ? (transient ? "retried, as a failure of the moment" : "retried") : "final"}`, async () => {
-    const { error, ends, requests } = await call(scenario);
+    // One retry in the policy: a failure of the moment is asked again of the gateway (unless it asks to wait longer than any wait), a final one is not.
+    const clock = instantClock();
+    const { error, ends, requests } = await call(scenario, { extra: { retryPolicy: { retries: 1 } }, options: { retryClock: clock } });
     assert.ok(error instanceof engine.AiProviderError);
     assert.equal(error.status, status);
     assert.equal(error.retryable, retryable);
@@ -377,7 +383,9 @@ for (const [scenario, [status, retryable, transient, retryAfterMs]] of Object.en
     assert.equal(error.retryAfterMs, retryAfterMs);
     assert.equal(error.transport.status, status);
     assert.equal(error.transport.requestId, scenario === "cloudflare-524" ? undefined : REQUEST_ID);
-    assert.equal(requests.length, 1, "a refusal is not asked again by the client itself");
+    const askedAgain = transient === true && (retryAfterMs ?? 0) <= 120_000;
+    assert.equal(requests.length, askedAgain ? 2 : 1, askedAgain ? "a failure of the moment is asked again, as the policy says" : "a refusal, or a wait longer than any wait, is not asked again");
+    assert.deepEqual(clock.waits, askedAgain ? [Math.max(5000, retryAfterMs ?? 0)] : []);
     assert.equal(ends.at(-1).status, status);
     assert.equal(ends.at(-1).transport.status, status);
     assert.ok(!error.message.includes(KEY));

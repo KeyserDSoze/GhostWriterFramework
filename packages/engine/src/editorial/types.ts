@@ -9,7 +9,9 @@ import type { AiUsage } from "../ai/types.js";
  *
  * The whole state of a run is in the book (`editorial/runs/<runId>/run.json` with every round's contributions, and one file per candidate
  * version), written in the same commit as the step that produced it: a run interrupted at any point is resumed where it stopped, and a step
- * that succeeded is never paid for twice (its idempotency key is in `steps`).
+ * that was recorded is never run again (its idempotency key is in `steps`). Within a step, every reply of the AI is saved as it completes
+ * (`checkpoints/`, D13), so a step interrupted before it was recorded asks again only the calls whose reply never arrived: a call that was
+ * on its way when the run stopped may still be billed twice by its provider, and the autopilot says so (`stats.possibleDuplicateCalls`).
  */
 
 export const EDITORIAL_RUN_SCHEMA_VERSION = 1;
@@ -396,6 +398,11 @@ export interface EditorialRunState {
   regressions?: EditorialRegression[];
   /** When the run is driven by an autopilot session, its run id (the lease is the autopilot's). */
   autopilotRun?: string;
+  /**
+   * The standalone driver that drives the run now (`driveEditorialRun` with an `owner`: a tab, a personal server, an MCP host) and when it last said so: another
+   * driver does not drive the run while it is fresh (`EDITORIAL_LEASE_STALE_MINUTES`). Absent when nobody drives it, and in runs the autopilot drives.
+   */
+  lease?: { owner: string; heartbeatAt: string };
   version: number;
   updatedAt: string;
 }

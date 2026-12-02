@@ -525,10 +525,12 @@ test("through the runner: the session learns the model once, says it as an event
   assert.deepEqual(withTools.map((call) => "reasoning_effort" in call.body), [true, false, false], "the refused request, the one asked again, and the step that came after");
   assert.ok(events.filter((event) => event.type === "task-finished" && event.activity.status === "succeeded").length >= 2, "the steps went on");
 
-  // The live attempt says it as the request is sent, and the session keeps it for a client that connects later.
+  // The live attempt says it as the request is sent, and the session keeps it for a client that connects later. The request asked again without the level is the
+  // same candidate repaired, not another one, nor a retry of its policy: «attempt 1» still (the candidates of the route are what N/M counts).
   const attempts = events.filter((event) => event.type === "call-attempt");
   assert.deepEqual([attempts[0].thinking, attempts[0].thinkingWhy], ["high", undefined]);
-  assert.deepEqual([attempts[1].thinking, attempts[1].thinkingWhy, attempts[1].attempt], ["not-sent", "tools", 2]);
+  assert.deepEqual([attempts[1].thinking, attempts[1].thinkingWhy, attempts[1].attempt, attempts[1].retry], ["not-sent", "tools", 1, undefined]);
+  assert.equal(attempts[1].callSeq, attempts[0].callSeq, "both requests are of the same call");
   assert.ok(attempts.slice(1).every((event) => event.thinking === "not-sent" && event.thinkingWhy === "tools"));
   const snapshot = await session.snapshot();
   assert.deepEqual(snapshot.learned.map((entry) => [entry.integrationId, entry.model, entry.kind]), [["az", "gpt-5.6-sol", "no-thinking-with-tools"]]);

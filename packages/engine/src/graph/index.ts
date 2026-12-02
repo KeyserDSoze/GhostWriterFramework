@@ -1,5 +1,6 @@
 export * from "./model.js";
 export * from "./threads.js";
+export * from "./threads-migration.js";
 export * from "./arcs.js";
 export * from "./knowledge.js";
 export * from "./causality.js";

@@ -32,8 +32,11 @@ export const SCHEMA = { name: "result", description: "A result", parameters: { t
 export const ASK = { capability: "autopilot", label: "t", system: "SYS", user: "USR" };
 export const JSON_ASK = { ...ASK, json: SCHEMA };
 
-/** The integration of the owner's case: a slow ~30B model behind a proxy called "LlmProxy". A literal configuration is not picked, so tiny timeouts survive. */
-export const integration = (extra = {}) => ({ id: "p", name: "LlmProxy", provider: "openai", endpoint: "http://llm.test/v1", apiKey: "sk-test-SECRET-0123456789", chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], ...extra });
+/**
+ * The integration of the owner's case: a slow ~30B model behind a proxy called "LlmProxy". A literal configuration is not picked, so tiny timeouts survive. It asks each request
+ * once (`retryPolicy: { retries: 0 }`): the transport tests follow one request of a candidate; how a candidate is asked again is the subject of ai-retry-policy.test.mjs.
+ */
+export const integration = (extra = {}) => ({ id: "p", name: "LlmProxy", provider: "openai", endpoint: "http://llm.test/v1", apiKey: "sk-test-SECRET-0123456789", chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], retryPolicy: { retries: 0 }, ...extra });
 export const configOf = (extra = {}, more = {}) => ({ aiIntegrations: [integration(extra)], ...more });
 
 /** A body that the test feeds chunk by chunk. `state.cancels` counts how often the reader released it. */

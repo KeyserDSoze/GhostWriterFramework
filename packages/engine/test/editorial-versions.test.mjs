@@ -7,7 +7,7 @@ import { parseMarkdown } from "../dist/markdown/frontmatter.js";
 import { sha256Hex } from "../dist/util/hash.js";
 
 // Versions: a draft never overwrites what is active. A candidate entry of the Synopsis lives outside `outline/` until it is chosen; a candidate of
-// the prose lives in the core's drafts, where an author's draft is archived before it is replaced; a chapter is promoted in one atomic set of
+// the prose lives in its own folder (D11), outside the author's working drafts and the chapter; a chapter is promoted in one atomic set of
 // changes that keeps every key of the finals; and the Director chooses between two versions it may read blind.
 
 const NOW = new Date("2026-11-28T08:00:00.000Z");
@@ -154,70 +154,55 @@ const SCENES = [
 function proseBook() {
   return new MemoryBookStore({ ...seedBookFiles(), "chapters/001-arrival/chapter.md": CHAPTER, "chapters/001-arrival/001-the-door.md": FINAL1, "chapters/001-arrival/002-the-lamp.md": FINAL2, "drafts/001-arrival/001-the-door.md": AUTHOR_DRAFT });
 }
-const proseCandidate = (store, input = {}) => versions.writeProseCandidate({ read: (path) => store.read(path), chapter: { slug: "001-arrival", uid: "ch-cccccccc3333" }, scenes: SCENES, candidateId: "cand-dddddddd4444", run: "run-abcdef123456", round: 3, origin: "editorial", now: NOW, ...input });
+const proseCandidate = (store, input = {}) => versions.writeProseCandidate({ read: (path) => store.read(path), chapter: { slug: "001-arrival", uid: "ch-cccccccc3333" }, scenes: SCENES, id: "cand-dddddddd4444", run: "run-abcdef123456", round: 3, origin: "editorial", now: NOW, ...input });
+const loadCandidate = async (store, id = "cand-dddddddd4444") => (await versions.loadProseCandidate((path) => store.read(path), id)).candidate;
 
-test("a prose candidate goes into the drafts; an author's draft in its slot is archived, never overwritten", async () => {
+test("a prose candidate goes into its own folder (D11); the author's draft in its slot stays as it is, nothing is archived", async () => {
   const store = proseBook();
-  const authorHash = await sha256Hex(AUTHOR_DRAFT);
   const written = await proseCandidate(store);
-  assert.deepEqual(written.archived, [{ from: "drafts/001-arrival/001-the-door.md", to: "history/drafts/001-arrival/001-the-door/2026-11-28T08-00-00-000Z-author.md" }]);
-  const archive = written.changes.find((change) => change.path === written.archived[0].to);
-  assert.deepEqual([archive.content, archive.expectedHash], [AUTHOR_DRAFT, null]);
-  const slot = written.changes.find((change) => change.path === "drafts/001-arrival/001-the-door.md");
-  assert.equal(slot.expectedHash, authorHash);
-  const draft = parseMarkdown(slot.content);
-  assert.equal(draft.frontmatter.type, "paragraph-draft");
-  assert.equal(draft.frontmatter.id, "draft:paragraph:001-arrival:001-the-door");
-  assert.equal(draft.frontmatter.paragraph, "paragraph:001-arrival:001-the-door");
-  assert.equal(draft.frontmatter.chapter, "chapter:001-arrival");
-  assert.equal(draft.frontmatter.canon, "draft");
-  assert.equal(draft.frontmatter.candidate, "cand-dddddddd4444");
-  assert.equal(draft.frontmatter.origin, "editorial");
-  assert.equal(draft.frontmatter.round, 3);
-  assert.equal(draft.frontmatter.base_hash, await sha256Hex(FINAL1));
-  assert.equal(draft.frontmatter.scene_uid, "sc-aaaaaaaa1111");
-  assert.equal(draft.body, "She knocked once, and waited.");
-  const chapterDraft = parseMarkdown(written.changes.find((change) => change.path === "drafts/001-arrival/chapter.md").content);
-  assert.equal(chapterDraft.frontmatter.type, "chapter-draft");
-  assert.equal(chapterDraft.frontmatter.id, "draft:chapter:001-arrival");
-  assert.equal(chapterDraft.frontmatter.base_hash, await sha256Hex(CHAPTER));
-  assert.deepEqual(chapterDraft.frontmatter.scenes, ["001-the-door", "002-the-lamp", "003-the-sea"]);
-  const sea = parseMarkdown(written.changes.find((change) => change.path === "drafts/001-arrival/003-the-sea.md").content);
-  assert.equal(sea.frontmatter.base_hash, undefined, "a new scene has no final");
+  assert.ok(written.changes.every((change) => change.path.startsWith("editorial/candidates/prose/cand-dddddddd4444/") && change.expectedHash === null), "only new files of its folder");
   await store.commit(written.changes, "candidate");
-  assert.equal(store.files.get("history/drafts/001-arrival/001-the-door/2026-11-28T08-00-00-000Z-author.md"), AUTHOR_DRAFT);
-  // The same candidate written again replaces its own drafts and archives nothing.
-  const again = await proseCandidate(store, { now: LATER });
-  assert.deepEqual(again.archived, []);
-  assert.equal(again.changes.some((change) => change.path.startsWith("history/")), false);
+  assert.equal(store.files.get("drafts/001-arrival/001-the-door.md"), AUTHOR_DRAFT, "the author's draft is never moved nor overwritten");
+  assert.equal([...store.files.keys()].some((path) => path.startsWith("history/")), false);
+  const candidate = await loadCandidate(store);
+  assert.equal(candidate.target, "final");
+  assert.equal(candidate.origin, "editorial");
+  assert.equal(candidate.round, 3);
+  assert.equal(candidate.run, "run-abcdef123456");
+  assert.equal(candidate.chapter.uid, "ch-cccccccc3333");
+  assert.deepEqual(candidate.slots, ["001-the-door", "002-the-lamp", "003-the-sea"]);
+  const door = candidate.scenes[0];
+  assert.equal(door.base_hash, await sha256Hex(FINAL1));
+  assert.equal(door.uid, "sc-aaaaaaaa1111");
+  assert.equal(door.body, "She knocked once, and waited.");
+  assert.equal(candidate.scenes[2].base_hash, null, "a new scene has no final");
+  // The same candidate written again replaces its own files and archives nothing.
+  const again = await proseCandidate(store, { existing: candidate, now: LATER });
+  assert.equal(again.changes.some((change) => !change.path.startsWith("editorial/candidates/prose/")), false);
 });
 
 test("the comparison pairs scenes by uid, then by slug, then by number: a reordered chapter is read right, what is new or gone is listed", () => {
-  const draftOf = (slug, number, title, body, uid) => ({ path: `drafts/001-arrival/${slug}.md`, content: `---\ntype: paragraph-draft\nid: draft:paragraph:001-arrival:${slug}\nchapter: chapter:001-arrival\nnumber: ${number}\ntitle: ${title}\ncanon: draft\ncandidate: cand-eeeeeeee5555\n${uid ? `scene_uid: ${uid}\n` : ""}---\n\n${body}\n` });
-  const finals = [{ path: "chapters/001-arrival/chapter.md", content: CHAPTER }, { path: "chapters/001-arrival/001-the-door.md", content: FINAL1 }, { path: "chapters/001-arrival/002-the-lamp.md", content: FINAL2 }];
-  const comparison = versions.compareProseCandidate({ finals, drafts: [
-    draftOf("001-the-lamp", 1, "The Lamp", "The lamp was out.", "sc-bbbbbbbb2222"),
-    draftOf("002-the-door", 2, "The Door", "She knocked once.", "sc-aaaaaaaa1111"),
-    draftOf("003-the-sea", 3, "The Sea", "The sea."),
-    { path: "drafts/001-arrival/notes.md", content: "---\ntype: note\n---\n\nNotes." },
-  ], candidateId: "cand-eeeeeeee5555" });
-  assert.deepEqual(comparison.pairs.map((pair) => [pair.final.slug, pair.draft.slug, pair.matchedBy, pair.moved, pair.identical]), [
+  const scene = (slot, number, title, body, uid) => ({ slot, path: `editorial/candidates/prose/cand-eeeeeeee5555/${slot}.md`, number, title, body, base_hash: null, ...(uid ? { uid } : {}) });
+  const current = [{ path: "chapters/001-arrival/chapter.md", content: CHAPTER }, { path: "chapters/001-arrival/001-the-door.md", content: FINAL1 }, { path: "chapters/001-arrival/002-the-lamp.md", content: FINAL2 }, { path: "chapters/001-arrival/notes.md", content: "---\ntype: note\n---\n\nNotes." }];
+  const comparison = versions.compareProseCandidate({ current, candidate: { scenes: [
+    scene("001-the-lamp", 1, "The Lamp", "The lamp was out.", "sc-bbbbbbbb2222"),
+    scene("002-the-door", 2, "The Door", "She knocked once.", "sc-aaaaaaaa1111"),
+    scene("003-the-sea", 3, "The Sea", "The sea."),
+  ] } });
+  assert.deepEqual(comparison.pairs.map((pair) => [pair.current.slug, pair.proposed.slug, pair.matchedBy, pair.moved, pair.identical]), [
     ["001-the-door", "002-the-door", "uid", true, false],
     ["002-the-lamp", "001-the-lamp", "uid", true, true],
   ]);
-  assert.deepEqual(comparison.added.map((scene) => scene.slug), ["003-the-sea"]);
+  assert.deepEqual(comparison.added.map((entry) => entry.slug), ["003-the-sea"]);
   assert.deepEqual(comparison.removed, []);
-  const byName = versions.compareProseCandidate({ finals, drafts: [draftOf("002-the-door", 2, "The Door", "x"), draftOf("009-other", 2, "Other", "y")] });
-  assert.deepEqual(byName.pairs.map((pair) => [pair.final.slug, pair.draft.slug, pair.matchedBy]), [["001-the-door", "002-the-door", "slug"], ["002-the-lamp", "009-other", "number"]]);
-  assert.equal(versions.compareProseCandidate({ finals, drafts: [draftOf("001-x", 1, "X", "x")], candidateId: "cand-other" }).pairs.length, 0);
+  const byName = versions.compareProseCandidate({ current, candidate: { scenes: [scene("002-the-door", 2, "The Door", "x"), scene("009-other", 2, "Other", "y")] } });
+  assert.deepEqual(byName.pairs.map((pair) => [pair.current.slug, pair.proposed.slug, pair.matchedBy]), [["001-the-door", "002-the-door", "slug"], ["002-the-lamp", "009-other", "number"]]);
 });
 
-test("a chapter is promoted in one atomic set of changes: a failing commit changes nothing; the finals keep every key; the drafts hold what they replaced", async () => {
+test("a chapter is promoted in one atomic set of changes: a failing commit changes nothing; the finals keep every key; the working draft is never touched", async () => {
   const store = proseBook();
   await store.commit((await proseCandidate(store)).changes, "candidate");
-  // The author adds a key of her own to the candidate's draft: the swap keeps it, as it is written.
-  store.write("drafts/001-arrival/001-the-door.md", store.files.get("drafts/001-arrival/001-the-door.md").replace("canon: draft\n", "canon: draft\nmood: tense # the author's note\n"));
-  const promotion = await versions.promoteProseCandidate({ read: (path) => store.read(path), chapterSlug: "001-arrival", now: LATER, by: "author" });
+  const promotion = await versions.promoteProseCandidate({ read: (path) => store.read(path), candidateId: "cand-dddddddd4444", now: LATER, by: "author" });
   assert.equal(promotion.needsChapterRecheck, false);
   assert.deepEqual(promotion.promoted, ["chapters/001-arrival/001-the-door.md", "chapters/001-arrival/002-the-lamp.md"]);
   assert.deepEqual(promotion.created, ["chapters/001-arrival/003-the-sea.md"]);
@@ -234,26 +219,19 @@ test("a chapter is promoted in one atomic set of changes: a failing commit chang
   assert.equal(store.files.get("chapters/001-arrival/002-the-lamp.md"), FINAL2.replace("The lamp was out.", "The lamp had been put out on purpose."));
   const sea = parseMarkdown(store.files.get("chapters/001-arrival/003-the-sea.md"));
   assert.deepEqual([sea.frontmatter.type, sea.frontmatter.id, sea.frontmatter.chapter, sea.frontmatter.number, sea.frontmatter.title, sea.body], ["paragraph", "paragraph:001-arrival:003-the-sea", "chapter:001-arrival", 3, "The Sea", "Beyond the wall, the sea."]);
-  assert.equal(store.files.has("drafts/001-arrival/003-the-sea.md"), false);
-  const swapped = parseMarkdown(store.files.get("drafts/001-arrival/001-the-door.md"));
-  assert.equal(swapped.body, "She knocked twice.", "the draft holds the previous final: nothing is lost");
-  assert.equal(swapped.frontmatter.type, "paragraph-draft");
-  assert.equal(swapped.frontmatter.origin, "previous-final");
-  assert.equal(swapped.frontmatter.candidate, undefined);
-  assert.equal(swapped.frontmatter.replaced_by, "cand-dddddddd4444");
-  assert.equal(swapped.frontmatter.base_hash, await sha256Hex(store.files.get("chapters/001-arrival/001-the-door.md")));
-  assert.match(store.files.get("drafts/001-arrival/001-the-door.md"), /^mood: tense # the author's note$/m, "every other key of the draft, as it was written");
+  assert.equal(store.files.get("drafts/001-arrival/001-the-door.md"), AUTHOR_DRAFT, "the draft is the author's: no swap");
   const archived = [...store.files.keys()].filter((path) => path.startsWith("history/prose/001-arrival/001-the-door/"));
   assert.deepEqual(archived, ["history/prose/001-arrival/001-the-door/2026-11-28T09-00-00-000Z.md"]);
   assert.equal(store.files.get(archived[0]), FINAL1);
+  assert.equal((await loadCandidate(store)).status, "applied");
 });
 
 test("a final changed since the candidate was made is refused; promoting some scenes says the chapter must be checked again", async () => {
   const store = proseBook();
   await store.commit((await proseCandidate(store)).changes, "candidate");
   store.write("chapters/001-arrival/002-the-lamp.md", FINAL2.replace("The lamp was out.", "The lamp was out, and cold."));
-  await assert.rejects(versions.promoteProseCandidate({ read: (path) => store.read(path), chapterSlug: "001-arrival", now: LATER, by: "author" }), { name: "EditorialVersionError", code: "stale" });
-  const partial = await versions.promoteProseCandidate({ read: (path) => store.read(path), chapterSlug: "001-arrival", scenes: [1], now: LATER, by: "author" });
+  await assert.rejects(versions.promoteProseCandidate({ read: (path) => store.read(path), candidateId: "cand-dddddddd4444", now: LATER, by: "author" }), { name: "EditorialVersionError", code: "stale" });
+  const partial = await versions.promoteProseCandidate({ read: (path) => store.read(path), candidateId: "cand-dddddddd4444", scenes: [1], now: LATER, by: "author" });
   assert.equal(partial.needsChapterRecheck, true);
   assert.deepEqual(partial.promoted, ["chapters/001-arrival/001-the-door.md"]);
   assert.equal(partial.changes.some((change) => change.path.includes("002-the-lamp")), false);

@@ -145,6 +145,25 @@ export function outlineEntryFiles(count: number): Record<string, string> {
   }));
 }
 
+/**
+ * Runs `work` with deterministic random ids: `crypto.randomUUID` (what every random id of the engine is made from, the stable uids of the chapters,
+ * scenes and entries it creates included) answers a sequence (`00000001-0000-4000-8000-000000000000`, then 2, 3…), and the random one again once
+ * `work` is over. For the tests that compare whole runs byte for byte: the same run makes the same uids, so the same files and the same hashes of
+ * them. The sequence is the whole process's while `work` runs: never around work that runs at the same time as other work.
+ */
+export async function withDeterministicUids<T>(work: () => Promise<T>): Promise<T> {
+  const crypto = globalThis.crypto as Crypto & { randomUUID: Crypto["randomUUID"] };
+  const own = Object.prototype.hasOwnProperty.call(crypto, "randomUUID") ? crypto.randomUUID : undefined;
+  let next = 0;
+  crypto.randomUUID = () => `${(next += 1).toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`;
+  try {
+    return await work();
+  } finally {
+    if (own) crypto.randomUUID = own;
+    else delete (crypto as { randomUUID?: unknown }).randomUUID;
+  }
+}
+
 export function seedBookFiles(input: { title?: string; language?: string; chapters?: number } = {}): Record<string, string> {
   const title = input.title ?? "The Glass Harbor";
   const language = input.language ?? "en";

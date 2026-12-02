@@ -11,8 +11,11 @@ const ONE_SCENE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, 
 
 // ─── Retry-After ────────────────────────────────────────────────────────────
 
+/** The client asks once: what a failure says (Retry-After, transient) is the subject here; how the client asks again is ai-retry-policy.test.mjs's. */
+const ASK_ONCE = { retries: 0 };
+
 function oneModel(fetch) {
-  return createFetchAi(pickAiRuntimeConfig({ aiIntegrations: [{ id: "a", name: "A", provider: "openai", endpoint: "http://a.test/v1", apiKey: "k", chatModels: [{ id: "1", name: "m", capabilities: ["default"] }] }] }), { fetch });
+  return createFetchAi(pickAiRuntimeConfig({ aiIntegrations: [{ id: "a", name: "A", provider: "openai", endpoint: "http://a.test/v1", apiKey: "k", chatModels: [{ id: "1", name: "m", capabilities: ["default"] }] }], aiRetryPolicy: ASK_ONCE }), { fetch });
 }
 
 const replyWith = (code, headers = {}) => async () => new Response(JSON.stringify({ error: { message: `provider said ${code}` } }), { status: code, headers: { "content-type": "application/json", ...headers } });
@@ -64,7 +67,7 @@ test("when every candidate is rate limited the error carries the longest wait as
   const cfg = pickAiRuntimeConfig({ aiIntegrations: [
     { id: "a", name: "A", provider: "openai", endpoint: "http://a.test/v1", apiKey: "k", chatModels: [{ id: "1", name: "m1", capabilities: ["default"] }] },
     { id: "b", name: "B", provider: "openai", endpoint: "http://b.test/v1", apiKey: "k", chatModels: [{ id: "2", name: "m2", capabilities: ["default"] }] },
-  ] });
+  ], aiRetryPolicy: ASK_ONCE });
   const fetch = async (url) => replyWith(429, { "retry-after": String(String(url).includes("a.test") ? 20 : 5) })();
   const error = await createFetchAi(cfg, { fetch }).complete(ASK).then(() => null, (failure) => failure);
   assert.equal(error.retryAfterMs, 20_000);

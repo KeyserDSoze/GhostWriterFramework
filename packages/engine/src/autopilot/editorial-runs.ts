@@ -1,12 +1,13 @@
 import { isBookConflictError, type BookFileChange } from "../book/store.js";
 import { outlineChapterPath } from "../book/paths.js";
 import { serializeOutlineChapter } from "../book/outline.js";
+import { newUid } from "../refs/refs.js";
 import { loadEditorialMaterial } from "../editorial/material.js";
 import { planEditorialSteps } from "../editorial/planner.js";
-import { readEditorialRunFromStore, loadEditorialPayloads } from "../editorial/driver.js";
+import { executeEditorialPhase, phaseFailure, readEditorialRunFromStore, loadEditorialPayloads } from "../editorial/driver.js";
 import { isEditorialRunId, runStatePath, serializeEditorialRun } from "../editorial/run-store.js";
 import { editorialServicesFor } from "../editorial/services.js";
-import { recordStep, stopRun, type EditorialStepOutcome } from "../editorial/state.js";
+import { recordStep, stopRun } from "../editorial/state.js";
 import { executeEditorialStep, stepSummary } from "../editorial/steps.js";
 import { finalizeEditorialRun } from "../editorial/finalize.js";
 import { normalizeExistingContentPolicy } from "./existing-content.js";
@@ -92,7 +93,8 @@ export function overviewApplied(editorial: AutopilotEditorial | undefined): bool
 export function outlinePlaceholderChanges(outlineChapters: number, chapters: number): BookFileChange[] {
   const changes: BookFileChange[] = [];
   for (let number = outlineChapters + 1; number <= chapters; number += 1) {
-    changes.push({ path: outlineChapterPath(number), content: serializeOutlineChapter({ number, origin: "autopilot" }), expectedHash: null });
+    // Every entry is made with its stable uid (D16): the chapter written from it takes the same one.
+    changes.push({ path: outlineChapterPath(number), content: serializeOutlineChapter({ number, origin: "autopilot", frontmatter: { uid: newUid("chapter") } }), expectedHash: null });
   }
   return changes;
 }
@@ -124,8 +126,8 @@ function moveToDone(state: AutopilotState, run: EditorialRunState, at: string): 
 }
 
 /**
- * One step of the autopilot over the editorial run in progress: one phase of it (its independent calls at the same time), recorded in the
- * run's own file and committed with the autopilot's state. A run that is over (or gone) is moved to `done`, and the next one begins.
+ * One step of the autopilot over the editorial run in progress: one phase of it (its independent calls at the same time, within `limits.concurrency`), recorded
+ * in the run's own file and committed with the autopilot's state. A run that is over (or gone) is moved to `done`, and the next one begins.
  */
 export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const italian = isItalian(ctx.language);
@@ -168,15 +170,22 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
     ctx.insight(run.status === "approved" ? "ok" : run.status === "completed_proposed" ? "info" : "warning", italian ? `Giro editoriale concluso: ${run.config.scope.label}` : `Editorial run over: ${run.config.scope.label}`, run.stop?.message ?? "", { code: "editorialRunEnded" });
     return { changes, summary: run.stop?.message ?? run.status };
   }
-  const outcomes: Array<{ outcome: EditorialStepOutcome; files: BookFileChange[] }> = [];
-  for (const step of plan.steps) {
-    // The autopilot's own client: its route, its record, its costs and its budget; the step's signal stops a call on a pause.
-    outcomes.push(await executeEditorialStep({ ai: ctx.ai, now: ctx.now, signal: ctx.signal, ...(services.research ? { research: services.research } : {}), ...(services.auditors ? { auditors: services.auditors(run, material) } : defaults.auditors ? { auditors: defaults.auditors } : {}), providers: { graph: graphContextProvider(ctx.store), ...services.providers } }, run, step, material, payloads));
-  }
+  // The independent calls of the phase run at the same time, within the run's `limits.concurrency`, through the autopilot's own client (its route, its
+  // records, its costs and its budget; the step's signal stops a call on a pause). Each reply is saved by the autopilot as it completes, so when one call
+  // fails the others are not lost: the failure (a stop first) is the autopilot's to handle — its retries, «Retry later», a pause — and the step executed
+  // again takes the saved replies and asks only the call that failed (B57, B59).
+  const stepPorts = { ai: ctx.ai, now: ctx.now, signal: ctx.signal, ...(services.research ? { research: services.research } : {}), ...(services.auditors ? { auditors: services.auditors(run, material) } : defaults.auditors ? { auditors: defaults.auditors } : {}), providers: { graph: graphContextProvider(ctx.store), ...services.providers } };
+  const planned = run;
+  const settled = await executeEditorialPhase(plan.steps, run.config.limits.concurrency, (step) => executeEditorialStep(stepPorts, planned, step, material, payloads));
+  const failure = phaseFailure(settled);
+  if (failure !== undefined) throw failure;
+  const outcomes = settled.map((entry) => entry.result!);
   for (const [index, step] of plan.steps.entries()) {
     run = recordStep(run, step, outcomes[index].outcome, at);
     changes.push(...outcomes[index].files);
   }
+  // A run that waited for an agent goes on: its reason goes with the wait.
+  if (run.status === "awaiting_agent") delete run.stop;
   run = { ...run, status: "running", ...(ctx.state.runner?.runId ? { autopilotRun: ctx.state.runner.runId } : {}) };
   changes.push({ path: runStatePath(runId), content: serializeEditorialRun(run), expectedHash: read.hash });
   const phase = plan.steps[0]?.phase;
@@ -190,6 +199,18 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
 /** Whether an error is a conflict on the state of an editorial run (another host advanced it): the step is then repeated from what it recorded. */
 export function isEditorialConflict(error: unknown): boolean {
   return isBookConflictError(error);
+}
+
+/**
+ * The change that says, in the run's own file, that the run waits for an agent (`awaiting_agent`, stop code `agent_unavailable`): what the autopilot writes when it
+ * pauses because a participant could not be reached after the client tried every integration (D12). Its saved replies stay; the next step of the autopilot goes on
+ * from the participant that failed. No change for a run that is gone, cannot be read, or has ended.
+ */
+export async function editorialAwaitingChange(store: TaskContext["store"], runId: string, reason: string, at: string): Promise<BookFileChange[]> {
+  const read = await readEditorialRunFromStore(store, runId).catch(() => null);
+  if (!read || EDITORIAL_FINAL_STATUSES.includes(read.state.status)) return [];
+  const waiting: EditorialRunState = { ...read.state, status: "awaiting_agent", stop: { code: "agent_unavailable", message: reason.slice(0, 600), at }, updatedAt: at, version: read.state.version + 1 };
+  return [{ path: runStatePath(runId), content: serializeEditorialRun(waiting), expectedHash: read.hash }];
 }
 
 /**

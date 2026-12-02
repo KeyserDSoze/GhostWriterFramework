@@ -72,7 +72,7 @@ test("a run inside a sandbox writes only the sandbox's overlay: the book, its jo
   const prefix = prefixOf(created.id);
   assert.ok(store.files.has(`${prefix}editorial/runs/${runId}/run.json`));
   for (const candidate of state.candidates.filter((entry) => entry.path.startsWith("editorial/runs/"))) assert.ok(store.files.has(`${prefix}${candidate.path}`), candidate.path);
-  assert.ok([...store.files.keys()].some((path) => path.startsWith(`${prefix}drafts/001-one/`)), "the drafts of the run are the sandbox's");
+  assert.ok([...store.files.keys()].some((path) => path.startsWith(`${prefix}editorial/candidates/prose/`)), "the proposals of the run are the sandbox's (D11: in their own folder, never in the drafts)");
   assert.ok(store.files.has(`${prefix}bible/ideas.yml`));
 
   // Inside the sandbox the chapter is the alternative; in the book it is the author's.
@@ -112,12 +112,14 @@ test("the diff says what the sandbox changed, how, where it forked and whether t
   assert.equal(diff.find((entry) => entry.path === `editorial/runs/${runId}/run.json`)?.promotable, false);
   assert.equal(diff.find((entry) => entry.path === `editorial/runs/${runId}/run.json`)?.reserved, "editorial");
   assert.equal(diff.find((entry) => entry.path === "bible/ideas.yml")?.reserved, "memory");
-  assert.ok(diff.some((entry) => entry.path.startsWith("drafts/001-one/") && entry.kind === "added" && entry.promotable));
+  assert.ok(diff.some((entry) => entry.path.startsWith("editorial/candidates/prose/") && entry.kind === "added" && entry.reserved === "editorial" && !entry.promotable), "a proposal of the run is the engine's: never promoted into the book's working drafts (D11)");
 
   // The author edits the book: the sandbox's file is now in conflict; a deletion in the sandbox is a deletion.
   store.write("chapters/001-one/002-b.md", sceneFile("001-one", "002-b", 2, "The author changed it meanwhile."));
   const sb = sandbox.sandboxBookStore(store, id, { now: () => NOW });
   const plot = await sb.read("plot.md");
+  // The run refreshed the plot from the text it adopted (B27), in the sandbox only: the book's plot is the one it forked from.
+  const bookPlot = await store.read("plot.md");
   await sb.commit([{ path: "plot.md", content: null, expectedHash: plot.hash }], "The sandbox drops the plot");
   assert.equal(await sb.read("plot.md"), null);
   assert.ok(!(await sb.list()).some((entry) => entry.path === "plot.md"));
@@ -125,7 +127,7 @@ test("the diff says what the sandbox changed, how, where it forked and whether t
   const again = await sandbox.sandboxDiff(store, id);
   assert.equal(again.find((entry) => entry.path === "chapters/001-one/002-b.md").conflict, true);
   assert.equal(again.find((entry) => entry.path === "chapters/001-one/001-a.md").conflict, false);
-  assert.deepEqual({ ...again.find((entry) => entry.path === "plot.md") }, { path: "plot.md", kind: "deleted", forkHash: plot.hash, activeHash: plot.hash, sandboxHash: null, conflict: false, promotable: true });
+  assert.deepEqual({ ...again.find((entry) => entry.path === "plot.md") }, { path: "plot.md", kind: "deleted", forkHash: bookPlot.hash, activeHash: bookPlot.hash, sandboxHash: null, conflict: false, promotable: true });
 });
 
 test("promoting a subset writes only that subset in one commit, archives what it replaces and records the promotion; a choice with a refused file promotes nothing", async () => {

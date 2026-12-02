@@ -1,4 +1,5 @@
 import { isSafeBookPath } from "../book/paths.js";
+import { sha256Hex } from "../util/hash.js";
 import type { EditorialPayload } from "./payloads.js";
 import { EDITORIAL_RUN_SCHEMA_VERSION, EDITORIAL_RUNS_DIRECTORY, EDITORIAL_STATUSES, type EditorialRunState } from "./types.js";
 
@@ -17,6 +18,20 @@ export function isEditorialRunId(value: unknown): value is string {
 export function runStatePath(runId: string): string {
   if (!isEditorialRunId(runId)) throw new Error(`Invalid editorial run id: ${runId}`);
   return `${EDITORIAL_RUNS_DIRECTORY}/${runId}/run.json`;
+}
+
+/** The folder of a run: its state, its versions, and the replies its standalone driver saved (`checkpoints/`). */
+export function runFolderOf(runId: string): string {
+  if (!isEditorialRunId(runId)) throw new Error(`Invalid editorial run id: ${runId}`);
+  return `${EDITORIAL_RUNS_DIRECTORY}/${runId}`;
+}
+
+/**
+ * The id of the run a request with this idempotency key creates: the same key gives the same run, so that a request sent again (an MCP client after a
+ * lost answer, a retried tool call) finds the run it created instead of starting and paying for a second one.
+ */
+export async function editorialRunIdOf(idempotencyKey: string): Promise<string> {
+  return `run-${(await sha256Hex(`editorial-run:${idempotencyKey}`)).slice(0, 24)}`;
 }
 
 export function candidatePayloadPath(runId: string, candidateId: string): string {

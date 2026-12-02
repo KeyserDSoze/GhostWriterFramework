@@ -23,6 +23,9 @@ import { researchSecretFragments } from "./research.js";
 import { readSynopsisCandidate, synopsisCandidatePath, type SynopsisCandidate } from "./versions/synopsis.js";
 import { editorialPreset } from "./presets.js";
 import type { EditorialRole, EditorialRunConfig, EditorialRunState } from "./types.js";
+import { resolveGhostwriter } from "../writing/ghostwriter.js";
+import { INSTRUCTIONS_FILE, instructionTargetOfRun, instructionsBlock, instructionsFor, requireInstructions } from "./instructions/index.js";
+import { entryUid } from "./consolidation/units.js";
 
 /**
  * The material of an editorial step: what the book says that the agents need, loaded once for a step and given to each role according to what
@@ -56,6 +59,8 @@ export interface EditorialMaterial {
   /** What the agents may rethink and what they must not touch. */
   freedom: string;
   decisionsText: string;
+  /** The author's persistent instructions for the unit of the run (§10), as a prompt block (empty: none applies). Never given to the simulated readers. */
+  instructionsText: string;
   canonPublic: string;
   canonAuthor: string;
   /** The secrets with their thresholds, for the roles with author access. */
@@ -266,10 +271,12 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
   const [director, brainstormer, ghostwriter, readers] = await Promise.all([
     loadDirectorProfile(store, language),
     loadBrainstormerProfile(store, language),
-    // The Ghostwriter the run names, when it names one that exists; else the scene's, the chapter's or the book's.
-    config.participants.ghostwriter && snapshot.ghostwriterSlugs.includes(config.participants.ghostwriter)
-      ? loadGhostwriter(store, { ...snapshot, book: { ...snapshot.book, ghostwriter: config.participants.ghostwriter } }, undefined)
-      : loadGhostwriter(store, snapshot, chapter),
+    // The Ghostwriter in the shared order (B24): the run's pick, the chapter (its final, then its working draft), its entry of the Synopsis, the book.
+    chapter
+      ? resolveGhostwriter(store, { chapter: chapter.slug, ...(config.participants.ghostwriter ? { request: config.participants.ghostwriter } : {}) }, { available: snapshot.ghostwriterSlugs }).then((resolved) => resolved.profile)
+      : config.participants.ghostwriter && snapshot.ghostwriterSlugs.includes(config.participants.ghostwriter)
+        ? loadGhostwriter(store, { ...snapshot, book: { ...snapshot.book, ghostwriter: config.participants.ghostwriter } }, undefined)
+        : loadGhostwriter(store, snapshot, chapter),
     loadReaderPanel(store, snapshot),
   ]);
   const wildcardFiles = await readMany(store, wildcardFilePaths(snapshot.files.keys()));
@@ -295,6 +302,12 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
   }
   const base = await baseOf(store, config, snapshot, outline, chapter, entry);
   if (hypothesis) scopeText = `${scopeText}\n\n${hypothesis}`;
+  // The author's persistent instructions for the unit of the run (§10): read strictly, as the decisions are (a file that cannot be read is a refusal).
+  const instructionTarget = instructionTargetOfRun(config, {
+    ...((entry && entryUid(entry)) || chapter?.uid ? { chapterUid: (entry && entryUid(entry)) || chapter?.uid } : {}),
+    ...(chapter ? { chapterSlug: chapter.slug, scenes: chapter.paragraphs.map((paragraph) => ({ ...(paragraph.uid ? { uid: paragraph.uid } : {}), key: `${chapter.slug}#${paragraph.slug}` })) } : {}),
+  });
+  const instructionsText = instructionsBlock(instructionsFor(requireInstructions(await readText(store, INSTRUCTIONS_FILE), language), instructionTarget));
   return {
     snapshot,
     outline,
@@ -304,6 +317,7 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     visionText: visionBlock(vision, { language }),
     freedom: visionFreedom(vision, language),
     decisionsText: decisionsBlock(decisions, undefined, { skipMirrored: true }),
+    instructionsText,
     canonPublic: canonManifest(snapshot, { includeSecrets: false }),
     canonAuthor: canonManifest(snapshot, { includeSecrets: true }),
     secretsText: await secretRules(store, snapshot, number),

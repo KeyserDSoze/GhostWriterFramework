@@ -30,7 +30,7 @@ const {
 const STATE = "autopilot/state.json";
 const FAST = { readers: false, readersOnPlan: false };
 const ONE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
-const KINDS = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"];
+const KINDS = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "persistence", "unknown"];
 
 function reply(json) {
   return { text: JSON.stringify(json), json, usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: 0 }, model: "fake-model", provider: "fake", cost: 0.001, currency: "USD" };
@@ -119,6 +119,7 @@ const CASES = [
   ["a file that changed", () => new BookConflictError("File changed since it was read: plot.md", "plot.md"), "conflict"],
   ["a conflict another store reports", () => Object.assign(new Error("File changed"), { name: "BookConflictError" }), "conflict"],
   ["a server that cannot be reached", () => Object.assign(new Error("The personal server is not reachable at http://127.0.0.1:24242."), { name: "ServerRequestError", status: 0, code: "unreachable" }), "network"],
+  ["a reply the run could not save in the book", () => new engine.CheckpointSaveError("The reply could not be saved: disk full"), "persistence"],
   ["a plain error", () => new Error("Chapter 3 is not in the plan."), "unknown"],
   ["a string", () => "something went wrong", "unknown"],
   ["nothing", () => undefined, "unknown"],
@@ -379,8 +380,9 @@ function integration(extra = {}) {
 const failBody = (status, message = "Incorrect API key provided: sk-test-SECRETKEY-0123456789 (?key=QUERYSECRET789).") => new Response(JSON.stringify({ error: { message } }), { status, headers: { "content-type": "application/json" } });
 
 async function realRun(fetch, extra = {}) {
-  // A timeout under 30 s is raised to 30 s when a call is made: the run that times out in 20 ms lowers the minimum.
-  const ai = createFetchAi(pickAiRuntimeConfig({ aiIntegrations: [integration(extra)] }), { fetch, minimumTimeoutMs: 1 });
+  // A timeout under 30 s is raised to 30 s when a call is made: the run that times out in 20 ms lowers the minimum. Each call asks the provider once: how the
+  // client asks again before it gives up is the subject of ai-retry-policy.test.mjs; here it is what the run makes of the error it ends with.
+  const ai = createFetchAi(pickAiRuntimeConfig({ aiIntegrations: [integration(extra)], aiRetryPolicy: { retries: 0 } }), { fetch, minimumTimeoutMs: 1 });
   const outcome = await run(ai);
   const everything = [outcome.store.files.get(STATE), outcome.store.files.get("autopilot/activity.json"), JSON.stringify(outcome.events), JSON.stringify(outcome.summary)].join("\n");
   return { ...outcome, everything };
@@ -390,7 +392,9 @@ const ORIGIN = "https://proxy.example.com:8443";
 
 test("through the engine's own client the kind and the detail are the real ones: the status, the origin, the model, the provider and the integration", async () => {
   const unauthorised = await realRun(async () => failBody(401));
-  assert.equal(unauthorised.state.status, "error");
+  // The client tried every integration of the route: the run pauses with the reason, recoverable, and is not retried whole (D12).
+  assert.equal(unauthorised.state.status, "paused");
+  assert.equal(unauthorised.state.lastError.code, "aiExhausted");
   assert.equal(unauthorised.state.lastError.errorKind, "auth");
   // The last candidate is what the fields say; the route says every candidate of the call, here the only one, as it was asked (its duration is the clock's).
   const { route: unauthorisedRoute, body: unauthorisedBody, ...unauthorisedDetail } = unauthorised.state.lastError.errorDetail;
@@ -409,7 +413,8 @@ test("through the engine's own client the kind and the detail are the real ones:
 
   const limited = await realRun(async () => failBody(429, "Rate limit reached."));
   assert.equal(limited.state.lastError.errorKind, "rate_limit");
-  assert.deepEqual([limited.state.lastError.errorDetail.status, limited.state.lastError.errorDetail.endpoint, limited.state.lastError.errorDetail.attempt, limited.state.lastError.errorDetail.retries], [429, ORIGIN, 3, 3]);
+  // The retries are the client's (in the route); the run does not repeat the step after them, so the detail names no retry of the run.
+  assert.deepEqual([limited.state.lastError.errorDetail.status, limited.state.lastError.errorDetail.endpoint, limited.state.lastError.errorDetail.attempt, limited.state.lastError.errorDetail.retries], [429, ORIGIN, undefined, undefined]);
 
   const broken = await realRun(async () => failBody(500, "Internal error."));
   assert.equal(broken.state.lastError.errorKind, "provider");
@@ -420,7 +425,7 @@ test("through the engine's own client the kind and the detail are the real ones:
   });
   assert.equal(away.state.lastError.errorKind, "network");
   const { route: awayRoute, ...awayDetail } = away.state.lastError.errorDetail;
-  assert.deepEqual(awayDetail, { endpoint: ORIGIN, model: "gpt-test", provider: "openai", integration: "main", attempt: 3, retries: 3 }, "no status: nothing answered");
+  assert.deepEqual(awayDetail, { endpoint: ORIGIN, model: "gpt-test", provider: "openai", integration: "main" }, "no status: nothing answered (and no retry of the run after the client's chain)");
   assert.deepEqual(awayRoute.map((step) => [step.position, step.outcome, step.status]), [[0, "failed", undefined]], "and the step of the route has none either");
 
   const hang = (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));

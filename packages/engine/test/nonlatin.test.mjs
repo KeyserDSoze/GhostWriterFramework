@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { doctorBook, validateBook } from "narrarium";
 import { slugCode, slugifyAny } from "narrarium/slug";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession, withDeterministicUids } from "../dist/testing/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, TASK_EXECUTORS, createAutopilotState, defaultDirector, importedChapters, loadBookSnapshot, parseAutopilotState, parseMarkdown, serializeAutopilotState, syncBookStores } = engine;
@@ -55,7 +55,8 @@ async function runSession(store, ai, { brief, options = {}, hostLabel = "test", 
 // run writes and every request it sends (system, user, schema, limit, temperature). The digests were taken from the
 // engine as it was before it learned non-Latin scripts: `UPDATE_LATIN_GOLDEN=1 node --test test/nonlatin.test.mjs`
 // writes them again, and only an intended change of the Latin prompts may do that. The files are digested without the freeze
-// records of the chapters the autopilot approves (see `withoutFreezeRecords`).
+// records of the chapters the autopilot approves (see `withoutFreezeRecords`). The stable uids the run gives the chapters and scenes it
+// creates (D16) come from a deterministic sequence (`withDeterministicUids`): the same run writes the same files, hashes of them included.
 
 const clock = () => new Date("2026-01-01T00:00:00.000Z");
 const digest = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
@@ -116,7 +117,7 @@ const ITALIAN_BOOK = scripted((request) => {
 
 async function latinRun({ files, ai, brief }) {
   const store = new MemoryBookStore(files);
-  const { state } = await runSession(store, ai, { brief, now: clock });
+  const { state } = await withDeterministicUids(() => runSession(store, ai, { brief, now: clock }));
   const written = Object.entries(withoutFreezeRecords(store.toObject())).filter(([name]) => name !== STATE && name !== ACTIVITY);
   return {
     status: state.status,

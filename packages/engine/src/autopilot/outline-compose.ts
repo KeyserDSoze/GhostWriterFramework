@@ -117,6 +117,8 @@ export interface OutlineComposeOptions {
   missing?: "throw" | "warn";
   /** Which edits must carry the hash of what they replace (`outlineEditNeedsHash` is the rule of a caller that never overwrites what changed meanwhile). None by default; a hash that is given is always checked. */
   requireHash?: (edit: OutlineSeriesEdit) => boolean;
+  /** The stable uid of a new entry (D16, see `OutlineChangesInput.uidFor`): the hosts give it; absent, new entries get none. */
+  uidFor?: (number: number) => string | undefined;
 }
 
 export type OutlineComposeErrorCode = "not_found" | "expected_hash_required" | "conflict" | "too_many_edits" | "too_many_files" | "invalid_edit";
@@ -457,7 +459,7 @@ export async function composeOutlineEdits(source: OutlineSource, edits: readonly
   /** The engine makes the edit; the files it writes become the outline the next edit works on. */
   async function make(edit: OutlineSeriesEdit, index: number, reachesGap = true): Promise<void> {
     const { expectedHash: _hash, ...plain } = edit as OutlineSeriesEdit & { expectedHash?: string };
-    const result = outlineChanges({ outline: outline(), edit: plain as OutlineEdit, ghostwriters });
+    const result = outlineChanges({ outline: outline(), edit: plain as OutlineEdit, ghostwriters, ...(options.uidFor ? { uidFor: options.uidFor } : {}) });
     for (const warning of result.warnings) {
       if (warning.code !== "gap") warnings.set(`${warning.code}|${warning.path ?? ""}|${warning.message}`, warning);
     }

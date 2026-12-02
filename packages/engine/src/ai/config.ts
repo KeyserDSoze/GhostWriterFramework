@@ -1,3 +1,5 @@
+import { effectiveAiRetryPolicy, normalizeAiRetryPolicy, type AiEffectiveRetryPolicy, type AiRetryPolicyOverride } from "./retry.js";
+
 export type AiProviderKind = "azure_openai" | "openai" | "github_models" | "m365_copilot";
 
 /**
@@ -290,6 +292,11 @@ export interface AiIntegrationConfig {
   streamMode?: AiStreamMode;
   /** The thinking level of every model of this integration, unless a route target says another. Absent: none is sent. */
   thinking?: AiThinking;
+  /**
+   * How this integration is asked again after a failure of the moment, as far as it differs from the global policy (`AiRuntimeConfig.retryPolicy`): only what it says is
+   * overridden, whether the integration is a primary or a fallback of a route. Absent: the global policy (`effectiveAiRetryPolicy`).
+   */
+  retryPolicy?: AiRetryPolicyOverride;
   chatModels?: AiChatModelConfig[];
   /** @deprecated legacy single-model fields, still honored. */
   modelWriting?: string;
@@ -358,6 +365,12 @@ export interface AiRuntimeConfig {
    * `promptCaching` is `unsupported` gets none whatever this says, and a provider that refuses one is not sent it again (`AiModelMemory`). The settings call it `aiPromptCacheHints`.
    */
   promptCacheHints?: boolean;
+  /**
+   * The retry policy of every integration that does not override it (`AiIntegrationConfig.retryPolicy`): how a failure of the moment is asked again of the same integration
+   * before the next one of the route is (see `ai/retry.ts`). Only what it says overrides the defaults (`DEFAULT_AI_RETRY_POLICY`: 3 retries, 5 s, fixed). The settings call it
+   * `aiRetryPolicy`. Absent: the defaults.
+   */
+  retryPolicy?: AiRetryPolicyOverride;
 }
 
 const PROVIDERS: AiProviderKind[] = ["azure_openai", "openai", "github_models", "m365_copilot"];
@@ -458,6 +471,7 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
     const idleTimeoutMs = idleTimeout(item.idleTimeoutMs);
     const mode = streamMode(item.streamMode);
     const thinking = normalizeThinking(item.thinking);
+    const retryPolicy = normalizeAiRetryPolicy(item.retryPolicy);
     integrations.push({
       id,
       name: text(item.name) ?? provider,
@@ -469,6 +483,7 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
       ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
       ...(mode ? { streamMode: mode } : {}),
       ...(thinking ? { thinking } : {}),
+      ...(retryPolicy ? { retryPolicy } : {}),
       chatModels,
       modelWriting: text(item.modelWriting),
       modelReview: text(item.modelReview),
@@ -487,6 +502,8 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
   // The settings say `aiToolsOnly`; a configuration that was already picked (what a personal server stores and reads back) says `toolsOnly`.
   const toolsOnly = typeof source.aiToolsOnly === "boolean" ? source.aiToolsOnly : typeof source.toolsOnly === "boolean" ? source.toolsOnly : undefined;
   const promptCacheHints = typeof source.aiPromptCacheHints === "boolean" ? source.aiPromptCacheHints : typeof source.promptCacheHints === "boolean" ? source.promptCacheHints : undefined;
+  // The settings say `aiRetryPolicy`; a configuration that was already picked (what a personal server stores and reads back) says `retryPolicy`.
+  const retryPolicy = normalizeAiRetryPolicy(source.aiRetryPolicy) ?? normalizeAiRetryPolicy(source.retryPolicy);
   return {
     aiIntegrations: integrations,
     taskRouting,
@@ -498,6 +515,7 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
     ...(routingExecution ? { routingExecution } : {}),
     ...(toolsOnly !== undefined ? { toolsOnly } : {}),
     ...(promptCacheHints !== undefined ? { promptCacheHints } : {}),
+    ...(retryPolicy ? { retryPolicy } : {}),
   };
 }
 
@@ -515,6 +533,10 @@ export interface RedactedAiIntegration {
   thinking?: AiThinking;
   /** The API version of the integration (Azure OpenAI), when it names one: the default of its models that do not name their own. */
   apiVersion?: string;
+  /** The integration's own retry override, when it has one (absent: it inherits the global policy). */
+  retryPolicy?: AiRetryPolicyOverride;
+  /** The retry policy the integration is asked with, and where each value comes from (`effectiveAiRetryPolicy`). Absent from the view of an older engine. */
+  retry?: AiEffectiveRetryPolicy;
   models: RedactedAiModel[];
 }
 
@@ -566,6 +588,8 @@ export interface RedactedAiRuntimeConfig {
   promptCacheHints: boolean;
   fallbackDisclosure?: AiFallbackDisclosure;
   routingExecution?: Partial<AiRoutingExecution>;
+  /** The global retry policy, when the configuration says one (absent: the defaults, `DEFAULT_AI_RETRY_POLICY`). */
+  retryPolicy?: AiRetryPolicyOverride;
 }
 
 /** The field for a model that says how its thinking level is sent, and nothing for one that does not (or whose word is not one of the three). */
@@ -625,6 +649,8 @@ export function redactAiRuntimeConfig(config: AiRuntimeConfig): RedactedAiRuntim
         ...(integration.streamMode ? { streamMode: integration.streamMode } : {}),
         ...(thinking ? { thinking } : {}),
         ...(text(integration.apiVersion) ? { apiVersion: text(integration.apiVersion) } : {}),
+        ...(normalizeAiRetryPolicy(integration.retryPolicy) ? { retryPolicy: normalizeAiRetryPolicy(integration.retryPolicy) } : {}),
+        retry: effectiveAiRetryPolicy(config, integration),
         models: (integration.chatModels ?? []).map(redactedModel),
       };
     }),
@@ -634,5 +660,6 @@ export function redactAiRuntimeConfig(config: AiRuntimeConfig): RedactedAiRuntim
     promptCacheHints: config.promptCacheHints !== false,
     ...(config.fallbackDisclosure ? { fallbackDisclosure: config.fallbackDisclosure } : {}),
     ...(config.routingExecution ? { routingExecution: config.routingExecution } : {}),
+    ...(normalizeAiRetryPolicy(config.retryPolicy) ? { retryPolicy: normalizeAiRetryPolicy(config.retryPolicy) } : {}),
   };
 }

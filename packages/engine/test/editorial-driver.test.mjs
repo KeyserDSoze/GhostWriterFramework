@@ -124,12 +124,13 @@ test("a run interrupted by a crash resumes where it stopped: no step that was co
   const store = book();
   const created = await start(store, {});
   let commits = 0;
+  // The tab is closed at the third write after the start: nothing more is ever written by that drive.
   store.beforeCommit = () => {
     commits += 1;
-    if (commits === 3) throw new Error("the tab was closed");
+    if (commits >= 3) throw new Error("the tab was closed");
   };
   const first = fakeAi();
-  await assert.rejects(editorial.driveEditorialRun({ store, ai: first.ai, now: () => NOW }, created.config.runId), /tab was closed/);
+  await assert.rejects(editorial.driveEditorialRun({ store, ai: first.ai, now: () => NOW, checkpointRetryDelayMs: 0 }, created.config.runId), /tab was closed/);
   store.beforeCommit = undefined;
   const committed = (await editorial.readEditorialRunFromStore(store, created.config.runId)).state.steps.map((step) => step.key);
   assert.ok(committed.length > 0);

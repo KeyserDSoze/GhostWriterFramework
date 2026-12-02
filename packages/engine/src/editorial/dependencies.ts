@@ -1,8 +1,8 @@
-import { parseMarkdown } from "../markdown/frontmatter.js";
 import type { BookStore } from "../book/store.js";
 import { isItalian } from "../util/text.js";
 import { readEditorialRun, runStatePath } from "./run-store.js";
 import type { EditorialRunState } from "./types.js";
+import { parseProseCandidatePath, readProseCandidateManifest } from "./versions/prose.js";
 import { readSynopsisCandidate, synopsisCandidatePath, type SynopsisCandidateStatus } from "./versions/synopsis.js";
 
 /**
@@ -48,16 +48,18 @@ export async function editorialUpstreamState(store: BookStore, run: Pick<Editori
 }
 
 /**
- * Where the prose drafts of a chapter stand with what their runs assumed: the worst state among the runs that made them (`stale` before `pending`
- * before `clear`). A draft no run made (the author's own) is clear.
+ * Where the prose proposals of a chapter stand with what their runs assumed (`editorial/candidates/prose/`, those still waiting for a choice or kept;
+ * `candidate`: that proposal only): the worst state among the runs that made them (`stale` before `pending` before `clear`). A proposal no run made (a
+ * request to the Ghostwriter, the author's own) is clear.
  */
-export async function proseDraftUpstream(store: BookStore, chapterSlug: string): Promise<UpstreamState & { runs: string[] }> {
-  const prefix = `drafts/${chapterSlug}/`;
-  const paths = (await store.list()).map((entry) => entry.path).filter((path) => path.startsWith(prefix) && path.endsWith(".md"));
+export async function proseDraftUpstream(store: BookStore, chapterSlug: string, candidate?: string): Promise<UpstreamState & { runs: string[] }> {
+  const paths = (await store.list()).map((entry) => entry.path).filter((path) => parseProseCandidatePath(path)?.file === "manifest" && (!candidate || parseProseCandidatePath(path)?.id === candidate));
   const runs = new Set<string>();
   for (const path of paths) {
     const file = await store.read(path);
-    const run = file ? parseMarkdown(file.content).frontmatter.run : undefined;
+    const proposal = file ? readProseCandidateManifest(file.content, path, file.hash).value : null;
+    if (!proposal || proposal.chapter.slug !== chapterSlug || ["applied", "discarded", "superseded"].includes(proposal.status)) continue;
+    const run = proposal.run;
     if (typeof run === "string" && /^run-[A-Za-z0-9._-]{1,100}$/.test(run)) runs.add(run);
   }
   let worst: UpstreamState = { state: "clear", upstream: [] };

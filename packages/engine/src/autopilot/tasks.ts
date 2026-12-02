@@ -75,6 +75,8 @@ import { chapterLines, layoutChapters, listSection, outlineList, type ChapterFor
 import { legacyChapters, queuedMarkReviewed, startedReview } from "./frozen.js";
 import { readerGate, reviewBookRound, reviewMaxRounds, reviewQualityPolicy, reviewReaderTargets, reviewTarget, type ReaderTargets } from "./review-policy.js";
 import { reconcilePlanningGates } from "./author-review.js";
+import { newUid } from "../refs/refs.js";
+import { uidForNewChapter } from "../editorial/consolidation/units.js";
 import { assessBookQuality, chapterQualityDigest, qualityBlockerSummary, requiredWildcardParticipants } from "./quality-gate.js";
 import { openQualityReview, planningReviewPrompt, qualityRetryPrompt } from "./author-review.js";
 import { recordMissingParticipation } from "./participation.js";
@@ -422,7 +424,7 @@ async function fillOutline(ctx: TaskContext, planned: PlannedChapter[], imported
     if (!existing || digest !== existing.contentDigest) {
       changes.push({
         path: existing?.path ?? outlineChapterPath(chapter.number),
-        content: serializeOutlineChapter({ number: chapter.number, ...content, origin: "autopilot", digest, frontmatter: existing?.frontmatter }),
+        content: serializeOutlineChapter({ number: chapter.number, ...content, origin: "autopilot", digest, frontmatter: existing?.frontmatter ?? { uid: ctx.snapshot.chapters.find((written) => written.number === chapter.number)?.uid ?? newUid("chapter") } }),
         expectedHash: existing ? existing.hash : null,
       });
       if (existing) was.set(chapter.number, { title: existing.title, digest: existing.contentDigest });
@@ -580,18 +582,24 @@ function bookGhostwriter(snapshot: BookSnapshot): string | undefined {
   return snapshot.book.ghostwriter ?? (snapshot.ghostwriterSlugs.includes("default") ? "default" : snapshot.ghostwriterSlugs[0]);
 }
 
-/** The `chapter.md` of a chapter the plan creates, with the chapter's own ghostwriter when it is not the book's. */
-function chapterDocument(chapter: PlannedChapter, snapshot?: BookSnapshot): string {
+/** The `chapter.md` of a chapter the plan creates, with the chapter's own ghostwriter when it is not the book's, and its stable uid (D16). */
+function chapterDocument(chapter: PlannedChapter, snapshot: BookSnapshot | undefined, uid: string): string {
   const ghostwriter = chapter.ghostwriter && (!snapshot || chapter.ghostwriter !== bookGhostwriter(snapshot)) ? chapter.ghostwriter : undefined;
   return renderMarkdown(
-    { type: "chapter", id: `chapter:${chapter.slug}`, number: chapter.number, title: chapter.title, summary: chapter.summary, pov: chapter.pov, ...(ghostwriter ? { ghostwriter } : {}), canon: "draft" },
+    { type: "chapter", id: `chapter:${chapter.slug}`, number: chapter.number, title: chapter.title, summary: chapter.summary, pov: chapter.pov, ...(ghostwriter ? { ghostwriter } : {}), uid, canon: "draft" },
     `# ${chapter.title}\n\n${chapter.goal || chapter.summary || ""}`,
   );
 }
 
-function ensureChapterFile(ctx: TaskContext, chapter: PlannedChapter): BookFileChange | null {
+/** The uid of a chapter the autopilot creates (D16): the one of its Synopsis entry when no written chapter has it, else a new one. */
+async function newChapterUid(ctx: TaskContext, number: number): Promise<string> {
+  const entry = await outlineOf(ctx).chapter(number).catch(() => null);
+  return uidForNewChapter(entry, new Set(ctx.snapshot.chapters.flatMap((chapter) => (chapter.uid ? [chapter.uid] : []))));
+}
+
+async function ensureChapterFile(ctx: TaskContext, chapter: PlannedChapter): Promise<BookFileChange | null> {
   const path = chapterFilePath(chapter.slug);
-  return ctx.snapshot.files.has(path) ? null : { path, content: chapterDocument(chapter, ctx.snapshot), expectedHash: null };
+  return ctx.snapshot.files.has(path) ? null : { path, content: chapterDocument(chapter, ctx.snapshot, await newChapterUid(ctx, chapter.number)), expectedHash: null };
 }
 
 /** Human-readable mirror of the plan, refreshed whenever the plan changes. */
@@ -862,7 +870,7 @@ async function runSummarizeImported(ctx: TaskContext): Promise<TaskResult> {
   if (planned && ctx.state.options.fillOutline !== false && !outlineOf(ctx).has(chapter.number)) {
     const content = { title: chapter.title, body: summary };
     const digest = await outlineEntryDigest(content);
-    changes.push({ path: outlineChapterPath(chapter.number), content: serializeOutlineChapter({ number: chapter.number, ...content, origin: "autopilot", digest }), expectedHash: null });
+    changes.push({ path: outlineChapterPath(chapter.number), content: serializeOutlineChapter({ number: chapter.number, ...content, origin: "autopilot", digest, frontmatter: { uid: ctx.snapshot.chapters.find((written) => written.number === chapter.number)?.uid ?? newUid("chapter") } }), expectedHash: null });
     planned.outlineDigest = digest;
   }
   ctx.insight("ok", isItalian(ctx.language) ? `Capitolo ${chapter.number} riassunto` : `Chapter ${chapter.number} summarized`, summary);
@@ -1208,7 +1216,7 @@ async function secretsToPlace(ctx: TaskContext, plan: AutopilotPlan): Promise<st
 /** What the approval of a plan writes: the folders of the chapters it plans (their `chapter.md`, no scene), and the chapter of the reveal of the secrets that have none. */
 async function approvedPlanChanges(ctx: TaskContext, plan: AutopilotPlan): Promise<Array<BookFileChange | null>> {
   const changes: Array<BookFileChange | null> = [];
-  for (const chapter of plan.chapters) if (!chapter.imported) changes.push(ensureChapterFile(ctx, chapter));
+  for (const chapter of plan.chapters) if (!chapter.imported) changes.push(await ensureChapterFile(ctx, chapter));
   for (const secret of ctx.state.concept.secrets) {
     const chapter = plan.chapters.find((entry) => entry.number === secret.revealChapter);
     const path = canonPath("secret", secret.slug);
@@ -1229,7 +1237,7 @@ async function approvedPlanChanges(ctx: TaskContext, plan: AutopilotPlan): Promi
  */
 async function chapterStubChange(ctx: TaskContext, chapter: PlannedChapter, before: { title: string; goal: string; summary: string; ghostwriter?: string }): Promise<BookFileChange | null> {
   const path = chapterFilePath(chapter.slug);
-  if (!ctx.snapshot.files.has(path)) return { path, content: chapterDocument(chapter, ctx.snapshot), expectedHash: null };
+  if (!ctx.snapshot.files.has(path)) return { path, content: chapterDocument(chapter, ctx.snapshot, await newChapterUid(ctx, chapter.number)), expectedHash: null };
   const own = chapter.ghostwriter && chapter.ghostwriter !== bookGhostwriter(ctx.snapshot) ? chapter.ghostwriter : undefined;
   const oldBody = `# ${before.title}\n\n${before.goal || before.summary || ""}`.trim();
   return changeFor(ctx, path, (existing) => {
@@ -1402,7 +1410,7 @@ async function runScenes(ctx: TaskContext): Promise<TaskResult> {
   chapter.status = "writing";
   ctx.insight("info", isItalian(ctx.language) ? `Capitolo ${chapter.number}: ${chapter.scenes.length} scene` : `Chapter ${chapter.number}: ${chapter.scenes.length} scenes`, chapter.scenes.map((scene) => scene.title).join(" · "));
   const ghostwriter = await outlineGhostwriterArrived(ctx, chapter);
-  return { changes: compact([ensureChapterFile(ctx, chapter), ghostwriter, await planFileChange(ctx)]), summary: chapter.scenes.map((scene) => `${scene.number}. ${scene.title}`).join("; ") };
+  return { changes: compact([await ensureChapterFile(ctx, chapter), ghostwriter, await planFileChange(ctx)]), summary: chapter.scenes.map((scene) => `${scene.number}. ${scene.title}`).join("; ") };
 }
 
 /**
@@ -1505,8 +1513,9 @@ async function runWrite(ctx: TaskContext): Promise<TaskResult> {
   const summary = await summarizeScene(ctx, chapter, scene, prose) ?? scene.summary ?? scene.goal;
   const slug = paragraphSlug(scene.number, scene.title);
   const path = paragraphFilePath(chapter.slug, slug);
+  const sceneUid = ctx.snapshot.chapters.find((entry) => entry.slug === chapter.slug)?.paragraphs.find((paragraph) => paragraph.path === path)?.uid ?? newUid("scene");
   const content = renderMarkdown(
-    { type: "paragraph", id: paragraphId(chapter.slug, slug), chapter: `chapter:${chapter.slug}`, number: scene.number, title: scene.title, summary, viewpoint: scene.pov, canon: "draft" },
+    { type: "paragraph", id: paragraphId(chapter.slug, slug), chapter: `chapter:${chapter.slug}`, number: scene.number, title: scene.title, summary, viewpoint: scene.pov, uid: sceneUid, canon: "draft" },
     prose,
   );
   scene.status = "written";
@@ -1517,7 +1526,7 @@ async function runWrite(ctx: TaskContext): Promise<TaskResult> {
   if (chapter.scenes.every((entry) => entry.status !== "planned")) chapter.status = "review";
   ctx.insight("ok", isItalian(ctx.language) ? `Scena ${chapter.number}.${scene.number} scritta: ${scene.words} parole` : `Scene ${chapter.number}.${scene.number} written: ${scene.words} words`, summary);
   return {
-    changes: compact([{ path, content, expectedHash: ctx.snapshot.files.get(path) ?? null }, ensureChapterFile(ctx, chapter), await planFileChange(ctx)]),
+    changes: compact([{ path, content, expectedHash: ctx.snapshot.files.get(path) ?? null }, await ensureChapterFile(ctx, chapter), await planFileChange(ctx)]),
     summary: `${scene.words} words — ${summary}`,
   };
 }

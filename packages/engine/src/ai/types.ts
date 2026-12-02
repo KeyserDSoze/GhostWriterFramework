@@ -1,6 +1,7 @@
 import type { FetchAiAttempt, FetchAiAttemptEnd } from "./fetch-client.js";
 import type { AiModelLearning, AiModelMemory } from "./memory.js";
 import type { AiErrorBody } from "./provider-error.js";
+import type { AiNoRetryReason, AiRequestTrace, AiRetryNotice } from "./retry.js";
 
 /** Function-calling schema used to request structured output. */
 export interface AiJsonSchema {
@@ -102,6 +103,18 @@ export interface AiRequest {
   memory?: AiModelMemory;
   /** This call learned something about a model (see `AiModelLearning`): said once, when the call learns it. Never part of what is sent. */
   onLearned?: (learning: AiModelLearning) => void;
+  /**
+   * The logical request this call is and where it belongs (see `AiRequestTrace`): its id survives the retries, and a resume when it is derived from `requestKey`; the run, round,
+   * step, agent and family are said on every attempt and in the records. Never part of what is sent.
+   */
+  trace?: AiRequestTrace;
+  /**
+   * The listeners of this call (`onText`, `onStructuredText`) apply nothing before the call returns and take a restart (a shorter text, or `""`): a reply that stops after part of it
+   * was delivered may then be asked again of the same integration. Without it such a reply is not retried there (its fallback still is asked). Never part of what is sent.
+   */
+  restartableStream?: boolean;
+  /** A wait before a retry of this call begins (the client's `onRetry`, for this call only). Never part of what is sent. */
+  onRetry?: (notice: AiRetryNotice) => void;
 }
 
 export interface AiResponse {
@@ -119,6 +132,10 @@ export interface AiResponse {
   currency?: string;
   /** The provider stopped because of the output token limit. */
   truncated?: boolean;
+  /** The logical request the call was (see `AiRequestTrace`): the same on every attempt of it. Set by the engine's client. */
+  requestId?: string;
+  /** How many requests the call made, the failed ones (retries, fallbacks, repairs) included. Set by the engine's client. */
+  attempts?: number;
 }
 
 /** The engine's only door to language models. Hosts adapt their own routing to it. */
@@ -222,6 +239,14 @@ export interface AiRouteStep {
   windowTokens?: number;
   /** `context-window`: the model's window is not set, and the default (`DEFAULT_MAX_INPUT_TOKENS`) was assumed. */
   windowDefault?: boolean;
+  /** For a retry of the candidate: which one (from 1), and the wait before it, in milliseconds. Absent for the first request to the candidate. */
+  retry?: number;
+  waitedMs?: number;
+  /**
+   * Why the candidate was not asked again after this request although its policy has retries: they were all made (`exhausted`), part of the reply had streamed to the caller
+   * (`streamed`), or the wait would not fit the routing time (`out-of-time`, `retry-after-beyond-deadline`). Absent when it was asked again, or the failure was not one to retry.
+   */
+  noRetry?: Extract<AiNoRetryReason, "exhausted" | "streamed" | "out-of-time" | "retry-after-beyond-deadline">;
 }
 
 /**
@@ -452,13 +477,60 @@ export const REVIEW_CAPABILITY = "review";
  * has no route of its own it follows the review's (`AI_CAPABILITY_FOLLOWS`).
  */
 export const WILDCARDS_CAPABILITY = "wildcards";
+/** The router's task of the Provocateurs of the editorial team (ideas): while it has no route of its own it follows the wildcards' room, where they were before. */
+export const PROVOCATEURS_CAPABILITY = "provocateurs";
+/** The router's task of the Guardians of the editorial team (objections, consistency): while it has no route of its own it follows the wildcards' room, where they were before. */
+export const GUARDIANS_CAPABILITY = "guardians";
+/** The router's task of the Brainstormer of the editorial loop: while it has no route of its own it follows the autopilot's writer, which it was. */
+export const BRAINSTORMER_CAPABILITY = "brainstormer";
+/** The router's task of the Ghostwriter of the editorial runs (the materializer): while it has no route of its own it follows the autopilot's writer, which it was. */
+export const GHOSTWRITER_CAPABILITY = "ghostwriter";
+/** The router's task of the Researchers (planning and synthesis of a research, never its web requests): while it has no route of its own it follows Deep Research. */
+export const RESEARCHERS_CAPABILITY = "researchers";
+/** The router's task of the auditors of the editorial loop: while it has no route of its own it follows the review, which they used. An auditor that names its own task keeps it. */
+export const AUDITORS_CAPABILITY = "auditors";
+/** The router's task of the Ghostwriter in Scripting (script to prose, prose to script): while it has no route of its own it follows the Default route, which it used. */
+export const SCRIPT_CAPABILITY = "script";
+/** The router's task of the merge of two versions (the Director's and the Ghostwriter's merge of a draft and a final): while it has no route of its own it follows the Default route, which it used. */
+export const MERGE_CAPABILITY = "merge";
 /**
  * The task a task follows while it has no route of its own: its route is the followed task's, and a model the author allows the followed task is allowed
  * it too (not the other way round). Without that route either, it is resolved as the followed task is, with its own tags first: the models tagged for it,
  * then those tagged for the followed task, then the default writing integration and the `default` models. Brainstorming follows the Copilot and the
- * wildcards the review, so nobody has to route them, and a setup made before they existed keeps working as it was.
+ * wildcards the review, so nobody has to route them, and a setup made before they existed keeps working as it was. The families of the editorial team follow
+ * the task they used before they had one of their own (a chain: the Provocateurs follow the wildcards, which follow the review), so that nothing changes
+ * until the author routes them.
  */
-export const AI_CAPABILITY_FOLLOWS: Readonly<Record<string, string>> = Object.freeze({ [BRAINSTORMING_CAPABILITY]: COPILOT_CAPABILITY, [WILDCARDS_CAPABILITY]: REVIEW_CAPABILITY });
+export const AI_CAPABILITY_FOLLOWS: Readonly<Record<string, string>> = Object.freeze({
+  [BRAINSTORMING_CAPABILITY]: COPILOT_CAPABILITY,
+  [WILDCARDS_CAPABILITY]: REVIEW_CAPABILITY,
+  [PROVOCATEURS_CAPABILITY]: WILDCARDS_CAPABILITY,
+  [GUARDIANS_CAPABILITY]: WILDCARDS_CAPABILITY,
+  [BRAINSTORMER_CAPABILITY]: "autopilot",
+  [GHOSTWRITER_CAPABILITY]: "autopilot",
+  [RESEARCHERS_CAPABILITY]: "deep-research",
+  [AUDITORS_CAPABILITY]: REVIEW_CAPABILITY,
+  [SCRIPT_CAPABILITY]: "default",
+  [MERGE_CAPABILITY]: "default",
+});
+
+/** A task, then the task it follows, then the one that follows, and so on (`AI_CAPABILITY_FOLLOWS`): the order in which a task takes a route and a tag. Never loops. */
+export function aiCapabilityChain(capability: string): string[] {
+  const chain = [capability];
+  for (let current = capability; Object.prototype.hasOwnProperty.call(AI_CAPABILITY_FOLLOWS, current);) {
+    const next = AI_CAPABILITY_FOLLOWS[current];
+    if (chain.includes(next)) break;
+    chain.push(next);
+    current = next;
+  }
+  return chain;
+}
+
+/** The task an auditor of the editorial loop is asked through: its own when it names another than the review, else the auditors'. */
+export function auditorCapabilityOf(capability: string | undefined | null): string {
+  const own = typeof capability === "string" ? capability.trim() : "";
+  return own && own !== REVIEW_CAPABILITY ? own : AUDITORS_CAPABILITY;
+}
 
 /** Router capabilities used by the autopilot and the director. Missing routes fall back to `default` models. */
 export const AI_CAPABILITIES = {

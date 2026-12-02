@@ -24,10 +24,15 @@ const clientFor = (scenario, extra = {}) => createFetchAi(
   { minimumTimeoutMs: 1 },
 );
 
-/** The error the client really gives for a scenario. */
+/**
+ * The error the client really gives for a scenario, as an AI port that is not the engine's client throws it (an older host): without the marks of a chain the
+ * client exhausted, so that the run's own retries apply (the engine's client retries itself, and the run pauses after it: see `a stream that is cut every time`).
+ */
 async function errorOf(scenario) {
-  const error = await clientFor(scenario).complete({ capability: "autopilot", label: "t", system: "s", user: "u", onText: () => undefined }).then(() => null, (failure) => failure);
+  const error = await clientFor(scenario, { retryPolicy: { retries: 0 } }).complete({ capability: "autopilot", label: "t", system: "s", user: "u", onText: () => undefined }).then(() => null, (failure) => failure);
   assert.ok(error instanceof AiStreamInterruptedError, `${scenario}: ${error?.message}`);
+  delete error.chainExhausted;
+  delete error.attempts;
   return error;
 }
 
@@ -90,11 +95,14 @@ test("a failure before the model wrote a word keeps its rule: the same determini
   assert.equal(concepts(stuck).length, 2);
 });
 
-test("a stream that is cut every time ends the run after three retries, with the transport's record in the state and no key anywhere", async () => {
+test("a stream that is cut every time: the client asks again three times, then the run pauses with the transport's record in the state and no key anywhere (D12)", async () => {
   const before = fake.requests.length;
-  const { state, store } = await run(clientFor("reset-mid-answer"));
-  assert.equal(state.status, "error");
-  assert.equal(fake.requests.length - before, 4, "the first call and three retries, the structured request of the concept each time");
+  // The run's listeners take a restart, so the client asks the same integration again after a cut stream, as its policy says (no wait here).
+  const { state, store, events } = await run(clientFor("reset-mid-answer", { retryPolicy: { retries: 3, waitMs: 0 } }));
+  assert.equal(state.status, "paused", "a recoverable pause, never a step repeated after the client's chain");
+  assert.equal(state.lastError.code, "aiExhausted");
+  assert.equal(retriesOf(events).length, 0);
+  assert.equal(fake.requests.length - before, 4, "the first request and the client's three retries, the structured request of the concept each time");
   const last = state.lastError;
   assert.equal(last.errorKind, "network");
   assert.match(last.message, /the connection with the provider was lost while it was answering/);
@@ -107,16 +115,16 @@ test("a stream that is cut every time ends the run after three retries, with the
   assert.equal(transport.requestId, "0b7f0a52-6f0e-4a9e-9d57-7e8b3c0d7a11");
   assert.ok(transport.partialCharacters > 0);
   assert.ok(transport.tail.length > 0 && transport.tail.length <= 300);
-  // Every failed step of the run carries the same record, the retried ones included, and the files hold no key.
+  // The failed step of the run carries the record, and the files hold no key.
   const { activities } = await engine.readStoredAutopilot(store);
   const failed = activities.filter((activity) => activity.status === "failed");
-  assert.equal(failed.length, 4);
+  assert.equal(failed.length, 1);
   assert.ok(failed.every((activity) => activity.errorDetail?.transport?.end === "reset" && activity.errorDetail.transport.status === 200));
   assert.ok(!JSON.stringify(state).includes(KEY), "no key in the state");
   assert.ok(!JSON.stringify(activities).includes(KEY), "no key in the activity log");
-  // The four calls that were cut are counted, and counted as the estimates they are: this is what «calls without token count» is.
-  assert.equal(state.stats.aiCalls, 4);
-  assert.equal(state.stats.usageUnknownCalls, 4);
+  // One logical call that made four requests: counted once, with what the cut requests wrote counted as the estimates they are.
+  assert.equal(state.stats.aiCalls, 1);
+  assert.equal(state.stats.usageUnknownCalls, 1);
   assert.ok(state.stats.outputTokens > 0, "what the model wrote before the cut was counted");
 });
 

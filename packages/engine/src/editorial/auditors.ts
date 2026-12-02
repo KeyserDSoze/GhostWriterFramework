@@ -1,3 +1,4 @@
+import { auditorCapabilityOf } from "../ai/types.js";
 import { loadEvaluationStyle } from "../book/context.js";
 import type { BookStore } from "../book/store.js";
 import { auditorFilePaths, builtinAuditors, mergeAuditors, parseAuditor, type AuditorContentType, type AuditorProfile, type AuditorScope } from "../quality/auditors.js";
@@ -74,6 +75,7 @@ export function editorialAuditors(profiles: readonly AuditorProfile[], state: Ed
     const auditor: EditorialAuditor = {
       id: profile.id,
       name: profile.name,
+      capability: auditorCapabilityOf(profile.capability),
       system: `${prompt.system}\n\n${prompt.instructions}`,
       tool: auditorTool(profile),
       secrets: profile.secrets,

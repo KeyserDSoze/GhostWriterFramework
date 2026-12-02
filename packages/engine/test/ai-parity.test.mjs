@@ -6,6 +6,8 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AiProviderError, AutopilotSession, createFetchAi, pickAiRuntimeConfig } = engine;
 
 const SCHEMA = { name: "result", description: "A result", parameters: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } };
+/** These tests follow the fallbacks of a route: each candidate is asked once. How a candidate is asked again before its fallback is the subject of ai-retry-policy.test.mjs. */
+const NO_RETRIES = { retries: 0 };
 
 const encoder = new TextEncoder();
 function sse(chunks) {
@@ -25,7 +27,7 @@ const toolReply = (value) => Response.json({ choices: [{ message: { tool_calls: 
 const fail = (status, message = "failed", headers = {}) => new Response(JSON.stringify({ error: { message } }), { status, headers: { "content-type": "application/json", ...headers } });
 
 function integration(id, extra = {}) {
-  return { id, name: id.toUpperCase(), provider: "openai", endpoint: `http://${id}.test/v1`, apiKey: `key-${id}`, chatModels: [{ id: `m-${id}`, name: `model-${id}`, capabilities: ["default"] }], ...extra };
+  return { id, name: id.toUpperCase(), provider: "openai", endpoint: `http://${id}.test/v1`, apiKey: `key-${id}`, chatModels: [{ id: `m-${id}`, name: `model-${id}`, capabilities: ["default"] }], retryPolicy: NO_RETRIES, ...extra };
 }
 
 /** A fetch that answers by host: `handlers.local(call)`, and records every call. */
@@ -410,6 +412,7 @@ test("a configuration without the new fields keeps today's behavior: no policy, 
   assert.equal(redacted.routingExecution.maxCandidates, 4);
   assert.equal(JSON.stringify(redacted).includes("key-a"), false);
 });
+
 
 function twoAccounts(extra = {}, handlers = {}) {
   const cfg = pickAiRuntimeConfig({

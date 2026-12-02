@@ -60,17 +60,22 @@ test("a rejected idea is told to the next run so that it is not proposed again (
   assert.match(voice.user, /It breaks the tone\./);
 });
 
-test("prose of a written chapter goes to the drafts: the finals stay, an author's draft is archived, never overwritten (A16, A17)", async () => {
-  const store = book({ "drafts/001-one/001-a.md": "---\ntype: paragraph-draft\nid: draft:paragraph:001-one:001-a\nparagraph: paragraph:001-one:001-a\nchapter: chapter:001-one\nnumber: 1\ntitle: Scene 1\n---\n\nThe author's own draft.\n" });
+test("prose of a written chapter becomes a proposal of its own (D11): the finals stay, the author's draft stays in place, nothing is archived (A16, A17, B22)", async () => {
+  const authorDraft = "---\ntype: paragraph-draft\nid: draft:paragraph:001-one:001-a\nparagraph: paragraph:001-one:001-a\nchapter: chapter:001-one\nnumber: 1\ntitle: Scene 1\n---\n\nThe author's own draft.\n";
+  const store = book({ "drafts/001-one/001-a.md": authorDraft });
   const finals = { a: store.files.get("chapters/001-one/001-a.md"), b: store.files.get("chapters/001-one/002-b.md") };
   const { state } = await run(store, { preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" } });
   assert.equal(state.status, "completed_proposed", state.stop?.message);
   assert.equal(store.files.get("chapters/001-one/001-a.md"), finals.a, "the final is untouched");
   assert.equal(store.files.get("chapters/001-one/002-b.md"), finals.b);
-  assert.match(store.files.get("drafts/001-one/001-a.md"), /candidate: cand-/);
-  const archived = files(store, "history/drafts/001-one/");
-  assert.equal(archived.length, 1);
-  assert.match(store.files.get(archived[0]), /The author's own draft\./);
+  assert.equal(store.files.get("drafts/001-one/001-a.md"), authorDraft, "the working draft is the author's, as it was");
+  assert.deepEqual(files(store, "history/drafts/"), [], "nothing is archived to make room");
+  const manifests = files(store, "editorial/candidates/prose/").filter((path) => path.endsWith("/candidate.md"));
+  assert.equal(manifests.length, 1);
+  const candidate = engine.readProseCandidateManifest(store.files.get(manifests[0]), manifests[0]).value;
+  assert.equal(candidate.status, "proposed");
+  assert.equal(candidate.run, state.config.runId);
+  assert.equal(candidate.chapter.slug, "001-one");
 });
 
 test("replace: the final valid version replaces the finals, which are archived; a frozen chapter is never replaced (A18)", async () => {
@@ -96,6 +101,42 @@ const choosesDraft = () => createFakeAutopilotAi({ versionChoice: (request) => {
   const a = /VERSION A:\n([\s\S]*?)(?:\nVERSION B:|$)/.exec(request.user)?.[1] ?? "";
   return { choice: /ledger/.test(a) ? "A" : "B", rationale: "The ledger version is stronger.", strengths: { A: [], B: [] }, weaknesses: { A: [], B: [] }, risks: [], evidence: [], decision_applicable: true };
 } });
+
+test("replace: what the book derives from its text is refreshed from the adopted text in the same commit, and the working draft is never touched (B27, F-W6)", async () => {
+  const authorDraft = "---\ntype: paragraph-draft\nid: draft:paragraph:001-one:001-a\nchapter: chapter:001-one\nnumber: 1\ntitle: Scene 1\n---\n\nMy notes.\n";
+  const store = book({ "drafts/001-one/001-a.md": authorDraft });
+  const { state } = await run(store, { preset: "chapter-writing", mode: "rewrite", apply: "replace", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" } });
+  assert.equal(state.status, "applied", state.open.join("; "));
+  const last = store.commits.at(-1).paths;
+  assert.ok(last.includes("chapters/001-one/001-a.md") && last.includes("plot.md") && last.includes("state/status.md") && last.includes("editorial/maintenance.yml"), last.join(", "));
+  const plot = store.files.get("plot.md");
+  assert.match(plot, /## Chapter 001 Chapter 1/);
+  assert.doesNotMatch(plot, /The author's first scene/, "the plot is not made from the text that was replaced");
+  const status = engine.parseMarkdown(store.files.get("state/status.md")).frontmatter;
+  assert.equal(status.dirty, true);
+  assert.ok(status.changed_paths.includes("chapters/001-one/001-a.md"));
+  const pending = engine.pendingWritingMaintenance(store.files.get("editorial/maintenance.yml"));
+  assert.ok(pending.some((item) => item.kind === "summary" && item.path === "chapters/001-one/001-a.md"), "a run's version brings no summary: its refresh is pending, said");
+  assert.ok(pending.some((item) => item.kind === "chapter-resume" && item.chapter === "001-one"));
+  assert.equal(store.files.get("drafts/001-one/001-a.md"), authorDraft);
+});
+
+test("delegate: the Director's choice to keep the active text is kept with the proposal (kept current), and nothing is applied", async () => {
+  const store = book();
+  const keeps = createFakeAutopilotAi({ versionChoice: (request) => {
+    const a = /VERSION A:\n([\s\S]*?)(?:\nVERSION B:|$)/.exec(request.user)?.[1] ?? "";
+    return { choice: /The author's first scene/.test(a) ? "A" : "B", rationale: "The active prose is stronger.", strengths: { A: [], B: [] }, weaknesses: { A: [], B: [] }, risks: [], evidence: [], decision_applicable: true };
+  } });
+  const before = store.files.get("chapters/001-one/001-a.md");
+  const { state } = await run(store, { preset: "chapter-writing", mode: "rewrite", apply: "delegate", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" } }, keeps);
+  assert.notEqual(state.status, "applied");
+  assert.equal(store.files.get("chapters/001-one/001-a.md"), before);
+  const manifest = files(store, "editorial/candidates/prose/").find((path) => path.endsWith("/candidate.md"));
+  const candidate = engine.readProseCandidateManifest(store.files.get(manifest), manifest).value;
+  assert.equal(candidate.status, "kept_current");
+  assert.equal(candidate.choice.by, "director");
+  assert.equal(candidate.choice.rationale, "The active prose is stronger.");
+});
 
 test("delegate: the Director compares the active entry and the draft with a real call and its choice is applied when valid; a lock holds it (A20, A25)", async () => {
   const store = book();
@@ -176,4 +217,23 @@ test("recording an application never changes what it writes, only adds its recor
   assert.ok(added.some((path) => path.startsWith("history/changesets/")));
   assert.ok(added.some((path) => path.startsWith("editorial/changes/")));
   assert.deepEqual(await engine.recordAppliedChangeSet(store, [{ path: "drafts/x.md", content: "y", expectedHash: null }], { title: "T", reason: "R", by: "author", now: NOW }), [{ path: "drafts/x.md", content: "y", expectedHash: null }], "nothing active: no record");
+});
+
+test("a chapter written only as drafts gets the run's prose as a proposal, which gives it its first final when used (B23)", async () => {
+  const store = book({
+    "drafts/002-two/chapter.md": "---\ntype: chapter-draft\nid: draft:chapter:002-two\nchapter: chapter:002-two\nnumber: 2\ntitle: The Second\ncanon: draft\n---\n\nIdeas for two.\n",
+    "drafts/002-two/001-x.md": "---\ntype: paragraph-draft\nchapter: chapter:002-two\nnumber: 1\ntitle: X\ncanon: draft\n---\n\nrough x\n",
+  });
+  const { state } = await run(store, { preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: "chapter:2", chapter: 2, label: "Chapter 2" } });
+  assert.equal(state.status, "completed_proposed", state.stop?.message);
+  assert.equal(state.open.some((line) => /not written|non è scritto/.test(line)), false, state.open.join("; "));
+  const manifest = files(store, "editorial/candidates/prose/").find((path) => path.endsWith("/candidate.md"));
+  const candidate = engine.readProseCandidateManifest(store.files.get(manifest), manifest).value;
+  assert.equal(candidate.chapter.slug, "002-two", "the chapter folder of its drafts");
+  assert.equal(files(store, "chapters/002-two/").length, 0, "nothing written in the chapter yet");
+  const promotion = await engine.promoteProseCandidate({ read: (path) => store.read(path), candidateId: candidate.id, now: NOW, by: "author" });
+  assert.ok(promotion.created.includes("chapters/002-two/chapter.md"));
+  await store.commit(promotion.changes, "first final");
+  assert.equal((await engine.loadBookSnapshot(store)).chapters.find((chapter) => chapter.slug === "002-two")?.title, "The Second");
+  assert.match(store.files.get("drafts/002-two/001-x.md"), /rough x/, "the drafts stay the author's");
 });

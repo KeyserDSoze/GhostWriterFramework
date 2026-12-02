@@ -6,7 +6,8 @@ import * as engine from "../dist/index.js";
 
 const { createFetchAi, AiStreamInterruptedError } = engine;
 const encoder = new TextEncoder();
-const config = (extra = {}) => ({ aiIntegrations: [{ id: "p", name: "LlmProxy", provider: "openai", endpoint: "http://llm.test/v1", apiKey: "sk-test-SECRET-0123456789", chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], ...extra }] });
+// Each request once: the lines and the repairs of a request are the subject here; how a candidate is asked again is ai-retry-policy.test.mjs's.
+const config = (extra = {}) => ({ aiIntegrations: [{ id: "p", name: "LlmProxy", provider: "openai", endpoint: "http://llm.test/v1", apiKey: "sk-test-SECRET-0123456789", chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], retryPolicy: { retries: 0 }, ...extra }] });
 const ASK = { capability: "autopilot", label: "t", system: "s", user: "u" };
 const delta = (content) => ({ choices: [{ index: 0, delta: { content }, finish_reason: null }] });
 const finish = { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] };

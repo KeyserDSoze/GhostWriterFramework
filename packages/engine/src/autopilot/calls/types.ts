@@ -1,4 +1,5 @@
 import type { AiErrorBody } from "../../ai/provider-error.js";
+import type { AiAttemptCause, AiNoRetryReason } from "../../ai/retry.js";
 import type { AiLeftOutReason, AiUnusableWhy } from "../../ai/types.js";
 import type { AutopilotTaskKind, AutopilotTransportDetail } from "../types.js";
 
@@ -116,7 +117,8 @@ export interface AiCallResponseInfo {
 export interface AiCallUsage {
   inputTokens: number;
   outputTokens: number;
-  cachedInputTokens: number;
+  /** The input tokens the provider served from its cache: `null` when it did not say (a count that is not known is never recorded as zero). */
+  cachedInputTokens: number | null;
 }
 
 /** A cleaned error of one provider attempt: its words are redacted and short, and it never carries a key or a URL. */
@@ -173,6 +175,23 @@ export interface AiCallAttempt {
   partialCharacters: number | null;
   /** For a candidate that was left out (`outcome` `skipped`): why. Absent from every attempt that was asked, and from the records of an engine that did not say. */
   skip?: AiCallSkip;
+  /** The logical request the attempt belongs to (the same on every attempt of the call, and on a resumed call). Absent from the records of an engine that did not say. */
+  requestId?: string;
+  /** Why the request was made (the first of the call, a retry, the first of a fallback, a repaired request), and which request to its candidate it was, from 1. */
+  cause?: AiAttemptCause;
+  candidateAttempt?: number;
+  /** For a retry: which one (from 1), how many the policy allows, why (the status, else `timeout`, `stream`, `network`...), and the wait before it in milliseconds. */
+  retry?: AiCallRetry;
+  /** For a failed attempt after which its candidate was not asked again: why (see `AiNoRetryReason`). */
+  noRetry?: AiNoRetryReason;
+}
+
+/** What a record says of a retry: which one, of how many, why, and the wait before it. */
+export interface AiCallRetry {
+  number: number;
+  of: number;
+  reason: string;
+  waitedMs: number;
 }
 
 /** The times of a call. `firstTextAt` is null when no text arrived. */
@@ -213,6 +232,16 @@ export interface AiCallRecord {
   storedBytes: number;
   /** Set when the call kept less than it was given: `limit` (a text was longer than its limit, so its head and end were kept) or `disk` (a host was short of disk). */
   dropped: AiCallDropReason | null;
+  /**
+   * The logical request of the call (see `AiRequestTrace`): it survives the retries of the client and, when the caller derives it from a key, a resume. Absent when the runner did not
+   * say it (its attempts still do), and from the records of an engine that did not.
+   */
+  requestId?: string;
+  /** Where the call belongs beyond its run (`runId`) and task: the round of an editorial run, its step, the agent that asked and its family. Absent when not said. */
+  round?: number;
+  step?: string;
+  agent?: string;
+  family?: string;
 }
 
 /** Why a call kept less than it was given. */

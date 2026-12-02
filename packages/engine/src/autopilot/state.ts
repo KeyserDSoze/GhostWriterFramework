@@ -16,6 +16,7 @@ import type {
   AnnotationsRecord,
   AnnotationWork,
   AutopilotCampaignSummary,
+  AutopilotCheckpointInfo,
   AutopilotFinalReview,
   AutopilotLastErrorCode,
   AutopilotLastErrorSummary,
@@ -67,6 +68,7 @@ import type {
 } from "./types.js";
 
 export const MAX_ACTIVITIES = 200;
+/** How many interventions the history keeps (`keepInterventions`): the ones over it are the oldest that no step waits to take any more. */
 export const MAX_INTERVENTIONS = 100;
 export const MAX_DIRECTOR_NOTES = 12;
 export const MAX_CONSTRAINTS = 80;
@@ -110,6 +112,21 @@ function newestList(value: unknown, max: number): string[] {
 /** Permanent author rules, newest kept when the cap is reached. */
 export function capConstraints(constraints: string[]): string[] {
   return newestList(constraints, MAX_CONSTRAINTS);
+}
+
+/**
+ * The interventions a state keeps, in the order they were saved: the newest up to `MAX_INTERVENTIONS`, the oldest out first, but never one that still waits
+ * for a step (a note no step has taken yet). The history of what is over is bounded; what the author asked and no step has taken is never dropped, however
+ * many saves come after it.
+ */
+export function keepInterventions(interventions: readonly AuthorIntervention[]): AuthorIntervention[] {
+  let over = interventions.length - MAX_INTERVENTIONS;
+  if (over <= 0) return [...interventions];
+  return interventions.filter((entry) => {
+    if (over <= 0 || entry.status === "pending") return true;
+    over -= 1;
+    return false;
+  });
 }
 
 /**
@@ -1116,7 +1133,7 @@ function normalizeRevision(value: unknown): RevisionRequest | null {
 }
 
 function normalizeInterventions(value: unknown): AuthorIntervention[] {
-  return asArray(value).map((entry) => {
+  return keepInterventions(asArray(value).map((entry) => {
     const source = asRecord(entry);
     return {
       id: asString(source.id),
@@ -1128,7 +1145,7 @@ function normalizeInterventions(value: unknown): AuthorIntervention[] {
       appliedAt: asString(source.appliedAt) || undefined,
       appliedBy: asString(source.appliedBy) || undefined,
     };
-  }).filter((entry) => entry.id && entry.text).slice(-MAX_INTERVENTIONS);
+  }).filter((entry) => entry.id && entry.text));
 }
 
 export function createAutopilotState(now: Date, brief?: Partial<AutopilotBrief>, options?: StartOptions["options"]): AutopilotState {
@@ -1184,6 +1201,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
   const stats = asRecord(source.stats);
   const usageUnknownCalls = asInteger(stats.usageUnknownCalls, 0, 0, Number.MAX_SAFE_INTEGER);
   const costUnknownCalls = asInteger(stats.costUnknownCalls, 0, 0, Number.MAX_SAFE_INTEGER);
+  const possibleDuplicateCalls = asInteger(stats.possibleDuplicateCalls, 0, 0, Number.MAX_SAFE_INTEGER);
   const workedMs = readDuration(stats.workedMs);
   // The moment the count began means something only next to the count itself.
   const workedMsSince = workedMs === undefined ? undefined : readMoment(stats.workedMsSince);
@@ -1264,6 +1282,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
       ...(workedMs !== undefined ? { workedMs } : {}),
       ...(workedMsSince ? { workedMsSince } : {}),
       ...(workedMsPartial ? { workedMsPartial: true as const } : {}),
+      ...(possibleDuplicateCalls ? { possibleDuplicateCalls } : {}),
     },
     message: asString(source.message) || null,
     lastError: asString(lastError.message)
@@ -1372,6 +1391,8 @@ export interface AutopilotSummaryContext {
   retry?: AutopilotRetryInfo | null;
   /** How many chapters have a change that waits for the author (`AutopilotStateSummary.frozenChanges`), when the session knows it. */
   frozenChanges?: number | null;
+  /** What the run saved last (`AutopilotStateSummary.checkpoint`), when a live run knows it. */
+  checkpoint?: AutopilotCheckpointInfo | null;
 }
 
 /** The last error as the summary says it: as the state has it, and with its kind and its detail also under the names `kind` and `detail`. */
@@ -1410,6 +1431,7 @@ export function summarizeAutopilotState(state: AutopilotState, context: Autopilo
     ...(state.limitReached ? { limitReached: state.limitReached } : {}),
     ...(planningGate ? { planningGate } : {}),
     ...(reviewRequest?.status === "waiting-author" ? { reviewRequest } : {}),
+    ...(context.checkpoint ? { checkpoint: context.checkpoint } : {}),
   };
 }
 

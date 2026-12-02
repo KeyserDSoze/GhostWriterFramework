@@ -1,6 +1,9 @@
 import type { AiCallStore } from "./calls/port.js";
 import { redactSecrets } from "../ai/redact.js";
 import type { AiPort } from "../ai/types.js";
+import { AUTOPILOT_CHECKPOINTS_DIRECTORY, listReplyCheckpoints, removalOf } from "../checkpoints/journal.js";
+import { cancelEditorialRun as cancelStoredEditorialRun } from "../editorial/driver.js";
+import type { EditorialRunState } from "../editorial/types.js";
 import { FrozenChapterError, freezeChapterChanges, markReviewedChanges, parseChapterFreeze, unfreezeChapterChanges } from "../book/freeze.js";
 import { writeOutlineBrief } from "../book/outline-brief.js";
 import { OutlineCache, OutlineReader } from "../book/outline.js";
@@ -53,6 +56,7 @@ import {
   FROZEN_CHANGE_ACTIONS,
   LIVE_AUTOPILOT_OPTIONS,
   type AutopilotActivity,
+  type AutopilotCheckpointInfo,
   type AutopilotEvent,
   type AutopilotEventBody,
   type AutopilotOptions,
@@ -235,6 +239,8 @@ export class AutopilotSession {
   private liveHeartbeatAt: string | null = null;
   /** How many chapters have a change waiting for the author, as the last run or the last `frozenStatus()` found; `null` until one looked. */
   private frozenCount: number | null = null;
+  /** What the last run of this session saved last (`summary.checkpoint`), kept after the run so that a host can say whether it is synced. */
+  private lastCheckpoint: AutopilotCheckpointInfo | null = null;
   /** The book as `frozenStatus()` and the decisions about changes read it: a file is read again only when it changed. */
   private readonly bookCache = new SnapshotCache();
   private readonly outlineCache = new OutlineCache();
@@ -270,14 +276,19 @@ export class AutopilotSession {
   private emit(body: AutopilotEventBody, options: { replay?: boolean } = {}): void {
     const event = { ...body, bookId: this.config.bookId, at: this.now().toISOString(), seq: ++this.seq } as AutopilotEvent;
     if (body.type === "state") this.summary = body.state;
+    // A reply saved as it completed is what the summary says as the last checkpoint: the heartbeats and a client that connects later say it too.
+    if (body.type === "checkpoint") {
+      this.lastCheckpoint = body.checkpoint;
+      if (this.summary) this.summary = { ...this.summary, checkpoint: body.checkpoint };
+    }
     // What `snapshot().live` says follows the events by the one rule every client follows (`applyLiveProgress`, `applyLiveAttempt`).
     if (body.type === "task-started") this.live = startLive(body.activity);
     else if (body.type === "task-progress" && this.live?.activity.id === body.activityId) this.live = applyLiveProgress(this.live, body);
     else if (body.type === "call-attempt" && this.live?.activity.id === body.activityId) this.live = applyLiveAttempt(this.live, body);
     else if (body.type === "task-finished" && this.live?.activity.id === body.activity.id) this.live = null;
     else if (body.type === "run-ended") this.live = null;
-    // Streaming previews and heartbeats are only useful live; keep the replay buffer for meaningful events.
-    if (body.type !== "task-progress" && options.replay !== false) {
+    // Streaming previews, saved replies and heartbeats are only useful live; keep the replay buffer for meaningful events.
+    if (body.type !== "task-progress" && body.type !== "checkpoint" && options.replay !== false) {
       this.events.push(event);
       const max = this.config.maxEvents ?? 400;
       if (this.events.length > max) this.events = this.events.slice(-max);
@@ -351,6 +362,7 @@ export class AutopilotSession {
       retry: runtime?.retry ?? null,
       defaultPublish: hostDefaultPublish(this.config.host, this.config.defaultPublish),
       frozenChanges: runtime?.frozenChanges ?? this.frozenCount,
+      checkpoint: runtime?.checkpoint ?? this.lastCheckpoint,
     });
     return summary.runner ? { ...summary, runner: this.liveRunner(summary.runner) } : summary;
   }
@@ -479,8 +491,10 @@ export class AutopilotSession {
       else this.emit({ type: "insight", tone: "critical", code: "unexpectedStop", title: "The autopilot stopped unexpectedly.", detail: redactSecrets(error instanceof Error ? error.message : String(error)) });
       throw error;
     }).finally(() => {
-      // What the run found of the changes stays known after it.
+      // What the run found of the changes stays known after it, and so does what it saved last.
       if (run.frozenWaiting !== null) this.frozenCount = run.frozenWaiting;
+      const saved = run.runtime().checkpoint;
+      if (saved) this.lastCheckpoint = saved;
       if (this.run === run) {
         this.run = null;
         this.runPromise = null;
@@ -999,16 +1013,32 @@ export class AutopilotSession {
     return saved;
   }
 
-  /** Forget the autopilot state (plan, history, rules). The book's chapters are never touched. */
+  /** Forget the autopilot state (plan, history, rules) and the replies its steps saved. The book's chapters are never touched. */
   async reset(): Promise<void> {
     if (this.running) throw new AutopilotBusyError(this.config.hostLabel);
-    const changes = (await Promise.all([AUTOPILOT_STATE_FILE, AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE].map(async (path) => {
+    const changes: BookFileChange[] = (await Promise.all([AUTOPILOT_STATE_FILE, AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE].map(async (path) => {
       const file = await this.config.store.read(path);
       return file ? { path, content: null, expectedHash: file.hash } : null;
     }))).filter((change): change is { path: string; content: null; expectedHash: string } => Boolean(change));
+    changes.push(...removalOf(await listReplyCheckpoints(this.config.store, AUTOPILOT_CHECKPOINTS_DIRECTORY, { deep: true })));
     if (changes.length) await this.config.store.commit(changes, "Autopilot: reset");
     this.events = [];
+    this.lastCheckpoint = null;
     this.emit({ type: "insight", tone: "info", code: "reset", title: "Autopilot reset." });
+  }
+
+  /**
+   * Cancel an editorial run (the Studio's «Cancel»): its status in its own file, at once, with what its saved replies cost. When the run of this session is
+   * carrying out that editorial run now, the step in flight is stopped too: its calls are aborted, and nothing it receives after the cancellation is saved
+   * or applied (no late reply); the run then goes on to the next editorial run, or stops. Answers the editorial run's state, or `null` when the book has no
+   * such run. A run another host carries out sees the cancellation at its next step.
+   */
+  async cancelEditorialRun(runId: string): Promise<EditorialRunState | null> {
+    if (this.starting) await this.starting.catch(() => undefined);
+    const state = await cancelStoredEditorialRun(this.config.store, runId, this.now());
+    const run = this.run;
+    if (run && state?.status === "cancelled" && run.worksOnEditorialRun(runId)) run.interrupt("The author cancelled the editorial run.");
+    return state;
   }
 
   /** "What does the director think?" on the book, a chapter or a scene. */

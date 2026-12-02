@@ -177,7 +177,9 @@ async function failingRun(fetch) {
 
 test("a run that ends on a rate limit says when the provider said to come back: in the state, the failed step, the events and the summary", async () => {
   const { state, snapshot, events, activities } = await failingRun(async () => failBody(429, { "retry-after": "7" }));
-  assert.equal(state.status, "error");
+  // The client's chain is over: the run pauses with the reason, recoverable (D12).
+  assert.equal(state.status, "paused");
+  assert.equal(state.lastError.code, "aiExhausted");
   assert.equal(state.lastError.errorKind, "rate_limit");
   assert.equal(state.lastError.errorDetail.retryAfterMs, 7000);
   assert.equal(snapshot.summary.lastError.detail.retryAfterMs, 7000);
@@ -204,7 +206,14 @@ test("lastError says which activity failed: the id of the failed step, in the st
 });
 
 test("after retries it is the activity of the attempt that ended the run, and the activity is in the log", async () => {
-  const { state, activities } = await failingRun(async () => failBody(429, { "retry-after": "1" }));
+  // The run repeats a step itself only for an AI port that is not the engine's client (whose own retries end in a pause, D12): such a port here.
+  const limitedPort = { async complete() { throw new AiProviderError("provider said 429", 429, true, { transient: true, retryAfterMs: 1000 }); } };
+  const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: limitedPort, host: "server", hostLabel: "test", retryDelayMs: 0 });
+  await session.start(ONE);
+  await session.waitForIdle();
+  const state = stateOf(store);
+  const { activities } = await readStoredAutopilot(store);
   const failed = activities.filter((activity) => activity.status === "failed");
   assert.ok(failed.length > 1, `${failed.length} attempts`);
   assert.equal(state.lastError.activityId, failed.at(-1).id);

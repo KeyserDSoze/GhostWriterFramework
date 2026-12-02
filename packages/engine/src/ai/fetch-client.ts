@@ -13,6 +13,7 @@ import { attemptThinking, buildChatRequest, candidateDestination, candidateEndpo
 import type { AiCandidate } from "./router.js";
 import { candidateBoundary, fallbackBudgetNote, leftOutStep, planAttempts, sortedRoute, type PlannedAttempt } from "./routing.js";
 import { isEmptyToolArguments, splitReasoningBlock, structuredFromReply } from "./structured.js";
+import { SYSTEM_AI_RETRY_CLOCK, markAiChainExhausted, aiFailureReason, aiTraceFields, classifyAiFailure, effectiveAiRetryPolicy, planAiRetryWait, resolveAiRequestId, type AiAttemptCause, type AiChainAttempt, type AiFailureClass, type AiNoRetryReason, type AiRetryClock, type AiRetryNotice, type AiTraceFields } from "./retry.js";
 import { AiFallbackBlockedError, AiProviderError, AiReplyRejectedError, AiStreamInterruptedError, MAX_PARTIAL_CHARACTERS, TRANSPORT_TAIL_CHARACTERS, type AiMessage, type AiPort, type AiProviderErrorDetails, type AiRequest, type AiResponse, type AiRouteStep, type AiStreamEnd, type AiTimeoutPhase, type AiTransportDiagnostics, type AiUsage } from "./types.js";
 
 // The deadlines of a call: how long a provider has to begin answering, the least it is given, and the most a call may take.
@@ -127,6 +128,16 @@ export interface FetchAiAttempt {
    * model that does not reason or whose thinking parameter is `none`, a stream that is not asked of a model that does not stream. In English, for a debug panel; absent when there is nothing to say.
    */
   notes?: string[];
+  /** The logical request this attempt belongs to (see `AiRequestTrace`): the same on every attempt of the call, retries and fallbacks included. */
+  requestId: string;
+  /** Why this request is made: the first of the call, a retry of the same candidate after a failure of the moment, the first of a fallback, or a repaired request to the same candidate. */
+  cause: AiAttemptCause;
+  /** Which request to this candidate this is, from 1 (2 is its first retry, or its first repair). */
+  candidateAttempt: number;
+  /** For a retry: which one (from 1), how many the integration's policy allows, why (`aiFailureReason`), how long the client waited before it, and the attempt it follows. */
+  retry?: { number: number; of: number; reason: string; waitedMs: number; after: string };
+  /** Where the request belongs (the run, the round, the step, the agent and its family), when the caller said (`AiRequest.trace`). */
+  trace?: AiTraceFields;
 }
 
 export interface FetchAiAttemptEnd {
@@ -186,6 +197,24 @@ export interface FetchAiAttemptEnd {
    */
   partialText?: string;
   durationMs: number;
+  /** The logical request the attempt belongs to (`FetchAiAttempt.requestId`). */
+  requestId: string;
+  /** Why the attempt was made, and which request to its candidate it was (see `FetchAiAttempt`). */
+  cause: AiAttemptCause;
+  candidateAttempt: number;
+  /** For a failed attempt: what the failure is to the retry policy (`classifyAiFailure`). */
+  failure?: AiFailureClass;
+  /** For a failed attempt that the same candidate is asked again after: the wait before the retry, in milliseconds. */
+  retryWaitMs?: number;
+  /** For a failed attempt after which its candidate is not asked again: why (see `AiNoRetryReason`). Absent when it is asked again, or repaired. */
+  noRetry?: AiNoRetryReason;
+  /**
+   * Whether the provider said how many input tokens it served from its cache: `false` when its usage had no such field, and `usage.cachedInputTokens` (0) then means not known,
+   * never zero. Absent when no usage was reported.
+   */
+  cachedReported?: boolean;
+  /** Where the request belongs, when the caller said (see `FetchAiAttempt.trace`). */
+  trace?: AiTraceFields;
 }
 
 /** One side of a fallback that crosses a privacy boundary. */
@@ -242,6 +271,10 @@ export interface FetchAiOptions {
    * (`max_tokens` or `max_completion_tokens`) a model refused, by address and model.
    */
   usageOptionRefusals?: Set<string>;
+  /** The clock of the retries (`AiRetryClock`): the time, the waits and the jitter. The system's by default; a test gives its own and counts the waits without waiting. */
+  retryClock?: AiRetryClock;
+  /** A wait before a retry begins (see `AiRetryNotice`): for a host that says «retrying in 5 s». Never breaks the call. */
+  onRetry?: (notice: AiRetryNotice) => void;
 }
 
 function notify<T>(hook: ((value: T) => void) | undefined, value: T): void {
@@ -263,13 +296,20 @@ function fallbackTarget(candidate: AiCandidate): FetchAiFallbackTarget {
  * It is the one client of every host, so the same book and configuration produce the same requests and the same
  * outcomes: requests come from `buildChatRequest`, the routing limits and the privacy policy of the configuration are
  * applied here, and a prompt is never cut to fit a window.
+ * A failure of the moment (the network, a recoverable timeout, 408, 429, a 5xx) is asked again of the same candidate after a wait, as the retry policy of its integration
+ * says (`effectiveAiRetryPolicy`: 3 retries 5 s apart by default), before the next candidate is; a permanent failure goes to the next candidate at once; a cancel ends the call.
+ * Every request is reported (`onAttempt`, `onAttemptEnd`) with the logical request it belongs to and why it was made, and a chain that every candidate failed ends with
+ * `AiChainExhaustedError`, which lists them. It is the only retry layer: hosts do not repeat what it repeated.
  * What failed attempts cost is added to the final response (or error), so budgets never under-count.
  */
 export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions = {}): AiPort {
   const refusals = options.usageOptionRefusals ?? new Set<string>();
+  const clock = options.retryClock ?? SYSTEM_AI_RETRY_CLOCK;
   return {
     async complete(request: AiRequest): Promise<AiResponse> {
-      let startedAt = Date.now();
+      let startedAt = clock.now();
+      const requestId = resolveAiRequestId(request.trace);
+      const traceFields = aiTraceFields(request.trace);
       const secrets = config.aiIntegrations.map((integration) => integration.apiKey);
       // What the client's host remembers of its models applies to every call it makes, unless the call brings its own memory.
       if (options.memory && !request.memory) request = { ...request, memory: options.memory };
@@ -285,7 +325,9 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
       let outOfTime = false;
       /** What became of every candidate of the route, as far as this call has gone: what the plan left out, and each attempt as it ends. */
       const steps: AiRouteStep[] = [...plan.leftOut];
-      /** The candidates asked so far: a candidate that is asked again (without a thinking level) is still one. */
+      /** Every request that failed, for the error of a chain that is exhausted. */
+      const chain: AiChainAttempt[] = [];
+      /** The candidates asked so far: a candidate that is asked again (a retry, or a repaired request) is still one. */
       let askedCandidates = 0;
       for (const [at, planned] of plan.attempts.entries()) {
         request.signal?.throwIfAborted();
@@ -293,7 +335,7 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
         const integration = planned.candidate.integration;
         const maxTotal = plan.limits.maxTotalDurationMs;
         // The first candidate runs for its own timeout whatever the total; the others start only while time remains.
-        if (askedCandidates > 0 && maxTotal !== undefined && maxTotal - (Date.now() - startedAt) <= 0) {
+        if (askedCandidates > 0 && maxTotal !== undefined && maxTotal - (clock.now() - startedAt) <= 0) {
           outOfTime = true;
           for (const rest of plan.attempts.slice(at)) steps.push(leftOutStep(rest.candidate, rest.index, "out-of-time", secrets, options.githubModelsBaseUrl));
           break;
@@ -302,10 +344,10 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
           const pair = `${candidateBoundary(lastSent)}>${candidateBoundary(planned.candidate)}`;
           let accepted = decisions.get(pair);
           if (accepted === undefined) {
-            const asking = Date.now();
+            const asking = clock.now();
             accepted = options.acknowledgeFallback ? (await options.acknowledgeFallback(fallbackTarget(lastSent), fallbackTarget(planned.candidate), { capability: request.capability, label: request.label })) === true : false;
             // The time a person takes to decide is not the call's time.
-            startedAt += Date.now() - asking;
+            startedAt += clock.now() - asking;
             decisions.set(pair, accepted);
           }
           if (!accepted) {
@@ -314,8 +356,19 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
             continue;
           }
         }
-        // The first candidate runs for its own deadlines whatever the total; a later one runs for the routing time that is left (and the same candidate asked again runs for what its first request had).
-        const routingLeft = askedCandidates > 0 && maxTotal !== undefined ? () => maxTotal - (Date.now() - startedAt) : undefined;
+        /** How this candidate's integration is asked again after a failure of the moment: its own policy, else the global one, else the defaults. */
+        const policy = effectiveAiRetryPolicy(config, integration);
+        /**
+         * Whether the requests of this candidate run for the routing time that is left: a fallback always; the first candidate only from its first retry on (its first request runs for its
+         * own deadlines whatever the total, and a request repaired before any retry runs for what that one had).
+         */
+        let bounded = askedCandidates > 0;
+        const routingLeft = () => (bounded && maxTotal !== undefined ? maxTotal - (clock.now() - startedAt) : undefined);
+        let cause: AiAttemptCause = askedCandidates > 0 ? "fallback" : "first";
+        let candidateAttempts = 0;
+        let retriesMade = 0;
+        /** The retry the next request is, once the client decided to ask the same candidate again. */
+        let retryOf: FetchAiAttempt["retry"] | undefined;
         /** The ways this candidate was asked without thinking, in order, because the provider refuses a level when the request carries function tools (see `nextWithoutThinking`). */
         const withoutThinking: Array<"omit" | "none"> = [];
         /** What its requests carried of the thinking, so far: the level (`level`), none of it (`omit`) or `none`: a way is never asked twice. */
@@ -326,8 +379,9 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
         let hintRefused: { hint: PromptCacheHint; body: AiErrorBody } | undefined;
         for (;;) {
           const { candidate } = attempt;
-          const deadlines = resolveDeadlines(integration, options, routingLeft?.());
+          const deadlines = resolveDeadlines(integration, options, routingLeft());
           const destination = candidateDestination(candidate, options.githubModelsBaseUrl);
+          candidateAttempts += 1;
 
           const identity = { attemptId: randomId("attempt"), label: request.label, capability: request.capability, provider: integration.provider, model: candidate.model, integrationId: integration.id, index: attempt.index };
           const attemptReport: FetchAiAttempt = {
@@ -356,18 +410,35 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
             ...(skipped.length ? { skipped: skipped.map((entry) => ({ ...entry })) } : {}),
             ...(steps.some((step) => step.outcome === "left-out") ? { leftOut: sortedRoute(steps.filter((step) => step.outcome === "left-out")).map((step) => ({ ...step })) } : {}),
             ...(attempt.built?.notes?.length ? { notes: [...attempt.built.notes] } : {}),
+            requestId,
+            cause,
+            candidateAttempt: candidateAttempts,
+            ...(retryOf ? { retry: { ...retryOf } } : {}),
+            ...(traceFields ? { trace: { ...traceFields } } : {}),
           };
+          const thisRetry = retryOf;
+          retryOf = undefined;
           notify(options.onAttempt, attemptReport);
           notify(request.onAttempt, attemptReport);
           const attemptStarted = Date.now();
           const trace: AttemptTrace = { startedAt: attemptStarted, streamed: false, toolSeen: false };
+          const correlation = { requestId, cause, candidateAttempt: candidateAttempts, ...(traceFields ? { trace: { ...traceFields } } : {}) };
           lastSent = candidate;
           tried += 1;
-          if (withoutThinking.length === 0) askedCandidates += 1;
+          if (candidateAttempts === 1) askedCandidates += 1;
           sent.add(attempt.built?.thinking === "none" ? "none" : attempt.built?.thinking ? "level" : "omit");
+          /** Whether part of the reply reached the caller's listeners while it streamed: such a reply is not asked again of the same candidate (see `restartableStream`). */
+          let delivered = false;
+          const listened: AiRequest = request.onText || request.onStructuredText
+            ? {
+                ...request,
+                ...(request.onText ? { onText: (text: string) => { if (text) delivered = true; request.onText!(text); } } : {}),
+                ...(request.onStructuredText ? { onStructuredText: (text: string) => { if (text) delivered = true; request.onStructuredText!(text); } } : {}),
+              }
+            : request;
           try {
             if (!attempt.built) throw attempt.buildError;
-            const response = await callCandidate(config, attempt, attempt.built, request, options, deadlines, secrets, trace, refusals);
+            const response = await callCandidate(config, attempt, attempt.built, listened, options, deadlines, secrets, trace, refusals);
             const endReport: FetchAiAttemptEnd = {
               ...identity,
               outcome: "ok",
@@ -380,6 +451,7 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
               ...replyTrace(trace, Boolean(request.json)),
               ...(trace.transport ? { transport: trace.transport } : {}),
               durationMs: Date.now() - attemptStarted,
+              ...correlation,
             };
             notify(options.onAttemptEnd, endReport);
             notify(request.onAttemptEnd, endReport);
@@ -395,19 +467,60 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
               notify(options.onLearned, learning);
             }
             learnPromptCaching(request, options, integration, candidate, attempt.built, response.usage, hintRefused, secrets);
-            return withSpent(response, spent);
+            return withSpent({ ...response, requestId, attempts: tried }, spent);
           } catch (error) {
             // A host that is ending (a page that is reloaded) cancelled the request as much as the author did: its failure is not the provider's, and the prompt goes to no other candidate.
             const interrupted = options.interrupted?.() === true;
             const cancelled = (Boolean(request.signal?.aborted) && isAbortError(error)) || interrupted;
-            const failedReport = failedAttempt(identity, error, cancelled, deadlines.startMs, Date.now() - attemptStarted, secrets, replyTrace(trace, Boolean(request.json)));
+            const failure: AiFailureClass = cancelled ? "cancelled" : classifyAiFailure(error);
+            // What follows this request: the same candidate with a request it takes (a repair), the same candidate again after a wait (a retry), or the next candidate.
+            const repair = cancelled ? undefined : repairOf(attempt, candidate, error, request, config, options, hintRefused, sent);
+            let next: { retry: number; waitMs: number } | undefined;
+            let noRetry: AiNoRetryReason | undefined;
+            if (!cancelled && !repair) {
+              if (failure === "rejected" || failure === "permanent") noRetry = failure;
+              else if (policy.retries === 0) noRetry = "disabled";
+              else if (retriesMade >= policy.retries) noRetry = "exhausted";
+              else if (delivered && request.restartableStream !== true) noRetry = "streamed";
+              else {
+                const waitPlan = planAiRetryWait({
+                  policy,
+                  retry: retriesMade + 1,
+                  retryAfterMs: error instanceof AiProviderError ? error.retryAfterMs : undefined,
+                  routingLeftMs: maxTotal !== undefined ? maxTotal - (clock.now() - startedAt) : undefined,
+                  random: () => clock.random(),
+                });
+                if ("skip" in waitPlan) noRetry = waitPlan.skip;
+                else next = { retry: retriesMade + 1, waitMs: waitPlan.waitMs };
+              }
+            }
+            const failedReport: FetchAiAttemptEnd = {
+              ...failedAttempt(identity, error, cancelled, deadlines.startMs, Date.now() - attemptStarted, secrets, replyTrace(trace, Boolean(request.json))),
+              ...correlation,
+              ...(cancelled ? {} : { failure }),
+              ...(next ? { retryWaitMs: next.waitMs } : {}),
+              ...(noRetry ? { noRetry } : {}),
+            };
             notify(options.onAttemptEnd, failedReport);
             notify(request.onAttemptEnd, failedReport);
             if (cancelled) throw error;
             if (error instanceof AiProviderError && !error.target) {
               error.target = { provider: integration.provider, model: candidate.model, integrationId: integration.id, ...(destination.endpoint ? { endpoint: destination.endpoint } : {}), ...(attempt.built?.apiVersion ? { apiVersion: attempt.built.apiVersion } : {}), ...(destination.protocol ? { protocol: destination.protocol } : {}), ...(destination.path ? { path: redactSecrets(destination.path, secrets) } : {}) };
             }
-            steps.push(triedStep(attempt, failedReport, error, destination, secrets));
+            steps.push(triedStep(attempt, failedReport, error, destination, secrets, thisRetry, noRetry));
+            chain.push({
+              attemptId: identity.attemptId,
+              integrationId: integration.id,
+              model: candidate.model,
+              position: attempt.index,
+              candidateAttempt: candidateAttempts,
+              cause,
+              failure,
+              ...(failedReport.status !== undefined ? { status: failedReport.status } : {}),
+              reason: aiFailureReason(error),
+              ...(thisRetry ? { waitedMs: thisRetry.waitedMs } : {}),
+              durationMs: failedReport.durationMs,
+            });
             addSpent(spent, error);
             lastError = error;
             notify(request.onText, "");
@@ -416,27 +529,32 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
             // tools that leaves the level out): each way once. The model is remembered by the way that answers, so that every later request with tools is asked that way (a request without tools keeps its
             // level). Every request stays in the trail as the failed attempt it was, with the provider's words.
             // A provider that does not take the hint that helps it find its cache (`prompt_cache_key`, `cache_control`) is asked again without it, once: a refusal that is only a hint is never a failed call.
-            const sentHint = attempt.built?.cacheHint;
-            if (!hintRefused && sentHint && error instanceof AiProviderError && error.body && refusesCacheHint(error.body)) {
-              try {
-                const asked = { ...candidate, promptCacheHintsRefused: true };
-                attempt = { ...attempt, candidate: asked, built: buildChatRequest(asked, request, { githubModelsBaseUrl: options.githubModelsBaseUrl, promptCacheHints: config.promptCacheHints }) };
-                hintRefused = { hint: sentHint, body: error.body };
-                continue;
-              } catch {
-                break;
+            if (repair === "failed") break;
+            if (repair) {
+              attempt = repair.attempt;
+              if (repair.hint) hintRefused = repair.hint;
+              if (repair.way) {
+                withoutThinking.push(repair.way);
+                if (!refusedWith) refusedWith = (error as AiProviderError).body;
               }
+              cause = "repair";
+              continue;
             }
-            const next = nextWithoutThinking(candidate, attempt.built, error, sent);
             if (next) {
-              const asked = { ...candidate, noThinkingWithTools: next === "none" ? ("none" as const) : (true as const) };
+              notify(options.onRetry, retryNotice(request, integration, candidate, requestId, next, policy.retries, error, secrets));
+              notify(request.onRetry, retryNotice(request, integration, candidate, requestId, next, policy.retries, error, secrets));
               try {
-                attempt = { ...attempt, candidate: asked, built: buildChatRequest(asked, request, { githubModelsBaseUrl: options.githubModelsBaseUrl, promptCacheHints: config.promptCacheHints }) };
-              } catch {
-                break;
+                await clock.sleep(next.waitMs, request.signal);
+              } catch (waitError) {
+                // A pause or a stop ends the wait at once, and the call with it: nothing more is sent, to this candidate or to another.
+                throw request.signal?.aborted ? (request.signal.reason instanceof Error ? request.signal.reason : abortError()) : waitError;
               }
-              withoutThinking.push(next);
-              if (!refusedWith) refusedWith = (error as AiProviderError).body;
+              // A host that ended while the client waited sends nothing more.
+              if (options.interrupted?.() === true) throw error;
+              retriesMade = next.retry;
+              bounded = true;
+              cause = "retry";
+              retryOf = { number: next.retry, of: policy.retries, reason: aiFailureReason(error), waitedMs: next.waitMs, after: identity.attemptId };
               continue;
             }
             // Asked every way, and refused every time: the provider's last words are the error, with what was tried, and where the provider says function tools are taken.
@@ -473,6 +591,9 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
         if (notes.length) lastError.message = `${lastError.message}${/[.!?]$/.test(lastError.message) ? "" : "."} ${notes.join(" ")}`;
         lastError.route = route;
         if (plan.fallbackBudget) lastError.budget = plan.fallbackBudget;
+        // Every candidate was asked, and asked again as its policy allows: a host pauses on this (a reply to repair, a cut reply, are the caller's, and keep their own error).
+        const last = classifyAiFailure(lastError);
+        if ((last === "transient" || last === "permanent") && lastError.truncated !== true) throw markAiChainExhausted(lastError, chain, requestId);
         throw lastError;
       }
       if (lastError instanceof Error) throw Object.assign(lastError, { route }, plan.fallbackBudget ? { budget: plan.fallbackBudget } : {});
@@ -480,6 +601,58 @@ export function createFetchAi(config: AiRuntimeConfig, options: FetchAiOptions =
       none.route = route;
       throw none;
     },
+  };
+}
+
+/** What a request that a provider refused is asked again as, at once, to the same candidate (see the comments where it is applied), or `"failed"` when the repaired request cannot be built. */
+type Repair = { attempt: PlannedAttempt; hint?: { hint: PromptCacheHint; body: AiErrorBody }; way?: "omit" | "none" } | "failed";
+
+/**
+ * The repair of a refused request, when there is one: without the cache hint the provider refused (once), else without a thinking level and then with `none`, for a provider that refuses a level
+ * with function tools (`nextWithoutThinking`). `undefined` when the refusal is not one of those: the retry policy decides then.
+ */
+function repairOf(
+  attempt: PlannedAttempt,
+  candidate: AiCandidate,
+  error: unknown,
+  request: AiRequest,
+  config: AiRuntimeConfig,
+  options: FetchAiOptions,
+  hintRefused: { hint: PromptCacheHint; body: AiErrorBody } | undefined,
+  sent: ReadonlySet<string>,
+): Repair | undefined {
+  const sentHint = attempt.built?.cacheHint;
+  if (!hintRefused && sentHint && error instanceof AiProviderError && error.body && refusesCacheHint(error.body)) {
+    try {
+      const asked = { ...candidate, promptCacheHintsRefused: true };
+      return { attempt: { ...attempt, candidate: asked, built: buildChatRequest(asked, request, { githubModelsBaseUrl: options.githubModelsBaseUrl, promptCacheHints: config.promptCacheHints }) }, hint: { hint: sentHint, body: error.body } };
+    } catch {
+      return "failed";
+    }
+  }
+  const way = nextWithoutThinking(candidate, attempt.built, error, sent);
+  if (!way) return undefined;
+  const asked = { ...candidate, noThinkingWithTools: way === "none" ? ("none" as const) : (true as const) };
+  try {
+    return { attempt: { ...attempt, candidate: asked, built: buildChatRequest(asked, request, { githubModelsBaseUrl: options.githubModelsBaseUrl, promptCacheHints: config.promptCacheHints }) }, way };
+  } catch {
+    return "failed";
+  }
+}
+
+/** What the hooks of a retry hear before its wait: the request, the candidate, which retry it is and why. Names are cleaned of credentials; never a word of the provider. */
+function retryNotice(request: AiRequest, integration: { id: string; name: string }, candidate: AiCandidate, requestId: string, next: { retry: number; waitMs: number }, of: number, error: unknown, secrets: readonly string[]): AiRetryNotice {
+  return {
+    requestId,
+    label: request.label,
+    capability: request.capability,
+    integrationId: integration.id,
+    integrationName: redactSecrets(integration.name, secrets),
+    model: candidate.model,
+    retry: next.retry,
+    of,
+    waitMs: next.waitMs,
+    reason: aiFailureReason(error),
   };
 }
 
@@ -548,7 +721,10 @@ function refusedEveryWay(tried: readonly ("omit" | "none")[], first: AiErrorBody
   return `Narrarium asked again ${how}, and the model still refuses function tools on this endpoint${responses ? ": the provider says to use /v1/responses for them" : ""}.${responses && provider !== "github_models" ? ' Set the "API protocol" of the model to "Responses API" in AI Integrations to use them.' : ""}`;
 }
 
-function triedStep(attempt: PlannedAttempt, end: FetchAiAttemptEnd, error: unknown, destination: ReturnType<typeof candidateDestination>, secrets: readonly string[]): AiRouteStep {
+/** The reasons for not asking a candidate again that its step of the route says: the others are said by the failure itself (its status) or by the policy (no retries). */
+const SHOWN_NO_RETRY = new Set<AiNoRetryReason>(["exhausted", "streamed", "out-of-time", "retry-after-beyond-deadline"]);
+
+function triedStep(attempt: PlannedAttempt, end: FailedAttemptEnd, error: unknown, destination: ReturnType<typeof candidateDestination>, secrets: readonly string[], retry?: FetchAiAttempt["retry"], noRetry?: AiNoRetryReason): AiRouteStep {
   const integration = attempt.candidate.integration;
   const timeout = error instanceof AiProviderError ? error.timeout : undefined;
   const message = (end.error ?? "").replace(/\s+/g, " ").trim();
@@ -570,6 +746,8 @@ function triedStep(attempt: PlannedAttempt, end: FetchAiAttemptEnd, error: unkno
     ...(end.failureKind === "timeout" && end.timeoutPhase ? { timeoutPhase: end.timeoutPhase } : {}),
     ...(end.failureKind === "timeout" && end.timeoutMs !== undefined ? { timeoutMs: end.timeoutMs } : {}),
     ...(timeout?.routing ? { routing: true } : {}),
+    ...(retry ? { retry: retry.number, waitedMs: retry.waitedMs } : {}),
+    ...(noRetry && SHOWN_NO_RETRY.has(noRetry) ? { noRetry: noRetry as NonNullable<AiRouteStep["noRetry"]> } : {}),
   };
 }
 
@@ -628,9 +806,11 @@ interface AttemptTrace {
   reasoningCharacters?: number;
   /** What the transport saw, for the attempt's end hook: set once the reply has been read, before it is judged. */
   transport?: AiTransportDiagnostics;
+  /** Whether the usage the provider reported said how many input tokens it served from its cache (see `FetchAiAttemptEnd.cachedReported`). Absent while no usage was reported. */
+  cachedReported?: boolean;
 }
 
-type ReplyTrace = Pick<FetchAiAttemptEnd, "streamed" | "firstByteMs" | "toolCalled" | "finishReason" | "replyCharacters" | "reasoningCharacters">;
+type ReplyTrace = Pick<FetchAiAttemptEnd, "streamed" | "firstByteMs" | "toolCalled" | "finishReason" | "replyCharacters" | "reasoningCharacters" | "cachedReported">;
 
 function replyTrace(trace: AttemptTrace, structured: boolean): ReplyTrace {
   return {
@@ -638,10 +818,14 @@ function replyTrace(trace: AttemptTrace, structured: boolean): ReplyTrace {
     ...(trace.firstByteMs !== undefined ? { firstByteMs: trace.firstByteMs } : {}),
     ...(structured && trace.firstByteMs !== undefined ? { toolCalled: trace.toolSeen } : {}),
     ...(trace.finishReason !== undefined ? { finishReason: trace.finishReason, replyCharacters: trace.replyCharacters ?? 0, reasoningCharacters: trace.reasoningCharacters ?? 0 } : {}),
+    ...(trace.cachedReported !== undefined ? { cachedReported: trace.cachedReported } : {}),
   };
 }
 
-function failedAttempt(identity: Pick<FetchAiAttemptEnd, "attemptId" | "label" | "capability" | "provider" | "model" | "integrationId" | "index">, error: unknown, cancelled: boolean, timeoutMs: number, durationMs: number, secrets: readonly string[], reply: ReplyTrace): FetchAiAttemptEnd {
+/** The end of an attempt as `failedAttempt` makes it: the correlation of the call is added where it is reported. */
+type FailedAttemptEnd = Omit<FetchAiAttemptEnd, "requestId" | "cause" | "candidateAttempt">;
+
+function failedAttempt(identity: Pick<FetchAiAttemptEnd, "attemptId" | "label" | "capability" | "provider" | "model" | "integrationId" | "index">, error: unknown, cancelled: boolean, timeoutMs: number, durationMs: number, secrets: readonly string[], reply: ReplyTrace): FailedAttemptEnd {
   const provider = error instanceof AiProviderError ? error : undefined;
   const timedOut = provider?.timedOut === true;
   return {
@@ -676,6 +860,14 @@ function tokenCount(value: unknown): number | undefined {
  * served from the cache by whichever field says it (`prompt_tokens_details.cached_tokens`, `input_tokens_details.cached_tokens`, `prompt_cache_hit_tokens`, `cache_read_input_tokens`), and, when it says
  * there were some, the tokens written to the cache (`prompt_tokens_details.cache_write_tokens`, `input_tokens_details.cache_write_tokens`, `cache_creation_input_tokens`). Both are a part of the input.
  */
+/** Whether a usage the provider reported says how many input tokens it served from its cache, zero included (any of the fields `normalizeUsage` reads them from). */
+function reportsCachedTokens(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const usage = value as Record<string, unknown>;
+  const details = (usage.prompt_tokens_details ?? usage.input_tokens_details) as { cached_tokens?: unknown } | null | undefined;
+  return [details?.cached_tokens, usage.prompt_cache_hit_tokens, usage.cache_read_input_tokens].some((entry) => tokenCount(entry) !== undefined);
+}
+
 function normalizeUsage(value: unknown): AiUsage | undefined {
   if (!value || typeof value !== "object") return undefined;
   const usage = value as Record<string, unknown>;
@@ -1326,7 +1518,10 @@ async function callCandidate(config: AiRuntimeConfig, attempt: PlannedAttempt, b
     // The usage comes in whichever chunk the provider puts it (the last one with no choice, the one that finishes the reply, or every one); a count of zero does not replace one that was read.
     if (chunk.usage) {
       const next = normalizeUsage(chunk.usage);
-      if (next && (next.inputTokens + next.outputTokens > 0 || !usage)) usage = next;
+      if (next && (next.inputTokens + next.outputTokens > 0 || !usage)) {
+        usage = next;
+        trace.cachedReported = reportsCachedTokens(chunk.usage);
+      }
     }
   };
   const chunkArrived = (count: number, decoded: string, what: "stream" | "reply"): void => {
@@ -1441,6 +1636,7 @@ async function callCandidate(config: AiRuntimeConfig, attempt: PlannedAttempt, b
       reasoningTokens = payload?.reasoningTokens ?? 0;
       refusal = payload?.refusal ?? "";
       usage = normalizeUsage(payload?.usage);
+      if (usage) trace.cachedReported = reportsCachedTokens(payload?.usage);
       // A plain reply that came whole still reaches the listener of the text, once.
       if (!structured && text) notify(request.onText, text);
       if (structured) reportStructured();

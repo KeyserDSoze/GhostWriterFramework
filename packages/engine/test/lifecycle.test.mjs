@@ -485,26 +485,30 @@ test("a transient store failure at the top of the loop is retried once and the r
   assert.ok(!events.some((event) => event.type === "insight" && event.code === "unexpectedStop"));
 });
 
-test("a store that keeps failing ends the run through the normal failure path: error recorded, run ended, lease released", async () => {
+test("a store that keeps failing pauses the run through the failure path with a typed reason: recorded, run ended, lease released", async () => {
   const store = new FlakyStore(seedBookFiles({ chapters: 1 }));
   store.failStateReads = 2;
   const { session: autopilot, events } = session(store, createFakeAutopilotAi());
   await autopilot.start(ONE_CHAPTER);
   await autopilot.waitForIdle();
   const state = stateOf(store);
-  assert.equal(state.status, "error");
+  // The book's storage did not work: a recoverable pause that says so (D13), never a run that ends on an unexplained error.
+  assert.equal(state.status, "paused");
   assert.equal(state.runner, null, "the lease is released");
   assert.match(state.lastError.message, /working copy is being refreshed/);
+  assert.equal(state.lastError.errorKind, "persistence");
+  assert.equal(state.lastError.code, "persistenceFailed");
   assert.equal(state.stats.failures, 1);
   assert.equal(events.filter((event) => event.type === "insight" && event.code === "failureRetry").length, 1, "one retry, not more");
   const ended = events.filter((event) => event.type === "run-ended");
   assert.equal(ended.length, 1);
-  assert.equal(ended[0].status, "error");
+  assert.equal(ended[0].status, "paused");
+  assert.equal(ended[0].code, "persistenceFailed");
   assert.ok(!events.some((event) => event.type === "insight" && event.code === "unexpectedStop"));
   assert.equal(autopilot.running, false);
 });
 
-test("a store failure while a step commits is retried once like a network failure; other unclassified errors are still not", async () => {
+test("a store failure while a step commits is retried without a new AI call (the reply was saved as it completed); a store that keeps failing pauses the run, and the resume makes no new call (B60)", async () => {
   const store = new FlakyStore(seedBookFiles({ chapters: 1 }));
   store.failStepCommits = 1;
   const ai = createFakeAutopilotAi();
@@ -512,16 +516,24 @@ test("a store failure while a step commits is retried once like a network failur
   await autopilot.start(ONE_CHAPTER);
   await autopilot.waitForIdle();
   assert.equal(stateOf(store).status, "completed");
-  assert.equal(ai.calls.filter((call) => call.label === "autopilot:concept").length, 2, "the failed step was repeated once");
+  assert.equal(ai.calls.filter((call) => call.label === "autopilot:concept").length, 1, "the step is saved again with the reply it had: the concept is asked once");
   assert.ok(events.some((event) => event.type === "insight" && event.code === "failureRetry" && /working copy is full/.test(event.detail)));
 
   const persistent = new FlakyStore(seedBookFiles({ chapters: 1 }));
   persistent.failStepCommits = 2;
-  const failed = session(persistent, createFakeAutopilotAi());
+  const pausedAi = createFakeAutopilotAi();
+  const failed = session(persistent, pausedAi);
   await failed.session.start(ONE_CHAPTER);
   await failed.session.waitForIdle();
-  assert.equal(stateOf(persistent).status, "error");
+  assert.equal(stateOf(persistent).status, "paused");
   assert.match(stateOf(persistent).lastError.message, /working copy is full/);
+  assert.equal(stateOf(persistent).lastError.errorKind, "persistence");
+  assert.equal(pausedAi.calls.filter((call) => call.label === "autopilot:concept").length, 1);
+  // The storage works again: the resume saves the step with the reply it kept.
+  await failed.session.start({});
+  await failed.session.waitForIdle();
+  assert.equal(stateOf(persistent).status, "completed");
+  assert.equal(pausedAi.calls.filter((call) => call.label === "autopilot:concept").length, 1, "no new call on resume");
 
   assert.equal(isRetryableError(new Error("unclassified")), false, "the rule itself is unchanged for errors from elsewhere");
 });
@@ -581,7 +593,8 @@ test("when the store cannot even be read to save the end, the run still ends and
   assert.match(failed.detail, /working copy is gone/);
   const ended = events.filter((event) => event.type === "run-ended");
   assert.equal(ended.length, 1);
-  assert.equal(ended[0].status, "error");
+  assert.equal(ended[0].status, "paused", "the storage that does not work is a recoverable pause (D13)");
+  assert.equal(ended[0].code, "persistenceFailed");
   assert.ok(!events.some((event) => event.type === "insight" && event.code === "unexpectedStop"));
 });
 

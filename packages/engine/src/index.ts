@@ -22,6 +22,7 @@ export * from "./book/spoilers.js";
 export * from "./book/design-load.js";
 export * from "./book/outline-brief.js";
 export * from "./book/outline-journal.js";
+export * from "./book/legacy-drafts.js";
 
 export * from "./profiles/ghostwriter.js";
 export * from "./profiles/readers.js";
@@ -57,6 +58,8 @@ export * from "./ai/provider-error.js";
 export * from "./ai/catalog.js";
 export * from "./ai/catalog-fetch.js";
 export * from "./ai/probe.js";
+// WS2: the retry policy of the shared client (AiChainExhaustedError, effectiveAiRetryPolicy, retryWithPolicy...).
+export * from "./ai/retry.js";
 
 export * from "./director/opinion.js";
 
@@ -107,3 +110,16 @@ export * from "./editorial/index.js";
 export * from "./editorial/services.js";
 export * from "./autopilot/editorial-runs.js";
 export * from "./autopilot/existing-content.js";
+
+// WS9 (D13): the replies of the AI calls of a step saved as each completes, reused when the step is executed again.
+export * from "./checkpoints/index.js";
+
+// The three environments (mandate 2 §2, §5.2, §10; D15): consolidation per level and per unit, and the author's persistent instructions per unit.
+export * from "./editorial/consolidation/index.js";
+export * from "./editorial/instructions/index.js";
+
+// WS7 (D11): the Writing environment — the working draft, the current consolidated text and the proposed one; the Ghostwriter's point requests.
+export * from "./writing/index.js";
+
+// WS3/WS4 (D17): the Deep Research — Researchers, the three modes, providers, router, page fetcher and the one archive; the network is the host's.
+export * from "./research/index.js";

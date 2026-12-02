@@ -362,7 +362,7 @@ test("a change of anything other than the author's parts during a step is still 
   await other.configure({ options: { budgetLimit: 77 } });
   gate.resolve();
   await autopilot.waitForIdle();
-  assert.equal(ai.calls.filter((call) => call.label === "autopilot:concept").length, 2, "the step was repeated once");
+  assert.equal(ai.calls.filter((call) => call.label === "autopilot:concept").length, 1, "the step was repeated once, with the reply it had saved: its prompt did not change (D13)");
   assert.ok(events.some((event) => event.type === "insight" && event.code === "conflictRetry"));
   const final = stateOf(store);
   assert.equal(final.options.budgetLimit, 77, "the other change survived");
@@ -796,6 +796,36 @@ test("an answer to the director's question is a one-time note, unless the author
   assert.equal(stateOf(store).question.id, question.id);
 });
 
+// ─── the history of the interventions ───────────────────────────────────────
+
+test("the history of the interventions is bounded, but a note that waits for a step is never dropped from it, however many saves come after it", () => {
+  const { MAX_INTERVENTIONS, applyAnswer, reconcileAuthorChanges, serializeAutopilotState } = engine;
+  const at = new Date("2026-12-01T10:00:00.000Z");
+  const waiting = "The first note, still waiting for a step.";
+  const isWaiting = (state) => state.interventions.some((entry) => entry.text === waiting && entry.status === "pending");
+  let state = applyIntervention(createAutopilotState(at), { scope: "next_step", text: waiting }, at, "running");
+  const base = structuredClone(state);
+  for (let index = 0; index < MAX_INTERVENTIONS + 20; index += 1) state = applyIntervention(state, { scope: index % 2 ? "from_now" : "next_step", text: `save ${index}` }, at, "running");
+  assert.ok(isWaiting(state), "the note that waits is kept when the author saves more than the history holds");
+  // The notes saved after it wait too: none of them is dropped either, and the history that is over (the rules applied at once) is what is cut, oldest first.
+  const pending = state.interventions.filter((entry) => entry.status === "pending");
+  assert.equal(pending.length, 1 + (MAX_INTERVENTIONS + 20) / 2, "every note that waits is kept");
+  assert.equal(state.interventions.length, MAX_INTERVENTIONS, "the history is still bounded");
+  assert.equal(state.interventions.at(-1).text, `save ${MAX_INTERVENTIONS + 19}`, "the newest save is kept");
+  const saved = [waiting, ...Array.from({ length: MAX_INTERVENTIONS + 20 }, (_, index) => `save ${index}`)];
+  const order = state.interventions.map((entry) => saved.indexOf(entry.text));
+  assert.ok(order.every((position, index) => position >= 0 && (index === 0 || position > order[index - 1])), "in the order they were saved");
+  assert.ok(isWaiting(parseAutopilotState(serializeAutopilotState(state))), "a file read back keeps it");
+  // What a step saves carries the author's saves of meanwhile: the note that waits is kept there too.
+  const working = structuredClone(base);
+  working.stats = { ...working.stats, tasks: working.stats.tasks + 1 };
+  assert.ok(isWaiting(reconcileAuthorChanges(working, base, state).state), "a step that commits keeps it");
+  // An answer to the director's question is saved like a note: it does not push the note that waits out either.
+  const asked = { ...state, question: { id: "question-1", kind: "director", question: "Should Orrin be redeemed?", createdAt: at.toISOString() } };
+  assert.ok(isWaiting(applyAnswer(asked, { questionId: "question-1", answer: "No.", asRule: true }, at)), "an answer kept as a rule");
+  assert.ok(isWaiting(applyAnswer(asked, { questionId: "question-1", answer: "No." }, at)), "an answer kept as a note");
+});
+
 // ─── a storm of saves while a run works ─────────────────────────────────────
 
 /** A small deterministic generator, so that a failing storm can be replayed. */
@@ -819,6 +849,8 @@ async function storm(seed, { risky }) {
   const notes = [];
   const rewrites = [];
   let counter = 0;
+  /** How many interventions the author saved (notes, rules and rewrite requests): what the history would hold without its bound. */
+  let saves = 0;
   while (autopilot.running) {
     await sleep(Math.floor(random() * 6));
     if (!autopilot.running) break;
@@ -828,15 +860,18 @@ async function storm(seed, { risky }) {
       const text = `notetoken${counter}x`;
       await autopilot.intervene({ scope: "next_step", text, interrupt: risky && random() < 0.1 });
       notes.push(text);
+      saves += 1;
     } else if (pick < 0.55) {
       const text = `ruletoken${counter}x`;
       await autopilot.intervene({ scope: "from_now", text, interrupt: risky && random() < 0.1 });
       rules.push(text);
+      saves += 1;
     } else if (pick < 0.6 && risky) {
       const text = `rewritetoken${counter}x`;
       await autopilot.intervene({ scope: "rewrite", text });
       rules.push(text);
       rewrites.push(text);
+      saves += 1;
     } else if (pick < 0.8 && rules.length) {
       const index = Math.floor(random() * rules.length);
       const text = `editedtoken${counter}x`;
@@ -851,7 +886,7 @@ async function storm(seed, { risky }) {
     }
   }
   await autopilot.waitForIdle();
-  return { store, ai, events, rules, notes, rewrites, counter, state: stateOf(store), activities: (await readStoredAutopilot(store)).activities };
+  return { store, ai, events, rules, notes, rewrites, saves, counter, state: stateOf(store), activities: (await readStoredAutopilot(store)).activities };
 }
 
 test("a storm of interventions and rule edits while a run works: nothing is lost, delivered twice or repeated, whatever the timing", async () => {
@@ -880,14 +915,31 @@ test("a storm of interventions and rule edits while a run works: nothing is lost
   }
 });
 
+// A storm with rewrite requests runs long (each request rewrites chapters), and the author saves more than the history of the interventions holds
+// (`MAX_INTERVENTIONS`): what proves that no save is lost is then that the history holds every save up to its bound, and that a note leaves it only
+// once a step took it, never while it waits for one.
 test("the same storm with rewrite requests and interrupts: every save is kept and the book is still completed", async () => {
   for (const seed of [11, 12, 13, 14]) {
-    const { events, rules, notes, rewrites, counter, state } = await storm(seed, { risky: true });
-    const where = `seed ${seed}, ${counter} operations`;
+    const { ai, events, rules, notes, rewrites, saves, counter, state } = await storm(seed, { risky: true });
+    const where = `seed ${seed}, ${counter} operations, ${saves} saves`;
     assert.equal(state.status, "completed", `${where}: ${state.lastError?.message}`);
     assert.deepEqual(state.constraints, rules, `${where}: the rules are what the author left`);
-    assert.equal(state.interventions.filter((entry) => entry.scope === "next_step").length, notes.length, `${where}: every note is saved`);
-    assert.equal(state.interventions.filter((entry) => entry.scope === "rewrite").length, rewrites.length, `${where}: every rewrite request is saved`);
+    const kept = new Map(state.interventions.map((entry) => [entry.text, entry]));
+    assert.equal(kept.size, state.interventions.length, `${where}: no save is recorded twice`);
+    const waiting = state.interventions.filter((entry) => entry.status === "pending").length;
+    assert.equal(state.interventions.length, Math.min(saves, Math.max(engine.MAX_INTERVENTIONS, waiting)), `${where}: the history holds every save up to its bound, and every note that waits beyond it`);
+    const delivered = (text) => ai.calls.some((call) => call.user.includes(text));
+    for (const text of notes) {
+      const entry = kept.get(text);
+      if (entry) assert.equal(entry.scope, "next_step", `${where}: ${text}`);
+      else assert.ok(delivered(text), `${where}: ${text} left the history only after a step took it`);
+      if (!delivered(text)) assert.equal(entry?.status, "pending", `${where}: ${text}, which no step took, still waits for one`);
+    }
+    if (saves <= engine.MAX_INTERVENTIONS) assert.equal(state.interventions.filter((entry) => entry.scope === "next_step").length, notes.length, `${where}: every note is saved`);
+    const kinds = new Map([...notes.map((text) => [text, "next_step"]), ...rewrites.map((text) => [text, "rewrite"])]);
+    for (const entry of state.interventions) if (kinds.has(entry.text)) assert.equal(entry.scope, kinds.get(entry.text), `${where}: ${entry.text} is saved as what the author asked`);
+    // A rewrite request is applied when it is saved: one out of the history is still in the rules (checked above) unless the author changed it.
+    if (saves <= engine.MAX_INTERVENTIONS) assert.equal(state.interventions.filter((entry) => entry.scope === "rewrite").length, rewrites.length, `${where}: every rewrite request is saved`);
     assert.ok(!events.some((event) => event.type === "insight" && event.code === "failureRetry"), where);
   }
 });

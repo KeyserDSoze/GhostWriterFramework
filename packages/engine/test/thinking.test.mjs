@@ -228,7 +228,9 @@ test("a run whose model refuses its level stops at once, once, saying what to ch
   await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
   await session.waitForIdle();
   const state = parseAutopilotState(store.files.get("autopilot/state.json"));
-  assert.equal(state.status, "error");
+  // A permanent error ends the client's chain at once: the run pauses with what to change, recoverable (D12), and is not retried.
+  assert.equal(state.status, "paused");
+  assert.equal(state.lastError.code, "aiExhausted");
   assert.match(state.lastError.message, /does not accept a thinking level/);
   assert.equal(state.lastError.errorKind, "provider");
   assert.equal(state.lastError.errorDetail.status, 400);

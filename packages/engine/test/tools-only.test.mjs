@@ -261,7 +261,7 @@ test("the new kind is in the closed list and is read from a file, and the other 
   assert.equal(engine.normalizeErrorKind("config"), "config");
   assert.equal(engine.normalizeErrorKind("locked_decision"), "locked_decision");
   assert.equal(engine.normalizeErrorKind("nonsense"), undefined);
-  assert.equal(engine.AUTOPILOT_ERROR_KINDS.length, 15);
+  assert.equal(engine.AUTOPILOT_ERROR_KINDS.length, 16, "with `persistence` (D13)");
 });
 
 const FAST = { readers: false, readersOnPlan: false };

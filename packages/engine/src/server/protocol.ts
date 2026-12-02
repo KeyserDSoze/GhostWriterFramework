@@ -7,6 +7,7 @@ import type { BookCorrectionsDecision, ReviewBookInput, ReviseChaptersInput, Rev
 import type { ReviseAnnotationsInput } from "../autopilot/annotations.js";
 import type { AutopilotEvent, AutopilotLiveOptions, AutopilotPauseMode, AutopilotSnapshot, AutopilotStateSummary, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import type { AiCallField } from "../autopilot/calls/types.js";
+import type { AiRetryPolicyOverride } from "../ai/retry.js";
 
 /** The version of the API the personal server speaks, as `ServerInfo.apiVersion` says it. */
 export const SERVER_API_VERSION = 1;
@@ -14,6 +15,54 @@ export const DEFAULT_SERVER_PORT = 24242;
 /** Loopback port of the server's admin panel. */
 export const DEFAULT_ADMIN_PORT = 24243;
 export const SERVER_PACKAGE_NAME = "narrarium-server";
+
+/**
+ * The oldest personal server this release of Narrarium works with: the server of this release. A personal server is not asked feature by feature what it
+ * can do; an older one is asked to update, once, and nothing runs on it until it is (`serverUpdateRequired`). Raised with the release of a server whose
+ * routes or behaviour the app needs.
+ */
+export const MIN_SERVER_VERSION = "0.1.49";
+
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+/** Two numbers written in digits, compared as numbers whatever their length (no rounding past the safe integers). */
+function compareDigits(left: string, right: string): number {
+  if (left.length !== right.length) return left.length - right.length;
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** SemVer precedence of two versions `SEMVER` reads (build metadata ignored): negative when `left` is older. */
+function compareVersions(left: RegExpExecArray, right: RegExpExecArray): number {
+  for (let index = 1; index <= 3; index += 1) {
+    const order = compareDigits(left[index], right[index]);
+    if (order) return order;
+  }
+  const [a, b] = [left[4], right[4]];
+  if (!a || !b) return a ? -1 : b ? 1 : 0;
+  const partsA = a.split(".");
+  const partsB = b.split(".");
+  for (let index = 0; index < Math.max(partsA.length, partsB.length); index += 1) {
+    const [x, y] = [partsA[index], partsB[index]];
+    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
+    if (x === y) continue;
+    const [numericX, numericY] = [/^\d+$/.test(x), /^\d+$/.test(y)];
+    if (numericX && numericY) return compareDigits(x, y);
+    if (numericX !== numericY) return numericX ? -1 : 1;
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Whether a personal server that says this version (`ServerInfo.serverVersion`) must be updated before Narrarium starts a run on it: it is older than
+ * `MIN_SERVER_VERSION` (a pre-release of it included), or its version cannot be read (none, or not SemVer).
+ */
+export function serverUpdateRequired(version: string | null | undefined): boolean {
+  const found = SEMVER.exec((version ?? "").trim());
+  const minimum = SEMVER.exec(MIN_SERVER_VERSION);
+  if (!found || !minimum) return true;
+  return compareVersions(found, minimum) < 0;
+}
 
 /** Permissions of a client token. `update` (replace the server version) is granted only explicitly by the owner. */
 export const SERVER_SCOPES = ["read", "write", "run", "update"] as const;
@@ -197,6 +246,8 @@ export interface ServerAiStatus {
   promptCacheHints?: boolean;
   /** The route of every routed task, with the thinking level of each target when it sets one (`redactAiRuntimeConfig(...).taskRouting`). */
   taskRouting?: Record<string, RedactedAiTaskRoute>;
+  /** The global retry policy the server keeps, when the configuration says one (absent: the defaults); each integration says the policy it is asked with (`RedactedAiIntegration.retry`). */
+  retryPolicy?: AiRetryPolicyOverride;
 }
 
 export interface PutAiConfigRequest {

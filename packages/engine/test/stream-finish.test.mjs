@@ -51,6 +51,8 @@ function client(integrations = 1) {
   // The timeout below is under the 30 s minimum of a real call: the tests lower the minimum to keep their seconds.
   return createFetchAi(pickAiRuntimeConfig({
     costCurrency: "EUR",
+    // Each request once: how a stream ends is the subject here; how a candidate is asked again is ai-retry-policy.test.mjs's.
+    aiRetryPolicy: { retries: 0 },
     aiIntegrations: Array.from({ length: integrations }, (_, index) => ({
       id: `i${index}`,
       name: `I${index}`,
@@ -227,7 +229,7 @@ test("the stream is closed when an error chunk ends it early, even if the server
 });
 
 test("the same finish rules apply to a reply that is not streamed, where a complete body counts as ended", async () => {
-  const config = pickAiRuntimeConfig({ aiIntegrations: [{ id: "a", name: "A", provider: "openai", endpoint: "http://127.0.0.1:1/v1", apiKey: "", chatModels: [{ id: "1", name: "m", capabilities: ["default"] }] }] });
+  const config = pickAiRuntimeConfig({ aiIntegrations: [{ id: "a", name: "A", provider: "openai", endpoint: "http://127.0.0.1:1/v1", apiKey: "", chatModels: [{ id: "1", name: "m", capabilities: ["default"] }] }], aiRetryPolicy: { retries: 0 } });
   const answer = (finishReason) => createFetchAi(config, {
     fetch: async () => Response.json({ choices: [{ message: { content: "A whole scene." }, finish_reason: finishReason }], usage: { prompt_tokens: 9, completion_tokens: 4 } }),
   }).complete({ capability: "autopilot", label: "t", system: "s", user: "u" }).then((value) => ({ value }), (error) => ({ error }));

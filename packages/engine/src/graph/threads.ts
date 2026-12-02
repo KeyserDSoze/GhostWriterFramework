@@ -1,5 +1,5 @@
 import { chapterNumberFromSlug } from "../book/paths.js";
-import { FrontmatterError } from "../markdown/frontmatter.js";
+import { FrontmatterError, parseMarkdown } from "../markdown/frontmatter.js";
 import { chapterKey, newUid, readRef, sceneKey, type RefKind } from "../refs/refs.js";
 import {
   NARRATIVE_DESIGN_STATUSES,
@@ -52,7 +52,8 @@ import {
  * ```
  *
  * It is the only format read. A missing file is a file without threads; a file that does not say `schema_version: 2` is refused with a problem that says
- * so: none of its threads is read, nothing converts it, and it is never written over.
+ * so: none of its threads is read, and it is never written over. A file of the old format (one `setup` and one `payoff` for each thread, no
+ * `schema_version`) is converted only when the author asks for it (`migrateLegacyThreadsFile` of `./threads-migration.ts`), and the problem says how.
  */
 
 export const NARRATIVE_THREADS_FILE = "bible/threads.md";
@@ -196,12 +197,34 @@ export function isActiveNarrativePoint(point: Pick<NarrativeThreadPoint, "design
 
 // ─── Reading ────────────────────────────────────────────────────────────────
 
-/** Why a file is in no format this version reads, from its `schema_version`; `undefined` when it says the multi-point format. */
-function formatProblem(value: unknown): string | undefined {
+/**
+ * What a `bible/threads.md` is: missing (or empty), in the multi-point format, in the old format (no `schema_version`, or 1: `migrateLegacyThreadsFile`
+ * converts it when the author asks), in a format this version does not know, or a file whose frontmatter cannot be read.
+ */
+export type ThreadsFileFormat = "missing" | "multi-point" | "legacy" | "unknown" | "unreadable";
+
+function formatOfVersion(value: unknown): Exclude<ThreadsFileFormat, "missing" | "unreadable"> {
+  if (value === undefined || value === null || value === "") return "legacy";
   const version = typeof value === "number" ? value : Number(scalarText(value) || Number.NaN);
-  if (version === NARRATIVE_THREADS_SCHEMA_VERSION) return undefined;
+  if (version === NARRATIVE_THREADS_SCHEMA_VERSION) return "multi-point";
+  return version === 1 ? "legacy" : "unknown";
+}
+
+/** The format of a `bible/threads.md` as it is (`ThreadsFileFormat`), without reading its threads. */
+export function threadsFileFormat(content: string | null | undefined): ThreadsFileFormat {
+  if (!content?.trim()) return "missing";
+  const document = parseMarkdown(content);
+  return document.error ? "unreadable" : formatOfVersion(document.frontmatter.schema_version);
+}
+
+/** Why a file is in no format this version reads, from its `schema_version`, and whether it can be converted; `undefined` when it says the multi-point format. */
+function formatProblem(value: unknown): string | undefined {
+  const format = formatOfVersion(value);
+  if (format === "multi-point") return undefined;
   const says = value === undefined || value === null || value === "" ? "it says no schema_version" : `its schema_version is ${describe(value)}`;
-  return `${NARRATIVE_THREADS_FILE} is not in the multi-point format (schema_version ${NARRATIVE_THREADS_SCHEMA_VERSION}): ${says}, so none of its threads is read. Write it again in that format, each thread with its points`;
+  const refused = `${NARRATIVE_THREADS_FILE} is not in the multi-point format (schema_version ${NARRATIVE_THREADS_SCHEMA_VERSION}): ${says}, so none of its threads is read.`;
+  if (format === "unknown") return `${refused} This version of Narrarium does not know that format (a newer one may have written it), so it cannot be converted`;
+  return `${refused} It is in the old format (one setup and one payoff for each thread) and can be converted, keeping every id, title, note, status and key: «Convert to the multi-point format» in the Network or in the threads of the Bible, or edit_network with migrate: true`;
 }
 
 function readPoint(raw: unknown, threadId: string, index: number, problems: string[]): NarrativeThreadPoint | null {

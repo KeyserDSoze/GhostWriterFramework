@@ -38,7 +38,7 @@ threads:
 Notes the author keeps.
 `;
 
-test("a file that is not in the multi-point format is refused with a problem and never converted; a missing file is an empty one", async () => {
+test("a file that is not in the multi-point format is refused with a problem and never converted while it is read (only migrateLegacyThreadsFile converts, on request); a missing file is an empty one", async () => {
   const reading = graph.readNarrativeThreads(OLD_FORMAT);
   assert.deepEqual(reading.value, { threads: [], notes: "Notes the author keeps." }, "none of its threads is read");
   assert.equal(reading.problems.length, 1);
