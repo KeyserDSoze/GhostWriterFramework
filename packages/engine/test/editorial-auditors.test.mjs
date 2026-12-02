@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as engine from "../dist/index.js";
+import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+
+// The auditors of the quality engine in an editorial loop: each selected one is a call of its own with its mandate; a sentinel whose job a
+// selected auditor does is not called twice; an auditor that is missing or disabled is skipped with its reason; a finding quotes the text or is
+// general — never an invented quote; the Devil's Advocate stays a provocateur.
+
+const NOW = new Date("2026-12-01T10:00:00.000Z");
+
+function book(extra = {}) {
+  return new MemoryBookStore({
+    ...seedBookFiles({ chapters: 2 }),
+    "chapters/001-one/chapter.md": "---\ntype: chapter\nid: chapter:001-one\nnumber: 1\ntitle: One\n---\n\n# One\n",
+    "chapters/001-one/001-a.md": "---\ntype: paragraph\nid: paragraph:001-one:001-a\nchapter: chapter:001-one\nnumber: 1\ntitle: A\n---\n\nMira was very sad. The tide came in.\n",
+    ...extra,
+  });
+}
+
+async function run(store, participants, ai) {
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "chapter-writing", mode: "review", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false, ...participants } }, { createdBy: "author" });
+  assert.deepEqual(created.problems, []);
+  return engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), now: () => NOW }, created.state.config.runId);
+}
+
+test("each selected auditor is its own call; the sentinel it covers is skipped; a missing one is skipped with its reason; the Devil's Advocate is a provocateur (A35, A42, A53)", async () => {
+  const store = book();
+  const ai = createFakeAutopilotAi();
+  const state = await run(store, { provocateurs: ["devils-advocate"], sentinels: ["continuity-keeper"], auditors: ["auditor:show-dont-tell", "auditor:continuity-keeper", "auditor:custom:nobody"] }, ai);
+  const labels = ai.calls.map((request) => request.label);
+  assert.equal(labels.filter((label) => label === "editorial:auditor:auditor:show-dont-tell").length, 1);
+  assert.equal(labels.filter((label) => label === "editorial:auditor:auditor:continuity-keeper").length, 1);
+  assert.ok(labels.includes("editorial:provocateur:devils-advocate"), "the Devil's Advocate is called as a provocateur");
+  assert.ok(!labels.some((label) => label === "editorial:sentinel:continuity-keeper"), "the covered sentinel is not called");
+  const steps = Object.values(state.steps ?? {});
+  const skipped = (participant) => steps.find((entry) => entry.participant === participant && entry.outcome?.status === "skipped") ?? state.rounds.flatMap((round) => round.skipped ?? []).find((entry) => entry.participant === participant);
+  const covered = JSON.stringify(state).match(/Its job is done by the auditor auditor:continuity-keeper/);
+  assert.ok(covered, "the skip of the covered sentinel says why");
+  assert.match(JSON.stringify(state), /auditor «auditor:custom:nobody» is missing/);
+  void skipped;
+  const showDontTell = ai.calls.find((request) => request.label === "editorial:auditor:auditor:show-dont-tell");
+  assert.equal(showDontTell.json.name, "submit_audit_findings");
+  assert.match(showDontTell.system, /Show, don't tell|show-dont-tell/i);
+});
+
+test("an auditor's finding quotes the text under review or is general: a quote that is not there is never kept as evidence", async () => {
+  const store = book();
+  // The auditor quotes the first sentence of the version it is given (the run's own candidate), and invents another.
+  let quoted = "";
+  const ai = createFakeAutopilotAi({
+    editorialVersion: (request) => {
+      const key = /=== SCENE (\d+) \[([^\]]+)\]/.exec(request.user)?.[2] ?? "new-1";
+      return { unchanged: false, rationale: "A sharper scene.", version: { scenes: [{ key, number: 1, title: "A", mode: "rewrite", text: "Mira was very sad. The tide came in over the stones. Orrin waited by the boats." }] } };
+    },
+    auditFindings: (request) => {
+    const text = request.user.slice(request.user.indexOf("THE TEXT UNDER AUDIT"));
+    quoted = /(Mira was very sad\.)/.exec(text)?.[1] ?? "";
+    return { findings: [
+      { description: "The sadness is told, not shown.", quote: quoted, kind: "style", severity: "medium", certainty: "probable", category: "telling" },
+      { description: "An invented passage.", quote: "The moon screamed at the harbour.", kind: "semantic", severity: "high", certainty: "confirmed", category: "telling" },
+    ] };
+  } });
+  const state = await run(store, { auditors: ["auditor:show-dont-tell"] }, ai);
+  const findings = state.rounds.flatMap((round) => round.findings).filter((finding) => finding.by.role === "auditor");
+  assert.equal(findings.length, 2);
+  assert.ok(quoted.length > 10, quoted);
+  const anchored = findings.find((finding) => /told, not shown/.test(finding.idea));
+  assert.equal(anchored.evidence, quoted);
+  const invented = findings.find((finding) => /invented passage/.test(finding.idea));
+  assert.ok(!invented.evidence || !/moon screamed/.test(invented.evidence), "the invented quote is not evidence");
+});

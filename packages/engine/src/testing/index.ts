@@ -209,6 +209,8 @@ export interface FakeAiOptions {
   editorialDecision?: (request: AiRequest) => Record<string, unknown>;
   /** The Director's choice between two versions (default: the second, B). */
   versionChoice?: (request: AiRequest) => Record<string, unknown>;
+  /** The reply of an auditor (`submit_audit_findings`) of the quality engine; none by default. */
+  auditFindings?: (request: AiRequest) => Record<string, unknown>;
   /** The analysis of the structure of a design, by the number of the call (default: no finding). */
   coherence?: (call: number, user: string) => Record<string, unknown>;
   /** «Review and complete»: what the architect proposes for the chapters asked (default: every missing field of each, a finding each, and one character for the first). */
@@ -599,7 +601,7 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
       case "director_version_choice":
         return options.versionChoice?.(request) ?? { choice: "B", rationale: "The second version keeps the voice and fixes the pacing.", strengths: { A: ["The voice"], B: ["The pacing", "The voice"] }, weaknesses: { A: ["A slow middle"], B: [] }, risks: [], evidence: [], decision_applicable: true };
       case "submit_audit_findings":
-        return { findings: [], proposals: [] };
+        return options.auditFindings?.(request) ?? { findings: [], proposals: [] };
       default:
         return {};
     }

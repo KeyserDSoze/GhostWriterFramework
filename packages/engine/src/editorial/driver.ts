@@ -11,6 +11,8 @@ import { candidatePayloadPath, readCandidateFile, readEditorialRun, runStatePath
 import { newEditorialRunState, recordStep, stopRun, type EditorialStepOutcome } from "./state.js";
 import { executeEditorialStep, stepSummary, type EditorialStepPorts } from "./steps.js";
 import { finalizeEditorialRun } from "./finalize.js";
+import { editorialDefaults } from "./defaults.js";
+import { graphContextProvider } from "./providers.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialStep } from "./types.js";
 
 /**
@@ -146,7 +148,8 @@ export async function driveEditorialRun(ports: EditorialDriverPorts, runId: stri
     phases += 1;
     const material = await loadEditorialMaterial(ports.store, state);
     const payloads = await loadEditorialPayloads(ports.store, state);
-    const context: EditorialPlannerContext = { ...(ports.plannerContext?.(state, material) ?? {}), elapsedMinutes: state.usage.ms / 60_000 };
+    const defaults = await editorialDefaults(ports.store, state, material, { auditors: !ports.auditors, plannerContext: !ports.plannerContext });
+    const context: EditorialPlannerContext = { ...(ports.plannerContext?.(state, material) ?? defaults.plannerContext ?? {}), elapsedMinutes: state.usage.ms / 60_000 };
     const stop = ports.stopRequested?.() ?? (ports.signal?.aborted ? "cancel" : undefined);
     if (stop) context.stopRequested = stop;
     const plan = planEditorialSteps({ ...state, status: "running" }, context);
@@ -166,7 +169,8 @@ export async function driveEditorialRun(ports: EditorialDriverPorts, runId: stri
     }
     state = { ...state, status: "running" };
     for (const step of plan.steps) ports.onEvent?.({ type: "step-started", runId, step });
-    const results = await pool(plan.steps, state.config.limits.concurrency, (step) => executeEditorialStep(ports, state, step, material, payloads).catch((error): { outcome: EditorialStepOutcome; files: BookFileChange[] } => ({ outcome: { status: "failed", reason: error instanceof Error ? error.message : String(error) }, files: [] })));
+    const stepPorts: EditorialStepPorts = { ...ports, ...(defaults.auditors ? { auditors: defaults.auditors } : {}), providers: { graph: graphContextProvider(ports.store), ...ports.providers } };
+    const results = await pool(plan.steps, state.config.limits.concurrency, (step) => executeEditorialStep(stepPorts, state, step, material, payloads).catch((error): { outcome: EditorialStepOutcome; files: BookFileChange[] } => ({ outcome: { status: "failed", reason: error instanceof Error ? error.message : String(error) }, files: [] })));
     // A run cancelled while its calls were on their way writes nothing of them: the cancellation is all that is committed.
     if ((ports.stopRequested?.() ?? (ports.signal?.aborted ? "cancel" : undefined)) === "cancel") {
       const cancelled = stopRun(state, "cancelled", "cancelled", "The run was cancelled; the replies that arrived after it were not kept.", now());

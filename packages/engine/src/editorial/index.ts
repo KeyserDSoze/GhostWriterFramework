@@ -16,3 +16,5 @@ export * from "./changes/index.js";
 export * from "./versions/index.js";
 export * from "./finalize.js";
 export * from "./providers.js";
+export * from "./auditors.js";
+export * from "./defaults.js";

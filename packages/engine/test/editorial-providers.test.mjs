@@ -58,3 +58,23 @@ test("a run of a member book carries the saga block in the prompts of its agents
   assert.equal(engine.bookSagaRef(book.files.get("book.md")), `saga:${SG}`);
   assert.equal(engine.bookSagaRef("---\ntype: book\n---\n"), null);
 });
+
+test("the narrative network's obligations of a chapter reach its ghostwriter, never a reader of a first reading (A49, A50)", async () => {
+  const files = seedBookFiles({ chapters: 2 });
+  const store = new MemoryBookStore({
+    ...files,
+    "chapters/001-one/chapter.md": "---\ntype: chapter\nid: chapter:001-one\nnumber: 1\ntitle: One\n---\n\n# One\n",
+    "chapters/001-one/001-a.md": "---\ntype: paragraph\nid: paragraph:001-one:001-a\nchapter: chapter:001-one\nnumber: 1\ntitle: A\n---\n\nThe tide came in.\n",
+    "bible/threads.md": "---\ntype: bible\nid: bible:threads\nthreads:\n  - id: t-001\n    title: The broken lantern\n    setup:\n      chapter: 1\n      note: The lantern cracks in the storm.\n    payoff:\n      chapter: 2\n      note: The cracked lantern is the signal.\n    status: open\n---\n",
+  });
+  const ai = createFakeAutopilotAi();
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: ["standard-general"], auditors: [], weaver: false } }, { createdBy: "author" });
+  assert.deepEqual(created.problems, []);
+  await engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), now: () => NOW }, created.state.config.runId);
+  const writer = ai.calls.find((request) => request.label === "editorial:chapter-writing:materialize");
+  assert.ok(writer, ai.calls.map((request) => request.label).join(", "));
+  assert.match(writer.system + writer.user, /WHAT THIS CHAPTER MUST PLANT/);
+  assert.match(writer.system + writer.user, /The lantern cracks in the storm\./);
+  const reader = ai.calls.find((request) => request.label.startsWith("editorial:reader"));
+  if (reader) assert.doesNotMatch(reader.system + reader.user, /lantern cracks|NARRATIVE NETWORK/);
+});

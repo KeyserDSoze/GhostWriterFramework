@@ -7,6 +7,8 @@ import { editorialServicesFor } from "../editorial/services.js";
 import { recordStep, stopRun, type EditorialStepOutcome } from "../editorial/state.js";
 import { executeEditorialStep, stepSummary } from "../editorial/steps.js";
 import { finalizeEditorialRun } from "../editorial/finalize.js";
+import { editorialDefaults } from "../editorial/defaults.js";
+import { graphContextProvider } from "../editorial/providers.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
 import { isItalian } from "../util/text.js";
 import type { TaskContext, TaskResult } from "./tasks.js";
@@ -118,7 +120,8 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const services = editorialServicesFor(ctx.bookId);
   const material = await loadEditorialMaterial(ctx.store, run, { snapshot: ctx.snapshot });
   const payloads = await loadEditorialPayloads(ctx.store, run);
-  const context = { ...(services.plannerContext?.(run, material) ?? {}), elapsedMinutes: run.usage.ms / 60_000 };
+  const defaults = await editorialDefaults(ctx.store, run, material, { auditors: !services.auditors, plannerContext: !services.plannerContext });
+  const context = { ...(services.plannerContext?.(run, material) ?? defaults.plannerContext ?? {}), elapsedMinutes: run.usage.ms / 60_000 };
   const plan = planEditorialSteps({ ...run, status: "running" }, context);
   for (const skip of plan.skips ?? []) run = recordStep(run, skip.step, { status: "skipped", reason: skip.reason }, at);
   const changes: BookFileChange[] = [];
@@ -137,7 +140,7 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const outcomes: Array<{ outcome: EditorialStepOutcome; files: BookFileChange[] }> = [];
   for (const step of plan.steps) {
     // The autopilot's own client: its route, its record, its costs and its budget; the step's signal stops a call on a pause.
-    outcomes.push(await executeEditorialStep({ ai: ctx.ai, now: ctx.now, signal: ctx.signal, ...(services.research ? { research: services.research } : {}), ...(services.auditors ? { auditors: services.auditors(run, material) } : {}), ...(services.providers ? { providers: services.providers } : {}) }, run, step, material, payloads));
+    outcomes.push(await executeEditorialStep({ ai: ctx.ai, now: ctx.now, signal: ctx.signal, ...(services.research ? { research: services.research } : {}), ...(services.auditors ? { auditors: services.auditors(run, material) } : defaults.auditors ? { auditors: defaults.auditors } : {}), providers: { graph: graphContextProvider(ctx.store), ...services.providers } }, run, step, material, payloads));
   }
   for (const [index, step] of plan.steps.entries()) {
     run = recordStep(run, step, outcomes[index].outcome, at);
