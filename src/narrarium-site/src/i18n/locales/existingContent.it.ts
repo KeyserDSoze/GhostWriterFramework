@@ -21,6 +21,17 @@ const existingContentIt = {
       replace: "Autorizzi la versione finale valida a sostituire quella attiva senza confronto: l'originale viene archiviato e resta recuperabile, una versione non valida non sostituisce nulla.",
     },
     frozen: "Un capitolo congelato non viene mai toccato da queste scelte: decidi tu, dai capitoli congelati.",
+    chapters: {
+      title: "Scelte diverse per alcuni capitoli",
+      hint: "Un capitolo può seguire una scelta diversa da quella del libro: ciò che scegli qui vale per lui.",
+      chapter: "Capitolo",
+      synopsis: "La sua voce della Sinossi",
+      prose: "La sua prosa",
+      asBook: "Come il libro",
+      add: "Aggiungi la scelta",
+      item: "Capitolo {{number}}: {{title}}",
+      remove: "Togli la scelta del capitolo {{number}}",
+    },
     run: {
       title: "Lavora su ciò che esiste",
       hint: "Avvia giri editoriali sulle parti che scegli, con le scelte qui sopra. Qui non si scrive nulla di ciò che manca: è il lavoro ordinario dell'autopilot.",

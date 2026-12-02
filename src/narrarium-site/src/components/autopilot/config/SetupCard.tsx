@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Github, Loader2, Play, Rocket, Save, RotateCcw } from "lucide-react";
-import { BookConflictError, DEFAULT_BRIEF, DEFAULT_OPTIONS, FROZEN_EDITS_MODES, autopilotPresetSkeleton, effectivePublish, type AutopilotBrief, type AutopilotLiveOptions, type AutopilotOptions, type AutopilotPublishMode, type AutopilotState, type StartOptions } from "narrarium-engine";
+import { BookConflictError, DEFAULT_BRIEF, chapterNumberFromSlug, DEFAULT_OPTIONS, FROZEN_EDITS_MODES, autopilotPresetSkeleton, effectivePublish, type AutopilotBrief, type AutopilotLiveOptions, type AutopilotOptions, type AutopilotPublishMode, type AutopilotState, type StartOptions } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ConfigOverview, type SynopsisOnlyOutcome } from "@/components/autopilot/config/ConfigOverview";
@@ -157,6 +157,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
   }, [outline, state, ready, fallback]);
 
   const patchOptions = (patch: Partial<AutopilotOptions>) => { setOptions((current) => ({ ...current, ...patch })); setDirty(true); };
+  const existingChapters = useMemo(() => (structure?.chapters ?? []).map((entry) => ({ number: chapterNumberFromSlug(entry.slug) ?? 0, title: entry.title })).filter((entry) => entry.number > 0), [structure]);
   const retryChange = (next: RetryLaterForm) => { setRetry(next); setDirty(true); };
   const reviewChange = (next: ReviewForm) => { setReview(next); setDirty(true); };
   const reviewReading = readReviewForm(review);
@@ -372,7 +373,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
             </div>
             <p id="autopilot-frozen-edits-hint" className="text-xs text-muted-foreground">{frozenUnsupported ? t("autopilot.config.frozenEdits.oldServer", { version: FROZEN_SERVER_VERSION }) : t("autopilot.config.frozenEdits.hint")}</p>
           </fieldset>
-          <ExistingContentCard value={options.existing} onChange={(existing) => patchOptions({ existing })} disabled={locked} unsupported={existingUnsupported} />
+          <ExistingContentCard value={options.existing} onChange={(existing) => patchOptions({ existing })} disabled={locked} unsupported={existingUnsupported} chapters={existingChapters} />
           <ExistingContentRun book={book} branch={branch} structure={structure} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked || disabled} unsupported={existingUnsupported} />
         </div>
       ),

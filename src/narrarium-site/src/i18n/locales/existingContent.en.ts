@@ -21,6 +21,17 @@ const existingContentEn = {
       replace: "You authorise the final valid version to replace the active one without a comparison: the original is archived and recoverable, an invalid version replaces nothing.",
     },
     frozen: "A frozen chapter is never touched by these choices: you decide about it with the frozen chapters.",
+    chapters: {
+      title: "Different choices for some chapters",
+      hint: "A chapter can follow another choice than the book's: what you choose here wins for it.",
+      chapter: "Chapter",
+      synopsis: "Its Synopsis entry",
+      prose: "Its prose",
+      asBook: "As the book",
+      add: "Add the choice",
+      item: "Chapter {{number}}: {{title}}",
+      remove: "Remove the choice of chapter {{number}}",
+    },
     run: {
       title: "Work on what exists",
       hint: "Starts editorial runs on the parts you choose, with the choices above. Nothing missing is written here: that is the autopilot's ordinary work.",
