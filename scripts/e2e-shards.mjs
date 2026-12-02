@@ -56,6 +56,10 @@ export const E2E_SECONDS = {
   "e2e/synopsis-by-hand.spec.ts": 5,
   "e2e/consolidation.spec.ts": 4,
   "e2e/selective-autopilot.spec.ts": 8,
+  // Estimated before their first run (B69, B70): one book from its Synopsis to a review (two editorial runs on the stub, a merge, the Ghostwriter and ten
+  // pages); a saga's written volume reopened, researched and changed by one proposal (no run).
+  "e2e/full-book.spec.ts": 60,
+  "e2e/saga-written-volume.spec.ts": 30,
 };
 export const DEFAULT_SECONDS = 15;
 

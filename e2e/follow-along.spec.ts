@@ -13,7 +13,7 @@ const GLASS = { id: "book-glass", repo: "e2e-local-glass", name: "The Glass Harb
 
 let ai: StubProvider;
 
-test.beforeAll(async () => { ai = await startProvider({ delayMs: 1000, chapters: 2, scenes: 2 }); });
+test.beforeAll(async () => { ai = await startProvider({ delayMs: 2000, chapters: 2, scenes: 2 }); });
 test.afterAll(async () => { await ai.close(); });
 
 const launcher = (page: Page) => page.getByRole("button", { name: /^Show what the autopilot is doing/ });

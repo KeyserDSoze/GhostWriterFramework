@@ -112,161 +112,161 @@ Prior status = the first run's claim (targeted local tests only, never a full ru
 
 | ID | Prior status (run 1) | Prior evidence | Prior notes | Mandate-2 WS | Now |
 |---|---|---|---|---|---|
-| A01 | G | sagaLibrary (standalone books), existing suites | A book without a saga behaves as before; threads v1 no longer read (D9) | WS10 | re-verify |
-| A02 | G | sagaLibrary | New book / New saga in the library | WS10 | re-verify |
-| A03 | G | sagaActions, sagaPage | Add, reorder (reading order only), remove without deleting, repair half-done links | WS10 | re-verify |
-| A04 | G | saga-scope, editorial-providers | Saga Constitution and shared canon with provenance in the agents' prompts | WS10 | re-verify |
-| A05 | G | saga-scope | Conflicts are listed for the author, never overridden | WS10 | re-verify |
-| A06 | G | saga (access), sagaActions, sagaCanonSection (A06) | A saga is opened only from the library by the uid the book names | WS10 | re-verify |
-| A07 | G | saga (reading projection), saga-scope | Reader position hides later volumes | WS10 | re-verify |
-| A08 | G | saga (promises), narrative-graph (expected resolution) | A promise paid in a later volume is not missing | WS10 | re-verify |
-| A09 | G | autopilot-overview (A09), server autopilot-start (A09) | A normal start on a book with no description begins with the overview run | WS5/WS10 | re-verify |
-| A10 | G | editorial-finalize (delegate), autopilot-overview (§9.1 delegated overview → ordinary planning), compareSynopsisDrafts (book target) | Overview compared, chosen by hand or by the Director | WS5/WS10 | re-verify |
-| A11 | G | editorial-design-shape (A11) | Mode complete never rewrites an existing entry | WS5/WS10 | re-verify |
-| A12 | G | editorial-finalize (A12), existing-content | Candidates outside outline/; active untouched | WS5/WS10 | re-verify |
-| A13 | G | existing-content (A13) | «Work on what exists» over written chapters: the entry's run says which prose a change leaves to rewrite | WS5/WS10 | re-verify |
-| A14 | G | editorial-design-shape (A14) | Scripted dialogue or prose refused and asked again | WS5/WS10 | re-verify |
-| A15 | G | editorial-design-shape (A15) | Scene plan starts from the scenes' uids; adds/removes/reorders said | WS5/WS10 | re-verify |
-| A16 | G | editorial-finalize (A16), existing-content, existingContentRun | Prose in drafts/, finals untouched | WS7 | re-verify |
-| A17 | G | editorial-finalize (A17), editorial-versions | An author's draft is archived, never overwritten | WS7 | re-verify |
-| A18 | G | editorial-finalize (A18), existingContentRun | Replace archives the original; frozen held | WS7 | re-verify |
-| A19 | G | existing-content (A19) | Keep: no run, no writer call | WS10 | re-verify |
-| A20 | G | editorial-finalize (A20) | Delegate: real blind Director call; lock holds | WS10 | re-verify |
-| A21 | G | compareSynopsisDrafts | Two columns from md | WS8 | re-verify |
-| A22 | G | compareSynopsisDrafts | Stacked under md, no horizontal scroll | WS8 | re-verify |
-| A23 | G | editorial-versions (keepCurrentChanges), compareSynopsisDrafts | Zero AI calls | WS8 | re-verify |
-| A24 | G | editorial-versions (useDraftChanges), compareSynopsisDrafts | Restore version kept; recorded as a ChangeSet | WS8 | re-verify |
-| A25 | G | editorial-versions (director choice), editorial-finalize, compareSynopsisDrafts | Real AI call, blind, versions framed as data | WS8 | re-verify |
-| A26 | G | editorial-finalize (unusable reply applies nothing), compare tests |  | WS8 | re-verify |
-| A27 | G | compareSynopsisDrafts | Third candidate not applied | WS8 | re-verify |
-| A28 | G | editorial-versions (compare/promote), compareProseDrafts, compareSwitchDraftFinal |  | WS7 | re-verify |
-| A29 | G | editorial-versions (atomic promotion, failing commit changes nothing) |  | WS7 | re-verify |
-| A30 | G | editorial-versions (stale), compare tests |  | WS7 | re-verify |
-| A31 | G | compareSynopsisDrafts (bulk) |  | WS8 | re-verify |
-| A32 | G | editorial-dependencies | Pending / stale / clear; never applied while pending | WS10 | re-verify |
-| A33 | G | editorial-planner | Exact vs up-to | WS3/WS10 | re-verify |
-| A34 | G | editorial-planner, design-run, design-review-rewrite | Final decision inside round N | WS3/WS10 | re-verify |
-| A35 | G | editorial-driver, editorial-auditors | One call per participant | WS3/WS10 | re-verify |
-| A36 | G | editorial-driver | Decisions carried to the writer | WS3/WS10 | re-verify |
-| A37 | G | editorial-driver, editorial-inputs | Readers get only the text | WS3/WS10 | re-verify |
-| A38 | G | editorial-finalize (A38), editorial-memory | Rejected ideas told to the next runs; reopen with reason | WS3/WS10 | re-verify |
-| A39 | G | editorial-memory, memoryCompaction, memoryView | Archive keeps decisions | WS10 | re-verify |
-| A40 | G | editorial-driver | Cancel writes no late reply; resume skips done steps | WS9 | re-verify |
-| A41 | G | editorial-planner, editorial-driver | Budget shared; unknown cost stays unknown | WS2/WS9 | re-verify |
-| A42 | G | editorial-planner, editorial-auditors | Skips with reasons | WS3/WS10 | re-verify |
-| A43 | — | (D9) | Superseded: no v1 threads exist any more; a file that is not v2 is refused with a clear problem | WS1 | G (WS1: migration, not dual format) |
-| A44 | G | refs, narrative-graph | uids kept through renames | WS10 | re-verify |
-| A45 | G | narrative-graph | Multi setup/payoff, shared points, cross-book | WS10 | re-verify |
-| A46 | G | narrative-graph (checks) | Intentional exceptions | WS10 | re-verify |
-| A47 | G | narrative-graph (evidence status) |  | WS10 | re-verify |
-| A48 | G | narrative-graph (knowledge) |  | WS10 | re-verify |
-| A49 | G | narrative-graph (contracts), editorial-providers | Obligations reach the writer | WS10 | re-verify |
-| A50 | G | narrative-graph | Arcs, promises, causality, voices, glossary | WS10 | re-verify |
-| A51 | G | networkView, networkLarge, networkChapterPanel | Matrix, graph, timelines, issues, curve, impact; bounded windows | WS10 | re-verify |
-| A52 | G | quality-auditors (evaluation style), auditorsPage |  | WS3 | re-verify |
-| A53 | G | quality-auditors, editorial-auditors | Custodians are auditors; Devil's Advocate a provocateur | WS3 | re-verify |
-| A54 | P | quality-auditors (mandate), editorial-auditors (anchoring) | The judgement is the model's: mandate and pipeline verified, not the model | WS3 | re-verify |
-| A55 | G | quality-report, auditLifecycle, editorial-auditors (loop findings in the same report) |  | WS10 | re-verify |
-| A56 | G | quality-findings, auditLifecycle | Resolve starts finding-resolution; Verify on changed text | WS10 | re-verify |
-| A57 | G | quality-findings | Stale and safe re-anchoring | WS10 | re-verify |
-| A58 | G | editorial-driver, researchEditorialPort | Same Deep Research, same archive | WS4 | re-verify |
-| A59 | G | editorial-driver, researchProvenance | Reuse, provenance, no canon change | WS4 | re-verify |
-| A60 | G | editorial-driver | Unavailable / failed / insufficient said, nothing invented | WS4 | re-verify |
-| A61 | G | editorial-research-guard | Secrets and internal addresses never sent | WS4 | re-verify |
-| A62 | G | editorial-regressions | Earlier version kept, regression recorded | WS10 | re-verify |
-| A63 | G | quality-comparison, editorial-versions | Blind A/B with seed | WS10 | re-verify |
-| A64 | G | editorial-sandbox, sandboxAlternatives, sandboxFiles, sandboxRuns, sandboxCompare |  | WS10 | re-verify |
-| A65 | G | narrative-graph (impact) | UI in the Network view | WS10 | re-verify |
-| A66 | G | editorial-changes | No partial write; undo refuses later changes | WS10 | re-verify |
-| A67 | G | editorial-changes (multi-repo journal) |  | WS10 | re-verify |
-| A68 | G | editorial-inputs | Notes and real feedback; protected passages | WS10 | re-verify |
-| A69 | G | narrative-graph (curve), networkView | Indicative curve with provenance | WS10 | re-verify |
-| A70 | P | narrative-graph-storage (idempotent), saga, editorial-memory | Sync of saga books relies on the book machinery | WS1/WS10 | re-verify |
-| A71 | G | reader-editorial-privacy (reader) | Reader shows finals and canon only | WS10 | re-verify |
-| A72 | G | server mcp-editorial, mcp-graph, mcp-memory, mcp-quality | Same engine contracts; the SDK (core-based) is unchanged | WS10 | re-verify |
-| A73 | T | e2e/editorial-path.spec.ts | Written; first run on GitHub | WS10/WS11 | re-verify |
-| A74 | T | e2e/editorial-written-book.spec.ts | Written; first run on GitHub | WS10/WS11 | re-verify |
-| A75 | — | CI (component tests, E2E, basename, bundle budgets) |  | WS11 | re-verify |
-| A76 | G | vision, editorial-memory, narrative-graph, saga, quality (fail-closed readers) |  | WS1/WS6 | re-verify |
-| A77 | G | narrative-graph (visibility), editorial-providers (readers), editorial-sandbox, sandboxAlternatives, mcp-graph (default projection) | Sandboxes never searched as the book | WS10 | re-verify |
-| A78 | — | CI release gate |  | WS12 | re-verify |
+| A01 | G | sagaLibrary (standalone books), existing suites | A book without a saga behaves as before; threads v1 no longer read (D9) | WS10 | G — full suites green, prior evidence holds |
+| A02 | G | sagaLibrary | New book / New saga in the library | WS10 | G — full suites green, prior evidence holds |
+| A03 | G | sagaActions, sagaPage | Add, reorder (reading order only), remove without deleting, repair half-done links | WS10 | G — full suites green, prior evidence holds |
+| A04 | G | saga-scope, editorial-providers | Saga Constitution and shared canon with provenance in the agents' prompts | WS10 | G — full suites green, prior evidence holds |
+| A05 | G | saga-scope | Conflicts are listed for the author, never overridden | WS10 | G — full suites green, prior evidence holds |
+| A06 | G | saga (access), sagaActions, sagaCanonSection (A06) | A saga is opened only from the library by the uid the book names | WS10 | G — full suites green, prior evidence holds |
+| A07 | G | saga (reading projection), saga-scope | Reader position hides later volumes | WS10 | G — full suites green, prior evidence holds |
+| A08 | G | saga (promises), narrative-graph (expected resolution) | A promise paid in a later volume is not missing | WS10 | G — full suites green, prior evidence holds |
+| A09 | G | autopilot-overview (A09), server autopilot-start (A09) | A normal start on a book with no description begins with the overview run | WS5/WS10 | G — autopilot-overview (engine) + autopilot-start (server) |
+| A10 | G | editorial-finalize (delegate), autopilot-overview (§9.1 delegated overview → ordinary planning), compareSynopsisDrafts (book target) | Overview compared, chosen by hand or by the Director | WS5/WS10 | G — autopilot-overview §9.1 + compareSynopsisDrafts |
+| A11 | G | editorial-design-shape (A11) | Mode complete never rewrites an existing entry | WS5/WS10 | G — full suites green, prior evidence holds |
+| A12 | G | editorial-finalize (A12), existing-content | Candidates outside outline/; active untouched | WS5/WS10 | G — full suites green, prior evidence holds |
+| A13 | G | existing-content (A13) | «Work on what exists» over written chapters: the entry's run says which prose a change leaves to rewrite | WS5/WS10 | G — existing-content (impact of a change over written chapters) |
+| A14 | G | editorial-design-shape (A14) | Scripted dialogue or prose refused and asked again | WS5/WS10 | G — full suites green, prior evidence holds |
+| A15 | G | editorial-design-shape (A15) | Scene plan starts from the scenes' uids; adds/removes/reorders said | WS5/WS10 | G — full suites green, prior evidence holds |
+| A16 | G | editorial-finalize (A16), existing-content, existingContentRun | Prose in drafts/, finals untouched | WS7 | G — writing proposals outside drafts/ (D11), finals untouched |
+| A17 | G | editorial-finalize (A17), editorial-versions | An author's draft is archived, never overwritten | WS7 | G — the author's draft never moved or overwritten (writing-proposals) |
+| A18 | G | editorial-finalize (A18), existingContentRun | Replace archives the original; frozen held | WS7 | G — promotion of a valid candidate archives the original; invalid not promoted |
+| A19 | G | existing-content (A19) | Keep: no run, no writer call | WS10 | G — full suites green, prior evidence holds |
+| A20 | G | editorial-finalize (A20) | Delegate: real blind Director call; lock holds | WS10 | G — full suites green, prior evidence holds |
+| A21 | G | compareSynopsisDrafts | Two columns from md | WS8 | G — compareSynopsisDrafts + phone-layout E2E (side by side on a wide screen) |
+| A22 | G | compareSynopsisDrafts | Stacked under md, no horizontal scroll | WS8 | G — phone-layout E2E (stacked, no sideways scroll, ≥12px text) |
+| A23 | G | editorial-versions (keepCurrentChanges), compareSynopsisDrafts | Zero AI calls | WS8 | G — full suites green, prior evidence holds |
+| A24 | G | editorial-versions (useDraftChanges), compareSynopsisDrafts | Restore version kept; recorded as a ChangeSet | WS8 | G — full suites green, prior evidence holds |
+| A25 | G | editorial-versions (director choice), editorial-finalize, compareSynopsisDrafts | Real AI call, blind, versions framed as data | WS8 | G — Director's choice observed through the routed provider (compareSynopsisDrafts) |
+| A26 | G | editorial-finalize (unusable reply applies nothing), compare tests |  | WS8 | G — full suites green, prior evidence holds |
+| A27 | G | compareSynopsisDrafts | Third candidate not applied | WS8 | G — merge C never applied until approved (version-merge, compare-merge E2E) |
+| A28 | G | editorial-versions (compare/promote), compareProseDrafts, compareSwitchDraftFinal |  | WS7 | G — prose comparison at scene/chapter level |
+| A29 | G | editorial-versions (atomic promotion, failing commit changes nothing) |  | WS7 | G — writing-promotion: a failure on one scene leaves nothing half done |
+| A30 | G | editorial-versions (stale), compare tests |  | WS7 | G — stale proposals refused until compared again |
+| A31 | G | compareSynopsisDrafts (bulk) |  | WS8 | G — full suites green, prior evidence holds |
+| A32 | G | editorial-dependencies | Pending / stale / clear; never applied while pending | WS10 | G — full suites green, prior evidence holds |
+| A33 | G | editorial-planner | Exact vs up-to | WS3/WS10 | G — editorial planner exact vs up-to |
+| A34 | G | editorial-planner, design-run, design-review-rewrite | Final decision inside round N | WS3/WS10 | G — editorial planner: final decision inside the last round (old evidence was deleted tests) |
+| A35 | G | editorial-driver, editorial-auditors | One call per participant | WS3/WS10 | G — planner A35 (separate calls; the Brainstormer really called in writing runs) |
+| A36 | G | editorial-driver | Decisions carried to the writer | WS3/WS10 | G — full suites green, prior evidence holds |
+| A37 | G | editorial-driver, editorial-inputs | Readers get only the text | WS3/WS10 | G — full suites green, prior evidence holds |
+| A38 | G | editorial-finalize (A38), editorial-memory | Rejected ideas told to the next runs; reopen with reason | WS3/WS10 | G — full suites green, prior evidence holds |
+| A39 | G | editorial-memory, memoryCompaction, memoryView | Archive keeps decisions | WS10 | G — full suites green, prior evidence holds |
+| A40 | G | editorial-driver | Cancel writes no late reply; resume skips done steps | WS9 | G — checkpoint-runner A40 (no late write after a stop) |
+| A41 | G | editorial-planner, editorial-driver | Budget shared; unknown cost stays unknown | WS2/WS9 | G — research counted once in the run budget; money estimate in the launcher |
+| A42 | G | editorial-planner, editorial-auditors | Skips with reasons | WS3/WS10 | G — disabled/not-applicable voices listed with the reason |
+| A43 | — | (D9) | Superseded: no v1 threads exist any more; a file that is not v2 is refused with a clear problem | WS1 | G — threads v1 → v2 migration (WS1) |
+| A44 | G | refs, narrative-graph | uids kept through renames | WS10 | G — full suites green, prior evidence holds |
+| A45 | G | narrative-graph | Multi setup/payoff, shared points, cross-book | WS10 | G — full suites green, prior evidence holds |
+| A46 | G | narrative-graph (checks) | Intentional exceptions | WS10 | G — full suites green, prior evidence holds |
+| A47 | G | narrative-graph (evidence status) |  | WS10 | G — full suites green, prior evidence holds |
+| A48 | G | narrative-graph (knowledge) |  | WS10 | G — full suites green, prior evidence holds |
+| A49 | G | narrative-graph (contracts), editorial-providers | Obligations reach the writer | WS10 | G — full suites green, prior evidence holds |
+| A50 | G | narrative-graph | Arcs, promises, causality, voices, glossary | WS10 | G — full suites green, prior evidence holds |
+| A51 | G | networkView, networkLarge, networkChapterPanel | Matrix, graph, timelines, issues, curve, impact; bounded windows | WS10 | G — full suites green, prior evidence holds |
+| A52 | G | quality-auditors (evaluation style), auditorsPage |  | WS3 | G — every evaluation style becomes an auditor |
+| A53 | G | quality-auditors, editorial-auditors | Custodians are auditors; Devil's Advocate a provocateur | WS3 | G — Custodians are auditors; Devil's Advocate a Provocateur |
+| A54 | P | quality-auditors (mandate), editorial-auditors (anchoring) | The judgement is the model's: mandate and pipeline verified, not the model | WS3 | P — the show-don't-tell judgement is the model's: the mandate and the reply pipeline are tested |
+| A55 | G | quality-report, auditLifecycle, editorial-auditors (loop findings in the same report) |  | WS10 | G — full suites green, prior evidence holds |
+| A56 | G | quality-findings, auditLifecycle | Resolve starts finding-resolution; Verify on changed text | WS10 | G — full suites green, prior evidence holds |
+| A57 | G | quality-findings | Stale and safe re-anchoring | WS10 | G — full suites green, prior evidence holds |
+| A58 | G | editorial-driver, researchEditorialPort | Same Deep Research, same archive | WS4 | G — editorial-researchers + E2E research (Director's research in the archive) |
+| A59 | G | editorial-driver, researchProvenance | Reuse, provenance, no canon change | WS4 | G — reuse by request id, provenance, no canon change |
+| A60 | G | editorial-driver | Unavailable / failed / insufficient said, nothing invented | WS4 | G — truthful errors, no invented sources |
+| A61 | G | editorial-research-guard | Secrets and internal addresses never sent | WS4 | G — research leak guard, SSRF guard, safe links (F-R1) |
+| A62 | G | editorial-regressions | Earlier version kept, regression recorded | WS10 | G — full suites green, prior evidence holds |
+| A63 | G | quality-comparison, editorial-versions | Blind A/B with seed | WS10 | G — blind readers, rubric per level, lock not compensated by score |
+| A64 | G | editorial-sandbox, sandboxAlternatives, sandboxFiles, sandboxRuns, sandboxCompare |  | WS10 | G — full suites green, prior evidence holds |
+| A65 | G | narrative-graph (impact) | UI in the Network view | WS10 | G — full suites green, prior evidence holds |
+| A66 | G | editorial-changes | No partial write; undo refuses later changes | WS10 | G — full suites green, prior evidence holds |
+| A67 | G | editorial-changes (multi-repo journal) |  | WS10 | G — full suites green, prior evidence holds |
+| A68 | G | editorial-inputs | Notes and real feedback; protected passages | WS10 | G — full suites green, prior evidence holds |
+| A69 | G | narrative-graph (curve), networkView | Indicative curve with provenance | WS10 | G — full suites green, prior evidence holds |
+| A70 | P | narrative-graph-storage (idempotent), saga, editorial-memory | Sync of saga books relies on the book machinery | WS1/WS10 | G — idempotent migrations (threads, drafts, prose candidates, team, runs schema 2) |
+| A71 | G | reader-editorial-privacy (reader) | Reader shows finals and canon only | WS10 | G — reader privacy test extended (consolidation, instructions, candidates, history, checkpoints, researchers) |
+| A72 | G | server mcp-editorial, mcp-graph, mcp-memory, mcp-quality | Same engine contracts; the SDK (core-based) is unchanged | WS10 | G — MCP parity tests (writing, scripting, versions, environments, synopsis, research) |
+| A73 | T | e2e/editorial-path.spec.ts | Written; first run on GitHub | WS10/WS11 | G — e2e/editorial-path passes (product bug fixed: in-place refresh) |
+| A74 | T | e2e/editorial-written-book.spec.ts | Written; first run on GitHub | WS10/WS11 | G — e2e/editorial-written-book passes |
+| A75 | — | CI (component tests, E2E, basename, bundle budgets) |  | WS11 | — final verification (i18n tests, a11y helper, budgets, basename) |
+| A76 | G | vision, editorial-memory, narrative-graph, saga, quality (fail-closed readers) |  | WS1/WS6 | G — corrupt Script/threads/brainstormer.md refused, never overwritten |
+| A77 | G | narrative-graph (visibility), editorial-providers (readers), editorial-sandbox, sandboxAlternatives, mcp-graph (default projection) | Sandboxes never searched as the book | WS10 | G — full suites green, prior evidence holds |
+| A78 | — | CI release gate |  | WS12 | — full CI on the exact SHA after the push |
 
 ### 4.2 B01–B72
 
 | ID | Scenario (short) | Level | WS | Status | Evidence |
 |---|---|---|---|---|---|
-| B01 | Tre ambienti Progettazione/Scripting/Scrittura raggiungibili, navigazione e dati reali, nessun Autopilot ob… | E2E | WS5 | — | |
-| B02 | Autore crea tutta la sinossi a mano; salvataggio senza AI; menu contestuale AI separato | Component/E2E | WS5 | — | |
-| B03 | Sinossi consolidata, riapertura di capitoli selezionati, baseline preservata e lock invariati | Integration/E2E | WS5 | — | |
-| B04 | Autopilot selettivo su capitoli scelti per aumentare qualità/voti; capitoli non selezionati invariati | Integration/E2E | WS5 | — | |
-| B05 | Generazione puntuale sinossi via prompt senza avviare tutto l'Autopilot | Integration | WS5 | — | |
-| B06 | Migrazione Script legacy, parser/serializzatore round-trip con campi ignoti e riferimenti stabili | Unit/Integration | WS6 | — | |
-| B07 | Script storico malformato non sovrascritto; diagnostica e recupero | Integration | WS6 | — | |
-| B08 | UI Scripting mostra intero capitolo e scene ben separate, accessibile dal livello principale | Component/E2E | WS6 | — | |
-| B09 | Editor visuale e testuale dello Script coerenti, inserimento/riordino blocchi, undo, salvataggio | Browser/Integration | WS6 | — | |
-| B10 | Menu contestuale dello Script, alternativa touch/tastiera e prompt | Component/E2E | WS6 | — | |
-| B11 | Genera Script dalla sinossi consolidata per singola scena/capitolo/selezione; nessuna prosa automatica se n… | Integration/E2E | WS6 | — | |
-| B12 | Ghostwriter usa sintassi Script e informazioni globali pertinenti; candidato validato | Integration | WS6 | — | |
-| B13 | Workflow Scripting: chiamate separate Brainstormer, Provocatori, Guardiani, Ghostwriter, Lettori, Auditor, … | Integration | WS6 | — | |
-| B14 | Lettori di Script valutano eventi e regia, non penalizzano assenza di prosa raffinata; rubriche corrette | Integration | WS6 | — | |
-| B15 | Parere Lettori/Direttore da UI senza riscrittura; risultati persistenti | E2E | WS6 | — | |
-| B16 | Scripting max/esatto N; force final decision valida candidato materializzato senza round extra | Integration | WS6 | — | |
-| B17 | Sconsolida/riprogetta singolo Script o più scene; prosa e draft preservati, dipendenze stale | Integration/E2E | WS6 | — | |
-| B18 | Script confronto desktop affiancato e mobile impilato, scene aggiunte/riordinate visibili | Browser/E2E | WS6 | — | |
-| B19 | Modifica sinossi marca Script/prosa pertinenti stale senza cancellare o rigenerare automaticamente | Integration | WS6 | — | |
-| B20 | Script ledger aggiornato automaticamente, nessun indice incoerente | Integration | WS6 | — | |
-| B21 | Draft scritto interamente a mano, Ghostwriter genera consolidato senza Autopilot | E2E | WS7 | — | |
-| B22 | Tre oggetti distinti coesistono: draft, consolidato attuale, consolidato proposto | Integration/E2E | WS7 | — | |
-| B23 | Generazione primo consolidato quando il final non esiste | Integration | WS7 | — | |
-| B24 | Ghostwriter risolto secondo gerarchia e AI Settings; usa Script e prompt pertinenti | Integration | WS7 | — | |
-| B25 | Genera draft da Script, genera consolidato da draft, percorso diretto autorizzato e libro legacy senza Script | Integration/E2E | WS7 | — | |
-| B26 | Confronto consolidato attuale/proposto, mantenimento manuale senza AI e promozione sicura | E2E | WS7 | — | |
-| B27 | Promozione capitolo con più scene atomica o recuperabile; riassunti e canone solo da contenuto adottato | Integration | WS7 | — | |
-| B28 | Merge sinossi/Brainstorming con prompt: Direttore istruisce, Ghostwriter materializza sinossi, Direttore va… | Integration/E2E | WS8 | — | |
-| B29 | Merge Script con prompt: candidato C valido, A/B preservati, Director validation e confronto | Integration/E2E | WS8 | — | |
-| B30 | Merge prosa con prompt: Direttore istruisce, Ghostwriter realizza, Direttore verifica; versioni recuperabili | Integration/E2E | WS8 | — | |
-| B31 | Merge/decisione con input stale o lock incompatibile non applica modifiche automaticamente | Integration | WS8 | — | |
-| B32 | Istruzione persistente vs prompt occasionale; UI, chat, agenti leggono il valore effettivo | Integration/E2E | WS5 | — | |
-| B33 | Prompt sopravvive a riapertura, consolidamento, rigenerazione e reload; conflitto lock segnalato | Integration | WS5 | — | |
-| B34 | Autopilot per sola Progettazione, solo Scripting, solo Draft/consolidamento o intero ciclo; gating approvaz… | Integration/E2E | WS5 | — | |
-| B35 | Profili Fuori dal coro/Sentinelle migrati a Provocatori/Guardiani senza perdere ID, configurazioni e storico | Integration | WS3 (wave 2, E) | — | |
-| B36 | Sezioni Provocatori e Guardiani indipendenti; abilitazione e profilo AI distinti realmente applicati | Component/Integration | WS3 (wave 2, E) | — | |
-| B37 | Guardiani creativi distinti da Auditor; Custodi default Auditor; Avvocato del diavolo Provocatore | Unit/Integration | WS3 (wave 2, E) | — | |
-| B38 | Ricercatori: default Deep Research, crea/modifica/disabilita N profili specializzati | Component/E2E | WS3/WS4 (F) | — | |
-| B39 | Direttore seleziona un profilo autorizzato e lo invoca nei tre workflow; risultato riprende lo step sospeso | Integration | WS3/WS4 (F) | — | |
-| B40 | Ricerca AI-only genera report etichettato non verificato, zero web search/fetch/tool di rete | Integration/E2E | WS3/WS4 (F) | — | |
-| B41 | Fallback AI e provider con browsing non aggirano policy AI-only o allowlist tool | Security/Integration | WS3/WS4 (F) | — | |
-| B42 | Ricerca interna usa soltanto dati autorizzati, nessun web se disabilitato | Security/Integration | WS3/WS4 (F) | — | |
-| B43 | Deep Research reale tramite router esistente, provider consentiti e profondità/intent configurati | Integration | WS3/WS4 (F) | — | |
-| B44 | Tutte le modalità di ricerca compaiono nell'archivio unico, con provenienza e correlazione | Integration/E2E | WS3/WS4 (F) | — | |
-| B45 | Nessuna fonte inventata per report AI-only/risultato insufficiente; fonti e incertezze distinte | Integration | WS3/WS4 (F) | — | |
-| B46 | Matrice provider/ambiente: browser localhost, produzione, local-first online, personal server; route e limi… | Integration/Smoke | WS4 (F) | — | |
-| B47 | CORS/preflight, autenticazione, redirect, errori provider e fetch contenuti gestiti; niente chiavi nei log | Integration/Security | WS4 (F) | — | |
-| B48 | Se Cloudflare/backend necessario: route appropriata, ACL, CORS, SSRF, rate limit, config e no open proxy | Contract/Security | WS4 (F) | — | |
-| B49 | Se job asincrono necessario: deduplica, stato, cancellazione, retry e resume; correlazione Deep Research | Integration | WS4 (F) | — | |
-| B50 | Offline o provider non disponibile: errore veritiero, fallback solo se autorizzato, report e canone non fal… | Integration/E2E | WS4 (F) | — | |
-| B51 | AI Router: cambio settings/modello dalla UI produce effettivo routing per agenti, merge, Script, Copilot e … | Integration/E2E | WS2 (A) | — | |
-| B52 | Tre retry default da 5s prima del fallback; successo al secondo tentativo non invoca fallback | Unit/Integration | WS2 (A) | — | |
-| B53 | Numero retry zero, override per integrazione, eredità, reload; fallback ha propria policy | Unit/Integration | WS2 (A) | — | |
-| B54 | Backoff fisso/esponenziale, cap, Retry-After e deadline con clock controllato | Unit/Integration | WS2 (A) | — | |
-| B55 | Errori permanenti non ripetuti inutilmente, annullamento senza fallback, pause interrompono attesa | Unit/Integration | WS2 (A) | — | |
-| B56 | Fallback circolare/duplicato e retry SDK/router/engine non moltiplicano richieste | Unit/Integration | WS2 (A) | — | |
-| B57 | Esaurimento fallback: pausa e ripresa dall'agente incompleto, risultati precedenti persistiti | Integration/E2E | WS9 (B) | — | |
-| B58 | Checkpoint Git dopo ogni richiesta completata, inclusi merge, sintesi, tool e ricerca AI | Integration | WS9 (B) | — | |
-| B59 | Chiamate parallele con completamenti fuori ordine: checkpoint indipendenti, nessun risultato perso | Integration | WS9 (B) | — | |
-| B60 | Risposta AI riuscita ma Git fallisce: risultato durevole, resume della persistenza senza nuova AI se recupe… | Integration | WS9 (B) | — | |
-| B61 | Crash nella finestra prima della persistenza: stato incerto esplicito, niente falsa garanzia exactly-once | Integration | WS9 (B) | — | |
-| B62 | Local-first offline: checkpoint locale durevole, stato non sincronizzato, sync ripreso correttamente | Integration/E2E | WS9 (B) | — | |
-| B63 | Browser e personal server restart, heartbeat stale, lock, annullamento, nessuna callback tardiva applicata | Integration/E2E | WS9 (B) | — | |
-| B64 | Una richiesta logica con retry e fallback: tentativi separati, token/costi senza doppio conteggio al resume | Integration | WS2/WS9 | — | |
-| B65 | Timeline e dettaglio evento correlano saga/libro/round/fase/agente/tentativo/checkpoint/ricerca | Component/E2E | WS9/WS2 | — | |
-| B66 | Prompt caching effettivo su client condiviso, metriche ignote non inventate, nessuna perdita di vincoli | Integration | WS2 | — | |
-| B67 | Privacy log e tool ricerca: credenziali/secret/spoiler non esposti, scope e permessi effettivi | Security | WS2/WS4 | — | |
-| B68 | Test legacy validi adattati, test eliminati motivati, discovery CI dei nuovi test e coverage non indebolita | Test/CI | WS10 | — | |
-| B69 | E2E libro completo: sinossi manuale+AI, Script loop, merge, draft manuale, consolidato Ghostwriter, scelta … | E2E | WS10/WS11 | — | |
-| B70 | E2E saga con libro già scritto: riapertura selettiva, ricerca, proposte e controllo d'impatto senza perdita | E2E | WS10/WS11 | — | |
-| B71 | Build, typecheck, unit/integration/browser/E2E/server/MCP, security, coverage e bundle budget pre-push | Release | WS11 | — | |
-| B72 | Full CI sullo SHA esatto e pubblicazione soltanto dopo tutti i gate; smoke finale e versione verificata | CI/Release | WS12 | — | |
+| B01 | Tre ambienti Progettazione/Scripting/Scrittura raggiungibili, navigazione e dati reali, nessun Autopilot ob… | E2E | WS5 | G | E2E environments (G) + environmentHubs/navGroups component tests |
+| B02 | Autore crea tutta la sinossi a mano; salvataggio senza AI; menu contestuale AI separato | Component/E2E | WS5 | G | E2E synopsis-by-hand (no AI call) + Synopsis menu/context-menu component tests |
+| B03 | Sinossi consolidata, riapertura di capitoli selezionati, baseline preservata e lock invariati | Integration/E2E | WS5 | G | E2E consolidation + engine editorial-consolidation tests (baseline, locks) |
+| B04 | Autopilot selettivo su capitoli scelti per aumentare qualità/voti; capitoli non selezionati invariati | Integration/E2E | WS5 | G | E2E selective-autopilot (chapters 1/4 byte-identical) + engine environment-runs |
+| B05 | Generazione puntuale sinossi via prompt senza avviare tutto l'Autopilot | Integration | WS5 | G | engine requestSynopsisEntry + RegenerateEntryDialog test + MCP synopsis_request (mcp-synopsis) |
+| B06 | Migrazione Script legacy, parser/serializzatore round-trip con campi ignoti e riferimenti stabili | Unit/Integration | WS6 | G | core script-format/semantics/ledger (byte-for-byte v1/v2/v3/mixed, unknown fields), engine script tests |
+| B07 | Script storico malformato non sovrascritto; diagnostica e recupero | Integration | WS6 | G | core/engine malformed-file tests (never overwritten, diagnostics); editor read-only banner test |
+| B08 | UI Scripting mostra intero capitolo e scene ben separate, accessibile dal livello principale | Component/E2E | WS6 | G | scriptingChapterPage component test + E2E scripting |
+| B09 | Editor visuale e testuale dello Script coerenti, inserimento/riordino blocchi, undo, salvataggio | Browser/Integration | WS6 | G | ScriptEditor component tests (Blocks/Text, insert/reorder/duplicate, undo, save) — written after the code |
+| B10 | Menu contestuale dello Script, alternativa touch/tastiera e prompt | Component/E2E | WS6 | G | block menu (⋯, right click, Shift+F10) + selection-menu Copilot group tests |
+| B11 | Genera Script dalla sinossi consolidata per singola scena/capitolo/selezione; nessuna prosa automatica se n… | Integration/E2E | WS6 | G | engine script-generate + E2E scripting (no prose generated) |
+| B12 | Ghostwriter usa sintassi Script e informazioni globali pertinenti; candidato validato | Integration | WS6 | G | script-generate: Ghostwriter output validated by the lossless parser |
+| B13 | Workflow Scripting: chiamate separate Brainstormer, Provocatori, Guardiani, Ghostwriter, Lettori, Auditor, … | Integration | WS6 | G | engine editorial-scripting (call order and separate calls per voice) |
+| B14 | Lettori di Script valutano eventi e regia, non penalizzano assenza di prosa raffinata; rubriche corrette | Integration | WS6 | G | SCRIPT_READING_CRITERIA in editorial-scripting; rubrics per level (GAPS) |
+| B15 | Parere Lettori/Direttore da UI senza riscrittura; risultati persistenti | E2E | WS6 | G | ask readers/Director on Scripts (component + engine), results persisted |
+| B16 | Scripting max/esatto N; force final decision valida candidato materializzato senza round extra | Integration | WS6 | G | editorial planner exact/up-to + final decision inside the last round (scripting presets) |
+| B17 | Sconsolida/riprogetta singolo Script o più scene; prosa e draft preservati, dipendenze stale | Integration/E2E | WS6 | G | script-consolidation + E2E scripting consolidate/reopen (drafts and prose untouched) |
+| B18 | Script confronto desktop affiancato e mobile impilato, scene aggiunte/riordinate visibili | Browser/E2E | WS6 | P | scriptCompare component tests (desktop side by side, stacked); phone-layout E2E covers Synopsis/Writing/Audit, not the Script comparison |
+| B19 | Modifica sinossi marca Script/prosa pertinenti stale senza cancellare o rigenerare automaticamente | Integration | WS6 | G | script-consolidation upstream staleness tests |
+| B20 | Script ledger aggiornato automaticamente, nessun indice incoerente | Integration | WS6 | G | ledger on every write path: core/engine/server mcp-scripts tests |
+| B21 | Draft scritto interamente a mano, Ghostwriter genera consolidato senza Autopilot | E2E | WS7 | G | E2E writing-from-draft (no autopilot) + writingFromDraft component |
+| B22 | Tre oggetti distinti coesistono: draft, consolidato attuale, consolidato proposto | Integration/E2E | WS7 | G | E2E writing-from-draft + writing-proposals engine |
+| B23 | Generazione primo consolidato quando il final non esiste | Integration | WS7 | G | engine writing-request/promotion (first consolidated) + component |
+| B24 | Ghostwriter risolto secondo gerarchia e AI Settings; usa Script e prompt pertinenti | Integration | WS7 | G | writing-ghostwriter (one order) tests |
+| B25 | Genera draft da Script, genera consolidato da draft, percorso diretto autorizzato e libro legacy senza Script | Integration/E2E | WS7 | G | writing-script (draft from Script, consolidated from Script, book without Scripts) |
+| B26 | Confronto consolidato attuale/proposto, mantenimento manuale senza AI e promozione sicura | E2E | WS7 | G | E2E writing-from-draft keep (no AI) / use (safe promotion) |
+| B27 | Promozione capitolo con più scene atomica o recuperabile; riassunti e canone solo da contenuto adottato | Integration | WS7 | G | writing-promotion (atomic chapter, derived data from the adopted text) |
+| B28 | Merge sinossi/Brainstorming con prompt: Direttore istruisce, Ghostwriter materializza sinossi, Direttore va… | Integration/E2E | WS8 | G | engine version-merge + E2E compare-merge (Synopsis + Brainstorming) |
+| B29 | Merge Script con prompt: candidato C valido, A/B preservati, Director validation e confronto | Integration/E2E | WS8 | G | engine version-merge-script (C valid, A/B kept) |
+| B30 | Merge prosa con prompt: Direttore istruisce, Ghostwriter realizza, Direttore verifica; versioni recuperabili | Integration/E2E | WS8 | G | engine version-merge (prose level) |
+| B31 | Merge/decisione con input stale o lock incompatibile non applica modifiche automaticamente | Integration | WS8 | G | version-merge stale/lock guards (RED by mutation) |
+| B32 | Istruzione persistente vs prompt occasionale; UI, chat, agenti leggono il valore effettivo | Integration/E2E | WS5 | G | engine instructions + Copilot tool cards + chat context tests |
+| B33 | Prompt sopravvive a riapertura, consolidamento, rigenerazione e reload; conflitto lock segnalato | Integration | WS5 | G | instructions survive reopen/consolidate/regenerate/reload; lock conflict asks the author |
+| B34 | Autopilot per sola Progettazione, solo Scripting, solo Draft/consolidamento o intero ciclo; gating approvaz… | Integration/E2E | WS5 | G | environment-runs phases + E2E selective-autopilot |
+| B35 | Profili Fuori dal coro/Sentinelle migrati a Provocatori/Guardiani senza perdere ID, configurazioni e storico | Integration | WS3 (wave 2, E) | G | engine team migration (ids, legacy_id, idempotent) + account migration |
+| B36 | Sezioni Provocatori e Guardiani indipendenti; abilitazione e profilo AI distinti realmente applicati | Component/Integration | WS3 (wave 2, E) | G | team pages + per-family capability observed (sandboxRuns routed provider) |
+| B37 | Guardiani creativi distinti da Auditor; Custodi default Auditor; Avvocato del diavolo Provocatore | Unit/Integration | WS3 (wave 2, E) | G | planner/auditors: Guardians never skipped for auditors; Custodians auditors; Devil's Advocate a Provocateur |
+| B38 | Ricercatori: default Deep Research, crea/modifica/disabilita N profili specializzati | Component/E2E | WS3/WS4 (F) | G | Researchers page component tests + E2E research |
+| B39 | Direttore seleziona un profilo autorizzato e lo invoca nei tre workflow; risultato riprende lo step sospeso | Integration | WS3/WS4 (F) | G | engine editorial-researchers (awaiting_research persisted, adoption by request id, counted calls) |
+| B40 | Ricerca AI-only genera report etichettato non verificato, zero web search/fetch/tool di rete | Integration/E2E | WS3/WS4 (F) | G | research modes: AI-only with zero network/web tools |
+| B41 | Fallback AI e provider con browsing non aggirano policy AI-only o allowlist tool | Security/Integration | WS3/WS4 (F) | G | browsing models refused for AI-only, fallbacks included |
+| B42 | Ricerca interna usa soltanto dati autorizzati, nessun web se disabilitato | Security/Integration | WS3/WS4 (F) | G | internal mode reads only allowed sources |
+| B43 | Deep Research reale tramite router esistente, provider consentiti e profondità/intent configurati | Integration | WS3/WS4 (F) | P | router/providers through fixtures (deep, intents, allowlists); real keyed providers not verified live (no keys) |
+| B44 | Tutte le modalità di ricerca compaiono nell'archivio unico, con provenienza e correlazione | Integration/E2E | WS3/WS4 (F) | G | E2E research.spec (author + Director research in one archive, provenance) |
+| B45 | Nessuna fonte inventata per report AI-only/risultato insufficiente; fonti e incertezze distinte | Integration | WS3/WS4 (F) | G | no synthesis without sources; invented URLs removed; AI-only labelled not verified |
+| B46 | Matrice provider/ambiente: browser localhost, produzione, local-first online, personal server; route e limi… | Integration/Smoke | WS4 (F) | P | matrix in docs/research-routes.md: keyless providers verified live (CORS from localhost and narrarium.net), server route contract-tested; Brave/Tavily not verified live |
+| B47 | CORS/preflight, autenticazione, redirect, errori provider e fetch contenuti gestiti; niente chiavi nei log | Integration/Security | WS4 (F) | G | provider fixtures: CORS-relevant behaviour, redirects, errors, page fetch guard; keys never logged |
+| B48 | Se Cloudflare/backend necessario: route appropriata, ACL, CORS, SSRF, rate limit, config e no open proxy | Contract/Security | WS4 (F) | N/A | no Cloudflare/backend component needed (D17, evidence in research-matrix); the server route has ACL, no open proxy, SSRF guard, rate limit (contract tests) |
+| B49 | Se job asincrono necessario: deduplica, stato, cancellazione, retry e resume; correlazione Deep Research | Integration | WS4 (F) | N/A | no async job needed: the server route is synchronous (240 s cap, abort on disconnect, idempotent by request id) |
+| B50 | Offline o provider non disponibile: errore veritiero, fallback solo se autorizzato, report e canone non fal… | Integration/E2E | WS4 (F) | G | offline/unreachable provider: truthful errors, nothing invented |
+| B51 | AI Router: cambio settings/modello dalla UI produce effettivo routing per agenti, merge, Script, Copilot e … | Integration/E2E | WS2 (A) | G | routedProvider tests observe capability/integration/model per family (Director misrouting fails 8 tests) |
+| B52 | Tre retry default da 5s prima del fallback; successo al secondo tentativo non invoca fallback | Unit/Integration | WS2 (A) | G | ai-retry-policy (3 × 5 s, success on the 2nd attempt never calls the fallback) |
+| B53 | Numero retry zero, override per integrazione, eredità, reload; fallback ha propria policy | Unit/Integration | WS2 (A) | G | ai-retry-policy (zero, per integration, inheritance, reload) + retryPolicySettings |
+| B54 | Backoff fisso/esponenziale, cap, Retry-After e deadline con clock controllato | Unit/Integration | WS2 (A) | G | ai-retry-policy (fixed/exponential, cap, Retry-After, deadline, controlled clock) |
+| B55 | Errori permanenti non ripetuti inutilmente, annullamento senza fallback, pause interrompono attesa | Unit/Integration | WS2 (A) | G | ai-retry-policy (permanent errors, cancel, pause interrupts the wait) |
+| B56 | Fallback circolare/duplicato e retry SDK/router/engine non moltiplicano richieste | Unit/Integration | WS2 (A) | G | no multiplication: copilotRetryPolicy + client request counts |
+| B57 | Esaurimento fallback: pausa e ripresa dall'agente incompleto, risultati precedenti persistiti | Integration/E2E | WS9 (B) | G | checkpoint-runner B57 (pause on exhausted chain, resume from the incomplete agent) |
+| B58 | Checkpoint Git dopo ogni richiesta completata, inclusi merge, sintesi, tool e ricerca AI | Integration | WS9 (B) | G | checkpoint-runner B58 (a file per reply, also tool/synthesis/merge/research AI) |
+| B59 | Chiamate parallele con completamenti fuori ordine: checkpoint indipendenti, nessun risultato perso | Integration | WS9 (B) | G | checkpoint-runner B59 (parallel replies out of order) |
+| B60 | Risposta AI riuscita ma Git fallisce: risultato durevole, resume della persistenza senza nuova AI se recupe… | Integration | WS9 (B) | G | checkpoint-runner B60 (reply ok, commit fails: no new AI call) |
+| B61 | Crash nella finestra prima della persistenza: stato incerto esplicito, niente falsa garanzia exactly-once | Integration | WS9 (B) | G | checkpoint-runner B61 (crash before persistence: possible duplicate billing recorded) |
+| B62 | Local-first offline: checkpoint locale durevole, stato non sincronizzato, sync ripreso correttamente | Integration/E2E | WS9 (B) | G | checkpoint/local-first engine test + «saved locally / synced» band line |
+| B63 | Browser e personal server restart, heartbeat stale, lock, annullamento, nessuna callback tardiva applicata | Integration/E2E | WS9 (B) | G | checkpoint-runner B63 (restart, stale heartbeat, cancel, no late write) |
+| B64 | Una richiesta logica con retry e fallback: tentativi separati, token/costi senza doppio conteggio al resume | Integration | WS2/WS9 | G | ai-calls-retry: attempts recorded once, resume without double counting |
+| B65 | Timeline e dettaglio evento correlano saga/libro/round/fase/agente/tentativo/checkpoint/ricerca | Component/E2E | WS9/WS2 | P | call records carry run/round/step/agent/family/attempt; the band shows checkpoint and attempts; no single timeline view filtering by family/agent/research |
+| B66 | Prompt caching effettivo su client condiviso, metriche ignote non inventate, nessuna perdita di vincoli | Integration | WS2 | G | prompt-caching E2E + cached tokens unknown (not 0) when not reported |
+| B67 | Privacy log e tool ricerca: credenziali/secret/spoiler non esposti, scope e permessi effettivi | Security | WS2/WS4 | G | URL redaction, research leak guard, safe Script brief, legacy MCP script_to_paragraph |
+| B68 | Test legacy validi adattati, test eliminati motivati, discovery CI dei nuovi test e coverage non indebolita | Test/CI | WS10 | G | §6.2 classification of deleted tests, coverage on 94 files (thresholds unchanged), forbidOnly |
+| B69 | E2E libro completo: sinossi manuale+AI, Script loop, merge, draft manuale, consolidato Ghostwriter, scelta … | E2E | WS10/WS11 | G | e2e/full-book.spec.ts — single spec, passes on 81367fd9 build |
+| B70 | E2E saga con libro già scritto: riapertura selettiva, ricerca, proposte e controllo d'impatto senza perdita | E2E | WS10/WS11 | G | e2e/saga-written-volume.spec.ts — single spec, passes |
+| B71 | Build, typecheck, unit/integration/browser/E2E/server/MCP, security, coverage e bundle budget pre-push | Release | WS11 | — | full local verification running on 81367fd9 (/tmp/opencode/final-*.log) |
+| B72 | Full CI sullo SHA esatto e pubblicazione soltanto dopo tutti i gate; smoke finale e versione verificata | CI/Release | WS12 | — | after the push |
 
 ## 5. Findings (P0–P3)
 

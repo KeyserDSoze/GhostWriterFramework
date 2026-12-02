@@ -122,7 +122,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup();
+  await runtime.cancelHandover(BOOK.id).catch(() => undefined);
+  await runtime.cancelHandover(GITHUB_BOOK.id).catch(() => undefined);
   await runtime.pause(BOOK.id, "now").catch(() => undefined);
+  await runtime.pause(GITHUB_BOOK.id, "now").catch(() => undefined);
   gate.release();
   await vi.waitFor(() => expect(runtime.isRunningHere(BOOK.id)).toBe(false), { timeout: 20_000 }).catch(() => undefined);
   delete (navigator as { locks?: unknown }).locks;
