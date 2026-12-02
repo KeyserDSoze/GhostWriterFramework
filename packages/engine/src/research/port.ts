@@ -122,6 +122,8 @@ export function createResearchPort(options: CreateResearchPortOptions): Research
       const mode = options.mode?.(request);
       const done = await runResearch(profile, researchAskOf(request, mode ? { mode } : {}), {
         ...ports,
+        // The author's authorisation of this very request (a researcher that runs only with it), whatever the host lends by default.
+        approved: ports.approved === true || request.approved === true,
         ...(runOptions.signal ? { signal: runOptions.signal } : {}),
         ...(runOptions.onProgress ? { onProgress: runOptions.onProgress } : {}),
       });

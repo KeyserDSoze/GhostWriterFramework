@@ -123,3 +123,30 @@ test("a proposal made on a Script that changed since, or one that loses a locked
   for (const [file, content] of before) if (file !== script.scriptCandidateManifestPath(fresh.id)) assert.equal(store.files.get(file), content);
   assert.equal((await script.loadScriptCandidate(read(store), fresh.id)).candidate.status, "kept_current");
 });
+
+test("B18: a new scene is never paired with a left-out Script of the same number or name: the scenes are paired by uid, by number or name only when neither has one", () => {
+  const file = (slot, number, uid, body) => ({ path: `scripts/${CHAPTER}/${slot}.md`, content: `---\ntype: script\nnumber: ${number}\ntitle: Scene ${number}\n${uid ? `scene_uid: ${uid}\n` : ""}---\n\n${body}\n` });
+  const scene = (slot, number, body, sceneUid) => ({ slot, number, title: `Scene ${number}`, body, base_hash: null, path: `editorial/candidates/script/scr-x/${slot}.md`, ...(sceneUid ? { sceneUid } : {}) });
+  const current = [
+    file("001-the-door", 1, "sc-door000001", "[action id=b-open] Mira opens the door."),
+    file("003-the-bell", 3, "sc-bell000001", "[action id=b-ring] Orrin rings the bell."),
+    file("004-the-wall", 4, null, "[event id=b-wall] The wall cracks."),
+    file("005-the-lamp", 5, null, "[action id=b-lamp] The lamp swings."),
+  ];
+  const comparison = script.compareScriptCandidate({ current, candidate: { scenes: [
+    scene("001-the-door", 1, "[action id=b-open] Mira opens the door slowly.", "sc-door000001"),
+    // New scenes (no uid) at the number of the bell, and with its name: the bell, which has a uid, is left out, not rewritten.
+    scene("003-the-tide", 3, "[event id=b-tide] The tide rises."),
+    scene("006-the-bell", 6, "[event id=b-bell2] Another bell."),
+    // Scripts without a uid on either side: paired by number (a renamed scene) and by name (a scene moved).
+    scene("004-the-breach", 4, "[event id=b-wall] The wall breaks."),
+    scene("007-the-lamp", 7, "[action id=b-lamp] The lamp swings."),
+  ] } });
+  assert.deepEqual(comparison.pairs.map((pair) => [pair.current.slot, pair.proposed.slot, pair.matchedBy]), [
+    ["001-the-door", "001-the-door", "uid"],
+    ["004-the-wall", "004-the-breach", "number"],
+    ["005-the-lamp", "007-the-lamp", "name"],
+  ]);
+  assert.deepEqual(comparison.added.map((entry) => entry.slot), ["003-the-tide", "006-the-bell"]);
+  assert.deepEqual(comparison.removed.map((entry) => entry.slot), ["003-the-bell"]);
+});

@@ -93,7 +93,7 @@ test("a start on a book without a description begins with an overview the room p
         editorial_ideas: { ideas: [{ title: "Mirror town", idea: "The windows show another town.", why: "Uncanny.", impact: "Whole book." }] },
         editorial_guardian: { preserve: [], contest: [], improvements: [] },
         editorial_weave: { connections: [], gaps: [] },
-        editorial_reading: { score: 7, reaction: "Curious." },
+        editorial_reading: { score: 7, reaction: "Curious.", criteria: (request.json?.parameters?.properties?.criteria?.items?.properties?.criterion?.enum ?? []).map((criterion) => ({ criterion, score: 7, why: "As read." })) },
         editorial_decision: { verdict: "approve", score: 8.5, summary: "A good start for the author to choose.", decisions: [], instructions: [], preserve: [] },
       }[request.json?.name];
       if (!json) throw new Error(`unexpected ${request.json?.name}`);

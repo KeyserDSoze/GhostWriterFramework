@@ -103,7 +103,10 @@ export interface VersionComparisonRecord {
   /** What each version breaks of the author's locks (deterministic). */
   locks: { a: string[]; b: string[] };
   summary: VersionComparisonSummary;
-  status: "running" | "done" | "partial" | "failed";
+  /** `running` while readers are still to judge (one that stopped is continued with `resumeVersionComparison`); `stale`: A or B changed before it ended. */
+  status: "running" | "done" | "partial" | "failed" | "stale";
+  /** The versions that changed before the reading ended (`stale`): what was judged is kept, never continued on the new texts. */
+  stale?: Array<"a" | "b">;
   by: string;
   usage: VersionUsage;
   created_at: string;
@@ -121,7 +124,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-const KNOWN = new Set(["type", "id", "schema", "level", "unit", "a", "b", "judge", "rubric", "readers", "judgements", "director", "locks", "summary", "status", "by", "usage", "created_at", "updated_at"]);
+const KNOWN = new Set(["type", "id", "schema", "level", "unit", "a", "b", "judge", "rubric", "readers", "judgements", "director", "locks", "summary", "status", "stale", "by", "usage", "created_at", "updated_at"]);
 
 export function serializeVersionComparison(record: VersionComparisonRecord): string {
   const { extra, ...known } = record;
@@ -285,50 +288,26 @@ async function commit(store: BookStore, record: VersionComparisonRecord, hash: s
   return sha256Hex(content);
 }
 
-/**
- * Asks the readers (see the module). Throws `VersionOperationError` before any call when the two versions cannot be read or are the same, or the book
- * has no reader to ask. A reader whose call fails is said in its judgement; the others still judge (`partial`).
- */
-export async function askReadersAboutVersions(ports: VersionReadersPorts, request: VersionReadersRequest): Promise<VersionComparisonRecord> {
-  const adapters = ports.levels ? { ...versionLevelAdapters(), ...ports.levels } : versionLevelAdapters();
-  const adapter = versionLevelAdapter(request.unit.level, adapters);
-  if (sameVersionRef(request.a, request.b)) throw new VersionOperationError("invalid", "A and B are the same version: there is nothing to compare.");
-  const id = await versionOperationId("cmp", request.idempotencyKey);
-  const path = versionComparisonPath(id);
-  const existing = await ports.store.read(path);
-  const previous = readVersionComparison(existing?.content);
-  if (previous && previous.status !== "running") return previous;
-  const b = await adapter.load(ports.store, request.unit, request.b);
-  const unit: VersionUnit = request.unit.level === "writing" && !request.unit.target ? { ...request.unit, target: (b.source as { target?: "final" | "draft" } | undefined)?.target ?? "final" } : request.unit;
-  const a = await adapter.load(ports.store, unit, request.a);
-  const context = await loadVersionBookContext(ports.store, unit, ports.language ? { language: ports.language } : {});
-  const readers = readersOf(context.readers, request.readers);
-  const base = await adapter.base(ports.store, unit);
-  const lockContext = { base, language: context.language, decisions: context.decisions };
-  const locks = { a: await adapter.locks(ports.store, unit, a, lockContext), b: await adapter.locks(ports.store, unit, b, lockContext) };
-  const rubric = adapter.rubric();
-  const now = ports.now().toISOString();
-  const record: VersionComparisonRecord = previous ?? {
-    id,
-    schema: VERSION_COMPARISON_SCHEMA,
-    level: unit.level,
-    unit,
-    a: { ref: request.a, label: a.label, fingerprint: a.fingerprint },
-    b: { ref: request.b, label: b.label, fingerprint: b.fingerprint },
-    judge: "readers",
-    rubric,
-    readers: readers.map((reader) => reader.slug),
-    judgements: [],
-    locks,
-    summary: summarizeVersionComparison({ judgements: [], locks, rubric }),
-    status: "running",
-    by: request.by ?? "author",
-    usage: emptyVersionUsage(),
-    created_at: now,
-    updated_at: now,
-  };
-  let hash: string | null = existing?.hash ?? null;
-  const pending = readers.filter((reader) => !record.judgements.some((judgement) => judgement.reader === reader.slug));
+/** What a reading works with: the two versions as they are, the book's context, the adapter of the level. */
+interface Reading {
+  ports: VersionReadersPorts;
+  adapter: VersionLevelAdapter;
+  unit: VersionUnit;
+  record: VersionComparisonRecord;
+  hash: string | null;
+  a: LoadedVersion;
+  b: LoadedVersion;
+  context: Awaited<ReturnType<typeof loadVersionBookContext>>;
+  readers: ReaderPersonaProfile[];
+}
+
+/** Asks the readers of the reading who have not judged yet, one call each, every judgement committed as it arrives; then says how the reading ended. */
+async function read(reading: Reading): Promise<VersionComparisonRecord> {
+  const { ports, adapter, unit, record, a, b, context } = reading;
+  const id = record.id;
+  const rubric = record.rubric;
+  let hash = reading.hash;
+  const pending = reading.readers.filter((reader) => !record.judgements.some((judgement) => judgement.reader === reader.slug));
   for (const [index, reader] of pending.entries()) {
     if (ports.signal?.aborted) break;
     ports.onReader?.({ reader: reader.slug, index, total: pending.length, status: "started" });
@@ -375,11 +354,92 @@ export async function askReadersAboutVersions(ports: VersionReadersPorts, reques
     hash = await commit(ports.store, record, hash, ports.now(), `Comparison ${id}: the reading of ${reader.name}`);
   }
   const judged = record.judgements.filter((judgement) => !judgement.error).length;
-  const done = readers.every((reader) => record.judgements.some((judgement) => judgement.reader === reader.slug));
-  record.status = !done ? "running" : judged === readers.length ? "done" : judged ? "partial" : "failed";
+  const done = record.readers.every((slug) => record.judgements.some((judgement) => judgement.reader === slug));
+  record.status = !done ? "running" : judged === record.readers.length ? "done" : judged ? "partial" : "failed";
   record.summary = summarizeVersionComparison(record);
   await commit(ports.store, record, hash, ports.now(), `Comparison ${id}: ${record.status}`);
   return record;
+}
+
+/**
+ * Asks the readers (see the module). Throws `VersionOperationError` before any call when the two versions cannot be read or are the same, or the book
+ * has no reader to ask. A reader whose call fails is said in its judgement; the others still judge (`partial`). A reading that stops (a closed tab, a pause)
+ * stays `running` with the judgements it kept, and is continued with `resumeVersionComparison` (or the same idempotency key).
+ */
+export async function askReadersAboutVersions(ports: VersionReadersPorts, request: VersionReadersRequest): Promise<VersionComparisonRecord> {
+  const adapters = ports.levels ? { ...versionLevelAdapters(), ...ports.levels } : versionLevelAdapters();
+  const adapter = versionLevelAdapter(request.unit.level, adapters);
+  if (sameVersionRef(request.a, request.b)) throw new VersionOperationError("invalid", "A and B are the same version: there is nothing to compare.");
+  const id = await versionOperationId("cmp", request.idempotencyKey);
+  const existing = readVersionComparison((await ports.store.read(versionComparisonPath(id)))?.content);
+  if (existing) return resumeVersionComparison(ports, id);
+  const b = await adapter.load(ports.store, request.unit, request.b);
+  const unit: VersionUnit = request.unit.level === "writing" && !request.unit.target ? { ...request.unit, target: (b.source as { target?: "final" | "draft" } | undefined)?.target ?? "final" } : request.unit;
+  const a = await adapter.load(ports.store, unit, request.a);
+  const context = await loadVersionBookContext(ports.store, unit, ports.language ? { language: ports.language } : {});
+  const readers = readersOf(context.readers, request.readers);
+  const base = await adapter.base(ports.store, unit);
+  const lockContext = { base, language: context.language, decisions: context.decisions };
+  const locks = { a: await adapter.locks(ports.store, unit, a, lockContext), b: await adapter.locks(ports.store, unit, b, lockContext) };
+  const rubric = adapter.rubric();
+  const now = ports.now().toISOString();
+  const record: VersionComparisonRecord = {
+    id,
+    schema: VERSION_COMPARISON_SCHEMA,
+    level: unit.level,
+    unit,
+    a: { ref: request.a, label: a.label, fingerprint: a.fingerprint },
+    b: { ref: request.b, label: b.label, fingerprint: b.fingerprint },
+    judge: "readers",
+    rubric,
+    readers: readers.map((reader) => reader.slug),
+    judgements: [],
+    locks,
+    summary: summarizeVersionComparison({ judgements: [], locks, rubric }),
+    status: "running",
+    by: request.by ?? "author",
+    usage: emptyVersionUsage(),
+    created_at: now,
+    updated_at: now,
+  };
+  return read({ ports, adapter, unit, record, hash: null, a, b, context, readers });
+}
+
+/**
+ * Goes on with a reading that stopped (a closed tab, a pause, a restart): only the readers it named who have not judged yet are asked; a judgement it kept
+ * is never asked again. A reading whose A or B changed since it began is not continued on the new texts: what was judged is kept, and it is marked `stale`.
+ * A reader that is no longer an enabled reader of the book is said in its judgement. A reading that ended is returned as it is.
+ */
+export async function resumeVersionComparison(ports: VersionReadersPorts, id: string): Promise<VersionComparisonRecord> {
+  const adapters = ports.levels ? { ...versionLevelAdapters(), ...ports.levels } : versionLevelAdapters();
+  const file = isVersionOperationId("cmp", id) ? await ports.store.read(versionComparisonPath(id)) : null;
+  const record = readVersionComparison(file?.content);
+  if (!file || !record) throw new VersionOperationError("not_found", `There is no readable comparison ${id}.`);
+  if (record.status !== "running" || record.judge !== "readers") return record;
+  const adapter = versionLevelAdapter(record.level, adapters);
+  const loadOrNull = (ref: VersionRef) => adapter.load(ports.store, record.unit, ref).catch(() => null);
+  const [a, b] = await Promise.all([loadOrNull(record.a.ref), loadOrNull(record.b.ref)]);
+  const changed = (["a", "b"] as const).filter((side) => {
+    const version = side === "a" ? a : b;
+    return !version || version.fingerprint !== record[side].fingerprint;
+  });
+  if (changed.length || !a || !b) {
+    record.stale = changed;
+    record.status = "stale";
+    record.summary = summarizeVersionComparison(record);
+    await commit(ports.store, record, file.hash, ports.now(), `Comparison ${id}: its versions changed, not continued`);
+    return record;
+  }
+  const context = await loadVersionBookContext(ports.store, record.unit, ports.language ? { language: ports.language } : {});
+  const readers: ReaderPersonaProfile[] = [];
+  for (const slug of record.readers) {
+    const reader = context.readers.find((profile) => profile.slug === slug && profile.enabled && !profile.warnings?.length);
+    if (reader) readers.push(reader);
+    else if (!record.judgements.some((judgement) => judgement.reader === slug)) {
+      record.judgements.push({ reader: slug, name: slug, pairing: { seed: `${id}:${slug}`, first: "a" }, preferred: null, scores: [], reasons: "", evidence: [], at: ports.now().toISOString(), usage: emptyVersionUsage(), error: "No longer an enabled reader of the book." });
+    }
+  }
+  return read({ ports, adapter, unit: record.unit, record, hash: file.hash, a, b, context, readers });
 }
 
 /** The Director's choice between A (`current`) and B (`draft`), as `readDirectorChoice` reads it, kept as a comparison: nothing of the book changes. */

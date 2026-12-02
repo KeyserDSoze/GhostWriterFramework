@@ -2,6 +2,7 @@ import type { AiJsonSchema } from "../ai/types.js";
 import { AiReplyRejectedError } from "../ai/types.js";
 import { clipText, truncate } from "../util/text.js";
 import { EDITORIAL_RESEARCH_REQUEST_SCHEMA } from "./research.js";
+import { normalizeCriterionKey } from "./rubrics.js";
 import type { EditorialDirectorDecision, EditorialIdea, EditorialIdeaDecision, EditorialReaderJudgement, EditorialRole, EditorialVerdict } from "./types.js";
 
 /**
@@ -295,6 +296,8 @@ export function readDecisionReply(value: unknown, input: { round: number; phase:
   const best = str(reply.best_candidate, 100);
   if (best && !input.candidates.has(best)) problems.push(`the best version «${best}» does not exist: ignored`);
   const criteria = (Array.isArray(reply.criteria) ? reply.criteria : []).map(record).map((item) => ({ criterion: str(item.criterion, 80), score: scoreOf(item.score), evidence: str(item.evidence, 600) })).filter((item) => item.criterion).slice(0, 20);
+  // The Director's scores of the rubric, keyed as the run keys its criteria (what a target of the run is checked against when no reader scored it).
+  const scoredCriteria = criteria.map((item) => ({ criterion: normalizeCriterionKey(item.criterion), score: item.score, ...(item.evidence ? { evidence: item.evidence } : {}) })).filter((item, index, all) => item.criterion && all.findIndex((other) => other.criterion === item.criterion) === index);
   return {
     decision: {
       round: input.round,
@@ -309,6 +312,7 @@ export function readDecisionReply(value: unknown, input: { round: number; phase:
       research: [],
       questions: strings(reply.questions, 10),
       blocking: strings(reply.blocking, 10),
+      ...(scoredCriteria.length ? { criteria: scoredCriteria } : {}),
     },
     research: (Array.isArray(reply.research) ? reply.research : []).map(record).slice(0, 6),
     criteria,

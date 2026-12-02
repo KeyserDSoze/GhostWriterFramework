@@ -371,11 +371,14 @@ export interface EditorialResearchRequest {
   depth: "low" | "medium" | "high";
   refs: string[];
   /**
-   * `requested` by the Director; `running` once the run waits for it (written before it is asked); `done`, `reused` (an earlier report answers it),
+   * `requested` by the Director; `needs_approval` while its researcher waits for the author's authorisation (the run waits for her answer); `running`
+   * once the run waits for it (written before it is asked); `done`, `reused` (an earlier report answers it),
    * `insufficient` (nothing found), `failed` (providers or model, `errorKind` says how), `unavailable` (nothing can run it here), `refused` (the
    * researcher is off, or its mode or policy does not allow it), `skipped` (over the run's limit, research off, asked twice in a round).
    */
-  status: "requested" | "running" | "done" | "reused" | "insufficient" | "failed" | "unavailable" | "refused" | "skipped";
+  status: "requested" | "needs_approval" | "running" | "done" | "reused" | "insufficient" | "failed" | "unavailable" | "refused" | "skipped";
+  /** The author authorised it (a researcher that runs only with her authorisation): it runs with it. */
+  approved?: boolean;
   /** The report in the Deep Research archive (`research/<…>.md`). */
   report?: string;
   digest?: string;
@@ -422,6 +425,8 @@ export interface EditorialDirectorDecision {
   questions: string[];
   /** Blocking problems that remain (locks, conflicts, unverified facts). */
   blocking: string[];
+  /** The Director's own score of each criterion of the level's rubric (and of the run's targets), with its evidence, when it gave them (§3.1). */
+  criteria?: Array<{ criterion: string; score: number | null; evidence?: string }>;
 }
 
 export interface EditorialCandidate {

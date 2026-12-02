@@ -3,6 +3,7 @@ import { readRef } from "../refs/refs.js";
 import { resolveTeamRef, type TeamFamily } from "../team/families.js";
 import { DEFAULT_TEAM_PARTICIPANTS, builtinTeamFamilyOf } from "../team/profiles.js";
 import { editorialPreset, modeMaterializes } from "./presets.js";
+import { normalizeCriterionKey } from "./rubrics.js";
 import {
   EDITORIAL_MODES,
   EDITORIAL_PRESETS,
@@ -38,6 +39,9 @@ export const EDITORIAL_MAX_READERS = 12;
 export const EDITORIAL_MAX_AUDITORS = 24;
 export const EDITORIAL_MAX_RESEARCH = 10;
 export const EDITORIAL_OBJECTIVE_MAX_CHARS = 4000;
+/** Targets of the criteria a run may have, and the length of a criterion's key. */
+export const EDITORIAL_MAX_CRITERIA_TARGETS = 20;
+const EDITORIAL_CRITERION_MAX_CHARS = 40;
 const DEFAULT_TARGET = 8;
 
 /**
@@ -249,10 +253,20 @@ export function resolveEditorialConfig(input: {
 
   const score = pick(layers, (layer) => layer.targets?.score, sources, "targets.score", DEFAULT_TARGET);
   if (typeof score !== "number" || !Number.isFinite(score) || score < 1 || score > 10) problems.push("targets.score must be a number from 1 to 10");
-  const criteria = pick(layers, (layer) => layer.targets?.criteria, sources, "targets.criteria", undefined as Record<string, number> | undefined);
-  for (const [criterion, value] of Object.entries(criteria ?? {})) {
-    if (typeof value !== "number" || value < 1 || value > 10) problems.push(`the target of ${criterion} must be from 1 to 10`);
+  const criteriaAsked = pick(layers, (layer) => layer.targets?.criteria, sources, "targets.criteria", undefined as Record<string, number> | undefined);
+  // The targets of the criteria, keyed as the rubrics key them («Show don't tell» → show_dont_tell): one a reader or the Director scores (§3.1).
+  let criteria: Record<string, number> | undefined;
+  for (const [name, value] of Object.entries(criteriaAsked ?? {})) {
+    const criterion = normalizeCriterionKey(name);
+    if (!criterion || criterion.length > EDITORIAL_CRITERION_MAX_CHARS) {
+      problems.push(`targets.criteria has an invalid criterion «${name}»`);
+      continue;
+    }
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 1 || value > 10) problems.push(`the target of ${criterion} must be from 1 to 10`);
+    if (criteria && criterion in criteria) problems.push(`targets.criteria names ${criterion} twice`);
+    criteria = { ...(criteria ?? {}), [criterion]: value };
   }
+  if (criteria && Object.keys(criteria).length > EDITORIAL_MAX_CRITERIA_TARGETS) problems.push(`targets.criteria lists ${Object.keys(criteria).length} criteria: at most ${EDITORIAL_MAX_CRITERIA_TARGETS}`);
 
   const apply = pick(layers, (layer) => layer.apply, sources, "apply", preset.apply);
   if (!["never", "ask", "delegate", "replace"].includes(apply)) problems.push("apply must be never, ask, delegate or replace");

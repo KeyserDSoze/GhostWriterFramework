@@ -35,6 +35,11 @@ export interface VersionBookContext {
   readerSections: string[];
   /** The locked decisions as read (strictly: an unreadable file is a refusal). */
   decisions: BibleDecisions;
+  /** The author's persistent instructions of the unit, as a block (empty when none applies): what a host's own call about the unit reads too. */
+  instructions: string;
+  /** The Constitution (what the book wants to be) and the locked decisions, as the blocks the agents read: for a host's own call about the unit. */
+  constitution: string;
+  constraints: string;
   director: DirectorProfile;
   brainstormer: BrainstormerProfile;
   ghostwriter: { slug: string | null; profile: GhostwriterProfile | null };
@@ -160,10 +165,12 @@ export async function loadVersionBookContext(store: BookStore, unit: VersionUnit
     if (design) scope.push(design);
   }
 
+  const constitution = visionBlock(vision, { language });
+  const constraints = decisionsBlock(decisions, undefined, { skipMirrored: true });
   const sections = [
     `THE BOOK: ${snapshot.book.title} (language: ${language}).`,
-    visionBlock(vision, { language }),
-    decisionsBlock(decisions, undefined, { skipMirrored: true }),
+    constitution,
+    constraints,
     instructionsText,
     ...scope,
     secrets ? `SECRETS AND REVEAL RULES:\n${secrets}` : "",
@@ -175,6 +182,9 @@ export async function loadVersionBookContext(store: BookStore, unit: VersionUnit
     sections,
     readerSections,
     decisions,
+    instructions: instructionsText,
+    constitution,
+    constraints,
     director,
     brainstormer,
     ghostwriter,

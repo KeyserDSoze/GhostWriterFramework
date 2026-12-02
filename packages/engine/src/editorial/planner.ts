@@ -1,6 +1,7 @@
 import { readerRoundsOf } from "./config.js";
 import { editorialPreset, runMaterializer } from "./presets.js";
 import { EDITORIAL_RESEARCH_OPEN, researchFactsUnverified } from "./research.js";
+import { criteriaShortfallText, editorialCriteriaShortfall } from "./rubrics.js";
 import { roundOf, stepKey, stepRecord } from "./state.js";
 import type { EditorialPhase, EditorialRole, EditorialRunState, EditorialRunStatus, EditorialStep } from "./types.js";
 
@@ -16,7 +17,9 @@ import type { EditorialPhase, EditorialRole, EditorialRunState, EditorialRunStat
  *   (unless they answer the Provocateurs), every reader (its spontaneous reading) and every auditor, each a call of its own;
  * - `counter`: with `guardianDialogue`, every Guardian after the Provocateurs, with their proposals and the previous version (§5.1, §6.3);
  * - `reader-ideas`: the readers' separate review of the ideas of the round, when it is asked;
- * - `decide`: the Director decides on every relevant idea and finding, says what the next version must do, and may ask for research;
+ * - `decide`: the Director decides on every relevant idea and finding, says what the next version must do, and may ask for research; its approval
+ *   counts only when the version reaches the vote of `targets.score` and every target of `targets.criteria` (`rubrics.ts`: the readers' average, else
+ *   the Director's own score of the criterion);
  * - `research` and `redecide`: in the last round, the research the Director asked is carried out and the Director decides again with it
  *   (in an earlier round the research feeds the next round instead);
  * - `final-materialize` and `final-validate`: only in the last round with the forced final decision, inside that round — never a round N+1.
@@ -120,7 +123,17 @@ function approved(state: EditorialRunState, round: number): boolean {
   const decision = lastDecision(state, round);
   if (!decision || decision.verdict !== "approve" || decision.blocking.length) return false;
   // An approval without a vote is not taken as reaching the target: an unknown score is never a success.
-  return decision.score !== null && decision.score >= state.config.targets.score;
+  if (decision.score === null || decision.score < state.config.targets.score) return false;
+  // Nor while a target of the criteria is not reached (§3.1): measured by the readers' average, else by the Director's own score of it.
+  return editorialCriteriaShortfall(state, round).length === 0;
+}
+
+/** The Director approved, but a target of the criteria is not reached: said when the run ends, with the criteria and their scores. */
+function shortOfCriteria(state: EditorialRunState, round: number): string | null {
+  const decision = lastDecision(state, round);
+  if (!decision || decision.verdict !== "approve" || decision.blocking.length || decision.score === null || decision.score < state.config.targets.score) return null;
+  const shortfall = editorialCriteriaShortfall(state, round);
+  return shortfall.length ? criteriaShortfallText(shortfall) : null;
 }
 
 /**
@@ -254,6 +267,12 @@ export function planEditorialSteps(state: EditorialRunState, context: EditorialP
     if (failedFor(state, decide.key)) return { kind: "stop", status: "failed", code: "director_failed", message: `The Director could not decide round ${round}: ${stepRecord(state, decide.key)?.reason ?? "the reply was not usable"}.` };
     const decision = roundOf(state, round)?.decision;
 
+    // ─ a researcher that runs only with the author's authorisation: the run waits for her answer before any research of the round is asked
+    const asking = state.research.filter((entry) => entry.round === round && entry.status === "needs_approval");
+    if (asking.length && config.participants.researcher) {
+      return { kind: "stop", status: "awaiting_human", code: "research_approval", message: `The Director asked research of a researcher that runs only with your authorisation: authorise it or refuse it (${asking.map((entry) => `«${entry.query.slice(0, 120)}»`).join("; ")}).`, ...pendingSkips() };
+    }
+
     // ─ research asked in this round, carried out within the run's budget (a request a drive began and never recorded — `running` — is planned
     // again: its step adopts the report the research saved, §12)
     const requested = state.research.filter((entry) => entry.round === round && EDITORIAL_RESEARCH_OPEN.has(entry.status));
@@ -297,6 +316,8 @@ export function planEditorialSteps(state: EditorialRunState, context: EditorialP
     }
     if (approved(state, round) && factsBlocked(state)) return factsBlocked(state)!;
     if (approved(state, round)) return { kind: "stop", status: "approved", code: "approved", message: `The Director approved the final version (round ${round}).`, ...pendingSkips() };
+    const short = shortOfCriteria(state, round);
+    if (short) return { kind: "stop", status: "completed_proposed", code: "criteria", message: `The Director approved the version of round ${round}, but it does not reach the targets of the criteria (${short}): the best version is proposed.`, ...pendingSkips() };
     return { kind: "stop", status: "completed_proposed", code: "rounds", message: `The ${lastRound} rounds are done: the best version is proposed.`, ...pendingSkips() };
   }
   return { kind: "stop", status: "completed_proposed", code: "rounds", message: "The rounds are done.", ...pendingSkips() };

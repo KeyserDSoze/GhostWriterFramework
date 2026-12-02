@@ -151,3 +151,19 @@ test("B15: «Ask the readers» and «Ask the Director» on a scene's Script: an 
   for (const [path, content] of before) if (path.startsWith("scripts/") || path.startsWith("chapters/")) assert.equal(store.files.get(path), content, `${path} is untouched`);
   assert.ok(![...store.files.keys()].some((path) => path.startsWith("editorial/candidates/script/")), "no proposal is made");
 });
+
+test("the Scripting presets work in the Scripting workflow: a voice of the team that takes part in Scripting is called, one that takes part only in Design is skipped with its reason", async () => {
+  for (const id of ["scene-scripting", "chapter-scripting"]) assert.equal(editorial.editorialPresetWorkflow(editorial.editorialPreset(id)), "scripting", id);
+  const store = book();
+  await store.commit([
+    { path: "provocateurs/devils-advocate.md", content: "---\nworkflows: [scripting]\n---\n", expectedHash: null },
+    { path: "guardians/authors-advocate.md", content: "---\nworkflows: [design, writing]\n---\n", expectedHash: null },
+  ], "the voices of the team, by workflow");
+  const ai = createFakeAutopilotAi();
+  const state = await run(store, ai, { rounds: { count: 1, mode: "exact" } });
+  const labels = ai.calls.map((call) => call.label);
+  assert.ok(labels.includes("editorial:provocateur:devils-advocate"), labels.join(", "));
+  assert.ok(!labels.some((label) => label.includes("authors-advocate")), "a voice that does not take part in Scripting is never called");
+  const skipped = state.steps.find((entry) => entry.participant === "authors-advocate" && entry.status === "skipped");
+  assert.match(skipped?.reason ?? "", /does not take part in the scripting workflow/);
+});

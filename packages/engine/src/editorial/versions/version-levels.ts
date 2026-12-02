@@ -499,7 +499,8 @@ export interface BrainstormCandidate {
   hash?: string;
   run: string;
   origin: "merge" | "regenerate";
-  status: "proposed" | "superseded" | "discarded";
+  /** `adopted`: the author adopted it (its proposals are accepted ideas of the memory); `discarded`: set aside, still readable. */
+  status: "proposed" | "superseded" | "discarded" | "adopted";
   created_at: string;
   payload: ProposalPayload;
   provenance: VersionProvenance | null;
@@ -522,7 +523,7 @@ export function readBrainstormCandidate(content: string, path: string, hash?: st
     ...(hash ? { hash } : {}),
     run: fm.run,
     origin: fm.origin === "regenerate" ? "regenerate" : "merge",
-    status: fm.status === "superseded" || fm.status === "discarded" ? fm.status : "proposed",
+    status: fm.status === "superseded" || fm.status === "discarded" || fm.status === "adopted" ? fm.status : "proposed",
     created_at: typeof fm.created_at === "string" ? fm.created_at : "",
     payload: { kind: "proposal", title: str(fm.title), summary: str(fm.summary), proposals },
     provenance: readVersionProvenance(fm.version_op),
@@ -628,7 +629,8 @@ export const brainstormingVersionLevel: VersionLevelAdapter = {
     const file = await store.read(path);
     if (!file) return [];
     const document = parseMarkdown(file.content);
-    if (document.error || document.frontmatter.type !== "brainstorm-candidate" || document.frontmatter.status === "superseded") return [];
+    // An adopted proposal stays adopted: the one made again from it is a proposal of its own.
+    if (document.error || document.frontmatter.type !== "brainstorm-candidate" || document.frontmatter.status === "superseded" || document.frontmatter.status === "adopted") return [];
     return [{ path, content: renderMarkdown({ ...document.frontmatter, status: "superseded", superseded_by: next, superseded_at: now.toISOString() }, document.body), expectedHash: file.hash }];
   },
 };

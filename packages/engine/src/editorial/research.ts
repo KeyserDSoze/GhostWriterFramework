@@ -68,6 +68,8 @@ export interface ResearchRequestInput {
   output?: string;
   /** What the run can pay for it (A41): model calls and money, within the researcher's own limits. */
   budget?: { maxCalls?: number; maxCost?: number };
+  /** The author authorised it: a researcher that runs only with her authorisation runs. */
+  approved?: boolean;
 }
 
 /** A report of the Deep Research archive, as the host lists it. */
@@ -413,18 +415,24 @@ export function researcherOptionsText(options: readonly EditorialResearcherOptio
 }
 
 /** Whether a request names a researcher and a mode the Director may use here: `null` when it may, else the status it ends with and why. */
-export function researchChoiceProblem(request: Pick<ResearchRequestInput, "researcher" | "mode">, options: readonly EditorialResearcherOption[] | undefined): { status: "refused" | "unavailable"; problem: string } | null {
+export function researchChoiceProblem(request: Pick<ResearchRequestInput, "researcher" | "mode">, options: readonly EditorialResearcherOption[] | undefined): { status: "refused" | "unavailable" | "needs_approval"; problem: string } | null {
   if (!options) return null;
   const id = request.researcher ?? DEFAULT_RESEARCHER_ID;
   const option = options.find((entry) => entry.id === id);
   if (!option) return { status: "refused", problem: `there is no researcher ${id} in this book` };
   if (!option.enabled) return { status: "refused", problem: `the researcher «${option.name}» is turned off` };
-  if (option.approval === "always") return { status: "refused", problem: `the researcher «${option.name}» runs only when the author authorises it` };
   const mode = request.mode ?? option.defaultMode;
   const entry = option.modes.find((candidate) => candidate.mode === mode);
   if (!entry) return { status: "refused", problem: `the researcher «${option.name}» does not work in the ${mode} mode` };
   if (!entry.available) return { status: "unavailable", problem: `the ${mode} mode of «${option.name}» is not available here: ${entry.reason ?? "no reason given"}` };
+  // A researcher that runs only with the author's authorisation is not refused: the run asks her, and waits for her answer.
+  if (option.approval === "always") return { status: "needs_approval", problem: `the researcher «${option.name}» runs only when the author authorises it: the run asks her` };
   return null;
+}
+
+/** The research requests that take one of the run's research slots (`research.maxRequests`): every one but those refused or skipped, which asked nothing. */
+export function researchSlotsUsed(state: Pick<EditorialRunState, "research">): number {
+  return state.research.filter((entry) => entry.status !== "refused" && entry.status !== "skipped").length;
 }
 
 /**
@@ -443,6 +451,8 @@ export function researchOutcomesText(state: Pick<EditorialRunState, "research">)
         return `${head}: ${entry.status === "reused" ? "an earlier report answers it" : entry.adopted ? "done (its report was already saved)" : "done"} — ${entry.report ?? "no report"}, ${entry.sources?.length ?? 0} source(s)${entry.mode === "ai-only" ? " (AI-only: not verified against external sources)" : ""}.`;
       case "running":
         return `${head}: still running.`;
+      case "needs_approval":
+        return `${head}: waits for the author's authorisation of its researcher.`;
       case "skipped":
         return `${head}: not carried out — ${entry.problem ?? "skipped"}.`;
       default:

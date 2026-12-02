@@ -258,6 +258,8 @@ export interface ServerResearchRequest {
   language?: string;
   /** The most model calls the research may make (what the run that asks it has left), within the researcher's own limit. */
   budget?: { maxCalls?: number };
+  /** The author's order of the providers for each kind of source (Settings › Deep Search): the primary, then the fallbacks. */
+  routes?: Partial<Record<"news" | "encyclopedia" | "internet", { primary?: string; fallbacks?: string[] }>>;
   requestId?: string;
   origin?: { kind: "author" | "copilot" | "director"; runId?: string; round?: number; step?: string; refs?: string[] };
 }

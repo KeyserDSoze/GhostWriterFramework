@@ -12,10 +12,11 @@ import { currentRequest, untrustedData } from "../prompt/trust.js";
 import { sha256Hex } from "../util/hash.js";
 import { languageName, truncate } from "../util/text.js";
 import type { BookFileChange } from "../book/store.js";
-import type { EditorialContextProviders, EditorialMaterial } from "./material.js";
-import { materializerTool, readMaterializerReply, renderPayload, type EditorialPayload } from "./payloads.js";
+import { brainstormerProfileProblem, type EditorialContextProviders, type EditorialMaterial } from "./material.js";
+import { materializerTool, readMaterializerReply, renderPayload, type EditorialPayload, type SynopsisPayload } from "./payloads.js";
+import { mergeWindowContributions, synopsisAuditWindows, type SynopsisAuditWindow } from "./audit-windows.js";
 import { editorialPreset, editorialPresetWorkflow } from "./presets.js";
-import { readResearchRequest, researchBudgetOf, researchChoiceProblem, researchDigest, researcherOptionsText, researchOutcomesText, researchRequestLeaks, reusableResearch, type EditorialResearcherOption, type ResearchOutcome, type ResearchPort, type ResearchRequestInput } from "./research.js";
+import { readResearchRequest, researchBudgetOf, researchChoiceProblem, researchDigest, researcherOptionsText, researchOutcomesText, researchRequestLeaks, researchSlotsUsed, reusableResearch, type EditorialResearcherOption, type ResearchOutcome, type ResearchPort, type ResearchRequestInput } from "./research.js";
 import {
   EDITORIAL_DECISION_TOOL,
   EDITORIAL_IDEAS_TOOL,
@@ -30,10 +31,11 @@ import {
 } from "./roles.js";
 import { candidatePayloadPath, serializeCandidateFile } from "./run-store.js";
 import { AI_CAPABILITIES, AUDITORS_CAPABILITY, BRAINSTORMER_CAPABILITY, GHOSTWRITER_CAPABILITY, SCRIPT_CAPABILITY } from "../ai/types.js";
-import { EDITORIAL_SCRIPT_READING_TOOL, readScriptReadingReply, scriptCheckFindings, scriptCriteriaLine, SCRIPT_DISCUSSION_RULES, SCRIPT_MATERIALIZER_RULES, SCRIPT_READER_RULES } from "../script/editorial.js";
+import { EDITORIAL_SCRIPT_READING_TOOL, readScriptReadingReply, scriptCheckFindings, SCRIPT_DISCUSSION_RULES, SCRIPT_MATERIALIZER_RULES, SCRIPT_READER_RULES } from "../script/editorial.js";
+import { criteriaShortfallText, editorialCriteriaShortfall, editorialRubricOf, readingCriteriaLine, readRubricReadingReply, rubricDirectorText, rubricReaderRules, rubricReadingTool } from "./rubrics.js";
 import type { EditorialStepOutcome } from "./state.js";
 import { roundOf } from "./state.js";
-import { type EditorialCandidate, type EditorialIdea, type EditorialResearchRequest, type EditorialRunState, type EditorialStep, type EditorialUsage } from "./types.js";
+import { emptyUsage, sumUsage, type EditorialCandidate, type EditorialIdea, type EditorialResearchRequest, type EditorialRunState, type EditorialStep, type EditorialUsage } from "./types.js";
 
 /**
  * The execution of one step of an editorial round: the prompt of its role (the stable material first, then what changes with the round), one
@@ -115,12 +117,15 @@ function decisionsText(state: EditorialRunState, round: number): string {
     return `- [${entry.id}] ${entry.verdict === "adapt" ? `ADAPTED: ${entry.adaptation ?? idea?.idea ?? ""}` : `ACCEPTED: ${idea?.title ?? ""}: ${idea?.idea ?? ""}`} (why: ${entry.reason})`;
   });
   const rejected = decision.decisions.filter((entry) => entry.verdict === "reject").map((entry) => `- [${entry.id}] REJECTED: ${ideas.get(entry.id)?.title ?? entry.id} (why: ${entry.reason})`);
+  // The targets of the criteria the version did not reach (§3.1): improved where the work needs it, never by rewriting what works only to raise a number.
+  const shortfall = editorialCriteriaShortfall(state, previous!.round);
   return [
     `THE DIRECTOR'S DECISION OF ROUND ${previous!.round} (integrate exactly this; never what was rejected): ${decision.summary}`,
     decision.instructions.length ? `What the new version must do:\n${decision.instructions.map((line, index) => `${index + 1}. ${line}`).join("\n")}` : "",
     decision.preserve.length ? `What must be preserved:\n${decision.preserve.map((line) => `- ${line}`).join("\n")}` : "",
     accepted.length ? `Accepted or adapted ideas:\n${accepted.join("\n")}` : "",
     rejected.length ? `Rejected ideas (do not use them):\n${rejected.join("\n")}` : "",
+    shortfall.length ? `THE CRITERIA BELOW THEIR TARGET AFTER ROUND ${previous!.round} (improve them where the work needs it; never rewrite what works only to raise a number): ${criteriaShortfallText(shortfall)}.` : "",
   ].filter(Boolean).join("\n\n");
 }
 
@@ -203,7 +208,7 @@ function researchRule(state: EditorialRunState, step: EditorialStep, researchers
   if (!config.research.enabled || !config.participants.researcher) return "No research can be asked in this run.";
   if (step.phase !== "decide") return "Research is asked once per round, in the first decision: none can be asked in this one (no research loop).";
   return [
-    `You may ask for real research (facts of the world, never the plot or the book's secrets) when a fact matters: at most ${config.research.maxRequests} requests in the whole run (${state.research.length} asked so far), never the same one twice. Each request is structured: the researcher you choose and its mode, the purpose (reason), the period and the place, the constraints it must keep (no spoiler, nothing private), the kinds of source allowed, the output you need, the depth and, if it matters, the budget. Its report is a source for you, never canon.`,
+    `You may ask for real research (facts of the world, never the plot or the book's secrets) when a fact matters: at most ${config.research.maxRequests} requests in the whole run (${researchSlotsUsed(state)} asked so far), never the same one twice. Each request is structured: the researcher you choose and its mode, the purpose (reason), the period and the place, the constraints it must keep (no spoiler, nothing private), the kinds of source allowed, the output you need, the depth and, if it matters, the budget. Its report is a source for you, never canon.`,
     researchers ? researcherOptionsText(researchers) : "The researcher is the General researcher (researcher:deep-research).",
   ].join("\n");
 }
@@ -218,7 +223,8 @@ const sameQuestion = (left: string, right: string) => left.normalize("NFKD").rep
 function directorResearch(state: EditorialRunState, step: EditorialStep, material: EditorialMaterial, asked: ReadonlyArray<Record<string, unknown>>, researchers: readonly EditorialResearcherOption[] | undefined): EditorialResearchRequest[] {
   const { config } = state;
   const enabled = config.research.enabled && config.participants.researcher;
-  const allowed = enabled ? Math.max(0, config.research.maxRequests - state.research.length) : 0;
+  // A request that was refused or skipped asked nothing: it does not take one of the run's slots.
+  const allowed = enabled ? Math.max(0, config.research.maxRequests - researchSlotsUsed(state)) : 0;
   const out: EditorialResearchRequest[] = [];
   let accepted = 0;
   for (const [index, raw] of asked.entries()) {
@@ -251,8 +257,13 @@ function directorResearch(state: EditorialRunState, step: EditorialStep, materia
     if (!enabled) out.push({ ...entry, status: "skipped", problem: "Research is not enabled for this run." });
     else if (step.phase !== "decide") out.push({ ...entry, status: "skipped", problem: "Asked in the second decision of the round: research is asked once per round, never again with its own results (no research loop)." });
     else if (earlier) out.push({ ...entry, status: "skipped", problem: `The same research was asked in round ${earlier.round} (${earlier.id}, ${earlier.status}): it is not asked again in this run.` });
-    else if (choice) out.push({ ...entry, ...choice });
+    else if (choice && choice.status !== "needs_approval") out.push({ ...entry, ...choice });
     else if (accepted >= allowed) out.push({ ...entry, status: "skipped", problem: "Over the research limit of the run." });
+    else if (choice) {
+      // It takes its slot while it waits for the author's answer.
+      accepted += 1;
+      out.push({ ...entry, ...choice });
+    }
     else {
       accepted += 1;
       out.push(entry);
@@ -333,9 +344,55 @@ async function executeResearchStep(ports: EditorialStepPorts, state: EditorialRu
   }
   // What the run has left (A41), within what the Director gave the request.
   const budget = researchBudgetOf(state, step.round);
-  const asked: ResearchRequestInput = { ...reading.request, budget: { ...budget, ...(reading.request.budget?.maxCalls !== undefined ? { maxCalls: Math.min(reading.request.budget.maxCalls, budget.maxCalls) } : {}) } };
+  const asked: ResearchRequestInput = { ...reading.request, budget: { ...budget, ...(reading.request.budget?.maxCalls !== undefined ? { maxCalls: Math.min(reading.request.budget.maxCalls, budget.maxCalls) } : {}) }, ...(request.approved ? { approved: true } : {}) };
   const outcome = await ports.research.run(asked, { ...(ports.signal ? { signal: ports.signal } : {}) });
   return ended(outcome, Date.now() - started, 1);
+}
+
+/**
+ * The audit of a long Synopsis by one auditor, window by window (§25, `synopsisAuditWindows`): each window a call of its own with the book as the auditor may know
+ * it — without the Synopsis whole — the entries of the window under audit, whole, and the titles of the others for orientation. The findings of the windows are
+ * merged (`mergeWindowContributions`); a window whose call fails fails the step with the part it could not audit: an audit is never said complete for a part it
+ * did not read.
+ */
+async function auditSynopsisInWindows(
+  ports: EditorialStepPorts,
+  state: EditorialRunState,
+  step: EditorialStep,
+  material: EditorialMaterial,
+  extra: { saga: string; graph: string },
+  auditor: EditorialAuditor,
+  reviewed: { id: string; payload: SynopsisPayload; windows: SynopsisAuditWindow[] },
+  attempts: number,
+  cacheKey: string,
+): Promise<EditorialStepResult> {
+  const { windows, payload } = reviewed;
+  const stable = stableMaterial({ ...material, scopeText: "" }, extra, { secrets: auditor.secrets === "author" });
+  const system = [auditor.system, languageRule(material)].join("\n\n");
+  const parts: Array<{ findings: EditorialIdea[]; proposals: EditorialIdea[] }> = [];
+  let usage = emptyUsage(state.config.limits.currency);
+  let tries = 0;
+  for (const window of windows) {
+    const first = window.chapters[0];
+    const last = window.chapters[window.chapters.length - 1];
+    const range = first === undefined ? "the description of the book" : first === last ? `chapter ${first}` : `chapters ${first}–${last}`;
+    const others = payload.chapters.filter((chapter) => !window.chapters.includes(chapter.number)).map((chapter) => `${chapter.number}. ${chapter.title || "(no title)"}`);
+    const prompt = stableFirst(stable, [
+      objectiveLine(state),
+      `THE TEXT UNDER AUDIT (${reviewed.id}, part ${window.index + 1} of ${windows.length}: ${range}; quote only from here):\n${window.text}`,
+      others.length ? `THE OTHER CHAPTERS OF THE SYNOPSIS (titles only, for orientation: they are audited in the other parts):\n${others.join("\n")}` : "",
+    ], `Audit this part of the Synopsis with your mandate (part ${window.index + 1} of ${windows.length}). Quote the text exactly, or mark the finding as general.`);
+    let read: { findings: EditorialIdea[]; proposals: EditorialIdea[] } = { findings: [], proposals: [] };
+    const result = await call(ports, { capability: auditor.capability ?? AUDITORS_CAPABILITY, label: `editorial:auditor:${auditor.id}`, system, ...prompt, cacheKey, json: auditor.tool, maxOutputTokens: 4000 }, attempts, (response) => {
+      read = auditor.read(response.json, { text: window.text, stepKey: `${step.key}~w${window.index + 1}` });
+    });
+    usage = sumUsage(usage, result.usage);
+    tries = Math.max(tries, result.attempts);
+    if (result.error) return { outcome: { status: "failed", reason: `part ${window.index + 1} of ${windows.length} (${range}): ${result.error}`, attempts: tries, usage }, files: [] };
+    parts.push(read);
+  }
+  const merged = mergeWindowContributions(parts, step.key);
+  return { outcome: { status: "done", attempts: tries, usage, findings: merged.findings, ideas: merged.proposals }, files: [] };
 }
 
 /**
@@ -351,6 +408,9 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
   const voiceAccess = step.role === "provocateur" || step.role === "guardian" ? teamParticipantProfile(material.team, step.role, step.participant)?.secrets : undefined;
   const extra = await providerText(ports, state, material, step.role, voiceAccess);
   const memory = [extra.memory, material.memoryText, rejectedText(material, state)].filter(Boolean).join("\n\n");
+  // The Brainstormer speaks only with the profile the author wrote: one that cannot be read as written fails its step, with no call (never the default voice).
+  const unreadableBrainstormer = step.role === "brainstormer" ? brainstormerProfileProblem(config, material) : null;
+  if (unreadableBrainstormer) return { outcome: { status: "failed", reason: unreadableBrainstormer, attempts: 1 }, files: [] };
 
   if (step.phase === "materialize" || step.phase === "final-materialize") {
     const working = workingPayload(state, payloads, material.base, step.round);
@@ -459,11 +519,14 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     // A first reading: the version and the story up to it, nothing else — no plan, no secrets, no ideas, no other judgement.
     const forReaders = reviewed.payload ? renderPayload(reviewed.payload, { forReaders: true }) : "(nothing to read)";
     const scriptReading = preset.payload === "script";
-    const system = [readerPersonaSystemPrompt(profile, material.language, "normal"), scriptReading ? SCRIPT_READER_RULES : "You are a simulated reader, reading on your own: you have not seen what anyone else thinks. Say what you felt, where you were lost, whether you want to go on."].join("\n\n");
-    const prompt = stableFirst([material.readerStory ? `WHAT YOU HAVE READ BEFORE:\n${material.readerStory}` : ""], [`${scriptReading ? "THE SCRIPT YOU READ NOW" : "WHAT YOU READ NOW"}:\n${forReaders}`], scriptReading ? "Give your reading of the Script, with every criterion." : "Give your reading.");
+    // The rubric of the level (§3.1): a plan and prose are read with their own criteria, each scored with a reason, as a Script is with the Scripting's.
+    const rubric = scriptReading ? null : editorialRubricOf(preset.payload);
+    const system = [readerPersonaSystemPrompt(profile, material.language, "normal"), scriptReading ? SCRIPT_READER_RULES : rubric ? rubricReaderRules(rubric) : "You are a simulated reader, reading on your own: you have not seen what anyone else thinks. Say what you felt, where you were lost, whether you want to go on."].join("\n\n");
+    const prompt = stableFirst([material.readerStory ? `WHAT YOU HAVE READ BEFORE:\n${material.readerStory}` : ""], [`${scriptReading ? "THE SCRIPT YOU READ NOW" : "WHAT YOU READ NOW"}:\n${forReaders}`], scriptReading ? "Give your reading of the Script, with every criterion." : rubric ? "Give your reading, with every criterion of the rubric." : "Give your reading.");
     let judgement: EditorialStepOutcome["judgement"];
-    const result = await call(ports, { capability: AI_CAPABILITIES.reader, label: `editorial:reader:${profile.slug}`, system, ...prompt, cacheKey: `${config.runId}/reader`, json: scriptReading ? EDITORIAL_SCRIPT_READING_TOOL : EDITORIAL_READING_TOOL, maxOutputTokens: 1500 }, attempts, (response) => {
-      judgement = scriptReading ? readScriptReadingReply(response.json, { slug: profile.slug, name: profile.name }) : readReadingReply(response.json, { slug: profile.slug, name: profile.name });
+    const result = await call(ports, { capability: AI_CAPABILITIES.reader, label: `editorial:reader:${profile.slug}`, system, ...prompt, cacheKey: `${config.runId}/reader`, json: scriptReading ? EDITORIAL_SCRIPT_READING_TOOL : rubric ? rubricReadingTool(rubric) : EDITORIAL_READING_TOOL, maxOutputTokens: rubric ? 2000 : 1500 }, attempts, (response) => {
+      const reader = { slug: profile.slug, name: profile.name };
+      judgement = scriptReading ? readScriptReadingReply(response.json, reader) : rubric ? readRubricReadingReply(response.json, reader, rubric) : readReadingReply(response.json, reader);
     });
     if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage }, files: [] };
     return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, judgement }, files: [] };
@@ -486,6 +549,9 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
   if (step.role === "auditor") {
     const auditor = ports.auditors?.get(step.participant);
     if (!auditor) return { outcome: { status: "skipped", reason: `The auditor «${step.participant}» is not available in this book (missing, disabled or not applicable).` }, files: [] };
+    // A long Synopsis is audited in windows of chapters with an overlap (§25): never sent whole in one call, never cut where a call ends.
+    const windows = reviewed.payload?.kind === "synopsis" ? synopsisAuditWindows(reviewed.payload) : [];
+    if (reviewed.payload?.kind === "synopsis" && windows.length > 1) return auditSynopsisInWindows(ports, state, step, material, extra, auditor, { id: reviewed.id, payload: reviewed.payload, windows }, attempts, cacheKey);
     const plain = reviewed.payload ? renderPayload(reviewed.payload, { forReaders: preset.payload === "prose" || (preset.payload === "script" && auditor.secrets !== "author") }) : "";
     const prompt = stableFirst(stableMaterial(material, extra, { secrets: auditor.secrets === "author" }), [objectiveLine(state), `THE TEXT UNDER AUDIT (${reviewed.id}):\n${plain}`], "Audit this text with your mandate. Quote the text exactly, or mark the finding as general.");
     let read: { findings: EditorialIdea[]; proposals: EditorialIdea[] } = { findings: [], proposals: [] };
@@ -502,7 +568,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
   const round = roundOf(state, step.round);
   const contributions = [...(round?.ideas ?? []), ...(round?.findings ?? [])];
   const judgements = (round?.judgements ?? []).map((judgement) => judgement.kind === "reading"
-    ? `- ${judgement.name} (simulated reader, reading): ${judgement.score ?? "no vote"}/10 — ${judgement.reaction}${judgement.criteria?.length ? ` [${scriptCriteriaLine(judgement)}]` : ""}${judgement.notes.length ? ` (${judgement.notes.join("; ")})` : ""}`
+    ? `- ${judgement.name} (simulated reader, reading): ${judgement.score ?? "no vote"}/10 — ${judgement.reaction}${judgement.criteria?.length ? ` [${readingCriteriaLine(judgement)}]` : ""}${judgement.notes.length ? ` (${judgement.notes.join("; ")})` : ""}`
     : `- ${judgement.name} (simulated reader, ideas): ${(judgement.ideaVotes ?? []).map((vote) => `${vote.id} ${vote.vote}`).join(", ")}`).join("\n");
   const candidates = new Set(["base", ...state.candidates.map((candidate) => candidate.id)]);
   const scored = state.candidates.filter((candidate) => candidate.origin !== "base").map((candidate) => `${candidate.id} (round ${candidate.round}${candidate.score !== undefined && candidate.score !== null ? `, your vote ${candidate.score}` : ""}${candidate.unchanged ? ", unchanged" : ""})`).join(", ");
@@ -521,6 +587,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     objectiveLine(state),
     roundLine(state, step),
     `THE TARGET: approve only a version that reaches ${config.targets.score}/10 with nothing blocking.`,
+    rubricDirectorText(state, step.round, { final }),
     scored ? `THE VERSIONS OF THE RUN: base (the version the run started from), ${scored}.` : "THE VERSIONS OF THE RUN: base.",
     `THE VERSION UNDER REVIEW (${reviewed.id}):\n${version}`,
     contributions.length ? `THE CONTRIBUTIONS OF THE ROUND (decide each relevant one by id):\n${contributionsBlock(contributions)}` : "THE CONTRIBUTIONS OF THE ROUND: none.",

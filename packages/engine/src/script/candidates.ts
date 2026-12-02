@@ -753,8 +753,9 @@ const byNumber = (left: ScriptSceneView, right: ScriptSceneView) => left.number 
 
 /**
  * The Scripts of a chapter (the files of `scripts/<chapter>/`) and a candidate side by side (B18): each current Script paired with the proposed one that is
- * its version — by the scene's uid first, then by its slot, its name without the number, its number — so that reordered scenes are read right; their
- * blocks paired by id (`compareScriptBlocks`); the proposed scenes without a Script (`added`) and the Scripts the candidate does not have (`removed`).
+ * its version — by the scene's uid first, then by its slot (the same file), and only between scenes that have no uid by its name without the number, then
+ * by its number — so that reordered scenes are read right and a new scene is never taken for a Script it does not replace; their blocks paired by id
+ * (`compareScriptBlocks`); the proposed scenes without a Script (`added`) and the Scripts the candidate does not have (`removed`).
  */
 export function compareScriptCandidate(input: { current: ReadonlyArray<{ path: string; content: string; hash?: string }>; candidate: Pick<ScriptCandidate, "scenes"> }): ScriptComparison {
   const current = input.current.map(currentView).filter((view): view is ScriptSceneView => Boolean(view)).sort(byNumber);
@@ -762,10 +763,11 @@ export function compareScriptCandidate(input: { current: ReadonlyArray<{ path: s
   const pairs: ScriptScenePair[] = [];
   const usedCurrent = new Set<ScriptSceneView>();
   const usedProposed = new Set<ScriptSceneView>();
-  const pass = (matchedBy: ScriptScenePair["matchedBy"], key: (scene: ScriptSceneView) => string | undefined) => {
+  // A uid is the identity of a scene: the name and the number pair only scenes that have none (a new scene is not the Script of another one).
+  const pass = (matchedBy: ScriptScenePair["matchedBy"], key: (scene: ScriptSceneView) => string | undefined, withoutUid = false) => {
     for (const scene of current) {
-      if (usedCurrent.has(scene) || !key(scene)) continue;
-      const version = proposed.find((entry) => !usedProposed.has(entry) && key(entry) === key(scene));
+      if (usedCurrent.has(scene) || !key(scene) || (withoutUid && scene.sceneUid)) continue;
+      const version = proposed.find((entry) => !usedProposed.has(entry) && key(entry) === key(scene) && !(withoutUid && entry.sceneUid));
       if (!version) continue;
       usedCurrent.add(scene);
       usedProposed.add(version);
@@ -774,8 +776,8 @@ export function compareScriptCandidate(input: { current: ReadonlyArray<{ path: s
   };
   pass("uid", (scene) => scene.sceneUid);
   pass("slot", (scene) => scene.slot);
-  pass("name", (scene) => scene.name || undefined);
-  pass("number", (scene) => String(scene.number));
+  pass("name", (scene) => scene.name || undefined, true);
+  pass("number", (scene) => String(scene.number), true);
   pairs.sort((left, right) => byNumber(left.proposed, right.proposed));
   const keptOrder = pairs.map((pair) => pair.current.number);
   return {

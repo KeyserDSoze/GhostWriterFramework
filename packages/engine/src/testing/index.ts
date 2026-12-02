@@ -403,8 +403,11 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
       }
       case "editorial_weave":
         return options.teamVoice?.(/You are «([^»]+)», a Guardian/.exec(user)?.[1] ?? "The Plot Weaver", "guardian", user, "editorial_weave") ?? { connections: [{ title: "The bell", idea: "The bell of chapter 1 rings again at the end.", why: "A payoff for a detail already there.", kind: "callback", from: "chapter 1", to: "the last chapter" }], gaps: [] };
-      case "editorial_reading":
-        return { score: 7.5, reaction: "I wanted to know what the tide would tell.", emotions: ["curiosity"], confusion: [], continue: true };
+      case "editorial_reading": {
+        // A reading with a rubric (a plan, prose): every criterion the tool names, each scored with a reason.
+        const criteria = (request.json?.parameters as { properties?: { criteria?: { items?: { properties?: { criterion?: { enum?: unknown } } } } } } | undefined)?.properties?.criteria?.items?.properties?.criterion?.enum;
+        return { score: 7.5, reaction: "I wanted to know what the tide would tell.", emotions: ["curiosity"], confusion: [], continue: true, ...(Array.isArray(criteria) ? { criteria: criteria.map((criterion, index) => ({ criterion, score: 6 + (index % 4), why: "As I read it." })) } : {}) };
+      }
       // A reader of a Script (the Scripting presets): every criterion of the Script's rubric.
       case "editorial_script_reading":
         return { score: 7.5, reaction: "The scenes promise a cold, tense return.", criteria: ["events", "staging", "coherence", "rhythm", "clarity", "tension", "dialogue_intent", "credibility", "emotional_progression"].map((criterion, index) => ({ criterion, score: 6 + (index % 4), why: "As planned." })), confusion: [], continue: true };

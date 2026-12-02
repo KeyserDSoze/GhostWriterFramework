@@ -296,3 +296,54 @@ test("B39 through the autopilot: the run waits for its research in a commit of i
     closeServices();
   }
 });
+
+test("a refused request does not use a research slot: the Director's next request of the run is still carried out", async () => {
+  const store = bookWith();
+  const run = await start(store, { rounds: { count: 2, mode: "exact" }, research: { enabled: true, maxRequests: 1, depth: "low" } });
+  const { port } = researchHost(store);
+  const editorialAi = createFakeAutopilotAi({ editorialDecision: (request) => {
+    const round = Number(/Round (\d+) of/.exec(request.user)?.[1] ?? "1");
+    if (request.label !== "editorial:director:decide") return decision({ verdict: "revise", score: 6 });
+    return decision(round === 1 ? { research: [{ ...ASKED, researcher: "researcher:scientist" }] } : { research: [ASKED] });
+  } });
+  const state = await engine.driveEditorialRun({ store, ai: (request) => editorialAi.complete(request), research: port, now: () => NOW }, run.config.runId);
+  assert.deepEqual(state.research.map((entry) => [entry.round, entry.status]), [[1, "refused"], [2, "done"]]);
+});
+
+test("a researcher that runs only with the author's authorisation: the run waits for her answer (nothing is asked); authorised, the research runs with it; refused, it frees its slot", async () => {
+  const store = bookWith({ "researchers/historian.md": historianFile({ approval: "always" }) });
+  const run = await start(store);
+  const { port, network, ai: researchAi } = researchHost(store);
+  const editorialAi = director(() => decision({ research: [ASKED] }));
+  const ports = { store, ai: (request) => editorialAi.complete(request), research: port, now: () => NOW };
+  const waiting = await engine.driveEditorialRun(ports, run.config.runId);
+  assert.equal(waiting.status, "awaiting_human");
+  assert.equal(waiting.stop.code, "research_approval");
+  assert.match(waiting.stop.message, /authoris/);
+  assert.equal(waiting.research[0].status, "needs_approval");
+  assert.equal(network.requests.length + researchAi.calls.length, 0, "nothing was asked before her answer");
+  assert.deepEqual(await engine.driveEditorialRun(ports, run.config.runId).then((state) => state.status), "awaiting_human", "driving it again changes nothing");
+
+  // Authorised: the run is queued again, and the research runs with the authorisation.
+  const answered = await engine.answerResearchApproval(store, run.config.runId, waiting.research[0].id, "approve", NOW);
+  assert.equal(answered.status, "queued");
+  assert.equal(answered.research[0].status, "requested");
+  assert.equal(answered.research[0].approved, true);
+  const done = await engine.driveEditorialRun(ports, run.config.runId);
+  assert.equal(done.research[0].status, "done", JSON.stringify(done.research[0]));
+  assert.ok(researchAi.calls.length > 0);
+
+  // Refused: the request ends refused by the author, and its slot is free again.
+  const other = bookWith({ "researchers/historian.md": historianFile({ approval: "always" }) });
+  const second = await start(other);
+  const host = researchHost(other);
+  const asks = director(() => decision({ research: [ASKED] }), () => decision({ verdict: "revise", score: 6, summary: "Going on without it." }));
+  const stopped = await engine.driveEditorialRun({ store: other, ai: (request) => asks.complete(request), research: host.port, now: () => NOW }, second.config.runId);
+  const refused = await engine.answerResearchApproval(other, second.config.runId, stopped.research[0].id, "refuse", NOW);
+  assert.equal(refused.research[0].status, "refused");
+  assert.match(refused.research[0].problem, /author refused/);
+  const ended = await engine.driveEditorialRun({ store: other, ai: (request) => asks.complete(request), research: host.port, now: () => NOW }, second.config.runId);
+  assert.equal(host.network.requests.length, 0);
+  assert.notEqual(ended.status, "awaiting_human");
+  await assert.rejects(engine.answerResearchApproval(other, second.config.runId, "rq-unknown", "approve", NOW), /no research request rq-unknown waiting/);
+});

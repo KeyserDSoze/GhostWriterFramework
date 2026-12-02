@@ -37,7 +37,8 @@ function defaultAnswer(request) {
     case "editorial_weave":
       return { connections: [{ title: "The bell", idea: "The bell of chapter 1 rings again in chapter 3.", why: "Payoff.", kind: "callback", from: "chapter 1", to: "chapter 3" }], gaps: [] };
     case "editorial_reading":
-      return { score: 7, reaction: `Read by ${request.label}.`, emotions: ["curious"], confusion: [], continue: true };
+      // Every criterion of the rubric the reading's tool names (§3.1), each scored with a reason.
+      return { score: 7, reaction: `Read by ${request.label}.`, emotions: ["curious"], confusion: [], continue: true, criteria: (request.json.parameters.properties.criteria?.items.properties.criterion.enum ?? []).map((criterion) => ({ criterion, score: 7, why: "As read." })) };
     case "editorial_idea_votes": {
       const ids = [...request.user.matchAll(/\[([^\]]+#\d+)\]/g)].map((match) => match[1]);
       return { votes: ids.map((id) => ({ id, vote: "for", why: "I want it." })) };

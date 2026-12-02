@@ -27,7 +27,8 @@ export function editorialReply(request) {
     editorial_ideas: { ideas: [{ title: `Idea of ${request.label}`, idea: "The keeper lies.", why: "Tension.", impact: "Chapter 2." }] },
     editorial_guardian: { preserve: [{ title: "The opening", why: "It works." }], contest: [], improvements: [] },
     editorial_weave: { connections: [], gaps: [] },
-    editorial_reading: { score: 7, reaction: `Read by ${request.label}.`, emotions: [], confusion: [], continue: true },
+    // Every criterion of the rubric the reading's tool names (§3.1), each scored with a reason.
+    editorial_reading: { score: 7, reaction: `Read by ${request.label}.`, emotions: [], confusion: [], continue: true, criteria: (request.json?.parameters?.properties?.criteria?.items?.properties?.criterion?.enum ?? []).map((criterion) => ({ criterion, score: 7, why: "As read." })) },
     editorial_decision: { verdict: "approve", score: 9, summary: `Round ${round} decided.`, decisions: [], instructions: [], preserve: [] },
     director_version_choice: { choice: "B", rationale: "B.", strengths: { A: [], B: [] }, weaknesses: { A: [], B: [] }, risks: [], evidence: [], decision_applicable: true },
   }[request.json?.name];

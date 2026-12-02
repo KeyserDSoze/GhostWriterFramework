@@ -1,4 +1,6 @@
 export * from "./synopsis.js";
+// The author's choice about a draft of the Synopsis as a service every host calls (keep the current entry, use the draft with the app's checks).
+export * from "./synopsis-choice.js";
 export * from "./prose.js";
 export * from "./choices.js";
 export * from "./director-choice.js";
@@ -10,3 +12,5 @@ export * from "./merge.js";
 export * from "./version-readers.js";
 export * from "./version-regenerate.js";
 export * from "./version-script.js";
+export * from "./version-operations.js";
+export * from "./version-brainstorm.js";

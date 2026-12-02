@@ -20,7 +20,7 @@ import { newUid } from "../refs/refs.js";
 import { isAbortError, throwIfAborted } from "../util/abort.js";
 import { sha256Hex } from "../util/hash.js";
 import { resolveEditorialConfig, type EditorialRunRequest, type EditorialSettingsLayer } from "./config.js";
-import { loadEditorialMaterial, scopeChapter, type EditorialMaterial } from "./material.js";
+import { loadEditorialMaterial, scopeChapter, brainstormerProfileProblem, type EditorialMaterial } from "./material.js";
 import type { EditorialPayload } from "./payloads.js";
 import { planEditorialSteps, type EditorialPlannerContext } from "./planner.js";
 import { awaitingResearch } from "./research.js";
@@ -118,6 +118,9 @@ export async function prepareEditorialRun(store: BookStore, now: Date, request: 
   const profiles = await teamProfileSnapshots(store, resolved.config, { paths: snapshot.files.keys(), ...(options.teamAccount ? { account: options.teamAccount } : {}) });
   let state = newEditorialRunState(profiles.length ? { ...resolved.config, profiles } : resolved.config, at);
   const material = await loadEditorialMaterial(store, state, { snapshot });
+  // A run that calls the Brainstormer never goes ahead with the default one in place of a profile it cannot read as it is written (as unreadable instructions refuse it).
+  const brainstormer = brainstormerProfileProblem(state.config, material);
+  if (brainstormer) return { problems: [brainstormer], changes: [] };
   const paths = dependencyPaths(state, material);
   const dependencies = paths.map((path) => ({ path, hash: material.snapshot.files.get(path) ?? null }));
   const changes: BookFileChange[] = [];
@@ -297,7 +300,8 @@ export async function driveEditorialRun(ports: EditorialDriverPorts, runId: stri
     let { state } = read;
     let expectedHash = read.hash;
     // A run that ended, or that waits for the author to resume it, is not driven.
-    if (EDITORIAL_FINAL_STATUSES.includes(state.status) || state.status === "paused") return state;
+    // (A run that waits for the author's answer — the authorisation of a researcher — is not driven either: her answer queues it again.)
+    if (EDITORIAL_FINAL_STATUSES.includes(state.status) || state.status === "paused" || state.status === "awaiting_human") return state;
     if (owner && editorialLeaseHeldByAnother(state, owner, ports.now())) throw new EditorialRunBusyError(runId, state.lease!.owner);
     if (options.maxPhases !== undefined && phases >= options.maxPhases) return state;
     if (owner && state.lease?.owner !== owner) {
@@ -331,7 +335,8 @@ export async function driveEditorialRun(ports: EditorialDriverPorts, runId: stri
       // The end of a run: its drafts, its memory and, when the policy allows it, its application — in the commit that ends it.
       let finalized: Awaited<ReturnType<typeof finalizeEditorialRun>> | null = null;
       const changes: BookFileChange[] = [];
-      if (plan.status !== "paused") {
+      // A run that only waits (a pause, the author's answer) is not over: nothing of it is finalized.
+      if (plan.status !== "paused" && plan.status !== "awaiting_human") {
         const step = { key: `stop:${plan.code}`, round: state.round, participant: state.config.participants.director };
         const journal = await journalOf(step.key);
         finalized = await finalizeEditorialRun({ store: ports.store, ai: journaledAi(ports.ai, journal, { runId, writer: owner, now: ports.now, signal: ports.signal, step }), now: ports.now, language: state.config.language }, { state });

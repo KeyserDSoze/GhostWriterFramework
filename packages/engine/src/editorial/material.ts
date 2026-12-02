@@ -370,3 +370,14 @@ export function recordedAccountProfiles(config: Pick<EditorialRunConfig, "profil
   }
   return read;
 }
+
+/**
+ * Why a run cannot call its Brainstormer: the profile the book selects (`brainstormer.md`, or `brainstormers/<slug>.md`) cannot be read as it is written — YAML that
+ * does not parse, a value that is not understood, a selected file that is missing — so what would speak is not the author's Brainstormer. `null` when the run does
+ * not call the Brainstormer, or its profile is read as written. A run is refused for it when it is created, and a step of the Brainstormer fails for it.
+ */
+export function brainstormerProfileProblem(config: Pick<EditorialRunConfig, "participants">, material: Pick<EditorialMaterial, "brainstormer">): string | null {
+  if (!config.participants.brainstormer) return null;
+  const warnings = material.brainstormer.warnings ?? [];
+  return warnings.length ? `the Brainstormer profile cannot be read as it is written: ${warnings.join("; ")}` : null;
+}

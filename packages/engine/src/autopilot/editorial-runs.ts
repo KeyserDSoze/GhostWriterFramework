@@ -180,7 +180,7 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const changes: BookFileChange[] = [];
   if (plan.kind === "stop") {
     run = stopRun(run, plan.status, plan.code, plan.message, at);
-    const finalized = run.status === "paused" ? null : services.finalize ? await services.finalize({ store: ctx.store, state: run, ai: ctx.ai, now: ctx.now, language: ctx.language }) : await finalizeEditorialRun({ store: ctx.store, ai: ctx.ai, now: ctx.now, language: run.config.language }, { state: run });
+    const finalized = run.status === "paused" || run.status === "awaiting_human" ? null : services.finalize ? await services.finalize({ store: ctx.store, state: run, ai: ctx.ai, now: ctx.now, language: ctx.language }) : await finalizeEditorialRun({ store: ctx.store, ai: ctx.ai, now: ctx.now, language: run.config.language }, { state: run });
     if (finalized) {
       run = finalized.state;
       changes.push(...finalized.changes);
