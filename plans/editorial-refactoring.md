@@ -92,11 +92,11 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 | A03 | G | sagaActions, sagaPage | Add, reorder (reading order only), remove without deleting, repair half-done links |
 | A04 | G | saga-scope, editorial-providers | Saga Constitution and shared canon with provenance in the agents' prompts |
 | A05 | G | saga-scope | Conflicts are listed for the author, never overridden |
-| A06 | P | saga (access), sagaActions | Refs filtered by viewer; a book of another saga refused; cross-account rests on the catalog |
+| A06 | G | saga (access), sagaActions, sagaCanonSection (A06) | A saga is opened only from the library by the uid the book names |
 | A07 | G | saga (reading projection), saga-scope | Reader position hides later volumes |
 | A08 | G | saga (promises), narrative-graph (expected resolution) | A promise paid in a later volume is not missing |
 | A09 | G | design-run (A09), server autopilot-design | Overview run instead of design_no_description |
-| A10 | P | editorial-finalize (delegate), compareSynopsisDrafts (book target) | Engine done; comparison UI being integrated |
+| A10 | G | editorial-finalize (delegate), design-run (§9.1 delegated overview), compareSynopsisDrafts (book target) | Overview compared, chosen by hand or by the Director |
 | A11 | G | editorial-design-shape (A11) | Mode complete never rewrites an existing entry |
 | A12 | G | editorial-finalize (A12), existing-content | Candidates outside outline/; active untouched |
 | A13 | G | design-run (A13) | Design over written chapters becomes a Synopsis review in drafts with the impact |
@@ -107,17 +107,17 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 | A18 | G | editorial-finalize (A18), existingContentRun | Replace archives the original; frozen held |
 | A19 | G | existing-content (A19) | Keep: no run, no writer call |
 | A20 | G | editorial-finalize (A20) | Delegate: real blind Director call; lock holds |
-| A21 | P | compareSynopsisDrafts | Being integrated (two columns md+) |
-| A22 | P | compareSynopsisDrafts | Being integrated (stacked under md) |
-| A23 | P | editorial-versions (keepCurrentChanges), compareSynopsisDrafts | Zero AI calls |
-| A24 | P | editorial-versions (useDraftChanges), compareSynopsisDrafts | Restore version kept |
-| A25 | P | editorial-versions (director choice), editorial-finalize, compareSynopsisDrafts | Real AI call, blind |
+| A21 | G | compareSynopsisDrafts | Two columns from md |
+| A22 | G | compareSynopsisDrafts | Stacked under md, no horizontal scroll |
+| A23 | G | editorial-versions (keepCurrentChanges), compareSynopsisDrafts | Zero AI calls |
+| A24 | G | editorial-versions (useDraftChanges), compareSynopsisDrafts | Restore version kept; recorded as a ChangeSet |
+| A25 | G | editorial-versions (director choice), editorial-finalize, compareSynopsisDrafts | Real AI call, blind, versions framed as data |
 | A26 | G | editorial-finalize (unusable reply applies nothing), compare tests | |
-| A27 | P | compareSynopsisDrafts | Third candidate not applied |
-| A28 | P | editorial-versions (compare/promote), compareProseDrafts, compareSwitchDraftFinal | |
+| A27 | G | compareSynopsisDrafts | Third candidate not applied |
+| A28 | G | editorial-versions (compare/promote), compareProseDrafts, compareSwitchDraftFinal | |
 | A29 | G | editorial-versions (atomic promotion, failing commit changes nothing) | |
 | A30 | G | editorial-versions (stale), compare tests | |
-| A31 | P | compareSynopsisDrafts (bulk) | |
+| A31 | G | compareSynopsisDrafts (bulk) | |
 | A32 | G | editorial-dependencies | Pending / stale / clear; never applied while pending |
 | A33 | G | editorial-planner | Exact vs up-to |
 | A34 | G | editorial-planner, design-run, design-review-rewrite | Final decision inside round N |
@@ -125,7 +125,7 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 | A36 | G | editorial-driver | Decisions carried to the writer |
 | A37 | G | editorial-driver, editorial-inputs | Readers get only the text |
 | A38 | G | editorial-finalize (A38), editorial-memory | Rejected ideas told to the next runs; reopen with reason |
-| A39 | P | editorial-memory, memory UI tests | Archive keeps decisions; UI being integrated |
+| A39 | G | editorial-memory, memoryCompaction, memoryView | Archive keeps decisions |
 | A40 | G | editorial-driver | Cancel writes no late reply; resume skips done steps |
 | A41 | G | editorial-planner, editorial-driver | Budget shared; unknown cost stays unknown |
 | A42 | G | editorial-planner, editorial-auditors | Skips with reasons |
@@ -137,12 +137,12 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 | A48 | G | narrative-graph (knowledge) | |
 | A49 | G | narrative-graph (contracts), editorial-providers | Obligations reach the writer |
 | A50 | G | narrative-graph | Arcs, promises, causality, voices, glossary |
-| A51 | P | network* (site) | Network view being integrated |
-| A52 | G | quality-auditors (evaluation style), auditors* (site) | |
+| A51 | G | networkView, networkLarge, networkChapterPanel | Matrix, graph, timelines, issues, curve, impact; bounded windows |
+| A52 | G | quality-auditors (evaluation style), auditorsPage | |
 | A53 | G | quality-auditors, editorial-auditors | Custodians are auditors; Devil's Advocate a provocateur |
 | A54 | P | quality-auditors (mandate), editorial-auditors (anchoring) | The judgement is the model's: mandate and pipeline verified, not the model |
-| A55 | P | quality-report, auditLifecycle* (site) | Engine done; site Audit being integrated |
-| A56 | P | quality-findings, auditLifecycle* (site) | |
+| A55 | G | quality-report, auditLifecycle, editorial-auditors (loop findings in the same report) | |
+| A56 | G | quality-findings, auditLifecycle | Resolve starts finding-resolution; Verify on changed text |
 | A57 | G | quality-findings | Stale and safe re-anchoring |
 | A58 | G | editorial-driver, researchEditorialPort | Same Deep Research, same archive |
 | A59 | G | editorial-driver, researchProvenance | Reuse, provenance, no canon change |
@@ -150,20 +150,20 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 | A61 | G | editorial-research-guard | Secrets and internal addresses never sent |
 | A62 | G | editorial-regressions | Earlier version kept, regression recorded |
 | A63 | G | quality-comparison, editorial-versions | Blind A/B with seed |
-| A64 | P | editorial-sandbox | Engine sandbox being integrated |
+| A64 | G | editorial-sandbox, sandboxAlternatives, sandboxFiles, sandboxRuns, sandboxCompare | |
 | A65 | G | narrative-graph (impact) | UI in the Network view |
 | A66 | G | editorial-changes | No partial write; undo refuses later changes |
 | A67 | G | editorial-changes (multi-repo journal) | |
 | A68 | G | editorial-inputs | Notes and real feedback; protected passages |
-| A69 | P | narrative-graph (curve), network* (site) | Indicative curve with provenance |
+| A69 | G | narrative-graph (curve), networkView | Indicative curve with provenance |
 | A70 | P | narrative-graph-storage (idempotent), saga, editorial-memory | Sync of saga books relies on the book machinery |
 | A71 | G | reader-editorial-privacy (reader) | Reader shows finals and canon only |
-| A72 | P | server mcp-editorial, mcp-* (server) | MCP tools of the network, memory and audit being integrated |
-| A73 | — | e2e (to write) | |
-| A74 | — | e2e (to write) | |
+| A72 | G | server mcp-editorial, mcp-graph, mcp-memory, mcp-quality | Same engine contracts; the SDK (core-based) is unchanged |
+| A73 | T | e2e/editorial-path.spec.ts | Written; first run on GitHub |
+| A74 | T | e2e/editorial-written-book.spec.ts | Written; first run on GitHub |
 | A75 | — | CI (component tests, E2E, basename, bundle budgets) | |
 | A76 | G | vision, editorial-memory, narrative-graph, saga, quality (fail-closed readers) | |
-| A77 | P | narrative-graph (visibility), editorial-providers (readers), editorial-sandbox | |
+| A77 | G | narrative-graph (visibility), editorial-providers (readers), editorial-sandbox, sandboxAlternatives, mcp-graph (default projection) | Sandboxes never searched as the book |
 | A78 | — | CI release gate | |
 
 ## 5. Progress log
@@ -218,6 +218,18 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 - A message-code check of the site (`autopilotMessageCodes`) was broken by doc comments inside the engine's union since the first
   editorial commit: found by running the text checks that read engine sources, fixed before any push.
 - Reader privacy (A71): characterization test in the reader package, GREEN.
+
+- Integration round: auditors in loops and the network's obligations (`editorial-auditors`, `editorial-providers`), regressions,
+  human inputs (A68), research guard (A61), dependencies between drafts (A32), design shape (A14/A15/A11), A13, §9.1 delegated overview,
+  per-chapter policies, applied results recorded as ChangeSets (§20.2, RED then GREEN), auditors' findings of judge-only runs in the
+  audit reports (§16.4, RED then GREEN), the Director's choice framed as untrusted data (a site trust-contract test extended for
+  engine-framed prompts), stable ids from the Network view (A44).
+- Site: saga, Constitution, editorial runs (+ links), comparison, memory and ChangeSets, network, auditors and Audit, alternatives,
+  saga canon in the Bible; strict app typecheck clean except the known local modules (tweetnacl, blakejs).
+- Personal server: MCP tools of the network, memory, audit (14 tests RED then GREEN) and the extended `editorial_start`.
+- E2E: two specs (A73, A74) written statically checked; they run first on GitHub.
+- Verification of the committed tree in `/tmp/opencode/verify`: engine `tsc` 0, 321 targeted engine tests GREEN; server: 141 MCP and
+  design tests GREEN; site: the component and unit tests of every touched area GREEN.
 
 ## 6. Open items noticed while working
 
