@@ -181,7 +181,7 @@ describe("the proposals of a scene, on the page of the scene (B26, A30)", () => 
     await proposalFor(["001-arrival", "002-storm"]);
     const card = await panel("001-arrival");
     expect([...card.querySelectorAll("[data-prose-scene]")].map((row) => row.getAttribute("data-prose-scene"))).toEqual(["001-arrival"]);
-    expect(card.querySelector("[data-prose-action='useAll']")).toBeNull();
+    expect(card.querySelector("[data-prose-action='use']")).toBeNull();
     fireEvent.click(card.querySelector<HTMLButtonElement>("[data-prose-scene-action='use']")!);
     await waitFor(() => expect(document.querySelector("[data-prose-outcome='sceneUsed']")).not.toBeNull(), { timeout: 10_000 });
     expect(parseMarkdown((await read(FINAL))!).body).toBe(PROSE);
@@ -213,7 +213,7 @@ describe("the proposals of a scene, on the page of the scene (B26, A30)", () => 
     const card = await panel("001-arrival");
     const calls = mocks.ai.calls.length;
     fireEvent.click(card.querySelector<HTMLButtonElement>("[data-prose-action='regenerate']")!);
-    const form = card.querySelector<HTMLFormElement>("[data-prose-regenerate]")!;
+    const form = card.querySelector<HTMLFormElement>("[data-version-form='regenerate']")!;
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Shorter, colder." } });
     fireEvent.submit(form);
     await waitFor(() => expect(document.querySelector("[data-prose-outcome='regenerated']")).not.toBeNull(), { timeout: 10_000 });

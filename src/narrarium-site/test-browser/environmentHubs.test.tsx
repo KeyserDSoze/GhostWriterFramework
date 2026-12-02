@@ -25,7 +25,8 @@ vi.mock("@/outline/outlineSource", async (importOriginal) => {
 
 import i18n from "@/i18n";
 import "@/i18n/environments";
-import { ScriptingHubPage, WritingHubPage } from "@/pages/EnvironmentHubPage";
+import "@/i18n/environmentSwitcher";
+import { ScriptingHubPage } from "@/pages/EnvironmentHubPage";
 import { EnvironmentSwitcher } from "@/components/environment/EnvironmentSwitcher";
 import { ChapterScriptsRedirect } from "@/routes/ChapterScriptsRedirect";
 import { useBooksStore } from "@/store/booksStore";
@@ -66,7 +67,6 @@ function Hub({ path, page }: { path: string; page: "scripting" | "writing" }) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/app/books/:bookId/scripting" element={<><EnvironmentSwitcher /><ScriptingHubPage /></>} />
-        <Route path="/app/books/:bookId/writing" element={<><EnvironmentSwitcher /><WritingHubPage /></>} />
       </Routes>
       <span hidden>{page}</span>
     </MemoryRouter>
@@ -114,7 +114,7 @@ describe("the hub of Scripting", () => {
     expect(within(row(2)).getByText(t("environments.hub.planned"))).toBeInTheDocument();
     expect(within(row(2)).getByText(t("environments.hub.noFolder", { number: 2 }))).toBeInTheDocument();
     expect(within(row(1)).getByRole("link", { name: t("environments.hub.open.scripting", { number: 1 }) })).toHaveAttribute("href", `${ROOT}/scripting/001-arrival`);
-    expect(within(row(1)).getByRole("link", { name: t("environments.hub.open.writing", { number: 1 }) })).toHaveAttribute("href", `${ROOT}/chapters/001-arrival`);
+    expect(within(row(1)).getByRole("link", { name: t("environments.hub.open.writing", { number: 1 }) })).toHaveAttribute("href", `${ROOT}/writing/001-arrival`);
     expect(within(row(2)).getByRole("link", { name: t("environments.hub.open.design", { number: 2 }) })).toHaveAttribute("href", `${ROOT}/planning#outline-chapter-2`);
     expect(mocks.store.files.has("autopilot/state.json"), "no autopilot is needed, and none is started").toBe(false);
   });
@@ -130,38 +130,7 @@ describe("the hub of Scripting", () => {
   });
 });
 
-describe("the hub of Writing", () => {
-  it("shows the prose of every chapter and leads into its page", async () => {
-    await open(`${ROOT}/writing`, "writing");
-    expect(states(1)).toContain(t("environments.writing.scenes", { count: 2 }));
-    expect(states(2)).toContain(t("environments.writing.none"));
-    const prose = within(row(1)).getByRole("link", { name: t("environments.hub.open.writing", { number: 1 }) });
-    expect(prose).toHaveAttribute("href", `${ROOT}/chapters/001-arrival`);
-  });
-
-  it("keeps the persistent instructions of a chapter where it is worked by hand: added, inherited from the book, saved in their own file (B32)", async () => {
-    await open(`${ROOT}/writing`, "writing");
-    const label = `${t("environments.hub.chapter", { number: 1 })} — Arrival`;
-    const panel = within(row(1)).getByText(t("environments.instructions.titleFor", { unit: label })).closest("details") as HTMLElement;
-    fireEvent.click(within(panel).getByText(t("environments.instructions.titleFor", { unit: label })));
-    expect(within(panel).getByText("No flashbacks in this book.")).toBeInTheDocument();
-    fireEvent.click(within(panel).getByRole("button", { name: t("environments.instructions.addFor", { unit: label }) }));
-    fireEvent.change(within(panel).getByLabelText(t("environments.instructions.scopeLabel")), { target: { value: "prose" } });
-    fireEvent.change(within(panel).getByLabelText(t("environments.instructions.textLabel")), { target: { value: "Present tense, close third person." } });
-    fireEvent.click(within(panel).getByRole("button", { name: t("environments.instructions.save") }));
-    await waitFor(() => expect(within(panel).getByRole("button", { name: t("environments.instructions.disableLabel", { id: "in-002" }) })).toBeInTheDocument());
-    expect(within(panel).getByText("Present tense, close third person.").closest("[data-instruction]")).toHaveAttribute("data-instruction", "in-002");
-    const saved = readInstructions(mocks.store.files.get("editorial/instructions.md")).value.instructions;
-    expect(saved.map((item) => [item.id, item.scope, item.target ?? null, item.status, item.by, item.source ?? null])).toEqual([
-      ["in-001", "book", null, "active", "author", null],
-      ["in-002", "prose", `chapter:${UID}`, "active", "author", "ui"],
-    ]);
-    expect(Object.keys(parseMarkdown(mocks.store.files.get("outline/chapters/001.md")!).frontmatter)).not.toContain("instructions");
-
-    fireEvent.click(within(panel).getByRole("button", { name: t("environments.instructions.disableLabel", { id: "in-002" }) }));
-    await waitFor(() => expect(readInstructions(mocks.store.files.get("editorial/instructions.md")).value.instructions[1].status).toBe("disabled"));
-  });
-});
+// The hub of Writing is the Writing environment's own page now (pages/WritingHubPage.tsx): its tests are in writingHub.test.tsx.
 
 describe("the switcher of the environments", () => {
   function Switch({ path }: { path: string }) {
@@ -170,31 +139,31 @@ describe("the switcher of the environments", () => {
 
   it("keeps the chapter of the page from one environment to the other", () => {
     render(<Switch path={`${ROOT}/scripting/001-arrival`} />);
-    const nav = screen.getByRole("navigation", { name: t("nav.environments") });
+    const nav = screen.getByRole("navigation", { name: t("environmentSwitcher.label") });
     const links = within(nav).getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([
-      [t("nav.environmentDesign"), `${ROOT}/planning#outline-chapter-1`, null],
-      [t("nav.environmentScripting"), `${ROOT}/scripting/001-arrival`, "true"],
-      [t("nav.environmentWriting"), `${ROOT}/chapters/001-arrival`, null],
+      [t("environmentSwitcher.design"), `${ROOT}/planning#outline-chapter-1`, null],
+      [t("environmentSwitcher.scripting"), `${ROOT}/scripting/001-arrival`, "true"],
+      [t("environmentSwitcher.writing"), `${ROOT}/writing/001-arrival`, null],
     ]);
-    expect(within(nav).getByText(t("nav.environmentChapter", { number: 1 }))).toBeInTheDocument();
+    expect(within(nav).getByText(t("environmentSwitcher.chapter", { number: 1 }))).toBeInTheDocument();
   });
 
   it("follows the entry of the Synopsis that has the focus, and a chapter not written yet goes to the hubs", () => {
     useOutlineFocusStore.setState({ bookId: "book-1", number: 2 });
     render(<Switch path={`${ROOT}/planning/studio`} />);
-    const nav = screen.getByRole("navigation", { name: t("nav.environments") });
-    expect(within(nav).getByRole("link", { name: t("nav.environmentDesign") })).toHaveAttribute("aria-current", "true");
-    expect(within(nav).getByRole("link", { name: t("nav.environmentScripting") })).toHaveAttribute("href", `${ROOT}/scripting?chapter=2`);
-    expect(within(nav).getByRole("link", { name: t("nav.environmentWriting") })).toHaveAttribute("href", `${ROOT}/writing?chapter=2`);
+    const nav = screen.getByRole("navigation", { name: t("environmentSwitcher.label") });
+    expect(within(nav).getByRole("link", { name: t("environmentSwitcher.design") })).toHaveAttribute("aria-current", "true");
+    expect(within(nav).getByRole("link", { name: t("environmentSwitcher.scripting") })).toHaveAttribute("href", `${ROOT}/scripting?chapter=2`);
+    expect(within(nav).getByRole("link", { name: t("environmentSwitcher.writing") })).toHaveAttribute("href", `${ROOT}/writing?chapter=2`);
   });
 
   it("is on the pages of a chapter (Writing) and nowhere outside the environments", () => {
     const { unmount } = render(<Switch path={`${ROOT}/chapters/001-arrival/paragraphs/1`} />);
-    expect(within(screen.getByRole("navigation", { name: t("nav.environments") })).getByRole("link", { name: t("nav.environmentWriting") })).toHaveAttribute("aria-current", "true");
+    expect(within(screen.getByRole("navigation", { name: t("environmentSwitcher.label") })).getByRole("link", { name: t("environmentSwitcher.writing") })).toHaveAttribute("aria-current", "true");
     unmount();
     render(<Switch path={`${ROOT}/autopilot`} />);
-    expect(screen.queryByRole("navigation", { name: t("nav.environments") })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: t("environmentSwitcher.label") })).toBeNull();
   });
 });
 

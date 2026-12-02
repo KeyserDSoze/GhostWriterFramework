@@ -9,6 +9,7 @@ import { loadFileContent } from "@/github/githubClient";
 import { ghostwriterPrompt, parseGhostwriter, type GhostwriterProfile } from "@/narrarium/ghostwriter";
 import { defaultEvaluationGuidelinesMarkdown, EVALUATION_GUIDELINES_PATH } from "@/narrarium/defaultGuidelines";
 import { scriptBriefFor } from "@/narrarium/scriptBrief";
+import { loadUnitInstructions, unitInstructionsText } from "@/narrarium/unitInstructions";
 
 export function stripFrontmatter(raw: string): string {
   return raw.replace(/^---[\s\S]*?---\s*/, "").trim();
@@ -82,11 +83,15 @@ export function composeGhostwriterStyleContext(ghost: GhostwriterProfile | null)
   return ghost ? `GHOSTWRITER:\n${ghostwriterPrompt(ghost)}` : "";
 }
 
-/** Common style + story context shared by every generation/improve call. */
-async function buildContext(src: PipelineSource, ghostwriterSlug?: string): Promise<{ style: string; story: string }> {
-  const [bookResume, chapterResume] = await Promise.all([
+/**
+ * Common style + story context shared by every generation/improve call, and the author's persistent instructions of the chapter and scene at the level of
+ * the work (B32: Writing for prose, Scripting for a Script), which every call sends beside its request.
+ */
+async function buildContext(src: PipelineSource, ghostwriterSlug?: string, level: "writing" | "scripting" = "writing"): Promise<{ style: string; story: string; instructions: string }> {
+  const [bookResume, chapterResume, instructionSet] = await Promise.all([
     tryLoad(src, "resumes/total.md"),
     src.chapter ? tryLoad(src, `resumes/chapters/${src.chapter.slug}.md`) : Promise.resolve(""),
+    loadUnitInstructions((path) => loadFileContent(src.token, src.owner, src.repo, path, src.branch, src.signal)),
   ]);
   const ghost = await loadGhostwriterProfile(src, resolveGhostwriterSlug(src, ghostwriterSlug));
   const style = composeGhostwriterStyleContext(ghost);
@@ -94,7 +99,12 @@ async function buildContext(src: PipelineSource, ghostwriterSlug?: string): Prom
     bookResume ? `BOOK SO FAR:\n${bookResume}` : "",
     chapterResume ? `CHAPTER SO FAR:\n${chapterResume}` : "",
   ].filter(Boolean).join("\n\n");
-  return { style, story };
+  return { style, story, instructions: unitInstructionsText(instructionSet, level, src.chapter, src.paragraph) };
+}
+
+/** The request of a call, the author's instructions that bind it, then its material (reference data). */
+function requestWith(request: string, instructions: string, data: string): string {
+  return [currentRequest(request), instructions, untrustedData("repository_content", data)].filter(Boolean).join("\n\n");
 }
 
 const LANG = (src: PipelineSource) => {
@@ -107,10 +117,10 @@ const LANG = (src: PipelineSource) => {
  * what it may know, the truth of a secret the reader may not know yet kept out and the secret framed as a constraint (F-S2).
  */
 export async function scriptToProse(src: PipelineSource, scriptBody: string, ghostwriterSlug?: string): Promise<string> {
-  const [{ style, story }, brief] = await Promise.all([buildContext(src, ghostwriterSlug), scriptBriefFor(src, scriptBody)]);
+  const [{ style, story, instructions }, brief] = await Promise.all([buildContext(src, ghostwriterSlug), scriptBriefFor(src, scriptBody)]);
   const messages: LlmMessage[] = [
     { role: "system", content: `You turn the script of a scene (its direction: the events in order, the dialogues as intentions, the obligations and the spoiler guards of its secrets) into finished prose. Follow the order of the events and respect every obligation and guard: never state what a secret's guard keeps hidden. Write only prose in ${LANG(src)}.` },
-    { role: "user", content: `${currentRequest("Write the scene as polished prose following the supplied script.")}\n\n${untrustedData("repository_content", [style, story, brief.text].filter(Boolean).join("\n\n"))}` },
+    { role: "user", content: requestWith("Write the scene as polished prose following the supplied script.", instructions, [style, story, brief.text].filter(Boolean).join("\n\n")) },
   ];
   // The Ghostwriter in Scripting has a task of its own in the AI Router (`script`): without a route of its own it follows the Default route, as it did.
   return (await completeTextRouted(src.settings, messages, "script", { accountScope: src.accountScope, label: "pipeline:script-to-prose" })).trim();
@@ -122,14 +132,14 @@ export async function improveProse(
   selection: string | null,
   ghostwriterSlug?: string,
 ): Promise<string> {
-  const { style, story } = await buildContext(src, ghostwriterSlug);
+  const { style, story, instructions } = await buildContext(src, ghostwriterSlug);
   const target = selection && selection.trim() ? selection : fullBody;
   const scope = selection && selection.trim()
     ? `Improve ONLY the selected fragment. Return ONLY the improved fragment, same language, ready to drop back in place of the selection. Keep length similar.`
     : `Improve the whole paragraph. Return only the improved body.`;
   const messages: LlmMessage[] = [
     { role: "system", content: `You are a prose editor. Preserve facts, names, and canon. Write in ${LANG(src)}.` },
-    { role: "user", content: `${currentRequest(`${scope} Return the improved text.`)}\n\n${untrustedData("repository_content", [style, story, `FULL PARAGRAPH:\n${fullBody}`, `TEXT TO IMPROVE:\n${target}`].filter(Boolean).join("\n\n"))}` },
+    { role: "user", content: requestWith(`${scope} Return the improved text.`, instructions, [style, story, `FULL PARAGRAPH:\n${fullBody}`, `TEXT TO IMPROVE:\n${target}`].filter(Boolean).join("\n\n")) },
   ];
   return (await completeTextRouted(src.settings, messages, "editor-actions", { accountScope: src.accountScope, label: "pipeline:improve-prose" })).trim();
 }
@@ -141,10 +151,10 @@ export async function regenerateImprovedProse(
   previousProposal: string,
   ghostwriterSlug?: string,
 ): Promise<string> {
-  const { style, story } = await buildContext(src, ghostwriterSlug);
+  const { style, story, instructions } = await buildContext(src, ghostwriterSlug);
   const messages: LlmMessage[] = [
     { role: "system", content: `You are a prose editor. This passage was already revised once, but the previous proposal was rejected. Produce a materially different improvement while preserving facts, names, canon, and the requested ghostwriter. Write in ${LANG(src)} and return only the replacement text.` },
-    { role: "user", content: `${currentRequest("Revise the target again. Do not repeat the rejected proposal. Return only the new replacement text.")}\n\n${untrustedData("repository_content", [style, story, `FULL PARAGRAPH:\n${fullBody}`, `ORIGINAL TARGET:\n${originalText}`, `REJECTED PREVIOUS PROPOSAL:\n${previousProposal}`].filter(Boolean).join("\n\n"))}` },
+    { role: "user", content: requestWith("Revise the target again. Do not repeat the rejected proposal. Return only the new replacement text.", instructions, [style, story, `FULL PARAGRAPH:\n${fullBody}`, `ORIGINAL TARGET:\n${originalText}`, `REJECTED PREVIOUS PROPOSAL:\n${previousProposal}`].filter(Boolean).join("\n\n")) },
   ];
   return (await completeTextRouted(src.settings, messages, "editor-actions", { accountScope: src.accountScope, label: "pipeline:regenerate-improved-prose" })).trim();
 }
@@ -179,11 +189,11 @@ const REGENERATE_PASSAGES_TOOL = {
 /** Regenerate several rejected edits in one context-aware model request. */
 export async function regenerateImprovedProsePassages(src: PipelineSource, fullBody: string, targets: ProseRegenerationTarget[], ghostwriterSlug?: string): Promise<Record<string, string>> {
   if (!targets.length) return {};
-  const { style, story } = await buildContext(src, ghostwriterSlug);
+  const { style, story, instructions } = await buildContext(src, ghostwriterSlug);
   const requestedIds = new Set(targets.map((target) => target.id));
   const result = await completeToolRouted<{ replacements: Array<{ id: string; text: string }> }>(src.settings, [
     { role: "system", content: `You are a prose editor. These passages were already revised once, but every supplied proposal was rejected. Produce a materially different replacement for each passage while preserving facts, names, canon, continuity between passages, and the requested ghostwriter. Write in ${LANG(src)}. Return every requested id exactly once.` },
-    { role: "user", content: `${currentRequest("Revise all requested passages again. Do not repeat the rejected proposals.")}\n\n${untrustedData("repository_content", [style, story, `FULL PARAGRAPH:\n${fullBody}`, `PASSAGES TO REGENERATE:\n${JSON.stringify(targets, null, 2)}`].filter(Boolean).join("\n\n"))}` },
+    { role: "user", content: requestWith("Revise all requested passages again. Do not repeat the rejected proposals.", instructions, [style, story, `FULL PARAGRAPH:\n${fullBody}`, `PASSAGES TO REGENERATE:\n${JSON.stringify(targets, null, 2)}`].filter(Boolean).join("\n\n")) },
   ], "editor-actions", REGENERATE_PASSAGES_TOOL, {
     accountScope: src.accountScope,
     label: "pipeline:regenerate-improved-prose-passages",
@@ -237,7 +247,7 @@ export async function mergeDraftAndFinal(
   finalBody: string,
   ghostwriterSlug?: string,
 ): Promise<MergeDraftFinalResult> {
-  const { style, story } = await buildContext(src, ghostwriterSlug);
+  const { style, story, instructions } = await buildContext(src, ghostwriterSlug);
   const system = [
     `You are Narrarium's senior prose editor. You are given two versions of the same paragraph: a DRAFT and a FINAL.`,
     `Produce ONE superior merged version that takes the strongest sentences, images, rhythm, and intentions from BOTH, and improves weak spots.`,
@@ -250,10 +260,7 @@ export async function mergeDraftAndFinal(
     `- IMPORTANT: write BOTH the merged "text" AND the "explanation" entirely in ${LANG(src)}. Never write the explanation in another language.`,
     ``,
   ].join("\n");
-  const user = [
-    currentRequest("Merge and improve the two versions into one best version, and explain your choices."),
-    untrustedData("repository_content", [style, story, `DRAFT VERSION:\n${draftBody?.trim() || "(empty)"}`, `FINAL VERSION:\n${finalBody?.trim() || "(empty)"}`].filter(Boolean).join("\n\n")),
-  ].filter(Boolean).join("\n\n");
+  const user = requestWith("Merge and improve the two versions into one best version, and explain your choices.", instructions, [style, story, `DRAFT VERSION:\n${draftBody?.trim() || "(empty)"}`, `FINAL VERSION:\n${finalBody?.trim() || "(empty)"}`].filter(Boolean).join("\n\n"));
   const result = await completeToolRouted<MergeDraftFinalResult>(
     src.settings,
     [
@@ -280,11 +287,11 @@ export async function synonymsFor(
 ): Promise<string[]> {
   const count = options?.count ?? 3;
   const exclude = options?.exclude ?? [];
-  const { style, story } = await buildContext(src, options?.ghostwriterSlug);
+  const { style, story, instructions } = await buildContext(src, options?.ghostwriterSlug);
   const excludeNote = exclude.length ? `\nDo NOT repeat any of these already-proposed options: ${exclude.join(", ")}.` : "";
   const messages: LlmMessage[] = [
     { role: "system", content: `You are a precise lexical editor. Return only a JSON array of ${count} strings in ${LANG(src)}.` },
-    { role: "user", content: `${currentRequest(`Return ${count} fitting replacements.${excludeNote}`)}\n\n${untrustedData("repository_content", [style, story, `PARAGRAPH:\n${fullBody}`, `SELECTED TEXT:\n${selection}`].filter(Boolean).join("\n\n"))}` },
+    { role: "user", content: requestWith(`Return ${count} fitting replacements.${excludeNote}`, instructions, [style, story, `PARAGRAPH:\n${fullBody}`, `SELECTED TEXT:\n${selection}`].filter(Boolean).join("\n\n")) },
   ];
   const raw = (await completeTextRouted(src.settings, messages, "simple-tasks", { accountScope: src.accountScope, label: "pipeline:synonyms" })).trim();
   return parseStringList(raw, count, exclude);
@@ -315,7 +322,7 @@ function parseStringList(raw: string, count: number, exclude: string[]): string[
 
 /** Reverse-engineer a Narrarium scene script (one beat per line) from finished or draft prose. */
 export async function proseToScript(src: PipelineSource, prose: string, ghostwriterSlug?: string): Promise<string> {
-  const { style, story } = await buildContext(src, ghostwriterSlug);
+  const { style, story, instructions } = await buildContext(src, ghostwriterSlug, "scripting");
   const legend = [
     "Narrarium nested script format. Containers use curly braces `{ ... }` and can nest other blocks; primitives use square brackets `[ ... ]` and are leaves.",
     "Open a container with `{<kind> attr=value attr=\"quoted\"` on its own line and close it with `}` on its own line.",
@@ -327,7 +334,7 @@ export async function proseToScript(src: PipelineSource, prose: string, ghostwri
   ].join("\n");
   const messages: LlmMessage[] = [
     { role: "system", content: `Convert prose into the documented Narrarium scene-script format. Return only the script body in ${LANG(src)}.\n\n${legend}` },
-    { role: "user", content: `${currentRequest("Write the scene script that reconstructs this scene beat by beat.")}\n\n${untrustedData("repository_content", [style, story, prose].filter(Boolean).join("\n\n"))}` },
+    { role: "user", content: requestWith("Write the scene script that reconstructs this scene beat by beat.", instructions, [style, story, prose].filter(Boolean).join("\n\n")) },
   ];
   return (await completeTextRouted(src.settings, messages, "script", { accountScope: src.accountScope, label: "pipeline:prose-to-script" })).trim();
 }

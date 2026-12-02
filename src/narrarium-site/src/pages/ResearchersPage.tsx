@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Info, Loader2, Plus, RefreshCcw, Telescope } from "lucide-react";
-import { effectiveResearchPolicy, isBookConflictError, type ResearcherProfile } from "narrarium-engine";
+import { effectiveResearchPolicy, isBookConflictError, researcherPath, type ResearcherProfile } from "narrarium-engine";
 import "@/i18n/researchers";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAle
 import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
 import { NewResearcherDialog, ResearcherConfirmDialog } from "@/components/research/ResearcherDialogs";
 import { ResearcherEditor } from "@/components/research/ResearcherEditor";
-import { ResearcherList, researcherOrigin } from "@/components/research/ResearcherList";
+import { ResearcherList, researcherOrigin, type ResearcherOriginKind } from "@/components/research/ResearcherList";
 import { LocalWorkingCopyMissingError } from "@/autopilot/browserStore";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useBookStructure } from "@/hooks/useBookStructure";
@@ -26,8 +26,10 @@ import {
   hasResearcherOverride,
   loadResearcherCatalog,
   resetBookResearcher,
+  sagaOfBook,
   saveResearcher,
   type ResearcherCatalog,
+  type ResearcherLayer,
 } from "@/research/researchers";
 import { useBooksStore } from "@/store/booksStore";
 import { useRegisterPageSave } from "@/store/saveStore";
@@ -61,6 +63,9 @@ export function ResearchersPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [status, setStatus] = useState("");
+  // The layer the page changes (§11: built-in → account → saga → book): the book's by default.
+  const [layer, setLayer] = useState<ResearcherLayer>("book");
+  const saga = book ? sagaOfBook(book, settings) : null;
 
   const selected = catalog?.researchers.find((profile) => profile.id === selectedId) ?? null;
   const dirty = Boolean(selected && form && !sameResearcherForm(form, formOfResearcher(selected)));
@@ -73,7 +78,7 @@ export function ResearchersPage() {
   async function load(keep?: string): Promise<void> {
     if (!book) return;
     try {
-      const next = await loadResearcherCatalog(book, branch, language);
+      const next = await loadResearcherCatalog(book, branch, language, { layer: layer === "saga" && !saga ? "book" : layer, settings });
       const chosen = next.researchers.find((profile) => profile.id === keep) ?? next.researchers[0];
       setCatalog(next);
       setLoadError(null);
@@ -90,7 +95,7 @@ export function ResearchersPage() {
   useEffect(() => {
     if (!book || editing.current) return;
     void load(selectedId);
-  }, [book?.id, branch, language, structure?.loadedBranch, generation]);
+  }, [book?.id, branch, language, structure?.loadedBranch, generation, layer, settings.researchers]);
 
   function failed(cause: unknown) {
     if (isBookConflictError(cause)) setConflict(true);
@@ -175,7 +180,25 @@ export function ResearchersPage() {
   if (error && !structure) return <BookStructureErrorAlert error={error} reload={reload} />;
   if (!book && !loading) return <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
 
-  const origin = selected ? researcherOrigin(selected, changed.has(selected.id)) : null;
+  const originOf = (profile: ResearcherProfile): ResearcherOriginKind => {
+    const path = researcherPath(profile.id);
+    return researcherOrigin(profile, changed.has(profile.id), { layer: catalog?.layer ?? "book", fileHere: Boolean(path && catalog?.files[path]), below: catalog?.below ? catalog.below.some((entry) => entry.id === profile.id) : profile.builtin });
+  };
+  const origin = selected ? originOf(selected) : null;
+
+  async function chooseLayer(next: ResearcherLayer) {
+    if (next === layer) return;
+    const allowed = await resolveUnsavedChanges({ dirty, save, saveMessage: t("common.unsavedSaveConfirm"), discardMessage: t("common.unsavedDiscardConfirm"), onDiscard: discard });
+    if (!allowed) return;
+    editing.current = false;
+    setCatalog(null);
+    setLayer(next);
+  }
+  const layers: Array<{ value: ResearcherLayer; label: string }> = [
+    { value: "book", label: t("researchers.layer.book") },
+    ...(saga ? [{ value: "saga" as const, label: t("researchers.layer.saga", { name: saga.name }) }] : []),
+    { value: "account", label: t("researchers.layer.account") },
+  ];
   const encodedBook = encodeURIComponent(book?.id ?? bookId ?? "");
   return (
     <div className="min-w-0 space-y-6">
@@ -197,6 +220,20 @@ export function ResearchersPage() {
 
       <p role="status" className="sr-only">{status}</p>
 
+      <fieldset data-researcher-layers className="space-y-2 rounded-xl border border-field p-3">
+        <legend className="px-1 text-sm font-medium">{t("researchers.layer.label")}</legend>
+        <p className="text-xs text-muted-foreground">{t("researchers.layer.hint")}</p>
+        <div role="radiogroup" aria-label={t("researchers.layer.label")} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {layers.map((entry) => (
+            <label key={entry.value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-field px-3 text-sm sm:min-h-9">
+              <input type="radio" name="researcher-layer" value={entry.value} checked={layer === entry.value} disabled={busy} onChange={() => void chooseLayer(entry.value)} className="h-4 w-4 accent-primary" />
+              {entry.label}
+            </label>
+          ))}
+        </div>
+        {layer === "account" ? <p className="text-xs text-muted-foreground">{t("researchers.layer.accountNote")}</p> : layer === "saga" ? <p className="text-xs text-muted-foreground">{t("researchers.layer.sagaNote")}</p> : null}
+      </fieldset>
+
       {loadError ? (
         <Alert variant="destructive" role="alert">
           <AlertDescription className="flex flex-wrap items-center gap-3">
@@ -208,7 +245,7 @@ export function ResearchersPage() {
 
       {catalog ? (
         <MasterDetailWorkspace asideLabel={t("researchers.list")} aside={
-          <ResearcherList researchers={catalog.researchers} selectedId={selectedId} changed={changed} busy={busy || dirty} onSelect={(profile) => void choose(profile)} onToggle={(profile) => void toggle(profile)} />
+          <ResearcherList researchers={catalog.researchers} selectedId={selectedId} changed={changed} busy={busy || dirty} originOf={originOf} onSelect={(profile) => void choose(profile)} onToggle={(profile) => void toggle(profile)} />
         }>
           {selected && form && origin && policy ? (
             <ResearcherEditor

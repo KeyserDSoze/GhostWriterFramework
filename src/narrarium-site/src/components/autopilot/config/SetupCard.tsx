@@ -30,6 +30,8 @@ import "@/i18n/autopilotCallsSettings";
 const AiCallsCard = lazy(() => import("@/components/autopilot/config/AiCallsCard"));
 // So is the card of the review and the caps, with the estimate it shows when a value changes.
 const ReviewCard = lazy(() => import("@/components/autopilot/config/ReviewCard"));
+// «Work on chosen units» (the selective autopilot, B04/B34): its code and its texts load when its tab is drawn.
+const SelectiveRun = lazy(() => import("@/components/autopilot/config/SelectiveRun"));
 
 type RunAction = ReturnType<typeof useAutopilotActions>["run"];
 
@@ -339,6 +341,15 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
           <ExistingContentRun book={book} branch={branch} structure={structure} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked || disabled} />
         </div>
       ),
+    },
+    {
+      key: "selective",
+      label: t("autopilot.config.tabs.selective"),
+      panel: tab === "selective" ? (
+        <Suspense fallback={<p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("autopilot.current.loading")}</p>}>
+          <SelectiveRun book={book} branch={branch} structure={structure} lastChapter={outline.lastChapter} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked || disabled} />
+        </Suspense>
+      ) : null,
     },
     {
       key: "retries",

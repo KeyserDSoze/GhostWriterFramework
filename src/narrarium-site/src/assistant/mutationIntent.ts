@@ -1,3 +1,5 @@
+import { ENVIRONMENT_MUTATION_VERBS } from "./environment/verbs.ts";
+
 export type MutationIntent = "positive" | "negated" | "read-only" | "ambiguous";
 
 const MUTATION_VERBS: Record<string, RegExp> = {
@@ -32,6 +34,8 @@ const MUTATION_VERBS: Record<string, RegExp> = {
   "delete-current-entity": /\b(delete|remove|erase|elimina|eliminare|cancella|cancellare|rimuovi|rimuovere)\b/i,
   "delete-reader-evaluation": /\b(delete|remove|erase|elimina|eliminare|cancella|cancellare|rimuovi|rimuovere)\b/i,
   "delete-audit": /\b(delete|remove|erase|elimina|eliminare|cancella|cancellare|rimuovi|rimuovere)\b/i,
+  // The changes of the three environments (consolidate, reopen, instructions, runs, proposals…): each proposes, and nothing happens before the author confirms.
+  ...ENVIRONMENT_MUTATION_VERBS,
 };
 
 const NEGATION = /\b(no|not|never|don't|dont|do not|without|avoid|except|excluding|non|mai|senza|evita|tranne|eccetto|escludendo|non voglio)\b/i;

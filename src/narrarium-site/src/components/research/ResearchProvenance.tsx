@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Bot, Cpu, Library, Plane, Sparkles, User } from "lucide-react";
 import { Link } from "react-router-dom";
+import { editorialRunDetailHref } from "@/editorial/links";
 import "@/i18n/researchOrigin";
 import { Badge } from "@/components/ui/badge";
 import { SourceLink } from "@/components/research/SourceLink";
@@ -63,7 +64,7 @@ export function ResearchProvenance({ origin, bookId }: { origin: ResearchOrigin;
           <>
             <dt className="text-muted-foreground">{t("researchOrigin.run")}</dt>
             <dd>
-              <Link className="underline underline-offset-2" to={`/app/books/${bookId}/planning?tab=studio`}>{origin.runId}</Link>
+              <Link className="underline underline-offset-2" to={editorialRunDetailHref(bookId, origin.runId)}>{origin.runId}</Link>
               {origin.round !== undefined ? ` · ${t("researchOrigin.round", { round: origin.round })}` : ""}
             </dd>
           </>

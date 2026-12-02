@@ -49,9 +49,10 @@ interface MenuState {
 
 const CLOSED: MenuState = { open: false, x: 0, y: 0, editable: null, selection: "" };
 
-function capturedExtensions(target: EventTarget | null): Array<{ extension: SelectionMenuExtension; context: unknown }> {
+function capturedExtensions(target: EventTarget | null, inField = false): Array<{ extension: SelectionMenuExtension; context: unknown }> {
   const selection = typeof window !== "undefined" ? window.getSelection() : null;
   return selectionMenuRegistry.getState().extensions
+    .filter((extension) => !inField || extension.editable)
     .map((extension) => ({ extension, context: extension.capture(target, selection) }))
     .filter((entry) => entry.context !== null && entry.context !== undefined);
 }
@@ -158,7 +159,7 @@ export function GlobalContextMenu() {
       selection: sel,
       canReplace: Boolean(editable),
     });
-    const extensions = editable ? [] : capturedExtensions(target);
+    const extensions = capturedExtensions(target, Boolean(editable));
     // Open when there is something actionable: an editable, a selection, or contextual actions.
     // (hasContextActions is read fresh here because openAtRef always points at the latest closure.)
     if (!editable && !sel.trim() && !hasBaseContextActions && customForOpen.length === 0 && extensions.length === 0) return false;

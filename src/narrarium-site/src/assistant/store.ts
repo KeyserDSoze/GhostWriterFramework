@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { create } from "zustand";
 import type { DecisionConflict } from "narrarium-engine";
 import type { EntityKind } from "@/narrarium/canon";
+import type { EnvironmentActionOutcome, EnvironmentActionPreview, EnvironmentWriteToolId } from "@/assistant/environment/ids";
 
 export interface AssistantAttachment {
   id: string;
@@ -176,6 +177,20 @@ export type AssistantAction = (
       workflowRequestId: number;
       ownerSessionId: string;
       ownerRequestId: string;
+    }
+  | {
+      /**
+       * A change of the three environments the Copilot proposed (consolidate or reopen units, an instruction, a run, a proposal, a merge…): nothing is
+       * written and no AI is called for it until the author confirms it; then the tool that proposed it runs it, with the same checks as the app.
+       */
+      kind: "confirm-environment-action";
+      bookId: string;
+      tool: EnvironmentWriteToolId;
+      /** The arguments as the tool checked them: checked again before it runs. */
+      args: Record<string, unknown>;
+      preview: EnvironmentActionPreview;
+      /** What became of it once confirmed. */
+      outcome?: EnvironmentActionOutcome;
     }
 ) & Partial<AssistantActionProvenance>;
 

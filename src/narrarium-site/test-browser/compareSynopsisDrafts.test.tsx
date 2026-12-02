@@ -363,7 +363,9 @@ describe("«Let the Director choose»", () => {
     expect(panel).toHaveTextContent("Sharper stakes");
     expect(panel).toHaveTextContent("The night may feel rushed.");
     expect(panel).toHaveTextContent("the tide is already wrong");
-    expect(store.toObject()).toEqual(before);
+    // The Director's choice is kept in the book, a comparison of its own (§8: persisted); nothing of the Synopsis changes before the click.
+    await waitFor(() => expect(changedPaths(before, store.toObject()).some((path) => /^editorial\/comparisons\/cmp-[0-9a-z]+\.json$/.test(path))).toBe(true));
+    expect(changedPaths(before, store.toObject()).filter((path) => !path.startsWith("editorial/comparisons/"))).toEqual([]);
     fireEvent.click(within(panel).getByRole("button", { name: t("compare.director.apply") }));
     await waitFor(() => expect(card("cand-one")).toHaveAttribute("data-draft-state", "applied"));
     expect(parseMarkdown(store.files.get(outlineChapterPath(1))!).body).toBe(DRAFT_BODY);

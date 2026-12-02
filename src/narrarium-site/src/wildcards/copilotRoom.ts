@@ -1,16 +1,17 @@
-import { isItalian, loadBookSnapshot, type WildcardPresetId, type WildcardProfile } from "narrarium-engine";
+import { isItalian, loadBookSnapshot, type TeamFamily, type TeamProfile, type TeamRoomPresetId } from "narrarium-engine";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import type { AssistantMessage } from "@/assistant/store";
 import { openWildcardsDialog, type WildcardsTarget } from "@/store/wildcardsDialogStore";
 import type { AppSettings, BookEntry } from "@/types/settings";
 import { consultBookRoom } from "@/wildcards/roomRunner";
 import { roomTranscript } from "@/wildcards/roomText";
-import { loadWildcardRoom } from "@/wildcards/wildcardFiles";
+import { loadTeamLayers } from "@/team/teamFiles";
 import type { BookStructure } from "@/types/book";
 
 /**
- * «What do the provocateurs think of this chapter?»: the Copilot asks the room about the chapter or the scene it is on, the voices the request names (the
- * provocateurs, the sentinels, a pre-mortem, wildcards by name; the creative room otherwise). Their answers are in the chat, each as its own character, and
+ * «What do the Provocateurs think of this chapter?»: the Copilot asks the editorial team about the chapter or the scene it is on, with the tool of a family
+ * (`ask-provocateurs`, `ask-guardians`) and the voices the request names (voices by name, a pre-mortem, the Guardians; else the family's room: the creative
+ * room of the Provocateurs, the defence of the Guardians). Their answers are in the chat, each as its own character, and
  * in the table of the ideas, where the author accepts or skips them and applies them in one go: nothing is applied by the answer itself.
  */
 
@@ -27,18 +28,21 @@ export interface CopilotRoomInput {
   /** The chapter (its slug) and the scene (its slug) the request is about, as the Copilot resolved them. */
   chapterSlug?: string;
   paragraphSlug?: string;
+  /** The family the tool asks (the Provocateurs by default). */
+  family?: TeamFamily;
 }
 
-const SENTINELS = /(?<![\p{L}])(?:sentinel(?:s|le|la)?|controll[io] di qualit[àa]|quality check|continuit[yà]|spoiler)(?![\p{L}])/iu;
+// The Guardians, by their name (the old «sentinels» too) or what they do: the defence of what works.
+const GUARDIANS = /(?<![\p{L}])(?:guardian[is]?|guardian[oi]|sentinel(?:s|le|la)?|defen[cs]e|difes[ao]|difend\p{L}*|controll[io] di qualit[àa]|quality check|continuit[yà]|spoiler)(?![\p{L}])/iu;
 const PRE_MORTEM = /(?<![\p{L}])(?:pre-?mortem|devil'?s advocate|avvocato del diavolo|why (?:it|the book) (?:will )?fail|perch[ée] (?:il libro )?fallir)/iu;
 
-/** The voices a request names: wildcards by name, else a preset its words say, else the creative room. */
-export function voicesOfPrompt(prompt: string, room: readonly WildcardProfile[]): { voices?: string[]; preset?: WildcardPresetId } {
+/** The voices a request names: voices by name, else a room its words say, else the room of the family asked (the creative room of the Provocateurs by default). */
+export function voicesOfPrompt(prompt: string, room: readonly TeamProfile[], family: TeamFamily = "provocateur"): { voices?: string[]; preset?: TeamRoomPresetId; family?: TeamFamily } {
   const lower = prompt.toLowerCase();
   const named = room.filter((profile) => profile.enabled && profile.name.trim().length > 3 && lower.includes(profile.name.toLowerCase().replace(/^(the|il|lo|la|l'|i|gli|le)\s+/i, "")));
-  if (named.length) return { voices: named.map((profile) => profile.slug) };
+  if (named.length) return { voices: named.map((profile) => profile.id) };
+  if (family === "guardian" || GUARDIANS.test(prompt)) return { preset: "defence", family: "guardian" };
   if (PRE_MORTEM.test(prompt)) return { preset: "pre-mortem" };
-  if (SENTINELS.test(prompt)) return { preset: "quality-check" };
   return { preset: "creative-room" };
 }
 
@@ -46,16 +50,16 @@ function reply(text: string): AssistantMessage {
   return { id: crypto.randomUUID(), role: "assistant", text };
 }
 
-export async function askWildcardsFromPrompt(input: CopilotRoomInput): Promise<AssistantMessage> {
+export async function askTeamFromPrompt(input: CopilotRoomInput): Promise<AssistantMessage> {
   const italian = isItalian(input.structure?.language || input.settings.ui.language);
-  if (!input.chapterSlug) return reply(italian ? "Apri un capitolo o una scena, o nominali, per chiedere ai Fuori dal coro." : "Open a chapter or a scene, or name one, to ask the wildcards.");
+  if (!input.chapterSlug) return reply(italian ? "Apri un capitolo o una scena, o nominali, per chiedere ai Provocatori e ai Guardiani." : "Open a chapter or a scene, or name one, to ask the Provocateurs and the Guardians.");
   const store = createBrowserBookStore(input.book, input.branch);
   const snapshot = await loadBookSnapshot(store);
   const chapter = snapshot.chapters.find((entry) => entry.slug === input.chapterSlug);
   if (!chapter) return reply(italian ? "Non trovo questo capitolo nel libro." : "This chapter is not in the book.");
   const paragraph = input.paragraphSlug ? chapter.paragraphs.find((entry) => entry.slug === input.paragraphSlug) : undefined;
-  const { room } = await loadWildcardRoom({ settings: input.settings, token: input.token, book: input.book, branch: input.branch, structure: input.structure });
-  const choice = voicesOfPrompt(input.prompt, room);
+  const { team: room } = await loadTeamLayers({ settings: input.settings, language: input.structure?.language || input.settings.ui.language, book: input.book, branch: input.branch });
+  const choice = voicesOfPrompt(input.prompt, room, input.family);
   const result = await consultBookRoom({
     settings: input.settings,
     book: input.book,

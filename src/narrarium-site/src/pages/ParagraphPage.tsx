@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useRef, useMemo } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { LazyPartBoundary } from "@/components/layout/LazyPartBoundary";
 import { renderRepositoryMarkdownHtml } from "@/markdown/safeMarkdown";
 import { parseDocument, stringify } from "yaml";
 import { ArrowLeft, ArrowLeftRight, BookOpen, Clapperboard, FileEdit, Save, Loader2, MoreHorizontal, Plus, ShieldAlert, X, Lock, Wand2 } from "lucide-react";
@@ -46,6 +47,8 @@ import "@/i18n/writing";
 
 /** The proposals for this scene (D11: kept apart, never over the scene or its draft), compared and chosen on the page of the scene (B26). */
 const ProseDraftsCompare = lazy(() => import("@/components/compare/ProseDraftsCompare"));
+// The author's persistent instructions of the scene (B32), with their texts: loaded when the page is drawn, not with the page's own code.
+const EditorInstructions = lazy(() => import("@/components/environment/EditorInstructions"));
 /** The Ghostwriter's request (it carries the AI client): loaded when the author opens it. */
 const GhostwriterProposalDialog = lazy(() => import("@/components/writing/GhostwriterProposalDialog").then((module) => ({ default: module.GhostwriterProposalDialog })));
 
@@ -741,6 +744,12 @@ export function ParagraphPage() {
           </DropdownMenu>
         </div>
       </div>
+
+      {book && branch && (
+        <LazyPartBoundary onError={() => undefined}>
+          <Suspense fallback={null}><EditorInstructions book={book} branch={branch} chapter={chapter} paragraph={paragraph} label={`${chapter.title} — ${paragraph.title}`} /></Suspense>
+        </LazyPartBoundary>
+      )}
 
       {viewMode === "edit" && <div className="rounded-lg border bg-muted/30 px-4 py-3 space-y-2 text-sm">
         <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">

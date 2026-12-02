@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { BookOpen, BookOpenText, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, FileText, Images, LayoutDashboard, Library, ListTree, Network, PenLine, Plane, Search, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Telescope, Users } from "lucide-react";
+import { BookOpen, BookOpenText, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, FileText, Images, LayoutDashboard, Library, ListTree, Network, PenLine, Plane, Search, ShieldAlert, ShieldCheck, ShieldHalf, SlidersHorizontal, Sparkles, Telescope, Users } from "lucide-react";
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 
 /**
@@ -86,6 +86,8 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
         { labelKey: "director.title", href: `${root}/director`, icon: Clapperboard },
         { labelKey: "nav.brainstormer", href: `${root}/brainstormer`, icon: Sparkles },
         { labelKey: "ghostwriters.title", href: `${root}/ghostwriters`, icon: Feather },
+        { labelKey: "routing.task.provocateurs", href: `${root}/provocateurs`, icon: Sparkles },
+        { labelKey: "routing.task.guardians", href: `${root}/guardians`, icon: ShieldHalf },
         { labelKey: "nav.researchers", href: `${root}/researchers`, icon: Telescope },
       ],
     },
@@ -96,7 +98,6 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
         { labelKey: "nav.auditors", href: `${root}/auditors`, icon: ShieldCheck },
         { labelKey: "evaluationStyle.title", href: `${root}/evaluation-style`, icon: ClipboardCheck },
         { labelKey: "readerPersonas.title", href: `${root}/simulated-readers`, icon: Users },
-        { labelKey: "nav.wildcards", href: `${root}/wildcards`, icon: Sparkles },
       ],
     },
     {

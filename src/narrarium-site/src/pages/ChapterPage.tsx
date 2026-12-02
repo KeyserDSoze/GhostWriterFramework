@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { newUid } from "narrarium-engine";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { LazyPartBoundary } from "@/components/layout/LazyPartBoundary";
 import {
   GripVertical,
   ArrowLeft,
@@ -70,6 +71,8 @@ import { editorialRunHref } from "@/editorial/links";
 
 const ProseDraftsCompare = lazy(() => import("@/components/compare/ProseDraftsCompare"));
 const ChapterNetworkPanel = lazy(() => import("@/components/network/ChapterNetworkPanel").then((module) => ({ default: module.ChapterNetworkPanel })));
+// The author's persistent instructions of the chapter (B32), with their texts: loaded when the page is drawn, not with the page's own code.
+const EditorInstructions = lazy(() => import("@/components/environment/EditorInstructions"));
 
 function stringifyFrontmatter(frontmatter: Record<string, unknown>): string {
   return `---\n${stringify(frontmatter).trimEnd()}\n---`;
@@ -489,6 +492,12 @@ export function ChapterPage() {
           )}
         </div>
       </div>
+
+      {book && branch && (
+        <LazyPartBoundary onError={() => undefined}>
+          <Suspense fallback={null}><EditorInstructions book={book} branch={branch} chapter={chapter} label={chapter.title} /></Suspense>
+        </LazyPartBoundary>
+      )}
 
       {/* Chapter overview actions */}
       <div className="flex flex-wrap gap-2">

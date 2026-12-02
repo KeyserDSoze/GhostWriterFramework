@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, ScanSearch, Sparkles, TriangleAlert } from "lucide-react";
-import type { OutlineChapterEntry } from "narrarium-engine";
+import { entryUid, type InstructionSet, type OutlineChapterEntry } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FileDiff } from "@/components/diff/DiffView";
@@ -14,6 +14,7 @@ import { parseStructuredOutput } from "@/assistant/structuredOutput";
 import { selectMentionedCanonFiles, type CanonContextCandidate } from "@/assistant/canonContext";
 import { checkMessages, checkOutputSchema, completeOutlineRequest, descriptionMessages, developMessages, improveMessages, NEARBY_ENTRIES, summarizeMessages, type OutlineAssistContext } from "@/outline/outlineAssistPrompts";
 import type { OutlineSource } from "@/outline/outlineSource";
+import { loadUnitInstructions, unitInstructionsText } from "@/narrarium/unitInstructions";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { BookStructure } from "@/types/book";
 import type { ChatCapability } from "@/types/settings";
@@ -42,6 +43,12 @@ interface AssistInput {
   description: string;
   editEntry: (number: number, patch: Partial<Pick<EntryDraft, "body">>) => void;
   announce: (text: string) => void;
+}
+
+/** The author's persistent instructions, read from the book each time a request is made (a missing file, or one that cannot be read, is none). */
+function instructionsOf(source: OutlineSource | null): Promise<InstructionSet | null> {
+  if (!source) return Promise.resolve(null);
+  return loadUnitInstructions(async (path) => (await source.readFiles([path]))[0]?.content ?? null);
 }
 
 function canonCandidates(structure: BookStructure | null | undefined): CanonContextCandidate[] {
@@ -87,7 +94,11 @@ export function useOutlineAssist(input: AssistInput) {
     const text = body ?? own.body;
     const mentioned = selectMentionedCanonFiles(canonCandidates(structure), [own.title, text, ...nearby.map((entry) => `${entry.title}\n${entry.body}`)].join("\n"), CANON_FILES);
     const canon = source && mentioned.length ? await source.readFiles(mentioned.map((file) => file.path)).catch(() => []) : [];
-    return { language: structure?.language ?? current.ui.language, bookTitle: structure?.title ?? "", description, number, title: own.title, body: text, nearby, canon };
+    // The author's persistent instructions of Design that hold for the entry (B32), by its uid or its number.
+    const entry = entries.find((candidate) => candidate.number === number);
+    const uid = entry ? entryUid(entry) : undefined;
+    const instructions = unitInstructionsText(await instructionsOf(source), "design", { number, ...(uid ? { uid } : {}) });
+    return { language: structure?.language ?? current.ui.language, bookTitle: structure?.title ?? "", description, number, title: own.title, body: text, nearby, canon, instructions };
   }, [textOf]);
 
   const complete = useCallback((messages: Parameters<typeof completeOutlineRequest>[1], capability: ChatCapability, label: string, signal?: AbortSignal) => completeOutlineRequest(latest.current.settings, messages, capability, label, signal), []);
@@ -149,8 +160,9 @@ export function useOutlineAssist(input: AssistInput) {
   }, [complete, contextFor]);
 
   const describeText = useCallback((kind: "improve" | "summarize") => async (body: string, selection: string | null) => {
-    const { structure, settings: current } = latest.current;
-    return complete(descriptionMessages(kind, { language: structure?.language ?? current.ui.language, bookTitle: structure?.title ?? "", body, selection }), kind === "improve" ? "editor-actions" : "chat-resume", `outline:${kind}-description`);
+    const { structure, source, settings: current } = latest.current;
+    const instructions = kind === "improve" ? unitInstructionsText(await instructionsOf(source), "design") : "";
+    return complete(descriptionMessages(kind, { language: structure?.language ?? current.ui.language, bookTitle: structure?.title ?? "", body, selection, instructions }), kind === "improve" ? "editor-actions" : "chat-resume", `outline:${kind}-description`);
   }, [complete]);
 
   const extraFor = useCallback((number: number): ProseEditorExtraAction[] => [

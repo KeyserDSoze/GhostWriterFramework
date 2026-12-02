@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseDocument } from "yaml";
 import { builtinResearchers } from "narrarium-engine";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
 
 const mocks = vi.hoisted(() => ({
@@ -110,6 +111,33 @@ describe("changing the researchers", () => {
     const confirm = await screen.findByRole("dialog");
     fireEvent.click(within(confirm).getByRole("button", { name: t("researchers.deleteDialog.confirm") }));
     await waitFor(async () => expect(await store().read("researchers/historian-of-judea.md")).toBeNull());
+  });
+
+  it("changes a researcher in the account's layer for every book: the book shows it as the account's, and its own change of it says only what it changes", async () => {
+    useSettingsStore.setState((state) => ({ settings: { ...state.settings, researchers: undefined } }));
+    const list = await openPage();
+    const historian = builtinResearchers("en").find((entry) => entry.slug === "historian")!;
+    fireEvent.click(screen.getByRole("radio", { name: t("researchers.layer.account") }));
+    expect(await screen.findByText(t("researchers.layer.accountNote"))).toBeInTheDocument();
+    const accountList = await screen.findByRole("list", { name: t("researchers.list") });
+    fireEvent.click(within(accountList).getByRole("switch", { name: t("researchers.toggle", { name: historian.name }) }));
+    await waitFor(() => expect(useSettingsStore.getState().settings.researchers?.entries?.length).toBe(1));
+    const [entry] = useSettingsStore.getState().settings.researchers!.entries!;
+    expect(entry).toMatchObject({ id: "researcher:historian", slug: "historian" });
+    expect(frontmatterOf(entry.text)).toEqual({ type: "researcher", id: "researcher:historian", enabled: true });
+    expect(await store().read("researchers/historian.md"), "nothing was written into the book").toBeNull();
+
+    // The book's layer: the Historian is on, and the page says it comes from the account.
+    fireEvent.click(screen.getByRole("radio", { name: t("researchers.layer.book") }));
+    await waitFor(() => expect(within(screen.getByRole("list", { name: t("researchers.list") })).getByRole("switch", { name: t("researchers.toggle", { name: historian.name }) })).toHaveAttribute("aria-checked", "true"));
+    const item = within(screen.getByRole("list", { name: t("researchers.list") })).getByText(historian.name, { selector: "span" }).closest("li")!;
+    expect(within(item).getByText(t("researchers.origin.account"))).toBeInTheDocument();
+    // Turned off in this book only: the book's file says only that, over the account's.
+    fireEvent.click(within(item).getByRole("switch"));
+    await waitFor(async () => expect(await store().read("researchers/historian.md")).not.toBeNull());
+    expect(frontmatterOf((await store().read("researchers/historian.md"))!.content)).toEqual({ type: "researcher", id: "researcher:historian", enabled: false });
+    expect(useSettingsStore.getState().settings.researchers!.entries![0].text, "the account's is unchanged").toBe(entry.text);
+    expect(list).toBeTruthy();
   });
 
   it("refuses to save a researcher without a mode, and says why", async () => {

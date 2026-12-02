@@ -12,7 +12,9 @@ export type CopilotToolArea =
   | "notes"
   | "settings"
   | "custom-actions"
-  | "utility";
+  | "utility"
+  /** The three environments (Design, Scripting, Writing): consolidation, instructions, runs, proposals, the network and the memory. */
+  | "environments";
 
 export interface CopilotToolParam {
   name: string;

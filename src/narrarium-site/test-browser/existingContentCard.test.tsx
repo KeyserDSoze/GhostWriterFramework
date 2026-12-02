@@ -11,12 +11,15 @@ describe.each(["en", "it"])("the autopilot's choices for what already exists (%s
     const onChange = vi.fn();
     render(<ExistingContentCard value={undefined} onChange={onChange} disabled={false} />);
     const radios = screen.getAllByRole("radio");
-    expect(radios).toHaveLength(10);
+    // The Synopsis, the Scripts (the selective autopilot's Scripting) and the prose: five policies each.
+    expect(radios).toHaveLength(15);
     const checked = radios.filter((radio) => (radio as HTMLInputElement).checked).map((radio) => (radio as HTMLInputElement).value);
-    expect(checked).toEqual(["draft", "draft"]);
+    expect(checked).toEqual(["draft", "draft", "draft"]);
     fireEvent.click(radios[4]);
     expect(onChange).toHaveBeenCalledWith({ synopsis: "replace", prose: "draft" });
     fireEvent.click(radios[5]);
+    expect(onChange).toHaveBeenLastCalledWith({ synopsis: "draft", prose: "draft", script: "keep" });
+    fireEvent.click(radios[10]);
     expect(onChange).toHaveBeenLastCalledWith({ synopsis: "draft", prose: "keep" });
   });
 

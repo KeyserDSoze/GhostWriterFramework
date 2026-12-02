@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ResearchPolicyView } from "@/components/research/ResearchPolicyView";
 import { validateResearcherForm, type ResearcherForm } from "@/research/researcherForm";
+import type { ResearcherOriginKind } from "@/components/research/ResearcherList";
 
 const FIELD = "h-10 w-full min-w-0 rounded-md border border-field bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70";
 const DEPTHS = ["low", "medium", "high"] as const;
@@ -52,7 +53,7 @@ function Checks<T extends string>({ legend, values, checked, label, onChange, hi
 export interface ResearcherEditorProps {
   profile: ResearcherProfile;
   form: ResearcherForm;
-  origin: "builtin" | "changed" | "own";
+  origin: ResearcherOriginKind;
   /** What it can use in this browser, as the form is now. */
   policy: EffectiveResearchPolicy;
   dirty: boolean;
@@ -103,7 +104,7 @@ export function ResearcherEditor(props: ResearcherEditorProps) {
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={props.onDuplicate} disabled={busy || dirty}><Copy className="mr-1.5 h-4 w-4" aria-hidden />{t("researchers.actions.duplicate")}</Button>
           {canReset ? <Button size="sm" variant="outline" onClick={props.onReset} disabled={busy}><RotateCcw className="mr-1.5 h-4 w-4" aria-hidden />{t("researchers.actions.reset")}</Button> : null}
-          {origin === "own" ? <Button size="sm" variant="outline" onClick={props.onDelete} disabled={busy}><Trash2 className="mr-1.5 h-4 w-4 text-destructive" aria-hidden />{t("researchers.actions.delete")}</Button> : null}
+          {origin === "own" || origin === "ownHere" ? <Button size="sm" variant="outline" onClick={props.onDelete} disabled={busy}><Trash2 className="mr-1.5 h-4 w-4 text-destructive" aria-hidden />{t("researchers.actions.delete")}</Button> : null}
         </div>
       </div>
 

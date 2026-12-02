@@ -5,6 +5,7 @@ const existingContentEn = {
     hint: "What the autopilot does with the description, the Synopsis and the prose that already exist, yours or written by an earlier run. What is missing is always made as usual; nothing active is overwritten unless you choose «Replace».",
     synopsis: "Description and Synopsis",
     prose: "Prose of the written chapters",
+    script: "Scripts of the scenes (the selective autopilot's Scripting)",
     policy: {
       keep: "Keep it",
       draft: "Alternative in drafts, I choose",

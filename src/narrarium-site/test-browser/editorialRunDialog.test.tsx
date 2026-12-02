@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { builtinAuditors, builtinReaderPersonas, builtinWildcards, estimateEditorialCalls, mergeAuditors, parseAuditor, resolveEditorialConfig, type EditorialRunRequest, type OutlineChapterEntry } from "narrarium-engine";
+import { builtinAuditors, builtinReaderPersonas, builtinTeamProfiles, estimateEditorialCalls, mergeAuditors, parseAuditor, resolveEditorialConfig, type EditorialRunRequest, type OutlineChapterEntry } from "narrarium-engine";
 import i18n from "@/i18n";
 import "@/i18n/editorial";
 import { EditorialRunDialog, type EditorialRunDialogProps } from "@/components/editorial/EditorialRunDialog";
@@ -27,7 +27,7 @@ function show(props: Partial<EditorialRunDialogProps> = {}) {
       book={BOOK}
       entries={ENTRIES}
       chapters={CHAPTERS}
-      wildcards={builtinWildcards("en")}
+      team={builtinTeamProfiles("en")}
       readers={builtinReaderPersonas("en")}
       language="en"
       onStart={onStart}
@@ -143,7 +143,7 @@ describe.each(["en", "it"] as const)("the launcher of an editorial run (%s)", (l
       mode: "evaluate",
       scope: { kind: "book", ref: "book:self", label: "The book" },
       rounds: { count: 1, mode: "exact", forceFinalDecision: false },
-      participants: { provocateurs: ["devils-advocate", "cliche-hunter"], sentinels: ["continuity-keeper"], weaver: true, readers: [], readerIdeaReview: false, researcher: false },
+      participants: { provocateurs: ["devils-advocate", "cliche-hunter"], guardians: ["authors-advocate", "weaver"], readers: [], readerIdeaReview: false, researcher: false },
       apply: "never",
       limits: { maxCalls: 200 },
       research: { enabled: false },
@@ -191,7 +191,7 @@ describe("what the launcher sends", () => {
       scope: { kind: "chapter", ref: "chapter:2", chapter: 2, label: "Chapter 2: The Harbour" },
       objective: "Make the harbour darker.",
       rounds: { count: 3, mode: "exact", forceFinalDecision: true, readerRounds: 2 },
-      participants: { provocateurs: ["subversive", "devils-advocate", "cliche-hunter"], sentinels: ["continuity-keeper"], weaver: true, readers: ["standard-general"], readerIdeaReview: true, researcher: true },
+      participants: { provocateurs: ["subversive", "devils-advocate", "cliche-hunter"], guardians: ["authors-advocate", "weaver"], readers: ["standard-general"], readerIdeaReview: true, researcher: true },
       apply: "delegate",
       limits: { maxCalls: 120, maxCost: 2.5 },
       research: { enabled: true, maxRequests: 3, depth: "high" },
@@ -287,16 +287,33 @@ describe.each(["en", "it"] as const)("the auditors of a run (%s)", (language) =>
     expect(unavailableAuditor("auditor:show-dont-tell")).toBeNull();
   });
 
-  it("says which sentinel a chosen auditor covers, counts its call in every round, and sends it", async () => {
+  it("lists every Provocateur and Guardian: one turned off or not of this work says why and cannot be chosen; the Guardians may answer the Provocateurs (A42)", async () => {
+    const team = builtinTeamProfiles("en").map((profile) => (profile.slug === "secrets-guardian" ? { ...profile, enabled: false } : profile.slug === "poet" ? { ...profile, workflows: ["scripting" as const] } : profile));
+    const { onStart } = show({ team });
+    fireEvent.click(presetRadio("chapter-design"));
+    type(screen.getByLabelText(t("editorialRuns.dialog.scope.chapter")), "2");
+    const secrets = screen.getByRole("checkbox", { name: "The Secrets Guardian" });
+    expect(secrets).toBeDisabled();
+    expect(secrets).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.dialog.participants.unavailable.disabled", { page: t("editorialRuns.dialog.participants.guardians") })));
+    const poet = screen.getByRole("checkbox", { name: "The Poet" });
+    expect(poet).toBeDisabled();
+    expect(poet).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.dialog.participants.unavailable.workflow", { list: t("editorialRuns.dialog.participants.workflow.scripting") })));
+    expect(screen.getByRole("checkbox", { name: "The Devil's Advocate" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "The Plot Weaver" })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: t("editorialRuns.dialog.participants.guardianDialogue") }));
+    fireEvent.click(startButton());
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart.mock.calls[0][0].participants).toMatchObject({ provocateurs: ["devils-advocate", "cliche-hunter"], guardians: ["authors-advocate", "weaver"], guardianDialogue: true });
+  });
+
+  it("counts a chosen auditor's call in every round and sends it, never in place of a Guardian (B37)", async () => {
     const { onStart } = show({ auditors: AUDITORS });
     fireEvent.click(presetRadio("chapter-design"));
     type(screen.getByLabelText(t("editorialRuns.dialog.scope.chapter")), "2");
-    // The Continuity Keeper is a sentinel of this room by default: the auditor that does its job says the check is never asked twice.
-    expect(auditorsGroup()).toHaveTextContent(t("editorialRuns.dialog.auditors.covers", { sentinels: "The Continuity Keeper" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "The Continuity Guardian" }));
     const shown = screen.getByRole("status", { name: t("editorialRuns.dialog.estimate.title") });
     const before = shown.textContent;
     fireEvent.click(within(auditorsGroup()).getByRole("checkbox", { name: "Continuity keeper" }));
-    expect(auditorsGroup()).toHaveTextContent(t("editorialRuns.dialog.auditors.coversSelected", { sentinels: "The Continuity Keeper" }));
     expect(shown.textContent).not.toBe(before);
     const after = shown.textContent ?? "";
 
@@ -304,6 +321,8 @@ describe.each(["en", "it"] as const)("the auditors of a run (%s)", (language) =>
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     const request = onStart.mock.calls[0][0];
     expect(request.participants?.auditors).toEqual(["auditor:continuity-keeper"]);
+    // The Guardian of the continuity and the Custodian take part together: the Guardian argues, the auditor checks.
+    expect(request.participants?.guardians).toEqual(["authors-advocate", "weaver", "continuity-keeper"]);
     const estimate = estimateEditorialCalls(resolveEditorialConfig({ request, runId: "run-preview0", now: NOW, createdBy: "author" }).config);
     expect(estimate.perRound.auditors).toBe(1);
     expect(after).toContain(t("editorialRuns.dialog.estimate.range", { min: estimate.min, max: estimate.max }));

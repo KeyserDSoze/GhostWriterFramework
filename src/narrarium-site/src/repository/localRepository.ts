@@ -3139,7 +3139,10 @@ function splitFrontmatter(raw: string): Record<string, unknown> {
   const paragraph = /^paragraph:\s*(.+)$/m.exec(match[1])?.[1]?.trim().replace(/^["']|["']$/g, "");
   const known_from = /^known_from:\s*(.+)$/m.exec(match[1])?.[1]?.trim().replace(/^["']|["']$/g, "");
   const reveal_in = /^reveal_in:\s*(.+)$/m.exec(match[1])?.[1]?.trim().replace(/^["']|["']$/g, "");
-  return { title, name, description, language, ghostwriter, paragraph, known_from, reveal_in };
+  // The stable uids of D16: of a chapter or a scene (`uid`), and of the scene a Script belongs to (`scene_uid`).
+  const uid = /^uid:\s*(.+)$/m.exec(match[1])?.[1]?.trim().replace(/^["']|["']$/g, "");
+  const scene_uid = /^scene_uid:\s*(.+)$/m.exec(match[1])?.[1]?.trim().replace(/^["']|["']$/g, "");
+  return { title, name, description, language, ghostwriter, paragraph, known_from, reveal_in, uid, scene_uid };
 }
 
 function markdownBody(raw: string): string {
@@ -3170,11 +3173,13 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
   const artifactTargets: ParagraphArtifactTarget[] = paragraphPaths.map((path) => {
     const parts = path.split("/");
     const paragraphSlug = (parts.pop() ?? "").replace(/\.md$/i, "");
+    const uid = splitFrontmatter(textMap.get(path) ?? "").uid;
     return {
       path,
       chapterSlug: parts[1] ?? "",
       paragraphSlug,
       title: titleName(path, slugToTitle(paragraphSlug)),
+      ...(typeof uid === "string" && uid ? { uid } : {}),
     };
   });
   const artifactMetadata: Record<string, ParagraphArtifactMetadata> = Object.fromEntries(
@@ -3182,7 +3187,8 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
       const fm = splitFrontmatter(textMap.get(path) ?? "");
       const title = (typeof fm.title === "string" && fm.title) || (typeof fm.name === "string" && fm.name) || undefined;
       const paragraph = typeof fm.paragraph === "string" ? fm.paragraph : undefined;
-      return [path, { title, paragraph }];
+      const sceneUid = typeof fm.scene_uid === "string" && fm.scene_uid ? fm.scene_uid : undefined;
+      return [path, { title, paragraph, ...(sceneUid ? { sceneUid } : {}) }];
     }),
   );
   const draftPaths = resolveParagraphArtifactPaths("draft", allPaths, artifactTargets, artifactMetadata);
@@ -3238,6 +3244,7 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
         path: p,
         revision: files.find((file) => file.path === p)?.currentHash,
         ghostwriter: typeof paragraphFm.ghostwriter === "string" && paragraphFm.ghostwriter ? paragraphFm.ghostwriter : undefined,
+        ...(typeof paragraphFm.uid === "string" && paragraphFm.uid ? { uid: paragraphFm.uid } : {}),
         draftPath: draftPaths.get(p),
         scriptPath: scriptPaths.get(p),
         evaluationPath: allPaths.includes(evaluationPath) ? evaluationPath : undefined,
@@ -3252,6 +3259,7 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
       path: folder,
       title: titleName(`${folder}/chapter.md`, generatedNameLabel(slug) ?? chapterTitleFromSlug(slug)),
       ghostwriter: typeof chapterFm.ghostwriter === "string" && chapterFm.ghostwriter ? chapterFm.ghostwriter : undefined,
+      ...(typeof chapterFm.uid === "string" && chapterFm.uid ? { uid: chapterFm.uid } : {}),
       paragraphs,
       draftPath: allPaths.includes(`drafts/${slug}/chapter.md`) ? `drafts/${slug}/chapter.md` : undefined,
       auditPath: auditPathSet.has(buildChapterAuditPath(slug)) ? buildChapterAuditPath(slug) : undefined,

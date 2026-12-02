@@ -76,7 +76,7 @@ describe.each(["en", "it"] as const)("the catalog of the auditors (%s)", (langua
     expect(within(list).getAllByRole("listitem")).toHaveLength(21);
     expect(within(list).queryByText(/devil|diavolo/i)).not.toBeInTheDocument();
     expect(screen.getByText(t("auditors.devilsAdvocate"))).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: t("auditors.openWildcards") })).toHaveAttribute("href", `/app/books/${local.book.id}/wildcards`);
+    expect(screen.getByRole("link", { name: t("auditors.openWildcards") })).toHaveAttribute("href", `/app/books/${local.book.id}/provocateurs`);
   });
 
   it("shows the book's evaluation style as the «Editorial evaluation» auditor, with its criteria and a link to the evaluation style (A52, A53)", async () => {

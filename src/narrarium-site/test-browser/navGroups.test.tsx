@@ -24,8 +24,8 @@ const GROUPS: Array<[string, string[]]> = [
   ["nav.groupScripting", [`${ROOT}/scripting`]],
   ["nav.groupWriting", [`${ROOT}/writing`]],
   ["autopilot.title", [`${ROOT}/autopilot`, `${ROOT}/autopilot/settings`]],
-  ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`, `${ROOT}/researchers`]],
-  ["nav.groupEvaluation", [`${ROOT}/auditors`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`, `${ROOT}/wildcards`]],
+  ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`, `${ROOT}/provocateurs`, `${ROOT}/guardians`, `${ROOT}/researchers`]],
+  ["nav.groupEvaluation", [`${ROOT}/auditors`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`]],
   ["nav.groupTools", [`${ROOT}/reader`, `${ROOT}/annotations`, `${ROOT}/export`, `${ROOT}/audit`, `${ROOT}/research`, `${ROOT}/assets`]],
 ];
 const CANON = ["characters", "locations", "factions", "items", "timelines", "secrets"].map((section) => `${ROOT}#${section}`);
@@ -176,8 +176,8 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
     expect(names("nav.groupScripting")).toEqual(["Script per capitolo"]);
     expect(names("nav.groupWriting")).toEqual(["Manoscritto"]);
     expect(names("autopilot.title")).toEqual(["In diretta", "Configurazione"]);
-    expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter", "Ricercatori"]);
-    expect(names("nav.groupEvaluation")).toEqual(["Auditor", "Stile di valutazione", "Lettori simulati", "Fuori dal coro"]);
+    expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter", "Provocatori", "Guardiani", "Ricercatori"]);
+    expect(names("nav.groupEvaluation")).toEqual(["Auditor", "Stile di valutazione", "Lettori simulati"]);
     expect(names("nav.groupTools")).toEqual(["Reader", "Appunti", "Esporta", "Audit", "Ricerche", "Asset"]);
     expect(screen.getByRole("link", { name: "Impostazioni libro" })).toHaveAttribute("href", `${ROOT}/settings`);
   });
@@ -239,7 +239,7 @@ describe("the three environments (B01)", () => {
 
 describe("the Brainstormer", () => {
   it("is in the Profiles group, after the director, and the menu of the book stays around its page with its entry marked as the current one", () => {
-    expect(bookMenuGroups("book-1").find((entry) => entry.id === "profiles")?.items.map((item) => item.labelKey)).toEqual(["director.title", "nav.brainstormer", "ghostwriters.title", "nav.researchers"]);
+    expect(bookMenuGroups("book-1").find((entry) => entry.id === "profiles")?.items.map((item) => item.labelKey)).toEqual(["director.title", "nav.brainstormer", "ghostwriters.title", "routing.task.provocateurs", "routing.task.guardians", "nav.researchers"]);
     open("desktop", `${ROOT}/brainstormer`);
     expect(within(group("nav.groupProfiles")).getByRole("link", { name: t("nav.brainstormer") })).toHaveAttribute("aria-current", "page");
     for (const [key] of GROUPS) expect(group(key)).toBeInTheDocument();

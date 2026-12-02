@@ -1,9 +1,11 @@
 import {
   EDITORIAL_PRESETS,
   editorialPreset,
+  editorialPresetWorkflow,
   resolveEditorialConfig,
   runMaterializer,
   selectAuditors,
+  teamProfileUnavailability,
   type AuditorContentType,
   type AuditorProfile,
   type AuditorScope,
@@ -16,8 +18,9 @@ import {
   type EditorialScope,
   type OutlineChapterEntry,
   type ReaderPersonaProfile,
-  type WildcardGroup,
-  type WildcardProfile,
+  type TeamFamily,
+  type TeamProfile,
+  type TeamWorkflow,
 } from "narrarium-engine";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
 import type { EditorialLink } from "@/editorial/links";
@@ -53,7 +56,8 @@ export interface EditorialVersionChoice {
 export interface EditorialFormContext {
   entries: readonly OutlineChapterEntry[];
   chapters: readonly EditorialWrittenChapter[];
-  wildcards: readonly WildcardProfile[];
+  /** The Provocateurs and the Guardians of the book, as a run of the book reads them (built-in, the account's, the book's). */
+  team: readonly TeamProfile[];
   readers: readonly ReaderPersonaProfile[];
   /** `saga:<uid>` when the book belongs to a saga. */
   saga?: string;
@@ -90,8 +94,9 @@ export interface EditorialRunForm {
   /** "" for every round. */
   readerRounds: string;
   provocateurs: string[];
-  sentinels: string[];
-  weaver: boolean;
+  guardians: string[];
+  /** The Guardians answer the Provocateurs (after them, in the same round). */
+  guardianDialogue: boolean;
   readers: string[];
   readerIdeaReview: boolean;
   researcher: boolean;
@@ -126,9 +131,37 @@ export interface ChapterChoice {
 export const PREVIEW_RUN_ID = "run-preview0";
 const DEFAULTS_AT = "2026-01-01T00:00:00.000Z";
 
-/** The wildcards of a group the run may call: turned on in the book, and with a file that is as it says. */
-export function offeredWildcards(wildcards: readonly WildcardProfile[], group: WildcardGroup): WildcardProfile[] {
-  return wildcards.filter((profile) => profile.group === group && profile.enabled && !profile.warnings?.length);
+/** The voices of a family the run may call: turned on, with a file that is as it says, and taking part in the workflow (when one is given). */
+export function offeredTeam(team: readonly TeamProfile[], family: TeamFamily, workflow?: TeamWorkflow): TeamProfile[] {
+  return team.filter((profile) => profile.family === family && !teamProfileUnavailability(profile, workflow));
+}
+
+/**
+ * How the form names a voice in its request: a built-in one by its slug (as the engine's defaults do), one of the author's by its id, since a slug may be in
+ * both families' folders (an old voice moved to the other family keeps it).
+ */
+export function teamRef(profile: Pick<TeamProfile, "builtin" | "slug" | "id">): string {
+  return profile.builtin ? profile.slug : profile.id;
+}
+
+/** A voice the launcher shows but cannot offer, and why: turned off, a file with problems, or not of the preset's workflow (A42). */
+export interface UnavailableVoice {
+  profile: TeamProfile;
+  code: "disabled" | "invalid" | "workflow";
+}
+
+/** Every voice of a family for a preset: those the run may call, and the others with the reason. */
+export function teamChoices(preset: EditorialPresetId, context: Pick<EditorialFormContext, "team">, family: TeamFamily): { offered: TeamProfile[]; unavailable: UnavailableVoice[] } {
+  const workflow = editorialPresetWorkflow(editorialPreset(preset));
+  const offered: TeamProfile[] = [];
+  const unavailable: UnavailableVoice[] = [];
+  for (const profile of context.team) {
+    if (profile.family !== family) continue;
+    const reason = teamProfileUnavailability(profile, workflow);
+    if (reason) unavailable.push({ profile, code: reason.code });
+    else offered.push(profile);
+  }
+  return { offered, unavailable };
 }
 
 /** The simulated readers the run may call: turned on in the panel of the book, and with a file that is as it says. */
@@ -165,7 +198,7 @@ export function presetBlocked(preset: EditorialPresetId, context: Pick<Editorial
 }
 
 /** What a preset sets when it is chosen: its mode, its rounds, its room and what happens to its result, as the engine's defaults say. */
-export function presetDefaults(preset: EditorialPresetId): Pick<EditorialRunForm, "mode" | "rounds" | "roundMode" | "forceFinalDecision" | "provocateurs" | "sentinels" | "weaver" | "apply"> {
+export function presetDefaults(preset: EditorialPresetId): Pick<EditorialRunForm, "mode" | "rounds" | "roundMode" | "forceFinalDecision" | "provocateurs" | "guardians" | "guardianDialogue" | "apply"> {
   const definition = editorialPreset(preset);
   const { config } = resolveEditorialConfig({ request: { preset, scope: { kind: definition.scopes[0], ref: "book:self", label: "" } }, runId: PREVIEW_RUN_ID, now: DEFAULTS_AT, createdBy: "author" });
   return {
@@ -174,8 +207,8 @@ export function presetDefaults(preset: EditorialPresetId): Pick<EditorialRunForm
     roundMode: config.rounds.mode,
     forceFinalDecision: config.rounds.forceFinalDecision,
     provocateurs: [...config.participants.provocateurs],
-    sentinels: [...config.participants.sentinels],
-    weaver: config.participants.weaver,
+    guardians: [...config.participants.guardians],
+    guardianDialogue: config.participants.guardianDialogue === true,
     apply: config.apply,
   };
 }
@@ -328,6 +361,8 @@ const amount = (text: string) => Number(text.trim().replace(",", "."));
 /** The request the form makes: what the engine resolves and checks, and what the run is created with. */
 export function requestOf(form: EditorialRunForm, context: EditorialFormContext, label: ScopeLabeler): EditorialRunRequest {
   const inOrder = (offered: readonly { slug: string }[], chosen: readonly string[]) => offered.map((profile) => profile.slug).filter((slug) => chosen.includes(slug));
+  const voices = (family: TeamFamily, chosen: readonly string[]) => teamChoices(form.preset, context, family).offered.map(teamRef).filter((ref) => chosen.includes(ref));
+  const guardians = voices("guardian", form.guardians);
   const readers = inOrder(offeredReaders(context.readers), form.readers);
   const scope = scopeOf(form, context, label);
   const auditors = auditorChoices(form, context).offered.map((choice) => choice.profile.id).filter((id) => form.auditors.includes(id));
@@ -356,9 +391,9 @@ export function requestOf(form: EditorialRunForm, context: EditorialFormContext,
       ...(readers.length && form.readerRounds.trim() ? { readerRounds: whole(form.readerRounds) } : {}),
     },
     participants: {
-      provocateurs: inOrder(offeredWildcards(context.wildcards, "provocateur"), form.provocateurs),
-      sentinels: inOrder(offeredWildcards(context.wildcards, "sentinel"), form.sentinels),
-      weaver: form.weaver,
+      provocateurs: voices("provocateur", form.provocateurs),
+      guardians,
+      ...(guardians.length && form.guardianDialogue ? { guardianDialogue: true } : {}),
       readers,
       readerIdeaReview: readers.length > 0 && form.readerIdeaReview,
       researcher: form.researcher,

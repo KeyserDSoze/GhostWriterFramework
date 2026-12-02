@@ -35,6 +35,8 @@ export interface OutlineEntryHandlers {
   onReopen?: (number: number) => void;
   /** The AI actions of the entry, in a menu of their own (B02): never run by saving, reached without selecting text. */
   onAssist?: (kind: "develop" | "check", number: number) => void;
+  /** «Regenerate with a prompt» (B05): a proposal of the Brainstormer beside the entry, allowed on a consolidated entry too (adopted once reopened). */
+  onRegenerate?: (number: number) => void;
 }
 
 export interface OutlineEntryCardProps extends OutlineEntryHandlers {
@@ -132,14 +134,15 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
           <Button asChild variant="ghost" size="icon" className="h-8 w-8">
             <Link to={editorialRunHref(bookId, { preset: "chapter-design", chapter: number, mode: "refine" })} aria-label={t("outline.entry.editorialRun", { number })} title={t("outline.entry.editorialRun", { number })} data-outline-action="editorial-run"><Repeat className="h-4 w-4" aria-hidden="true" /></Link>
           </Button>
-          {props.onAssist && (
+          {(props.onAssist || props.onRegenerate) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t("outline.entry.aiActions", { number })} title={t("outline.entry.aiActions", { number })} disabled={busy || locked} data-outline-action="ai"><Sparkles className="h-4 w-4" aria-hidden="true" /></Button>
+                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t("outline.entry.aiActions", { number })} title={t("outline.entry.aiActions", { number })} disabled={busy || (locked && !props.onRegenerate)} data-outline-action="ai"><Sparkles className="h-4 w-4" aria-hidden="true" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => props.onAssist?.("develop", number)}><Sparkles className="h-4 w-4" aria-hidden="true" />{t("outline.assist.develop")}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => props.onAssist?.("check", number)}><ScanSearch className="h-4 w-4" aria-hidden="true" />{t("outline.assist.check")}</DropdownMenuItem>
+                {props.onAssist && <DropdownMenuItem disabled={locked} onSelect={() => props.onAssist?.("develop", number)}><Sparkles className="h-4 w-4" aria-hidden="true" />{t("outline.assist.develop")}</DropdownMenuItem>}
+                {props.onAssist && <DropdownMenuItem disabled={locked} onSelect={() => props.onAssist?.("check", number)}><ScanSearch className="h-4 w-4" aria-hidden="true" />{t("outline.assist.check")}</DropdownMenuItem>}
+                {props.onRegenerate && <DropdownMenuItem onSelect={() => props.onRegenerate?.(number)} data-outline-action="regenerate"><Repeat className="h-4 w-4" aria-hidden="true" />{t("environments.regenerate.action")}</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

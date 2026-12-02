@@ -342,7 +342,7 @@ const outlineEn = {
       networkTitle: "The network is the book read as one structure",
       networkBody: "Threads, arcs, knowledge and causes come from the files of the book. An issue found here can start an editorial run in the Studio.",
       memoryTitle: "The memory keeps what every agent proposed",
-      memoryBody: "Ideas and findings of the editorial runs, the wildcards and Brainstorming, with what was decided of them: the agents read it before they propose again.",
+      memoryBody: "Ideas and findings of the editorial runs, the Provocateurs and the Guardians and Brainstorming, with what was decided of them: the agents read it before they propose again.",
       writingTitle: "The Autopilot is following the Synopsis",
       writingBody: "It is writing from the plan and its current step is: {{step}}. A changed entry is shown above with what the Autopilot will do about it.",
       writingFallback: "the next chapter step",

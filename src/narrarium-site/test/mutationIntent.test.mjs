@@ -34,6 +34,18 @@ const cases = [
   ["delete-reader-evaluation", "delete reader evaluation", "elimina la valutazione del lettore", "show reader evaluation", "non eliminare la valutazione del lettore"],
   ["delete-audit", "delete the audit", "elimina l'audit", "show the audit", "non eliminare l'audit"],
   ["edit-page", "turn off all the default readers", "spegni tutti i lettori di default", "which readers are on?", "non spegnere i lettori"],
+  // The changes of the three environments: each proposes a card, and nothing is written or spent before the author confirms it.
+  ["consolidate-units", "consolidate chapter 3", "consolida il capitolo 3", "which chapters are consolidated?", "do not consolidate chapter 3"],
+  ["reopen-units", "reopen chapter 3", "riapri il capitolo 3", "which chapters were reopened?", "non riaprire il capitolo 3"],
+  ["set-instruction", "add an instruction for chapter 5 that Mira whispers", "aggiungi un'istruzione al capitolo 5 che Mira sussurra", "which instructions apply to chapter 5?", "do not add an instruction for chapter 5"],
+  ["decide-proposal", "use the proposal of chapter 2", "usa la proposta del capitolo 2", "which proposal is waiting?", "non usare la proposta del capitolo 2"],
+  ["start-editorial-run", "start an editorial run on chapter 4", "avvia una sessione editoriale sul capitolo 4", "which editorial runs are active?", "do not start an editorial run on chapter 4"],
+  ["generate-script-proposal", "write the script of chapter 2", "scrivi lo script del capitolo 2", "what does the script of chapter 2 say?", "non scrivere lo script del capitolo 2"],
+  ["generate-prose-proposal", "generate the consolidated text from the draft", "genera il consolidato dalla bozza", "what is in the draft of chapter 2?", "do not generate the consolidated text from the draft"],
+  ["regenerate-with-prompt", "regenerate the proposal with a darker tone", "rigenera la proposta con un tono più cupo", "which proposals were regenerated?", "non rigenerare la proposta"],
+  ["merge-versions", "merge the proposal with the current version", "fondi la proposta con la versione attuale", "which versions were merged?", "do not merge the proposal with the current version"],
+  ["ask-readers", "ask the readers about the proposal", "chiedi ai lettori della proposta", "what did the readers say about the proposal?", "non chiedere ai lettori della proposta"],
+  ["ask-director", "let the director choose between the versions", "lascia scegliere al direttore tra le versioni", "what did the director choose?", "do not let the director choose between the versions"],
 ];
 
 test("the mutation policy covers every mutating built-in tool", () => {

@@ -1,13 +1,14 @@
 import type { WildcardIdea, WildcardRoomResult, WildcardVoiceResult } from "narrarium-engine";
 
 /**
- * The room as the chat shows it: each voice as its own character (a quote with its name, then its ideas or findings), never a score; and the same as the model
+ * A consultation of the Provocateurs and the Guardians as the chat shows it: each voice as its own character (a quote with its name and family, then what it
+ * gives: ideas, objections, defences), never a score; and the same as the model
  * that synthesises it reads it. The words are the language of the conversation; the voices' own texts are theirs.
  */
 
 const WORDS = {
-  en: { head: (count: number) => `**The room (Fuori dal coro): ${count} ${count === 1 ? "voice" : "voices"}**`, provocateur: "provocateur", sentinel: "sentinel", why: "Why", risk: "Risk", changes: "Changes", evidence: "Where", failed: "did not answer", skipped: "not asked: the money cap of the room was reached", omitted: (count: number) => `${count} more ${count === 1 ? "idea" : "ideas"} not shown (the most a voice gives)`, clipped: (to: number, from: number) => `The room read ${to} of the ${from} characters of the material, shortened in the middle to fit its model.`, more: (count: number) => `${count} more ${count === 1 ? "voice was" : "voices were"} not asked (8 at most).`, advisory: "_Advisory: never a score, and nothing is applied by itself._" },
-  it: { head: (count: number) => `**La stanza (Fuori dal coro): ${count} ${count === 1 ? "voce" : "voci"}**`, provocateur: "provocatore", sentinel: "sentinella", why: "Perché", risk: "Rischio", changes: "Cambia", evidence: "Dove", failed: "non ha risposto", skipped: "non interpellato: raggiunto il tetto di spesa della stanza", omitted: (count: number) => `${count} ${count === 1 ? "altra idea non mostrata" : "altre idee non mostrate"} (il massimo che una voce dà)`, clipped: (to: number, from: number) => `La stanza ha letto ${to} dei ${from} caratteri del materiale, accorciato nel mezzo per stare nel suo modello.`, more: (count: number) => `${count} ${count === 1 ? "altra voce non interpellata" : "altre voci non interpellate"} (al massimo 8).`, advisory: "_Consultivo: mai un voto, e nulla viene applicato da sé._" },
+  en: { head: (count: number) => `**The editorial team: ${count} ${count === 1 ? "voice" : "voices"}**`, provocateur: "Provocateur", guardian: "Guardian", why: "Why", risk: "Risk", changes: "Changes", evidence: "Where", failed: "did not answer", skipped: "not asked: the money cap was reached", omitted: (count: number) => `${count} more ${count === 1 ? "idea" : "ideas"} not shown (the most a voice gives)`, clipped: (to: number, from: number) => `The voices read ${to} of the ${from} characters of the material, shortened in the middle to fit their model.`, more: (count: number) => `${count} more ${count === 1 ? "voice was" : "voices were"} not asked (8 at most).`, advisory: "_Advisory: never a score, and nothing is applied by itself._" },
+  it: { head: (count: number) => `**La squadra editoriale: ${count} ${count === 1 ? "voce" : "voci"}**`, provocateur: "Provocatore", guardian: "Guardiano", why: "Perché", risk: "Rischio", changes: "Cambia", evidence: "Dove", failed: "non ha risposto", skipped: "non interpellato: raggiunto il tetto di spesa", omitted: (count: number) => `${count} ${count === 1 ? "altra idea non mostrata" : "altre idee non mostrate"} (il massimo che una voce dà)`, clipped: (to: number, from: number) => `Le voci hanno letto ${to} dei ${from} caratteri del materiale, accorciato nel mezzo per stare nel loro modello.`, more: (count: number) => `${count} ${count === 1 ? "altra voce non interpellata" : "altre voci non interpellate"} (al massimo 8).`, advisory: "_Consultivo: mai un voto, e nulla viene applicato da sé._" },
 };
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -23,7 +24,7 @@ function ideaLines(idea: WildcardIdea, words: typeof WORDS.en, index: number): s
 }
 
 function voiceBlock(voice: WildcardVoiceResult, words: typeof WORDS.en): string {
-  const role = voice.persona.group === "sentinel" ? words.sentinel : words.provocateur;
+  const role = voice.persona.group === "guardian" ? words.guardian : words.provocateur;
   if (voice.status === "skipped") return `> **${voice.persona.name}** · ${role} — ${words.skipped}`;
   if (voice.status === "failed") return `> **${voice.persona.name}** · ${role} — ${words.failed}${voice.reason ? `: ${oneLine(voice.reason)}` : ""}`;
   return [
@@ -56,16 +57,16 @@ export function roomForModel(result: Pick<WildcardRoomResult, "voices">): string
 
 const COST_WORDS = {
   en: {
-    cost: (amount: string, asked: number) => `What the room cost: ${amount} for ${asked} ${asked === 1 ? "voice" : "voices"} asked, counted on the Costs page as «Wildcards' ideas».`,
+    cost: (amount: string, asked: number) => `What the voices cost: ${amount} for ${asked} ${asked === 1 ? "voice" : "voices"} asked, counted on the Costs page.`,
     unknown: (count: number) => `The cost of ${count} ${count === 1 ? "voice" : "voices"} is not known: its model has no price.`,
-    none: "The room has no price: its model has none, and its calls are counted on the Costs page as «Wildcards' ideas».",
-    cap: (amount: string) => `The room's money cap (${amount}) was reached.`,
+    none: "The voices have no price: their model has none, and their calls are counted on the Costs page.",
+    cap: (amount: string) => `The money cap of the consultation (${amount}) was reached.`,
   },
   it: {
-    cost: (amount: string, asked: number) => `Quanto è costata la stanza: ${amount} per ${asked} ${asked === 1 ? "voce interpellata" : "voci interpellate"}, contati nella pagina dei Costi come «Idee dei Fuori dal coro».`,
+    cost: (amount: string, asked: number) => `Quanto sono costate le voci: ${amount} per ${asked} ${asked === 1 ? "voce interpellata" : "voci interpellate"}, contati nella pagina dei Costi.`,
     unknown: (count: number) => `Il costo di ${count} ${count === 1 ? "voce non è noto" : "voci non è noto"}: il suo modello non ha un prezzo.`,
-    none: "La stanza non ha un prezzo: il suo modello non ne ha, e le sue chiamate sono contate nella pagina dei Costi come «Idee dei Fuori dal coro».",
-    cap: (amount: string) => `È stato raggiunto il tetto di spesa della stanza (${amount}).`,
+    none: "Le voci non hanno un prezzo: il loro modello non ne ha, e le loro chiamate sono contate nella pagina dei Costi.",
+    cap: (amount: string) => `È stato raggiunto il tetto di spesa della consultazione (${amount}).`,
   },
 };
 

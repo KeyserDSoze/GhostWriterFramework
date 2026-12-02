@@ -13,6 +13,8 @@ export interface SelectionMenuExtension {
   render: (input: { context: unknown; close: () => void; touch: boolean; menuX: number }) => ReactNode;
   /** It shows its own toolbar for a selection on a touch screen: the menu's floating button stays hidden for that selection. */
   ownsTouchSelection?: (selection: Selection | null) => boolean;
+  /** It also applies in a text field (a textarea or an input): `capture` then gets the field as the target, and reads the selection there. */
+  editable?: boolean;
 }
 
 interface SelectionMenuState {

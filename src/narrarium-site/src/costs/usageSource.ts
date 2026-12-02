@@ -28,6 +28,10 @@ const BY_CAPABILITY: Readonly<Record<string, UsageSource>> = {
   "rewrite-from-reader-feedback": "reader-evaluation",
   "deep-research": "research",
   "create-from-research": "research",
+  // The Researchers' task (planning and synthesis of a research, from the page, the Copilot or the Director of a run) is the research's.
+  researchers: "research",
+  // The Ghostwriter's task (the Writing area's «Generate the consolidated from the draft», the prose of the editorial runs the author starts) is an action of the editor.
+  ghostwriter: "editor-actions",
   image: "media",
   tts: "media",
   stt: "media",
@@ -78,7 +82,8 @@ function labelWord(label: string | undefined): string {
  */
 export function usageSource({ origin, capability, label }: UsageOrigin): UsageSource {
   if (origin === "autopilot") return "autopilot";
-  if (capability === WILDCARDS_CAPABILITY || labelWord(label) === "wildcards") return "ideas";
+  // The Provocateurs and the Guardians asked by the author (their families' tasks, labels `team:…`), and the old container's calls in the history.
+  if (capability === WILDCARDS_CAPABILITY || capability === "provocateurs" || capability === "guardians" || labelWord(label) === "wildcards" || labelWord(label) === "team") return "ideas";
   if (origin === "copilot") return "copilot";
   const owned = Object.prototype.hasOwnProperty.call(BY_CAPABILITY, capability) ? BY_CAPABILITY[capability] : undefined;
   if (owned) return owned;

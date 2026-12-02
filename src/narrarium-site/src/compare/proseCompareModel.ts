@@ -232,10 +232,10 @@ export type PromotionRefusal =
  * or were rejected, never over a target that changed since (unless the author compared it again: `reviewed`), never when the proposal changed since it was
  * shown (`view.hash`), never over a frozen chapter or a locked decision. What would be refused is said, and nothing is written.
  */
-export async function promotionChanges(store: BookStore, view: Pick<ProseDraftsView, "slug" | "candidate" | "hash">, options: { scenes?: string[]; by: "author" | "director"; now: Date; language: string; reviewed?: Record<string, string>; rationale?: string }): Promise<{ kind: "ok"; promotion: ProsePromotion; changes: BookFileChange[]; pending: WritingMaintenanceItem[] } | { kind: "refused"; refusal: PromotionRefusal }> {
+export async function promotionChanges(store: BookStore, view: Pick<ProseDraftsView, "slug" | "candidate" | "hash">, options: { scenes?: string[]; by: "author" | "director"; now: Date; language: string; reviewed?: Record<string, string>; rationale?: string; replaceDraft?: boolean }): Promise<{ kind: "ok"; promotion: ProsePromotion; changes: BookFileChange[]; pending: WritingMaintenanceItem[] } | { kind: "refused"; refusal: PromotionRefusal }> {
   const upstream = await upstreamOf(store, view.slug, view.candidate.id);
   if (upstream && upstream.state !== "clear") return { kind: "refused", refusal: { kind: "upstream", state: upstream.state, reason: upstream.reason ?? "" } };
-  const plan = await planWritingPromotion(store, { candidateId: view.candidate.id, by: options.by, expectedHash: view.hash, ...(options.scenes ? { scenes: options.scenes } : {}), ...(options.reviewed ? { reviewed: options.reviewed } : {}), ...(options.rationale ? { rationale: options.rationale } : {}) }, { now: options.now, language: options.language });
+  const plan = await planWritingPromotion(store, { candidateId: view.candidate.id, by: options.by, expectedHash: view.hash, ...(options.scenes ? { scenes: options.scenes } : {}), ...(options.reviewed ? { reviewed: options.reviewed } : {}), ...(options.rationale ? { rationale: options.rationale } : {}), ...(options.replaceDraft ? { replaceDraft: true } : {}) }, { now: options.now, language: options.language });
   if (plan.status === "refused") return { kind: "refused", refusal: plan.refusal };
   return { kind: "ok", promotion: plan.promotion, changes: plan.changes, pending: plan.pending };
 }

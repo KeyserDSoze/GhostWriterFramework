@@ -196,12 +196,12 @@ describe("Ask the room", () => {
     const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What would make chapter 2 unforgettable?" } }, { ...(await env()), room });
     const calls = (mocks.ai as Calls).calls;
     // The creative room without the Poet, whom the book turned off.
-    expect(calls.map((call) => call.label)).toEqual(["wildcards:subversive", "wildcards:cliche-hunter", "wildcards:twist-engineer"]);
+    expect(calls.map((call) => call.label)).toEqual(["team:provocateur:subversive", "team:provocateur:cliche-hunter", "team:provocateur:twist-engineer"]);
     for (const call of calls) {
-      expect(call.capability).toBe("wildcards");
-      expect(call.cacheKey).toBe("book/wildcards");
+      expect(call.capability).toBe("provocateurs");
+      expect(call.cacheKey).toBe("book/team");
       expect(call.user).toContain("Mira opens the vault.");
-      expect(call.user).toContain("The author asks the room: What would make chapter 2 unforgettable?");
+      expect(call.user).toContain("The author asks: What would make chapter 2 unforgettable?");
       expect(call.user).not.toContain("drowned");
     }
     expect(outcome.kind).toBe("data");
@@ -209,23 +209,23 @@ describe("Ask the room", () => {
     expect(outcome.text).toContain("Now weigh them for the author");
     expect(calls[0].user).toContain("WHAT THE ROOM READS: book — The design of the book (the Synopsis)");
     expect(room).toHaveLength(1);
-    expect(room[0]).toMatch(/^\*\*The room \(Fuori dal coro\): 3 voices\*\*/);
-    expect(room[0]).toContain("> **The Subversive** · provocateur");
-    expect(room[0]).toContain("> 1. **The Subversive: tell it from the tide** — Let the tide narrate the night of the flood.");
+    expect(room[0]).toMatch(/^\*\*The editorial team: 3 voices\*\*/);
+    expect(room[0]).toContain("> **The Subversive** · Provocateur");
+    expect(room[0]).toContain("> 1. **The keeper lies** — The lighthouse keeper has kept a second ledger all along.");
     expect(room[0]).toContain("_Advisory: never a score, and nothing is applied by itself._");
     // What the three voices cost (the engine's fake prices each call at $0.001), after them.
-    expect(room[0]).toContain("_What the room cost: $0.003 for 3 voices asked, counted on the Costs page as «Wildcards' ideas»._");
+    expect(room[0]).toContain("_What the voices cost: $0.003 for 3 voices asked, counted on the Costs page._");
   });
 
   it("keeps the Secrets Guardian out of Brainstorming's room, and says which voices it has", async () => {
     const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "Any spoiler?", voices: ["secrets-guardian"] } }, await env());
     expect(outcome.kind).toBe("refused");
-    expect(outcome.text).toContain("No wildcard of the room answers to «secrets-guardian»");
+    expect(outcome.text).toContain("No voice of the team answers to «secrets-guardian»");
     expect((mocks.ai as Calls).calls).toHaveLength(0);
     // Named by their names, the voices are found too.
     const named = await runBrainstormTool({ tool: "ask_the_room", args: { question: "Why would it fail?", voices: ["The Naive", "antagonist"] } }, await env());
     expect(named.kind).toBe("data");
-    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["wildcards:naive", "wildcards:antagonist"]);
+    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["team:provocateur:naive", "team:provocateur:antagonist"]);
   });
 
   it("reads one chapter of the Synopsis with the entries beside it, the Synopsis in a line per entry around it, and no secret", async () => {
@@ -265,10 +265,12 @@ describe("Ask the room", () => {
     }
   });
 
-  it("asks the narrative quality check without the voice that knows the secrets", async () => {
-    const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What does not hold?", preset: "quality-check" } }, await env());
+  it("asks the defence of what works (the old quality check) without the voice that knows the secrets", async () => {
+    const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What does not hold?", preset: "defence" } }, await env());
     expect(outcome.kind).toBe("data");
-    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["wildcards:ledger-keeper", "wildcards:continuity-keeper", "wildcards:domain-expert"]);
+    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["team:guardian:authors-advocate", "team:guardian:continuity-keeper", "team:guardian:ledger-keeper"]);
+    const old = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What does not hold?", preset: "quality-check" } }, await env());
+    expect(old.kind).toBe("data");
   });
 
   it("says what the room cost, in the chat and to the model, and keeps to the money cap the book's autopilot gives the room", async () => {
@@ -279,10 +281,10 @@ describe("Ask the room", () => {
     const room: string[] = [];
     const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What would make it unforgettable?" } }, { ...(await env({ ...DEFAULT_SETTINGS, costCurrency: "EUR" })), room });
     // One voice after the other: the third would start with €0.012 spent, over the cap of €0.01.
-    expect(asked).toEqual(["wildcards:subversive", "wildcards:cliche-hunter"]);
-    expect(room[0]).toContain("> **The Twist Engineer** · provocateur — not asked: the money cap of the room was reached");
-    expect(room[0]).toContain("_What the room cost: €0.012 for 2 voices asked, counted on the Costs page as «Wildcards' ideas». The room's money cap (€0.01) was reached._");
-    expect(outcome.text).toContain("What the room cost: €0.012 for 2 voices asked");
+    expect(asked).toEqual(["team:provocateur:subversive", "team:provocateur:cliche-hunter"]);
+    expect(room[0]).toContain("> **The Twist Engineer** · Provocateur — not asked: the money cap was reached");
+    expect(room[0]).toContain("_What the voices cost: €0.012 for 2 voices asked, counted on the Costs page. The money cap of the consultation (€0.01) was reached._");
+    expect(outcome.text).toContain("What the voices cost: €0.012 for 2 voices asked");
   });
 
   it("says when its model has no price, and in Italian", async () => {
@@ -290,7 +292,7 @@ describe("Ask the room", () => {
     mocks.ai = { complete: async (request: never) => ({ ...(await fake.complete(request)), cost: undefined, costKnown: false }) };
     const room: string[] = [];
     await runBrainstormTool({ tool: "ask_the_room", args: { question: "Cosa ne pensate?" } }, { ...(await env()), italian: true, room });
-    expect(room[0]).toContain("_La stanza non ha un prezzo: il suo modello non ne ha, e le sue chiamate sono contate nella pagina dei Costi come «Idee dei Fuori dal coro»._");
+    expect(room[0]).toContain("_Le voci non hanno un prezzo: il loro modello non ne ha, e le loro chiamate sono contate nella pagina dei Costi._");
   });
 
   it("is asked once in a turn: a second call is refused, and nobody is asked again", async () => {
@@ -315,11 +317,11 @@ describe("Ask the room", () => {
       .mockResolvedValueOnce(JSON.stringify({ reply: "Let me ask the room.", calls: [{ tool: "ask_the_room", args: { question: "What do the provocateurs think?", preset: "pre-mortem" } }] }))
       .mockResolvedValueOnce(JSON.stringify({ reply: "They agree on one thing: Orrin must act. Shall I turn it into a proposal?", calls: [] }));
     const message = await runBrainstormPrompt({ prompt: "Ask the room what they think", settings: { ...DEFAULT_SETTINGS, ui: { ...DEFAULT_SETTINGS.ui, language: "en" as const } }, book: BOOK, branch: "main", structure: structure(), history: [], accountScope: "workspace:test" });
-    const room = message.text.indexOf("**The room (Fuori dal coro): 4 voices**");
+    const room = message.text.indexOf("**The editorial team: 4 voices**");
     expect(room).toBe(0);
-    expect(message.text.indexOf("They agree on one thing")).toBeGreaterThan(message.text.indexOf("> **The Naive** · provocateur"));
-    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["wildcards:devils-advocate", "wildcards:naive", "wildcards:antagonist", "wildcards:ledger-keeper"]);
-    expect(message.text).toContain("> **The Ledger Keeper** · sentinel");
+    expect(message.text.indexOf("They agree on one thing")).toBeGreaterThan(message.text.indexOf("> **The Naive** · Provocateur"));
+    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["team:provocateur:devils-advocate", "team:provocateur:naive", "team:provocateur:antagonist", "team:guardian:ledger-keeper"]);
+    expect(message.text).toContain("> **The Ledger Keeper** · Guardian");
     expect(message.action).toBeUndefined();
   });
 });

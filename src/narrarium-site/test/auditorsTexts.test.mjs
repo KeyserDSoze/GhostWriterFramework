@@ -57,12 +57,14 @@ test("every auditors key the code asks for exists, with the plural forms it need
   // auditor is left out of a run, the status, the kind and the staleness of a finding.
   for (const origin of ["builtin", "changed", "custom", "evaluation-style"]) assert.ok(english.has(`auditors.origin.${origin}`), origin);
   for (const scope of ["saga", "book", "chapter", "scene", "paragraph"]) assert.ok(english.has(`auditors.scopes.${scope}`), scope);
-  for (const type of ["synopsis", "design", "prose", "research"]) assert.ok(english.has(`auditors.contentTypes.${type}`), type);
+  for (const type of ["synopsis", "design", "prose", "research", "script"]) assert.ok(english.has(`auditors.contentTypes.${type}`), type);
   for (const evidence of ["quote", "reference", "general"]) assert.ok(english.has(`auditors.evidence.${evidence}`), evidence);
   for (const access of ["threshold", "author"]) assert.ok(english.has(`auditors.secrets.${access}`), access);
   for (const mode of ["verify", "verify_and_propose"]) assert.ok(english.has(`auditors.modes.${mode}`), mode);
   for (const mode of ["standalone", "loop"]) assert.ok(english.has(`auditors.preview.modes.${mode}`), mode);
-  for (const reason of ["disabled", "invalid", "not_applicable", "not_in_mode", "covered", "budget", "unknown"]) assert.ok(english.has(`auditors.preview.reasons.${reason}`), reason);
+  for (const reason of ["disabled", "invalid", "not_applicable", "not_in_mode", "budget", "unknown"]) assert.ok(english.has(`auditors.preview.reasons.${reason}`), reason);
+  // An auditor never covers a Guardian (B37): the engine gives no such reason, and no words are left for it.
+  assert.equal(english.has("auditors.preview.reasons.covered"), false);
   for (const status of ["open", "accepted", "dismissed", "false_positive", "intentional", "deferred", "in_resolution", "proposed_fix", "fixed_pending_verification", "verified", "stale", "reopened", "resolved", "needs-review"]) {
     assert.ok(english.has(`auditors.audit.status.${status}`), status);
   }

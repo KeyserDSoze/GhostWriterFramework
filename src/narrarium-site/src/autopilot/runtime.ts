@@ -2,6 +2,7 @@ import { AUTOPILOT_LOCK_PREFIX } from "@/branches/locks";
 import {
   AutopilotBusyError,
   AutopilotSession,
+  serializeTeamProfile,
   AutopilotStartError,
   ServerRequestError,
   isRevisionCampaignErrorCode,
@@ -104,6 +105,7 @@ import { getExistingLocalBookStructure, pullRemoteChanges, syncFullRepository } 
 import { useAuthStore } from "@/store/authStore";
 import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
+import { accountTeamOf } from "@/team/teamFiles";
 import { bookStorageMode, resolveGitHubCredential, resolveGitHubRemoteToken, type BookEntry, type PersonalServerSettings } from "@/types/settings";
 import { githubRemoteAvailability, isUsableGitHubToken } from "@/github/remoteAvailability";
 import { isRepositoryError, repositoryErrorDescription } from "@/repository/repositoryError";
@@ -128,10 +130,29 @@ registerEditorialServices((bookId) => {
       return opened.store;
     },
   });
-  return { research: { find: async (request) => (await port()).find(request), run: async (request, options) => (await port()).run(request, options) }, providers: { saga } };
+  // The Director chooses among the book's researchers, and a run resumed after a stop adopts the report its research saved (§12): both through the same port.
+  return {
+    research: {
+      find: async (request) => (await port()).find(request),
+      run: async (request, options) => (await port()).run(request, options),
+      adopt: async (request) => (await (await port()).adopt?.(request)) ?? null,
+      researchers: async (language) => (await (await port()).researchers?.(language)) ?? [],
+    },
+    providers: { saga },
+  };
 });
 
 export type AutopilotSetupErrorCode = "no-server" | "book-missing" | "web-locks" | "other-tab" | "github-token" | "no-github-site";
+
+
+/**
+ * The author's account profiles of the editorial team go with every start (B36): the voices the autopilot asks (here or on a personal server, which has no
+ * account data) are the ones the pages of the Provocateurs and the Guardians show in force.
+ */
+function withTeamAccount<T extends { options?: object }>(start: T): T {
+  const team = accountTeamOf(useSettingsStore.getState().settings).map((profile) => ({ id: profile.id, slug: profile.slug, text: serializeTeamProfile(profile) }));
+  return team.length ? { ...start, options: { ...(start.options ?? {}), teamAccount: team } } : start;
+}
 
 export class AutopilotSetupError extends Error {
   constructor(readonly code: AutopilotSetupErrorCode) {
@@ -855,7 +876,7 @@ export class BrowserAutopilotRuntime {
     // The money cap the budgets leave (the engine's own cap, see `startWithBudgets`), from what the book holds now: a book without budgets is not read.
     const overrun = this.budgetOverrun.delete(bookId);
     if (budgetsApply(bookId)) await this.refresh(bookId, { join: true }).catch(() => null);
-    const startOptions = startWithBudgets(book, requested, overrun);
+    const startOptions = withTeamAccount(startWithBudgets(book, requested, overrun));
     if (autopilotHostOf(book) === "server") {
       // Check the server before the book's changes are handed to it: one older than this release is updated first, and nothing is started on it.
       assertServerCurrent((await this.requireServer()).info);

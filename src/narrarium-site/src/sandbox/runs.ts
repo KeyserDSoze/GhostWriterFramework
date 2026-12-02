@@ -19,6 +19,8 @@ import type { EditorialWrittenChapter } from "@/editorial/chapters";
 import { loadEditorialRoom, type EditorialRoom, type EditorialRunEntry } from "@/editorial/runs";
 import { chaptersOf } from "@/sandbox/alternatives";
 import { alternativeStore, readByPath, sandboxActionError, type SandboxActionError } from "@/sandbox/store";
+import { useSettingsStore } from "@/store/settingsStore";
+import { accountTeamOf } from "@/team/teamFiles";
 import type { BookEntry } from "@/types/settings";
 
 /**
@@ -62,7 +64,7 @@ export async function loadAlternativeRoom(book: BookEntry, branch: string, id: s
 /** Creates a run in the alternative (one commit of its overlay); a request the engine refuses writes nothing and comes back with its problems. */
 export async function createAlternativeRun(book: BookEntry, branch: string, id: string, request: EditorialRunRequest, language?: string): Promise<{ runId?: string; problems: string[]; error?: SandboxActionError }> {
   try {
-    const created = await createEditorialRun({ store: alternativeStore(book, branch, id, language), now: () => new Date() }, request, { createdBy: "author" });
+    const created = await createEditorialRun({ store: alternativeStore(book, branch, id, language), now: () => new Date() }, request, { createdBy: "author", teamAccount: accountTeamOf(useSettingsStore.getState().settings) });
     if (!created.state) return { problems: created.problems };
     return { runId: created.state.config.runId, problems: [] };
   } catch (error) {

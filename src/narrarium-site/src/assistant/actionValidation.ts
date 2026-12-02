@@ -1,5 +1,6 @@
 import type { AssistantAction, AssistantActionProvenance } from "@/assistant/store";
 import { isValidGitBranchName } from "../github/branchNameParser.ts";
+import { isEnvironmentActionShape } from "./environment/ids.ts";
 
 export const ASSISTANT_ACTION_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
 
@@ -46,14 +47,16 @@ const MAX_OUTLINE_UPDATES = 100;
 export const PERSONA_FILE = /^personas\/[^/]+\.md$/;
 /** The files of the ghostwriters: one per ghostwriter, `ghostwriters/<slug>.md`. */
 export const GHOSTWRITER_FILE = /^ghostwriters\/[^/]+\.md$/;
-/** The files of the wildcards: one per wildcard of the book, `wildcards/<slug>.md` (a built-in one has one once the book changes it). */
+/** The files of the old voices (`wildcards/<slug>.md`, before the Provocateurs and the Guardians): read in the proposals of older chats only. */
 export const WILDCARD_FILE = /^wildcards\/[^/]+\.md$/;
+/** The files of the Provocateurs and the Guardians: one per profile of the book (a built-in one has one once the book changes it). */
+export const TEAM_FILE = /^(?:provocateurs|guardians)\/[^/]+\.md$/;
 
 /**
  * The files whose proposals are applied whole: the outline (moving an entry rewrites the ones it passes) and the files of a page's batch (readers created,
  * turned off and removed together, as the author reviewed them). Such a proposal may touch up to 100 files, and delete files.
  */
-const DELETABLE_WHOLE_PROPOSAL_FILES = [OUTLINE_FILE, PERSONA_FILE, GHOSTWRITER_FILE, WILDCARD_FILE];
+const DELETABLE_WHOLE_PROPOSAL_FILES = [OUTLINE_FILE, PERSONA_FILE, GHOSTWRITER_FILE, WILDCARD_FILE, TEAM_FILE];
 
 function updatesOf(updates: unknown[], files: RegExp): boolean {
   return updates.every((update) => Boolean(update) && typeof update === "object" && typeof (update as { path?: unknown }).path === "string" && files.test((update as { path: string }).path));
@@ -133,6 +136,7 @@ export function isValidAssistantActionShape(action: AssistantAction): boolean {
   if (action.kind === "navigate") return typeof action.to === "string" && action.to.startsWith("/app/") && !action.to.includes("\\");
   if (action.kind === "raise-routing-limit") return (action.key === "maxTokenAttempts" || action.key === "maxEstimatedCost") && Number.isFinite(action.from) && Number.isFinite(action.to) && action.to > action.from;
   if (action.kind === "read-aloud") return Array.isArray(action.paths) && action.paths.length > 0 && action.paths.every(safePath);
+  if (action.kind === "confirm-environment-action") return isEnvironmentActionShape(action);
   return false;
 }
 

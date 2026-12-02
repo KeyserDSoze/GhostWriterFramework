@@ -10,8 +10,8 @@ export default {
     list: "Auditor di questo libro",
     editor: "Scheda dell'auditor",
     select: "Scegli un auditor per vederlo e modificarlo.",
-    devilsAdvocate: "L'Avvocato del diavolo non è un auditor: è un provocatore della stanza, insieme agli altri jolly («Fuori dal coro»).",
-    openWildcards: "Apri i jolly",
+    devilsAdvocate: "L'Avvocato del diavolo non è un auditor: è uno dei Provocatori della squadra editoriale. Nemmeno i Guardiani sono auditor: argomentano, gli auditor controllano.",
+    openWildcards: "Apri i Provocatori",
     styleTitle: "Stile di valutazione: «{{title}}»",
     origin: {
       builtin: "Predefinito",
@@ -47,6 +47,7 @@ export default {
       design: "Progetto del capitolo",
       prose: "Prosa",
       research: "Ricerche",
+      script: "Script",
     },
     evidence: {
       quote: "Una citazione letterale del testo",
@@ -181,7 +182,6 @@ export default {
         invalid: "il suo file ha dei problemi",
         not_applicable: "non per questa parte o questo contenuto",
         not_in_mode: "non in questo giro se non viene scelto",
-        covered: "lo fa già un jolly della stanza",
         budget: "oltre il limite di chiamate",
         unknown: "sconosciuto",
       },

@@ -365,7 +365,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "editorial_runs",
     "permission": "read",
     "title": "List the editorial runs",
-    "description": "Lists the editorial runs of the book (newest first): what each worked on (preset, mode, scope), its status, its rounds, the Director's last decision, the version it proposes and what it cost. An editorial run is the collaboration of the agents (Brainstormer or Ghostwriter, wildcards, readers, auditors, Director) on a part of the book; its versions are proposals and never overwrite the book.",
+    "description": "Lists the editorial runs of the book (newest first): what each worked on (preset, mode, scope), its status, its rounds, the Director's last decision, the version it proposes and what it cost. An editorial run is the collaboration of the agents (Brainstormer or Ghostwriter, Provocateurs, Guardians, readers, auditors, Director) on a part of the book; its versions are proposals and never overwrite the book.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -526,7 +526,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "read_memory",
     "permission": "read",
     "title": "Read the editorial memory",
-    "description": "Reads the editorial memory of the book: every idea and finding the agents (and the clients) proposed, with what was decided of it (accepted, adapted, rejected, implemented, verified…) and why, from the journal of the room (bible/ideas.yml), its archive and the decisions of the Bible. The records are ranked for what you work on (`refs`, then `chapter`, then the book; what was accepted and is not yet in the text, a rejection with its reason and a locked decision first), each with who gave it, its consultation and the history of its status. `query` keeps the records whose title and text have all its words. Read it before proposing: an idea that was rejected is not proposed again without new evidence.",
+    "description": "Reads the editorial memory of the book: every idea and finding the agents (and the clients) proposed, with what was decided of it (accepted, adapted, rejected, implemented, verified…) and why, from the journal of the ideas (bible/ideas.yml), its archive and the decisions of the Bible. The records are ranked for what you work on (`refs`, then `chapter`, then the book; what was accepted and is not yet in the text, a rejection with its reason and a locked decision first), each with who gave it, its consultation and the history of its status. `query` keeps the records whose title and text have all its words. Read it before proposing: an idea that was rejected is not proposed again without new evidence.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -638,6 +638,39 @@ export const mcpBookTools: BookToolEntry[] = [
     ]
   },
   {
+    "name": "list_team",
+    "permission": "read",
+    "title": "List the Provocateurs and the Guardians",
+    "description": "Lists the voices of the book's editorial team, as the engine loads them for a run: the Provocateurs (divergent ideas, objections, radical alternatives; the Devil's Advocate is one) and the Guardians (they defend what works, contest what makes it worse and propose coherent improvements; they are not auditors — list_auditors lists those). Each with its id (what editorial_start takes in `provocateurs` and `guardians`), its family, whether it is on, where it comes from (builtin, book, or a book's old voice not migrated yet), the workflows it takes part in, the router task it is asked through, its old id when it came from the old container, and the warnings of its file (a voice with warnings never runs). `voice` gives one whole, with its prompt. `pendingMigration` counts the book's old voice files (`wildcards/`) that migrate_team would move.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "family",
+        "required": false
+      },
+      {
+        "name": "voice",
+        "required": false
+      },
+      {
+        "name": "enabledOnly",
+        "required": false
+      },
+      {
+        "name": "offset",
+        "required": false
+      },
+      {
+        "name": "limit",
+        "required": false
+      }
+    ]
+  },
+  {
     "name": "research_list",
     "permission": "read",
     "title": "List the research archive",
@@ -704,6 +737,149 @@ export const mcpBookTools: BookToolEntry[] = [
       {
         "name": "limit",
         "required": false
+      }
+    ]
+  },
+  {
+    "name": "writing_units",
+    "permission": "read",
+    "title": "List the Writing's chapters and scenes",
+    "description": "Lists the chapters and scenes of the Writing environment, chapters not written yet included (only working drafts or Scripts): for each, its working draft (drafts/), its consolidated text (chapters/), its Script, the proposals waiting for the author's choice (with where each stands: pending, stale — a text changed since it was made —, generating, failed) and its consolidation in the Writing (phase and flags); and the refreshes a promotion left to do (summaries, resumes, story state). Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "chapter",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "writing_proposal",
+    "permission": "read",
+    "title": "Read a proposal of the prose",
+    "description": "Reads one proposal of a chapter's prose (as writing_units lists it) side by side with the current text: who made it and how (origin, Ghostwriter, prompt, the sources with their hashes), where it stands, its `hash` (send it back to writing_choose: a proposal that changed since is not used), the texts that changed since it was made (`stale`), and each scene paired with the current one — excerpts, or the full texts of one scene with `scene`. Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "candidateId",
+        "required": true
+      },
+      {
+        "name": "scene",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "version_operations",
+    "permission": "read",
+    "title": "List the merges, regenerations and comparisons",
+    "description": "Lists the operations of the universal comparison of the book (newest first) — the merges with a prompt (their status, the proposal C they made, the Director's instructions and validation), the regenerations and the readers' (or the Director's) comparisons of two versions —, or reads one in full by its id (merge-…, regen-…, cmp-…).",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "id",
+        "required": false
+      },
+      {
+        "name": "limit",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "consolidation_status",
+    "permission": "read",
+    "title": "Where the units of an environment stand",
+    "description": "Lists the units of an environment — design: the entries of the Synopsis (and the description of the book); scripting: the Scripts of each chapter and of its scenes; writing: the prose of each chapter and of its scenes — with where each stands, as the app shows it: its phase (todo, working, review, decision, consolidated, reopened), whether it changed since it was consolidated, what it depends on that changed or was reopened (possibly stale), whether a proposal of it waits, its consolidation record, and the ids of the author's persistent instructions that apply to it. Read it before consolidate_units or reopen_units: their `expected` takes the fingerprints listed here. Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "level",
+        "required": true
+      },
+      {
+        "name": "chapters",
+        "required": false
+      },
+      {
+        "name": "scenes",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "read_instructions",
+    "permission": "read",
+    "title": "Read the author's persistent instructions",
+    "description": "Reads the author's persistent instructions (`editorial/instructions.md`): every agent, tool and run reads the ones that apply to its work until the author changes them; they rank below the Constitution and every lock (a lock wins), above a run's objective and a one-off request. With `level` (and `chapter`, or `scene`) it gives the ones that apply to that work, in their order, and the block the agents receive; without, all of them (disabled ones too, with their history's length). Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "level",
+        "required": false
+      },
+      {
+        "name": "chapter",
+        "required": false
+      },
+      {
+        "name": "scene",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "scripting_chapter",
+    "permission": "read",
+    "title": "Read a chapter in Scripting",
+    "description": "Reads a chapter as the Scripting area shows it — a written chapter, or one only planned in the Synopsis: its Synopsis entry and whether it is consolidated in Design; its scenes in order, each with its Script (null when it has none), its problems, its consolidation in Scripting and what became of its prose (none, written, possibly stale); the chapter's Scripts as a unit; the proposals of its Scripts with where each stands (pending, stale — a Script changed since it was made —, applied, kept_current, discarded, generating, failed); and what the readers and the Director said of them. Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "chapter",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "scripting_proposal",
+    "permission": "read",
+    "title": "Read a proposal of Scripts beside the current ones",
+    "description": "Reads a proposal of a chapter's Scripts beside the Scripts as they are now: each scene paired with its Script (by the scene's uid, then its name), whether it changed or moved and its blocks one by one; the scenes the proposal adds; the Scripts it does not have (using it leaves them as they are); whether it puts the scenes in another order; where it stands (stale paths: Scripts changed since it was made) and its `hash`, to pass to scripting_choose. Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "candidateId",
+        "required": true
       }
     ]
   },
@@ -1168,6 +1344,216 @@ export const mcpBookTools: BookToolEntry[] = [
     ]
   },
   {
+    "name": "migrate_team",
+    "permission": "write",
+    "title": "Move the old voices to the Provocateurs and the Guardians",
+    "description": "Moves the book's old voices (`wildcards/<slug>.md`, the old container «Fuori dal coro») to `provocateurs/<slug>.md` and `guardians/<slug>.md`, in one commit: each with its id mapped (`wildcard:poet` → `provocateur:poet`), its old id kept as `legacy_id`, the fields the author really changed, its prompt and every key this version does not know; the old file is removed in the same commit. A file that cannot be read is left where it is, and said; a second call changes nothing. With `dryRun` it only says what it would do.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "dryRun",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "writing_choose",
+    "permission": "write",
+    "title": "Keep the current text or use a proposal",
+    "description": "Relays the author's choice about a proposal of the prose, only when the author made it: `keep_current` (the proposal stays, kept; no AI), `discard`, or `use` — the same checks as the app, all in one commit with the derived data (plot.md, the story state marked stale, the refreshes left): the proposal as it was seen (`expectedHash` from writing_proposal), a final that changed since it was made (refused as `stale` unless the author compared it again: `reviewed`), a frozen chapter (only with `frozen: true`, the author's approval), the author's working draft (a proposal for the drafts replaces it only with `replaceDraft: true`, the old one archived). The previous text is archived and the change can be undone.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "candidateId",
+        "required": true
+      },
+      {
+        "name": "action",
+        "required": true
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "expectedHash",
+        "required": false
+      },
+      {
+        "name": "reviewed",
+        "required": false
+      },
+      {
+        "name": "frozen",
+        "required": false
+      },
+      {
+        "name": "replaceDraft",
+        "required": false
+      },
+      {
+        "name": "reason",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "consolidate_units",
+    "permission": "write",
+    "title": "Consolidate units of an environment",
+    "description": "Consolidates units of an environment (chapters by number, scenes by ref, or in design the description of the book): their current version becomes the approved one, its baseline kept in the environment's ledger. Never touches the text, a lock, a freeze, a Script or a draft. A unit that is empty, cannot be read, or changed since you read it (`expected`: ref → the fingerprint consolidation_status gave) is left as it is, and the answer says why. The ledger is never written over when it cannot be read.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "level",
+        "required": true
+      },
+      {
+        "name": "chapters",
+        "required": false
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "book",
+        "required": false
+      },
+      {
+        "name": "note",
+        "required": false
+      },
+      {
+        "name": "expected",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "reopen_units",
+    "permission": "write",
+    "title": "Reopen consolidated units",
+    "description": "Reopens consolidated units of an environment: the last consolidated version stays as the baseline, the locks, freezes, Scripts, drafts and prose are untouched, and what depends on them is marked possibly stale. A unit never consolidated, or already reopened, is left as it is.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "level",
+        "required": true
+      },
+      {
+        "name": "chapters",
+        "required": false
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "book",
+        "required": false
+      },
+      {
+        "name": "note",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "edit_instructions",
+    "permission": "write",
+    "title": "Add, edit, disable or enable a persistent instruction",
+    "description": "Changes the author's persistent instructions, as the app's panels and its Copilot do: `add` (scope book, synopsis, chapter, script, scene, draft or prose, with the chapter by number or the scene by ref, and the text), `edit` (its id and the new text), `disable` or `enable` (its id). A one-off request is NOT an instruction: use this only when the author asks to keep it. An instruction that meets a locked decision is not saved: the answer lists the conflicts, and you save it only once the author confirms, sending their ids in `confirmLocks` (the lock still wins, and every agent is told so). The previous version of an edited instruction is kept in its history; the file is never written over when it cannot be read.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "action",
+        "required": true
+      },
+      {
+        "name": "id",
+        "required": false
+      },
+      {
+        "name": "scope",
+        "required": false
+      },
+      {
+        "name": "chapter",
+        "required": false
+      },
+      {
+        "name": "scene",
+        "required": false
+      },
+      {
+        "name": "text",
+        "required": false
+      },
+      {
+        "name": "confirmLocks",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "scripting_choose",
+    "permission": "write",
+    "title": "Keep the current Scripts or use a proposal",
+    "description": "Relays the author's choice about a proposal of a chapter's Scripts, only when the author made it: `keep_current` (the Scripts stay; only the proposal changes; no AI), `discard`, or `use` — the same checks as the app, in one commit with the script ledger: the proposal as it was seen (`expectedHash` from scripting_proposal), Scripts changed since it was made (refused), the blocks the author locked (never lost), a consolidated Script (replaced only with `authorized: true`, the author's approval; its baseline stays). The previous Scripts are archived in history/scripts/. Using Scripts never writes prose: the prose that follows them is marked as possibly stale.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "candidateId",
+        "required": true
+      },
+      {
+        "name": "action",
+        "required": true
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "expectedHash",
+        "required": false
+      },
+      {
+        "name": "authorized",
+        "required": false
+      },
+      {
+        "name": "reason",
+        "required": false
+      }
+    ]
+  },
+  {
     "name": "autopilot_pause",
     "permission": "run",
     "title": "Pause the autopilot",
@@ -1315,6 +1701,14 @@ export const mcpBookTools: BookToolEntry[] = [
         "required": false
       },
       {
+        "name": "guardians",
+        "required": false
+      },
+      {
+        "name": "guardianDialogue",
+        "required": false
+      },
+      {
         "name": "sentinels",
         "required": false
       },
@@ -1397,6 +1791,255 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "intents",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "writing_request",
+    "permission": "run",
+    "title": "Ask the Ghostwriter for a proposal",
+    "description": "Asks the Ghostwriter alone (no autopilot, no Director, no reader) for a PROPOSAL of a chapter's prose, scene by scene, through this server's AI and the router's ghostwriter task: from the author's working draft (`source: draft` — «Generate the consolidated from the draft»), from the Script (`source: script`, read through the Scripting's safe brief, never its truths; with `target: draft` it is «Generate a draft from the Script»), or from the current text (`source: final`, with a prompt). The Ghostwriter is the one asked, else the one the book's order gives each scene. Nothing in the drafts or the chapter changes: the author chooses with writing_choose. Each scene is committed as it arrives; one that stops keeps what it wrote and goes on with `resume`. Ask one scene at a time for long chapters (a call lasts at most a minute; the request goes on after an answer that timed out).",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "chapter",
+        "required": true
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "source",
+        "required": true
+      },
+      {
+        "name": "target",
+        "required": false
+      },
+      {
+        "name": "ghostwriter",
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "required": false
+      },
+      {
+        "name": "replaces",
+        "required": false
+      },
+      {
+        "name": "resume",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "writing_refresh",
+    "permission": "run",
+    "title": "Refresh what a promotion left",
+    "description": "Refreshes, through this server's AI (the router's simple-tasks model), what using proposals left to do: the summaries the proposals did not bring, the chapters' resumes and the total resume, plot.md — from the CONSOLIDATED text only, never from a proposal. Each reply is committed as it arrives; what stays (the story state, rebuilt by sync_story_state) is said with its reason.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": []
+  },
+  {
+    "name": "version_merge",
+    "permission": "run",
+    "title": "Merge two versions with a prompt",
+    "description": "Merges two versions of the same part of the book into a third one, C, as the app's «Merge with a prompt» does: the Director compares A and B, reads what the author wants to keep of each (or lets the system choose creatively) and instructs — never against a lock of the author: such a request answers needs_author —; the Ghostwriter writes C (a structured entry of the Synopsis, a valid Script, prose scene by scene); the Director validates the C that was written, after a check of the locks no reply can overrule, with one repair at most (else C is kept as incomplete with its problems). C is a NEW proposal (origin merge, its parents and their fingerprints, the prompt, the instructions and the validation): A and B do not change, and C waits for the author — unless `apply: delegate`, and then only a valid C whose inputs did not change. Every reply is committed as it arrives; with the same `idempotencyKey` a request sent again finds the merge (and goes on with it when it stopped). It spends the owner's AI credits.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "level",
+        "required": true
+      },
+      {
+        "name": "chapter",
+        "required": false
+      },
+      {
+        "name": "target",
+        "required": false
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "run",
+        "required": false
+      },
+      {
+        "name": "a",
+        "required": false
+      },
+      {
+        "name": "b",
+        "required": true
+      },
+      {
+        "name": "prompt",
+        "required": false
+      },
+      {
+        "name": "mode",
+        "required": false
+      },
+      {
+        "name": "brainstormer",
+        "required": false
+      },
+      {
+        "name": "apply",
+        "required": false
+      },
+      {
+        "name": "idempotencyKey",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "version_regenerate",
+    "permission": "run",
+    "title": "Regenerate a proposal with a prompt",
+    "description": "Makes a proposal again as the author asks, from the same base (the version the book has now), as the app's «Regenerate with a prompt» does: the Brainstormer for the Design and Brainstorming, the Ghostwriter (scene by scene) for the Scripts and the prose; no loop, no Director. The new proposal says its prompt and its parent; the previous one is kept, marked superseded. Every reply is committed as it arrives. It spends the owner's AI credits.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "level",
+        "required": true
+      },
+      {
+        "name": "chapter",
+        "required": false
+      },
+      {
+        "name": "target",
+        "required": false
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "run",
+        "required": false
+      },
+      {
+        "name": "candidate",
+        "required": true
+      },
+      {
+        "name": "prompt",
+        "required": true
+      },
+      {
+        "name": "idempotencyKey",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "version_ask_readers",
+    "permission": "run",
+    "title": "Ask the readers about two versions",
+    "description": "Asks the book's simulated readers to judge two versions, as the app's «Ask the readers» does: each reader on its own (a call each), BLIND (Version 1 and Version 2 in an order a seed decides, nothing that says which is the book's or who wrote either), on the rubric of the level (a Script is judged as the direction of a scene, never on its prose). Nothing of the book changes: the judgements are kept as a comparison, each committed as it arrives. A version that breaks a lock of the author is never the best valid one, whatever its scores. It spends the owner's AI credits.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "level",
+        "required": true
+      },
+      {
+        "name": "chapter",
+        "required": false
+      },
+      {
+        "name": "target",
+        "required": false
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "run",
+        "required": false
+      },
+      {
+        "name": "a",
+        "required": false
+      },
+      {
+        "name": "b",
+        "required": true
+      },
+      {
+        "name": "readers",
+        "required": false
+      },
+      {
+        "name": "idempotencyKey",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "scripting_generate",
+    "permission": "run",
+    "title": "Generate scene scripts",
+    "description": "«Generate scene scripts»: the Ghostwriter alone (no autopilot, no reader, no Director), through this server's AI and the router's script task, writes the Scripts of a chapter's scenes from its Synopsis entry (consolidated or not: said to it), the canon, the network, the author's instructions and the rules of the secrets — one PROPOSAL per chapter, each committed as it arrives. No Script is overwritten and no prose is written: the author compares the proposal (scripting_proposal) and chooses (scripting_choose). `chapters: [\"consolidated\"]` asks for every chapter whose Synopsis entry is consolidated as it is now. `mode: missing` (default) writes the scenes without a Script; `all` every scene. A call lasts at most a minute: ask few chapters at a time.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "chapters",
+        "required": true
+      },
+      {
+        "name": "scenes",
+        "required": false
+      },
+      {
+        "name": "mode",
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "required": false
+      },
+      {
+        "name": "ghostwriter",
+        "required": false
+      },
+      {
+        "name": "replaces",
         "required": false
       }
     ]

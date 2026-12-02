@@ -42,7 +42,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
  * The Auditors of a book (§16 of the Editorial Quality Engine): the built-in ones — the Custodians among them —, the book's changes to them and the
  * author's own, and the book's evaluation style as the «Editorial evaluation». Each one can be read and changed field by field, turned off without being
  * deleted, reset to its default, duplicated as one of the author's own; a preview says which ones a run would call and why the others are left out. The
- * Devil's Advocate is not here: it is a provocateur of the room, with the wildcards.
+ * Devil's Advocate is not here: it is one of the Provocateurs of the editorial team.
  */
 export function AuditorsPage() {
   const { bookId } = useParams<{ bookId: string }>();
@@ -192,7 +192,7 @@ export function AuditorsPage() {
         <Info className="h-4 w-4" aria-hidden />
         <AlertDescription className="flex flex-wrap items-center gap-3">
           <p>{t("auditors.devilsAdvocate")}</p>
-          <Button asChild size="sm" variant="outline"><Link to={`/app/books/${encodeURIComponent(book?.id ?? bookId ?? "")}/wildcards`}>{t("auditors.openWildcards")}</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link to={`/app/books/${encodeURIComponent(book?.id ?? bookId ?? "")}/provocateurs`}>{t("auditors.openWildcards")}</Link></Button>
         </AlertDescription>
       </Alert>
 

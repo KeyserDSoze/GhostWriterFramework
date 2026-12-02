@@ -10,13 +10,12 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { useToast } from "@/components/ui/use-toast";
-import { createFile, isGitHubFileNotFoundError, loadFileContent, mutateTextFilesAtomically, readFileWithSha, updateFile } from "@/github/githubClient";
+import { createFile, isGitHubFileNotFoundError, loadFileContent, readFileWithSha, updateFile } from "@/github/githubClient";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useSettingsStore } from "@/store/settingsStore";
 import { resolveWorkingCopyToken } from "@/types/settings";
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
-import { GeneratePreviewDialog } from "@/components/book/GeneratePreviewDialog";
 import { GhostwriterField } from "@/components/book/GhostwriterField";
 import { ScriptEditor } from "@/components/script/ScriptEditor";
 import { useRegisterProseEditor } from "@/components/editor/useRegisterProseEditor";
@@ -27,8 +26,7 @@ import { useScriptDocument } from "@/components/script/useScriptDocument";
 import { splitScriptFile } from "narrarium/script";
 import { scriptFileForSave, scriptSaveFailure } from "@/narrarium/scriptSave";
 import { buildParagraphScriptArtifact } from "@/narrarium/workspace";
-import { proseToScript, scriptToProse, stripFrontmatter, generateChapterResume, generateChapterEvaluationWithScores, generateParagraphEvaluationWithScores, type PipelineSource } from "@/narrarium/pipeline";
-import { patchMarkdownKeys, renderMarkdown, replaceMarkdownBody } from "narrarium-engine";
+import { proseToScript, stripFrontmatter, generateChapterResume, generateChapterEvaluationWithScores, generateParagraphEvaluationWithScores, type PipelineSource } from "@/narrarium/pipeline";
 import "@/i18n/writing";
 import { useMergeDraftFinal } from "@/components/editor/useMergeDraftFinal";
 import { useGenerateDiffStore } from "@/store/generateDiffStore";
@@ -347,11 +345,6 @@ export function WorkspaceDocPage() {
   const [newVal, setNewVal] = useState("");
   const loadedTargetRef = useRef<string | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
-  const [pipelineOpen, setPipelineOpen] = useState(false);
-  const [pipelineText, setPipelineText] = useState("");
-  const [pipelineLoading, setPipelineLoading] = useState(false);
-  const [pipelineGw, setPipelineGw] = useState("");
-  const pipelineTargetHashRef = useRef<string | null>(null);
   const [ghostwriterOpen, setGhostwriterOpen] = useState(false);
   // The script of the scene: one lossless document for its blocks and its text; the frontmatter is kept as it was read (`scriptPrefix`).
   const scriptEditor = useScriptDocument("", { onChange: (text) => setBody(text) });
@@ -426,7 +419,8 @@ export function WorkspaceDocPage() {
 
   useRegisterPageSave({ dirty: isDirty, enabled: Boolean(book && token), onSave: () => handleSave() });
   useRegisterPageActions([
-    ...(paraSlug && workspaceKind === "script" ? [{ id: "script-to-draft", label: t("pipeline.scriptToDraft"), icon: <Wand2 className="h-4 w-4" />, run: () => void startPipeline() }] : []),
+    // «Generate a draft from the Script» (B25): the Ghostwriter writes a PROPOSAL for the working draft from the Scripting's safe brief, never the raw Script.
+    ...(paraSlug && workspaceKind === "script" ? [{ id: "script-to-draft", label: t("pipeline.scriptToDraft"), icon: <Wand2 className="h-4 w-4" />, run: () => setGhostwriterOpen(true) }] : []),
     ...(paraSlug && workspaceKind === "draft" ? [
       { id: "merge-draft-final", label: t("merge.button"), icon: <Wand2 className="h-4 w-4" />, run: () => runMerge(), disabled: merge.busy },
       { id: "switch-to-final", label: t("paragraph.switchToFinal"), icon: switchingFinal ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowLeftRight className="h-4 w-4" />, run: () => handleSwitchToFinal(), disabled: switchingFinal || saving },
@@ -695,73 +689,6 @@ export function WorkspaceDocPage() {
     }
   }
 
-  async function startPipeline() {
-    if (!book || !token || !structure || !chapter || !paraSlug) return;
-    setPipelineGw(currentGhostwriter);
-    setPipelineText("");
-    setPipelineLoading(false);
-    const targetPath = `drafts/${chapter.slug}/${paraSlug}.md`;
-    try {
-      const hash = await sha256Text((await readFileWithSha(token, book.owner, book.repo, branch, targetPath)).content);
-      pipelineTargetHashRef.current = hash;
-    } catch (error) {
-      if (!isGitHubFileNotFoundError(error)) {
-        toast({ title: t("workspace.loadFailed"), description: String(error), variant: "destructive" });
-        return;
-      }
-      pipelineTargetHashRef.current = null;
-    }
-    setPipelineOpen(true);
-    // Generation starts only when the user clicks Generate inside the dialog.
-  }
-
-  async function runPipeline(gw: string) {
-    if (!book || !structure || !chapter) return;
-    setPipelineLoading(true);
-    try {
-      const src: PipelineSource = { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() };
-      setPipelineText(await scriptToProse(src, body, gw));
-    } catch (err) {
-      toast({ title: t("pipeline.failed"), description: String(err), variant: "destructive" });
-    } finally {
-      setPipelineLoading(false);
-    }
-  }
-
-  /**
-   * The draft written from the Script, applied by the author: an existing working draft keeps every key of its frontmatter (its notes, the author's keys)
-   * and is archived first (`history/drafts/…`), in the same change; a scene without a draft gets one with the canonical keys.
-   */
-  async function applyPipeline() {
-    if (!book || !chapter || !paraSlug) return;
-    const targetPath = `drafts/${chapter.slug}/${paraSlug}.md`;
-    const number = Number(paraSlug.match(/^(\d{3})/)?.[1] ?? "1");
-    const titleText = (entries.find((e) => e.key === "title")?.value as string) || paraSlug;
-    try {
-      let current: { content: string } | null = null;
-      try {
-        current = await readFileWithSha(token, book.owner, book.repo, branch, targetPath);
-      } catch (error) {
-        if (!isGitHubFileNotFoundError(error)) throw error;
-      }
-      const mutations: Array<{ path: string; content: string; expectedCurrentHash: string | null }> = [];
-      let content: string;
-      if (current) {
-        content = pipelineGw ? patchMarkdownKeys(current.content, targetPath, { ghostwriter: pipelineGw }, pipelineText) : replaceMarkdownBody(current.content, pipelineText);
-        mutations.push({ path: `history/drafts/${chapter.slug}/${paraSlug}/${new Date().toISOString().replace(/[:.]/g, "-")}.md`, content: current.content, expectedCurrentHash: null });
-      } else {
-        content = renderMarkdown({ type: "paragraph-draft", id: `draft:paragraph:${chapter.slug}:${paraSlug}`, paragraph: `paragraph:${chapter.slug}:${paraSlug}`, chapter: `chapter:${chapter.slug}`, number, title: titleText, canon: "draft", ...(pipelineGw ? { ghostwriter: pipelineGw } : {}) }, pipelineText);
-      }
-      mutations.push({ path: targetPath, content, expectedCurrentHash: pipelineTargetHashRef.current });
-      await mutateTextFilesAtomically(token, book.owner, book.repo, branch, mutations, `Generate ${targetPath}`);
-      toast({ title: t("pipeline.created", { path: targetPath }) });
-      setPipelineOpen(false);
-      reload();
-    } catch (err) {
-      toast({ title: t("pipeline.failed"), description: String(err), variant: "destructive" });
-    }
-  }
-
   /** Regenerate a resume/evaluation body: generate → diff → apply (writes the file). */
   function regenerateDoc() {
     if (!book || !token || !structure || !chapter || !path) return;
@@ -987,21 +914,7 @@ export function WorkspaceDocPage() {
       )}
       {workspaceKind !== "script" && proseAssist.dialogs}
       {merge.dialog}
-      <GeneratePreviewDialog
-        open={pipelineOpen}
-        title={t("pipeline.scriptToDraft")}
-        description={t("pipeline.scriptToDraftDesc")}
-        text={pipelineText}
-        loading={pipelineLoading}
-        ghostwriters={structure?.ghostwriters ?? []}
-        ghostwriter={pipelineGw}
-        onGhostwriter={(slug) => { setPipelineGw(slug); }}
-        onRegenerate={() => void runPipeline(pipelineGw)}
-        onChange={setPipelineText}
-        onConfirm={() => void applyPipeline()}
-        onCancel={() => setPipelineOpen(false)}
-      />
-      {book && chapter && workspaceKind === "draft" && ghostwriterOpen && (
+      {book && chapter && (workspaceKind === "draft" || workspaceKind === "script") && ghostwriterOpen && (
         <Suspense fallback={null}>
         <GhostwriterProposalDialog
           open={ghostwriterOpen}
@@ -1010,7 +923,8 @@ export function WorkspaceDocPage() {
           branch={branch}
           chapter={{ slug: chapter.slug, number: Number.parseInt(chapter.slug, 10) || undefined, title: chapter.title }}
           {...(paragraph && paraSlug ? { scenes: [{ slot: paraSlug, title: paragraph.title }] } : {})}
-          source="draft"
+          source={workspaceKind === "script" ? "script" : "draft"}
+          target={workspaceKind === "script" ? "draft" : "final"}
           ghostwriters={structure?.ghostwriters ?? []}
           {...(structure?.language ? { language: structure.language } : {})}
           onChanged={() => void reload()}

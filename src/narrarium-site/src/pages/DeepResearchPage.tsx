@@ -22,6 +22,7 @@ import {
   Loader2, Plus, Save, Search, Trash2, Users, MapPin, Shield, Package, Clock, EyeOff, FileEdit, X, GitFork, Cpu, Telescope,
 } from "lucide-react";
 import "@/i18n/researchers";
+import "@/i18n/deepResearch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +45,8 @@ import { browserResearchHost, runDeepResearch } from "@/research/engine";
 import { browserResearchArchive } from "@/research/archive";
 import { researcherById, researchersForBook } from "@/research/researchers";
 import { researchOriginOf, type ResearchOriginKind } from "@/research/origin";
+import { researchServerRouteOf } from "@/research/serverRoute";
+import { useAutopilotStore } from "@/autopilot/store";
 import { ResearchModeBadge, ResearchOriginBadge, ResearchProvenance } from "@/components/research/ResearchProvenance";
 import { createEntityFromResearch, DEFAULT_CREATE_PROMPTS } from "@/research/createFromResearch";
 import { useRegisterPageActions } from "@/store/pageActionsStore";
@@ -543,6 +546,9 @@ function NewResearchForm({
   const allowedModes = policy.modes.filter((entry) => entry.allowed).map((entry) => entry.mode);
   const effectiveMode: ResearchMode | undefined = mode && allowedModes.includes(mode) ? mode : allowedModes.includes(researcher.defaultMode) ? researcher.defaultMode : allowedModes[0];
   const providersOff = policy.providers.filter((entry) => !entry.allowed && entry.reason !== "profile");
+  // A book on the personal server makes its research with external sources there (B43): the note says so, instead of what a browser cannot do.
+  const serverState = useAutopilotStore((state) => state.server);
+  const onServer = useMemo(() => Boolean(researchServerRouteOf(book)), [book, serverState]);
   const reasonText = (reason: string | undefined, hostKey: string) => (reason === "host" ? t(hostKey) : t(`researchers.policy.reason.${reason ?? "host"}`));
 
   useEffect(() => { if (initialQuery) setQuery(initialQuery); }, [initialQuery]);
@@ -610,7 +616,7 @@ function NewResearchForm({
         const unavailableLine = result.unavailableSummary.length ? ` · ${t("researchRun.providersOff")} ${result.unavailableSummary.map((line) => t(`researchers.providers.${line.split(":")[0]}`, { defaultValue: line.split(":")[0] })).join(", ")}` : "";
         toast({
           title: result.title,
-          description: `${t("research.cost")}: ${money.amount(result.cost, currency)} · ${t("research.providersUsedShort", { providers: providerLine })}${unavailableLine}`,
+          description: `${t("research.cost")}: ${money.amount(result.cost, currency)} · ${t("research.providersUsedShort", { providers: providerLine })}${unavailableLine}${result.route === "server" ? ` · ${t("researchRun.onServer")}` : ""}`,
         });
       } else {
         // An honest status: nothing found, a failure with its cause, a research that could not run or was refused — never «no results» for an error.
@@ -721,9 +727,9 @@ function NewResearchForm({
               </Select>
             </div>
           </div>
-          <div className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground">
-            <p>{t("researchRun.pagesNotRead")}</p>
-            {providersOff.length ? (
+          <div data-research-route={onServer ? "server" : "browser"} className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground">
+            <p>{onServer ? t("researchRun.serverRoute") : t("researchRun.pagesNotRead")}</p>
+            {!onServer && providersOff.length ? (
               <>
                 <p className="mt-1 font-medium text-foreground">{t("researchRun.providersOff")}</p>
                 <ul className="mt-1 space-y-0.5">

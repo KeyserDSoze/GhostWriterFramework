@@ -165,7 +165,7 @@ describe("using the draft", () => {
     await panel();
     const commits = store.commits.length;
     const old = store.files.get(`chapters/${SLUG}/001-arrival.md`)!;
-    fireEvent.click(action("useAll"));
+    fireEvent.click(action("use"));
     const confirm = await present(() => document.querySelector<HTMLElement>("[data-prose-confirm]"));
     expect(store.commits).toHaveLength(commits);
     fireEvent.click(within(confirm).getByRole("button", { name: t("compare.prose.confirm.button") }));
@@ -184,6 +184,9 @@ describe("using the draft", () => {
     expect([...store.files.keys()].some((path) => path.startsWith("drafts/"))).toBe(false);
     expect(mocks.complete).not.toHaveBeenCalled();
     expect(onChanged).toHaveBeenCalled();
+    // A73/A74: the proposal no longer waits, and what was done stays said where the author did it (its card settled, with the outcome).
+    await waitFor(() => expect(document.querySelector("[data-prose-proposal='cand-prose-1'][data-prose-settled]")).not.toBeNull());
+    expect(document.querySelector("[data-prose-outcome='used']")).toHaveTextContent(t("compare.prose.outcome.used"));
   });
 
   it("leaves nothing half done when the commit fails (A29)", async () => {
@@ -194,7 +197,7 @@ describe("using the draft", () => {
     store.beforeCommit = () => {
       throw new Error("The disk is full.");
     };
-    fireEvent.click(action("useAll"));
+    fireEvent.click(action("use"));
     const confirm = await present(() => document.querySelector<HTMLElement>("[data-prose-confirm]"));
     fireEvent.click(within(confirm).getByRole("button", { name: t("compare.prose.confirm.button") }));
     const outcome = await present(() => document.querySelector<HTMLElement>("[data-prose-outcome='failed']"));
@@ -221,7 +224,7 @@ describe("using the draft", () => {
     store.write(`chapters/${SLUG}/001-arrival.md`, scene("001-arrival", 1, "Arrival", "Mira walks to the gate, slowly.", { uid: "sc-arrival-01" }));
     open(store);
     await panel();
-    await waitFor(() => expect(action("useAll")).toBeDisabled());
+    await waitFor(() => expect(action("use")).toBeDisabled());
     expect(document.querySelector("[data-prose-reason='stale']")).toHaveTextContent(t("compare.prose.disabled.stale"));
     expect(sceneAction("001-arrival", "use")).toBeDisabled();
     expect(sceneAction("002-the-key", "use")).toBeEnabled();
@@ -232,7 +235,7 @@ describe("using the draft", () => {
     const store = await bookWithDraft({ frozen: record });
     open(store);
     await panel();
-    await waitFor(() => expect(action("useAll")).toBeDisabled());
+    await waitFor(() => expect(action("use")).toBeDisabled());
     expect(document.querySelector("[data-prose-reason='frozen']")).toHaveTextContent(t("compare.prose.disabled.frozen"));
     expect(sceneAction("002-the-key", "use")).toBeDisabled();
     expect(action("keep")).toBeEnabled();
@@ -256,7 +259,12 @@ describe("«Let the Director choose» for a chapter", () => {
     expect(mocks.complete).toHaveBeenCalledTimes(1);
     const user = (mocks.complete.mock.calls[0][1] as Array<{ role: string; content: string }>).find((message) => message.role === "user")!.content;
     for (const text of [FINAL_ONE, DRAFT_ONE, FINAL_TWO, DRAFT_TWO, NEW_SCENE]) expect(user).toContain(text);
-    expect(store.toObject()).toEqual(before);
+    // The choice is persisted with the comparison (§8, a record of its own in editorial/comparisons/); nothing else of the book changes before the click.
+    await waitFor(() => expect(Object.keys(store.toObject()).some((path) => path.startsWith("editorial/comparisons/"))).toBe(true));
+    const after = Object.fromEntries(Object.entries(store.toObject()).filter(([path]) => !path.startsWith("editorial/comparisons/")));
+    expect(after).toEqual(before);
+    const record = JSON.parse(Object.entries(store.toObject()).find(([path]) => path.startsWith("editorial/comparisons/"))![1]);
+    expect([record.judge, record.level, record.b.ref.id]).toEqual(["director", "writing", "cand-prose-1"]);
     fireEvent.click(within(director).getByRole("button", { name: t("compare.director.apply") }));
     await waitFor(() => expect(body(store, `chapters/${SLUG}/001-arrival.md`)).toBe(DRAFT_ONE));
     expect(mocks.complete).toHaveBeenCalledTimes(1);
@@ -310,7 +318,7 @@ describe("a draft written from drafts of the Synopsis not adopted yet", () => {
     expect(note.querySelector("[data-prose-upstream-reason]")).toHaveTextContent(upstream.id);
     expect(within(note).getByRole("link", { name: t("compare.prose.upstream.open") })).toHaveAttribute("href", "/app/books/book-1/planning/studio#synopsis-drafts");
     expect(found.querySelector("[data-prose-badge]")).toHaveTextContent(t("compare.prose.state.upstream"));
-    expect(action("useAll")).toBeDisabled();
+    expect(action("use")).toBeDisabled();
     expect(found.querySelector("[data-prose-reason='upstreamPending']")).toHaveTextContent(t("compare.prose.disabled.upstreamPending"));
     for (const button of found.querySelectorAll<HTMLButtonElement>("[data-prose-scene-action='use']")) expect(button).toBeDisabled();
     expect(action("keep")).toBeEnabled();
@@ -328,7 +336,7 @@ describe("a draft written from drafts of the Synopsis not adopted yet", () => {
     expect(note.querySelector(`[data-prose-upstream-candidate='${upstream.id}']`)).toHaveTextContent(t("compare.status.kept_current"));
     expect(found.querySelector("[data-prose-badge]")).toHaveTextContent(t("compare.prose.state.stale"));
     expect(found.querySelector("[data-prose-reason='upstreamStale']")).toHaveTextContent(t("compare.prose.disabled.upstreamStale"));
-    expect(action("useAll")).toBeDisabled();
+    expect(action("use")).toBeDisabled();
     for (const button of found.querySelectorAll<HTMLButtonElement>("[data-prose-scene-action='use']")) expect(button).toBeDisabled();
     const finals = Object.fromEntries([...store.files].filter(([path]) => path.startsWith("chapters/")));
     fireEvent.click(within(note).getByRole("button", { name: t("compare.prose.actions.remake") }));

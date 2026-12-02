@@ -14,6 +14,7 @@ import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useAuthStore } from "@/store/authStore";
 import { bookStorageMode, resolveBookExportProfiles, resolveBookExportSettings } from "@/types/settings";
 import "@/i18n/localFirst";
+import "@/i18n/readiness";
 import type { Chapter, Paragraph } from "@/types/book";
 import { usePlanningReadiness, type PlanningReadiness } from "@/autopilot/usePlanningReadiness";
 import { useBooksStore } from "@/store/booksStore";
@@ -128,6 +129,8 @@ export function BookDashboardPage() {
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
                 <p className="font-medium">{t(`dashboard.planning.${planning.stage}`)}</p>
                 <p className="mt-1 text-muted-foreground">{t("dashboard.planning.blocked", { populated: planning.populatedEntries, expected: planning.expectedEntries })}</p>
+                {/* The consolidation of the entries, unit by unit (D15): consolidating every entry is the review of the Synopsis. */}
+                {planning.consolidatedEntries > 0 && <p className="mt-1 text-muted-foreground" data-readiness-consolidated>{planning.synopsisConsolidated ? t("readiness.consolidatedAll") : t("readiness.consolidated", { count: planning.consolidatedEntries, total: planning.populatedEntries })}</p>}
                 <Button asChild size="sm" variant="outline" className="mt-3"><Link to={`/app/books/${book.id}/planning`}><ListTree className="mr-1.5 h-4 w-4" />{t("dashboard.openPlanning")}</Link></Button>
               </div>
             )}

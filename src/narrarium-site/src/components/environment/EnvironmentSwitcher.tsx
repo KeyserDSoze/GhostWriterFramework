@@ -5,8 +5,9 @@ import { cn } from "@/lib/utils";
 import { useBooksStore } from "@/store/booksStore";
 import { useOutlineFocusStore } from "@/store/outlineFocusStore";
 import { ENVIRONMENTS, chapterSlugOf, environmentHref, environmentOfPath, type EnvironmentId } from "@/environment/routes";
+import "@/i18n/environmentSwitcher";
 
-const LABELS: Record<EnvironmentId, string> = { design: "nav.environmentDesign", scripting: "nav.environmentScripting", writing: "nav.environmentWriting" };
+const LABELS: Record<EnvironmentId, string> = { design: "environmentSwitcher.design", scripting: "environmentSwitcher.scripting", writing: "environmentSwitcher.writing" };
 const ICONS = { design: ListTree, scripting: FileText, writing: PenLine } as const;
 
 /**
@@ -25,7 +26,7 @@ export function EnvironmentSwitcher() {
   const slug = place.chapterSlug ?? chapterSlugOf(chapters ?? [], number);
   const chapter = { ...(slug ? { slug } : {}), ...(number ? { number } : {}) };
   return (
-    <nav aria-label={t("nav.environments")} data-environment={place.environment} className="mb-4 flex flex-wrap items-center gap-2">
+    <nav aria-label={t("environmentSwitcher.label")} data-environment={place.environment} className="mb-4 flex flex-wrap items-center gap-2">
       <ul className="grid w-full grid-cols-3 gap-1 rounded-xl border border-layer bg-card p-1 shadow-sm sm:inline-grid sm:w-auto">
         {ENVIRONMENTS.map((environment) => {
           const Icon = ICONS[environment];
@@ -48,7 +49,7 @@ export function EnvironmentSwitcher() {
           );
         })}
       </ul>
-      {number ? <span className="text-xs text-muted-foreground">{t("nav.environmentChapter", { number })}</span> : null}
+      {number ? <span className="text-xs text-muted-foreground">{t("environmentSwitcher.chapter", { number })}</span> : null}
     </nav>
   );
 }

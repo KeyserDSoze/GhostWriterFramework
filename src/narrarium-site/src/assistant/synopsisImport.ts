@@ -7,7 +7,7 @@ import { resolveTaskCandidates } from "@/assistant/router";
 import { composeOutlineProposal, modelDesignSchema } from "@/assistant/outlineProposal";
 import type { LlmMessage } from "@/assistant/llm";
 import type { AssistantActionProvenance, AssistantFileUpdate, AssistantMessage, PageChangeRow } from "@/assistant/store";
-import { snapshotOf, type OutlineSnapshot } from "@/outline/outlineModel";
+import { snapshotOf, type OutlineIdentity, type OutlineSnapshot } from "@/outline/outlineModel";
 import { browserOutlineSource, type OutlineSource } from "@/outline/outlineSource";
 import type { AppSettings, BookEntry, ChatCapability } from "@/types/settings";
 
@@ -314,6 +314,8 @@ export async function synopsisImportProposal(input: {
   before: OutlineSnapshot;
   sections: SynopsisSections;
   ghostwriters: readonly string[];
+  /** The book's written chapters (folder and uid): an entry made for one takes its uid. */
+  chapters?: OutlineIdentity["chapters"];
   italian: boolean;
   book: BookEntry;
   branch: string;
@@ -324,7 +326,7 @@ export async function synopsisImportProposal(input: {
   const own = ordered.filter((chapter) => authorsWords(entries.get(chapter.number)));
   const ownNumbers = new Set(own.map((chapter) => chapter.number));
   const edits = ordered.map((chapter) => editOf(chapter, entries.get(chapter.number), ownNumbers.has(chapter.number)));
-  const proposal = await composeOutlineProposal(input.before, edits.map((entry) => entry.edit), input.ghostwriters);
+  const proposal = await composeOutlineProposal(input.before, edits.map((entry) => entry.edit), input.ghostwriters, "", input.chapters);
   const ownPaths = new Set([...ownNumbers].map((number) => entries.get(number)!.path));
   const label = (path: string) => {
     const number = /^outline\/chapters\/(\d+)\.md$/.exec(path)?.[1];
@@ -408,6 +410,7 @@ export async function importSynopsis(input: {
   sections: SynopsisSections;
   source: OutlineSource;
   ghostwriters: readonly string[];
+  chapters?: OutlineIdentity["chapters"];
   italian: boolean;
   book: BookEntry;
   branch: string;

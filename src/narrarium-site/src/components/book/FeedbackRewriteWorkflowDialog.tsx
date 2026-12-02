@@ -350,7 +350,7 @@ export function FeedbackRewriteWorkflowDialog() {
         {state.phase === "paragraph-preview" && state.proposal && (
           <div className="space-y-4">
             {state.proposal.staleFeedback && <Alert><FileClock className="h-4 w-4" /><AlertDescription>{t(state.proposal.feedbackMode === "reader-opinion" ? "feedbackRewrite.staleOpinion" : "feedbackRewrite.staleSummary", { reader: state.proposal.feedbackReaderName })}</AlertDescription></Alert>}
-            <div><h3 className="mb-2 text-sm font-semibold">{t("feedbackRewrite.preview")}</h3><FileDiff previous={state.proposal.currentDraftContent ?? ""} next={state.proposal.generatedDraftContent} className="max-h-[45vh]" /></div>
+            <div><h3 className="mb-2 text-sm font-semibold">{t("feedbackRewrite.preview")}</h3><FileDiff previous={state.proposal.currentFinalBody ?? state.proposal.currentDraftContent ?? ""} next={state.proposal.generatedBody} className="max-h-[45vh]" /></div>
             <div><h3 className="mb-2 text-sm font-semibold">{t("feedbackRewrite.feedbackApplied")}</h3>{state.proposal.feedbackApplied.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{state.proposal.feedbackApplied.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="text-sm text-muted-foreground">{t("feedbackRewrite.noFeedbackApplied")}</p>}</div>
             <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertDescription>{t("feedbackRewrite.replaceWarning")}</AlertDescription></Alert>
             <DialogFooter><Button variant="outline" onClick={state.closeWorkflow}>{t("common.cancel")}</Button><Button onClick={() => void applyParagraph()}>{t("feedbackRewrite.confirmReplace")}</Button></DialogFooter>
@@ -391,6 +391,7 @@ export function FeedbackRewriteWorkflowDialog() {
             {state.manifest.scope === "chapter" && state.manifest.status === "saving" && state.manifest.modifiedFiles.length > 0 && state.manifest.modifiedFiles.every((file) => file.status === "completed") && <Button onClick={() => void resumeChapter()}>{t("feedbackRewrite.retryFinalize")}</Button>}
             {state.manifest.modifiedFiles.some(isRestorableRewriteFile) && <Button variant="destructive" onClick={openRestore}><RotateCcw className="mr-2 h-4 w-4" />{t("feedbackRewrite.restore")}</Button>}
             {(state.phase === "failed" || state.phase === "cancelled") && <Button variant="outline" onClick={state.closeWorkflow}>{t("feedbackRewrite.keepCompleted")}</Button>}
+            {state.phase === "completed" && state.manifest.candidateId && <Button onClick={() => { const href = `/app/books/${encodeURIComponent(intent.bookId)}/writing/${encodeURIComponent(state.manifest!.chapterSlug)}`; state.closeWorkflow(); navigate(href); }}>{t("feedbackRewrite.result.completed")}</Button>}
             {state.phase === "completed" && <Button variant="outline" onClick={state.closeWorkflow}>{t("common.close")}</Button>}
           </DialogFooter>
         )}
@@ -581,8 +582,9 @@ export function restoreResultPatch(manifest: RewriteOperationManifest): { manife
   };
 }
 
+/** A draft the operation wrote (an operation recorded before rewrites became proposals): a proposal is kept or discarded where it is compared. */
 function isRestorableRewriteFile(file: RewriteOperationManifest["modifiedFiles"][number]): boolean {
-  return file.status === "completed" || file.status === "kept-current";
+  return (file.status === "completed" || file.status === "kept-current") && !file.path.startsWith("editorial/candidates/");
 }
 
 function slugOf(path: string): string {

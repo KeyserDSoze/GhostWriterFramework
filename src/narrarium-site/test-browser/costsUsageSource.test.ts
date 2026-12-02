@@ -29,6 +29,11 @@ describe("where a call came from: one rule", () => {
     expect(usageSource({ capability: "rewrite-from-reader-feedback" })).toBe("reader-evaluation");
     expect(usageSource({ capability: "deep-research" })).toBe("research");
     expect(usageSource({ capability: "create-from-research" })).toBe("research");
+    // The Researchers (planning and synthesis of a research, whoever asks it) and the Ghostwriter of the Writing area have a line of their own, never «other».
+    expect(usageSource({ capability: "researchers", label: "deep-research:synthesize#rq-1" })).toBe("research");
+    expect(usageSource({ capability: "researchers", label: "deep-research:ai-only#rq-2" })).toBe("research");
+    expect(usageSource({ capability: "ghostwriter", label: "writing:ghostwriter:001-the-cellar:1" })).toBe("editor-actions");
+    expect(usageSource({ capability: "ghostwriter", label: "editorial:chapter-writing:materialize" })).toBe("editor-actions");
     expect(usageSource({ capability: "image" })).toBe("media");
     expect(usageSource({ capability: "tts", label: "tts (nova)" })).toBe("media");
     expect(usageSource({ capability: "stt" })).toBe("media");
@@ -63,6 +68,10 @@ describe("where a call came from: one rule", () => {
     // The Director's triage and the rewrite with the accepted ideas, asked by the author: their labels say the room.
     expect(usageSource({ capability: "director", label: "wildcards:triage" })).toBe("ideas");
     expect(usageSource({ origin: "copilot", capability: "editor-actions", label: "wildcards:apply" })).toBe("ideas");
+    // The Provocateurs and the Guardians, each through its family's task, and the Director's triage of what they gave.
+    expect(usageSource({ capability: "provocateurs", label: "team:provocateur:poet" })).toBe("ideas");
+    expect(usageSource({ origin: "copilot", capability: "guardians", label: "team:guardian:authors-advocate" })).toBe("ideas");
+    expect(usageSource({ capability: "director", label: "team:triage" })).toBe("ideas");
     expect(usageSource({ origin: "autopilot", capability: "wildcards", label: "wildcards:poet" })).toBe("autopilot");
     expect(usageSource({ origin: "copilot", capability: "copilot", label: "copilot:turn" })).toBe("copilot");
     expect(USAGE_SOURCES.indexOf("ideas")).toBe(USAGE_SOURCES.indexOf("reader-evaluation") + 1);

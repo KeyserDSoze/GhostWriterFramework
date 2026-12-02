@@ -111,7 +111,8 @@ describe("«Retry later» in the configuration", () => {
     seedRun({ status: "paused" });
     await renderWithScaletta(<Page path={`${SETTINGS}#autopilot-retries`} />);
     const tabs = within(screen.getByRole("tablist")).getAllByRole("tab").map((element) => element.textContent);
-    expect(tabs.slice(0, 4)).toEqual([t("autopilot.config.tabs.overview"), t("autopilot.config.tabs.review"), t("autopilot.config.tabs.retries"), t("autopilot.config.tabs.publishing")]);
+    // After the review (and «Chosen units», the selective autopilot) and before publishing.
+    expect(tabs.slice(0, 5)).toEqual([t("autopilot.config.tabs.overview"), t("autopilot.config.tabs.review"), t("autopilot.config.tabs.selective"), t("autopilot.config.tabs.retries"), t("autopilot.config.tabs.publishing")]);
     await waitFor(() => expect(screen.getByRole("tab", { name: t("autopilot.config.tabs.retries") })).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(within(document.getElementById("autopilot-panel-retries") as HTMLElement).getByRole("switch", { name: t(key("label")) })).toBeInTheDocument());
     expect(within(document.getElementById("autopilot-panel-retries") as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent("Retries");

@@ -10,8 +10,8 @@ export default {
     list: "Auditors of this book",
     editor: "Auditor",
     select: "Choose an auditor to see and change it.",
-    devilsAdvocate: "The Devil's Advocate is not an auditor: it is a provocateur of the room, with the other wildcards («Fuori dal coro»).",
-    openWildcards: "Open the wildcards",
+    devilsAdvocate: "The Devil's Advocate is not an auditor: it is one of the Provocateurs of the editorial team. The Guardians are not auditors either: they argue, the auditors check.",
+    openWildcards: "Open the Provocateurs",
     styleTitle: "Evaluation style: «{{title}}»",
     origin: {
       builtin: "Built-in",
@@ -47,6 +47,7 @@ export default {
       design: "Chapter design",
       prose: "Prose",
       research: "Research",
+      script: "Scripts",
     },
     evidence: {
       quote: "A verbatim quote of the text",
@@ -181,7 +182,6 @@ export default {
         invalid: "its file has problems",
         not_applicable: "not for this part or content",
         not_in_mode: "not in this run unless chosen",
-        covered: "a wildcard of the room already does it",
         budget: "over the limit of calls",
         unknown: "unknown",
       },

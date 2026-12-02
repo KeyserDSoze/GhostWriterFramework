@@ -46,6 +46,8 @@ export type WrittenState = "approved" | "frozen" | "imported" | "written";
 export interface BrainstormWrittenChapter {
   number: number;
   slug: string;
+  /** The stable uid of the chapter (D16), when it has one: an entry Brainstorming makes for it takes it. */
+  uid?: string;
   title: string;
   /** The summary the chapter carries (`chapter.md`), or the one of the plan when it has none yet. */
   summary: string;
@@ -123,6 +125,7 @@ export async function loadBrainstormContext(input: { book: BookEntry; branch: st
   }).filter((file) => file.text);
   const synopsis = await snapshotOf(files);
   const written = [...writtenChapters(input.structure?.chapters ?? [])].sort(([left], [right]) => left - right);
+  const uids = new Map((input.structure?.chapters ?? []).flatMap((chapter): Array<[string, string]> => (chapter.uid ? [[chapter.slug, chapter.uid]] : [])));
   const chapterFiles = await source.readFiles(written.slice(0, READ_CHAPTERS).map(([, chapter]) => chapterFilePath(chapter.slug))).catch((): Array<{ path: string; content: string }> => []);
   const byPath = new Map<string, string>(chapterFiles.map((file): [string, string] => [file.path, file.content]));
   const frozen = frozenChapterSlugs(chapterFiles);
@@ -145,7 +148,8 @@ export async function loadBrainstormContext(input: { book: BookEntry; branch: st
       if (frozen.has(chapter.slug)) states.push("frozen");
       if (plan?.imported) states.push("imported");
       if (!states.length) states.push("written");
-      return { number, slug: chapter.slug, title: chapter.title, summary: summaryOf(byPath.get(chapterFilePath(chapter.slug))) || plan?.summary || "", states };
+      const uid = uids.get(chapter.slug);
+      return { number, slug: chapter.slug, ...(uid ? { uid } : {}), title: chapter.title, summary: summaryOf(byPath.get(chapterFilePath(chapter.slug))) || plan?.summary || "", states };
     }),
     canon: canonNames(input.structure),
     ghostwriters: (input.structure?.ghostwriters ?? []).map((ghostwriter) => ghostwriter.slug),

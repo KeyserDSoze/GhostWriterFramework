@@ -8,12 +8,14 @@ import { Button } from "@/components/ui/button";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
 import { UnitFlagChips, UnitPhaseChip } from "@/components/environment/UnitPhaseChip";
 import { UnitInstructionsPanel } from "@/components/environment/UnitInstructionsPanel";
+import { ScriptingHubActions } from "@/components/script/ScriptingHubActions";
 import { environmentChapters, type EnvironmentChapterRow } from "@/environment/model";
-import { designHref, scriptingHref, writingHref } from "@/environment/routes";
+import { designHref, scriptingChapterHref, scriptingHref, writingHref } from "@/environment/routes";
 import { useBookUnits } from "@/environment/useBookUnits";
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { browserOutlineSource } from "@/outline/outlineSource";
+import type { ScriptingHost } from "@/narrarium/scripting";
 import { cn } from "@/lib/utils";
 import "@/i18n/environments";
 
@@ -39,6 +41,8 @@ function EnvironmentHub({ hub }: { hub: Hub }) {
   const units = useBookUnits(source, { outline: true, refreshKey: structure });
   const rows = useMemo(() => environmentChapters({ entries: units.entries, chapters: structure?.chapters ?? [], ledgers: units.ledgers }), [units.entries, units.ledgers, structure?.chapters]);
   const requested = Number(new URLSearchParams(location.search).get("chapter")) || undefined;
+  const language = structure?.language;
+  const scriptingHost = useMemo<ScriptingHost | null>(() => (hub === "scripting" && bookKey && ready && bookRef.current ? { book: bookRef.current, branch, ...(language ? { language } : {}) } : null), [hub, bookKey, branch, ready, language]);
 
   // A chapter asked for (`?chapter=N`, from another environment) is brought into view once the list is drawn.
   const shown = useRef<number | undefined>(undefined);
@@ -63,6 +67,8 @@ function EnvironmentHub({ hub }: { hub: Hub }) {
         <p className="max-w-3xl text-sm text-muted-foreground">{t(hub === "scripting" ? "environments.hub.scriptingIntro" : "environments.hub.writingIntro")}</p>
         {rows.length > 0 && <p className="text-xs text-muted-foreground">{t("environments.hub.summary", { count: rows.length, consolidated: designCounts.consolidated })}</p>}
       </header>
+
+      {hub === "scripting" && rows.length > 0 && <ScriptingHubActions host={scriptingHost} bookId={bookId} chapters={rows.map((row) => ({ number: row.number, title: row.title, ...(row.slug ? { slug: row.slug } : {}) }))} onDone={() => void units.reload()} />}
 
       {units.failed && (
         <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3"><span>{t("environments.hub.loadFailed")}</span><Button size="sm" variant="outline" onClick={() => void units.reload()}>{t("environments.hub.retry")}</Button></AlertDescription></Alert>
@@ -89,7 +95,9 @@ function HubRow({ hub, bookId, row, requested, units }: { hub: Hub; bookId: stri
   const title = row.title.trim() || t("environments.hub.untitled");
   const label = `${t("environments.hub.chapter", { number: row.number })} — ${title}`;
   const uid = /^chapter:(ch-[0-9a-z]+)$/.exec(row.ref)?.[1];
-  const primary = hub === "scripting" ? scriptingHref(bookId, chapter) : writingHref(bookId, chapter);
+  // A chapter not written yet has its page in Scripting too (its Scripts are planned from its Synopsis entry), named by its number.
+  const primary = hub === "scripting" ? scriptingChapterHref(bookId, chapter) : writingHref(bookId, chapter);
+  const linked = Boolean(row.slug) || hub === "scripting";
   return (
     <li>
       <article
@@ -102,7 +110,7 @@ function HubRow({ hub, bookId, row, requested, units }: { hub: Hub; bookId: stri
       >
         <div className="min-w-0 space-y-2">
           <h2 id={`environment-chapter-${row.number}-title`} className="font-serif text-lg font-semibold leading-tight">
-            {row.slug ? <Link to={primary} className="underline-offset-4 hover:underline">{label}</Link> : label}
+            {linked ? <Link to={primary} className="underline-offset-4 hover:underline">{label}</Link> : label}
           </h2>
           {requested && <p className="text-xs text-primary">{t("environments.hub.inView")}</p>}
           <ul aria-label={t("environments.hub.stateLabel", { number: row.number })} className="flex flex-wrap gap-1.5">
@@ -131,7 +139,12 @@ function HubRow({ hub, bookId, row, requested, units }: { hub: Hub; bookId: stri
                 <Button asChild size="sm" variant={hub === "scripting" ? "default" : "outline"} className="justify-start"><Link to={scriptingHref(bookId, chapter)} aria-label={t("environments.hub.open.scripting", { number: row.number })}><FileText className="h-4 w-4" aria-hidden="true" />{t("environments.level.scripting")}</Link></Button>
                 <Button asChild size="sm" variant={hub === "writing" ? "default" : "outline"} className="justify-start"><Link to={writingHref(bookId, chapter)} aria-label={t("environments.hub.open.writing", { number: row.number })}><PenLine className="h-4 w-4" aria-hidden="true" />{t("environments.level.writing")}</Link></Button>
               </>
-            ) : <p className="text-xs text-muted-foreground">{t("environments.hub.noFolder", { number: row.number })}</p>}
+            ) : (
+              <>
+                {hub === "scripting" && <Button asChild size="sm" variant="default" className="justify-start"><Link to={primary} aria-label={t("environments.hub.open.scripting", { number: row.number })}><FileText className="h-4 w-4" aria-hidden="true" />{t("environments.level.scripting")}</Link></Button>}
+                <p className="text-xs text-muted-foreground">{t("environments.hub.noFolder", { number: row.number })}</p>
+              </>
+            )}
           </nav>
           <UnitInstructionsPanel
             units={units}
@@ -149,6 +162,3 @@ export function ScriptingHubPage() {
   return <EnvironmentHub hub="scripting" />;
 }
 
-export function WritingHubPage() {
-  return <EnvironmentHub hub="writing" />;
-}

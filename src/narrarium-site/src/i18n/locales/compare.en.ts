@@ -123,6 +123,7 @@ export default {
       decisions: "The decisions of the Bible cannot be read: correct them before using a draft.",
       combineOp: "A draft that deletes or moves an entry has no text to combine.",
       gone: "The entry this draft was about no longer exists.",
+      inputs: "What this merged draft was made from changed since (its drafts, the profiles or your instructions): compare it again before using it.",
     },
     confirm: {
       delete: "Delete chapter {{number}} from the Synopsis? The Synopsis and the Bible are kept first as a version you can restore.",
@@ -300,6 +301,7 @@ export default {
         useAllDraft: "Use the proposal as working draft",
         useScene: "Use the proposal for this scene only",
         useSceneDraft: "Use as working draft of this scene",
+        replaceDraft: "Replace my draft (the current one is kept in the history)",
         regenerate: "Regenerate with a prompt",
         continue: "Continue writing it",
         compareAgain: "I compared it again with the current text",
@@ -391,6 +393,7 @@ export default {
         notFound: "Nothing was written: the proposal is no longer there.",
         applied: "Nothing was written: the proposal is already in use.",
         blocked: "Nothing was written: {{reasons}}",
+        draftExists: "Nothing was written: this would replace your working draft ({{paths}}). Your draft is yours: replace it only if you want to (the current one is kept in the history).",
       },
     },
     pending: {

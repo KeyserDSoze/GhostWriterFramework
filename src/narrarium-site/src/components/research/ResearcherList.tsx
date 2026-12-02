@@ -6,17 +6,29 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
-/** Where a researcher comes from: built-in, a built-in one this book changes, or the author's own. */
-export function researcherOrigin(profile: ResearcherProfile, changed: boolean): "builtin" | "changed" | "own" {
-  if (!profile.builtin) return "own";
-  return changed ? "changed" : "builtin";
+/** Where a researcher comes from, as the list and the editor say it (the layers: built-in → account → saga → book). */
+export type ResearcherOriginKind = "builtin" | "changed" | "own" | "changedHere" | "ownHere" | "account" | "saga" | "book";
+
+/**
+ * Where a researcher comes from, seen from the layer the page changes: defined by this layer (`own`, `ownHere`), a researcher of the layers below that
+ * this layer changes (`changed` for a built-in one in the book, `changedHere`), or one this layer leaves as the layer below says it (`builtin`, `account`,
+ * `saga`). Without a layer: the book's, as the page said it before the account and the saga had layers.
+ */
+export function researcherOrigin(profile: ResearcherProfile, changed: boolean, options: { layer?: "book" | "saga" | "account"; fileHere?: boolean; below?: boolean } = {}): ResearcherOriginKind {
+  const layer = options.layer ?? "book";
+  const below = options.below ?? profile.builtin;
+  const fileHere = options.fileHere ?? (changed || !profile.builtin);
+  if (fileHere && !below) return layer === "book" ? "own" : "ownHere";
+  if (fileHere) return layer === "book" && profile.builtin && (profile.source === "book" || profile.source === undefined) && changed ? "changed" : "changedHere";
+  if (profile.source === "account" || profile.source === "saga" || profile.source === "book") return profile.source;
+  return "builtin";
 }
 
 /**
  * The researchers of the book, each with its name, what it is for, where it comes from, whether it is on, its problems and its modes; a switch turns
  * it on or off without deleting anything.
  */
-export function ResearcherList({ researchers, selectedId, changed, busy, onSelect, onToggle }: {
+export function ResearcherList({ researchers, selectedId, changed, busy, onSelect, onToggle, originOf }: {
   researchers: readonly ResearcherProfile[];
   selectedId: string;
   /** The ids of the built-in researchers this book changes. */
@@ -24,6 +36,8 @@ export function ResearcherList({ researchers, selectedId, changed, busy, onSelec
   busy: boolean;
   onSelect: (profile: ResearcherProfile) => void;
   onToggle: (profile: ResearcherProfile) => void;
+  /** Where each one comes from, seen from the layer the page changes (absent: the book's). */
+  originOf?: (profile: ResearcherProfile) => ResearcherOriginKind;
 }) {
   const { t } = useTranslation();
   return (
@@ -39,7 +53,7 @@ export function ResearcherList({ researchers, selectedId, changed, busy, onSelec
               </span>
               {profile.description ? <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">{profile.description}</span> : null}
               <span className="mt-2 flex flex-wrap gap-1">
-                <Badge variant="secondary">{t(`researchers.origin.${researcherOrigin(profile, changed.has(profile.id))}`)}</Badge>
+                <Badge variant="secondary" data-researcher-origin={originOf ? originOf(profile) : researcherOrigin(profile, changed.has(profile.id))}>{t(`researchers.origin.${originOf ? originOf(profile) : researcherOrigin(profile, changed.has(profile.id))}`)}</Badge>
                 {!profile.enabled ? <Badge variant="outline">{t("researchers.state.off")}</Badge> : null}
                 {profile.warnings?.length ? <Badge variant="outline" className="border-amber-600 text-amber-900 dark:border-amber-400 dark:text-amber-200">{t("researchers.state.problems", { count: profile.warnings.length })}</Badge> : null}
               </span>

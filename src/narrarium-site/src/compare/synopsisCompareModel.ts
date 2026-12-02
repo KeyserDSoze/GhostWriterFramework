@@ -11,6 +11,7 @@ import {
   listSynopsisCandidates,
   parseOutline,
   readBibleDecisions,
+  readVersionProvenance,
   serializeSynopsisCandidate,
   synopsisCandidateState,
   useDraftChanges as adoptDraftChanges,
@@ -25,6 +26,8 @@ import {
   type SynopsisCandidate,
   type SynopsisCandidateState,
   type SynopsisCandidateTarget,
+  type VersionProvenance,
+  type VersionUnit,
 } from "narrarium-engine";
 import { constitutionOf } from "@/compare/constitution";
 import type { OutlineFile } from "@/outline/outlineModel";
@@ -41,7 +44,7 @@ export const SYNOPSIS_FILTERS = ["all", "toChoose", "adopted", "kept", "stale"] 
 export type SynopsisFilter = (typeof SYNOPSIS_FILTERS)[number];
 
 /** Why an action of a draft is off. */
-export type DisabledReason = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "combineOp" | "gone";
+export type DisabledReason = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "combineOp" | "gone" | "inputs";
 
 /** Why a draft of a selection is left out of a choice made for several. */
 export type BulkSkip = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "confirm" | "sameChapter";
@@ -75,6 +78,10 @@ export interface SynopsisDraftItem {
   group: string;
   /** The two versions as the Director reads them. */
   texts: { current: string; draft: string };
+  /** Where the draft comes from when a merge or a regeneration made it (its `version_op`). */
+  provenance: VersionProvenance | null;
+  /** What a merged draft was made from that changed since (its parents, the profiles, the instructions): it is used only after it is compared again. */
+  inputsChanged: string[];
 }
 
 export interface SynopsisDraftGroup {
@@ -112,6 +119,17 @@ export function activeEntryOf(candidate: SynopsisCandidate, outline: ParsedOutli
   }
   const number = candidate.target.number;
   return (number ? outline.chapters.find((entry) => entry.number === number) : undefined) ?? null;
+}
+
+/** The unit of the universal comparison a candidate is a version of: the description of the book, or the entry of its chapter. */
+export function versionUnitOf(candidate: Pick<SynopsisCandidate, "target">): VersionUnit {
+  return candidate.target.kind === "book" ? { level: "design", target: "book" } : { level: "design", target: "entry", number: candidate.target.number ?? 0 };
+}
+
+/** Whether a draft is a merge the Director did not validate (its use asks a confirmation first). */
+export function unvalidatedMerge(item: Pick<SynopsisDraftItem, "provenance">): boolean {
+  const validation = item.provenance?.origin === "merge" ? item.provenance.details?.validation : undefined;
+  return Boolean(validation && typeof validation === "object" && (validation as { valid?: unknown }).valid !== true);
 }
 
 export function groupKeyOf(candidate: Pick<SynopsisCandidate, "target">): string {
@@ -282,9 +300,15 @@ export function disabledReason(item: SynopsisDraftItem, action: CardAction, deci
   if (action === "use" || action === "director") {
     if (!decisionsReadable) return "decisions";
     if (item.locks.length) return "locked";
+    if (item.inputsChanged.length) return "inputs";
   }
   if (action === "director" && identicalVersions(item.texts.current, item.texts.draft)) return "identical";
   return null;
+}
+
+/** Whether «Compare again» is offered: a stale draft, or a merged one whose inputs changed since. */
+export function offersAgain(item: Pick<SynopsisDraftItem, "state" | "inputsChanged">): boolean {
+  return item.state === "stale" || (item.inputsChanged.length > 0 && (item.state === "pending" || item.state === "kept_current"));
 }
 
 /** Why «Compare again» cannot make a new draft (`null`: it can): a draft that deletes or moves an entry that is no longer there. */
@@ -424,8 +448,11 @@ export function supersededChange(candidate: SynopsisCandidate, now: Date): BookF
   return { path, content: serializeSynopsisCandidate({ ...rest, status: "superseded", history: [...rest.history, { at: now.toISOString(), from: candidate.status, to: "superseded", by: "author" }] }), expectedHash: hash };
 }
 
-/** «Compare again» for a stale draft: the same proposal made on the active entry as it is now (a new candidate to choose), the stale one superseded. */
-export function compareAgainChanges(item: SynopsisDraftItem, now: Date): BookFileChange[] {
+/**
+ * «Compare again» for a stale draft (or a merged one whose inputs changed): the same proposal made on the active entry as it is now (a new candidate to
+ * choose), the stale one superseded. Its keys are kept; a merge's provenance is the one given (`provenance`: compared again with its inputs as they are now).
+ */
+export function compareAgainChanges(item: SynopsisDraftItem, now: Date, provenance?: VersionProvenance): BookFileChange[] {
   const candidate = item.candidate;
   const exists = Boolean(item.active);
   const op = candidate.op === "delete" || candidate.op === "move" ? candidate.op : exists ? "update" : "create";
@@ -444,6 +471,7 @@ export function compareAgainChanges(item: SynopsisDraftItem, now: Date): BookFil
     ...(candidate.design ? { design: candidate.design } : {}),
     note: candidate.note,
     decisions: candidate.decisions,
+    ...(candidate.extra || provenance ? { extra: { ...(candidate.extra ?? {}), ...(provenance ? { version_op: JSON.parse(JSON.stringify(provenance)) as Record<string, unknown> } : {}) } } : {}),
   });
   return [fresh, supersededChange(candidate, now)];
 }
@@ -462,8 +490,11 @@ export function groupDrafts(items: readonly SynopsisDraftItem[]): SynopsisDraftG
   }).sort((left, right) => (left.kind === "book" ? -1 : right.kind === "book" ? 1 : (left.number ?? 0) - (right.number ?? 0)));
 }
 
+/** What changed since a merged draft was made (its parents, the profiles, the instructions), as the host computes it from the book. */
+export type InputsChanged = (candidate: SynopsisCandidate, provenance: VersionProvenance) => Promise<string[]>;
+
 /** Where a draft stands and what it offers, from the candidate and the Synopsis as it is. */
-export async function draftItem(candidate: SynopsisCandidate, view: Pick<SynopsisDraftsView, "files" | "outline" | "decisions">, language: string): Promise<SynopsisDraftItem> {
+export async function draftItem(candidate: SynopsisCandidate, view: Pick<SynopsisDraftsView, "files" | "outline" | "decisions">, language: string, inputsChanged?: InputsChanged): Promise<SynopsisDraftItem> {
   const active = activeEntryOf(candidate, view.outline);
   const state = synopsisCandidateState(candidate, active);
   const input = { state, choice: candidate.choice ?? null, origin: candidate.origin };
@@ -476,13 +507,17 @@ export async function draftItem(candidate: SynopsisCandidate, view: Pick<Synopsi
     locks: [],
     group: groupKeyOf(candidate),
     texts: { current: versionText(activeVersion(base)), draft: versionText(draftVersion(base)) },
+    provenance: readVersionProvenance(candidate.extra?.version_op),
+    inputsChanged: [],
   };
   if ((state === "pending" || state === "kept_current") && view.decisions.readable) item.locks = await draftLocks(item, view, language);
+  // A merged draft still to choose is used only while what it was made from says what it said.
+  if (inputsChanged && item.provenance?.origin === "merge" && (state === "pending" || state === "kept_current")) item.inputsChanged = await inputsChanged(candidate, item.provenance);
   return item;
 }
 
 /** The drafts of the Synopsis, the Synopsis and the Bible as they are now, and what the Director is told of the book. */
-export async function loadSynopsisDrafts(source: OutlineSource, language: string): Promise<SynopsisDraftsView> {
+export async function loadSynopsisDrafts(source: OutlineSource, language: string, options: { inputsChanged?: InputsChanged } = {}): Promise<SynopsisDraftsView> {
   if (!source.readFolder) throw new Error("This copy of the book cannot list its folders: the drafts of the Synopsis cannot be read here.");
   const [candidateFiles, outlineFiles, bibleFiles] = await Promise.all([source.readFolder(`${SYNOPSIS_CANDIDATES_DIRECTORY}/`), source.files(), source.readFolder("bible/")]);
   const { candidates, problems } = listSynopsisCandidates(candidateFiles);
@@ -493,7 +528,7 @@ export async function loadSynopsisDrafts(source: OutlineSource, language: string
   const decisions = { readable: reading.problems.length === 0, value: reading.value };
   const context = { files, outline, decisions };
   const items: SynopsisDraftItem[] = [];
-  for (const candidate of candidates) items.push(await draftItem(candidate, context, language));
+  for (const candidate of candidates) items.push(await draftItem(candidate, context, language, options.inputsChanged));
   return { items, groups: groupDrafts(items), problems, outline, files, decisions, ...constitutionOf(text, language) };
 }
 

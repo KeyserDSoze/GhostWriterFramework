@@ -5,6 +5,7 @@ import type { AppSettings, BookEntry, ChatCapability } from "@/types/settings";
 import type { AttachmentImportTarget } from "@/assistant/attachmentImport";
 import type { CopilotToolDescriptor, CopilotToolPrerequisite } from "./types";
 import { githubRemoteAvailability, type GitHubRemoteAvailability } from "@/github/remoteAvailability";
+import { ENVIRONMENT_LLM_TASKS } from "@/assistant/environment/catalog";
 
 export interface CopilotToolRuntimeContext {
   settings: AppSettings;
@@ -23,7 +24,8 @@ export interface CopilotToolContractResult {
 
 const LLM_TASKS: Readonly<Record<string, ChatCapability>> = {
   "answer-from-context": "copilot",
-  "ask-wildcards": "wildcards",
+  "ask-provocateurs": "provocateurs",
+  "ask-guardians": "guardians",
   "create-chapter": "default",
   "create-entity": "default",
   "create-from-research": "create-from-research",
@@ -47,6 +49,8 @@ const LLM_TASKS: Readonly<Record<string, ChatCapability>> = {
   "update-plot": "default",
   "write-evaluation": "review",
   "write-resume": "chat-resume",
+  // The tools of the environments that spend AI credits: a model of their own task must be there (the work itself goes through the engine's routes).
+  ...ENVIRONMENT_LLM_TASKS,
 };
 
 export function llmTaskForTool(toolId: string): ChatCapability | null {

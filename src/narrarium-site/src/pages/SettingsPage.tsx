@@ -22,6 +22,7 @@ import { cachedModelKey, modelsThatCached } from "@/costs/cacheModel";
 import { useCostsStore } from "@/costs/costsStore";
 import { usageRows } from "@/costs/legacyCosts";
 import { NoThinkingWithToolsField } from "@/components/settings/NoThinkingWithToolsField";
+import { WebAccessField } from "@/components/settings/WebAccessField";
 import { ReasoningParameterField } from "@/components/settings/ReasoningParameterField";
 import { EndpointTools } from "@/components/settings/endpoint/EndpointTools";
 import { integrationAnchor, mediaPriceAnchor, modelPriceAnchor } from "@/components/settings/endpoint/anchor";
@@ -920,6 +921,7 @@ function ChatModelsEditor({ integrationId, provider, apiVersion, endpoint, apiKe
               </div>
               <ReasoningParameterField model={model} hintId={`${id}-thinking-parameter-hint`} onChange={(reasoningParameter) => patchModel(model.id, { reasoningParameter })} />
               <NoThinkingWithToolsField model={model} hintId={`${id}-no-thinking-hint`} unused={protocolOf(model) === "responses"} onChange={(noThinkingWithTools) => patchModel(model.id, { noThinkingWithTools })} />
+              <WebAccessField model={model} onChange={(webAccess) => patchModel(model.id, { webAccess })} />
               <div data-prompt-caching-row className="grid gap-2 sm:col-span-3 sm:grid-cols-3">
                 <PromptCachingField model={model} cached={cachedModels.has(cachedModelKey(integrationId, model.name))} hintId={`${id}-caching-hint`} onChange={(promptCaching) => patchModel(model.id, { promptCaching })} />
                 <PriceField label={t("costs.priceCached", { unit })} value={model.pricing?.cachedPerMTok} onChange={(v) => patchModel(model.id, { pricing: { ...model.pricing, cachedPerMTok: v } })} />

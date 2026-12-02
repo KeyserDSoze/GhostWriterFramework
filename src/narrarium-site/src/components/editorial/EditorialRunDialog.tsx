@@ -15,7 +15,8 @@ import {
   type EditorialRunRequest,
   type OutlineChapterEntry,
   type ReaderPersonaProfile,
-  type WildcardProfile,
+  type TeamFamily,
+  type TeamProfile,
 } from "narrarium-engine";
 import "@/i18n/editorial";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -39,10 +40,11 @@ import {
   classifyProblem,
   formMaterializer,
   offeredReaders,
-  offeredWildcards,
   prefilledRunForm,
   presetBlocked,
   requestOf,
+  teamChoices,
+  teamRef,
   versionChoices,
   withPreset,
   type EditorialFeedbackForm,
@@ -63,8 +65,8 @@ export interface EditorialRunDialogProps {
   entries: readonly OutlineChapterEntry[];
   /** The written chapters, with their scenes. */
   chapters: readonly EditorialWrittenChapter[];
-  /** The wildcards of the book (built-in ones under the book's files): the provocateurs and the sentinels offered. */
-  wildcards: readonly WildcardProfile[];
+  /** The Provocateurs and the Guardians of the book, as its runs read them: every one is listed, those that cannot take part with the reason. */
+  team: readonly TeamProfile[];
   /** The reader panel of the book: the simulated readers offered. */
   readers: readonly ReaderPersonaProfile[];
   /** The language of the book: the run's, and the one its scope is named in. */
@@ -174,16 +176,16 @@ function Section({ legend, children, className }: { legend: string; children: Re
 
 /**
  * «New editorial run»: what to work on (the thirteen presets, each said in a line), how (the modes of the preset), on which part of the book, the objective,
- * the rounds, who takes part (the wildcards, the weaver, the simulated readers, the auditors of the book that apply to the work, the Researcher), the
+ * the rounds, who takes part (the Provocateurs, the Guardians and whether they answer them, the simulated readers, the auditors of the book that apply to the work, the Researcher), the
  * author's notes and the real readers' feedback, what happens to the result and the budget. The engine resolves and checks the configuration as it is
  * typed: its problems are said next to their field, and the run starts only without any; the calls it may make are estimated as an interval. Starting
  * creates the run in the book and asks the autopilot to carry it out (`onStart`); a start the autopilot refuses leaves the run saved, to be continued later.
  */
-export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wildcards, readers, language, saga, versions, auditors, prefill, onStart }: EditorialRunDialogProps) {
+export function EditorialRunDialog({ open, onOpenChange, entries, chapters, team, readers, language, saga, versions, auditors, prefill, onStart }: EditorialRunDialogProps) {
   const { t } = useTranslation();
   const uid = useId();
   const money = useMoney();
-  const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, wildcards, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, wildcards, readers, saga, language, versions, auditors]);
+  const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, team, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, team, readers, saga, language, versions, auditors]);
   const [form, setForm] = useState<EditorialRunForm>(() => prefilledRunForm(context, prefill));
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
@@ -230,14 +232,16 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wild
   const scopeKind = kinds.includes(form.scopeKind) ? form.scopeKind : kinds[0];
   const chapterOptions = chapterChoices(context);
   const materializer = formMaterializer(form);
-  const provocateurs = offeredWildcards(wildcards, "provocateur");
-  const sentinels = offeredWildcards(wildcards, "sentinel");
+  // Every voice of each family: those the run may call, and the others with the reason (turned off, a file with problems, another workflow: A42).
+  const families = (["provocateur", "guardian"] as const).map((family) => ({ family, key: family === "provocateur" ? "provocateurs" as const : "guardians" as const, ...teamChoices(form.preset, context, family) }));
+  const guardiansOn = form.guardians.length > 0 && families[1].offered.some((profile) => form.guardians.includes(teamRef(profile)));
+  const unavailableNote = (family: TeamFamily, code: "disabled" | "invalid" | "workflow", profile: TeamProfile) => (code === "workflow"
+    ? t("editorialRuns.dialog.participants.unavailable.workflow", { list: profile.workflows.map((workflow) => t(`editorialRuns.dialog.participants.workflow.${workflow}`)).join(", ") })
+    : t(`editorialRuns.dialog.participants.unavailable.${code}`, { page: t(`editorialRuns.dialog.participants.${family === "provocateur" ? "provocateurs" : "guardians"}`) }));
   const panel = offeredReaders(readers);
   const readersOn = panel.some((reader) => form.readers.includes(reader.slug));
   const comparable = form.preset === "version-comparison" ? versionChoices(context, request.scope.ref) : [];
   const auditorList = auditorChoices(form, context);
-  const sentinelName = (slug: string) => wildcards.find((profile) => profile.slug === slug)?.name ?? slug;
-  const sentinelsInRoom = request.participants?.sentinels ?? [];
   // The notes of a chapter are those left on its prose: a planned chapter has none.
   const notesChapter = scopeKind === "chapter" ? chosenChapter(form, context) : undefined;
   const notesBlocked = Boolean(notesChapter && !notesChapter.written);
@@ -451,19 +455,21 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wild
           <Section legend={t("editorialRuns.dialog.participants.legend")}>
             <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.participants.hint")}</p>
             <div className="grid gap-4 sm:grid-cols-2">
-              {([["provocateurs", provocateurs], ["sentinels", sentinels]] as const).map(([group, profiles]) => (
-                <fieldset key={group} className="min-w-0 space-y-1">
-                  <legend className="text-sm font-medium">{t(`editorialRuns.dialog.participants.${group}`)}</legend>
-                  <p className="text-xs text-muted-foreground">{t(`editorialRuns.dialog.participants.${group}Hint`)}</p>
-                  {profiles.length === 0
-                    ? <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.participants.noneOfGroup")}</p>
-                    : profiles.map((profile) => (
-                      <CheckRow key={profile.id} id={`${uid}-${group}-${profile.slug}`} label={profile.name} hint={profile.mandate} checked={form[group].includes(profile.slug)} onChange={(on) => (group === "provocateurs" ? change({ provocateurs: toggle(form.provocateurs, profile.slug, on) }) : change({ sentinels: toggle(form.sentinels, profile.slug, on) }))} />
-                    ))}
+              {families.map(({ family, key, offered, unavailable }) => (
+                <fieldset key={family} className="min-w-0 space-y-1" data-editorial-family={family}>
+                  <legend className="text-sm font-medium">{t(`editorialRuns.dialog.participants.${key}`)}</legend>
+                  <p className="text-xs text-muted-foreground">{t(`editorialRuns.dialog.participants.${key}Hint`)}</p>
+                  {offered.length === 0 && <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.participants.noneOfGroup")}</p>}
+                  {offered.map((profile) => (
+                    <CheckRow key={profile.id} id={`${uid}-${family}-${profile.slug}`} label={profile.name} hint={profile.mandate} checked={form[key].includes(teamRef(profile))} onChange={(on) => change(family === "provocateur" ? { provocateurs: toggle(form.provocateurs, teamRef(profile), on) } : { guardians: toggle(form.guardians, teamRef(profile), on) })} />
+                  ))}
+                  {unavailable.map(({ profile, code }) => (
+                    <CheckRow key={profile.id} id={`${uid}-${family}-${profile.slug}`} label={profile.name} hint={profile.mandate} note={unavailableNote(family, code, profile)} checked={false} disabled onChange={() => undefined} />
+                  ))}
                 </fieldset>
               ))}
             </div>
-            <CheckRow id={`${uid}-weaver`} label={t("editorialRuns.dialog.participants.weaver")} hint={t("editorialRuns.dialog.participants.weaverHint")} checked={form.weaver} onChange={(checked) => change({ weaver: checked })} />
+            <CheckRow id={`${uid}-guardian-dialogue`} label={t("editorialRuns.dialog.participants.guardianDialogue")} hint={t("editorialRuns.dialog.participants.guardianDialogueHint")} checked={guardiansOn && form.guardianDialogue} disabled={!guardiansOn} onChange={(checked) => change({ guardianDialogue: checked })} />
             <fieldset className="min-w-0 space-y-1">
               <legend className="text-sm font-medium">{t("editorialRuns.dialog.participants.readers")}</legend>
               <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.participants.readersHint")}</p>
@@ -481,19 +487,12 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wild
                 ? <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.auditors.none")}</p>
                 : <div className="grid gap-x-4 sm:grid-cols-2">{auditorList.offered.map(({ profile, byName }) => {
                   const chosen = form.auditors.includes(profile.id);
-                  const covers = profile.covers ?? [];
-                  const coveredHere = covers.filter((slug) => sentinelsInRoom.includes(slug));
-                  // A sentinel and an auditor never do the same check twice: the engine skips the sentinel, with that reason.
-                  const note = !covers.length ? undefined : chosen && coveredHere.length
-                    ? t("editorialRuns.dialog.auditors.coversSelected", { sentinels: coveredHere.map(sentinelName).join(", ") })
-                    : t("editorialRuns.dialog.auditors.covers", { sentinels: covers.map(sentinelName).join(", ") });
                   return (
                     <CheckRow
                       key={profile.id}
                       id={`${uid}-auditor-${profile.slug}`}
                       label={profile.name}
                       hint={[profile.description, byName ? t("editorialRuns.dialog.auditors.notInLoop") : ""].filter(Boolean).join(" ")}
-                      {...(note ? { note } : {})}
                       checked={chosen}
                       onChange={(on) => change({ auditors: toggle(form.auditors, profile.id, on) })}
                     />

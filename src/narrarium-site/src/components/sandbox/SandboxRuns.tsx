@@ -10,6 +10,7 @@ import { EditorialRunDialog } from "@/components/editorial/EditorialRunDialog";
 import { EditorialStatusBadge } from "@/components/editorial/EditorialStatusBadge";
 import { UsageFigures, WRAP, useSandboxErrorText, useUiLanguage } from "@/components/sandbox/sandboxParts";
 import { formatDate } from "@/autopilot/format";
+import { teamRef } from "@/editorial/form";
 import { comparisonVersions } from "@/editorial/model";
 import { createAlternativeRun, dismissAlternativeDrive, driveKey, loadAlternativeRoom, startAlternativeDrive, stopAlternativeDrive, useAlternativeDrive, type AlternativeDrive, type AlternativeRoom, type DriveLine } from "@/sandbox/runs";
 import type { BookEntry } from "@/types/settings";
@@ -132,7 +133,7 @@ export function SandboxRuns({ book, branch, sandboxId, active, language, runs, o
 
   const versions = useMemo(() => (room ? comparisonVersions(room.runs, (state, candidate) => t(candidate.origin === "final" ? "editorialRuns.dialog.versions.final" : "editorialRuns.dialog.versions.round", { preset: t(`editorialRuns.preset.${state.config.preset}.label`, { defaultValue: state.config.preset }), round: candidate.round })) : []), [room, t]);
   const names = useMemo(() => new Map<string, string>(room ? [
-    ...room.room.wildcards.map((profile) => [profile.slug, profile.name] as const),
+    ...room.room.team.flatMap((profile) => [[teamRef(profile), profile.name] as const, [profile.id, profile.name] as const]),
     ...room.room.readers.map((profile) => [profile.slug, profile.name] as const),
     ...room.room.auditors.flatMap((profile) => [[profile.id, profile.name] as const, [profile.slug, profile.name] as const]),
   ] : []), [room]);
@@ -198,7 +199,7 @@ export function SandboxRuns({ book, branch, sandboxId, active, language, runs, o
           book={book}
           entries={room.entries}
           chapters={room.chapters}
-          wildcards={room.room.wildcards}
+          team={room.room.team}
           readers={room.room.readers}
           auditors={room.room.auditors}
           {...(language ? { language } : {})}

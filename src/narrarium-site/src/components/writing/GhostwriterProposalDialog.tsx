@@ -6,7 +6,7 @@ import "@/i18n/writing";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { canWriteFromScript, resolveWritingGhostwriter, runGhostwriterRequest } from "@/narrarium/writingProposals";
+import { resolveWritingGhostwriter, runGhostwriterRequest } from "@/narrarium/writingProposals";
 import type { Ghostwriter } from "@/types/book";
 import type { BookEntry } from "@/types/settings";
 
@@ -66,7 +66,6 @@ export function GhostwriterProposalDialog(props: GhostwriterProposalDialogProps)
   const [following, setFollowing] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const kind = source === "script" ? (target === "draft" ? "script" : "scriptFinal") : source;
-  const scriptBlocked = source === "script" && !canWriteFromScript();
   const firstScene = scenes?.[0]?.slot;
 
   // Every opening starts from the form, with the Ghostwriter the shared order gives the (first) scene.
@@ -139,7 +138,7 @@ export function GhostwriterProposalDialog(props: GhostwriterProposalDialogProps)
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
           {phase.kind === "form" && (
-            <form id={formId} className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (!scriptBlocked) void generate(); }}>
+            <form id={formId} className="space-y-4" onSubmit={(event) => { event.preventDefault(); void generate(); }}>
               <div className="space-y-1.5">
                 <label htmlFor={`${formId}-ghostwriter`} className="text-sm font-medium">{t("writing.dialog.ghostwriter")}</label>
                 <Select value={picked} onValueChange={setPicked}>
@@ -158,7 +157,6 @@ export function GhostwriterProposalDialog(props: GhostwriterProposalDialogProps)
                 <textarea id={`${formId}-prompt`} data-ghostwriter-prompt="" value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={4} placeholder={t("writing.dialog.promptPlaceholder")} className="w-full rounded-md border border-field bg-background px-3 py-2 text-sm" />
               </div>
               <p className="text-xs text-muted-foreground">{t("writing.dialog.sources")}</p>
-              {scriptBlocked && <p role="note" data-ghostwriter-no-script="" className="text-sm text-amber-900 dark:text-amber-200">{t("writing.dialog.noScript")}</p>}
             </form>
           )}
           {phase.kind === "running" && (
@@ -186,7 +184,7 @@ export function GhostwriterProposalDialog(props: GhostwriterProposalDialogProps)
           ) : phase.kind === "form" ? (
             <>
               <Button type="button" variant="ghost" className="h-auto min-h-9 whitespace-normal" onClick={() => onOpenChange(false)}>{t("writing.dialog.cancel")}</Button>
-              <Button type="submit" form={formId} data-ghostwriter-generate="" className="h-auto min-h-9 whitespace-normal" disabled={scriptBlocked}><Sparkles aria-hidden="true" />{t("writing.dialog.generate")}</Button>
+              <Button type="submit" form={formId} data-ghostwriter-generate="" className="h-auto min-h-9 whitespace-normal"><Sparkles aria-hidden="true" />{t("writing.dialog.generate")}</Button>
             </>
           ) : (
             <Button type="button" variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => onOpenChange(false)}>{t("writing.dialog.close")}</Button>

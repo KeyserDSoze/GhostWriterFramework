@@ -1,5 +1,6 @@
 import {
   MEMORY_RECORDS_DEFAULT_LIMIT,
+  canonicalIdeaRole,
   clusterIdeas,
   isDecidedIdeaStatus,
   memoryBlock,
@@ -19,6 +20,7 @@ import {
   type IdeasJournalAuthor,
   type MemoryRecord,
   type WildcardDecision,
+  type WildcardRecordKind,
   type WildcardTarget,
 } from "narrarium-engine";
 
@@ -47,8 +49,9 @@ export interface MemoryItem {
   /** When it was recorded (the consultation), or decided (an archived record). */
   recordedAt: string;
   target?: WildcardTarget;
-  kind: "idea" | "finding";
-  /** The agent's role, or the group of its wildcard voice. */
+  /** An idea or an objection (a Provocateur), what a Guardian defends or connects, a finding (an auditor, or an old record). */
+  kind: WildcardRecordKind;
+  /** The agent's role, or the family of its voice (the old sentinel and weaver read as guardian). */
   role?: string;
   /** The profile that gave it (a name may be missing for an archived record: its slug says it). */
   persona?: { name: string; slug: string };
@@ -146,7 +149,7 @@ export function buildMemoryItems(journal: IdeasJournal, archive: IdeasArchive): 
         recordedAt: entry.at,
         target: entry.target,
         kind: idea.kind,
-        role: memo.role ?? idea.persona.group,
+        role: canonicalIdeaRole(memo.role ?? idea.persona.group),
         persona: { name: idea.persona.name || idea.persona.slug, slug: idea.persona.slug },
         authors: memo.authors,
         title: idea.title || idea.idea,
@@ -191,7 +194,7 @@ export function buildMemoryItems(journal: IdeasJournal, archive: IdeasArchive): 
       ...(full.entry ? { entry: full.entry } : {}),
       recordedAt: full.at,
       kind: full.kind ?? "idea",
-      role: record.role ?? (full.kind === "finding" ? "sentinel" : "provocateur"),
+      role: canonicalIdeaRole(record.role ?? (full.kind === "idea" || full.kind === "objection" ? "provocateur" : "guardian")),
       ...(full.voice ? { persona: { name: full.voice, slug: full.voice } } : {}),
       authors: [],
       title: full.title || full.summary,

@@ -97,6 +97,11 @@ export interface CopilotLoopInput {
   env: PageEnv | null;
   /** The tools of the catalogue that can run now (enabled, with what they need), but the plain answer, which is the turn's reply. */
   catalogue: readonly CatalogueTool[];
+  /**
+   * The tools of the book's three environments (Design, Scripting, Writing) that can run now: they take arguments as a page's tools do and work on the book
+   * (`env`); one that writes proposes a change the author confirms.
+   */
+  bookTools?: readonly PageTool[];
   /** The author's request, as written. */
   prompt: string;
   /** The text the request is about, when it names one (a chapter, a paragraph, an entry of the canon): it goes with the request, as with the plain answer. */
@@ -110,7 +115,7 @@ export interface CopilotLoopInput {
 /** The Copilot's own words, as its plain answer has them: the turn's reply is that answer. */
 const COPILOT_INSTRUCTION = "You are Narrarium's contextual writing copilot. Answer only from the provided repository context and the complete target text supplied below. Do not ask the user to attach or name a repository file when the text has already been loaded.";
 
-function instructionFor(page: LoadedPage | null, others: readonly PageCapability[], catalogue: readonly CatalogueTool[]): string {
+function instructionFor(page: LoadedPage | null, others: readonly PageCapability[], catalogue: readonly CatalogueTool[], bookTools: readonly PageTool[] = []): string {
   const pageTools = page?.capability.tools ?? [];
   const otherTools = others.flatMap((capability) => capability.tools);
   return [
@@ -121,6 +126,7 @@ function instructionFor(page: LoadedPage | null, others: readonly PageCapability
     "- A tool that reads gives you what it read in the next round; a tool that proposes a change shows it to the author, who applies it or not: nothing of it is written before, so never say that a change is made. One proposal per turn.",
     pageTools.length ? `- The tools of this page, first:\n${scopedToolLines(pageTools).join("\n")}` : "",
     otherTools.length ? `- The tools of the other pages of the book, for a request about them:\n${scopedToolLines(otherTools).join("\n")}` : "",
+    bookTools.length ? `- The tools of the book's three environments (Design: the Synopsis; Scripting: the Scripts; Writing: the prose), with their arguments; each one that changes the book or spends AI credits proposes a change the author confirms, and reads the persistent instructions of its units:\n${scopedToolLines(bookTools).join("\n")}` : "",
     catalogue.length ? `- The tools of the Copilot's catalogue: each runs with the author's own words (call it with no args) and its result answers the author, so call one only when the request needs it and say what you are doing in "reply":\n${catalogue.map((tool) => `- ${tool.id}: ${tool.name}. ${tool.description}`).join("\n")}` : "",
   ].filter(Boolean).join("\n");
 }
@@ -131,12 +137,13 @@ function instructionFor(page: LoadedPage | null, others: readonly PageCapability
  */
 export async function runCopilotLoop(input: CopilotLoopInput): Promise<AssistantMessage | null> {
   const others = input.env ? await Promise.all(pageIds().filter((id) => id !== input.page?.id).map(loadPageCapability)) : [];
-  const pageTools: PageTool[] = [...(input.page?.capability.tools ?? []), ...others.flatMap((capability) => capability.tools)];
+  const bookTools = input.env ? input.bookTools ?? [] : [];
+  const pageTools: PageTool[] = [...(input.page?.capability.tools ?? []), ...others.flatMap((capability) => capability.tools), ...bookTools];
   const registry = new Map(pageTools.map((tool) => [tool.id, tool] as const));
   const own = new Set(input.page?.capability.tools.map((tool) => tool.id) ?? []);
   const catalogueIds = new Set(input.catalogue.map((tool) => tool.id));
   const tool = copilotTurnTool([...registry.keys(), ...catalogueIds]);
-  const instruction = instructionFor(input.page, others, input.catalogue);
+  const instruction = instructionFor(input.page, others, input.catalogue, bookTools);
   const result = await runToolLoop({
     ask: async (results, last) => {
       const request = [

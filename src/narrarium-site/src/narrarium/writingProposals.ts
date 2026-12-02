@@ -1,17 +1,29 @@
 import {
+  WRITING_MAINTENANCE_FILE,
   bookSagaRef,
+  consolidateWriting,
   hasDraftProseCandidates,
+  listWritingUnits,
   loadBookSnapshot,
   migrateProseCandidates,
+  pendingWritingMaintenance,
+  readWritingMaintenance,
+  refreshWritingMaintenance,
+  reopenWriting,
   requestGhostwriterProposal,
   resolveGhostwriter,
   sagaContextProvider,
+  writingUnitStates,
   type BookStore,
+  type ConsolidationResult,
   type GhostwriterRequest,
   type GhostwriterRequestResult,
   type ProseCandidateMigrationPlan,
   type ResolvedGhostwriter,
-  type WritingScriptPort,
+  type WritingChapter,
+  type WritingMaintenanceItem,
+  type WritingMaintenanceRefresh,
+  type WritingUnitState,
 } from "narrarium-engine";
 import { createBrowserAi } from "@/autopilot/browserAi";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
@@ -22,17 +34,6 @@ import type { BookEntry } from "@/types/settings";
  * working copy and the shared AI client (`createBrowserAi`, the router's `ghostwriter` task) — no autopilot, no second prompt of the app's own. What it
  * writes is a proposal, compared and chosen in the prose panel (`ProseDraftsCompare`).
  */
-
-/**
- * The Script of a scene as the Scripting makes it safe for the Ghostwriter (WS6's safe writing context: never the writer-only truths). The seam stays empty
- * until that context exists: a request from the Script is then refused with its reason, and no raw Script file is ever sent.
- */
-export const ghostwriterScriptSource: WritingScriptPort | undefined = undefined;
-
-/** Whether a request from the Script can be made here (the Scripting's safe context is there). */
-export function canWriteFromScript(): boolean {
-  return ghostwriterScriptSource !== undefined;
-}
 
 /** Asks the Ghostwriter for a proposal of the book's chapter (see the engine's `requestGhostwriterProposal`), each reply committed as it arrives. */
 export async function runGhostwriterRequest(input: {
@@ -51,7 +52,6 @@ export async function runGhostwriterRequest(input: {
     now: () => new Date(),
     ...(input.language ? { language: input.language } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
-    ...(ghostwriterScriptSource ? { script: ghostwriterScriptSource } : {}),
     saga: () => sagaOf(store),
     ...(input.onScene ? { onScene: input.onScene } : {}),
   }, input.request);
@@ -94,4 +94,52 @@ export function hasProposalsInDrafts(input: { book: BookEntry; branch: string; c
 /** Moves them out (one commit, idempotent): the drafts go back to the author, the proposals to their own folders. */
 export function moveProposalsOutOfDrafts(input: { book: BookEntry; branch: string; chapter?: string; language?: string }): Promise<ProseCandidateMigrationPlan & { revision?: string }> {
   return migrateProseCandidates(createBrowserBookStore(input.book, input.branch), { now: new Date(), ...(input.chapter ? { chapter: input.chapter } : {}), ...(input.language ? { language: input.language } : {}) });
+}
+
+/** What the Writing environment shows of a book: every chapter and scene with its three objects, their consolidation, and the refreshes left to do. */
+export interface WritingBook {
+  chapters: WritingChapter[];
+  /** The state of each unit, by its ref (`chapter:…`, `scene:…`). */
+  states: Map<string, WritingUnitState>;
+  maintenance: WritingMaintenanceItem[];
+  /** `editorial/maintenance.yml` cannot be read (it is never written over). */
+  maintenanceUnreadable: boolean;
+}
+
+/** Reads the Writing of a book from its local working copy (the engine's `listWritingUnits`, `writingUnitStates`, the pending refreshes). */
+export async function loadWritingBook(input: { book: BookEntry; branch: string }): Promise<WritingBook> {
+  const store = createBrowserBookStore(input.book, input.branch);
+  const snapshot = await loadBookSnapshot(store);
+  const chapters = await listWritingUnits(store, { snapshot });
+  const states = await writingUnitStates(store, { snapshot, units: chapters });
+  const record = await store.read(WRITING_MAINTENANCE_FILE);
+  return {
+    chapters,
+    states: new Map(states.map((state) => [state.ref, state])),
+    maintenance: pendingWritingMaintenance(record?.content),
+    maintenanceUnreadable: Boolean(record && readWritingMaintenance(record.content) === null),
+  };
+}
+
+/** Consolidates units of the Writing as the author saw them (`expected`: ref → fingerprint): the engine's `consolidateWriting`, one local commit. */
+export function consolidateWritingUnits(input: { book: BookEntry; branch: string; refs: readonly string[]; expected?: Readonly<Record<string, string>> }): Promise<ConsolidationResult> {
+  return consolidateWriting(createBrowserBookStore(input.book, input.branch), { refs: input.refs, ...(input.expected ? { expected: input.expected } : {}), now: new Date() });
+}
+
+/** Reopens units of the Writing (only the ledger: the prose, its draft and its Script stay as they are). */
+export function reopenWritingUnits(input: { book: BookEntry; branch: string; refs: readonly string[] }): Promise<ConsolidationResult> {
+  return reopenWriting(createBrowserBookStore(input.book, input.branch), { refs: input.refs, now: new Date() });
+}
+
+/** Refreshes what used proposals left (summaries, resumes, plot) through the shared AI client: the engine's `refreshWritingMaintenance`. */
+export function refreshWritingBook(input: { book: BookEntry; branch: string; language?: string; signal?: AbortSignal }): Promise<WritingMaintenanceRefresh> {
+  const store = createBrowserBookStore(input.book, input.branch);
+  const ai = createBrowserAi({ usage: () => ({ bookId: input.book.id, bookName: input.book.name }) });
+  return refreshWritingMaintenance({
+    store,
+    ai: (request) => ai.complete({ ...request, ...(input.signal ? { signal: input.signal } : {}) }),
+    now: () => new Date(),
+    ...(input.language ? { language: input.language } : {}),
+    ...(input.signal ? { signal: input.signal } : {}),
+  });
 }

@@ -71,3 +71,27 @@ export function withoutEditorialLink(search: string): string {
   const rest = params.toString();
   return rest ? `?${rest}` : "";
 }
+
+/** The parameter of the address that opens one run's detail in the Studio (the link of a research report to the run that asked it). */
+export const EDITORIAL_RUN_LINK_PARAM = "run";
+const RUN_ID = /^run-[A-Za-z0-9][A-Za-z0-9-]{0,95}$/;
+
+/** `/app/books/<id>/planning/studio?run=<runId>#studio-editorial`: the Studio with that run's detail open. */
+export function editorialRunDetailHref(bookId: string, runId: string): string {
+  return `/app/books/${encodeURIComponent(bookId)}/planning/studio?${EDITORIAL_RUN_LINK_PARAM}=${encodeURIComponent(runId)}#${EDITORIAL_LINK_ANCHOR}`;
+}
+
+/** The run a link asks to open (the search of an address, or its parameters); `null` when it names none, or something that is not a run id. */
+export function readEditorialRunLink(search: string | URLSearchParams): string | null {
+  const params = typeof search === "string" ? new URLSearchParams(search) : search;
+  const runId = params.get(EDITORIAL_RUN_LINK_PARAM)?.trim() ?? "";
+  return RUN_ID.test(runId) ? runId : null;
+}
+
+/** The search of an address without the run's parameter (the others kept, in their order): `""` when nothing is left. */
+export function withoutEditorialRunLink(search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete(EDITORIAL_RUN_LINK_PARAM);
+  const rest = params.toString();
+  return rest ? `?${rest}` : "";
+}

@@ -74,15 +74,15 @@ function approvedRun(): EditorialRunState {
     scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1: The Gate" },
     objective: "A darker gate.",
     rounds: { count: 2, mode: "up-to" },
-    participants: { provocateurs: ["devils-advocate"], sentinels: ["continuity-keeper", "ledger-keeper"], readers: ["standard-general"], readerIdeaReview: true, auditors: ["auditor:continuity"], researcher: true },
+    participants: { provocateurs: ["devils-advocate"], guardians: ["continuity-keeper", "ledger-keeper", "weaver"], readers: ["standard-general"], readerIdeaReview: true, auditors: ["auditor:continuity"], researcher: true },
     research: { enabled: true, maxRequests: 2 },
   });
   const record = (entry: EditorialStep, outcome: EditorialStepOutcome) => { state = recordStep(state, entry, outcome, T3); };
   record(step(1, "materialize", "brainstormer", "brainstormer:main"), { status: "done", usage: usage(), candidate: { id: "cand-r1", round: 1, origin: "round", path: candidatePayloadPath(APPROVED, "cand-r1"), hash: "h1", rationale: "The gate is older and the night darker." } });
   record(step(1, "review", "provocateur", "devils-advocate"), { status: "done", usage: usage(), ideas: [idea({ id: IDEA, by: { role: "provocateur", participant: "devils-advocate", name: "The Devil's Advocate" }, kind: "idea", title: "Kill the mentor", idea: "The mentor dies at the gate.", why: "It raises the stakes." })] });
-  record(step(1, "review", "sentinel", "continuity-keeper"), { status: "done", usage: usage(), findings: [idea({ id: `${stepKey(1, "review", "sentinel", "continuity-keeper")}#1`, by: { role: "sentinel", participant: "continuity-keeper", name: "The Continuity Keeper" }, kind: "finding", title: "The bell rings twice", idea: "The bell rings at dawn and again at dawn.", severity: "major", evidence: "«the bell rang»" })] });
-  record(step(1, "review", "sentinel", "ledger-keeper"), { status: "skipped", reason: "Its job is done by the auditor auditor:continuity, which is selected: it is not called twice." });
-  record(step(1, "review", "weaver", "weaver"), { status: "failed", reason: "The reply was not usable.", attempts: 2, usage: usage({ calls: 2 }) });
+  record(step(1, "review", "guardian", "continuity-keeper"), { status: "done", usage: usage(), ideas: [idea({ id: `${stepKey(1, "review", "guardian", "continuity-keeper")}#1`, by: { role: "guardian", participant: "continuity-keeper", name: "The Continuity Guardian" }, kind: "objection", title: "The bell rings twice", idea: "The bell rings at dawn and again at dawn.", severity: "major", evidence: "«the bell rang»" })] });
+  record(step(1, "review", "guardian", "ledger-keeper"), { status: "skipped", reason: "The Ledger Keeper is turned off." });
+  record(step(1, "review", "guardian", "weaver"), { status: "failed", reason: "The reply was not usable.", attempts: 2, usage: usage({ calls: 2 }) });
   record(step(1, "review", "reader", "standard-general"), { status: "done", usage: usage(), judgement: { reader: "standard-general", name: "General Reader", kind: "reading", score: 7, reaction: "I wanted to go on past the gate.", notes: ["emotion: dread"] } });
   record(step(1, "review", "auditor", "auditor:continuity"), { status: "done", usage: usage(), findings: [idea({ id: `${stepKey(1, "review", "auditor", "auditor:continuity")}#1`, by: { role: "auditor", participant: "auditor:continuity", name: "Continuity auditor" }, kind: "finding", title: "Wrong year", idea: "The year of the bell is 1600, the canon says 1610.", severity: "critical" })] });
   record(step(1, "reader-ideas", "reader-ideas", "standard-general"), { status: "done", usage: usage(), ideaVotes: { reader: "standard-general", name: "General Reader", kind: "ideas", score: null, reaction: "", notes: [], ideaVotes: [{ id: IDEA, vote: "against", why: "Too cruel for chapter one." }] } });
@@ -351,6 +351,9 @@ describe("what the author does with a run", () => {
     expect(detail).toHaveTextContent(t("editorialRuns.view.by", { name: "The Devil's Advocate", role: t("editorialRuns.role.provocateur") }));
     expect(detail).toHaveTextContent(IDEA);
     expect(detail).toHaveTextContent("Kill the mentor");
+    // The voices of the team by family.
+    expect(detail).toHaveTextContent(t("editorialRuns.view.family.guardian", { list: "The Continuity Guardian, ledger-keeper, weaver" }));
+    expect(detail).toHaveTextContent(t("editorialRuns.view.by", { name: "The Continuity Guardian", role: t("editorialRuns.role.guardian") }));
     // The readers' reading and their votes on the ideas, each apart and said to be simulated.
     const readers = within(detail).getByRole("region", { name: t("editorialRuns.view.readers") });
     expect(readers).toHaveTextContent(t("editorialRuns.view.readersNote"));
@@ -371,7 +374,7 @@ describe("what the author does with a run", () => {
     expect(director).toHaveTextContent("The opening image of the gate.");
     // What was skipped and what failed, with the reasons.
     const steps = within(detail).getByRole("region", { name: t("editorialRuns.view.steps") });
-    expect(steps).toHaveTextContent("Its job is done by the auditor auditor:continuity, which is selected: it is not called twice.");
+    expect(steps).toHaveTextContent("The Ledger Keeper is turned off.");
     expect(steps).toHaveTextContent(t("editorialRuns.view.stepFailed", { count: 2 }));
     expect(steps).toHaveTextContent("The reply was not usable.");
     // The research, with its report in Deep Research.

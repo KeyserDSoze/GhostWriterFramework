@@ -67,11 +67,6 @@ export function DeepSearchSettingsBody({ settings, patchSettings, credentialsDis
           <Label>{t("deepSearch.tavilyApiKey")}</Label>
           <Input type="password" value={settings.deepSearch.tavilyApiKey} onChange={(e) => patchDeepSearch({ tavilyApiKey: e.target.value })} placeholder="tvly-..." autoComplete="off" disabled={credentialsDisabled} />
         </div>
-        <div className="grid gap-2 sm:col-span-2">
-          <Label>{t("deepSearch.contentProxy")}</Label>
-          <Input value={settings.deepSearch.contentProxyBaseUrl} onChange={(e) => patchDeepSearch({ contentProxyBaseUrl: e.target.value })} placeholder="https://your-worker.example.workers.dev/fetch" />
-          <p className="text-xs text-muted-foreground">{t("deepSearch.contentProxyHint")}</p>
-        </div>
       </div>
 
       <Separator />

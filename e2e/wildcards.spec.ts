@@ -4,20 +4,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { autopilotFacts, engineModule, filesUnder, openApp, reviewChoices, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
 import { capture, contrast, overflowing, setTheme } from "./helpers/review-view";
 
-// The wildcards («Fuori dal coro») in a real browser, on a book kept on this device with GitHub out of reach and a stub provider: the page lists the fourteen
-// built-in voices, turns one off in the book, keeps a wildcard of the author's own in the account, and the page-aware Copilot creates «a provocateur who
-// thinks like a hacker» as one batch the author reviews and applies.
+// The consultations of the editorial team's Provocateurs and Guardians in a real browser, on a book kept on this device with GitHub out of reach and a stub
+// provider: Brainstorming asks the room, the right click asks about a selection or a chapter, the Copilot asks about the chapter it is on, and a review of
+// the book that stalls asks them in the autopilot. Their two pages are e2e/team-families.spec.ts.
 
 test.use({ serviceWorkers: "block" });
-
-const BOOK = { id: "book-wildcards", repo: "e2e-local-wildcards", name: "The Glass Harbor" };
-const BUILTIN = ["The Subversive", "The Devil's Advocate", "The Cliché Hunter", "The Twist Engineer", "The Genre Guest", "The Naive", "The Antagonist", "The Chaos Maker", "The Poet", "The Ledger Keeper", "The Continuity Keeper", "The Secrets Guardian", "The Domain Expert", "The Moral Stress-Test"];
-
-async function book(): Promise<SeedBook> {
-  const { MemoryBookStore, seedBookFiles } = await engineModule("testing/index.js");
-  const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: BOOK.name }));
-  return { ...BOOK, files: store.toObject() };
-}
 
 function watchGitHub(page: Page): string[] {
   const requests: string[] = [];
@@ -26,91 +17,14 @@ function watchGitHub(page: Page): string[] {
   return requests;
 }
 
-/** Closes the Copilot: Escape closes the topmost layer first (a toast that is still there), then the panel. */
-async function closeCopilot(page: Page): Promise<void> {
-  const panel = page.locator('[data-assistant-mode="copilot"]');
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(panel).toBeHidden({ timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
-}
 
-const wildcardSwitch = (page: Page, name: string) => page.getByRole("switch", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: `) });
+
 
 let ai: StubProvider;
 test.beforeAll(async () => {
-  ai = await startProvider({
-    answers: {
-      copilot_turn: () => ({ reply: "Here is the proposal: a provocateur who thinks like a hacker.", calls: [{ tool: "propose_wildcard_changes", args: { create: { count: 1, brief: "a provocateur who thinks like a hacker" } } }] }),
-      wildcard_personas: () => ({ wildcards: [{ name: "The Hacker", group: "provocateur", mandate: "Finds the exploit in every plot: the door nobody locked.", temperament: "Laconic and nocturnal.", audacity: 8, canonRespect: "subversive", outputFormat: "ideas", domain: "computer security", prompt: "Think like an attacker: where would you get in?" }] }),
-      director_opinion: () => bookJudgement(),
-    },
-  });
+  ai = await startProvider({ answers: { director_opinion: () => bookJudgement() } });
 });
 test.afterAll(async () => { await ai.close(); });
-
-test("the Wildcards page lists the built-in voices, turns one off in the book, keeps one of the author's own in the account, and the Copilot creates a hacker", async ({ page }) => {
-  const github = watchGitHub(page);
-  const seeded = await book();
-  const { openAi } = await seed(page, settingsOf(ai.url, [seeded]), [seeded]);
-  await openApp(page);
-  await page.goto("app/books", { waitUntil: "domcontentloaded" });
-  await waitForAiSettings(page, ai.url);
-
-  await page.goto(`app/books/${BOOK.id}/wildcards`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { level: 1, name: "Wildcards" })).toBeVisible({ timeout: 30_000 });
-  for (const name of BUILTIN) await expect(wildcardSwitch(page, name)).toHaveAttribute("aria-checked", "true");
-  // On a phone, and at 320 px, the page has no sideways scroll: nothing in it is wider than the page.
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await overflowing(page.getByRole("main")), `what is wider than the page at ${width} px`).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `the page at ${width} px`).toBeLessThanOrEqual(0);
-  }
-  await page.setViewportSize({ width: 1280, height: 720 });
-
-  // Turned off in this book: a file of its own, nothing else.
-  await wildcardSwitch(page, "The Chaos Maker").click();
-  await expect(wildcardSwitch(page, "The Chaos Maker")).toHaveAttribute("aria-checked", "false", { timeout: 20_000 });
-  const files = Object.fromEntries((await filesUnder(page, BOOK.repo, "wildcards/")).map((file) => [file.path, file.text]));
-  expect(Object.keys(files)).toEqual(["wildcards/chaos-maker.md"]);
-  expect(files["wildcards/chaos-maker.md"]).toMatch(/type: wildcard\nid: wildcard:chaos-maker[\s\S]*enabled: false/);
-
-  // One of the author's own, for every book: kept with the account, not in the book.
-  await page.getByRole("button", { name: "All my books", exact: true }).click();
-  await expect(page.getByRole("button", { name: "All my books", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "New wildcard", exact: true }).click();
-  await page.getByLabel("Name", { exact: true }).fill("The Night Owl");
-  await page.getByLabel("Mandate", { exact: true }).fill("Reads every scene as if it happened at night.");
-  await page.getByLabel("Prompt of the persona", { exact: true }).fill("Find what the dark hides in the scene.");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(wildcardSwitch(page, "The Night Owl")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("listitem").filter({ has: wildcardSwitch(page, "The Night Owl") }).getByText("My account")).toBeVisible();
-  expect((await filesUnder(page, BOOK.repo, "wildcards/")).map((file) => file.path)).toEqual(["wildcards/chaos-maker.md"]);
-  // In the book it is the account's, and it stays there after a reload.
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("listitem").filter({ has: wildcardSwitch(page, "The Night Owl") }).getByText("My account")).toBeVisible({ timeout: 30_000 });
-
-  // The Copilot on the page creates «a provocateur who thinks like a hacker» as one batch: reviewed before anything is written, applied in one change.
-  await page.getByRole("button", { name: "Copilot", exact: true }).click();
-  const panel = page.locator('[data-assistant-mode="copilot"]');
-  await expect(panel.locator('[data-copilot-scope="wildcards"]')).toContainText("Working on: Wildcards");
-  await panel.locator("textarea").fill("Create a provocateur who thinks like a hacker");
-  await panel.getByRole("button", { name: "Send" }).click();
-  const review = panel.locator('[data-page-review="wildcards"]');
-  await expect(review.getByRole("heading", { name: "Proposed changes to the wildcards" })).toBeVisible({ timeout: 30_000 });
-  await expect(review.locator('tr[data-change="created"] th')).toContainText(["The Hacker"]);
-  expect((await filesUnder(page, BOOK.repo, "wildcards/")).map((file) => file.path), "nothing is written yet").toEqual(["wildcards/chaos-maker.md"]);
-  await review.getByRole("button", { name: "Apply" }).click();
-  await expect(review.getByRole("status")).toHaveText(/^Applied: 1 created/, { timeout: 20_000 });
-  const hacker = (await filesUnder(page, BOOK.repo, "wildcards/")).find((file) => file.path === "wildcards/the-hacker.md");
-  expect(hacker?.text).toMatch(/id: wildcard:custom:the-hacker[\s\S]*audacity: 8[\s\S]*canon_respect: subversive[\s\S]*domain: computer security/);
-  await closeCopilot(page);
-  await expect(page.getByRole("listitem").filter({ has: wildcardSwitch(page, "The Hacker") }).getByText("This book")).toBeVisible({ timeout: 20_000 });
-
-  expect(ai.asked).toEqual(["copilot_turn", "wildcard_personas"]);
-  expect(github, "no request went to GitHub").toEqual([]);
-  expect(openAi).toEqual([]);
-});
 
 // ─── Brainstorming: «Ask the room» ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -186,20 +100,20 @@ test("in Brainstorming the author asks the room: four voices answer as their own
     const panel = page.locator('[data-assistant-mode="brainstorming"]');
     await expect(panel).toBeVisible();
     await panel.getByRole("button", { name: "Ask the room", exact: true }).click();
-    await expect(panel.getByPlaceholder("Ask about the big design of the book…")).toHaveValue("Ask the room (Fuori dal coro): what do the provocateurs think of this Synopsis, and what would they change?");
+    await expect(panel.getByPlaceholder("Ask about the big design of the book…")).toHaveValue("Ask the room: what do the Provocateurs and the Guardians think of this Synopsis, and what would they change?");
     await panel.getByRole("button", { name: "Send" }).click();
 
     // The voices, each as its own character, then Brainstorming's synthesis.
-    await expect(panel.getByText("The room (Fuori dal coro): 4 voices", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByText("The editorial team: 4 voices", { exact: true })).toBeVisible({ timeout: 30_000 });
     for (const name of ["The Subversive", "The Cliché Hunter", "The Twist Engineer", "The Poet"]) await expect(panel.locator("blockquote strong", { hasText: name }).first()).toBeVisible();
     await expect(panel.getByText("Advisory: never a score, and nothing is applied by itself.", { exact: true })).toBeVisible();
     // What the room cost: its model has no price here, and its calls are counted all the same.
-    await expect(panel.getByText("The room has no price: its model has none, and its calls are counted on the Costs page as «Wildcards' ideas».", { exact: true })).toBeVisible();
+    await expect(panel.getByText("The voices have no price: their model has none, and their calls are counted on the Costs page.", { exact: true })).toBeVisible();
     await expect(panel.locator(".doc-prose p", { hasText: "The room agrees on one thing" })).toBeVisible();
 
     // Brainstorming, the four voices of the creative room, Brainstorming again; no voice was told a secret, and nothing was written.
-    expect(room.calls.map((call) => call.tool)).toEqual(["brainstorming", "wildcard_ideas", "wildcard_ideas", "wildcard_ideas", "wildcard_ideas", "brainstorming"]);
-    for (const call of room.calls.filter((entry) => entry.tool === "wildcard_ideas")) {
+    expect(room.calls.map((call) => call.tool)).toEqual(["brainstorming", "editorial_ideas", "editorial_ideas", "editorial_ideas", "editorial_ideas", "brainstorming"]);
+    for (const call of room.calls.filter((entry) => entry.tool === "editorial_ideas")) {
       expect(call.user).toContain("Mira finds the key of the old vault.");
       expect(call.user).not.toContain("sea wall cracked");
     }
@@ -209,9 +123,9 @@ test("in Brainstorming the author asks the room: four voices answer as their own
     // On the Costs page the room is a use of its own.
     await page.keyboard.press("Escape");
     await page.goto("app/costs", { waitUntil: "domcontentloaded" });
-    await expect(page.getByLabel("Use", { exact: true }).locator("option")).toContainText(["Wildcards' ideas"], { timeout: 30_000 });
+    await expect(page.getByLabel("Use", { exact: true }).locator("option")).toContainText(["Provocateurs and Guardians"], { timeout: 30_000 });
     await page.getByRole("radio", { name: "Uses" }).check({ force: true });
-    await expect(page.getByRole("table").locator('[data-costs-row="ideas"]')).toContainText("Wildcards' ideas");
+    await expect(page.getByRole("table").locator('[data-costs-row="ideas"]')).toContainText("Provocateurs and Guardians");
 
     expect(github, "no request went to GitHub").toEqual([]);
     expect(openAi).toEqual([]);
@@ -246,15 +160,15 @@ test("Brainstorming asks the room on its own about one chapter: the voices read 
     await panel.getByPlaceholder("Ask about the big design of the book…").fill("I am not sure about the middle of the book.");
     await panel.getByRole("button", { name: "Send" }).click();
 
-    await expect(panel.getByText("The room (Fuori dal coro): 4 voices", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(panel.getByText("The room has no price: its model has none, and its calls are counted on the Costs page as «Wildcards' ideas».", { exact: true })).toBeVisible();
+    await expect(panel.getByText("The editorial team: 4 voices", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByText("The voices have no price: their model has none, and their calls are counted on the Costs page.", { exact: true })).toBeVisible();
     await expect(panel.locator(".doc-prose p", { hasText: "The room agrees on one thing" })).toBeVisible();
     // The pre-mortem read chapter 2, with the entries beside it and the Synopsis around it.
-    const voices = room.calls.filter((call) => call.tool === "wildcard_ideas");
+    const voices = room.calls.filter((call) => call.tool === "editorial_ideas" || call.tool === "editorial_guardian");
     expect(voices).toHaveLength(4);
     for (const call of voices) {
       expect(call.user).toContain("WHAT THE ROOM READS: chapter — Chapter 2: The key");
-      expect(call.user).toContain("The author asks the room: Is this chapter strong enough to carry the middle of the book?");
+      expect(call.user).toContain("The author asks: Is this chapter strong enough to carry the middle of the book?");
       expect(call.user).toContain("Mira opens the vault and finds the ledger.");
     }
     expect(await filesUnder(page, book.repo, "bible/")).toEqual([]);
@@ -265,20 +179,20 @@ test("Brainstorming asks the room on its own about one chapter: the voices read 
   }
 });
 
-// ─── Right click: «Out-of-the-box ideas…» ────────────────────────────────────────────────────────────────────────────────────────────────
+// ─── Right click: «Ask the team…» ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const SCENE = "Mira stepped on the quay while the tide came in. The glass houses rang like bells in the wind, and Orrin watched from the harbour office.";
 
 test("right click: the room's ideas on a selection become a rewrite the author keeps, on a chapter its Synopsis entry; the decisions are in the journal and only the Guardian reads a hidden secret", async ({ page }) => {
   const github = watchGitHub(page);
   const prompts: string[] = [];
-  const reply = (user: string) => {
-    prompts.push(user);
-    const name = /You are «([^»]+)»/.exec(user)?.[1] ?? "A voice";
-    const sentinel = /a sentinel: you check/.test(user);
-    return { items: [1, 2].map((index) => ({ title: `${name} ${index}`, idea: `${name} proposes idea ${index}.`, why: "It lifts the scene.", changes: "One beat changes.", chapters: [1], risk: "Small.", audacity: 6, ...(sentinel ? { evidence: "the tide", severity: "minor" } : {}) })) };
+  const voice = (user: string, system: string) => {
+    prompts.push(`${system}\n${user}`);
+    const name = /You are «([^»]+)»/.exec(`${system}\n${user}`)?.[1] ?? "A voice";
+    return [1, 2].map((index) => ({ title: `${name} ${index}`, idea: `${name} proposes idea ${index}.`, why: "It lifts the scene.", impact: "One beat changes.", risk: "Small.", refs: ["chapter 1"] }));
   };
-  const stub = await startProvider({ answers: { wildcard_ideas: reply } });
+  // A Provocateur gives ideas; a Guardian defends, contests and improves: here, two improvements each.
+  const stub = await startProvider({ answers: { editorial_ideas: (user, system) => ({ ideas: voice(user, system) }), editorial_guardian: (user, system) => ({ preserve: [], contest: [], improvements: voice(user, system) }) } });
   try {
     const { serializeOutlineChapter } = await engineModule("index.js");
     const { seedBookFiles } = await engineModule("testing/index.js");
@@ -305,11 +219,11 @@ test("right click: the room's ideas on a selection become a rewrite the author k
     await editor.evaluate((element: HTMLTextAreaElement) => { element.focus(); element.setSelectionRange(0, 48); });
     const box = await editor.boundingBox();
     await editor.dispatchEvent("contextmenu", { clientX: (box?.x ?? 0) + 30, clientY: (box?.y ?? 0) + 15, button: 2 });
-    await page.getByRole("button", { name: "Out-of-the-box ideas on the selection…", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Out-of-the-box ideas" });
+    await page.getByRole("menuitem", { name: "Ask the team about the selection…", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Ask the Provocateurs and the Guardians" });
     await expect(dialog.getByRole("radio", { name: /Creative room/ })).toBeChecked({ timeout: 30_000 });
     await expect(dialog.locator("[data-wildcards-estimate]")).toContainText(/About 4–8 calls/);
-    await dialog.getByRole("button", { name: "Ask the room", exact: true }).click();
+    await dialog.getByRole("button", { name: "Ask", exact: true }).click();
     const table = dialog.getByRole("table");
     await expect(table.locator("tbody tr")).toHaveCount(8, { timeout: 30_000 });
     expect(await filesUnder(page, roomBook.repo, "bible/"), "nothing is written by asking").toEqual([]);
@@ -345,9 +259,9 @@ test("right click: the room's ideas on a selection become a rewrite the author k
     const count = page.getByRole("main").getByText("1 paragraph", { exact: true });
     await expect(count).toBeVisible({ timeout: 30_000 });
     await count.click({ button: "right" });
-    await page.getByRole("button", { name: "Out-of-the-box ideas…", exact: true }).click();
-    await dialog.getByRole("radio", { name: /Narrative quality check/ }).check();
-    await dialog.getByRole("button", { name: "Ask the room", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Ask the team…", exact: true }).click();
+    await dialog.getByRole("radio", { name: /Defence of what works/ }).check();
+    await dialog.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(table.locator("tbody tr")).toHaveCount(8, { timeout: 30_000 });
     await dialog.getByRole("button", { name: "Skip all", exact: true }).click();
     await dialog.getByRole("group", { name: "Decision on «The Ledger Keeper 1»" }).getByRole("radio", { name: "Accept" }).check();
@@ -356,7 +270,7 @@ test("right click: the room's ideas on a selection become a rewrite the author k
     await page.getByRole("button", { name: "Keep the new one" }).click();
     await expect(async () => {
       const [entry] = await filesUnder(page, roomBook.repo, "outline/chapters/001.md");
-      expect(entry?.text).toContain("Ideas from the room (Fuori dal coro), accepted on");
+      expect(entry?.text).toContain("Ideas of the Guardians, accepted on");
       expect(entry?.text).toContain("- The Ledger Keeper 1: The Ledger Keeper proposes idea 1.");
       expect(entry?.text).toContain("origin: author");
     }).toPass({ timeout: 20_000 });
@@ -379,7 +293,7 @@ test("right click: the room's ideas on a selection become a rewrite the author k
 
 test("the Copilot asks the provocateurs about the chapter it is on: the voices answer in the chat, and the table of their ideas opens", async ({ page }) => {
   const github = watchGitHub(page);
-  const stub = await startProvider({ answers: { copilot_turn: () => ({ reply: "", calls: [{ tool: "ask-wildcards", args: {} }] }) } });
+  const stub = await startProvider({ answers: { copilot_turn: () => ({ reply: "", calls: [{ tool: "ask-provocateurs", args: {} }] }) } });
   try {
     const { seedBookFiles } = await engineModule("testing/index.js");
     const copilotBook: SeedBook = {
@@ -401,12 +315,13 @@ test("the Copilot asks the provocateurs about the chapter it is on: the voices a
     const panel = page.locator('[data-assistant-mode="copilot"]');
     await panel.locator("textarea").fill("What do the provocateurs think of this chapter?");
     await panel.getByRole("button", { name: "Send" }).click();
-    await expect(panel.getByText("The room (Fuori dal coro): 4 voices", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByText("The editorial team: 4 voices", { exact: true })).toBeVisible({ timeout: 30_000 });
     for (const name of ["The Subversive", "The Cliché Hunter", "The Twist Engineer", "The Poet"]) await expect(panel.locator("blockquote strong", { hasText: name }).first()).toBeVisible();
-    const dialog = page.getByRole("dialog", { name: "Out-of-the-box ideas" });
-    await expect(dialog.getByRole("table").locator("tbody tr")).toHaveCount(8, { timeout: 30_000 });
+    const dialog = page.getByRole("dialog", { name: "Ask the Provocateurs and the Guardians" });
+    // One contribution of each voice (the engine's fake gives one).
+    await expect(dialog.getByRole("table").locator("tbody tr")).toHaveCount(4, { timeout: 30_000 });
     await expect(dialog.getByRole("button", { name: "Apply to the Synopsis entry", exact: true })).toBeDisabled();
-    expect(stub.asked).toEqual(["copilot_turn", "wildcard_ideas", "wildcard_ideas", "wildcard_ideas", "wildcard_ideas"]);
+    expect(stub.asked).toEqual(["copilot_turn", "editorial_ideas", "editorial_ideas", "editorial_ideas", "editorial_ideas"]);
     expect(await filesUnder(page, copilotBook.repo, "bible/"), "nothing is written by asking").toEqual([]);
     expect(github, "no request went to GitHub").toEqual([]);
     expect(openAi).toEqual([]);
@@ -486,7 +401,7 @@ test("a review of the book that stalls asks the room in the browser: two voices 
   // The Review tab: the room at a stall, with two voices; it says that the stall needs a round for the whole book while that is off in the settings.
   await page.goto(`app/books/${REVIEW.id}/autopilot/settings#autopilot-review`, { waitUntil: "domcontentloaded" });
   const part = page.locator("[data-wildcards-field]");
-  await expect(part.getByRole("heading", { name: "Wildcards (Fuori dal coro)", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(part.getByRole("heading", { name: "Provocateurs and Guardians", exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(part.getByLabel("Voices in a consultation", { exact: true })).toBeDisabled();
   await part.getByRole("checkbox", { name: "When a review of the book stalls", exact: true }).check();
   await expect(part.locator("[data-wildcards-needs-book-round]")).toContainText("It works with a round for the book as a whole");
@@ -528,8 +443,8 @@ test("a review of the book that stalls asks the room in the browser: two voices 
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   const facts = await waitForAutopilot(page, REVIEW.repo, ["completed"], 200_000);
   const tools = ai.calls.slice(mark).map((call) => call.tool);
-  expect(tools.filter((tool) => tool === "wildcard_ideas"), tools.join(", ")).toHaveLength(2);
-  expect(tools.filter((tool) => tool === "wildcard_triage")).toHaveLength(1);
+  expect(tools.filter((tool) => tool === "editorial_ideas"), tools.join(", ")).toHaveLength(2);
+  expect(tools.filter((tool) => tool === "team_triage")).toHaveLength(1);
   const corrections = facts.done.filter((step) => step === "book-corrections::").length;
   expect(corrections, facts.done.join(", ")).toBeGreaterThanOrEqual(3);
   expect(reviewChoices(facts.review), "the review's own choices did not change the settings of the book").toEqual({ targetScore: 8, wildcards: { plateau: true, voices: 2 } });
@@ -543,9 +458,9 @@ test("a review of the book that stalls asks the room in the browser: two voices 
   // The step that took the stall on: the two voices, the director's triage and the corrections, four calls.
   const step = await openStep(final, "4 calls");
   await expect(step).toContainText("The director lists the corrections of the whole book");
-  await expect(step).toContainText("Wildcards (Fuori dal coro) · voices: 2 · ideas: 4 · accepted by the director: 2", { timeout: 30_000 });
+  await expect(step).toContainText("Provocateurs and Guardians · voices: 2 · ideas: 2 · accepted by the director: 2", { timeout: 30_000 });
   await expect(step).toContainText("The review had stopped getting better");
-  await capture(page, "wildcards-plateau-timeline", { prepare: async () => { await step.getByText(/^Wildcards \(Fuori dal coro\) · voices/).evaluate((element) => element.scrollIntoView({ block: "center" })); } });
+  await capture(page, "wildcards-plateau-timeline", { prepare: async () => { await step.getByText(/^Provocateurs and Guardians · voices/).evaluate((element) => element.scrollIntoView({ block: "center" })); } });
 
   expect(github, "no request went to GitHub").toEqual([]);
   expect(openAi).toEqual([]);

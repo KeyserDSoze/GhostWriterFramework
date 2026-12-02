@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { builtinWildcards, readOutlineChapter, readWildcardReply, serializeOutlineChapter, loadBookSnapshot } from "narrarium-engine";
+import { builtinTeamProfiles, readOutlineChapter, serializeOutlineChapter, loadBookSnapshot, type WildcardIdea } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 
 const mocks = vi.hoisted(() => ({ complete: vi.fn(), read: vi.fn(), update: vi.fn() }));
@@ -13,8 +13,9 @@ import { DEFAULT_SETTINGS } from "@/types/settings";
 // and the chapter's entry of the Synopsis with them, the author's entry from then on.
 
 const target = { kind: "chapter" as const, label: "Chapter 1: Arrival", chapter: 1 };
-const subversive = builtinWildcards("en").find((profile) => profile.slug === "subversive")!;
-const ideas = readWildcardReply({ items: [{ title: "Tell it from the tide", idea: "The tide narrates the night.", why: "w", changes: "c", risk: "r", audacity: 8 }, { title: "Orrin acts", idea: "Orrin has a plan.", why: "w", changes: "c", risk: "r", audacity: 6 }] }, subversive, { target, consultation: "room-x" }).ideas;
+const subversive = builtinTeamProfiles("en").find((profile) => profile.slug === "subversive")!;
+const idea = (title: string, text: string): WildcardIdea => ({ id: `idea-${title.length}`, kind: "idea", persona: { id: subversive.id, slug: subversive.slug, name: subversive.name, group: subversive.family }, title, idea: text, why: "w", changes: { chapters: [], secrets: [], summary: "c" }, risk: "r", audacity: 8, advisory: true });
+const ideas = [idea("Tell it from the tide", "The tide narrates the night."), idea("Orrin acts", "Orrin has a plan.")];
 const NOW = new Date("2026-11-28T10:00:00.000Z");
 
 beforeEach(() => {
@@ -41,7 +42,7 @@ describe("applying the ideas of the room", () => {
     expect(entry.origin).toBe("author");
     expect(entry.digest).toBeUndefined();
     expect(entry.title).toBe("Arrival");
-    expect(entry.body).toBe("Mira arrives.\n\nIdeas from the room (Fuori dal coro), accepted on 2026-11-28:\n- Tell it from the tide: The tide narrates the night.\n- Orrin acts: Orrin has half a plan.");
+    expect(entry.body).toBe("Mira arrives.\n\nIdeas of the Provocateurs, accepted on 2026-11-28:\n- Tell it from the tide: The tide narrates the night.\n- Orrin acts: Orrin has half a plan.");
     expect(await outlineEntryWithIdeas({ store, chapter: 2, ideas: accepted, language: "en" })).toBeNull();
   });
 
@@ -62,7 +63,7 @@ describe("applying the ideas of the room", () => {
     expect(options).toMatchObject({ label: "wildcards:apply" });
     expect(messages[0].content).toContain("Short, dark sentences.");
     expect(messages[0].content).toContain("Never reveal a secret before its time.");
-    expect(messages[1].content).toContain("IDEAS ACCEPTED FROM THE ROOM");
+    expect(messages[1].content).toContain("IDEAS ACCEPTED FROM THE PROVOCATEURS AND THE GUARDIANS");
     expect(messages[1].content).toContain("Tell it from the tide (The Subversive): The tide narrates the night.");
     expect(messages[1].content).toContain("The quay shone.");
   });

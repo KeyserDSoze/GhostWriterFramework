@@ -65,6 +65,14 @@ test("maps every application route family to an explicit context kind", () => {
   for (const [path, kind] of routeCases) expect(parseAppRoute(path).kind, path).toBe(kind);
 });
 
+test("the Scripts of a written chapter are a page of its folder; a chapter only planned in the Synopsis (`/scripting/<n>`) is named by its number", () => {
+  expect(parseAppRoute("/app/books/book/scripting/003-the-key")).toEqual({ kind: "chapter", bookId: "book", chapterId: "003-the-key" });
+  expect(parseAppRoute("/app/books/book/scripting/7")).toEqual({ kind: "book-scripting", bookId: "book", chapterNumber: 7 });
+  expect(parseAppRoute("/app/books/book/scripting")).toEqual({ kind: "book-scripting", bookId: "book" });
+  const structure = { title: "The Glass Harbor", chapters: [] } as unknown as Parameters<typeof buildContextSummary>[2];
+  expect(buildContextSummary({ kind: "book-scripting", bookId: "book", chapterNumber: 7 }, null, structure, null, null)).toBe("The Scripts of chapter 7 of The Glass Harbor, a chapter only planned in the Synopsis so far: its Scripts are made from its entry.");
+});
+
 test("book route titles and summaries describe the actual page", () => {
   const structure = { title: "My Book", chapters: [] } as any;
   const book = { name: "My Book" } as any;

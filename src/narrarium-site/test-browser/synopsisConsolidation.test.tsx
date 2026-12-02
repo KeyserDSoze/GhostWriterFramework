@@ -171,9 +171,25 @@ describe("the AI of an entry is a menu of its own (B02)", () => {
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     fireEvent.keyDown(trigger, { key: "Enter" });
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([t("outline.assist.develop"), t("outline.assist.check")]);
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([t("outline.assist.develop"), t("outline.assist.check"), t("environments.regenerate.action")]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: t("outline.assist.develop") }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(t("outline.assist.developTitle", { number: 2 }));
+  });
+
+  it("B05: «Regenerate with a prompt» is in the menu of the entry, on a consolidated entry too, and opens its dialog (no AI call until the author asks)", async () => {
+    await open();
+    fireEvent.click(within(entryOf(1)).getByRole("button", { name: t("environments.consolidation.consolidateEntry", { number: 1 }) }));
+    await waitFor(() => expect(within(entryOf(1)).getByText(t("environments.consolidation.readOnly"))).toBeInTheDocument());
+    const trigger = within(entryOf(1)).getByRole("button", { name: t("outline.entry.aiActions", { number: 1 }) });
+    expect(trigger).not.toBeDisabled();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: t("outline.assist.develop") })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: t("environments.regenerate.action") }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(t("environments.regenerate.consolidated"));
+    expect(within(dialog).getByRole("button", { name: t("environments.regenerate.generate") })).toBeDisabled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
   it("saves an entry written by hand with no AI call", async () => {

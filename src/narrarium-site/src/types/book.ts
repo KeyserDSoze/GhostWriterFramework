@@ -84,6 +84,8 @@ export interface Paragraph {
   revision?: string;
   /** Optional paragraph-level ghostwriter slug from paragraph frontmatter. */
   ghostwriter?: string;
+  /** The stable uid of the scene (`uid` of its frontmatter, D16), when it has one. */
+  uid?: string;
   draftPath?: string;
   scriptPath?: string;
   evaluationPath?: string;
@@ -101,6 +103,8 @@ export interface Chapter {
   title: string;
   /** Optional chapter-level ghostwriter slug from chapter.md frontmatter. */
   ghostwriter?: string;
+  /** The stable uid of the chapter (`uid` of chapter.md, D16), when it has one: the same as its Synopsis entry's. */
+  uid?: string;
   paragraphs: Paragraph[];
   draftPath?: string;
   auditPath?: string;

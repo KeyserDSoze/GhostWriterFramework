@@ -2,10 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Sparkles } from "lucide-react";
 import {
-  WILDCARD_MAX_VOICES, WILDCARD_PRESETS, loadBookSnapshot, wildcardMaterial, wildcardRoomContext, wildcardTargetLabel,
-  type BookSnapshot, type WildcardConsultResult, type WildcardPresetId, type WildcardProfile, type WildcardTarget,
+  TEAM_FAMILIES, TEAM_MAX_VOICES, TEAM_ROOM_PRESETS, loadBookSnapshot, wildcardMaterial, wildcardRoomContext, wildcardTargetLabel,
+  type BookSnapshot, type TeamProfile, type TeamRoomPresetId, type WildcardConsultResult, type WildcardTarget,
 } from "narrarium-engine";
-import "@/i18n/wildcards";
+import "@/i18n/team";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -23,22 +23,23 @@ import { useWildcardsDialogStore, type WildcardsRequest, type WildcardsSelection
 import { resolveWorkingCopyToken } from "@/types/settings";
 import { acceptedIdeas, outlineEntryWithIdeas, readSceneBody, recordWildcardDecisions, rewriteWithIdeas, writeSceneBody, type WildcardChoice } from "@/wildcards/applyIdeas";
 import { consultBookRoom, roomEstimate } from "@/wildcards/roomRunner";
-import { loadWildcardRoom } from "@/wildcards/wildcardFiles";
+import { loadTeamLayers } from "@/team/teamFiles";
 
 /**
- * «Out-of-the-box ideas…»: the room consulted on a selection, a scene or a chapter. The author chooses who is asked (a preset or the voices one by one) and,
+ * «Ask the team…»: the Provocateurs and the Guardians consulted on a selection, a scene or a chapter. The author chooses who is asked (a room or the voices one
+ * by one, by family) and,
  * if they want, a question, and sees what it will cost; the voices answer, and their ideas are in a table where each is accepted or skipped; one button
  * records the decisions in the journal of the room and hands the accepted ideas on: a rewrite of the selection or of the scene by its ghostwriter, or the
  * chapter's entry of the Synopsis, each shown as a difference that the author keeps or not. Loaded only when it is open.
  */
 
 type Phase = "loading" | "choose" | "running" | "review" | "error";
-type Choice = WildcardPresetId | "custom";
+type Choice = TeamRoomPresetId | "custom";
 
 interface Loaded {
   snapshot: BookSnapshot;
   target: WildcardTarget;
-  room: WildcardProfile[];
+  room: TeamProfile[];
   materialChars: number;
   contextChars: number;
 }
@@ -106,8 +107,8 @@ export function WildcardsDialog() {
         const snapshot = await loadBookSnapshot(store);
         const base = resolveTarget(snapshot, request);
         const target: WildcardTarget = { ...base, label: wildcardTargetLabel(base, snapshot) };
-        const [{ room }, material, context] = await Promise.all([
-          loadWildcardRoom({ settings, token, book, branch, structure: structure ?? null }),
+        const [{ team: room }, material, context] = await Promise.all([
+          loadTeamLayers({ settings, language, book, branch }),
           wildcardMaterial(store, snapshot, target, request.selection?.text),
           wildcardRoomContext(store, snapshot, target),
         ]);
@@ -128,17 +129,17 @@ export function WildcardsDialog() {
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const voices = useMemo(() => {
-    if (!loaded) return [] as WildcardProfile[];
-    const slugs = choice === "custom" ? chosen : WILDCARD_PRESETS.find((preset) => preset.id === choice)?.slugs ?? [];
-    return slugs.map((slug) => loaded.room.find((profile) => profile.slug === slug)).filter((profile): profile is WildcardProfile => Boolean(profile)).slice(0, WILDCARD_MAX_VOICES);
+    if (!loaded) return [] as TeamProfile[];
+    const ids = choice === "custom" ? chosen : TEAM_ROOM_PRESETS.find((preset) => preset.id === choice)?.ids ?? [];
+    return ids.map((voice) => loaded.room.find((profile) => profile.id === voice)).filter((profile): profile is TeamProfile => Boolean(profile)).slice(0, TEAM_MAX_VOICES);
   }, [choice, chosen, loaded]);
 
-  const estimate = loaded && voices.length ? roomEstimate(settings, { voices: voices.length, materialChars: loaded.materialChars, contextChars: loaded.contextChars }) : null;
+  const estimate = loaded && voices.length ? roomEstimate(settings, { voices: voices.length, materialChars: loaded.materialChars, contextChars: loaded.contextChars, family: voices.every((voice) => voice.family === "guardian") ? "guardian" : "provocateur" }) : null;
   const money = (value: number) => new Intl.NumberFormat(i18n.language, { style: "currency", currency: estimate?.cost?.currency || settings.costCurrency || "USD", maximumFractionDigits: value < 0.1 ? 3 : 2 }).format(value);
   const estimateText = estimate
     ? estimate.cost
-      ? t("wildcards.dialog.estimate", { calls: estimate.calls.min === estimate.calls.max ? estimate.calls.min : `${estimate.calls.min}–${estimate.calls.max}`, cost: `${money(estimate.cost.min)}–${money(estimate.cost.max)}` })
-      : t("wildcards.dialog.estimateNoPrice", { calls: `${estimate.calls.min}–${estimate.calls.max}` })
+      ? t("team.dialog.estimate", { calls: estimate.calls.min === estimate.calls.max ? estimate.calls.min : `${estimate.calls.min}–${estimate.calls.max}`, cost: `${money(estimate.cost.min)}–${money(estimate.cost.max)}` })
+      : t("team.dialog.estimateNoPrice", { calls: `${estimate.calls.min}–${estimate.calls.max}` })
     : "";
 
   function onOpenChange(open: boolean) {
@@ -161,8 +162,8 @@ export function WildcardsDialog() {
         panel: loaded.room,
         target: loaded.target,
         ...(request.selection ? { material: request.selection.text } : {}),
-        ...(choice === "custom" ? { voices: voices.map((voice) => voice.slug) } : { preset: choice }),
-        maxVoices: WILDCARD_MAX_VOICES,
+        ...(choice === "custom" ? { voices: voices.map((voice) => voice.id) } : { preset: choice }),
+        maxVoices: TEAM_MAX_VOICES,
         ...(question.trim() ? { question: question.trim() } : {}),
         by: "author",
         signal: controller.signal,
@@ -183,7 +184,7 @@ export function WildcardsDialog() {
     const decided = await recordWildcardDecisions({ token, book, branch, entry: result.entry, choices, language });
     const accepted = acceptedIdeas(decided);
     const counts = { accepted: accepted.length, skipped: Object.values(choices).filter((value) => value === "skip").length };
-    const recorded = t("wildcards.review.applied", counts);
+    const recorded = t("team.review.applied", counts);
     if (!accepted.length) return recorded;
     const store = createBrowserBookStore(book, branch);
     const chapter = loaded.snapshot.chapters.find((entry) => entry.number === loaded.target.chapter);
@@ -191,11 +192,11 @@ export function WildcardsDialog() {
     const diff = useGenerateDiffStore.getState();
     if (request.target.kind === "chapter") {
       const entry = await outlineEntryWithIdeas({ store, chapter: loaded.target.chapter!, ideas: accepted, language });
-      if (!entry) return `${recorded} ${t("wildcards.review.noEntry", { chapter: loaded.target.chapter })}`;
+      if (!entry) return `${recorded} ${t("team.review.noEntry", { chapter: loaded.target.chapter })}`;
       close();
       toast({ title: recorded });
       void diff.start(async () => ({
-        title: t("wildcards.review.entryTitle", { chapter: loaded.target.chapter }),
+        title: t("team.review.entryTitle", { chapter: loaded.target.chapter }),
         oldText: entry.oldText,
         newText: entry.newText,
         apply: async () => {
@@ -212,20 +213,20 @@ export function WildcardsDialog() {
       close();
       toast({ title: recorded });
       void diff.start(async () => ({
-        title: t("wildcards.review.rewriteTitle"),
+        title: t("team.review.rewriteTitle"),
         oldText: selection.text,
         newText: await rewriteWithIdeas({ settings, store, snapshot: loaded.snapshot, chapter, ...(paragraph ? { paragraph } : {}), text: selection.text, ideas: accepted, language, kind: "selection" }),
-        apply: async () => replaceSelection(selection, useGenerateDiffStore.getState().newText, t("wildcards.review.stale")),
+        apply: async () => replaceSelection(selection, useGenerateDiffStore.getState().newText, t("team.review.stale")),
       }));
       return recorded;
     }
     if (!paragraph) return recorded;
-    if (useSaveStore.getState().current?.dirty) throw new Error(t("wildcards.review.unsaved"));
+    if (useSaveStore.getState().current?.dirty) throw new Error(t("team.review.unsaved"));
     const scene = await readSceneBody({ token, book, branch, path: paragraph.path });
     close();
     toast({ title: recorded });
     void diff.start(async () => ({
-      title: t("wildcards.review.rewriteTitle"),
+      title: t("team.review.rewriteTitle"),
       oldText: scene.body,
       newText: await rewriteWithIdeas({ settings, store, snapshot: loaded.snapshot, chapter, paragraph, text: scene.body, ideas: accepted, language, kind: "paragraph" }),
       apply: async () => {
@@ -236,31 +237,31 @@ export function WildcardsDialog() {
     return recorded;
   }
 
-  const applyLabel = request?.target.kind === "selection" ? t("wildcards.review.applySelection") : request?.target.kind === "paragraph" ? t("wildcards.review.applyParagraph") : t("wildcards.review.applyChapter");
+  const applyLabel = request?.target.kind === "selection" ? t("team.review.applySelection") : request?.target.kind === "paragraph" ? t("team.review.applyParagraph") : t("team.review.applyChapter");
   const label = loaded?.target.label ?? "";
 
   return (
     <Dialog open={Boolean(request)} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto" data-wildcards-dialog="">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-primary" aria-hidden />{t("wildcards.dialog.title")}</DialogTitle>
-          <DialogDescription>{t("wildcards.dialog.description", { target: label || "…" })}</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-primary" aria-hidden />{t("team.dialog.title")}</DialogTitle>
+          <DialogDescription>{t("team.dialog.description", { target: label || "…" })}</DialogDescription>
         </DialogHeader>
 
-        {phase === "loading" && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("wildcards.dialog.loading")}</p>}
-        {phase === "error" && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive" role="alert">{t("wildcards.dialog.failed", { reason: error })}</p>}
+        {phase === "loading" && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("team.dialog.loading")}</p>}
+        {phase === "error" && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive" role="alert">{t("team.dialog.failed", { reason: error })}</p>}
 
         {phase === "choose" && loaded && (
           <div className="space-y-4">
             <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">{t("wildcards.dialog.who")}</legend>
+              <legend className="text-sm font-medium">{t("team.dialog.who")}</legend>
               <div className="grid gap-2 sm:grid-cols-2">
-                {[...WILDCARD_PRESETS.map((preset) => preset.id), "custom" as const].map((value) => (
+                {[...TEAM_ROOM_PRESETS.map((preset) => preset.id), "custom" as const].map((value) => (
                   <label key={value} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${choice === value ? "border-primary bg-primary/5" : "border-field"}`}>
                     <input type="radio" name={`${id}-preset`} value={value} checked={choice === value} onChange={() => setChoice(value)} className="mt-1 accent-primary" />
                     <span>
-                      <span className="block font-medium">{value === "custom" ? t("wildcards.dialog.custom") : t(`wildcards.presets.${value}`)}</span>
-                      {value !== "custom" && <span className="block text-xs text-muted-foreground">{(WILDCARD_PRESETS.find((preset) => preset.id === value)?.slugs ?? []).map((slug) => loaded.room.find((profile) => profile.slug === slug)?.name ?? slug).join(", ")}</span>}
+                      <span className="block font-medium">{value === "custom" ? t("team.dialog.custom") : t(`team.presets.${value}`)}</span>
+                      {value !== "custom" && <span className="block text-xs text-muted-foreground">{(TEAM_ROOM_PRESETS.find((preset) => preset.id === value)?.ids ?? []).map((voice) => loaded.room.find((profile) => profile.id === voice)?.name ?? voice).join(", ")}</span>}
                     </span>
                   </label>
                 ))}
@@ -268,18 +269,18 @@ export function WildcardsDialog() {
             </fieldset>
             {choice === "custom" && (
               <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">{t("wildcards.dialog.voicesLabel")}</legend>
-                <p className="text-xs text-muted-foreground">{t("wildcards.dialog.voicesHint")}</p>
-                {(["provocateur", "sentinel"] as const).map((group) => (
-                  <div key={group} className="space-y-1">
-                    <p className="text-xs font-semibold">{t(`wildcards.filters.${group}`)}</p>
+                <legend className="text-sm font-medium">{t("team.dialog.voicesLabel")}</legend>
+                <p className="text-xs text-muted-foreground">{t("team.dialog.voicesHint")}</p>
+                {TEAM_FAMILIES.map((family) => (
+                  <div key={family} className="space-y-1" data-team-family={family}>
+                    <p className="text-xs font-semibold">{t(`team.families.${family}`)}</p>
                     <ul className="flex flex-wrap gap-2">
-                      {loaded.room.filter((profile) => profile.group === group).map((profile) => {
-                        const checked = chosen.includes(profile.slug);
+                      {loaded.room.filter((profile) => profile.family === family).map((profile) => {
+                        const checked = chosen.includes(profile.id);
                         return (
                           <li key={profile.id}>
                             <label className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${checked ? "border-primary bg-primary/10" : "border-field"}`}>
-                              <input type="checkbox" checked={checked} disabled={!checked && chosen.length >= WILDCARD_MAX_VOICES} onChange={() => setChosen((current) => (checked ? current.filter((slug) => slug !== profile.slug) : [...current, profile.slug]))} className="accent-primary" />
+                              <input type="checkbox" checked={checked} disabled={!checked && chosen.length >= TEAM_MAX_VOICES} onChange={() => setChosen((current) => (checked ? current.filter((voice) => voice !== profile.id) : [...current, profile.id]))} className="accent-primary" />
                               {profile.name}
                             </label>
                           </li>
@@ -291,32 +292,32 @@ export function WildcardsDialog() {
               </fieldset>
             )}
             <div className="grid gap-2">
-              <Label htmlFor={`${id}-question`}>{t("wildcards.dialog.question")}</Label>
+              <Label htmlFor={`${id}-question`}>{t("team.dialog.question")}</Label>
               <Textarea id={`${id}-question`} value={question} onChange={(event) => setQuestion(event.target.value)} aria-describedby={`${id}-question-hint`} className="min-h-16" />
-              <p id={`${id}-question-hint`} className="text-xs text-muted-foreground">{t("wildcards.dialog.questionHint")}</p>
+              <p id={`${id}-question-hint`} className="text-xs text-muted-foreground">{t("team.dialog.questionHint")}</p>
             </div>
-            {voices.length ? <p className="text-sm" data-wildcards-estimate="">{estimateText}</p> : <p className="text-sm text-destructive">{t("wildcards.dialog.noVoices")}</p>}
+            {voices.length ? <p className="text-sm" data-wildcards-estimate="">{estimateText}</p> : <p className="text-sm text-destructive">{t("team.dialog.noVoices")}</p>}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("wildcards.dialog.cancel")}</Button>
-              <Button onClick={() => void ask()} disabled={!voices.length}><Sparkles className="mr-1 h-4 w-4" aria-hidden />{t("wildcards.dialog.ask")}</Button>
+              <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("team.dialog.cancel")}</Button>
+              <Button onClick={() => void ask()} disabled={!voices.length}><Sparkles className="mr-1 h-4 w-4" aria-hidden />{t("team.dialog.ask")}</Button>
             </div>
           </div>
         )}
 
         {phase === "running" && (
           <div className="space-y-2" role="status" aria-live="polite">
-            <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("wildcards.dialog.asking")}</p>
+            <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("team.dialog.asking")}</p>
             <ul className="space-y-1 text-sm">
-              {voices.map((voice) => <li key={voice.slug}>{voice.name}: {t(`wildcards.dialog.${progress[voice.slug] === "ok" ? "done" : progress[voice.slug] === "failed" ? "failedVoice" : progress[voice.slug] === "skipped" ? "skipped" : "running"}`)}</li>)}
+              {voices.map((voice) => <li key={voice.slug}>{voice.name}: {t(`team.dialog.${progress[voice.slug] === "ok" ? "done" : progress[voice.slug] === "failed" ? "failedVoice" : progress[voice.slug] === "skipped" ? "skipped" : "running"}`)}</li>)}
             </ul>
           </div>
         )}
 
         {phase === "review" && result && (
           <div className="space-y-3">
-            {result.ideas.length ? null : <p className="text-sm text-muted-foreground">{t("wildcards.dialog.none")}</p>}
+            {result.ideas.length ? null : <p className="text-sm text-muted-foreground">{t("team.dialog.none")}</p>}
             <WildcardIdeasReview result={result} applyLabel={applyLabel} onApply={apply} disabled={!loaded} />
-            <div className="flex justify-end"><Button variant="ghost" onClick={() => onOpenChange(false)}>{t("wildcards.dialog.close")}</Button></div>
+            <div className="flex justify-end"><Button variant="ghost" onClick={() => onOpenChange(false)}>{t("team.dialog.close")}</Button></div>
           </div>
         )}
       </DialogContent>

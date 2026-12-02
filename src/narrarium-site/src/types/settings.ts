@@ -2,6 +2,8 @@ import { resolveGitHubCredentialValue, type ResolvedGitHubCredential } from "@/g
 import type { AiApiProtocol, AiRetryPolicyOverride, AutopilotPresetId } from "narrarium-engine";
 import type { AnnotationAccountSettings } from "@/annotations/accountTags";
 import type { WildcardAccountSettings } from "@/wildcards/accountWildcards";
+import type { TeamAccountSettings } from "narrarium-engine";
+import type { ResearcherAccountSettings } from "@/research/accountResearchers";
 
 // ─── Azure OpenAI ────────────────────────────────────────────────────────────
 
@@ -22,7 +24,7 @@ export type AIProviderType = "azure_openai" | "openai" | "m365_copilot" | "githu
  * - brainstorming: Brainstorming, the Copilot's mode on the Synopsis page (it follows the Copilot while it has no route of its own)
  * - simple-tasks: cheap micro-decisions (yes/no confirmation, tiny classifications)
  * - review: evaluations and editorial scoring
- * - wildcards: the room of the wildcards («Fuori dal coro»), who propose and check (it follows the review while it has no route of its own)
+ * - wildcards: the route of the old container of the voices, before the Provocateurs and the Guardians: they follow it while they have no route of their own
  * - provocateurs, guardians, brainstormer, ghostwriter, researchers, auditors: the families of the editorial team, each with a route of its own; while it has none, each
  *   follows the task it used before (`CAPABILITY_FOLLOWS`)
  * - script, merge: the Ghostwriter in Scripting and the merge of two versions; while they have no route of their own they follow the Default route, which they used
@@ -147,6 +149,11 @@ export interface ChatModel {
    * sets it (the checkbox of the model's row sets `true`), and the page sets it when the provider says so (the engine's `model-learned`, which says which). Any other value has no effect.
    */
   noThinkingWithTools?: true | "none";
+  /**
+   * Whether the model searches the web on its own, as the author declares it (the engine's `webAccess`): `native` (an online or «search» model), `none`. Absent:
+   * what the engine knows of its name. An AI-only research never uses a model that searches the web on its own, fallbacks included (B40, B41).
+   */
+  webAccess?: "native" | "none";
   /**
    * Whether the model caches the start of the prompts it is sent (the engine's `AiPromptCaching`): `supported` and `unsupported` are the author's word (`unsupported`: no hint is sent to the provider and
    * no saving is counted on); `learned` is what a host that keeps its own configuration (a personal server) may set when a response of the model reported tokens served from its cache. This page never sets it:
@@ -672,6 +679,10 @@ export interface DeepSearchProviderSettings {
   braveApiKey: string;
   tavilyApiKey: string;
   /** Existing Cloudflare content proxy base URL, if configured. */
+  /**
+   * @deprecated The address of a proxy that read result pages for the browser. The research no longer uses one (D17: the pages are read by the personal
+   * server, never through a third party) and Settings no longer shows it; it is kept, empty, so that the settings of an older client keep their shape.
+   */
   contentProxyBaseUrl: string;
   routes: Record<ResearchRoutableIntent, DeepSearchIntentRoute>;
 }
@@ -798,10 +809,20 @@ export interface AppSettings {
    */
   annotations?: AnnotationAccountSettings;
   /**
-   * The wildcards of the account («Fuori dal coro»), for every book: each the text of its file (`wildcards/<slug>.md`), with tombstones for the deleted
-   * ones. Absent: none of the author's own. An older client keeps the field as it is.
+   * The author's old voices (the container before the Provocateurs and the Guardians), for every book: read and moved into `team` (D10), each left as a
+   * tombstone marked `migratedTo`. An older client keeps the field as it is.
    */
   wildcards?: WildcardAccountSettings;
+  /**
+   * The author's Provocateurs and Guardians, for every book: for each family the text of each profile's file (`provocateurs/<slug>.md`,
+   * `guardians/<slug>.md`), with tombstones for the deleted ones. Absent: none of the author's own. An older client keeps the field as it is.
+   */
+  team?: TeamAccountSettings;
+  /**
+   * The researchers of the account, for every book: each the text of its file (`researchers/<slug>.md`), with tombstones for the deleted ones. A saga's and a
+   * book's own change them in turn (built-in → account → saga → book). Absent: none of the author's own. An older client keeps the field as it is.
+   */
+  researchers?: ResearcherAccountSettings;
   azureOpenAI: AzureOpenAIConfig;
   aiIntegrations: AIIntegration[];
   defaultWritingIntegrationId?: string;
@@ -897,7 +918,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deepSearch: {
     braveApiKey: "",
     tavilyApiKey: "",
-    contentProxyBaseUrl: (typeof import.meta !== "undefined" ? ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_RESEARCH_FETCH_PROXY ?? "") : ""),
+    contentProxyBaseUrl: "",
     routes: {
       news: { primary: "gdelt", fallbacks: [] },
       encyclopedia: { primary: "wikipedia", fallbacks: ["wikidata"] },

@@ -91,7 +91,9 @@ test("every preset, mode, status, role, phase and scope of the engine, and every
   for (const who of ["author", "autopilot", "mcp", "brainstorming", "server"]) assert.ok(english.has(`editorialRuns.who.${who}`), who);
   for (const origin of ["base", "round", "final"]) assert.ok(english.has(`editorialRuns.view.origin.${origin}`), origin);
   // Why an auditor is not offered for a run: every reason `selectAuditors` gives.
-  for (const reason of ["disabled", "invalid", "not_applicable", "not_in_mode", "covered", "budget", "unknown"]) assert.ok(english.has(`editorialRuns.auditorSkip.${reason}`), reason);
+  for (const reason of ["disabled", "invalid", "not_applicable", "not_in_mode", "budget", "unknown"]) assert.ok(english.has(`editorialRuns.auditorSkip.${reason}`), reason);
+  // An auditor never covers a Guardian (B37): the engine gives no such reason, and no words are left for it.
+  assert.equal(english.has("editorialRuns.auditorSkip.covered"), false);
 });
 
 test("every problem of the engine the launcher recognises has its words", () => {

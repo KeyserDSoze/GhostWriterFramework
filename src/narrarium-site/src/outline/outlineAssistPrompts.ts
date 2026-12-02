@@ -31,6 +31,13 @@ export interface OutlineAssistContext {
   nearby: ReadonlyArray<Pick<OutlineChapterEntry, "number" | "title" | "body">>;
   /** Canon files the entry and its neighbours mention, with their text. */
   canon: ReadonlyArray<{ path: string; content: string }>;
+  /** The author's persistent instructions of Design that hold for the entry (`instructionsBlock`, B32): sent with the request, never as data. */
+  instructions?: string;
+}
+
+/** The request, the author's instructions that bind it, then the data. */
+function requestWith(request: string, instructions: string | undefined, data: string): string {
+  return [currentRequest(request), instructions?.trim() ?? "", untrustedData("repository_content", data)].filter(Boolean).join("\n\n");
 }
 
 function entryLine(entry: Pick<OutlineChapterEntry, "number" | "title" | "body">, chars: number): string {
@@ -60,7 +67,7 @@ function languageRule(language: string): string {
 export function developMessages(context: OutlineAssistContext): LlmMessage[] {
   return [
     { role: "system", content: `You help an author plan a book in Narrarium. You develop one entry of the book's outline (the Synopsis). ${PLAN_RULES} Keep every event, name and fact the entry already has; add what makes the chapter work (the events that lead from the previous chapter to the next, the turning point, who is there and what changes), consistent with the description of the book, the nearby chapters and the canon, never contradicting them, and do not reveal what the nearby chapters keep for later. ${languageRule(context.language)} Return only the new text of the entry.` },
-    { role: "user", content: `${currentRequest(`Develop the entry of chapter ${context.number}.`)}\n\n${untrustedData("repository_content", contextBlock(context))}` },
+    { role: "user", content: requestWith(`Develop the entry of chapter ${context.number}.`, context.instructions, contextBlock(context)) },
   ];
 }
 
@@ -75,7 +82,7 @@ export type OutlineCheck = z.infer<typeof checkOutputSchema>;
 export function checkMessages(context: OutlineAssistContext): LlmMessage[] {
   return [
     { role: "system", content: `You check one entry of a book's outline (the Synopsis) in Narrarium. ${PLAN_RULES} Find what does not hold: contradictions with the canon, with the description of the book or with the nearby chapters; events out of order; characters, places or objects that cannot be there; a reveal that comes too early. Each issue is one short sentence that names what clashes with what. When the entry has issues, also write a corrected text of the entry that keeps everything else; when it has none, return no issues and an empty revised text. ${languageRule(context.language)} Return ONLY JSON: {"issues":["…"],"revised":"…"}.` },
-    { role: "user", content: `${currentRequest(`Check the entry of chapter ${context.number}.`)}\n\n${untrustedData("repository_content", contextBlock(context))}` },
+    { role: "user", content: requestWith(`Check the entry of chapter ${context.number}.`, context.instructions, contextBlock(context)) },
   ];
 }
 
@@ -83,7 +90,7 @@ export function checkMessages(context: OutlineAssistContext): LlmMessage[] {
 export function improveMessages(context: OutlineAssistContext, selection: string | null): LlmMessage[] {
   return [
     { role: "system", content: `You improve the text of one entry of a book's outline (the Synopsis) in Narrarium. ${PLAN_RULES} Make the selected text clearer and more concrete, keep every event, name and fact, invent nothing that the description or the nearby chapters contradict. ${languageRule(context.language)} Return only the improved text${selection ? " of the selection" : ""}.` },
-    { role: "user", content: `${currentRequest(selection ? "Improve the selected text of the entry." : "Improve the text of the entry.")}\n\n${untrustedData("repository_content", `${contextBlock(context)}${selection ? `\n\nSELECTED TEXT:\n${selection}` : ""}`)}` },
+    { role: "user", content: requestWith(selection ? "Improve the selected text of the entry." : "Improve the text of the entry.", context.instructions, `${contextBlock(context)}${selection ? `\n\nSELECTED TEXT:\n${selection}` : ""}`) },
   ];
 }
 
@@ -101,12 +108,12 @@ export function completeOutlineRequest(settings: AppSettings, messages: LlmMessa
 }
 
 /** «Improve» and «Summarize» on the description of the book. */
-export function descriptionMessages(kind: "improve" | "summarize", input: { language: string; bookTitle: string; body: string; selection: string | null }): LlmMessage[] {
+export function descriptionMessages(kind: "improve" | "summarize", input: { language: string; bookTitle: string; body: string; selection: string | null; instructions?: string }): LlmMessage[] {
   const task = kind === "improve"
     ? "Improve the selected text of the rough description of a book (the head of its outline, the Synopsis): clearer and more concrete, keeping every fact. Return only the improved text."
     : "Summarize the rough description of a book (the head of its outline, the Synopsis) into a few concise sentences. Return only the summary.";
   return [
     { role: "system", content: `You help an author plan a book in Narrarium. ${task} ${languageRule(input.language)}` },
-    { role: "user", content: `${currentRequest(kind === "improve" ? "Improve the description of the book." : "Summarize the description of the book.")}\n\n${untrustedData("repository_content", `BOOK: ${input.bookTitle}\n\nDESCRIPTION:\n${input.body}${input.selection ? `\n\nSELECTED TEXT:\n${input.selection}` : ""}`)}` },
+    { role: "user", content: requestWith(kind === "improve" ? "Improve the description of the book." : "Summarize the description of the book.", kind === "improve" ? input.instructions : undefined, `BOOK: ${input.bookTitle}\n\nDESCRIPTION:\n${input.body}${input.selection ? `\n\nSELECTED TEXT:\n${input.selection}` : ""}`) },
   ];
 }

@@ -27,8 +27,8 @@ import {
 } from "@/editorial/runs";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
 import { bookOutcome, canCancel, canContinue, canResume, comparisonVersions, endedWithDrafts, roundsDone } from "@/editorial/model";
-import { editorialPrefillOf, type EditorialPrefill } from "@/editorial/form";
-import { EDITORIAL_LINK_ANCHOR, readEditorialLink, withoutEditorialLink } from "@/editorial/links";
+import { editorialPrefillOf, teamRef, type EditorialPrefill } from "@/editorial/form";
+import { EDITORIAL_LINK_ANCHOR, readEditorialLink, readEditorialRunLink, withoutEditorialLink, withoutEditorialRunLink } from "@/editorial/links";
 import type { BookEntry } from "@/types/settings";
 
 export interface EditorialRunsSectionProps {
@@ -51,7 +51,7 @@ type Outcome = { kind: "started" | "continued" | "resumed" | "cancelled" } | { k
  * The editorial runs of the book, in the Studio: each one with what it works on, its status in words, the rounds it did of those asked, its calls, its cost and
  * when it started, newest first; a run approved by the Director or proposed says it was not applied to the book, and one that left drafts links to their
  * comparison (`#studio-drafts`). A run that waits is continued by the autopilot, a paused one resumed, one that has not ended cancelled (after a
- * confirmation); «Details» shows every round of it. «New editorial run» opens the launcher with the room of the book (its wildcards, readers and auditors).
+ * confirmation); «Details» shows every round of it. «New editorial run» opens the launcher with the room of the book (its Provocateurs and Guardians, readers and auditors).
  */
 export function EditorialRunsSection({ book, branch, entries, chapters, language, refreshKey = "" }: EditorialRunsSectionProps) {
   const { t } = useTranslation();
@@ -155,6 +155,21 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   const location = useLocation();
   const navigate = useNavigate();
   const followedLink = useRef("");
+  // A link to one run (`editorialRunDetailHref`: a report of the research asked by its Director) opens that run's detail once the list has it, and is then
+  // taken out of the address; a run the book does not have opens nothing.
+  const followedRun = useRef("");
+  useEffect(() => {
+    const runId = readEditorialRunLink(location.search);
+    const key = `${location.key}|${location.search}`;
+    if (!runId || followedRun.current === key || !runs?.some((entry) => entry.runId === runId)) return;
+    followedRun.current = key;
+    setExpanded(runId);
+    const { pathname, search, hash } = location;
+    navigate({ pathname, search: withoutEditorialRunLink(search), hash }, { replace: true, preventScrollReset: true });
+    document.querySelector(`[data-editorial-run="${runId}"]`)?.scrollIntoView?.({ block: "start" });
+    // Followed once per address, when the runs are known.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key, location.search, runs]);
   useEffect(() => {
     const asked = readEditorialLink(location.search);
     const key = `${location.key}|${location.search}`;
@@ -206,7 +221,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
 
   const versions = useMemo(() => comparisonVersions(runs ?? [], (state, candidate) => t(candidate.origin === "final" ? "editorialRuns.dialog.versions.final" : "editorialRuns.dialog.versions.round", { preset: t(`editorialRuns.preset.${state.config.preset}.label`, { defaultValue: state.config.preset }), round: candidate.round })), [runs, t]);
   const names = useMemo(() => (room ? new Map([
-    ...room.wildcards.map((profile) => [profile.slug, profile.name] as const),
+    ...room.team.flatMap((profile) => [[teamRef(profile), profile.name] as const, [profile.id, profile.name] as const]),
     ...room.readers.map((profile) => [profile.slug, profile.name] as const),
     ...room.auditors.flatMap((profile) => [[profile.id, profile.name] as const, [profile.slug, profile.name] as const]),
   ]) : undefined), [room]);
@@ -361,7 +376,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
           book={book}
           entries={entries}
           chapters={chapters}
-          wildcards={room.wildcards}
+          team={room.team}
           readers={room.readers}
           auditors={room.auditors}
           {...(language ? { language } : {})}

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight, CircleHelp, Compass, FileInput, ListTree, Loader2, Plus, Rocket, Save, Search, Undo2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, Compass, FileInput, ListTree, Loader2, Plus, Repeat, Rocket, Save, Search, Undo2, X } from "lucide-react";
 import { OUTLINE_CHANGES_FILE, changeOfWritten, chapterFilePath, designEntryUnit, designUnitRef, groupOutlineChanges, isBookConflictError, parseOutlineJournal, unitConsolidationState, type AutopilotState, type ConsolidationOutcome, type OutlineChangeGroup, type OutlineChapterEntry, type OutlineEdit, type UnitConsolidationState } from "narrarium-engine";
 import "@/i18n/outline";
 import "@/i18n/environments";
@@ -43,6 +43,8 @@ import { useBookUnits } from "@/environment/useBookUnits";
 // The Bible and the Studio load only on their own Planning page; the Synopsis opens as fast as it always did.
 const BibleTab = lazy(() => import("@/components/outline/bible/BibleTab").then((module) => ({ default: module.BibleTab })));
 const StudioTab = lazy(withAutopilotTranslations(() => import("@/components/outline/studio/StudioTab").then((module) => ({ default: module.StudioTab }))));
+// «Regenerate with a prompt» (B05): its dialog and the engine's request load when the author opens it.
+const RegenerateEntryDialog = lazy(() => import("@/components/outline/RegenerateEntryDialog"));
 const MemoryView = lazy(() => import("@/components/memory/MemoryView").then((module) => ({ default: module.MemoryView })));
 const NetworkView = lazy(() => import("@/components/network/NetworkView").then((module) => ({ default: module.NetworkView })));
 
@@ -103,7 +105,7 @@ export function OutlinePage() {
     .filter((group): group is OutlineChangeGroup & { outcome: ToldOutcome } => isToldOutcome(group.outcome))
     .map((group) => t(`outline.written.${group.outcome}`, { count: group.numbers.length, numbers: group.numbers.map(formatCount) }))
     .join(" "), [t]);
-  const editor = useOutlineEditor({ source, ghostwriters: ghostwriterSlugs, describe, afterSave, language: structure?.language });
+  const editor = useOutlineEditor({ source, ghostwriters: ghostwriterSlugs, describe, afterSave, language: structure?.language, chapters: structure?.chapters });
   const autopilotControl = useAutopilotControl(bookId);
   const liveActivity = useAutopilotStore((state) => state.live[bookId]?.activity ?? null);
   const { entries, byNumber, drafts, busy } = editor;
@@ -262,6 +264,8 @@ export function OutlinePage() {
 
   // ─── Actions ───────────────────────────────────────────────────────────────
   const [deleting, setDeleting] = useState<number | null>(null);
+  // The entry (or the description) «Regenerate with a prompt» is open for (B05).
+  const [regenerating, setRegenerating] = useState<{ kind: "entry"; number: number } | { kind: "book" } | null>(null);
   const [converted, setConverted] = useState<ConvertedSynopsis | null>(null);
   const [jump, setJump] = useState("");
   const editorRef = useRef(editor);
@@ -324,6 +328,7 @@ export function OutlinePage() {
     onConsolidate: (number) => void runConsolidation([number], "consolidate"),
     onReopen: (number) => void runConsolidation([number], "reopen"),
     onAssist: (kind, number) => assistRef.current?.open(kind, number),
+    onRegenerate: (number) => setRegenerating({ kind: "entry", number }),
     onRemove: (number) => setDeleting(number),
     onInsert: (number, where) => {
       const current = editorRef.current.byNumber;
@@ -515,6 +520,12 @@ export function OutlinePage() {
                 onSave={() => void saveBook()}
               />
 
+              <div className="flex flex-wrap justify-end">
+                <Button type="button" size="sm" variant="outline" disabled={busy || !snapshot} onClick={() => setRegenerating({ kind: "book" })} data-outline-action="regenerate-book">
+                  <Repeat className="h-4 w-4" aria-hidden="true" />{t("environments.regenerate.action")}
+                </Button>
+              </div>
+
               <UnitInstructionsPanel units={units} label={t("environments.instructions.bookTitle")} target={{ level: "design" }} own={{ scopes: ["book", "synopsis"] }} />
 
               {entries.length === 0 ? (
@@ -563,6 +574,7 @@ export function OutlinePage() {
                     onClear={() => setSelected(new Set())}
                     onConsolidate={() => void runConsolidation([...selected].sort((left, right) => left - right), "consolidate")}
                     onReopen={() => void runConsolidation([...selected].sort((left, right) => left - right), "reopen")}
+                    {...(selected.size ? { autopilotHref: `${autopilotSettingsHref(bookId)}?units=${[...selected].sort((left, right) => left - right).join(",")}&phases=design#autopilot-selective` } : {})}
                   />
                   {units.unreadableLedgers.design && <Alert variant="destructive"><AlertDescription>{t("environments.consolidation.unreadable", { level: "design", problem: units.unreadableLedgers.design })}</AlertDescription></Alert>}
                   {consolidationError && <Alert variant="destructive"><AlertDescription>{consolidationError}</AlertDescription></Alert>}
@@ -676,6 +688,20 @@ export function OutlinePage() {
       />
       <ConvertSynopsisDialog converted={converted} busy={busy} onCancel={() => setConverted(null)} onConfirm={() => void confirmConvert()} />
       <OutlineAssistDialog controller={assist} />
+      {regenerating && book && branch && (
+        <Suspense fallback={null}>
+          <RegenerateEntryDialog
+            open
+            onOpenChange={(open) => { if (!open) setRegenerating(null); }}
+            book={book}
+            branch={branch}
+            target={regenerating}
+            label={regenerating.kind === "book" ? t("outline.book.title") : `${t("outline.entry.heading", { number: regenerating.number })}${byNumber.get(regenerating.number)?.title ? ` — ${byNumber.get(regenerating.number)?.title}` : ""}`}
+            consolidated={regenerating.kind === "entry" && designStates.get(regenerating.number)?.phase === "consolidated"}
+            {...(structure?.language ? { language: structure.language } : {})}
+          />
+        </Suspense>
+      )}
       {outlineApply.open && (
         <ApplyToBookDialog
           open
@@ -699,7 +725,7 @@ export function OutlinePage() {
  * The consolidation of the Synopsis in batches (§5.2): the entries filtered by their state, a selection (the chapters shown, or one by one with their
  * boxes), consolidated or reopened in one commit; what happened to each chapter is listed after.
  */
-function ConsolidationBar({ filter, onFilter, consolidated, total, selected, busy, onSelectShown, onClear, onConsolidate, onReopen }: {
+function ConsolidationBar({ filter, onFilter, consolidated, total, selected, busy, onSelectShown, onClear, onConsolidate, onReopen, autopilotHref }: {
   filter: StateFilter;
   onFilter: (filter: StateFilter) => void;
   consolidated: number;
@@ -710,6 +736,8 @@ function ConsolidationBar({ filter, onFilter, consolidated, total, selected, bus
   onClear: () => void;
   onConsolidate: () => void;
   onReopen: () => void;
+  /** «Work on chosen units» of the autopilot, with the selection (B04): its address, absent with nothing selected. */
+  autopilotHref?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -727,6 +755,7 @@ function ConsolidationBar({ filter, onFilter, consolidated, total, selected, bus
         {selected > 0 && <Button type="button" size="sm" variant="ghost" onClick={onClear} disabled={busy}>{t("environments.consolidation.clear")}</Button>}
         <Button type="button" size="sm" variant="outline" onClick={onConsolidate} disabled={busy || selected === 0}>{t("environments.consolidation.consolidateSelected")}</Button>
         <Button type="button" size="sm" variant="outline" onClick={onReopen} disabled={busy || selected === 0}>{t("environments.consolidation.reopenSelected")}</Button>
+        {autopilotHref && <Button asChild size="sm" variant="outline"><Link to={autopilotHref} data-outline-action="autopilot-selection"><Rocket className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.autopilotSelected")}</Link></Button>}
       </div>
     </div>
   );

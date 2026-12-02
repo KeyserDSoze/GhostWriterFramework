@@ -279,7 +279,7 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   const row = panel.locator(`[data-prose-scene='${SCENE}']`);
   await expect(row.locator("[data-version='final'] [data-version-text]")).toContainText(FINAL);
   await expect(row.locator("[data-version='draft'] [data-version-text]")).toContainText(DRAFT);
-  await panel.locator("[data-prose-action='useAll']").click();
+  await panel.locator("[data-prose-action='use']").click();
   const confirm = panel.locator("[data-prose-confirm]");
   await expect(confirm).toContainText("Use the proposal for the whole chapter?");
   await expect(confirm).toContainText("The previous texts are archived and can be restored; your working draft does not change.");

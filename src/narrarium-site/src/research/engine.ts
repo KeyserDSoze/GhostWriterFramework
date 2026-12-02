@@ -6,6 +6,7 @@ import {
   researchSlug,
   resolveAiCandidates,
   runResearch,
+  serializeResearcher,
   withoutBrowsingModels,
   type AiRuntimeConfig,
   type AiRequest,
@@ -31,6 +32,7 @@ import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { browserResearchArchive } from "@/research/archive";
 import { browserResearchNetwork } from "@/research/browserNetwork";
 import { researcherById, researchersForBook } from "@/research/researchers";
+import { providerUsageOf, researchOnServer, researchServerRouteOf, type ResearchServerRoute } from "@/research/serverRoute";
 import { CHAT_CAPABILITIES, type AppSettings, type BookEntry } from "@/types/settings";
 import type { ResearchDepth } from "@/research/types";
 
@@ -73,7 +75,7 @@ export interface RunDeepResearchInput {
   /** The request's id: its calls carry it (their cost is counted by it) and the report records it. Absent: one is made. */
   correlationId?: string;
   /** Who asked (absent: the author on the page). */
-  origin?: { kind: ResearchOriginKind; runId?: string; round?: number; refs?: string[]; saga?: string };
+  origin?: { kind: ResearchOriginKind; runId?: string; round?: number; refs?: string[]; saga?: string; step?: string };
   /** The report this research deepens: a new report that says it, never written over the old one. */
   deepenedFrom?: string;
 }
@@ -96,14 +98,18 @@ export interface RunDeepResearchResult {
   unavailableSummary: string[];
   sources: ResearchSourceRecord[];
   usage: ResearchUsage;
+  /** Where it ran: this browser, or the personal server that has the book (B43). */
+  route: "browser" | "server";
 }
 
-/** What a test or another host lends instead of this browser's own (an archive in memory, a network faked at the boundary, the researchers). */
+/** What a test or another host lends instead of this browser's own (an archive in memory, a network faked at the boundary, the researchers, the route). */
 export interface ResearchHostOverrides {
   archive?: ResearchArchive;
   network?: ResearchNetwork;
   internal?: ResearchInternalSources;
   researchers?: readonly ResearcherProfile[];
+  /** The personal server's route (`null`: this browser's, whatever the book): absent, the book's own (`researchServerRouteOf`). */
+  server?: ResearchServerRoute | null;
 }
 
 /** A query in a script with no Latin reading gets `research` and a stable code, so the file name is never empty. */
@@ -167,10 +173,65 @@ function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** The whole file of a researcher as this browser resolved it (every field, whatever layer it came from): what the server's route is sent with a research. */
+export function researcherFileOf(profile: ResearcherProfile): string {
+  const { warnings: _warnings, hash: _hash, fields: _fields, source: _source, path: _path, ...clean } = profile;
+  return serializeResearcher(clean as ResearcherProfile, null, { below: null });
+}
+
+/** The id of a request as the server's route takes it (`rq-…`): the request's own when it is one, else one made from it. */
+export function serverRequestId(id: string): string {
+  if (/^rq-[A-Za-z0-9][A-Za-z0-9-]{0,95}$/.test(id)) return id;
+  const clean = id.replace(/[^A-Za-z0-9-]/g, "").replace(/^-+/, "").slice(0, 90);
+  return `rq-${clean || Date.now().toString(36)}`;
+}
+
+/**
+ * A deep research on the personal server (B43): the server runs the same researcher with its network and keys, saves the report in the book there, and
+ * the same file is kept in this device's archive. What it answers, as the page and the Copilot read a research.
+ */
+async function runOnServer(route: ResearchServerRoute, input: RunDeepResearchInput, profile: ResearcherProfile, ask: ResearchAsk, archive: ResearchArchive): Promise<RunDeepResearchResult> {
+  input.onProgress?.("Researching on the personal server…");
+  const answer = await researchOnServer(route, {
+    query: ask.query,
+    ...(ask.questions?.length ? { questions: ask.questions } : {}),
+    ...(ask.context ? { context: ask.context } : {}),
+    ...(ask.reason ? { reason: ask.reason } : {}),
+    ...(ask.depth ? { depth: ask.depth } : {}),
+    ...(ask.intents?.length ? { intents: ask.intents } : {}),
+    ...(ask.mode ? { mode: ask.mode } : {}),
+    researcher: profile.id,
+    researcherFile: researcherFileOf(profile),
+    language: ask.language,
+    requestId: serverRequestId(ask.id),
+    origin: { kind: ask.origin.kind === "director" || ask.origin.kind === "copilot" ? ask.origin.kind : "author", ...(ask.origin.runId ? { runId: ask.origin.runId } : {}), ...(ask.origin.round !== undefined ? { round: ask.origin.round } : {}), ...(ask.origin.step ? { step: ask.origin.step } : {}), ...(ask.origin.refs?.length ? { refs: ask.origin.refs } : {}) },
+  }, { archive, ...(input.signal ? { signal: input.signal } : {}) });
+  const entry = answer.path && answer.markdown ? readResearchArchiveEntry(answer.path, answer.markdown) : null;
+  const providerUsage = providerUsageOf(answer);
+  return {
+    status: answer.status,
+    mode: answer.mode,
+    ...(answer.problem ? { problem: answer.problem } : {}),
+    ...(answer.errorKind ? { errorKind: answer.errorKind as ResearchErrorKind } : {}),
+    path: answer.path ?? "",
+    slug: answer.path ? answer.path.replace(/^research\//, "").replace(/\.md$/, "") : "",
+    title: answer.title ?? entry?.title ?? input.query,
+    markdown: answer.markdown ?? "",
+    cost: answer.cost ?? 0,
+    providers: entry?.providers ?? [],
+    providerUsage,
+    intentsResolved: [...new Set(providerUsage.map((usage) => usage.intent))],
+    unavailableSummary: (answer.notUsed ?? []).map((entry) => `${entry.provider}: ${entry.reason}`),
+    sources: entry?.sources ?? [],
+    usage: { calls: answer.calls, cost: answer.cost, costKnown: answer.cost !== null, inputTokens: 0, outputTokens: 0, ms: 0, ...(answer.requests ? { requests: answer.requests } : {}) },
+    route: "server",
+  };
+}
+
 /** One research of this browser, from any entry point (the page, the Copilot, the Director's port): what it did, and where its report is. */
 export async function runDeepResearch(input: RunDeepResearchInput, host: ResearchHostOverrides = {}): Promise<RunDeepResearchResult> {
   input.signal?.throwIfAborted();
-  const researchers = host.researchers ?? (input.researcher ? [input.researcher] : (await researchersForBook(input.book, input.branch, input.language)).researchers);
+  const researchers = host.researchers ?? (input.researcher ? [input.researcher] : (await researchersForBook(input.book, input.branch, input.language, { settings: input.settings })).researchers);
   const chosen = input.researcher ?? researcherById(researchers, input.researcherId ?? DEFAULT_RESEARCHER_ID);
   const profile: ResearcherProfile = { ...chosen, capability: siteResearchCapability(chosen.capability) };
   const intents = input.intents?.length ? input.intents : input.sourceMode === "wikipedia" ? ["encyclopedia" as const] : ["auto" as const];
@@ -188,7 +249,11 @@ export async function runDeepResearch(input: RunDeepResearchInput, host: Researc
     origin: input.origin ?? { kind: "author" },
     ...(input.deepenedFrom ? { deepenedFrom: input.deepenedFrom } : {}),
   };
-  const result = await runResearch(profile, ask, browserResearchPorts(input, host));
+  const ports = browserResearchPorts(input, host);
+  // A deep research of a book that is on the personal server goes there (Brave, the pages): the same engine, the same archive (B43).
+  const server = host.server !== undefined ? host.server : researchServerRouteOf(input.book);
+  if (server && (ask.mode ?? profile.defaultMode) === "deep") return runOnServer(server, input, profile, ask, ports.archive!);
+  const result = await runResearch(profile, ask, ports);
   const entry = result.path && result.markdown ? readResearchArchiveEntry(result.path, result.markdown) : null;
   return {
     status: result.status,
@@ -206,5 +271,6 @@ export async function runDeepResearch(input: RunDeepResearchInput, host: Researc
     unavailableSummary: result.skipped.map((entry) => `${entry.provider}: ${entry.reason}`),
     sources: result.sources,
     usage: result.usage,
+    route: "browser",
   };
 }

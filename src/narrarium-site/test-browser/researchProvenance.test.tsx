@@ -17,7 +17,8 @@ describe.each(["en", "it"])("where a research report comes from (%s)", (language
     expect(screen.getByText(language === "it" ? "Chiesta dal Direttore" : "Asked by the Director")).toBeTruthy();
     expect(screen.getByText("Chapter 2 has a dinner.")).toBeTruthy();
     expect(screen.getByText("What time was the main meal?")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "run-000000000001" }).getAttribute("href")).toBe("/app/books/b1/planning?tab=studio");
+    // The run's link opens that very run in the Studio, not the list.
+    expect(screen.getByRole("link", { name: "run-000000000001" }).getAttribute("href")).toBe("/app/books/b1/planning/studio?run=run-000000000001#studio-editorial");
     const source = screen.getByRole("link", { name: /A study/ });
     expect(source.getAttribute("href")).toBe("https://example.org/study");
     expect(source.getAttribute("rel")).toContain("noopener");

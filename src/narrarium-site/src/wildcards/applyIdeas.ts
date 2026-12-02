@@ -60,7 +60,7 @@ export async function rewriteWithIdeas(input: { settings: AppSettings; store: Bo
     {
       role: "system",
       content: [
-        `You are the ghostwriter of this book. Rewrite ${input.kind === "selection" ? "a passage" : "a scene"} using, as material, the ideas the author accepted from the room of the wildcards (Fuori dal coro).`,
+        `You are the ghostwriter of this book. Rewrite ${input.kind === "selection" ? "a passage" : "a scene"} using, as material, the ideas the author accepted from the Provocateurs and the Guardians of the editorial team.`,
         "Use what serves the text, where it serves it; keep everything else as it is: the facts, the canon, the names, the point of view and the tense, what the scene must reveal and must not reveal yet. Never reveal a secret before its time.",
         `Keep the length close to the original. Write in ${italian ? "Italian" : "the language of the text"}. Return only the rewritten text, with no title, comment or quotation marks around it.`,
         "",
@@ -97,7 +97,12 @@ export async function outlineEntryWithIdeas(input: { store: BookStore; chapter: 
   const italian = isItalian(input.language);
   const day = (input.now ?? new Date()).toISOString().slice(0, 10);
   const lines = input.ideas.map((idea) => `- ${idea.title}: ${idea.decision?.verdict === "adapted" && idea.decision.adaptation ? idea.decision.adaptation : idea.idea}`);
-  const section = [italian ? `Idee della stanza (Fuori dal coro), accettate il ${day}:` : `Ideas from the room (Fuori dal coro), accepted on ${day}:`, ...lines].join("\n");
+  // The heading names the families the ideas came from (the headings already in a book are the author's text, and stay as they are).
+  const families = new Set(input.ideas.map((idea) => idea.persona.group));
+  const who = families.size > 1
+    ? (italian ? "dei Provocatori e dei Guardiani" : "of the Provocateurs and the Guardians")
+    : families.has("guardian") ? (italian ? "dei Guardiani" : "of the Guardians") : (italian ? "dei Provocatori" : "of the Provocateurs");
+  const section = [italian ? `Idee ${who}, accettate il ${day}:` : `Ideas ${who}, accepted on ${day}:`, ...lines].join("\n");
   const body = [entry.body.trim(), section].filter(Boolean).join("\n\n");
   const newText = serializeOutlineChapter({ number: entry.number, title: entry.title, body, ...(entry.ghostwriter ? { ghostwriter: entry.ghostwriter } : {}), origin: "author", frontmatter: entry.frontmatter });
   return { path, oldText: file.content, newText, hash: file.hash };

@@ -113,7 +113,7 @@ describe("the room in the form of the review, as the engine reads it", () => {
   });
 });
 
-describe("the part «Wildcards» of the Review tab", () => {
+describe("the part «Provocateurs and Guardians» of the Review tab", () => {
   it("is a region with a heading and one switch, in the review of the book, with a line that says what it does, and its numbers closed while the room is off", async () => {
     openForm();
     const region = await drawn();
@@ -180,7 +180,7 @@ describe("the part «Wildcards» of the Review tab", () => {
   it("is in Italian when the app is", async () => {
     await act(async () => { await i18n.changeLanguage("it"); });
     openForm();
-    expect(await screen.findByRole("heading", { level: 3, name: "Fuori dal coro" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 3, name: "Provocatori e Guardiani" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Quando una revisione del libro si blocca" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Nella revisione del libro" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Nella progettazione del libro" })).toBeNull();
@@ -193,10 +193,10 @@ describe("what the run says of the room", () => {
 
   it("says the voices, the ideas and the ones the director accepted, in both languages; without the numbers, the engine's words", () => {
     const triaged = { code: "wildcardsTriaged", figures: { voices: 4, ideas: 11, accepted: 2 } };
-    expect(text("en", triaged)).toBe("Wildcards (Fuori dal coro) · voices: 4 · ideas: 11 · accepted by the director: 2");
-    expect(text("it", triaged)).toBe("Fuori dal coro · voci: 4 · idee: 11 · accolte dal direttore: 2");
+    expect(text("en", triaged)).toBe("Provocateurs and Guardians · voices: 4 · ideas: 11 · accepted by the director: 2");
+    expect(text("it", triaged)).toBe("Provocatori e Guardiani · voci: 4 · idee: 11 · accolte dal direttore: 2");
     expect(text("en", { code: "wildcardsTriaged" })).toBe("The engine's own words");
     expect(text("en", { code: "wildcardsNone", tone: "warning" })).toBe(t("autopilot.insight.wildcardsNone"));
-    expect(text("it", { code: "wildcardsNone", tone: "warning" })).toContain("Nessun Fuori dal coro");
+    expect(text("it", { code: "wildcardsNone", tone: "warning" })).toContain("Nessun Provocatore o Guardiano");
   });
 });

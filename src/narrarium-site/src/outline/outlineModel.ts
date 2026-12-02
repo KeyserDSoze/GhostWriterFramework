@@ -4,6 +4,7 @@ import {
   OUTLINE_BRIEF_FILE,
   OUTLINE_CHANGES_FILE,
   changeOfWritten,
+  newEntryUids,
   newUid,
   outlineIndex,
   parseChapterFreeze,
@@ -130,9 +131,20 @@ export function composerSource(snapshot: OutlineSnapshot): ComposerSource {
  * What the page and the Copilot ask of the composer. No limit of edits or files: they say what is too much, where the author can see it and undo it. An edit of
  * a chapter that has no entry is the engine's own answer, not a refusal of the series: it changes nothing and a warning says so.
  */
-export function composeOptions(ghostwriters?: readonly string[]): OutlineComposeOptions {
-  // Every entry the page or the Copilot adds is made with its stable uid (D16): consolidation and instructions follow it through renumbering.
-  return { ghostwriters, maxEdits: Number.POSITIVE_INFINITY, maxFiles: Number.POSITIVE_INFINITY, missing: "warn", uidFor: () => newUid("chapter") };
+export function composeOptions(ghostwriters?: readonly string[], identity?: OutlineIdentity): OutlineComposeOptions {
+  // Every entry the page or the Copilot adds is made with its stable uid (D16): consolidation and instructions follow it through renumbering. The entry
+  // made for a written chapter takes that chapter's uid (one identity in Design and Writing) when the caller says which chapters are written.
+  const uidFor = identity ? newEntryUids(identity.chapters.flatMap((chapter) => {
+    const number = chapterNumberFromSlug(chapter.slug);
+    return number === null ? [] : [{ number, ...(chapter.uid ? { uid: chapter.uid } : {}) }];
+  }), identity.snapshot.outline.chapters) : () => newUid("chapter");
+  return { ghostwriters, maxEdits: Number.POSITIVE_INFINITY, maxFiles: Number.POSITIVE_INFINITY, missing: "warn", uidFor };
+}
+
+/** What `composeOptions` needs to give a new entry the uid of its written chapter: the outline the series starts from and the book's chapter folders. */
+export interface OutlineIdentity {
+  snapshot: OutlineSnapshot;
+  chapters: ReadonlyArray<{ slug: string; uid?: string }>;
 }
 
 /** The changes that put back the files an action changed, each expecting the version the action left. */

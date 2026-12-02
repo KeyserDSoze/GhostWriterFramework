@@ -2,7 +2,7 @@
 const memoryIt = {
   editorialMemory: {
     title: "Memoria editoriale",
-    intro: "Ciò che ogni agente del libro ha proposto e trovato — il Direttore, i lettori simulati, le voci fuori dal coro, il Brainstormer… — con chi lo ha dato, quando, in quale giro e in quale turno, che cosa se ne è deciso e perché. Gli agenti ricevono questa memoria prima di proporre di nuovo: un'idea scartata non torna, a meno che qualcuno la riapra.",
+    intro: "Ciò che ogni agente del libro ha proposto e trovato — il Direttore, i lettori simulati, i Provocatori e i Guardiani, il Brainstormer… — con chi lo ha dato, quando, in quale giro e in quale turno, che cosa se ne è deciso e perché. Gli agenti ricevono questa memoria prima di proporre di nuovo: un'idea scartata non torna, a meno che qualcuno la riapra.",
     refresh: "Rileggi",
     loading: "Lettura della memoria del libro…",
     loadFailed: "Non è stato possibile leggere la memoria del libro: {{detail}}",
@@ -11,7 +11,7 @@ const memoryIt = {
     journalUnreadable: "Il diario delle idee ({{path}}) non si legge: non se ne mostra nulla, e nulla ci viene scritto finché non è corretto. {{detail}}",
     archiveUnreadable: "L'archivio della memoria ({{path}}) non si legge per intero: non viene mai sovrascritto, quindi archiviare e dimenticare aspettano che sia corretto. {{detail}}",
     recordProblems: "Una parte di questa voce non si legge ed è lasciata fuori: {{detail}}",
-    empty: "Nessun agente ha ancora registrato un'idea: qui compaiono le idee e i rilievi dei giri editoriali, delle voci fuori dal coro e del Brainstorming.",
+    empty: "Nessun agente ha ancora registrato un'idea: qui compaiono le idee e i rilievi dei giri editoriali, dei Provocatori e dei Guardiani e del Brainstorming.",
     noMatch: "Nessuna voce corrisponde a questi filtri.",
     range: "{{from}}–{{to}} di {{total}}",
     list: "Voci della memoria editoriale",
@@ -45,8 +45,9 @@ const memoryIt = {
     role: {
       brainstormer: "Brainstormer",
       provocateur: "Provocatore",
-      sentinel: "Sentinella",
-      weaver: "Tessitore della trama",
+      guardian: "Guardiano",
+      sentinel: "Guardiano (già Sentinella)",
+      weaver: "Guardiano (già Tessitore della trama)",
       reader: "Lettore simulato",
       auditor: "Verificatore",
       director: "Direttore",

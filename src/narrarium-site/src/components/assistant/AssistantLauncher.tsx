@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Bot, Ghost } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAssistantStore } from "@/assistant/store";
@@ -10,6 +11,22 @@ export function AssistantLauncher() {
   const launch = useAssistantStore((state) => state.launch);
   // The page's own launcher (the Synopsis puts Brainstorming's) comes first, and the Copilot's keeps only its icon on a narrow screen.
   const pageLauncher = useAssistantStore((state) => state.pageLauncher);
+  // The Copilot's items of the menu of a selection: their code loads once the page is idle, never with the shell.
+  useEffect(() => {
+    let dispose: (() => void) | undefined;
+    let cancelled = false;
+    const load = () => void import("@/assistant/selectionMenu").then((module) => {
+      if (!cancelled) dispose = module.registerCopilotSelectionMenu();
+    }, () => undefined);
+    const idle = typeof window.requestIdleCallback === "function";
+    const handle = idle ? window.requestIdleCallback(load, { timeout: 4000 }) : window.setTimeout(load, 500);
+    return () => {
+      cancelled = true;
+      if (idle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+      dispose?.();
+    };
+  }, []);
   if (hidden) return null;
   return (
     <div data-tools-stack="assistant" className="flex flex-col items-end gap-2 group-data-[tools-open]/tools:max-lg:flex max-lg:hidden lg:fixed lg:bottom-[calc(1.5rem+var(--bottom-reserve,0px))] lg:right-6 lg:z-40 lg:flex-row lg:items-center">

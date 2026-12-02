@@ -342,7 +342,7 @@ const outlineIt = {
       networkTitle: "La rete è il libro letto come un'unica struttura",
       networkBody: "Fili, archi, conoscenze e cause vengono dai file del libro. Un problema trovato qui può avviare un giro editoriale nello Studio.",
       memoryTitle: "La memoria conserva ciò che ogni agente ha proposto",
-      memoryBody: "Idee e rilievi dei giri editoriali, delle voci fuori dal coro e del Brainstorming, con ciò che se ne è deciso: gli agenti la leggono prima di proporre di nuovo.",
+      memoryBody: "Idee e rilievi dei giri editoriali, dei Provocatori e dei Guardiani e del Brainstorming, con ciò che se ne è deciso: gli agenti la leggono prima di proporre di nuovo.",
       writingTitle: "L'autopilot sta seguendo la Sinossi",
       writingBody: "Sta scrivendo dal piano; il passo attuale è: {{step}}. Una voce cambiata viene mostrata qui con ciò che l'autopilot farà.",
       writingFallback: "il prossimo passo del capitolo",

@@ -28,6 +28,7 @@ export const appPages = {
   AutopilotPage: withAutopilotTranslations(() => import("@/pages/AutopilotPage")),
   AutopilotSettingsPage: withAutopilotTranslations(() => import("@/pages/AutopilotSettingsPage")),
   BookDashboardPage: () => import("@/pages/BookDashboardPage"),
+  ChapterScriptsRedirect: () => import("@/routes/ChapterScriptsRedirect"),
   SagaPage: () => import("@/pages/SagaPage"),
   AuditorsPage: () => import("@/pages/AuditorsPage"),
   BrainstormerPage: () => import("@/pages/BrainstormerPage"),
@@ -59,8 +60,10 @@ export const appPages = {
   // The settings of the personal server show the state of the books on it, in the texts of the autopilot.
   SettingsPageWithAutopilotTexts: withAutopilotTranslations(settingsPage),
   StageRoutes: () => import("@/routes/StageRoutes"),
-  WildcardsPage: () => import("@/pages/WildcardsPage"),
+  ScriptingChapterPage: () => import("@/pages/ScriptingChapterPage"),
+  TeamFamilyPage: () => import("@/pages/TeamFamilyPage"),
   WorkspaceDocPage: () => import("@/pages/WorkspaceDocPage"),
+  WritingHubPage: () => import("@/pages/WritingHubPage"),
 } satisfies Record<string, () => Promise<object>>;
 
 export type AppPages = typeof appPages;

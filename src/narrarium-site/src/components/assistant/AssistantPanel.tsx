@@ -149,6 +149,8 @@ import { deleteLocalChatSession, loadLocalChatSession, saveLocalChatSession } fr
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { scrollBehavior } from "@/lib/motion";
 import { beginUsageTask } from "@/costs/usageTasks";
+import { onCopilotRequest, takeCopilotRequest } from "@/assistant/composerRequest";
+import { EnvironmentActionCard } from "@/components/assistant/EnvironmentActionCard";
 
 ensureBuiltinCopilotToolsRegistered();
 
@@ -418,6 +420,8 @@ export function AssistantPanel() {
   const [requestStatus, setRequestStatus] = useState("");
   /** What the chat says while the Copilot waits to ask a model again after a passing error; it takes the place of «Thinking…» until the reply is being written. */
   const [retryNotice, setRetryNotice] = useState<string | null>(null);
+  /** The message whose change of the environments is being carried out now (its card shows it working). */
+  const [runningEnvironmentAction, setRunningEnvironmentAction] = useState<string | null>(null);
 
   useEffect(() => {
     const query = window.matchMedia("(max-width: 1023px)");
@@ -1578,6 +1582,22 @@ export function AssistantPanel() {
     else openAssistantChat();
     consumeLaunchMode();
   }, [consumeLaunchMode, launchMode]);
+
+  // A request made from the menu of a selection («Explain this», «Edit with a prompt…»): it waits in the composer for the author to complete and send it.
+  useEffect(() => {
+    const take = () => {
+      const request = takeCopilotRequest();
+      if (!request) return;
+      setDraft(request.text);
+      window.requestAnimationFrame(() => {
+        const field = composerRef.current;
+        field?.focus();
+        field?.setSelectionRange(field.value.length, field.value.length);
+      });
+    };
+    take();
+    return onCopilotRequest(take);
+  }, []);
 
   /**
    * Compacts the context of the chat (#122): the older part of its conversation summarised (by the `chat-resume` route, else without a model), every message kept. Automatic
@@ -2804,6 +2824,48 @@ export function AssistantPanel() {
     });
   }
 
+  /**
+   * A change of the environments the author confirms (consolidate, reopen, an instruction, a run, a proposal): checked as every confirmed change (the repository,
+   * the branch, the tool's switch, the versions of the files it was made on), one at a time, then run by the tool that proposed it through the engine's services.
+   * The card keeps what was done, or why not.
+   */
+  async function confirmEnvironmentAction(messageIndex: number) {
+    const message = currentSession?.messages[messageIndex];
+    if (!message?.action || message.action.kind !== "confirm-environment-action" || message.action.outcome) return;
+    const action = message.action;
+    if (!requireAssistantActionEnabled(action)) return;
+    const book = settings.books.find((entry) => entry.id === action.bookId);
+    const token = book ? resolveWorkingCopyToken(book, settings) : "";
+    if (!book || !token) return;
+    if (!await validatePersistedMutation(action, book, token)) return;
+    const operation = beginConfirmedMutation(book.id, localWorkspaceScope());
+    if (!operation) return;
+    setBusy(true);
+    setRunningEnvironmentAction(message.id);
+    try {
+      const { executeEnvironmentAction } = await import("@/assistant/environment/execute");
+      const done = await executeEnvironmentAction({ action, book, branch, settings, accountScope: localWorkspaceScope(), italian: settings.ui.language === "it", signal: operation.controller.signal, ...(currentSession?.id ? { sessionId: currentSession.id } : {}) });
+      if (!ownsConfirmedMutation(operation)) return;
+      useAssistantStore.getState().updateMessage(message.id, {
+        action: { ...action, outcome: done.outcome },
+        text: `${message.text}\n\n${done.outcome.text}`,
+        ...(done.changedPaths.length ? { mutation: { changedPaths: done.changedPaths, refresh: "book-structure-and-context" as const } } : {}),
+      });
+      if (done.changedPaths.length) await refreshBookAfterMutation({ book, token, branch }).catch(() => undefined);
+    } catch (err) {
+      if (ownsConfirmedMutation(operation)) toast({ title: t("environmentCopilot.card.outcome.failed"), description: applyFailureText(err, t), variant: "destructive" });
+    } finally {
+      setRunningEnvironmentAction(null);
+      finishConfirmedMutation(operation);
+    }
+  }
+
+  function cancelEnvironmentAction(messageIndex: number) {
+    const message = currentSession?.messages[messageIndex];
+    if (!message?.action || message.action.kind !== "confirm-environment-action" || message.action.outcome) return;
+    useAssistantStore.getState().updateMessage(message.id, { action: undefined, text: `${message.text}\n\n${t("environmentCopilot.card.cancelled")}` });
+  }
+
   async function confirmCreateFromResearch(messageIndex: number) {
     const message = currentSession?.messages[messageIndex];
     if (!message?.action || message.action.kind !== "confirm-create-from-research") return;
@@ -3324,6 +3386,7 @@ export function AssistantPanel() {
             {message.action?.kind === "confirm-cancel-feedback-rewrite" && <div className="mt-2 flex flex-wrap items-center gap-2"><Badge variant="destructive">{message.action.operationId}</Badge><Button size="sm" variant="destructive" onClick={() => confirmFeedbackRewriteCancellation(index)} disabled={busy || !isAssistantActionEnabled(message.action)}><Square className="mr-1.5 h-3.5 w-3.5" />Confirm cancellation</Button><Button size="sm" variant="outline" onClick={() => useAssistantStore.getState().updateMessage(message.id, { action: undefined })} disabled={busy}>{t("assistant.cancel")}</Button></div>}
             {message.action?.kind === "confirm-create-from-research" && <div className="mt-2 flex flex-wrap items-center gap-2"><Button size="sm" onClick={() => void confirmCreateFromResearch(index)} disabled={busy || !isAssistantActionEnabled(message.action)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{t("assistant.confirmCreate")}</Button><Button size="sm" variant="outline" onClick={() => useAssistantStore.getState().updateMessage(message.id, { action: undefined })} disabled={busy}>{t("assistant.cancel")}</Button></div>}
             {message.action?.kind === "confirm-create-pull-request" && <div className="mt-2 flex flex-wrap items-center gap-2"><Badge variant="secondary">Pull request proposal</Badge><Button size="sm" onClick={() => void confirmCreatePullRequest(index)} disabled={busy || !isAssistantActionEnabled(message.action)}><GitBranch className="mr-1.5 h-3.5 w-3.5" />Confirm and create</Button><Button size="sm" variant="outline" onClick={() => useAssistantStore.getState().updateMessage(message.id, { action: undefined, text: `${message.text}\n\nPull request creation cancelled.` })} disabled={busy}>{t("assistant.cancel")}</Button></div>}
+            {message.action?.kind === "confirm-environment-action" && <EnvironmentActionCard action={message.action} busy={busy} running={runningEnvironmentAction === message.id} enabled={isAssistantActionEnabled(message.action)} onConfirm={() => void confirmEnvironmentAction(index)} onCancel={() => cancelEnvironmentAction(index)} />}
           </div>
         </div>
         {(markersAfter.get(message.id) ?? []).map(renderMarker)}

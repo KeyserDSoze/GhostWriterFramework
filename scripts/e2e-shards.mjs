@@ -14,6 +14,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 export const E2E_SECONDS = {
   "e2e/paragraph-sync.spec.ts": 96,
   "e2e/follow-along.spec.ts": 180,
+  "e2e/research.spec.ts": 45,
   "e2e/live-resume.spec.ts": 70,
   "e2e/ai-routing.spec.ts": 56,
   "e2e/local-first.spec.ts": 32,
@@ -32,6 +33,7 @@ export const E2E_SECONDS = {
   "e2e/synopsis-apply.spec.ts": 7,
   "e2e/costs-dashboard.spec.ts": 5,
   "e2e/page-copilot.spec.ts": 5,
+  "e2e/copilot-environments.spec.ts": 8,
   "e2e/costs-ledger.spec.ts": 5,
   "e2e/route-splitting.spec.ts": 5,
   "e2e/review-campaigns.spec.ts": 4,
@@ -43,6 +45,17 @@ export const E2E_SECONDS = {
   // Estimated before their first run: three editorial runs and a saga for the first, one run and the Director for the second.
   "e2e/editorial-path.spec.ts": 90,
   "e2e/editorial-written-book.spec.ts": 45,
+  // One merge of the Synopsis (three calls of the stub) and one use of C: about 3 s in its first run.
+  "e2e/compare-merge.spec.ts": 4,
+  // Estimated before its first run: one Ghostwriter request and three choices, no editorial run.
+  "e2e/writing-from-draft.spec.ts": 20,
+  "e2e/scripting.spec.ts": 45,
+  // Their first run, rounded up: the three environments read with no AI call; the Synopsis written by hand; a batch consolidated and one reopened;
+  // the selective autopilot on two chapters of four (two chapter-writing runs on the stub).
+  "e2e/environments.spec.ts": 4,
+  "e2e/synopsis-by-hand.spec.ts": 5,
+  "e2e/consolidation.spec.ts": 4,
+  "e2e/selective-autopilot.spec.ts": 8,
 };
 export const DEFAULT_SECONDS = 15;
 

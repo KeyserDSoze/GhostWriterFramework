@@ -123,6 +123,7 @@ export default {
       decisions: "Le decisioni della Bibbia non si leggono: correggile prima di usare una bozza.",
       combineOp: "Una bozza che elimina o sposta una voce non ha testo da combinare.",
       gone: "La voce di cui parlava questa bozza non esiste più.",
+      inputs: "Ciò da cui è stata fatta questa bozza unita è cambiato (le sue bozze, i profili o le tue istruzioni): confrontala di nuovo prima di usarla.",
     },
     confirm: {
       delete: "Eliminare il capitolo {{number}} dalla Sinossi? Prima la Sinossi e la Bibbia vengono conservate come una versione da cui puoi ripristinare.",
@@ -300,6 +301,7 @@ export default {
         useAllDraft: "Usa la proposta come bozza di lavoro",
         useScene: "Usa la proposta solo per questa scena",
         useSceneDraft: "Usala come bozza di lavoro di questa scena",
+        replaceDraft: "Sostituisci la mia bozza (quella attuale resta nella cronologia)",
         regenerate: "Rigenera con un prompt",
         continue: "Continua a scriverla",
         compareAgain: "L'ho riconfrontata con il testo attuale",
@@ -391,6 +393,7 @@ export default {
         notFound: "Non è stato scritto nulla: la proposta non c'è più.",
         applied: "Non è stato scritto nulla: la proposta è già in uso.",
         blocked: "Non è stato scritto nulla: {{reasons}}",
+        draftExists: "Non è stato scritto nulla: sostituirebbe la tua bozza di lavoro ({{paths}}). La bozza è tua: sostituiscila solo se vuoi (quella attuale resta nella cronologia).",
       },
     },
     pending: {

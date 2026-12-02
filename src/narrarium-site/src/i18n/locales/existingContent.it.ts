@@ -5,6 +5,7 @@ const existingContentIt = {
     hint: "Cosa fa l'autopilot con la descrizione, la Sinossi e la prosa che esistono già, tue o scritte da un giro precedente. Ciò che manca si fa sempre come al solito; nulla di attivo viene sovrascritto se non scegli «Sostituisci».",
     synopsis: "Descrizione e Sinossi",
     prose: "Prosa dei capitoli scritti",
+    script: "Script delle scene (lo Scripting dell'autopilot selettivo)",
     policy: {
       keep: "Mantieni",
       draft: "Alternativa nelle bozze, scelgo io",

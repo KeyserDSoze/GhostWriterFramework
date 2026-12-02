@@ -2,7 +2,7 @@
 const memoryEn = {
   editorialMemory: {
     title: "Editorial memory",
-    intro: "What every agent of the book proposed and found — the Director, the simulated readers, the wildcards, the brainstormer… — with who gave it, when, in which run and round, what was decided of it and why. The agents are told this memory before they propose again: a rejected idea does not come back unless someone reopens it.",
+    intro: "What every agent of the book proposed and found — the Director, the simulated readers, the Provocateurs and the Guardians, the brainstormer… — with who gave it, when, in which run and round, what was decided of it and why. The agents are told this memory before they propose again: a rejected idea does not come back unless someone reopens it.",
     refresh: "Read again",
     loading: "Reading the memory of the book…",
     loadFailed: "The memory of the book could not be read: {{detail}}",
@@ -11,7 +11,7 @@ const memoryEn = {
     journalUnreadable: "The journal of the ideas ({{path}}) cannot be read: nothing of it is shown, and nothing is written to it until it is corrected. {{detail}}",
     archiveUnreadable: "The archive of the memory ({{path}}) cannot be read in full: it is never written over, so archiving and forgetting wait until it is corrected. {{detail}}",
     recordProblems: "Part of this record cannot be read and is left out: {{detail}}",
-    empty: "No agent has recorded an idea yet: the ideas and findings of the editorial runs, of the wildcards and of Brainstorming appear here.",
+    empty: "No agent has recorded an idea yet: the ideas and findings of the editorial runs, of the Provocateurs and the Guardians and of Brainstorming appear here.",
     noMatch: "No record matches these filters.",
     range: "{{from}}–{{to}} of {{total}}",
     list: "Records of the editorial memory",
@@ -45,8 +45,9 @@ const memoryEn = {
     role: {
       brainstormer: "Brainstormer",
       provocateur: "Provocateur",
-      sentinel: "Sentinel",
-      weaver: "Plot weaver",
+      guardian: "Guardian",
+      sentinel: "Guardian (formerly Sentinel)",
+      weaver: "Guardian (formerly Plot weaver)",
       reader: "Simulated reader",
       auditor: "Auditor",
       director: "Director",

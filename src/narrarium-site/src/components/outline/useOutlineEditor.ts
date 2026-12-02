@@ -64,6 +64,8 @@ export interface OutlineEditorOptions {
   afterSave?: (numbers: readonly number[]) => string;
   /** The language of the book: the lines of the journal of the Synopsis are in it. */
   language?: string;
+  /** The book's chapter folders: an entry added for a written chapter takes that chapter's uid (D16, one identity in Design and Writing). */
+  chapters?: ReadonlyArray<{ slug: string; uid?: string }>;
 }
 
 /**
@@ -71,7 +73,7 @@ export interface OutlineEditorOptions {
  * what the page says of it. Every save goes through the engine (`composeOutlineEdits`: one commit) and through the source's commit,
  * which never overwrites a file that changed since it was read: then the edits are kept and the page says that the outline changed elsewhere.
  */
-export function useOutlineEditor({ source, ghostwriters, describe, afterSave, language }: OutlineEditorOptions) {
+export function useOutlineEditor({ source, ghostwriters, describe, afterSave, language, chapters }: OutlineEditorOptions) {
   const [snapshot, setSnapshotState] = useState<OutlineSnapshot | null>(null);
   const snapshotRef = useRef<OutlineSnapshot | null>(null);
   const setSnapshot = useCallback((next: OutlineSnapshot | null) => {
@@ -102,8 +104,8 @@ export function useOutlineEditor({ source, ghostwriters, describe, afterSave, la
   const [changedElsewhere, setChangedElsewhere] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
-  const latest = useRef({ source, ghostwriters, describe, afterSave, language });
-  latest.current = { source, ghostwriters, describe, afterSave, language };
+  const latest = useRef({ source, ghostwriters, describe, afterSave, language, chapters });
+  latest.current = { source, ghostwriters, describe, afterSave, language, chapters };
 
   const entries = snapshot?.outline.chapters;
   const byNumber = useMemo(() => new Map((entries ?? []).map((entry) => [entry.number, entry])), [entries]);
@@ -191,7 +193,8 @@ export function useOutlineEditor({ source, ghostwriters, describe, afterSave, la
     setBusy(true);
     setFailure(null);
     try {
-      const composed = await composeOutlineEdits(composerSource(before), edits, composeOptions(latest.current.ghostwriters));
+      const written = latest.current.chapters;
+      const composed = await composeOutlineEdits(composerSource(before), edits, composeOptions(latest.current.ghostwriters, written ? { snapshot: before, chapters: written } : undefined));
       if (!composed.changes.length) return { ok: true, next: before };
       // The series is a series of the journal of the Synopsis too, by the author, in the same commit; the undo puts back the entries, not the journal.
       const committed = await withJournal(before.files, composed.changes, { by: "author", language: latest.current.language, hints: { created: composed.created, moved: composed.moved } });

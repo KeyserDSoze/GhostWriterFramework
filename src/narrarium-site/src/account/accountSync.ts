@@ -369,7 +369,13 @@ export async function reconciledAccountData(request: Pick<AccountReconciliationR
   // Nor are the account's wildcards: every wildcard of every copy, of one its newest version (or its deletion).
   const { mergeAccountWildcards } = await import("@/wildcards/accountWildcards");
   const wildcards = mergeAccountWildcards(selected.data.settings.wildcards, request.local.data.settings.wildcards, ...request.remotes.map((remote) => remote.data.settings.wildcards));
-  return { ...selected.data, settings: { ...settings, ...(branchMemory ? { branchMemory } : {}), ...(annotations ? { annotations } : {}), ...(wildcards ? { wildcards } : {}) } };
+  // Nor are its Provocateurs and Guardians, family by family.
+  const { mergeAccountTeam } = await import("@/team/accountTeam");
+  const team = mergeAccountTeam(selected.data.settings.team, request.local.data.settings.team, ...request.remotes.map((remote) => remote.data.settings.team));
+  // Nor are the account's researchers, by the same rule.
+  const { mergeAccountResearchers } = await import("@/research/accountResearchers");
+  const researchers = mergeAccountResearchers(selected.data.settings.researchers, request.local.data.settings.researchers, ...request.remotes.map((remote) => remote.data.settings.researchers));
+  return { ...selected.data, settings: { ...settings, ...(branchMemory ? { branchMemory } : {}), ...(annotations ? { annotations } : {}), ...(wildcards ? { wildcards } : {}), ...(team ? { team } : {}), ...(researchers ? { researchers } : {}) } };
 }
 
 export async function resolveAccountReconciliation(authoritative: "local" | AccountSyncBackendKind): Promise<void> {

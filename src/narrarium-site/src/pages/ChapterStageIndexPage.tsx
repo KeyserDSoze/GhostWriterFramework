@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, FileEdit, FileText, Network, Wand2 } from "lucide-react";
-import { listWritingUnits, patchMarkdownKeys, renderMarkdown, replaceMarkdownBody, type WritingChapter } from "narrarium-engine";
+import { listWritingUnits, type WritingChapter } from "narrarium-engine";
 import "@/i18n/writing";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -14,11 +14,11 @@ import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
 import { resolveWorkingCopyToken } from "@/types/settings";
-import { isGitHubFileNotFoundError, loadFileContent, mutateTextFilesAtomically, readFileWithSha } from "@/github/githubClient";
+import { isGitHubFileNotFoundError, loadFileContent, readFileWithSha } from "@/github/githubClient";
 import { parseDocument, stringify } from "yaml";
 import { GeneratePreviewDialog } from "@/components/book/GeneratePreviewDialog";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
-import { proseToScript, scriptToProse, stripFrontmatter, type PipelineSource } from "@/narrarium/pipeline";
+import { proseToScript, stripFrontmatter, type PipelineSource } from "@/narrarium/pipeline";
 import { commitCanonicalScriptMutation } from "@/narrarium/scriptLedger";
 import { sha256Text } from "@/repository/safeRepositoryMutation";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
@@ -27,7 +27,6 @@ import { localWorkspaceScope } from "@/account/deviceIdentity";
 const GhostwriterProposalDialog = lazy(() => import("@/components/writing/GhostwriterProposalDialog").then((module) => ({ default: module.GhostwriterProposalDialog })));
 
 type Stage = "drafts" | "scripts";
-type GenKind = "draft" | "script";
 
 /**
  * The scenes of a chapter, stage by stage (its Scripts, or its working drafts): each with its Script, its draft and its final, and the requests that make one
@@ -45,7 +44,6 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
   const chapter = structure?.chapters.find((c) => c.slug === chapterId);
 
   const [genOpen, setGenOpen] = useState(false);
-  const [genKind, setGenKind] = useState<GenKind>("draft");
   const [genText, setGenText] = useState("");
   const [genLoading, setGenLoading] = useState(false);
   const [genGw, setGenGw] = useState("");
@@ -53,7 +51,8 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
   const [genFrontmatter, setGenFrontmatter] = useState<Record<string, unknown>>({});
   const genTargetHashRef = useRef<string | null>(null);
   const [unit, setUnit] = useState<WritingChapter | null>(null);
-  const [writing, setWriting] = useState<{ scenes?: Array<{ slot: string; title: string }> } | null>(null);
+  /** A request to the Ghostwriter: the consolidated from the draft, or (B25) a draft from the Script, through the Scripting's safe brief. */
+  const [writing, setWriting] = useState<{ scenes?: Array<{ slot: string; title: string }>; source?: "draft" | "script" } | null>(null);
   const [unitsVersion, setUnitsVersion] = useState(0);
 
   // The chapter as the Writing environment sees it: its scenes with their drafts, the draft-only ones included (they are not in the book's structure).
@@ -82,7 +81,8 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
       branch={branch}
       chapter={{ slug: unit.slug, number: unit.number, title: unit.title }}
       {...(writing.scenes ? { scenes: writing.scenes } : {})}
-      source="draft"
+      source={writing.source ?? "draft"}
+      target={writing.source === "script" ? "draft" : "final"}
       ghostwriters={structure?.ghostwriters ?? []}
       {...(structure?.language ? { language: structure.language } : {})}
       onChanged={() => { setUnitsVersion((value) => value + 1); void reload(); }}
@@ -130,11 +130,11 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
 
   function paraSlugOf(path: string) { return (path.split("/").pop() ?? "").replace(/\.md$/i, ""); }
 
-  async function startGen(kind: GenKind, paraSlug: string) {
+  async function startGen(paraSlug: string) {
     // Open the preview empty; generation only starts when the user clicks Generate.
     const chapterRef = chapter!;
     const bookRef = book!;
-    const targetPath = kind === "script" ? `scripts/${chapterRef.slug}/${paraSlug}.md` : `drafts/${chapterRef.slug}/${paraSlug}.md`;
+    const targetPath = `scripts/${chapterRef.slug}/${paraSlug}.md`;
     let targetRaw = "";
     try {
       targetRaw = (await readFileWithSha(token, bookRef.owner, bookRef.repo, branch, targetPath)).content;
@@ -145,20 +145,11 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
       genTargetHashRef.current = null;
     }
     const targetFrontmatter = frontmatterFromMarkdown(targetRaw);
-    let selectedGhostwriter = typeof targetFrontmatter.ghostwriter === "string" ? targetFrontmatter.ghostwriter : "";
-    if (!selectedGhostwriter && kind === "draft") {
-      const paragraph = chapterRef.paragraphs.find((entry) => paraSlugOf(entry.path) === paraSlug);
-      if (paragraph?.scriptPath) {
-        const raw = await loadFileContent(token, bookRef.owner, bookRef.repo, paragraph.scriptPath, branch).catch(() => "");
-        const scriptFrontmatter = frontmatterFromMarkdown(raw);
-        selectedGhostwriter = typeof scriptFrontmatter.ghostwriter === "string" ? scriptFrontmatter.ghostwriter : "";
-      }
-    }
-    setGenKind(kind); setGenPara(paraSlug); setGenGw(selectedGhostwriter); setGenFrontmatter(targetFrontmatter); setGenText(""); setGenOpen(true); setGenLoading(false);
+    const selectedGhostwriter = typeof targetFrontmatter.ghostwriter === "string" ? targetFrontmatter.ghostwriter : "";
+    setGenPara(paraSlug); setGenGw(selectedGhostwriter); setGenFrontmatter(targetFrontmatter); setGenText(""); setGenOpen(true); setGenLoading(false);
   }
 
   async function runGen() {
-    const kind = genKind;
     const paraSlug = genPara;
     const paraNumber = paraSlug.match(/^(\d{3})/)?.[1] ?? "";
     setGenLoading(true);
@@ -166,13 +157,8 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
       const p = chapter!.paragraphs.find((x) => x.number === paraNumber || paraSlugOf(x.path) === paraSlug);
       if (!p) throw new Error("paragraph not found");
       const load = (path?: string) => path ? loadFileContent(token, book!.owner, book!.repo, path, branch).then(stripFrontmatter).catch(() => "") : Promise.resolve("");
-      if (kind === "script") {
-        const prose = (await load(p.draftPath)) || (await load(p.path));
-        setGenText(await proseToScript(src(p), prose, genGw));
-      } else {
-        const script = await load(p.scriptPath);
-        setGenText(await scriptToProse(src(p), script, genGw));
-      }
+      const prose = (await load(p.draftPath)) || (await load(p.path));
+      setGenText(await proseToScript(src(p), prose, genGw));
     } catch (err) {
       toast({ title: t("pipeline.failed"), description: String(err), variant: "destructive" });
     } finally { setGenLoading(false); }
@@ -184,35 +170,13 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
     const number = Number(genPara.match(/^(\d{3})/)?.[1] ?? "1");
     const titleText = p.title;
     try {
-      if (genKind === "script") {
-        const path = `scripts/${chapter!.slug}/${genPara}.md`;
-        const fm: Record<string, unknown> = { ...genFrontmatter, type: "script", id: `script:${chapter!.slug}:${genPara}`, chapter: `chapter:${chapter!.slug}`, paragraph: `paragraph:${chapter!.slug}:${genPara}`, number, title: titleText };
-        if (genGw) fm.ghostwriter = genGw;
-        else delete fm.ghostwriter;
-        const content = `---\n${stringify(fm).trim()}\n---\n\n${genText.trim()}\n`;
-        const result = await commitCanonicalScriptMutation({ token, book: book!, branch, message: `Generate ${path}`, mutations: [{ path, content, expectedCurrentHash: genTargetHashRef.current }] });
-        toast({ title: result.changed ? t("pipeline.created", { path }) : t("common.saved"), description: result.warningCount ? result.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") : undefined });
-      } else {
-        // The draft written from the Script: an existing working draft keeps every key it has and is archived first, in the same change.
-        const path = `drafts/${chapter!.slug}/${genPara}.md`;
-        let current: { content: string } | null = null;
-        try {
-          current = await readFileWithSha(token, book!.owner, book!.repo, branch, path);
-        } catch (error) {
-          if (!isGitHubFileNotFoundError(error)) throw error;
-        }
-        const mutations: Array<{ path: string; content: string; expectedCurrentHash: string | null }> = [];
-        let content: string;
-        if (current) {
-          content = genGw ? patchMarkdownKeys(current.content, path, { ghostwriter: genGw }, genText) : replaceMarkdownBody(current.content, genText);
-          mutations.push({ path: `history/drafts/${chapter!.slug}/${genPara}/${new Date().toISOString().replace(/[:.]/g, "-")}.md`, content: current.content, expectedCurrentHash: null });
-        } else {
-          content = renderMarkdown({ type: "paragraph-draft", id: `draft:paragraph:${chapter!.slug}:${genPara}`, paragraph: `paragraph:${chapter!.slug}:${genPara}`, chapter: `chapter:${chapter!.slug}`, number, title: titleText, canon: "draft", ...(genGw ? { ghostwriter: genGw } : {}) }, genText);
-        }
-        mutations.push({ path, content, expectedCurrentHash: genTargetHashRef.current });
-        await mutateTextFilesAtomically(token, book!.owner, book!.repo, branch, mutations, `Generate ${path}`);
-        toast({ title: t("pipeline.created", { path }) });
-      }
+      const path = `scripts/${chapter!.slug}/${genPara}.md`;
+      const fm: Record<string, unknown> = { ...genFrontmatter, type: "script", id: `script:${chapter!.slug}:${genPara}`, chapter: `chapter:${chapter!.slug}`, paragraph: `paragraph:${chapter!.slug}:${genPara}`, number, title: titleText };
+      if (genGw) fm.ghostwriter = genGw;
+      else delete fm.ghostwriter;
+      const content = `---\n${stringify(fm).trim()}\n---\n\n${genText.trim()}\n`;
+      const result = await commitCanonicalScriptMutation({ token, book: book!, branch, message: `Generate ${path}`, mutations: [{ path, content, expectedCurrentHash: genTargetHashRef.current }] });
+      toast({ title: result.changed ? t("pipeline.created", { path }) : t("common.saved"), description: result.warningCount ? result.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") : undefined });
       setGenOpen(false);
       setUnitsVersion((value) => value + 1);
       reload();
@@ -249,8 +213,8 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
                 <StageLink active={!!p.draftPath} href={`${base}/workspace/draft`} icon={<FileEdit className="h-3.5 w-3.5" />} label={t("chapter.draft")} missing={t("stageIndex.noDraft")} />
                 <StageLink active href={base} icon={<FileText className="h-3.5 w-3.5" />} label={t("stageIndex.final")} missing="" />
                 <span className="mx-1 h-4 w-px bg-border" />
-                <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => void startGen("script", slug)}><Wand2 className="h-3.5 w-3.5" />{t("stageIndex.genScript")}</Button>
-                <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => void startGen("draft", slug)}><Wand2 className="h-3.5 w-3.5" />{t("stageIndex.genDraft")}</Button>
+                <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => void startGen(slug)}><Wand2 className="h-3.5 w-3.5" />{t("stageIndex.genScript")}</Button>
+                <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" data-generate-draft={slug} disabled={!p.scriptPath} title={p.scriptPath ? undefined : t("writing.drafts.noScriptScene")} onClick={() => setWriting({ scenes: [{ slot: slug, title: p.title }], source: "script" })}><Wand2 className="h-3.5 w-3.5" />{t("writing.drafts.generateDraft")}</Button>
                 <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" data-generate-scene={slug} disabled={!p.draftPath} title={p.draftPath ? undefined : t("writing.drafts.noDraftScene")} onClick={() => setWriting({ scenes: [{ slot: slug, title: p.title }] })}><Wand2 className="h-3.5 w-3.5" />{t("writing.drafts.generateScene")}</Button>
               </div>
             </div>
@@ -270,8 +234,8 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
 
       <GeneratePreviewDialog
         open={genOpen}
-        title={genKind === "script" ? t("stageIndex.genScript") : t("pipeline.scriptToDraft")}
-        description={genKind === "script" ? t("stageIndex.genScriptDesc") : t("pipeline.scriptToDraftDesc")}
+        title={t("stageIndex.genScript")}
+        description={t("stageIndex.genScriptDesc")}
         text={genText}
         loading={genLoading}
         ghostwriters={structure?.ghostwriters ?? []}

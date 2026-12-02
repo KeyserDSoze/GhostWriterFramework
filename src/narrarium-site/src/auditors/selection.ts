@@ -65,14 +65,14 @@ export function offeredAuditors(auditors: readonly AuditorProfile[], scope: Audi
 
 /** The auditors a run calls for the ids the author chose, in their order (the engine checks them again: off, with problems, not applicable, over the limit). */
 export function chosenAuditors(auditors: readonly AuditorProfile[], scope: AuditTargetScope, ids: readonly string[]): AuditorSelection {
-  if (!ids.length) return { selected: [], skipped: [], droppedWildcards: [] };
+  if (!ids.length) return { selected: [], skipped: [] };
   const editorial = runnableEditorial(auditors, scope);
   const withEditorial = Boolean(editorial && ids.includes(editorial.id));
   const order = new Map(auditors.map((profile, index) => [profile.id, index]));
   const explicitIds = ids.filter((id) => id !== editorial?.id).sort((left, right) => (order.get(left) ?? auditors.length) - (order.get(right) ?? auditors.length));
   const selection: AuditorSelection = explicitIds.length
     ? selectAuditors(auditors, { scope: auditorScopeOf(scope), contentType: AUDIT_CONTENT_TYPE, mode: "standalone", explicitIds, maxCalls: AUDITOR_MAX_CALLS })
-    : { selected: [], skipped: [], droppedWildcards: [] };
+    : { selected: [], skipped: [] };
   return withEditorial ? { ...selection, selected: inCatalogOrder(auditors, [...selection.selected, editorial!]) } : selection;
 }
 

@@ -26,6 +26,11 @@ export interface DirectorAskInput {
   seed: string;
   constitution?: string;
   constraints?: string;
+  /**
+   * The author's persistent instructions of the unit the versions are about (`instructionsBlock`, B32; `unitInstructionsText` reads them): what neither
+   * version may break, said with the constraints of the book.
+   */
+  instructions?: string;
   signal?: AbortSignal;
   label?: string;
 }
@@ -44,6 +49,7 @@ export function isTimeout(error: unknown): boolean {
 }
 
 export async function askDirectorVersionChoice(input: DirectorAskInput): Promise<DirectorAsk> {
+  const constraints = [input.constraints, input.instructions].map((part) => part?.trim() ?? "").filter(Boolean).join("\n\n");
   const prompt = directorChoicePrompt({
     current: input.current,
     draft: input.draft,
@@ -51,7 +57,7 @@ export async function askDirectorVersionChoice(input: DirectorAskInput): Promise
     blind: true,
     seed: input.seed,
     ...(input.constitution ? { constitution: input.constitution } : {}),
-    ...(input.constraints ? { constraints: input.constraints } : {}),
+    ...(constraints ? { constraints } : {}),
   });
   let output: unknown;
   try {

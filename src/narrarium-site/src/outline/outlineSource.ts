@@ -21,6 +21,8 @@ export interface OutlineSource {
   readFiles(paths: string[]): Promise<OutlineFile[]>;
   /** The text files of a folder of the book (`characters/`, `bible/`…), with their text and hash: what the Bible composes. Absent: the source cannot list a folder. */
   readFolder?(prefix: string): Promise<OutlineFile[]>;
+  /** The book's store under the source, for the engine's services that read more than the Synopsis (the universal comparison). */
+  store?: BookStore;
 }
 
 async function readFrom(store: BookStore, paths: string[]): Promise<OutlineFile[]> {
@@ -52,6 +54,7 @@ export async function outlineFilesAt(source: OutlineSource, paths: readonly stri
 /** The outline of any `BookStore` (the tests, a host without a working copy). */
 export function storeOutlineSource(store: BookStore): OutlineSource {
   return {
+    store,
     async files() {
       const paths = (await store.list()).map((entry) => entry.path).filter(isOutlinePath);
       if (!paths.length) return [];
@@ -78,6 +81,7 @@ export function storeOutlineSource(store: BookStore): OutlineSource {
 export function browserOutlineSource(book: BookEntry, branch: string): OutlineSource {
   const store = createBrowserBookStore(book, branch);
   return {
+    store,
     async files() {
       const scope = captureRepositoryOperationScope();
       const meta = await getLocalRepository(book.owner, book.repo, branch, scope);

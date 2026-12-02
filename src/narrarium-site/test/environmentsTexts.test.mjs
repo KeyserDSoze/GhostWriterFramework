@@ -6,6 +6,13 @@ import en from "../src/i18n/locales/en.ts";
 import it from "../src/i18n/locales/it.ts";
 import environmentsEn from "../src/i18n/locales/environments.en.ts";
 import environmentsIt from "../src/i18n/locales/environments.it.ts";
+import switcherEn from "../src/i18n/locales/environmentSwitcher.en.ts";
+import switcherIt from "../src/i18n/locales/environmentSwitcher.it.ts";
+import selectiveEn from "../src/i18n/locales/selectiveRun.en.ts";
+import selectiveIt from "../src/i18n/locales/selectiveRun.it.ts";
+import readinessEn from "../src/i18n/locales/readiness.en.ts";
+import readinessIt from "../src/i18n/locales/readiness.it.ts";
+import { ENVIRONMENT_PHASES } from "narrarium-engine";
 
 // The texts of the three environments (the hubs of Scripting and Writing, the consolidation of the Synopsis, the persistent instructions): both languages,
 // the same keys and placeholders, every key the components ask for, and they travel with the pages that show them; the menu's and the switcher's are the
@@ -29,6 +36,7 @@ const COMPONENTS = [
   "components/outline/OutlineEntryCard.tsx",
   "components/environment/UnitPhaseChip.tsx",
   "components/environment/UnitInstructionsPanel.tsx",
+  "components/outline/RegenerateEntryDialog.tsx",
 ];
 
 test("the texts of the environments speak both languages, with the same keys and the same placeholders", () => {
@@ -49,15 +57,21 @@ test("every phase, skip reason, scope and author of the engine has its words", (
   for (const author of INSTRUCTION_AUTHORS) assert.ok(english.has(`environments.instructions.by.${author}`), author);
 });
 
-test("the texts travel with the pages of the environments; the menu and the switcher are the entry's, in both languages", () => {
+test("the texts travel with the pages of the environments and with the switcher (which loads only there); only the menu's labels are the entry's", () => {
   for (const tree of [en, it]) {
     assert.equal("environments" in tree, false);
-    for (const key of ["groupDesign", "groupScripting", "groupWriting", "scriptingHub", "writingHub", "environments", "environmentChapter", "environmentDesign", "environmentScripting", "environmentWriting"]) assert.ok(tree.nav[key], `nav.${key}`);
+    assert.equal("environmentSwitcher" in tree, false);
+    for (const key of ["groupDesign", "groupScripting", "groupWriting", "scriptingHub", "writingHub"]) assert.ok(tree.nav[key], `nav.${key}`);
+    assert.deepEqual(Object.keys(tree.nav).filter((key) => key.startsWith("environment")), [], "the switcher's texts are not in the entry");
     assert.ok(tree.ctx.menuLabel, "ctx.menuLabel");
   }
   assert.equal(en.nav.groupDesign, "Design");
   assert.equal(it.nav.groupDesign, "Progettazione");
   assert.match(source("i18n/environments.ts"), /registerTranslations\(environmentsEn, environmentsIt\)/);
+  assert.match(source("i18n/environmentSwitcher.ts"), /registerTranslations\(environmentSwitcherEn, environmentSwitcherIt\)/);
+  assert.deepEqual(Object.keys(switcherIt.environmentSwitcher).sort(), Object.keys(switcherEn.environmentSwitcher).sort());
+  assert.match(source("components/environment/EnvironmentSwitcher.tsx"), /^import "@\/i18n\/environmentSwitcher";$/m);
+  assert.match(source("components/layout/Shell.tsx"), /const EnvironmentSwitcher = lazy\(/, "the shell loads the switcher lazily");
 });
 
 test("every text the components ask for exists, with the plural forms", () => {
@@ -70,4 +84,28 @@ test("every text the components ask for exists, with the plural forms", () => {
     }
   }
   assert.ok(count > 40, `the components ask for their texts (${count})`);
+});
+
+test("«Work on chosen units» and the readiness of the Dashboard speak both languages, every key their components ask for, and travel with them", () => {
+  for (const [enTree, itTree, name, files] of /** @type {Array<[Record<string, unknown>, Record<string, unknown>, string, string[]]>} */ ([[selectiveEn, selectiveIt, "selectiveRun", ["components/autopilot/config/SelectiveRun.tsx"]], [readinessEn, readinessIt, "readiness", ["pages/BookDashboardPage.tsx"]]])) {
+    const english = new Map(leaves(enTree));
+    const italian = new Map(leaves(itTree));
+    assert.deepEqual([...italian.keys()].sort(), [...english.keys()].sort(), name);
+    for (const [key, value] of english) {
+      assert.ok(String(value).trim() && String(italian.get(key)).trim(), key);
+      assert.deepEqual(placeholders(italian.get(key)), placeholders(value), `${key}: placeholders`);
+    }
+    for (const tree of [en, it]) assert.equal(name in tree, false, `${name} is not in the entry`);
+    assert.match(source(`i18n/${name}.ts`), new RegExp(`registerTranslations\\(${name}En, ${name}It\\)`));
+    for (const file of files) {
+      const code = source(file);
+      assert.match(code, new RegExp(`^import "@/i18n/${name}";$`, "m"), `${file} loads its texts`);
+      for (const [, key] of code.matchAll(new RegExp(`"(${name}\\.[A-Za-z_.]+[A-Za-z_])"`, "g"))) assert.ok(english.has(key), `${file}: ${key}`);
+    }
+  }
+  const english = new Map(leaves(selectiveEn));
+  for (const phase of ENVIRONMENT_PHASES) assert.ok(english.has(`selectiveRun.phase.${phase}`), phase);
+  for (const reason of ["consolidated", "decision", "frozen", "keep", "upstream-decision", "upstream-open", "unwritten", "unavailable", "unreadable", "invalid", "script-open", "script-decision"]) assert.ok(english.has(`selectiveRun.reason.${reason}`), reason);
+  for (const source of ["draft", "script"]) assert.ok(english.has(`selectiveRun.source.${source}`), source);
+  assert.match(source("components/autopilot/config/SetupCard.tsx"), /const SelectiveRun = lazy\(/, "the tab loads it lazily");
 });

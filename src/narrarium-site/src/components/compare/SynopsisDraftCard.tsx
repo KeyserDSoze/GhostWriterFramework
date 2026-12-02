@@ -1,14 +1,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Archive, Check, CheckCircle2, Clapperboard, Clock, GitCompare, GitMerge, HelpCircle, History, Loader2, PenLine, RefreshCw, ShieldCheck, Undo2, XCircle, type LucideIcon } from "lucide-react";
-import { decisionConflictText } from "narrarium-engine";
+import { AlertTriangle, Archive, CheckCircle2, Clapperboard, Clock, GitCompare, GitMerge, HelpCircle, History, Loader2, PenLine, RefreshCw, ShieldCheck, XCircle, type LucideIcon } from "lucide-react";
+import { decisionConflictText, type VersionComparisonRecord } from "narrarium-engine";
 import "@/i18n/compare";
+import "@/i18n/versionActions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FileDiff } from "@/components/diff/DiffView";
 import { DirectorRecommendation, type DirectorPanelState } from "@/components/compare/DirectorRecommendation";
 import { SynopsisCombineEditor } from "@/components/compare/SynopsisCombineEditor";
+import { VersionActionBar, type VersionActionId, type VersionMergeAsk, type VersionMergeOption } from "@/components/compare/VersionActionBar";
+import { VersionProvenancePanel, VersionReadersPanel } from "@/components/compare/VersionInsights";
 import { SideBySide, VersionBody, useDesignLabel, useOriginWords, useValueText } from "@/components/compare/VersionColumns";
 import { formatDateTime } from "@/autopilot/format";
 import {
@@ -16,6 +19,8 @@ import {
   againReason,
   disabledReason,
   draftVersion,
+  offersAgain,
+  unvalidatedMerge,
   versionDifferences,
   type CardAction,
   type CombinedVersion,
@@ -30,7 +35,12 @@ export type CardOutcome =
   | { kind: "kept" | "directorKept" | "combined" | "again" | "conflict" | "stale" }
   | { kind: "used" | "directorUsed"; warnings: string[] }
   | { kind: "locked"; reasons: string }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string }
+  // The universal comparison: a merge, a regeneration, the readers.
+  | { kind: "merged" | "mergeStale" | "regenerated" | "readers" }
+  | { kind: "mergedIncomplete"; problems: string }
+  | { kind: "needsAuthor"; reasons: string }
+  | { kind: "mergeFailed" | "regenerateFailed" | "readersFailed"; message: string };
 
 export interface SynopsisDraftCardProps {
   item: SynopsisDraftItem;
@@ -56,6 +66,17 @@ export interface SynopsisDraftCardProps {
   onCombine: (version: CombinedVersion) => Promise<boolean>;
   onAgain: () => void;
   onReload: () => void;
+  /** «Merge with a prompt», «Regenerate with a prompt», «Ask the readers» (the universal comparison). */
+  onMerge: (ask: VersionMergeAsk) => void;
+  onRegenerate: (prompt: string) => void;
+  onReaders: () => void;
+  /** The versions this draft can be merged with (A): the current entry and the other drafts of the chapter. */
+  mergeWith: readonly VersionMergeOption[];
+  /** The action of the universal comparison being carried out on this draft, and what it is doing now. */
+  versionBusy: VersionActionId | null;
+  progress: string | null;
+  /** What the readers said of the current entry (A) and this draft (B), the latest comparison. */
+  readers: VersionComparisonRecord | null;
 }
 
 const ATTENTION = "border-amber-700/50 text-amber-900 dark:border-amber-300/60 dark:text-amber-200";
@@ -85,6 +106,7 @@ const REASON: Record<DisabledReason, string> = {
   decisions: "compare.disabled.decisions",
   combineOp: "compare.disabled.combineOp",
   gone: "compare.disabled.gone",
+  inputs: "compare.disabled.inputs",
 };
 
 const STATUS: Record<string, string> = {
@@ -106,6 +128,7 @@ const CHOICE: Record<string, string> = {
 };
 
 const CARD_ACTIONS: readonly CardAction[] = ["keep", "use", "director", "combine"];
+const NO_TEXT: ReadonlySet<string> = new Set(["delete", "move"]);
 
 function DiffPanel({ item }: { item: SynopsisDraftItem }) {
   const { t } = useTranslation();
@@ -144,7 +167,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
   const [showDiff, setShowDiff] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [combining, setCombining] = useState(false);
-  const [confirming, setConfirming] = useState<"use" | "director" | null>(null);
+  const [confirming, setConfirming] = useState<"use" | "director" | "merge" | null>(null);
   const confirmRef = useRef<HTMLParagraphElement | null>(null);
   const outcomeRef = useRef<HTMLParagraphElement | null>(null);
   useEffect(() => {
@@ -158,10 +181,12 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
   const state = STATE[item.shown];
   const Icon = state.icon;
   const reasons = Object.fromEntries(CARD_ACTIONS.map((action) => [action, disabledReason(item, action, decisionsReadable)])) as Record<CardAction, DisabledReason | null>;
-  const again = item.state === "stale" ? againReason(item) : null;
+  const again = offersAgain(item) ? againReason(item) : null;
   const shownReasons = [...new Set([...Object.values(reasons), again].filter((reason): reason is DisabledReason => reason !== null))];
   const lockText = item.locks.map((conflict) => decisionConflictText(conflict, i18n.language)).join(" ");
   const needsConfirm = candidate.op === "delete" || candidate.op === "move";
+  // A merge the Director did not validate is used only after the author says so, once more.
+  const unvalidated = unvalidatedMerge(item);
   const number = candidate.target.number ?? 0;
   const meta = [
     t("compare.meta.origin", { origin: origin(candidate.origin) }),
@@ -195,14 +220,33 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
         return t("compare.outcome.stale");
       case "locked":
         return t("compare.outcome.locked", { reasons: outcome.reasons });
+      case "merged":
+        return t("versionActions.outcome.merged");
+      case "mergeStale":
+        return t("versionActions.outcome.mergeStale");
+      case "mergedIncomplete":
+        return t("versionActions.outcome.mergedIncomplete", { problems: outcome.problems });
+      case "needsAuthor":
+        return t("versionActions.outcome.needsAuthor", { reasons: outcome.reasons });
+      case "mergeFailed":
+        return t("versionActions.outcome.mergeFailed", { message: outcome.message });
+      case "regenerated":
+        return t("versionActions.outcome.regenerated");
+      case "regenerateFailed":
+        return t("versionActions.outcome.regenerateFailed", { message: outcome.message });
+      case "readers":
+        return t("versionActions.outcome.readers");
+      case "readersFailed":
+        return t("versionActions.outcome.readersFailed", { message: outcome.message });
       default:
         return t("compare.outcome.failed", { message: outcome.message });
     }
   })();
-  const failure = outcome && (outcome.kind === "conflict" || outcome.kind === "stale" || outcome.kind === "locked" || outcome.kind === "failed");
+  const failure = outcome && ["conflict", "stale", "locked", "failed", "mergeFailed", "regenerateFailed", "readersFailed", "needsAuthor", "mergedIncomplete", "mergeStale"].includes(outcome.kind);
 
   const use = () => {
     if (needsConfirm) setConfirming("use");
+    else if (unvalidated) setConfirming("merge");
     else props.onUse(false);
   };
   const applyDirector = () => {
@@ -214,7 +258,19 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
     const what = confirming;
     setConfirming(null);
     if (what === "director") props.onApplyDirector(true);
+    else if (what === "merge") props.onUse(false);
     else props.onUse(true);
+  };
+  // What the universal comparison's actions may do with this draft (keep, use and the Director say why they are off below, with the card's own words).
+  const noText = NO_TEXT.has(candidate.op);
+  const settled = item.state === "applied" || item.state === "discarded" || candidate.status === "superseded";
+  const versionActions = {
+    keep: { disabled: reasons.keep !== null },
+    use: { disabled: reasons.use !== null },
+    director: { disabled: reasons.director !== null || director?.status === "asking" },
+    readers: { disabled: noText ? t("versionActions.disabled.noText") : settled || !item.active || reasons.director === "identical" },
+    regenerate: { disabled: noText ? t("versionActions.disabled.noText") : settled },
+    merge: { disabled: noText ? t("versionActions.disabled.noText") : settled || props.mergeWith.length === 0 },
   };
 
   const others = [...siblings].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at));
@@ -265,45 +321,56 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
         }}
       />
 
-      <div role="group" aria-label={t("compare.actions.label", { what: label })} className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" data-draft-action="keep" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy || reasons.keep !== null} onClick={props.onKeep}>
-          <Undo2 aria-hidden="true" />{t("compare.actions.keep")}
-        </Button>
-        <Button type="button" size="sm" data-draft-action="use" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy || reasons.use !== null} onClick={use}>
-          <Check aria-hidden="true" />{t("compare.actions.use")}
-        </Button>
-        <Button type="button" size="sm" variant="outline" data-draft-action="director" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy || reasons.director !== null || director?.status === "asking"} onClick={props.onDirector}>
-          <Clapperboard aria-hidden="true" />{t("compare.actions.director")}
-        </Button>
-        <Button type="button" size="sm" variant="outline" data-draft-action="combine" className="h-auto min-h-9 whitespace-normal text-left" aria-expanded={combining} disabled={busy || reasons.combine !== null} onClick={() => setCombining((open) => !open)}>
+      {item.provenance && <VersionProvenancePanel provenance={item.provenance} changed={item.inputsChanged} />}
+
+      <VersionActionBar
+        label={t("compare.actions.label", { what: label })}
+        level="design"
+        actionAttribute="data-draft-action"
+        labels={{ keep: t("compare.actions.keep"), use: t("compare.actions.use"), director: t("compare.actions.director") }}
+        actions={versionActions}
+        busy={props.versionBusy}
+        disabled={busy}
+        mergeWith={props.mergeWith}
+        brainstormer
+        onKeep={props.onKeep}
+        onUse={use}
+        onDirector={props.onDirector}
+        onReaders={props.onReaders}
+        onRegenerate={props.onRegenerate}
+        onMerge={props.onMerge}
+      >
+        <Button type="button" size="sm" variant="outline" data-draft-action="combine" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" aria-expanded={combining} disabled={busy || reasons.combine !== null} onClick={() => setCombining((open) => !open)}>
           <PenLine aria-hidden="true" />{t("compare.actions.combine")}
         </Button>
-        <Button type="button" size="sm" variant="ghost" data-draft-action="diff" className="h-auto min-h-9 whitespace-normal text-left" aria-expanded={showDiff} onClick={() => setShowDiff((open) => !open)}>
+        <Button type="button" size="sm" variant="ghost" data-draft-action="diff" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" aria-expanded={showDiff} onClick={() => setShowDiff((open) => !open)}>
           <GitCompare aria-hidden="true" />{t(showDiff ? "compare.actions.hideDiff" : "compare.actions.diff")}
         </Button>
-        <Button type="button" size="sm" variant="ghost" data-draft-action="history" className="h-auto min-h-9 whitespace-normal text-left" aria-expanded={showHistory} onClick={() => setShowHistory((open) => !open)}>
+        <Button type="button" size="sm" variant="ghost" data-draft-action="history" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" aria-expanded={showHistory} onClick={() => setShowHistory((open) => !open)}>
           <History aria-hidden="true" />{t(showHistory ? "compare.actions.hideHistory" : "compare.actions.history")}
         </Button>
-        {item.state === "stale" && (
-          <Button type="button" size="sm" data-draft-action="again" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy || again !== null} onClick={props.onAgain}>
+        {offersAgain(item) && (
+          <Button type="button" size="sm" data-draft-action="again" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" disabled={busy || again !== null} onClick={props.onAgain}>
             <RefreshCw aria-hidden="true" />{t("compare.actions.again")}
           </Button>
         )}
-      </div>
+      </VersionActionBar>
+      {props.progress && <p role="status" data-version-progress="" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{props.progress}</p>}
       {shownReasons.map((reason) => (
         <p key={reason} data-draft-reason={reason} className="break-words text-xs text-muted-foreground">
           {reason === "locked" ? t(REASON.locked, { decisions: lockText }) : t(REASON[reason])}
         </p>
       ))}
+      {props.readers && <VersionReadersPanel record={props.readers} />}
 
       {confirming && (
-        <div data-draft-confirm={candidate.op} role="group" aria-labelledby={`${id}-confirm`} className="space-y-2 rounded-lg border border-destructive/40 p-3">
+        <div data-draft-confirm={confirming === "merge" ? "merge" : candidate.op} role="group" aria-labelledby={`${id}-confirm`} className="space-y-2 rounded-lg border border-destructive/40 p-3">
           <p id={`${id}-confirm`} ref={confirmRef} tabIndex={-1} className="rounded text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {candidate.op === "delete" ? t("compare.confirm.delete", { number }) : t("compare.confirm.move", { number, to: candidate.to ?? 0 })}
+            {confirming === "merge" ? t("versionActions.confirm.invalidMerge") : candidate.op === "delete" ? t("compare.confirm.delete", { number }) : t("compare.confirm.move", { number, to: candidate.to ?? 0 })}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="destructive" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy} onClick={confirm}>
-              {t(candidate.op === "delete" ? "compare.confirm.deleteButton" : "compare.confirm.moveButton")}
+            <Button type="button" size="sm" variant="destructive" data-draft-confirm-button="" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy} onClick={confirm}>
+              {confirming === "merge" ? t("versionActions.confirm.button") : t(candidate.op === "delete" ? "compare.confirm.deleteButton" : "compare.confirm.moveButton")}
             </Button>
             <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal text-left" onClick={() => setConfirming(null)}>{t("compare.confirm.cancel")}</Button>
           </div>

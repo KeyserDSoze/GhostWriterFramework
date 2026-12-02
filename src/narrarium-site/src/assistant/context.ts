@@ -6,6 +6,9 @@ import { resolveAuthoritativeBranch } from "@/github/branchRules";
 import { isRepositoryError, isRepositoryNotFoundError } from "@/repository/repositoryError";
 import { canDiscloseSecretBody, isSecretPath, secretAccessMapForRoute, visibleSecretManifestEntries, type SecretAccess } from "@/assistant/secretPolicy";
 import { useOutlineFocusStore } from "@/store/outlineFocusStore";
+import { INSTRUCTIONS_FILE, type ConsolidationLevel } from "narrarium-engine";
+import { unitInstructionsOf, unitInstructionsText } from "@/narrarium/unitInstructions";
+import { environmentOfPath } from "@/environment/routes";
 
 export type AppRouteContext =
   | { kind: "app-home" }
@@ -15,8 +18,11 @@ export type AppRouteContext =
   | { kind: "book-auditors"; bookId: string }
   | { kind: "book-annotations"; bookId: string }
   | { kind: "book-outline"; bookId: string; view?: "bible" | "studio" | "network" | "memory" }
-  /** The hubs of the Scripting and of the Writing environments (the Scripts and the prose of every chapter). */
-  | { kind: "book-scripting"; bookId: string }
+  /**
+   * The hubs of the Scripting and of the Writing environments (the Scripts and the prose of every chapter); in Scripting, `chapterNumber` is a chapter only
+   * planned in the Synopsis whose Scripts the page shows (`/scripting/<n>`: it has no folder yet).
+   */
+  | { kind: "book-scripting"; bookId: string; chapterNumber?: number }
   | { kind: "book-writing"; bookId: string }
   | { kind: "book-autopilot"; bookId: string }
   | { kind: "book-autopilot-settings"; bookId: string }
@@ -26,7 +32,8 @@ export type AppRouteContext =
   | { kind: "book-ghostwriters"; bookId: string }
   | { kind: "book-evaluation-style"; bookId: string }
   | { kind: "book-simulated-readers"; bookId: string }
-  | { kind: "book-wildcards"; bookId: string }
+  | { kind: "book-provocateurs"; bookId: string }
+  | { kind: "book-guardians"; bookId: string }
   | { kind: "reader"; bookId: string }
   | { kind: "book-export"; bookId: string }
   | { kind: "book-settings"; bookId: string }
@@ -66,6 +73,15 @@ export interface LoadedWriterContext {
   noteTargetPath: string | null;
   branch?: string;
   branchReady: boolean;
+  /** The author's persistent instructions that hold for the page's unit, at the level of its environment (B32): the Copilot follows them. */
+  instructions?: string;
+}
+
+/** The environment of a page for the author's instructions: Scripting on the Scripts, Writing on a chapter or a scene, Design elsewhere. */
+function instructionLevelOfRoute(route: AppRouteContext, pathname: string): ConsolidationLevel {
+  if (route.kind === "book-scripting" || /^\/app\/books\/[^/]+\/scripting\//.test(pathname)) return "scripting";
+  if (route.kind === "book-writing" || "chapterId" in route) return "writing";
+  return "design";
 }
 
 export function parseAppRoute(pathname: string): AppRouteContext {
@@ -99,9 +115,14 @@ export function parseAppRoute(pathname: string): AppRouteContext {
   match = /^\/app\/books\/([^/]+)\/(scripting|writing)$/.exec(clean);
   if (match) return { kind: match[2] === "scripting" ? "book-scripting" : "book-writing", bookId: decodeURIComponent(match[1]) };
 
-  // The Scripts of a chapter, in Scripting, are a page of that chapter.
+  // The Scripts of a chapter, in Scripting, are a page of that chapter: of its folder once it is written; a chapter only planned in the Synopsis is named by
+  // its number (`/scripting/<n>`), as the environments read the address (`environmentOfPath`).
   match = /^\/app\/books\/([^/]+)\/scripting\/([^/]+)$/.exec(clean);
-  if (match) return { kind: "chapter", bookId: decodeURIComponent(match[1]), chapterId: decodeURIComponent(match[2]) };
+  if (match) {
+    const location = environmentOfPath(clean);
+    if (location?.chapterSlug) return { kind: "chapter", bookId: location.bookId, chapterId: location.chapterSlug };
+    return { kind: "book-scripting", bookId: location?.bookId ?? decodeURIComponent(match[1]), ...(location?.chapterNumber ? { chapterNumber: location.chapterNumber } : {}) };
+  }
 
   match = /^\/app\/books\/([^/]+)\/autopilot$/.exec(clean);
   if (match) return { kind: "book-autopilot", bookId: decodeURIComponent(match[1]) };
@@ -126,8 +147,8 @@ export function parseAppRoute(pathname: string): AppRouteContext {
 
   match = /^\/app\/books\/([^/]+)\/simulated-readers$/.exec(clean);
   if (match) return { kind: "book-simulated-readers", bookId: decodeURIComponent(match[1]) };
-  match = /^\/app\/books\/([^/]+)\/wildcards$/.exec(clean);
-  if (match) return { kind: "book-wildcards", bookId: decodeURIComponent(match[1]) };
+  match = /^\/app\/books\/([^/]+)\/(provocateurs|guardians)$/.exec(clean);
+  if (match) return { kind: match[2] === "guardians" ? "book-guardians" : "book-provocateurs", bookId: decodeURIComponent(match[1]) };
 
   match = /^\/app\/books\/([^/]+)\/research\/([^/]+)$/.exec(clean);
   if (match) return { kind: "research-detail", bookId: decodeURIComponent(match[1]), researchSlug: decodeURIComponent(match[2]) };
@@ -260,6 +281,7 @@ export async function loadWriterContext(
   const loaded = new Set<string>();
   const secretAccess = structure ? secretAccessMapForRoute({ structure, route, chapter }) : new Map<string, SecretAccess>();
   const availableFiles = structure ? buildAvailableFileManifest(structure, secretAccess) : [];
+  let instructions = "";
 
   if (book && structure && token && branchReady) {
     const pushFile = async (path: string | undefined, required = false) => {
@@ -309,9 +331,14 @@ export async function loadWriterContext(
         await pushFile("book.md");
         await pushFile("bible/decisions.md");
         break;
-      case "book-wildcards":
+      case "book-provocateurs":
+      case "book-guardians": {
+        // The family's own files, and the old voices (wildcards/) that are read until the author moves them.
+        const folder = route.kind === "book-guardians" ? "guardians/" : "provocateurs/";
+        await Promise.all((structure.searchableFiles ?? []).filter((file) => file.path.startsWith(folder) && /^[^/]+\/[^/]+\.md$/.test(file.path)).slice(0, 12).map((file) => pushFile(file.path)));
         await Promise.all((structure.wildcards ?? []).map((entry) => pushFile(entry.path)));
         break;
+      }
       case "book-autopilot":
       case "book-autopilot-settings":
       case "book-outline": {
@@ -389,6 +416,14 @@ export async function loadWriterContext(
       default:
         break;
     }
+
+    // The author's persistent instructions of the page's unit (B32): a book without them, or with a file that cannot be read, has none.
+    try {
+      const set = unitInstructionsOf(await readFile(token, book.owner, book.repo, INSTRUCTIONS_FILE, readBranch, signal));
+      instructions = unitInstructionsText(set, instructionLevelOfRoute(route, pathname), chapter ?? undefined, paragraph ?? undefined);
+    } catch {
+      signal?.throwIfAborted();
+    }
   }
 
   return {
@@ -405,6 +440,7 @@ export async function loadWriterContext(
     noteTargetPath: buildNoteTargetPath(route, chapter),
     branch: readBranch,
     branchReady,
+    ...(instructions ? { instructions } : {}),
   };
 }
 
@@ -464,8 +500,10 @@ export function buildContextTitle(
     case "book-evaluation-style": return "Evaluation Style";
     case "book-simulated-readers":
       return "Simulated Readers";
-    case "book-wildcards":
-      return "Wildcards";
+    case "book-provocateurs":
+      return "Provocateurs";
+    case "book-guardians":
+      return "Guardians";
     case "chapter-reader-evaluations":
     case "paragraph-reader-evaluations":
       return "Reader Evaluations";
@@ -509,7 +547,9 @@ export function buildContextSummary(
   switch (route.kind) {
     case "book": return `Book context for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-dashboard": return `Dashboard for ${structure?.title ?? book?.name ?? "book"}.`;
-    case "book-scripting": return `The Scripting environment of ${structure?.title ?? book?.name ?? "book"}: every chapter with the state of its Scripts.`;
+    case "book-scripting": return route.chapterNumber
+      ? `The Scripts of chapter ${route.chapterNumber} of ${structure?.title ?? book?.name ?? "book"}, a chapter only planned in the Synopsis so far: its Scripts are made from its entry.`
+      : `The Scripting environment of ${structure?.title ?? book?.name ?? "book"}: every chapter with the state of its Scripts.`;
     case "book-writing": return `The Writing environment of ${structure?.title ?? book?.name ?? "book"}: every chapter with the state of its drafts and its prose.`;
     case "book-auditors": return `The auditors of ${structure?.title ?? book?.name ?? "book"}: the editorial checks (the Custodians included) with their mandate, scope and evidence, the book's changes of them (auditors/<slug>.md) and the evaluation style as the editorial evaluation.`;
     case "book-saga": return `The saga ${structure?.title ?? book?.name ?? ""}: its volumes in reading order (saga.md), its shared canon and decisions, which every volume inherits.`;
@@ -531,8 +571,10 @@ export function buildContextSummary(
     case "book-evaluation-style": return `Editing evaluation style for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-simulated-readers":
       return `Managing simulated readers for ${structure?.title ?? book?.name ?? "book"}.`;
-    case "book-wildcards":
-      return `Managing the wildcards («Fuori dal coro», provocateurs and sentinels) for ${structure?.title ?? book?.name ?? "book"}.`;
+    case "book-provocateurs":
+      return `Managing the Provocateurs of the editorial team (who challenge the work with divergent ideas and objections) for ${structure?.title ?? book?.name ?? "book"}.`;
+    case "book-guardians":
+      return `Managing the Guardians of the editorial team (who defend what works and contest what makes it worse) for ${structure?.title ?? book?.name ?? "book"}.`;
     case "chapter-reader-evaluations":
       return `Simulated-reader evaluations for chapter ${chapter?.title ?? route.chapterId}.`;
     case "paragraph-reader-evaluations":
@@ -574,7 +616,7 @@ function buildNoteTargetPath(route: AppRouteContext, chapter: Chapter | null): s
   if (route.kind === "chapter" || route.kind === "paragraph" || route.kind === "chapter-workspace" || route.kind === "paragraph-workspace" || route.kind === "chapter-audit" || route.kind === "paragraph-audit") {
     return chapter ? `drafts/${chapter.slug}/notes.md` : null;
   }
-  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-auditors" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-scripting" || route.kind === "book-writing" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-wildcards" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
+  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-auditors" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-scripting" || route.kind === "book-writing" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-provocateurs" || route.kind === "book-guardians" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
     return "notes.md";
   }
   return null;

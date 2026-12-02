@@ -5,7 +5,7 @@ import type { LlmMessage } from "@/assistant/llm";
 import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import type { AssistantActionProvenance, AssistantFileUpdate, AssistantMessage } from "@/assistant/store";
 import { chapterTargetInstruction } from "@/assistant/outlineTarget";
-import { composeOptions, composerSource, snapshotOf, type OutlineSnapshot } from "@/outline/outlineModel";
+import { composeOptions, composerSource, snapshotOf, type OutlineIdentity, type OutlineSnapshot } from "@/outline/outlineModel";
 import { browserOutlineSource, type OutlineSource } from "@/outline/outlineSource";
 import type { BookEntry } from "@/types/settings";
 
@@ -185,6 +185,8 @@ export async function proposeOutlineEdit(input: {
   language: string;
   source: OutlineSource;
   ghostwriters: readonly string[];
+  /** The book's written chapters (folder and uid): an entry made for one takes its uid. */
+  chapters?: OutlineIdentity["chapters"];
   complete: (messages: LlmMessage[]) => Promise<ModelOutlineEdits>;
 }): Promise<OutlineProposal> {
   const before = await snapshotOf(await input.source.files());
@@ -198,12 +200,15 @@ export async function proposeOutlineEdit(input: {
     summary = answer.summary.trim();
     edits = toOutlineEdits(answer.edits);
   }
-  return composeOutlineProposal(before, edits, input.ghostwriters, summary);
+  return composeOutlineProposal(before, edits, input.ghostwriters, summary, input.chapters);
 }
 
-/** A series of edits on the outline as it is (`before`), as the engine composes it into the files of one commit: nothing is written. */
-export async function composeOutlineProposal(before: OutlineSnapshot, edits: OutlineEdit[], ghostwriters: readonly string[], summary = ""): Promise<OutlineProposal> {
-  const composed = edits.length ? await composeOutlineEdits(composerSource(before), edits, composeOptions(ghostwriters)) : null;
+/**
+ * A series of edits on the outline as it is (`before`), as the engine composes it into the files of one commit: nothing is written. `chapters` are the
+ * book's written chapters (their folders and uids): an entry made for one of them takes its uid, so the chapter is one in Design and in Writing (D16).
+ */
+export async function composeOutlineProposal(before: OutlineSnapshot, edits: OutlineEdit[], ghostwriters: readonly string[], summary = "", chapters?: OutlineIdentity["chapters"]): Promise<OutlineProposal> {
+  const composed = edits.length ? await composeOutlineEdits(composerSource(before), edits, composeOptions(ghostwriters, chapters ? { snapshot: before, chapters } : undefined)) : null;
   const changes = composed?.changes ?? [];
   const sourceRevisions = Object.fromEntries(changes.map((change) => [change.path, before.files.get(change.path)?.hash ?? null]));
   return { summary, edits, steps: composed?.steps ?? [], changes, warnings: composed?.warnings ?? [], before, sourceRevisions };
@@ -252,6 +257,8 @@ export async function outlineEditMessage(input: {
   book: BookEntry;
   branch: string;
   ghostwriters: readonly string[];
+  /** The book's written chapters (folder and uid): an entry made for one takes its uid. */
+  chapters?: OutlineIdentity["chapters"];
   complete: (messages: LlmMessage[], schema: typeof outlineEditSchema) => Promise<ModelOutlineEdits>;
 }): Promise<AssistantMessage> {
   const proposal = await proposeOutlineEdit({
@@ -261,6 +268,7 @@ export async function outlineEditMessage(input: {
     language: input.language,
     source: browserOutlineSource(input.book, input.branch),
     ghostwriters: input.ghostwriters,
+    ...(input.chapters ? { chapters: input.chapters } : {}),
     complete: (messages) => input.complete(messages, outlineEditSchema),
   });
   return outlineProposalMessage(proposal, input);

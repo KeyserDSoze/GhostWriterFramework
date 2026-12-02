@@ -267,6 +267,9 @@ interface FrontmatterMetadata {
   paragraph?: string;
   knownFrom?: string;
   revealIn?: string;
+  /** The stable uids of D16: of a chapter or a scene, and of the scene a Script belongs to. */
+  uid?: string;
+  sceneUid?: string;
 }
 
 /**
@@ -303,7 +306,9 @@ async function fetchFrontmatterMetadata(
           const paragraph = frontmatterString(text, "paragraph");
           const knownFrom = frontmatterString(text, "known_from");
           const revealIn = frontmatterString(text, "reveal_in");
-          if (name || ghostwriter || paragraph || knownFrom || revealIn) result[p] = { name, ghostwriter, paragraph, knownFrom, revealIn };
+          const uid = frontmatterString(text, "uid");
+          const sceneUid = frontmatterString(text, "scene_uid");
+          if (name || ghostwriter || paragraph || knownFrom || revealIn || uid || sceneUid) result[p] = { name, ghostwriter, paragraph, knownFrom, revealIn, ...(uid ? { uid } : {}), ...(sceneUid ? { sceneUid } : {}) };
         }
       });
     } catch {
@@ -396,10 +401,11 @@ export async function loadBookStructure(
       chapterSlug: parts[1] ?? "",
       paragraphSlug,
       title: metaMap[path]?.name ?? slugToTitle(paragraphSlug),
+      ...(metaMap[path]?.uid ? { uid: metaMap[path]?.uid } : {}),
     };
   });
   const artifactMetadata: Record<string, ParagraphArtifactMetadata> = Object.fromEntries(
-    paragraphArtifactPaths.map((path) => [path, { title: metaMap[path]?.name, paragraph: metaMap[path]?.paragraph }]),
+    paragraphArtifactPaths.map((path) => [path, { title: metaMap[path]?.name, paragraph: metaMap[path]?.paragraph, ...(metaMap[path]?.sceneUid ? { sceneUid: metaMap[path]?.sceneUid } : {}) }]),
   );
   const draftPaths = resolveParagraphArtifactPaths("draft", allPaths, artifactTargets, artifactMetadata);
   const scriptPaths = resolveParagraphArtifactPaths("script", allPaths, artifactTargets, artifactMetadata);
@@ -457,6 +463,7 @@ export async function loadBookStructure(
         path: p,
         revision: treeData.tree.find((node) => node.path === p)?.sha,
         ghostwriter: metaMap[p]?.ghostwriter,
+        ...(metaMap[p]?.uid ? { uid: metaMap[p]?.uid } : {}),
         draftPath: draftPaths.get(p),
         scriptPath: scriptPaths.get(p),
         evaluationPath: allPaths.includes(evaluationPath) ? evaluationPath : undefined,
@@ -474,6 +481,7 @@ export async function loadBookStructure(
       path: folder,
       title: metaMap[`${folder}/chapter.md`]?.name ?? generatedNameLabel(slug) ?? chapterTitleFromSlug(slug),
       ghostwriter: metaMap[`${folder}/chapter.md`]?.ghostwriter,
+      ...(metaMap[`${folder}/chapter.md`]?.uid ? { uid: metaMap[`${folder}/chapter.md`]?.uid } : {}),
       paragraphs,
       draftPath,
       auditPath: auditPathSet.has(buildChapterAuditPath(slug)) ? buildChapterAuditPath(slug) : undefined,

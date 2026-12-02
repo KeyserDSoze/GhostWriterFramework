@@ -19,7 +19,7 @@ const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url)
 const english = new Map(leaves(writingEn));
 const italian = new Map(leaves(writingIt));
 const asked = (key) => english.has(key) || (english.has(`${key}_one`) && english.has(`${key}_other`));
-const COMPONENTS = ["components/writing/GhostwriterProposalDialog.tsx", "pages/ChapterStageIndexPage.tsx", "pages/WorkspaceDocPage.tsx", "pages/ParagraphPage.tsx"];
+const COMPONENTS = ["components/writing/GhostwriterProposalDialog.tsx", "pages/ChapterStageIndexPage.tsx", "pages/WorkspaceDocPage.tsx", "pages/ParagraphPage.tsx", "pages/WritingHubPage.tsx", "components/writing/WritingMaintenancePanel.tsx"];
 
 test("the texts of the Writing requests speak both languages, with the same keys and placeholders", () => {
   assert.deepEqual([...italian.keys()].sort(), [...english.keys()].sort());
@@ -28,7 +28,8 @@ test("the texts of the Writing requests speak both languages, with the same keys
     assert.ok(String(italian.get(key)).trim(), `${key} in Italian`);
     assert.deepEqual(placeholders(italian.get(key)), placeholders(value), `${key}: placeholders`);
   }
-  assert.deepEqual([...english].filter(([key, value]) => italian.get(key) === value && !/\.ghostwriter$/.test(key)).map(([key]) => key), [], "written in Italian");
+  // Names that are the same in both languages (the Ghostwriter, the Scripting, Brainstorming, a file) and a pure placeholder line are not translations to make.
+  assert.deepEqual([...english].filter(([key, value]) => italian.get(key) === value && !/\.(ghostwriter|scripting|brainstorming|plot)$/.test(key) && !/^(\{\{\w+\}\}[ ·]*)+$/.test(String(value))).map(([key]) => key), [], "written in Italian");
 });
 
 test("they travel with their components, and every text a component asks for exists", () => {

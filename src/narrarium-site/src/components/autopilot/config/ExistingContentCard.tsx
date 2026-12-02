@@ -14,7 +14,9 @@ import { Button } from "@/components/ui/button";
 export function ExistingContentCard({ value, onChange, disabled, chapters = [] }: { value: ExistingContentOptions | undefined; onChange: (next: ExistingContentOptions) => void; disabled: boolean; chapters?: ReadonlyArray<{ number: number; title: string }> }) {
   const { t } = useTranslation();
   const current = normalizeExistingContentPolicy(value);
-  const set = (kind: "synopsis" | "prose", policy: ExistingContentPolicy) => onChange({ ...current, [kind]: policy });
+  const set = (kind: "synopsis" | "script" | "prose", policy: ExistingContentPolicy) => onChange({ ...current, [kind]: policy });
+  // The Scripts have no policy until the author sets one: the safe default, alternatives she chooses.
+  const valueOf = (kind: "synopsis" | "script" | "prose") => (kind === "script" ? current.script ?? "draft" : current[kind]);
   const [chapter, setChapter] = useState("");
   const [synopsisOverride, setSynopsisOverride] = useState("");
   const [proseOverride, setProseOverride] = useState("");
@@ -42,16 +44,16 @@ export function ExistingContentCard({ value, onChange, disabled, chapters = [] }
     <section className="space-y-3 rounded-xl border p-3" aria-labelledby="autopilot-existing-title" aria-describedby="autopilot-existing-hint">
       <h3 id="autopilot-existing-title" className="text-sm font-semibold">{t("existingContent.title")}</h3>
       <p id="autopilot-existing-hint" className="text-xs text-muted-foreground">{t("existingContent.hint")}</p>
-      {(["synopsis", "prose"] as const).map((kind) => (
+      {(["synopsis", "script", "prose"] as const).map((kind) => (
         <fieldset key={kind} className="space-y-2" disabled={disabled}>
           <legend className="text-sm font-medium">{t(`existingContent.${kind}`)}</legend>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {EXISTING_CONTENT_POLICIES.map((policy) => {
               const id = `autopilot-existing-${kind}-${policy}`;
               return (
-                <div key={policy} className={cn("rounded-lg border p-2 transition", current[kind] === policy ? "border-primary/60 bg-primary/5" : "hover:bg-muted/40")}>
+                <div key={policy} className={cn("rounded-lg border p-2 transition", valueOf(kind) === policy ? "border-primary/60 bg-primary/5" : "hover:bg-muted/40")}>
                   <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                    <input type="radio" name={`autopilot-existing-${kind}`} className="h-4 w-4 accent-primary" value={policy} checked={current[kind] === policy} disabled={disabled} aria-describedby={`${id}-help`} onChange={() => set(kind, policy)} />
+                    <input type="radio" name={`autopilot-existing-${kind}`} className="h-4 w-4 accent-primary" value={policy} checked={valueOf(kind) === policy} disabled={disabled} aria-describedby={`${id}-help`} onChange={() => set(kind, policy)} />
                     {t(`existingContent.policy.${policy}`)}
                   </label>
                   <p id={`${id}-help`} className="mt-1 text-xs text-muted-foreground">{t(`existingContent.help.${policy}`)}</p>

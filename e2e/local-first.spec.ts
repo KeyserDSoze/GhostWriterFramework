@@ -113,7 +113,7 @@ test("a book kept on this device works on every page without GitHub", async ({ p
     [chapter, "ChapterPage", "Opening"],
     [`${chapter}/workspace/draft`, "WorkspaceDocPage"],
     [`${chapter}/drafts`, "DraftStageRoute"],
-    [`${chapter}/scripts`, "ScriptStageRoute"],
+    [`${chapter}/scripts`, "ScriptingChapterPage"],
     [`${chapter}/reader-evaluations`, "ReaderEvaluationsPage"],
     [`${chapter}/audit`, "AuditPage", "No audit report yet"],
     [paragraph, "ParagraphPage", "The gate stood open beneath a sky the color of old steel."],

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EditorialStatusBadge } from "@/components/editorial/EditorialStatusBadge";
 import { SourceLink } from "@/components/research/SourceLink";
+import { ResearchRequestFacts } from "@/components/research/ResearchRequestFacts";
 import { formatDateTime, formatDuration, formatWhole, voteText } from "@/autopilot/format";
 import { useMoney } from "@/costs/useMoney";
 import { loadRunVersions, type EditorialVersionFile } from "@/editorial/runs";
@@ -60,7 +61,13 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
   // Who is who: the names the book gives, then the ones the run recorded with what each said, else the slug.
   const known = new Map<string, string>(names ?? []);
   for (const round of rounds) {
-    for (const idea of [...list(round.ideas), ...list(round.findings)]) if (idea.by?.participant && idea.by.name && !known.has(idea.by.participant)) known.set(idea.by.participant, idea.by.name);
+    for (const idea of [...list(round.ideas), ...list(round.findings)]) {
+      if (!idea.by?.participant || !idea.by.name) continue;
+      if (!known.has(idea.by.participant)) known.set(idea.by.participant, idea.by.name);
+      // A built-in voice of the team speaks by its id (`guardian:weaver`) and is named in the configuration by its slug.
+      const slug = /^(?:provocateur|guardian):([^:]+)$/.exec(idea.by.participant)?.[1];
+      if (slug && !known.has(slug)) known.set(slug, idea.by.name);
+    }
     for (const judgement of list(round.judgements)) if (judgement.reader && judgement.name && !known.has(judgement.reader)) known.set(judgement.reader, judgement.name);
   }
   const nameOf = (slug: string) => known.get(slug) ?? slug;
@@ -216,9 +223,12 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
   const numbers = roundNumbers(state);
   const last = numbers[numbers.length - 1];
   const participants = [
-    ...list(config.participants?.provocateurs).map(nameOf),
-    ...list(config.participants?.sentinels).map(nameOf),
-    ...(config.participants?.weaver ? [t("editorialRuns.view.weaver")] : []),
+    // The voices of the team by family, and whether the Guardians answered the Provocateurs.
+    ...(["provocateur", "guardian"] as const).flatMap((family) => {
+      const voices = list(family === "provocateur" ? config.participants?.provocateurs : config.participants?.guardians);
+      return voices.length ? [t(`editorialRuns.view.family.${family}`, { list: voices.map((voice) => nameOf(String(voice))).join(", ") })] : [];
+    }),
+    ...(config.participants?.guardianDialogue ? [t("editorialRuns.view.guardianDialogue")] : []),
     ...list(config.participants?.readers).map(nameOf),
     ...(config.participants?.readerIdeaReview ? [t("editorialRuns.view.ideaReview")] : []),
     ...list(config.participants?.auditors).map(nameOf),
@@ -389,6 +399,7 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
                       return (
                         <li key={request.id} data-editorial-research={request.status} className="space-y-0.5">
                           <p><span className="font-medium">{request.query}</span>{" · "}{t(`editorialRuns.researchStatus.${request.status}`, { defaultValue: request.status })}</p>
+                          <ResearchRequestFacts request={request} />
                           {request.reason && <p className="text-muted-foreground">{t("editorialRuns.view.researchReason", { text: request.reason })}</p>}
                           {request.problem && <p className="text-muted-foreground">{t("editorialRuns.view.researchProblem", { text: request.problem })}</p>}
                           {list(request.sources).length > 0 && (
@@ -401,7 +412,7 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
                               </ul>
                             </div>
                           )}
-                          {request.report && <Link to={target.href} className="inline-flex min-h-9 items-center font-medium underline underline-offset-4">{target.own ? t("editorialRuns.view.researchReport") : t("editorialRuns.view.researchPage")}</Link>}
+                          {request.report && <Link to={target.href} className="inline-flex min-h-9 items-center font-medium underline underline-offset-4">{!target.own ? t("editorialRuns.view.researchPage") : request.status === "done" || request.status === "reused" ? t("editorialRuns.view.researchReport") : t("researchRuns.record")}</Link>}
                         </li>
                       );
                     })}

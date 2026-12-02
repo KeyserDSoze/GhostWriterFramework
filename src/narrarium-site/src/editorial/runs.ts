@@ -6,16 +6,15 @@ import {
   editorialRunIds,
   isBookConflictError,
   loadBookAuditors,
+  loadTeamProfiles,
   mergeReaderPersonas,
-  mergeWildcards,
+  mergeTeamProfiles,
   parseReaderPersona,
-  parseWildcard,
   readBookSagaLink,
   readCandidateFile,
   readEditorialRun,
   resumeEditorialRun,
   runStatePath,
-  wildcardFilePaths,
   type AuditorProfile,
   type BookFileContent,
   type BookStore,
@@ -23,10 +22,12 @@ import {
   type EditorialRunRequest,
   type EditorialRunState,
   type ReaderPersonaProfile,
-  type WildcardProfile,
+  type TeamProfile,
 } from "narrarium-engine";
 import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
+import { useSettingsStore } from "@/store/settingsStore";
+import { accountTeamOf } from "@/team/teamFiles";
 import type { BookEntry } from "@/types/settings";
 
 /**
@@ -64,7 +65,8 @@ export interface StartedEditorialRun {
 
 /** The room a run may call on: the wildcards, the simulated readers and the auditors of the book (built-in ones under the book's files), and its saga. */
 export interface EditorialRoom {
-  wildcards: WildcardProfile[];
+  /** The Provocateurs and the Guardians, as a run of the book reads them: built-in, the author's account, the book's (its old voices until they are moved). */
+  team: TeamProfile[];
   readers: ReaderPersonaProfile[];
   /** Built-in (the Custodians among them), the book's `auditors/<slug>.md`, and its evaluation style as the editorial evaluation. */
   auditors: AuditorProfile[];
@@ -151,7 +153,8 @@ export async function startEditorialRun(input: { book: BookEntry; branch: string
   const store = createBrowserBookStore(input.book, input.branch);
   let created: Awaited<ReturnType<typeof createEditorialRun>>;
   try {
-    created = await createEditorialRun({ store, now: input.now ?? (() => new Date()) }, input.request, { createdBy: "author" });
+    // The author's account profiles go with the run (recorded in it), so that what the launcher listed is what runs, here or on a personal server (B36).
+    created = await createEditorialRun({ store, now: input.now ?? (() => new Date()) }, input.request, { createdBy: "author", teamAccount: accountTeamOf(useSettingsStore.getState().settings) });
   } catch (error) {
     return { problems: [], error: editorialErrorOf(error) };
   }
@@ -209,23 +212,23 @@ export async function loadRunVersions(book: BookEntry, branch: string, state: Ed
 }
 
 /**
- * The room of the book, as the engine merges it for a run: the built-in wildcards under the book's `wildcards/*.md`, the built-in readers under its
+ * The room of the book, as the engine merges it for a run: the Provocateurs and the Guardians (built-in, the account's, the book's `provocateurs/` and
+ * `guardians/`, its old `wildcards/` until they are moved), the built-in readers under its
  * `personas/*.md`, the auditors (`loadBookAuditors`), and the saga of `book.md`. It never throws: what cannot be read leaves the built-in room, and says why.
  */
 export async function loadEditorialRoom(book: BookEntry, branch: string, language?: string): Promise<EditorialRoom> {
   try {
     const store = createBrowserBookStore(book, branch);
     const paths = (await store.list()).map((entry) => entry.path);
-    const wildcardPaths = wildcardFilePaths(paths);
     const personaPaths = paths.filter((path) => /^personas\/[^/]+\.md$/.test(path)).sort();
-    const files = await readFiles(store, [...wildcardPaths, ...personaPaths, "book.md"]);
+    const files = await readFiles(store, [...personaPaths, "book.md"]);
     const byPath = new Map(files.map((file) => [file.path, file.content]));
-    const wildcards = mergeWildcards(language, { book: wildcardPaths.filter((path) => byPath.has(path)).map((path) => parseWildcard(path.slice("wildcards/".length, -3), byPath.get(path) ?? "", path)) });
+    const { team } = await loadTeamProfiles(store, { ...(language ? { language } : {}), account: accountTeamOf(useSettingsStore.getState().settings), paths });
     const readers = mergeReaderPersonas(language, personaPaths.filter((path) => byPath.has(path)).map((path) => parseReaderPersona(path.slice("personas/".length, -3), byPath.get(path) ?? "")));
     const saga = readBookSagaLink(byPath.get("book.md")).value.saga;
     const auditors = await loadBookAuditors(store, language ?? "en");
-    return { wildcards, readers, auditors, ...(saga ? { saga } : {}), problems: [] };
+    return { team, readers, auditors, ...(saga ? { saga } : {}), problems: [] };
   } catch (error) {
-    return { wildcards: mergeWildcards(language), readers: mergeReaderPersonas(language, []), auditors: builtinAuditors(language), problems: [messageOf(error)] };
+    return { team: mergeTeamProfiles(language), readers: mergeReaderPersonas(language, []), auditors: builtinAuditors(language), problems: [messageOf(error)] };
   }
 }

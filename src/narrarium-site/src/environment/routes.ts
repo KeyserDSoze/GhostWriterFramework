@@ -33,9 +33,14 @@ export function scriptingHref(bookId: string, chapter?: EnvironmentChapter): str
   return `${bookRoot(bookId)}/scripting${chapter?.number ? `?chapter=${chapter.number}` : ""}`;
 }
 
-/** The prose of a chapter in Writing (its page), or the hub of Writing with the chapter in view when it has no folder yet. */
+/** The page of a chapter's Scripts, even when the chapter has no folder yet (`/scripting/<number>`: its Scripts are planned from its Synopsis entry). */
+export function scriptingChapterHref(bookId: string, chapter: EnvironmentChapter): string {
+  return chapter.slug || !chapter.number ? scriptingHref(bookId, chapter) : `${bookRoot(bookId)}/scripting/${chapter.number}`;
+}
+
+/** The prose of a chapter in Writing (its page there: its scenes, drafts and proposals), or the hub of Writing with the chapter in view when it has no folder yet. */
 export function writingHref(bookId: string, chapter?: EnvironmentChapter): string {
-  if (chapter?.slug) return `${bookRoot(bookId)}/chapters/${encodeURIComponent(chapter.slug)}`;
+  if (chapter?.slug) return `${bookRoot(bookId)}/writing/${encodeURIComponent(chapter.slug)}`;
   return `${bookRoot(bookId)}/writing${chapter?.number ? `?chapter=${chapter.number}` : ""}`;
 }
 
@@ -79,8 +84,10 @@ export function environmentOfPath(pathname: string, search = ""): EnvironmentLoc
   if (rest === "/planning" || rest.startsWith("/planning/")) return { bookId, environment: "design" };
   if (rest === "/scripting") return { bookId, environment: "scripting", ...numbered };
   const scripted = /^\/scripting\/([^/]+)$/.exec(rest);
-  if (scripted) return { bookId, environment: "scripting", ...ofSlug(scripted[1]) };
+  if (scripted) return { bookId, environment: "scripting", ...(/^\d+$/.test(scripted[1]) && Number(scripted[1]) > 0 ? { chapterNumber: Number(scripted[1]) } : ofSlug(scripted[1])) };
   if (rest === "/writing") return { bookId, environment: "writing", ...numbered };
+  const writing = /^\/writing\/([^/]+)$/.exec(rest);
+  if (writing) return { bookId, environment: "writing", ...ofSlug(writing[1]) };
   const chapter = /^\/chapters\/([^/]+)(?:\/.*)?$/.exec(rest);
   if (chapter) return { bookId, environment: "writing", ...ofSlug(chapter[1]) };
   return null;
