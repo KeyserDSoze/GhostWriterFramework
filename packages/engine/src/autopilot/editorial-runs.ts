@@ -7,6 +7,7 @@ import { editorialServicesFor } from "../editorial/services.js";
 import { recordStep, stopRun, type EditorialStepOutcome } from "../editorial/state.js";
 import { executeEditorialStep, stepSummary } from "../editorial/steps.js";
 import { finalizeEditorialRun } from "../editorial/finalize.js";
+import { existingApplyPolicy, normalizeExistingContentPolicy } from "./existing-content.js";
 import { editorialDefaults } from "../editorial/defaults.js";
 import { graphContextProvider } from "../editorial/providers.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
@@ -159,6 +160,31 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
 /** Whether an error is a conflict on the state of an editorial run (another host advanced it): the step is then repeated from what it recorded. */
 export function isEditorialConflict(error: unknown): boolean {
   return isBookConflictError(error);
+}
+
+/**
+ * The run a design becomes when the autopilot has already written chapters of the book (A13): not a refusal — the room works on the Synopsis
+ * again, the versions of the entries are alternatives in the drafts beside the active ones (or chosen as the author's policy for what exists
+ * says), the prose stays as it is, and the objective says which chapters are written, so that adopting a changed entry is known to leave its
+ * prose to rewrite (in the drafts, never overwritten).
+ */
+export function writtenDesignRequest(brief: AutopilotBrief, language: string, state: Pick<AutopilotState, "options">, written: readonly number[]): EditorialRunRequest {
+  const italian = isItalian(language);
+  const list = [...written].sort((left, right) => left - right).join(", ");
+  const many = written.length > 1;
+  const impact = italian
+    ? `${many ? `I capitoli ${list} sono già scritti` : `Il capitolo ${list} è già scritto`}: le modifiche alle loro voci restano alternative nelle bozze accanto alla Sinossi attiva, e adottarne una lascia da riscrivere la prosa di quel capitolo (nelle bozze, mai sovrascritta).`
+    : `${many ? `Chapters ${list} are` : `Chapter ${list} is`} already written: changes to their entries stay alternatives in the drafts beside the active Synopsis, and adopting one leaves that chapter's prose to rewrite (in the drafts, never overwritten).`;
+  return {
+    preset: "synopsis",
+    mode: "review",
+    scope: { kind: "book", ref: "book:self", label: italian ? "La Sinossi del libro" : "The Synopsis of the book" },
+    objective: [italian ? "Rivedi la progettazione del libro e proponi come migliorarla." : "Review the design of the book and propose how to improve it.", impact, brief.idea.trim() ? "" : italian ? "Il libro non ha una descrizione: lavora dalla Sinossi e dai capitoli scritti." : "The book has no description: work from the Synopsis and the written chapters."].filter(Boolean).join(" "),
+    rounds: { count: 2, mode: "up-to" },
+    apply: existingApplyPolicy(normalizeExistingContentPolicy(state.options.existing).synopsis),
+    participants: { readers: state.options.readersOnPlan ? ["standard-general", "standard-emotional"] : [] },
+    language,
+  };
 }
 
 /**

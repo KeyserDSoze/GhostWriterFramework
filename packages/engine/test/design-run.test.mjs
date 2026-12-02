@@ -7,7 +7,7 @@ import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBo
 // the secrets and the world, reviewed by the readers and the director under the design's policy, and a stop when the director approves it. No prose, ever: the
 // writing autopilot begins only when the author starts it.
 
-const { AutopilotDesignError, designPlateau, normalizeDesignStart, estimateAutopilotRun, parseAutopilotState, readOutlineChapter, readSecretLedger, parseMarkdown, writeOutlineBrief, serializeOutlineChapter, normalizeAutopilotState, serializeAutopilotState } = engine;
+const { AutopilotDesignError, readEditorialRun, designPlateau, normalizeDesignStart, estimateAutopilotRun, parseAutopilotState, readOutlineChapter, readSecretLedger, parseMarkdown, writeOutlineBrief, serializeOutlineChapter, normalizeAutopilotState, serializeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
 const IDEA = "A harbor town built on glass hides a lie that the tide will tell.";
@@ -213,7 +213,7 @@ test("the money cap stops a design like any run, a start after it goes on with t
   assert.deepEqual([...store.files.keys()].filter((path) => PROSE.test(path)), []);
 });
 
-test("once the design is ready a start writes the book; a design is refused once chapters are written, and a book with no description begins with the overview (A09)", async () => {
+test("once the design is ready a start writes the book; a design over written chapters works on the Synopsis as drafts and says the impact (A13), and a book with no description begins with the overview (A09)", async () => {
   const store = await describedBook();
   const { ai } = scriptedAi();
   const designed = await run(store, ai, { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false, readers: false, specialists: false } });
@@ -222,7 +222,17 @@ test("once the design is ready a start writes the book; a design is refused once
   assert.notEqual(writing.state.status, "error", writing.state.lastError?.message);
   assert.ok([...store.files.keys()].some((path) => PROSE.test(path)), "the writing autopilot writes");
   assert.equal(writing.state.design.outcome, "target", "the design is kept for what it says");
-  await assert.rejects(run(store, ai, { design: true }), (error) => error instanceof AutopilotDesignError && error.code === "design_written" && /already written chapter 1/.test(error.message));
+  const prose = Object.fromEntries([...store.files.entries()].filter(([path]) => PROSE.test(path)));
+  const outlineBefore = Object.fromEntries([...store.files.entries()].filter(([path]) => path.startsWith("outline/chapters/")));
+  const again = await run(store, ai, { design: true });
+  assert.notEqual(again.state.status, "error", again.state.lastError?.message);
+  assert.equal(again.state.editorial?.purpose, "campaign", "not refused: the Synopsis is worked on again as an editorial run");
+  const runId = again.state.editorial.runs[0] ?? again.state.editorial.done[0]?.runId;
+  const reviewRun = readEditorialRun(store.files.get(`editorial/runs/${runId}/run.json`));
+  assert.equal(reviewRun.config.preset, "synopsis");
+  assert.match(reviewRun.config.objective, /Chapters? 1\b[^.]*already written/, "the impact is said: which chapters are written");
+  assert.deepEqual(Object.fromEntries([...store.files.entries()].filter(([path]) => PROSE.test(path))), prose, "the prose stays as it is");
+  assert.deepEqual(Object.fromEntries([...store.files.entries()].filter(([path]) => path.startsWith("outline/chapters/"))), outlineBefore, "the active Synopsis stays as it is");
   const bare = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
   const overview = await run(bare, ai, { design: { chapters: 3 } });
   assert.equal(overview.state.editorial.purpose, "overview", "no description: the room proposes one first");

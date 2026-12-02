@@ -38,7 +38,7 @@ import { readEditorialStart } from "./editorial-runs.js";
 import { runStatePath } from "../editorial/run-store.js";
 import { prepareEditorialRun } from "../editorial/driver.js";
 import { editorialLayerFromDesignPolicy } from "../editorial/config.js";
-import { overviewRequest } from "./editorial-runs.js";
+import { overviewRequest, writtenDesignRequest } from "./editorial-runs.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
 import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindings } from "./design-solutions.js";
@@ -1335,6 +1335,7 @@ export class AutopilotRun {
     // A design run (`StartOptions.design`): it begins (or goes on with what the start says now), the Synopsis gets the empty entries of the chapters it lacks; `false` ends it.
     const designChanges: BookFileChange[] = [];
     let overviewRun: string | undefined;
+    let overviewPurpose: "overview" | "campaign" = "overview";
     if (design && design.reviewOnly) {
       // A review of the design on request: nothing is designed or written, and the run stops when the chapters are judged.
       const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
@@ -1347,6 +1348,15 @@ export class AutopilotRun {
       if (!prepared.state) throw new AutopilotDesignError("design_no_description", prepared.problems.join("; "));
       designChanges.push(...prepared.changes);
       overviewRun = prepared.state.config.runId;
+    } else if (design && design.mode !== "complete" && chaptersWrittenByAutopilot(next).length) {
+      // Chapters are written: the design is not refused (A13). The room works on the Synopsis again as drafts beside the active entries, the prose
+      // stays as it is, and the run says which chapters a change would leave to rewrite.
+      const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
+      const prepared = await prepareEditorialRun(store, this.now(), writtenDesignRequest(brief, language, next, chaptersWrittenByAutopilot(next)), { createdBy: "autopilot", layers: [editorialLayerFromDesignPolicy(normalizeReviewPolicy(design.review) ?? next.design?.review)] });
+      if (!prepared.state) throw new AutopilotDesignError("design_written", prepared.problems.join("; "));
+      designChanges.push(...prepared.changes);
+      overviewRun = prepared.state.config.runId;
+      overviewPurpose = "campaign";
     } else if (design) {
       const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
       const begun = beginDesign(next, design, { now: startedAt, outlineChapters, idea: brief.idea, language, ...(design.mode === "complete" ? { authorChapters: await this.authorChapters() } : {}) });
@@ -1373,7 +1383,7 @@ export class AutopilotRun {
       next = structuredClone(next);
       delete next.editorial;
     }
-    if (overviewRun) next = { ...next, editorial: { runs: [overviewRun], done: [], purpose: "overview", startedAt, cursor: 0 } };
+    if (overviewRun) next = { ...next, editorial: { runs: [overviewRun], done: [], purpose: overviewPurpose, startedAt, cursor: 0 } };
     // The prompts of «Before and after»: asked now, they are the run; finished by a start, they go on; any other start leaves them.
     if (merge) next = { ...next, merge: { ...merge, done: [], startedAt } };
     else if (!finishesMerge && next.merge) {
