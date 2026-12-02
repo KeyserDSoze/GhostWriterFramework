@@ -4,7 +4,9 @@ import { isItalian } from "../../util/text.js";
 import {
   CHANGESET_SELF,
   changeSetArchivePath,
+  changeSetChange,
   changeSetPath,
+  createChangeSet,
   hasBlockingValidation,
   readChangeSet,
   serializeChangeSet,
@@ -208,4 +210,25 @@ export async function undoChangeSet(store: BookStore, cs: EditorialChangeSet, op
     if (isBookConflictError(error)) return { status: "conflict", changeset: stored, conflicts: [{ path: error.path ?? "", expected: null, actual: null }] };
     return { status: "failed", changeset: stored, message: errorText(error) };
   }
+}
+
+/** Paths that are the work of the engine, never the book's active content: they are not items of a ChangeSet. */
+const NOT_ACTIVE = /^(?:editorial\/|history\/|drafts\/|autopilot\/)/;
+
+/**
+ * The changes of an application with their ChangeSet (§20.2): the changes as they are, in their order, then the archive of what they replace
+ * and the record of the ChangeSet, applied — so that a choice made outside `applyChangeSet` (the end of an editorial run, a draft used from the
+ * comparison) is listed with the others and undone while nobody changed it since. Only the book's active files are items (never the engine's
+ * own: runs, candidates, drafts, history); with none, the changes come back alone.
+ */
+export async function recordAppliedChangeSet(store: Pick<BookStore, "read">, changes: readonly BookFileChange[], input: { title: string; reason: string; by: "author" | "director"; now: Date; source?: EditorialChangeSet["source"]; draftRefs?: readonly string[] }): Promise<BookFileChange[]> {
+  const active = changes.filter((change) => !NOT_ACTIVE.test(change.path));
+  if (!active.length) return [...changes];
+  const items = await Promise.all(active.map(async (change) => ({ path: change.path, before_hash: change.expectedHash !== undefined ? change.expectedHash : (await store.read(change.path))?.hash ?? null, after: change.content })));
+  const at = input.now.toISOString();
+  const cs = createChangeSet({ title: input.title, reason: input.reason, items, ...(input.source ? { source: input.source } : {}), ...(input.draftRefs?.length ? { draft_refs: [...input.draftRefs] } : {}), mode: input.by === "director" ? "delegated" : "manual" });
+  const { changes: itemChanges, archive } = await changeSetItemChanges(store, cs, cs.items, input.now, input.by);
+  const archiveChange = itemChanges.find((change) => change.path === archive);
+  const applied: EditorialChangeSet = { ...cs, approvals: [{ by: input.by, at, scope: "apply" }], status: "applied", applied: { at, archive } };
+  return [...changes, ...(archiveChange ? [archiveChange] : []), changeSetChange(applied, null)];
 }

@@ -10,7 +10,7 @@ import { BIBLE_VISION_FILE, proposeVisionItems, type VisionSection } from "../vi
 import { IDEAS_JOURNAL_FILE } from "../wildcards/journal.js";
 import { newUid } from "../refs/refs.js";
 import { isItalian } from "../util/text.js";
-import { createChangeSet, validateChangeSet } from "./changes/index.js";
+import { createChangeSet, recordAppliedChangeSet, validateChangeSet } from "./changes/index.js";
 import { recordContributionIdeas, setIdeaStatus, type ContributionIdea } from "./memory/index.js";
 import { loadOutline } from "./material.js";
 import { editorialUpstreamState } from "./dependencies.js";
@@ -317,7 +317,9 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
     }
     const merged = new Map(changes.map((change) => [change.path, change]));
     for (const change of finalChanges) merged.set(change.path, { ...change, expectedHash: merged.get(change.path)?.expectedHash ?? change.expectedHash });
-    return { state: { ...state, status: "applied", open }, changes: [...merged.values()] };
+    // The application is a ChangeSet of the book: listed with its archive, undone while nobody changed it since.
+    const recorded = await recordAppliedChangeSet(ports.store, [...merged.values()], { title: italian ? `Prosa del capitolo ${chapter.number}: la versione del giro` : `Prose of chapter ${chapter.number}: the run's version`, reason: state.config.objective || (state.config.apply === "replace" ? "Replaced with the author's authorisation." : "Chosen by the Director under the author's delegation."), by: state.config.apply === "replace" ? "author" : "director", now, source: { runId: state.config.runId }, draftRefs: [candidateId] });
+    return { state: { ...state, status: "applied", open }, changes: recorded };
   }
 
   if (payload.kind === "scene-plan") {
@@ -377,7 +379,8 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
         say(`Chapter ${candidate.target.number ?? "-"} not applied: ${error instanceof Error ? error.message : String(error)}`, `Capitolo ${candidate.target.number ?? "-"} non applicato: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    return { state: { ...state, ...(applied ? { status: "applied" as const } : {}), open }, changes };
+    const recorded = applied ? await recordAppliedChangeSet(ports.store, changes, { title: italian ? `Sinossi: le scelte del giro ${state.config.runId}` : `Synopsis: the choices of the run ${state.config.runId}`, reason: state.config.objective || (state.config.apply === "replace" ? "Replaced with the author's authorisation." : "Chosen by the Director under the author's delegation."), by: state.config.apply === "replace" ? "author" : "director", now, source: { runId: state.config.runId }, draftRefs: drafts.candidates }) : changes;
+    return { state: { ...state, ...(applied ? { status: "applied" as const } : {}), open }, changes: recorded };
   }
   // A review, a proposal, a comparison: what the run produced stays in the run (and its ideas in the memory).
   return { state: { ...state, open }, changes };

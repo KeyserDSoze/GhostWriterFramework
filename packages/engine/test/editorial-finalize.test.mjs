@@ -146,3 +146,34 @@ test("the Director's choice reads the versions as data, counts its cost, and nev
   assert.equal(choiceCalls, 1);
   assert.ok(state.usage.calls >= unfinished.calls.length, `every call counts (${state.usage.calls} of ${unfinished.calls.length})`);
 });
+
+test("an applied result is a ChangeSet of the book: listed with its archive, and undone while nobody changed it since (§20.2)", async () => {
+  const store = book();
+  const before = store.files.get("chapters/001-one/001-a.md");
+  const { state } = await run(store, { preset: "chapter-writing", mode: "rewrite", apply: "replace", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" } });
+  assert.equal(state.status, "applied", state.open.join("; "));
+  const records = files(store, "editorial/changes/").filter((path) => path.endsWith(".json") || path.endsWith(".md"));
+  assert.equal(records.length, 1, records.join(", "));
+  const cs = engine.requireChangeSet(store.files.get(records[0]));
+  assert.equal(cs.status, "applied");
+  assert.equal(cs.source?.runId, state.config.runId);
+  assert.ok(cs.items.some((item) => item.path === "chapters/001-one/001-a.md"));
+  assert.ok(cs.items.every((item) => !item.path.startsWith("drafts/") && !item.path.startsWith("editorial/") && !item.path.startsWith("history/")), "only the book's active files are its items");
+  const undone = await engine.undoChangeSet(store, cs, { now: NOW, by: "author" });
+  assert.equal(undone.status, "undone", JSON.stringify(undone));
+  assert.equal(store.files.get("chapters/001-one/001-a.md"), before, "the final is back as the author wrote it");
+});
+
+test("recording an application never changes what it writes, only adds its record and its archive", async () => {
+  const store = book();
+  const target = "chapters/001-one/001-a.md";
+  const current = await store.read(target);
+  const changes = [{ path: target, content: "---\ntype: paragraph\n---\n\nNew text.\n", expectedHash: current.hash }, { path: "drafts/001-one/001-a.md", content: "x", expectedHash: null }];
+  const recorded = await engine.recordAppliedChangeSet(store, changes, { title: "Test", reason: "A test.", by: "author", now: NOW, source: { runId: "run-aaaaaaaa" } });
+  assert.deepEqual(recorded.slice(0, 2), changes, "the changes themselves are untouched, in their order");
+  const added = recorded.slice(2).map((change) => change.path);
+  assert.equal(added.length, 2);
+  assert.ok(added.some((path) => path.startsWith("history/changesets/")));
+  assert.ok(added.some((path) => path.startsWith("editorial/changes/")));
+  assert.deepEqual(await engine.recordAppliedChangeSet(store, [{ path: "drafts/x.md", content: "y", expectedHash: null }], { title: "T", reason: "R", by: "author", now: NOW }), [{ path: "drafts/x.md", content: "y", expectedHash: null }], "nothing active: no record");
+});

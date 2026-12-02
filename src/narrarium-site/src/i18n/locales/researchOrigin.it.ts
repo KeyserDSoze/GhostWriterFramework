@@ -12,7 +12,7 @@ const researchOriginIt = {
     reason: "Perché",
     questions: "Domande",
     run: "Giro editoriale",
-    round: "giro {{round}}",
+    round: "turno {{round}}",
     scope: "Per",
     sources_one: "{{count}} fonte da cui è stata fatta la ricerca:",
     sources_other: "{{count}} fonti da cui è stata fatta la ricerca:",
