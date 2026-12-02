@@ -3,6 +3,13 @@ import type { BookSnapshot } from "../book/snapshot.js";
 import type { EditorialRunRequest } from "../editorial/config.js";
 import type { EditorialApplyPolicy } from "../editorial/types.js";
 import { isItalian } from "../util/text.js";
+import type { BookFileChange, BookStore } from "../book/store.js";
+import { loadBookSnapshot } from "../book/snapshot.js";
+import { prepareEditorialRun } from "../editorial/driver.js";
+import { loadOutline } from "../editorial/material.js";
+import { estimateEditorialCalls, type EditorialCallEstimate } from "../editorial/estimate.js";
+import type { EditorialSettingsLayer } from "../editorial/config.js";
+import type { EditorialRunState } from "../editorial/types.js";
 
 /**
  * What the autopilot does with what already exists (the description and the Synopsis; the prose), set by the author before a run and separate
@@ -137,4 +144,56 @@ export function existingContentPlan(input: ExistingContentInput): ExistingConten
 /** The runs only (see `existingContentPlan`). */
 export function existingContentRuns(input: ExistingContentInput): EditorialRunRequest[] {
   return existingContentPlan(input).runs;
+}
+
+/** A run of the plan, prepared: its id, what it asks and the calls it may make. */
+export interface PreparedExistingContentRun {
+  runId: string;
+  request: EditorialRunRequest;
+  estimate: EditorialCallEstimate;
+}
+
+/** The plan for what exists, prepared to be committed at once (the runs' files) and started by the autopilot as one campaign. */
+export interface PreparedExistingContent {
+  plan: ExistingContentPlan;
+  runs: PreparedExistingContentRun[];
+  /** The files of every run, to commit in one commit. */
+  changes: BookFileChange[];
+  /** The calls of the whole plan (the sum of its runs). */
+  estimate: { min: number; max: number };
+  /** A run of the plan applies its result without the author's choice (delegate or replace): the host asks the author to confirm it first. */
+  invasive: boolean;
+  /** What is wrong with a request of the plan: nothing must be committed while there is any. */
+  problems: string[];
+}
+
+/**
+ * The plan of the policies for what exists, prepared (§10.1): the runs made (`existingContentPlan`), each checked by the engine and estimated, their
+ * files ready to be committed in one commit, the frozen chapters held, and whether the plan applies anything without the author's choice. It writes
+ * nothing: the host shows it, asks the author to confirm an invasive plan, commits `changes` and starts the autopilot with the runs.
+ */
+export async function prepareExistingContentRuns(store: BookStore, input: Omit<ExistingContentInput, "snapshot" | "outline">, options: { now: Date; createdBy: EditorialRunState["config"]["createdBy"]; layers?: readonly EditorialSettingsLayer[] }): Promise<PreparedExistingContent> {
+  const snapshot = await loadBookSnapshot(store);
+  const outline = await loadOutline(store, snapshot);
+  const plan = existingContentPlan({ ...input, snapshot, outline });
+  const runs: PreparedExistingContentRun[] = [];
+  const changes: BookFileChange[] = [];
+  const problems: string[] = [];
+  for (const request of plan.runs) {
+    const prepared = await prepareEditorialRun(store, options.now, request, { createdBy: options.createdBy, ...(options.layers ? { layers: options.layers } : {}) });
+    if (!prepared.state) {
+      problems.push(...prepared.problems.map((problem) => `${request.scope.label}: ${problem}`));
+      continue;
+    }
+    runs.push({ runId: prepared.state.config.runId, request, estimate: estimateEditorialCalls(prepared.state.config) });
+    changes.push(...prepared.changes);
+  }
+  return {
+    plan,
+    runs,
+    changes,
+    estimate: runs.reduce((sum, run) => ({ min: sum.min + run.estimate.min, max: sum.max + run.estimate.max }), { min: 0, max: 0 }),
+    invasive: runs.some((run) => run.request.apply === "delegate" || run.request.apply === "replace"),
+    problems,
+  };
 }

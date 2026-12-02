@@ -68,3 +68,23 @@ test("frozen chapters are never revised by a policy: they are reported, the auth
   assert.deepEqual(plan.runs.map((run) => run.scope.chapter), [2]);
   assert.deepEqual(plan.held, [{ chapter: 1, reason: "frozen" }]);
 });
+
+test("the whole plan for what exists is prepared in one commit, with what each run does, the frozen chapters held and the calls it may make (§10.1)", async () => {
+  const { store } = await book();
+  await store.commit(engine.freezeChapterChanges(await engine.loadBookSnapshot(store), "002-two", "author", "2026-12-01T10:00:00.000Z"), "freeze");
+  const before = new Set(store.files.keys());
+  const prepared = await engine.prepareExistingContentRuns(store, { policy: { synopsis: "draft", prose: "replace" }, targets: { synopsis: false, prose: [1, 2] }, language: "en", request: { rounds: { count: 2, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: [], weaver: false } } }, { now: new Date("2026-12-01T10:00:00.000Z"), createdBy: "author" });
+  assert.deepEqual(prepared.problems, []);
+  assert.deepEqual(prepared.plan.held, [{ chapter: 2, reason: "frozen" }], "a frozen chapter is held, never revised by a policy");
+  assert.equal(prepared.runs.length, 1);
+  const [run] = prepared.runs;
+  assert.equal(run.request.scope.chapter, 1);
+  assert.equal(run.request.apply, "replace");
+  assert.ok(run.estimate.max >= run.estimate.min && run.estimate.min > 0);
+  assert.equal(prepared.estimate.max, run.estimate.max);
+  assert.ok(prepared.invasive, "replace is an invasive choice: the host asks the author to confirm it");
+  assert.deepEqual([...store.files.keys()].filter((path) => !before.has(path)), [], "preparing writes nothing");
+  await store.commit(prepared.changes, "plan");
+  const state = engine.readEditorialRun(store.files.get(`editorial/runs/${run.runId}/run.json`));
+  assert.equal(state.config.apply, "replace");
+});
