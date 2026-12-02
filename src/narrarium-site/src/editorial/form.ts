@@ -20,6 +20,7 @@ import {
   type WildcardProfile,
 } from "narrarium-engine";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
+import type { EditorialLink } from "@/editorial/links";
 
 /**
  * The launcher of an editorial run as data: the form the author fills in, the request it makes for the engine, and the problems of the engine said
@@ -206,6 +207,42 @@ export function initialRunForm(context: EditorialFormContext, preset: EditorialP
     auditors: [],
     annotations: false,
     feedback: [],
+  };
+}
+
+/** What a link asks the launcher to open with, once the Studio checked it: a preset the book can use, and what of the rest the preset takes. */
+export interface EditorialPrefill {
+  preset: EditorialPresetId;
+  chapter?: number;
+  objective?: string;
+  mode?: EditorialMode;
+}
+
+/**
+ * What of a link the launcher can use, or `null` when the link names no preset it can open (one the engine does not have, or a preset of a saga for a
+ * book outside one). A mode the preset does not have, or a chapter it does not work on or the book does not have, is left out; a chapter is kept while
+ * the chapters of the book are not read yet (the launcher names it when they are).
+ */
+export function editorialPrefillOf(link: EditorialLink | null, context: Pick<EditorialFormContext, "saga" | "entries" | "chapters">): EditorialPrefill | null {
+  if (!link || !(EDITORIAL_PRESETS as readonly string[]).includes(link.preset)) return null;
+  const preset = link.preset as EditorialPresetId;
+  if (presetBlocked(preset, context)) return null;
+  const definition = editorialPreset(preset);
+  const choices = chapterChoices(context);
+  const chapter = link.chapter !== undefined && definition.scopes.includes("chapter") && (!choices.length || choices.some((choice) => choice.number === link.chapter)) ? link.chapter : undefined;
+  const mode = link.mode && (definition.modes as readonly string[]).includes(link.mode) ? (link.mode as EditorialMode) : undefined;
+  return { preset, ...(chapter !== undefined ? { chapter } : {}), ...(link.objective ? { objective: link.objective } : {}), ...(mode ? { mode } : {}) };
+}
+
+/** The form a launcher opens with: the defaults, or the preset of a link with its chapter, objective and mode. */
+export function prefilledRunForm(context: EditorialFormContext, prefill?: EditorialPrefill | null): EditorialRunForm {
+  if (!prefill) return initialRunForm(context);
+  const form = initialRunForm(context, prefill.preset);
+  return {
+    ...form,
+    ...(prefill.mode ? { mode: prefill.mode } : {}),
+    ...(prefill.chapter !== undefined ? { scopeKind: "chapter" as const, chapter: String(prefill.chapter) } : {}),
+    ...(prefill.objective ? { objective: prefill.objective } : {}),
   };
 }
 

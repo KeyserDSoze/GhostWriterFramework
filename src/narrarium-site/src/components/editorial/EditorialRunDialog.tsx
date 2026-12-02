@@ -38,9 +38,9 @@ import {
   chosenChapter,
   classifyProblem,
   formMaterializer,
-  initialRunForm,
   offeredReaders,
   offeredWildcards,
+  prefilledRunForm,
   presetBlocked,
   requestOf,
   versionChoices,
@@ -48,6 +48,7 @@ import {
   type EditorialFeedbackForm,
   type EditorialFormContext,
   type EditorialFormField,
+  type EditorialPrefill,
   type EditorialRunForm,
   type EditorialVersionChoice,
   type ScopeLabeler,
@@ -74,6 +75,8 @@ export interface EditorialRunDialogProps {
   versions?: readonly EditorialVersionChoice[];
   /** The auditors of the book (`loadBookAuditors`): those that apply to the preset and the part are offered, the others said with their reason. */
   auditors?: readonly AuditorProfile[];
+  /** What a link asked the launcher to open with (`editorialPrefillOf`): the preset, the chapter, the objective and the mode. Absent: the defaults. */
+  prefill?: EditorialPrefill | null;
   /**
    * Creates the run and starts it. `problems`: the engine refused the request, nothing was written. `error` with `runId`: the run is in the book but did
    * not start (it can be continued later); `error` without it: it could not be created.
@@ -176,18 +179,18 @@ function Section({ legend, children, className }: { legend: string; children: Re
  * typed: its problems are said next to their field, and the run starts only without any; the calls it may make are estimated as an interval. Starting
  * creates the run in the book and asks the autopilot to carry it out (`onStart`); a start the autopilot refuses leaves the run saved, to be continued later.
  */
-export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wildcards, readers, language, saga, versions, auditors, onStart }: EditorialRunDialogProps) {
+export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wildcards, readers, language, saga, versions, auditors, prefill, onStart }: EditorialRunDialogProps) {
   const { t } = useTranslation();
   const uid = useId();
   const money = useMoney();
   const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, wildcards, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, wildcards, readers, saga, language, versions, auditors]);
-  const [form, setForm] = useState<EditorialRunForm>(() => initialRunForm(context));
+  const [form, setForm] = useState<EditorialRunForm>(() => prefilledRunForm(context, prefill));
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [previewAt] = useState(() => new Date().toISOString());
   useEffect(() => {
     if (!open) return;
-    setForm(initialRunForm(context));
+    setForm(prefilledRunForm(context, prefill));
     setOutcome(null);
     // A new form each time the launcher opens; the room it offers is the one it was opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps

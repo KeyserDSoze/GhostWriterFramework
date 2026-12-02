@@ -99,3 +99,10 @@ test("every problem of the engine the launcher recognises has its words", () => 
   assert.ok(keys.length >= 20, "the problems of the form are found");
   for (const key of new Set(keys)) assert.ok(english.has(`editorialRuns.problems.${key}`), key);
 });
+
+test("the link that opens the launcher stays free of dependencies, so that any page may import it at once", () => {
+  const text = source("src/editorial/links.ts");
+  const imports = [...text.matchAll(/^\s*import\s[^;]*;?$/gm)].map((match) => match[0].trim());
+  for (const line of imports) assert.match(line, /^import type /, line);
+  assert.doesNotMatch(text, /\brequire\(|\bimport\(/);
+});

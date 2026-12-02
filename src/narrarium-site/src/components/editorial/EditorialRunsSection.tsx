@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, Columns2, Loader2, Play, Plus, RefreshCw, RotateCcw, Users, XCircle } from "lucide-react";
 import { serverSupportsEditorialRuns, type EditorialRunRequest, type OutlineChapterEntry } from "narrarium-engine";
@@ -26,6 +27,8 @@ import {
 } from "@/editorial/runs";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
 import { bookOutcome, canCancel, canContinue, canResume, comparisonVersions, endedWithDrafts, roundsDone } from "@/editorial/model";
+import { editorialPrefillOf, type EditorialPrefill } from "@/editorial/form";
+import { EDITORIAL_LINK_ANCHOR, readEditorialLink, withoutEditorialLink } from "@/editorial/links";
 import type { BookEntry } from "@/types/settings";
 
 export interface EditorialRunsSectionProps {
@@ -72,6 +75,9 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   const [room, setRoom] = useState<EditorialRoom | null>(null);
   const [opening, setOpening] = useState(false);
   const [dialog, setDialog] = useState(false);
+  const [prefill, setPrefill] = useState<EditorialPrefill | null>(null);
+  const [link, setLink] = useState<"opened" | "ignored" | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
   const [focus, setFocus] = useState<{ kind: "ask" | "cancel"; runId: string } | "outcome" | null>(null);
   const outcomeRef = useRef<HTMLDivElement | null>(null);
   const askRefs = useRef(new Map<string, HTMLParagraphElement>());
@@ -148,8 +154,40 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
     await load();
   };
 
+  // A link of another page (`editorialRunHref`) opens the launcher with what it asks, once: the link is then taken out of the address (a reload does not
+  // open the launcher again). A link the Studio cannot use opens nothing, and the address stays as it is.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const followedLink = useRef("");
+  useEffect(() => {
+    const asked = readEditorialLink(location.search);
+    const key = `${location.key}|${location.search}`;
+    if (!asked || followedLink.current === key) return;
+    followedLink.current = key;
+    const { pathname, search, hash } = location;
+    void (async () => {
+      const loaded = room ?? (await loadEditorialRoom(bookRef.current, branch, language));
+      if (!alive.current) return;
+      if (!room) setRoom(loaded);
+      const next = editorialPrefillOf(asked, { ...(loaded.saga ? { saga: loaded.saga } : {}), entries, chapters });
+      if (!next) {
+        setLink("ignored");
+        return;
+      }
+      setPrefill(next);
+      setOutcome(null);
+      setDialog(true);
+      setLink("opened");
+      navigate({ pathname, search: withoutEditorialLink(search), hash }, { replace: true, preventScrollReset: true });
+      sectionRef.current?.scrollIntoView?.({ block: "start" });
+    })();
+    // Read once per address: what the book has (the room, the chapters) is what it is when the link arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key, location.search]);
+
   const openLauncher = async () => {
     setOutcome(null);
+    setPrefill(null);
     if (!room) {
       setOpening(true);
       const loaded = await loadEditorialRoom(book, branch, language);
@@ -178,7 +216,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   ]) : undefined), [room]);
 
   return (
-    <section aria-labelledby={`${id}-title`} data-editorial-runs="" className="space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
+    <section ref={sectionRef} id={EDITORIAL_LINK_ANCHOR} aria-labelledby={`${id}-title`} data-editorial-runs="" {...(link ? { "data-editorial-link": link } : {})} className="scroll-mt-20 space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <h2 id={`${id}-title`} className="flex items-center gap-2 text-lg font-semibold"><Users className="h-5 w-5 text-primary" aria-hidden="true" />{t("editorialRuns.section.title")}</h2>
@@ -318,7 +356,11 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
       {dialog && room && (
         <EditorialRunDialog
           open
-          onOpenChange={(open) => { if (!open) setDialog(false); }}
+          onOpenChange={(open) => {
+            if (open) return;
+            setDialog(false);
+            setPrefill(null);
+          }}
           book={book}
           entries={entries}
           chapters={chapters}
@@ -328,6 +370,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
           {...(language ? { language } : {})}
           {...(room.saga ? { saga: room.saga } : {})}
           versions={versions}
+          prefill={prefill}
           onStart={onStart}
         />
       )}
