@@ -78,3 +78,22 @@ test("a custom evaluation style is an auditor a run may name (auditor:evaluation
   const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "chapter-writing", mode: "review", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: ["auditor:evaluation-style:noir"], weaver: false } }, { createdBy: "author" });
   assert.deepEqual(created.problems, []);
 });
+
+test("the findings of a run that judges the text as it is go to the same audit report as the standalone Audit, with their provenance (§16.4)", async () => {
+  const store = book();
+  const ai = createFakeAutopilotAi({ auditFindings: () => ({ findings: [
+    { description: "The sadness is told, not shown.", quote: "Mira was very sad.", kind: "style", severity: "medium", certainty: "probable", category: "telling" },
+  ] }) });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "chapter-writing", mode: "evaluate", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: ["auditor:show-dont-tell"], weaver: false } }, { createdBy: "author" });
+  assert.deepEqual(created.problems, []);
+  const state = await engine.driveEditorialRun({ store, ai: (request) => ai.complete(request), now: () => NOW }, created.state.config.runId);
+  assert.ok(!state.candidates.some((candidate) => candidate.origin !== "base"), "a judge-only run made no version");
+  const report = engine.parseAuditReportFile("audit/chapters/001-one/chapter.md", store.files.get("audit/chapters/001-one/chapter.md")).value;
+  assert.ok(report, "the chapter's audit report exists");
+  const finding = report.findings.find((entry) => /told, not shown/.test(entry.description));
+  assert.ok(finding, JSON.stringify(report.findings.map((entry) => entry.description)));
+  assert.equal(finding.auditor?.id, "auditor:show-dont-tell");
+  assert.equal(finding.origin.kind, "loop");
+  assert.equal(finding.origin.runId, state.config.runId);
+  assert.equal(finding.anchor?.quote, "Mira was very sad.");
+});

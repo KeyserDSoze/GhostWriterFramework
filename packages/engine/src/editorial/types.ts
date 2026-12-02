@@ -271,6 +271,8 @@ export interface EditorialIdea {
   /** Quoted or located passage, for a finding. */
   evidence?: string;
   fingerprint: string;
+  /** For a finding of an auditor: the finding as the quality engine made it (its anchor, kind, certainty, criteria), for the audit reports. */
+  quality?: Record<string, unknown>;
 }
 
 export interface EditorialRegression {

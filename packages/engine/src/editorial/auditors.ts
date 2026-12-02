@@ -56,6 +56,7 @@ function loopFinding(finding: QualityFinding, profile: AuditorProfile, stepKey: 
     severity: SEVERITY[finding.severity],
     ...(finding.evidence ? { evidence: finding.evidence } : finding.anchor ? { evidence: finding.anchor.quote } : {}),
     fingerprint: ideaFingerprintOf(title, finding.description),
+    quality: finding as unknown as Record<string, unknown>,
   };
 }
 

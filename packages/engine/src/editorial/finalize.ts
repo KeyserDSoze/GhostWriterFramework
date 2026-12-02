@@ -19,6 +19,8 @@ import { applyProseEdits, renderPayload, scenePlanChanges } from "./payloads.js"
 import { editorialPreset } from "./presets.js";
 import { readCandidateFile } from "./run-store.js";
 import { addUsage, type EditorialIdea, type EditorialRunState, type EditorialVerdict } from "./types.js";
+import { auditReportFileChange, auditReportPath, parseAuditReportFile, upsertLoopFindings } from "../quality/report.js";
+import type { QualityFinding } from "../quality/findings.js";
 import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
 
 /**
@@ -247,11 +249,46 @@ async function blockedByGuards(store: BookStore, changes: BookFileChange[], snap
  * Finalizes a run that ended (its status final): the drafts, the memory and, under `delegate`/`replace`, the application. Pure of side effects
  * on the store: the caller commits the changes with the run's end.
  */
+/**
+ * The findings of the auditors of a run that judged the text as it is (it made no version: what they read is the book's text), in the same audit
+ * report as the standalone Audit, with their provenance (§16.4): one list, never two. A run that made versions judged its versions, not the
+ * book: its findings stay in the run.
+ */
+async function auditReportChanges(store: BookStore, state: EditorialRunState, snapshot: BookSnapshot, now: Date): Promise<BookFileChange[]> {
+  if (state.candidates.some((candidate) => candidate.origin !== "base")) return [];
+  const number = state.config.scope.chapter;
+  const chapter = number !== undefined ? snapshot.chapters.find((entry) => entry.number === number) : undefined;
+  const target = chapter ? { scope: "chapter" as const, bookId: snapshot.book.uid ?? "self", chapterId: chapter.slug, title: chapter.title, language: state.config.language } : state.config.scope.kind === "book" ? { scope: "book" as const, bookId: snapshot.book.uid ?? "self", title: snapshot.book.title, language: state.config.language } : null;
+  if (!target) return [];
+  const path = auditReportPath(target);
+  if (!path) return [];
+  const changes: BookFileChange[] = [];
+  const file = await store.read(path);
+  const existing = file ? parseAuditReportFile(path, file.content) : null;
+  // A report that cannot be read is never rewritten from a partial reading: the findings stay in the run.
+  if (existing && (!existing.value || existing.problems.length)) return [];
+  let report = existing?.value ?? null;
+  for (const round of state.rounds) {
+    const findings = round.findings.filter((finding) => finding.by.role === "auditor" && finding.quality).map((finding) => finding.quality as unknown as QualityFinding);
+    if (!findings.length) continue;
+    report = upsertLoopFindings(report, target, findings, { kind: "loop", runId: state.config.runId, round: round.round }, now.toISOString());
+  }
+  if (report) changes.push(auditReportFileChange(report, file?.hash ?? null));
+  return changes;
+}
+
 export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input: { state: EditorialRunState }): Promise<EditorialFinalization> {
   let state = structuredClone(input.state);
   const now = ports.now();
   const italian = isItalian(ports.language);
   const changes: BookFileChange[] = [...(await memoryChanges(ports.store, state, now))];
+  if (state.status !== "cancelled" && state.status !== "failed") {
+    try {
+      changes.push(...(await auditReportChanges(ports.store, state, await loadBookSnapshot(ports.store), now)));
+    } catch {
+      // The audit report is a mirror of the run's findings: when it cannot be written the run's own file keeps them.
+    }
+  }
   const preset = editorialPreset(state.config.preset);
   if (!state.proposed || state.status === "cancelled" || state.status === "failed") return { state, changes };
   const payload = await loadPayload(ports.store, state, state.proposed);
