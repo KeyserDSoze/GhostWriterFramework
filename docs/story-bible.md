@@ -4,24 +4,22 @@ The Bible page under Planning composes everything the book has agreed, from its 
 
 ## Decisions and open questions (`bible/decisions.md`)
 
-- Capture what you settle in the Bible (**Decisions**), or let Brainstorming propose it (`propose_bible_decisions`, the hook an agent calls to «capture this decision»: it proposes the file, you confirm, nothing is written before). Brainstorming can also propose shared themes, tone, audience, world rules and new setup/payoff threads with `propose_bible_edits`; every file is shown and confirmed first. A decision captured by an agent is always **open**.
+- Capture what you settle in the Bible (**Decisions**), or let Brainstorming propose it (`propose_bible_decisions`, the hook an agent calls to «capture this decision»: it proposes the file, you confirm, nothing is written before). Brainstorming can also propose shared themes, tone, audience, world rules and new threads (each with the chapter that plants it and the one that pays it off, written as points of the multi-point format) with `propose_bible_edits`; every file is shown and confirmed first. A decision captured by an agent is always **open**.
 - **Lock** a decision (the button is yours: no agent can press it, and `edit_bible` of the MCP endpoint captures open too). From then on:
-  - the design run and the writing autopilot are told it in every request as your instruction, and a step whose result touches what it covers is not committed: it is repeated once with the reason, then the run stops and names the decision (open the decision again in the Bible, or change the request, and resume);
-  - Brainstorming is told it, flags its own proposals that touch it, and the Copilot's apply asks you «apply it anyway, or leave it» instead of applying;
-  - the Bible warns when the autopilot of the book runs on a personal server that does not announce `bible-decisions` (an older server writes without it).
+  - the writing autopilot and the agents of the editorial runs are told it in every request as your instruction; a step of the autopilot whose result touches what it covers is not committed: it is repeated once with the reason, then the run stops and names the decision (open the decision again in the Bible, or change the request, and resume);
+  - an editorial run never applies a version that touches what it covers: the version stays a draft, and the run says why;
+  - Brainstorming is told it, flags its own proposals that touch it, and the Copilot's apply asks you «apply it anyway, or leave it» instead of applying.
 - What a decision covers is what you say: `chapters` (the entry of these chapters in the Synopsis is held), `files`, `secrets`, and `avoid` (phrases the new text must not have). A decision with none of them still binds by words: it is in the instructions of every agent.
 - **Open questions** are the story's still-unsettled points: the director's questions about the story, Brainstorming's and the Copilot's. You answer them (optionally recording the answer as a locked decision); the agents never settle them, and the autopilot closes its own question in the file when you have answered it in the autopilot.
 - **In a volume of a saga** the locked decisions of the saga bind too. A decision of the book may say that it is a local exception to one of the saga's (`exception_of`, only while it is open) or that it goes against it (`overrides`); a locked decision of the book that contradicts a locked decision of the saga is a conflict only you settle. See [Sagas](sagas.md#decisions-and-conflicts).
 
 When a structured Bible file cannot be parsed, it is not treated as empty and is never rewritten from a partial reading. The Autopilot stops, and the file that must be corrected is linked from the error. This is the fail-closed boundary that keeps locked decisions, world rules and threads from disappearing silently.
 
-## Threads of setup and payoff (`bible/threads.md`)
+## Threads (`bible/threads.md`)
 
 A thread is something the story plants and has to pay off: an object, a promise, a danger. Edit them in the Bible. A secret has its own clues and reveal in its file; a thread is everything else the reader is promised.
 
-### Threads with many points (version 2)
-
-A thread is no longer only one setup and one payoff. In version 2 of the file (`schema_version: 2`) a thread has:
+The file is in the multi-point format (`schema_version: 2`), the only one read. A thread has:
 
 - a kind: a mystery, a promise, a subplot, a setup, a motif, a relationship, a question or a danger;
 - a priority and a status: `open`, `active`, `resolved`, `dropped`, or `deferred` to a later book;
@@ -35,11 +33,12 @@ How the points work:
 - **Intentional exceptions.** A point may carry an intentional exception to a check, with its reason: a payoff before its setup in a cold open. A thread may be told out of order (`non_linear`), left open on purpose (`intentional_open`), or expected to close in a later book of the saga (`expected_resolution`). None of these is then a finding.
 - **The thread's own secret.** A thread about a secret (`secret_ref`) cannot pay off before the secret's reveal.
 
-What changes for the author:
+What the author does with them:
 
-- **The Bible's editor works as before.** The threads editor of the Bible still shows each thread as one setup and one payoff: they are the first setup and the last payoff of a version 2 thread, and the file keeps them as mirrors. Editing them changes only those two points. Every other point, its evidence and every key the editor does not know stay as they are, and a point the editor removes is marked abandoned, never deleted.
-- **Every point is listed.** Below the editor, the Bible lists every thread with all its points in reading order, their roles and statuses. **Edit the points of «…»** opens the editor of a thread's points (role, place, what the prose must do, design and prose status, evidence as a quote of the text), and **Open the Network** opens the Narrative network.
-- **Upgrading is explicit.** A version 1 file stays version 1 until the author upgrades it to the multi-point format (**Upgrade the threads to the multi-point format**, in the Narrative network), which keeps every id, note and unknown key. Points can be edited only in a version 2 file. When an older version of the app rewrites a version 2 file and loses points, the engine notices (`thread_points`) and says so: the same upgrade rebuilds the threads from what is left, and the history keeps the points that may be lost.
+- **In the Bible.** The threads section lists every thread with all its points in reading order, their roles and statuses. **New thread** adds one (a title, a kind and a priority, then **Add the thread**). **Edit «…» and its points** opens the editor of a thread: its title, kind, priority, status and what it is about, and each point (role, place, what the prose must do, design and prose status, evidence as a quote of the text); a point removed is marked abandoned, never deleted. **Open the Network** opens the Narrative network.
+- **With Brainstorming.** Brainstorming proposes new threads with `propose_bible_edits` (`addThreads`: a title, and if it says them a kind, a priority, a status, what the thread is about, the chapter that plants it and the one that pays it off). They are written in the multi-point format, the chapters as a `setup` point and a `payoff` point, and nothing is written before you confirm.
+- **A file in another format.** A `bible/threads.md` that does not say `schema_version: 2` is refused with a problem that says so: none of its threads is read, nothing converts it, and nothing writes over it until it is written again in the multi-point format. The Bible says «bible/threads.md cannot be read, so its threads are not shown and nothing changes it» with the problem, Brainstorming and the MCP tools refuse to change it, and the autopilot stops and links the file. A missing file is a book without threads.
+- **The checks.** The threads are checked by the narrative network (`checkNarrativeGraph`, the Issues of the Narrative network), not by the checks of the design.
 - **The other files.** The threads are part of the **narrative network** of the book, with the arcs (`bible/arcs.md`), who knows what (`bible/knowledge.md`), what causes what (`bible/causality.md`), the glossary (`bible/glossary.md`), and the contracts, scene plans and curves of the Synopsis entries. The format and the checks are in [Narrative network](narrative-network.md).
 
 ## The Constitution (`bible/vision.md`)
@@ -112,11 +111,11 @@ Every agent gets the items that bind, as constraints: the author's, the locked o
 - **All the chapter designs**: a table of the 17 fields of every chapter, the gaps in the needed fields (goal, point of view, main events, ending) marked in words and in colour, with a search and filters (only the gaps, only the chapters missing one field, only those with a finding).
 - **One shared audience**: the Bible's audience is the value the Autopilot, Copilot and Brainstorming use. The older audience in the brief stays only as compatibility data when the Bible has none.
 - **Timeline** and **Guidelines**: the events in the order of their dates with the chapter each is anchored to; the guidelines edited in place.
-- **Checks**: findings with severity («Warning», «To look at») and chapter, filtered by severity. The **spoiler check on written text** reads the chapters already written when you ask, and lists the sentences that state a secret before its reveal. The design run gives the findings to the director; the director's review of a written chapter gets the spoiler check of that chapter as evidence.
+- **Checks**: findings with severity («Warning», «To look at») and chapter, filtered by severity. The **spoiler check on written text** reads the chapters already written when you ask, and lists the sentences that state a secret before its reveal. The director's review of a written chapter gets the spoiler check of that chapter as evidence. The threads are checked by the narrative network, in the Issues of the Narrative network.
 - **Constitution**: the items of `bible/vision.md`, section by section, with whose each one is and the actions it allows (see above).
-- **Threads of many points**: every thread with all its points, beside the editor of the first setup and the last payoff (see above).
+- **Threads**: every thread with all its points, a new thread, and the editor of a thread and its points (see above).
 - **From the saga**: for a volume of a saga, the canon it inherits with where each entry lives, the book's entries that add to one of the saga, and the conflicts only you settle (see [Sagas](sagas.md#shared-canon-and-inheritance)).
 
 ## For tools
 
-MCP (`/mcp` of a book on the personal server): `read_bible`, `read_design` (with `written` for the spoiler check) and `edit_bible`; `autopilot_resume` takes `design` and `designChapters`. `bible/` is not written with `write_file`. The threads with many points, the arcs, the knowledge and the causes are read and changed with `read_network`, `check_network`, `network_impact` and `edit_network` (see [Narrative network](narrative-network.md#for-tools)); `edit_bible` keeps working on the threads through their first setup and last payoff.
+MCP (`/mcp` of a book on the personal server): `read_bible` (the threads included, in the multi-point format), `read_design` (with `written` for the spoiler check) and `edit_bible` (decisions, questions, themes, tone, audience and rules: not the threads). `bible/` is not written with `write_file`. The threads, the arcs, the knowledge and the causes are read and changed with `read_network`, `check_network`, `network_impact` and `edit_network` (see [Narrative network](narrative-network.md#for-tools)).

@@ -45,7 +45,7 @@ output; an idempotency key per step makes a resume skip what succeeded.
 
 D3. **Rounds are visible units.** A round is `[materialize] → independent reviewers → [research] → director decision → [final materialize →
 final validation]`. `exact` runs N rounds, `up-to` stops early on approval/convergence. The forced final decision is a sub-phase of round N,
-never round N+1 (fixed in the legacy design flow too).
+never round N+1 (the old design flow that had the same bug was removed, D9).
 
 D4. **Drafts never overwrite active content.** Synopsis candidates live in `editorial/candidates/…` (outside `outline/`), prose candidates in the
 core `drafts/` convention (an existing author draft is archived, never overwritten). Promotion is an `EditorialChangeSet` applied with CAS in one
@@ -67,6 +67,13 @@ mandate are mapped to them (`covers`), so the loop never calls both for the same
 D8. **Researcher = port over the existing Deep Research.** `editorial/research.ts` defines `ResearchPort`; the web app adapts `runDeepResearch`
 and saves in the same `research/` archive with `origin: director`, request id, run id and scope refs.
 
+D9. **No legacy (author's decision, 2026-12-02).** Narrarium is 0.x and nobody uses it in production yet, so nothing old is kept or
+maintained: the compatibility layers (threads v1 and its view, migrations and tolerant readers of old data, the `old/new/prompt` choices,
+the `chapters/<ch>/drafts/` path, the feature negotiation with older personal servers) and the autopilot flows the editorial engine
+replaces (the book design, «Review and complete», the review on request, the «Before and after» prompt, the solutions of the design's
+findings, their final decision) are removed; their callers, UI, server routes and tests move to editorial runs first (functional parity,
+mandate §2), then the old code is deleted. Released as one push with the rest of this refactoring.
+
 ## 3. Phases (all in this run)
 
 1. Discovery and baseline (done: §1).
@@ -87,7 +94,7 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 
 | ID | Status | Test | Notes |
 |---|---|---|---|
-| A01 | G | narrative-graph-view (v1 read/written as before), sagaLibrary (legacy library), existing suites | Legacy books never get a saga; v1 threads stay v1 |
+| A01 | G | sagaLibrary (standalone books), existing suites | A book without a saga behaves as before; threads v1 no longer read (D9) |
 | A02 | G | sagaLibrary | New book / New saga in the library |
 | A03 | G | sagaActions, sagaPage | Add, reorder (reading order only), remove without deleting, repair half-done links |
 | A04 | G | saga-scope, editorial-providers | Saga Constitution and shared canon with provenance in the agents' prompts |
@@ -95,11 +102,11 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 | A06 | G | saga (access), sagaActions, sagaCanonSection (A06) | A saga is opened only from the library by the uid the book names |
 | A07 | G | saga (reading projection), saga-scope | Reader position hides later volumes |
 | A08 | G | saga (promises), narrative-graph (expected resolution) | A promise paid in a later volume is not missing |
-| A09 | G | design-run (A09), server autopilot-design | Overview run instead of design_no_description |
-| A10 | G | editorial-finalize (delegate), design-run (§9.1 delegated overview), compareSynopsisDrafts (book target) | Overview compared, chosen by hand or by the Director |
+| A09 | G | autopilot-overview (A09), server autopilot-start (A09) | A normal start on a book with no description begins with the overview run |
+| A10 | G | editorial-finalize (delegate), autopilot-overview (§9.1 delegated overview → ordinary planning), compareSynopsisDrafts (book target) | Overview compared, chosen by hand or by the Director |
 | A11 | G | editorial-design-shape (A11) | Mode complete never rewrites an existing entry |
 | A12 | G | editorial-finalize (A12), existing-content | Candidates outside outline/; active untouched |
-| A13 | G | design-run (A13) | Design over written chapters becomes a Synopsis review in drafts with the impact |
+| A13 | G | existing-content (A13) | «Work on what exists» over written chapters: the entry's run says which prose a change leaves to rewrite |
 | A14 | G | editorial-design-shape (A14) | Scripted dialogue or prose refused and asked again |
 | A15 | G | editorial-design-shape (A15) | Scene plan starts from the scenes' uids; adds/removes/reorders said |
 | A16 | G | editorial-finalize (A16), existing-content, existingContentRun | Prose in drafts/, finals untouched |
@@ -129,7 +136,7 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 | A40 | G | editorial-driver | Cancel writes no late reply; resume skips done steps |
 | A41 | G | editorial-planner, editorial-driver | Budget shared; unknown cost stays unknown |
 | A42 | G | editorial-planner, editorial-auditors | Skips with reasons |
-| A43 | G | narrative-graph-storage, narrative-graph-view | v1 → v2 without loss; view for old code |
+| A43 | — | (D9) | Superseded: no v1 threads exist any more; a file that is not v2 is refused with a clear problem |
 | A44 | G | refs, narrative-graph | uids kept through renames |
 | A45 | G | narrative-graph | Multi setup/payoff, shared points, cross-book |
 | A46 | G | narrative-graph (checks) | Intentional exceptions |
@@ -231,9 +238,26 @@ Status: `—` not started, `T` test written (RED observed), `G` green locally (t
 - Verification of the committed tree in `/tmp/opencode/verify`: engine `tsc` 0, 321 targeted engine tests GREEN; server: 141 MCP and
   design tests GREEN; site: the component and unit tests of every touched area GREEN.
 
+- D9 (no legacy), the author's decision of 2026-12-02, before the push: the old autopilot flows (book design, «Review and complete», the
+  review on request, «Before and after»/synopsis merge, the design's findings solutions and «Resolve together», their forced final decision,
+  `pauseAfterPlan`) and the compatibility layers (threads v1 + view + migration + upgrade UI, `old/new/prompt`, the feature negotiation with
+  older personal servers, `chapters/<ch>/drafts/`, the memory's legacy prune, the DesignPolicy bridge) are removed from the engine, the
+  server, the site, the E2E suite and the docs (about 31,000 lines). Replacements: a normal start on a book with no description begins with
+  the overview (A09/A10; a delegated overview goes on with the ordinary planning, `planningContinued`; a description that still waits for the
+  author's choice is not asked for again — test written first, RED: 12 calls on the second start, then GREEN), A13 in «Work on what exists»,
+  the Synopsis page's calls to the editorial launcher, the planning gates as the only stop after the plan, threads v2 everywhere (Bible «New
+  thread», Brainstorming, MCP via `edit_network`), the server's start route refusing unknown keys (400) and announcing only the `github`
+  capabilities. New tests: engine autopilot-overview, server-client-sends, server-pairing; server autopilot-start; site autopilotStartErrors,
+  designDraft, bibleModel, draftsLocation (written after the code), plus the RED→GREEN cases listed in the agents' reports.
+
 ## 6. Open items noticed while working
 
-- Site i18n hints of the final decision (`designReview.*.ts`, `design.*.ts`, `reviewRewrite.*.ts`) describe one more review: update
-  them, and announce the new rule with a server feature so that an older personal server is described correctly.
-- The site's `switchDraftFinal` keeps only `title` and `ghostwriter` of a file's frontmatter (drops `uid` and the author's keys) and
-  falls back to the legacy `chapters/<ch>/drafts/` path: fix both when the prose comparison is integrated.
+- (Closed) The final-decision hints went with the old flows (D9); `switchDraftFinal` keeps every key and writes only `drafts/<ch>/`.
+- Older compatibility left on purpose (not in D9's scope, for a later decision): the autopilot's older state/brief readers
+  (`readBrief` moving a state's brief into the outline, frozen chapters approved by an older engine, older review policies), the site's
+  read models' "older engine" fallbacks, auth/account legacy identity code, local repository migrations, IndexedDB upgrades, the personal
+  server's operational compat (tunnel token, lock files, data root, AI approvals), core's legacy parsers and its `renameParagraph` move of
+  `chapters/<ch>/drafts/`, the audit's two status vocabularies.
+- New chapters and scenes still get no `uid` from any creator (core, server, site): the Network's «Give them stable ids» is the only way.
+- The autopilot refuses a start while the Synopsis has no chapter entries (the site's choice), so its overview path runs for books
+  that have entries but no description.

@@ -18,7 +18,7 @@ The network lives once in [`narrarium-engine`](../packages/engine/README.md) (`s
 
 | File | What it holds |
 |---|---|
-| `bible/threads.md` | The threads, version 2: each thread with any number of points. |
+| `bible/threads.md` | The threads, in the multi-point format (`schema_version: 2`): each thread with any number of points. |
 | `bible/arcs.md` | How a character, a subplot, a relationship or a theme changes, stage by stage. |
 | `bible/knowledge.md` | Propositions of the story, their truth, and who knows them from when. |
 | `bible/causality.md` | What causes, enables, motivates, prevents or requires what. |
@@ -47,16 +47,15 @@ The stable uids live in the files: `uid:` of `book.md`, of every `chapter.md`, o
 
 `assignUids` gives a uid to the written chapters and scenes that have none, in one commit that adds the key and changes nothing of their text. In the app it is **Give them stable ids** in the Narrative network view, offered while some chapters or scenes have no stable id.
 
-## Threads (version 2)
+## Threads
 
-A thread is something the story plants and has to pay off: a mystery, a promise, a subplot, a setup, a motif, a relationship, a question, a danger. In version 2 a thread has **points** on chapters and scenes of this book or of another book of the saga. One point is one record: a point that serves several threads lists the others in `threads`, and it is never copied.
+A thread is something the story plants and has to pay off: a mystery, a promise, a subplot, a setup, a motif, a relationship, a question, a danger. A thread has **points** on chapters and scenes of this book or of another book of the saga. One point is one record: a point that serves several threads lists the others in `threads`, and it is never copied.
 
 ```yaml
 ---
 type: bible
 id: bible:threads
 schema_version: 2
-thread_points: { t-001: 3 }      # written by the engine: tells a rewrite by an older version that lost points
 threads:
   - id: t-001
     title: The father's fate
@@ -66,8 +65,6 @@ threads:
     secret_ref: secret:father-alive
     character_refs: [character:mara]
     expected_resolution: { chapter: chapter:ch-… }
-    setup: { chapter: 1, note: … }    # mirrors for older versions: the first setup and the last payoff, by number
-    payoff: { chapter: 21, note: … }
     points:
       - id: p-…
         role: setup
@@ -119,14 +116,13 @@ How the roles and statuses work together:
 - The design status and the prose status are separate. A point counts in the design while it is `proposed` or `approved`. Removing a point marks it `abandoned`, so it keeps its history.
 - `verified` needs evidence, and evidence is only ever a quote taken from the text, never invented. When the quote is no longer in the text, the point goes `stale` (`threadEvidenceStatus`).
 
-### Version 1, migration and the v1 view
+### The format
 
-A version 1 file has no `schema_version`. Each of its threads has one `setup: { chapter, note }`, one `payoff: { chapter, note }` and a status of `open`, `paid` or `dropped`.
+The multi-point format (`schema_version: 2`) is the only one read (`readNarrativeThreads`, `requireNarrativeThreads`) and the only one written (`serializeNarrativeThreads`, `newNarrativeThread`, `newThreadPoint`, `applyGraphDelta`).
 
-- **Reading.** A version 1 file is read as it is. Its setup and payoff become points with stable ids (`legacyPointId`). Nothing is upgraded in silence.
-- **Migration.** `migrateThreadsFile` writes the file as version 2. It keeps every id, note, unknown key and the body, and it reports what it converted. Migration is an explicit act of the author: in the app, **Upgrade the threads to the multi-point format** in the Narrative network view shows what it would convert, then **Upgrade** writes it. The same action repairs a version 2 file that an older version rewrote. The points of a thread can be edited only once the file is version 2.
-- **The v1 view.** Code written for version 1, such as the threads editor of the Bible page, reads and edits a version 2 file through its mirrors (`threads-view.ts`). An edit of that view changes only what the view shows: the title, the status, and the point that the setup or the payoff mirrors. Such a point is moved, rewritten, or abandoned when the view removes it, never deleted. Every other point, its evidence, the kinds, the refs and the unknown keys stay as they are.
-- **Downgrade detection.** `thread_points` records how many points each thread has. When an older version rewrites a version 2 file and loses the points of a thread, the file still has its mirrors but fewer points. The engine reports the thread as `downgraded` («intermediate points may be lost: restore them from the history») and rebuilds its points from what is left.
+- **A missing file** is a file without threads.
+- **A file that does not say `schema_version: 2`** is refused with a problem that says so («bible/threads.md is not in the multi-point format (schema_version 2): …»): none of its threads is read, nothing converts it, and it is never written over. A writer that needs it (the Bible, Brainstorming, the MCP tools) refuses to change it until it is written again in that format, and the autopilot stops on it with the file named, as for any structured file of the Bible it cannot read.
+- **One line of a thread** (`narrativeThreadLine`) is how the agents that plan, write or judge the prose are told it: its title, kind, priority and status, then its active points by role in the order of their chapters, and, for an open thread without a payoff, whether it is left open on purpose, expected to close in another book, or still to be paid off.
 
 ## Arcs (`bible/arcs.md`)
 
@@ -329,23 +325,24 @@ The MCP endpoint of the personal server exposes the network to a book's clients:
 - `read_network` reads the network as a reader at a position knows it: by default the last written chapter, so nothing ahead of it and no secret before its reveal. The whole network is given only when asked. It also gives the hash of each file.
 - `check_network` runs the checks.
 - `network_impact` says what a change would touch.
-- `edit_network` applies a delta in one commit that expects the files as read (`expectedHashes`). It needs the write permission. A point or a stage it adds is `proposed` unless the author asked for `approved`. It is refused when a locked decision covers what it changes, and on a version 1 `bible/threads.md` unless it is told to migrate it in the same commit (`migrate: true`).
+- `edit_network` applies a delta in one commit that expects the files as read (`expectedHashes`). It needs the write permission. A point or a stage it adds is `proposed` unless the author asked for `approved`. It is refused, and nothing is written, when the delta is wrong, when a locked decision covers what it changes, or when a file of the network cannot be read as the engine writes it (a `bible/threads.md` that is not in the multi-point format).
+- `read_bible` gives the threads too, in the same format, and `edit_bible` does not change them: they are changed with `edit_network`.
 
 No MCP tool assigns stable ids: that is done in the app (**Give them stable ids**).
 
 ## In the app
 
-**The Narrative network** (Planning → **Narrative network**) reads the book's files once and shows six views. Above them it offers **Upgrade the threads to the multi-point format** while `bible/threads.md` is version 1 (or was rewritten by an older version), and **Give them stable ids** while written chapters or scenes have no uid.
+**The Narrative network** (Planning → **Narrative network**) reads the book's files once and shows six views. Above them it offers **Give them stable ids** while written chapters or scenes have no uid. A `bible/threads.md` that is not in the multi-point format is said as a problem of the file, and none of its threads is shown.
 
-- **Matrix**: the chapters in rows, the threads and arcs in columns, every point by its role and its design and prose status, a shared point marked as such. It can be filtered by kind, arc, character, design, prose and priority, and it pages through long books. A cell shows its points: where, the instruction, the evidence or its absence, an intentional exception with its reason, with **Open the text**, **Show it in the Synopsis** and **Edit the points of «…»**.
-- **The points editor** (version 2 only): each point with its role, place (chapter, then a scene or **The whole chapter**), what the prose must do, design and prose status, and evidence as a quote of the text (verified needs one). **Remove (mark abandoned)** keeps the point with its history, and **Restore** brings it back. A point shared with another thread is edited in that thread. **Add a point**, then **Save the points**: the file is written only if it is as it was read.
+- **Matrix**: the chapters in rows, the threads and arcs in columns, every point by its role and its design and prose status, a shared point marked as such. It can be filtered by kind, arc, character, design, prose and priority, and it pages through long books. A cell shows its points: where, the instruction, the evidence or its absence, an intentional exception with its reason, with **Open the text**, **Show it in the Synopsis** and **Edit «…» and its points**.
+- **The editor of a thread**: the thread itself (title, kind, priority, status, what it is about) and each point with its role, place (chapter, then a scene or **The whole chapter**), what the prose must do, design and prose status, and evidence as a quote of the text (verified needs one). **Remove (mark abandoned)** keeps the point with its history, and **Restore** brings it back. A point shared with another thread is edited in that thread. **Add a point**, then **Save the thread**: the file is written only if it is as it was read.
 - **Graph**: **Find a node**, focus on it, and see what is linked to it up to four **Levels** away, with the links that lead to it and those that leave it, and a link to the node's page.
 - **Timelines**: who knows what in reading order (the reader and each character), the reveals of the secrets, the story's time with its causes (by the dates of the events, not the order of the chapters), and the order of the volumes of the saga.
 - **Issues**: the findings of the checks, filtered by severity. **Mark intentional** records the author's reason in `bible/threads.md`; it is offered only for a payoff before its setup, a reveal before the secret's threshold (an intentional point) and a thread with no payoff (a thread left open on purpose), and never for causal links or the other checks. **Start a loop** and **Propose a solution** open the launcher of an editorial run with the issue as its objective (see [Editorial engine](editorial-engine.md#drivers)).
 - **Curve**: the planned emotional curve of each chapter by axis, with what simulated and real readers perceived beside it, as indicative values, each with where it comes from.
 - **Impact**: **Find what changes** (a character, a place, a secret, an item, a thread, a chapter), say whether it is removed or its text is rewritten, then **What would it touch?**: the chapters to look at, what is certain because the files say so, and the possible risks to check.
 
-**The Bible**, in its threads section, keeps the editor of the first setup and the last payoff and lists every thread with all its points in reading order, with **Edit the points of «…»** and **Open the Network**.
+**The Bible**, in its threads section, lists every thread with all its points in reading order, adds a thread (**New thread**: title, kind, priority, then **Add the thread**) and opens the editor of each (**Edit «…» and its points**); **Open the Network** opens the Narrative network. A file it cannot read (one not in the multi-point format included) is said with its problems («bible/threads.md cannot be read, so its threads are not shown and nothing changes it»), and nothing is offered to change it.
 
 **Network of this chapter**, on each chapter's page, says what leads to the chapter, what it must plant, recall and pay off, what else happens there, what depends on it later, the arcs that change there, the secrets it must not reveal yet, its obligations (objective, must, must not, may), what its characters do not know yet, and how much of what is designed is written.
 

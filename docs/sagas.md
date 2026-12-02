@@ -137,7 +137,7 @@ In the web app the editorial runs of a volume get this block through `sagaContex
 
 ## Promises across volumes
 
-A book on its own must pay off what it plants; a volume of a saga may leave a thread for a later volume. At the end of a volume, `classifySagaPromises` puts each open thread in one of four classes:
+A book on its own must pay off what it plants; a volume of a saga may leave a thread for a later volume. At the end of a volume, `classifySagaPromises` puts each open thread in one of four classes. A thread is open unless its status is `resolved` or `dropped` (`SAGA_CLOSED_THREAD_STATUSES`; `deferred` is still open), and it is paid off where it has a point with the role `payoff` (`SAGA_PAYOFF_ROLES`):
 
 | Class | Meaning |
 |---|---|

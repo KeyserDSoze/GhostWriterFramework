@@ -24,11 +24,11 @@ An editorial run writes one consultation per round, with the key `<runId>:r<roun
 
 ### What an idea records
 
-The memory lives in keys of each idea that the journal's reader keeps and writes back as they are. A journal written by this version is read, merged and written by an older one without losing them.
+The memory lives in keys of each idea that the journal's reader keeps and writes back as they are.
 
 | Key | What it holds |
 |---|---|
-| `role` | The agent that gave the idea. When it is absent, the idea is a wildcard's, as always. |
+| `role` | The agent that gave the idea. When it is absent, the idea is a wildcard voice's. |
 | `status` | `proposed`, `in_review`, `accepted`, `adapted`, `rejected`, `refine`, `deferred`, `superseded`, `implemented`, `verified`, `needs_human` |
 | `history` | Every change of status as `{ at, from, to, by, reason }`, never rewritten. At most 200 entries. |
 | `fingerprint` | The normalized title and text. |
@@ -43,7 +43,7 @@ How the statuses work:
 
 - Accepted is not implemented, and implemented is not verified.
 - When `status` is absent it comes from the decision: adopted → accepted, adapted → adapted, rejected → rejected, none → proposed.
-- `decision` is still written for every status that is one, so the room and the older readers see it.
+- When the status is a decision (accepted, adapted or rejected), `decision` is written too, with its verdict (`adopted`, `adapted`, `rejected`), so the room of the wildcards sees it.
 
 ### Changing the memory
 
@@ -55,7 +55,7 @@ The functions of `memory/contributions.ts` are pure: they return the new text fo
 - **Compact** the journal into the archive, so that no decision is ever pruned away.
 - **Forget**, which only the author does.
 
-The journal keeps the consultations of the last 365 days, at most 300 entries, and at most 40 ideas per entry.
+The journal keeps the consultations of the last 365 days, at most 300 entries, and at most 40 ideas per entry. Pruning (`pruneIdeasJournal`) always keeps a consultation past retention while one of its ideas holds a decision (or a reopening) that the archive has not taken yet (`archived_at`): pruning never loses a decision.
 
 ### The archive (`editorial/memory/archive.yml`)
 

@@ -247,7 +247,7 @@ A run is created first (`createEditorialRun`, one commit) and then driven step b
   - `StartOptions.editorial` is `{ runs, purpose }`, with `purpose` one of `run`, `overview` and `campaign`.
   - The task drives the runs one after the other and records them in `AutopilotState.editorial`: `{ runs, done (at most 50), purpose, startedAt, cursor }`.
   - When they are done, the autopilot stops paused with the code `editorialReady`.
-- **MCP** (personal server, features `editorial-runs` and `autopilot-final-decision-in-rounds`):
+- **MCP** (the `/mcp` of a book on the personal server):
   - `editorial_runs` lists the runs (20 by default);
   - `editorial_run` reads one;
   - `editorial_start` creates a run and starts the book's autopilot on it, as the app does. It takes `preset`, `chapter`, `objective`, `mode`, `rounds`, `exact`, `forceFinalDecision`, `provocateurs`, `sentinels`, `readers`, `weaver`, `auditors`, `annotations`, `feedback`, `assumes`, `apply`, `confirmReplace` and `maxCalls`. `apply: replace` requires `confirmReplace`. It has no research parameter: the personal server has no research.
@@ -318,10 +318,11 @@ Frozen chapters are held and listed. **Show the plan** lists the runs and the ra
 
 ### Two cases the autopilot handles with runs
 
-- **A design without a description.** A design of the book that has no description no longer stops with `design_no_description`: the autopilot starts a `book-overview` run (`purpose: overview`) to write one. Its policy follows the choice for the description and the Synopsis:
-  - When the author delegated it («The Director chooses» or «Replace with the autopilot's version»), the overview the Director prefers is applied, and the design begins from it in the same autopilot run (the insight `designContinued`).
-  - Otherwise the overview waits as a draft for the author, and the autopilot stops with `editorialReady`.
-- **A design over written chapters.** A design run over chapters the autopilot has already written is not refused. The Synopsis is reviewed by a `synopsis` run in `review` mode (`purpose: campaign`), whose policy comes from the choice for the Synopsis, so the entries become drafts to compare.
+- **A book without a description.** A normal start of the autopilot (no `editorial`) on a book that has no description, no approved plan and no chapter written by the autopilot begins with a `book-overview` run (`purpose: overview`, two rounds at most) to write one; the author's plot notes, genre and audience are its material. Its policy follows the choice for the description and the Synopsis:
+  - When the author delegated it («The Director chooses» or «Replace with the autopilot's version»), the run is marked to go on (`continuePlanning`): once the overview is applied, the same autopilot run reads the brief again and goes on with the ordinary planning (concept, plan, readers, plan review, planning gates), with 12 empty entries written first when the Synopsis has none (`DEFAULT_PLAN_CHAPTERS`), and says so (the insight `planningContinued`).
+  - Otherwise, or when the overview was not applied, the overview waits as a draft for the author, and the autopilot stops with `editorialReady`.
+  - When the overview run cannot be prepared, the start is refused before anything is written (`AutopilotStartError` with the code `no_description`); editorial runs that are not ones, or that the book does not have, are refused the same way with `invalid_request`.
+- **The Synopsis of written chapters.** «Work on what exists» makes the `chapter-design` run of an entry whose chapter is already written say, in its objective, that a change of that entry stays an alternative in the drafts beside the active Synopsis, and that adopting it leaves the chapter's prose to rewrite (in the drafts, never overwritten).
 
 ## Limits
 
