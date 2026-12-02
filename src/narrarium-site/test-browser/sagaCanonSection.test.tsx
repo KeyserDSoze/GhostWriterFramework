@@ -59,6 +59,25 @@ describe.each(["en", "it"] as const)("the canon a volume inherits from its saga 
     expect(await screen.findByText(t("sagaCanon.conflicts"))).toBeInTheDocument();
   });
 
+  it("never opens a saga the book names but the library does not hold, nor one whose manifest is another (A06)", async () => {
+    const { saga, volume } = await sagaWithVolume();
+    // The book names a saga by a uid no saga of this library carries: nothing is opened, nothing is shown.
+    const { createBrowserBookStore } = await import("@/autopilot/browserStore");
+    const store = createBrowserBookStore(volume.book, volume.branch);
+    const bookMd = (await store.read("book.md"))!;
+    await store.commit([{ path: "book.md", content: bookMd.content.replace(`saga: saga:${SG}`, "saga: saga:sg-zzzzzzzzzzzz"), expectedHash: bookMd.hash }], "manipulated");
+    const { openSagaOfBook } = await import("@/saga/sagaOpen");
+    expect(await openSagaOfBook(store)).toBeNull();
+    const { container } = render(<SagaCanonSection book={volume.book} branch={volume.branch} refreshKey="2" language={language} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+    expect(container.textContent).toBe("");
+    // A saga entry that is not of kind saga in the library is never opened as one, whatever its files say.
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [{ ...saga.book }, { ...volume.book }] } });
+    const restored = (await store.read("book.md"))!;
+    await store.commit([{ path: "book.md", content: restored.content.replace("saga: saga:sg-zzzzzzzzzzzz", `saga: saga:${SG}`), expectedHash: restored.hash }], "back");
+    expect(await openSagaOfBook(store)).toBeNull();
+  });
+
   it("shows nothing for a book without a saga", async () => {
     const plain = await createLocalOnlyBook("Alone");
     const { container } = render(<SagaCanonSection book={plain.book} branch={plain.branch} refreshKey="1" language={language} />);
