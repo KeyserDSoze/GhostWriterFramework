@@ -20,6 +20,7 @@ const it = {
     currentBook: "Libro corrente",
     bookOverview: "Panoramica",
     saga: "Saga",
+    memory: "Memoria editoriale",
     groupBook: "Libro",
     groupPlanning: "Pianificazione",
     groupEvaluation: "Valutazione",
@@ -1093,6 +1094,7 @@ const it = {
     branchCreateFailed: "Creazione branch non riuscita"
   },
   chapter: {
+    editorialRun: "Lavoraci a giri",
     moveParagraphUp: "Sposta {{title}} su",
     moveParagraphDown: "Sposta {{title}} giu",
     paragraphAlreadyExists: "Un paragrafo usa gia quel numero o percorso.",

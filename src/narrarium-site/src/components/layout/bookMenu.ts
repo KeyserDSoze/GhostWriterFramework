@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { BookOpen, BookOpenText, ClipboardCheck, Clapperboard, Download, Feather, Images, LayoutDashboard, Library, ListTree, Plane, Search, ShieldAlert, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { BookOpen, BookOpenText, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, Images, LayoutDashboard, Library, ListTree, Plane, Search, ShieldAlert, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 
 /**
@@ -53,6 +53,7 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
         { labelKey: "nav.outline", href: `${root}/planning`, icon: ListTree },
         { labelKey: "nav.bible", href: `${root}/planning/bible`, icon: BookOpenText },
         { labelKey: "nav.studio", href: `${root}/planning/studio`, icon: Sparkles },
+        { labelKey: "nav.memory", href: `${root}/planning/memory`, icon: BrainCircuit },
       ],
     }] : []),
     {

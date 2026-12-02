@@ -1,10 +1,10 @@
 import { parseAppRoute } from "@/assistant/context";
 
-export const PLANNING_VIEWS = ["synopsis", "bible", "studio"] as const;
+export const PLANNING_VIEWS = ["synopsis", "bible", "studio", "network", "memory"] as const;
 export type PlanningView = (typeof PLANNING_VIEWS)[number];
 
 export function isPlanningView(value: string | null | undefined): value is PlanningView {
-  return value === "synopsis" || value === "bible" || value === "studio";
+  return value === "synopsis" || value === "bible" || value === "studio" || value === "network" || value === "memory";
 }
 
 /** The live page of a book's autopilot: what it is doing, its history, its plan. */
@@ -33,6 +33,8 @@ export function planningViewOf(pathname: string, search = ""): PlanningView {
   const path = pathname.replace(/\/+$/, "");
   if (path.endsWith("/planning/bible")) return "bible";
   if (path.endsWith("/planning/studio")) return "studio";
+  if (path.endsWith("/planning/network")) return "network";
+  if (path.endsWith("/planning/memory")) return "memory";
   const requested = new URLSearchParams(search).get("tab");
   return isPlanningView(requested) ? requested : "synopsis";
 }

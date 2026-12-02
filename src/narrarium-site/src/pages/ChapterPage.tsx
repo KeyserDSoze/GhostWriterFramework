@@ -15,6 +15,7 @@ import {
   ChevronDown,
   Clapperboard,
   Highlighter,
+  Repeat,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -64,6 +65,7 @@ import { openAskDirector } from "@/store/askDirectorStore";
 import { FrozenChangeNotice, FrozenChapterBar } from "@/components/frozen/FrozenChapter";
 import { useFrozenChapter } from "@/components/frozen/useFrozenChapter";
 import { planningHref } from "@/autopilot/pageRoute";
+import { editorialRunHref } from "@/editorial/links";
 
 const ProseDraftsCompare = lazy(() => import("@/components/compare/ProseDraftsCompare"));
 
@@ -521,6 +523,14 @@ export function ChapterPage() {
           count={annotationCounts.total}
           active={annotationCounts.total > 0}
         />
+        {bookId && Number.parseInt(chapter.slug, 10) > 0 && (
+          <ChapterActionChip
+            to={editorialRunHref(bookId, { preset: "chapter-writing", chapter: Number.parseInt(chapter.slug, 10), mode: "refine" })}
+            icon={<Repeat className="h-3.5 w-3.5" />}
+            label={t("chapter.editorialRun")}
+            active={false}
+          />
+        )}
         {bookId && (
           <button
             type="button"

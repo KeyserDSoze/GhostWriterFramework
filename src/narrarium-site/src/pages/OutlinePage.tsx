@@ -23,6 +23,7 @@ import { OutlineBodyAssist, OutlineAssistDialog, useOutlineAssist, useOutlineDes
 import { useAutopilotStore } from "@/autopilot/store";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
 import { autopilotLiveHref, autopilotSettingsHref, isPlanningView, planningHref, planningViewOf, type PlanningView } from "@/autopilot/pageRoute";
+import { editorialRunHref } from "@/editorial/links";
 import { OUTLINE_BRIEF_FILE } from "@/autopilot/outlineBrief";
 import { formatCount } from "@/autopilot/format";
 import { useBookStructure } from "@/hooks/useBookStructure";
@@ -39,6 +40,7 @@ import { withAutopilotTranslations } from "@/i18n/autopilot";
 // The Bible and the Studio load only on their own Planning page; the Synopsis opens as fast as it always did.
 const BibleTab = lazy(() => import("@/components/outline/bible/BibleTab").then((module) => ({ default: module.BibleTab })));
 const StudioTab = lazy(withAutopilotTranslations(() => import("@/components/outline/studio/StudioTab").then((module) => ({ default: module.StudioTab }))));
+const MemoryView = lazy(() => import("@/components/memory/MemoryView").then((module) => ({ default: module.MemoryView })));
 
 /** The entries drawn at once: an outline has no maximum, and a book of 5000 chapters opens as fast as one of ten. */
 export const OUTLINE_PAGE_SIZE = 50;
@@ -519,6 +521,20 @@ export function OutlinePage() {
               refreshKey={`${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`}
               brainstormTarget={brainstormTarget}
               onShowTab={showTab}
+            />
+          </Suspense>
+        </section>}
+        {tab === "memory" && <section data-planning-view="memory">
+          <Suspense fallback={<TabLoading />}>
+            <MemoryView
+              key={`${bookId}|${branch}`}
+              book={book}
+              branch={branch}
+              language={structure?.language}
+              refreshKey={`${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`}
+              onOpenChapter={(number) => showTab("synopsis", `#outline-chapter-${number}`)}
+              onOpenRun={() => showTab("studio", "#studio-editorial")}
+              onStartRun={(objective, _targetRefs, { chapters }) => navigate(editorialRunHref(bookId, { preset: chapters.length === 1 ? "chapter-design" : "brainstorm", ...(chapters.length === 1 ? { chapter: chapters[0] } : {}), objective }))}
             />
           </Suspense>
         </section>}

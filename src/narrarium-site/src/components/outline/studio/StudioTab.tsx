@@ -34,6 +34,7 @@ const SynopsisReview = lazy(() => import("@/components/outline/studio/SynopsisRe
 const EditorialRunsSection = lazy(() => import("@/components/editorial/EditorialRunsSection"));
 const SynopsisDraftsCompare = lazy(() => import("@/components/compare/SynopsisDraftsCompare"));
 const PendingDraftsSummary = lazy(() => import("@/components/compare/PendingDraftsSummary"));
+const ChangeSetsPanel = lazy(() => import("@/components/memory/ChangeSetsPanel").then((module) => ({ default: module.ChangeSetsPanel })));
 
 export interface StudioTabProps {
   book: BookEntry;
@@ -221,6 +222,11 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
           <SynopsisDraftsCompare book={book} branch={branch} source={source} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} onChanged={studioChanged} />
         </Suspense>
       </div>
+
+      {/* The related changes applied together (ChangeSets), each undoable while nothing changed since. */}
+      <Suspense fallback={null}>
+        <ChangeSetsPanel book={book} branch={branch} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} />
+      </Suspense>
 
       {(status.kind === "active" || status.kind === "ready") && status.rounds.length > 0 && (
         <section aria-labelledby="studio-rounds-title" className="space-y-2 rounded-2xl border border-layer bg-card p-4 shadow-sm">

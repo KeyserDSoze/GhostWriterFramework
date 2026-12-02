@@ -13,7 +13,7 @@ export type AppRouteContext =
   | { kind: "book-dashboard"; bookId: string }
   | { kind: "book-saga"; bookId: string }
   | { kind: "book-annotations"; bookId: string }
-  | { kind: "book-outline"; bookId: string; view?: "bible" | "studio" }
+  | { kind: "book-outline"; bookId: string; view?: "bible" | "studio" | "network" | "memory" }
   | { kind: "book-autopilot"; bookId: string }
   | { kind: "book-autopilot-settings"; bookId: string }
   | { kind: "book-director"; bookId: string }
@@ -86,8 +86,8 @@ export function parseAppRoute(pathname: string): AppRouteContext {
   match = /^\/app\/books\/([^/]+)\/saga$/.exec(clean);
   if (match) return { kind: "book-saga", bookId: decodeURIComponent(match[1]) };
 
-  match = /^\/app\/books\/([^/]+)\/planning(?:\/(bible|studio))?$/.exec(clean);
-  if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]), ...(match[2] ? { view: match[2] as "bible" | "studio" } : {}) };
+  match = /^\/app\/books\/([^/]+)\/planning(?:\/(bible|studio|network|memory))?$/.exec(clean);
+  if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]), ...(match[2] ? { view: match[2] as "bible" | "studio" | "network" | "memory" } : {}) };
 
   match = /^\/app\/books\/([^/]+)\/autopilot$/.exec(clean);
   if (match) return { kind: "book-autopilot", bookId: decodeURIComponent(match[1]) };
@@ -433,7 +433,7 @@ export function buildContextTitle(
     case "book-dashboard": return "Book dashboard";
     case "book-saga": return "Saga";
     case "book-annotations": return "Annotations of the book";
-    case "book-outline": return route.view === "bible" ? "Story Bible" : route.view === "studio" ? "Planning Studio" : "Synopsis";
+    case "book-outline": return route.view === "bible" ? "Story Bible" : route.view === "studio" ? "Planning Studio" : route.view === "network" ? "Narrative network" : route.view === "memory" ? "Editorial memory" : "Synopsis";
     case "book-autopilot": return "Autopilot";
     case "book-autopilot-settings": return "Autopilot configuration";
     case "book-director": return "Director";
@@ -494,6 +494,8 @@ export function buildContextSummary(
       const name = structure?.title ?? book?.name ?? "book";
       if (route.view === "bible") return `Story Bible of ${name}: the shared themes, audience, world rules, decisions, open questions, threads and design checks that guide every agent. Canon entries are read from their own files, not duplicated here.`;
       if (route.view === "studio") return `Planning Studio of ${name}: the Autopilot design, proposed pitches, chapter changes, reviews and version choices before prose starts. Its proposals stay linked to the Synopsis and Story Bible.`;
+      if (route.view === "network") return `Narrative network of ${name}: threads with their setups, clues and payoffs, arcs, knowledge, causes and contracts, chapter by chapter, with the issues they show (bible/threads.md and the other files of the network).`;
+      if (route.view === "memory") return `Editorial memory of ${name}: the ideas and findings of every agent with who gave them, the Director's and the author's decisions and their reasons, what was accepted, implemented and verified (bible/ideas.yml and its archive).`;
       return `Synopsis (the outline) of ${name}: the idea of the book (outline/book.md, its description) and one entry per chapter (outline/chapters/<NNN>.md) with a hypothetical title, what happens and its ghostwriter. The autopilot follows it as binding.`;
     }
     case "book-autopilot": return `Autopilot of ${structure?.title ?? book?.name ?? "book"}, live: what it is doing, its history, its plan and the author's permanent rules.`;

@@ -20,6 +20,7 @@ const en = {
     currentBook: "Current book",
     bookOverview: "Overview",
     saga: "Saga",
+    memory: "Editorial memory",
     groupBook: "Book",
     groupPlanning: "Planning",
     groupEvaluation: "Evaluation",
@@ -1093,6 +1094,7 @@ const en = {
     branchCreateFailed: "Branch create failed"
   },
   chapter: {
+    editorialRun: "Work on it in rounds",
     moveParagraphUp: "Move {{title}} up",
     moveParagraphDown: "Move {{title}} down",
     paragraphAlreadyExists: "A paragraph already uses that number or path.",
