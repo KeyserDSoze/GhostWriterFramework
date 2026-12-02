@@ -41,6 +41,9 @@ export const E2E_SECONDS = {
   "e2e/app-entry.spec.ts": 1,
   "e2e/google-scopes.spec.ts": 1,
   "e2e/reader-visibility.spec.ts": 6,
+  // Estimated before their first run: three editorial runs and a saga for the first, one run and the Director for the second.
+  "e2e/editorial-path.spec.ts": 90,
+  "e2e/editorial-written-book.spec.ts": 45,
 };
 export const DEFAULT_SECONDS = 15;
 
