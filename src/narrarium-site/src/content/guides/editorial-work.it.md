@@ -1,6 +1,6 @@
 # Lavoro editoriale: saghe, Costituzione, giri editoriali e auditor
 
-Un **giro editoriale** è la stanza del libro al lavoro su una sua parte: il Brainstormer o il ghostwriter fanno una versione, ogni partecipante che hai scelto la esamina per conto suo e il Direttore decide, turno dopo turno. Quello che un giro produce ti aspetta come **bozza**: la Sinossi e i capitoli cambiano solo quando scegli tu, o quando l'hai permesso in anticipo. Questa guida spiega come riunire più libri in una saga, fissare che cosa l'opera deve dire, avviare e seguire un giro, scegliere tra le versioni, controllare il libro con gli auditor ed esplorare ciò che la stanza ricorda, la rete narrativa e le alternative del libro.
+Un **giro editoriale** è la stanza del libro al lavoro su una sua parte: il Brainstormer o il ghostwriter fanno una versione, ogni partecipante che hai scelto la esamina per conto suo e il Direttore decide, turno dopo turno. Quello che un giro produce aspetta la tua scelta: una **bozza** della Sinossi nello Studio, una proposta degli Script nello Scripting, una proposta della prosa nella Scrittura. La Sinossi, gli Script e i capitoli cambiano solo quando scegli tu, o quando l'hai permesso in anticipo. Questa guida spiega come riunire più libri in una saga, fissare che cosa l'opera deve dire, avviare e seguire un giro, scegliere tra le versioni, controllare il libro con gli auditor ed esplorare ciò che la stanza ricorda, la rete narrativa e le alternative del libro.
 
 ## Crea una saga e aggiungi i volumi
 
@@ -32,53 +32,55 @@ Il Direttore adotta una proposta al posto tuo solo se gli hai delegato la scelta
 
 Nello **Studio**, la sezione **Giri editoriali** elenca i giri del libro. **Nuovo giro editoriale** apre la finestra di avvio:
 
-- **Su che cosa lavorare**: la descrizione del libro, la Sinossi, il progetto di un capitolo o delle sue scene, una scena o un capitolo da scrivere, una revisione, la risoluzione dei rilievi, il confronto tra versioni.
+- **Su che cosa lavorare**: la descrizione del libro, la Sinossi, il progetto di un capitolo o delle sue scene, lo Script di una scena o gli Script di un capitolo, una scena o un capitolo da scrivere, una revisione, la risoluzione dei rilievi, il confronto tra versioni, il Brainstorming.
 - **Come**: crea, completa (solo ciò che manca), rivedi, rifinisci, riscrivi, solo valutazione, confronta, risolvi.
 - **Su quale parte**: la parte del libro.
 - **Obiettivo**: che cosa vuoi, con parole tue. Lo riceve ogni agente.
 - **Turni**: **Fino a questo numero** si ferma prima se il Direttore approva o il lavoro converge; **Esattamente questo numero** li fa tutti. **Imponi una decisione finale** fa decidere al Direttore ogni proposta aperta nell'ultimo turno, dentro quel turno, mai in uno in più.
-- **Chi partecipa**: provocatori, sentinelle, il tessitore della trama, lettori simulati e **Il Ricercatore**, con cui il Direttore può chiedere a Deep Research fatti del mondo, mai del libro.
+- **Chi partecipa**: i **Provocatori** e i **Guardiani** del libro (vedi la guida *Provocatori e Guardiani*), con **I Guardiani rispondono ai Provocatori**, i **Lettori simulati** e **Il Ricercatore**, con cui il Direttore può chiedere a uno dei Ricercatori fatti del mondo, mai del libro (vedi la guida *Ricercatori e Deep Research*).
 - **Auditor**: gli auditor che valgono per questo lavoro.
 - **Le tue note e il parere di lettori veri**: **Usa le mie note aperte su questo capitolo**, oppure **Aggiungi un parere** come l'hai scritto tu o un lettore vero. **Proteggi questo passo**, con le sue parole esatte, lo mantiene in ogni versione. I lettori simulati non vedono nulla di tutto questo.
 - **Che cosa succede al risultato**: **Non applicarlo mai**, **Chiedimelo**, **Lascia decidere il Direttore** oppure **Sostituiscila con il risultato**.
-- **Limiti di spesa** e **Stima**: le chiamate che il giro farà, dal minimo al massimo.
+- **Obiettivi di qualità**: **Voto da raggiungere (1–10)**, il voto del Direttore alla versione, e **Obiettivi dei criteri (1–10)**: i lettori simulati danno un voto a ogni criterio della rubrica del livello (un piano, uno Script o la prosa), e l'obiettivo di un criterio è raggiunto quando la loro media lo raggiunge (con il voto del Direttore quando nessun lettore lo vota). Finché ogni obiettivo non è raggiunto il giro continua, e se finisce senza raggiungerli lo dice.
+- **Limiti di spesa** e **Stima**: le chiamate che il giro farà, dal minimo al massimo, e quanto costeranno con i modelli e i prezzi delle tue impostazioni AI (*non noto* per un modello senza prezzo), e se ciò sta nel budget del giro.
 
 **Avvia il giro** salva il giro nel libro e lo fa guidare all'autopilot. Altre pagine aprono la finestra di avvio già compilata: nella pagina di un capitolo, **Lavoraci a giri**; su una scheda della Sinossi, **Lavora sul capitolo N a giri con la stanza**; su un problema della **Rete narrativa**, **Avvia un giro editoriale** o **Proponi una soluzione**; su una voce della **Memoria editoriale**, **Rendila l'obiettivo di un giro**.
 
 **Dettagli** mostra il giro mentre procede:
 
 - le tue note e i pareri dei lettori veri;
-- **Il voto del Direttore, turno per turno**;
+- **Il voto del Direttore, turno per turno**, e **La rubrica rispetto agli obiettivi**: per ogni criterio, la media dei lettori, il voto del Direttore e l'obiettivo;
 - le **Regressioni**: i turni la cui versione è venuta peggio, in cui il Direttore ha tenuto quella di prima;
 - **La migliore versione osservata e l'ultima versione**;
 - come il giro si è fermato.
 
-Un giro in pausa o interrotto va avanti con **Continua** o **Riprendi**; **Annulla il giro** lo chiude e tiene ciò che ha prodotto. Un giro approvato dal Direttore resta una proposta: **Non applicato al libro: le bozze ti aspettano**, e **Confronta le bozze** ti porta da loro. Ciò che un giro applica da solo (perché hai lasciato decidere il Direttore, o hai scelto di sostituire) compare in **ChangeSet applicati al libro**, dove puoi annullarlo. Un giro che ha solo giudicato il testo, senza fare versioni, aggiunge le segnalazioni dei suoi auditor all'**Audit** del libro.
+Un giro che aspetta dice perché: **In attesa della ricerca**, **Aspetta te** (una domanda del Direttore, o una ricerca da autorizzare), oppure **In attesa di un agente**, quando nessuna integrazione AI ha risposto dopo i suoi tentativi e i suoi fallback. Ogni risposta dell'IA si salva nel libro appena arriva, così un giro in pausa o interrotto (una scheda chiusa, una pausa, un errore) va avanti con **Continua** o **Riprendi** dalla chiamata che si è fermata, e non chiede mai di nuovo ciò che è stato salvato; quando una risposta non si è potuta salvare prima dell'arresto, la fascia dell'autopilot dice che la richiesta fatta di nuovo potrebbe essere stata fatturata due volte. **Annulla il giro** lo chiude e tiene ciò che ha prodotto. Un giro approvato dal Direttore resta una proposta: **Non applicato al libro: le bozze ti aspettano**, e **Confronta le bozze** ti porta da loro (**Confronta nello Scripting**, per un giro sugli Script). Ciò che un giro applica da solo (perché hai lasciato decidere il Direttore, o hai scelto di sostituire) compare in **ChangeSet applicati al libro**, dove puoi annullarlo. Un giro che ha solo giudicato il testo, senza fare versioni, aggiunge le segnalazioni dei suoi auditor all'**Audit** del libro.
 
 ## Scegli tra la tua versione e una bozza
 
-Nello **Studio**, **Bozze della Sinossi** mostra ogni bozza accanto alla versione attiva (il riepilogo **Bozze che aspettano la tua scelta** le conta). Per ciascuna:
+Ogni confronto ha la stessa barra, descritta nella guida *Confrontare e unire con un prompt*. Nello **Studio**, **Bozze della Sinossi** mostra ogni bozza accanto alla versione attiva (il riepilogo **Bozze che aspettano la tua scelta** le conta). Per ciascuna:
 
 - **Tieni l'attuale**: non cambia nulla, e la bozza resta disponibile.
 - **Usa la bozza**: la voce prende la bozza. Prima, la Sinossi e la Bibbia vengono conservate come una versione da ripristinare.
 - **Lascia scegliere al Direttore**: il Direttore legge le due senza sapere quale è nel libro e ne consiglia una, con i suoi motivi. **Applica la scelta del Direttore** la applica; finché non lo fai, non succede nulla. Se il Direttore preferisce la bozza ma dice che va prima rivista, la sua scelta non si può applicare: modifica o combina la bozza, oppure scegli tu.
 - **Modifica / combina**: scrivi una tua versione partendo dalle due. **Salva come nuova bozza** la salva, da scegliere come le altre.
+- **Chiedi il parere ai Lettori**, **Rigenera con un prompt** e **Unisci con un prompt**.
 - **Mostra le differenze**, **Cronologia** e **Confronta di nuovo**, per una bozza superata dalla voce attiva.
 
 **Mostra le bozze** le filtra (**Da scegliere**, **Adottate**, **Tenute**, **Superate**). **Seleziona tutte le bozze mostrate** permette di scegliere per più bozze insieme.
 
-Una bozza della prosa di un capitolo aspetta nella pagina del capitolo: **Una bozza di questo capitolo aspetta la tua scelta** confronta le due scena per scena. Puoi poi:
+Una proposta della prosa di un capitolo aspetta nella Scrittura e nella pagina del capitolo: **Proposte per questo capitolo aspettano la tua scelta** la confronta con il testo attuale, scena per scena. Puoi poi:
 
-- **Tieni il definitivo**;
-- **Usa la bozza per tutto il capitolo** (una sola modifica: i testi di prima vengono archiviati e restano tra le bozze);
-- **Usa la bozza solo per questa scena**;
-- **Lascia scegliere al Direttore**.
+- **Tieni il testo attuale**;
+- **Usa la proposta per tutto il capitolo** (una sola modifica: i testi di prima vengono archiviati, e la tua bozza di lavoro non cambia);
+- **Usa la proposta solo per questa scena**;
+- **Lascia scegliere al Direttore**, **Chiedi il parere ai Lettori**, **Rigenera con un prompt** o **Unisci con un prompt** (vedi la guida *Scrittura: bozze, testo consolidato e proposte*).
 
-Una bozza fatta su un testo che poi è cambiato è superata e non può sostituirlo. Una decisione bloccata o un capitolo congelato non vengono mai scavalcati. Una bozza della prosa scritta a partire da bozze della Sinossi che non hai ancora scelto le aspetta (**Scegli prima le bozze della Sinossi**); una scritta a partire da una bozza che non hai adottato non corrisponde più al piano: **Rifalla** con un nuovo giro. Ogni bozza che usi viene registrata in **ChangeSet applicati al libro**, nello Studio, con ciò che ha sostituito: **Annulla** la riporta indietro finché nulla di ciò che ha scritto è cambiato.
+Una proposta fatta su un testo che poi è cambiato è superata e non può sostituirlo. Una decisione bloccata o un capitolo congelato non vengono mai scavalcati. Una proposta della prosa scritta a partire da bozze della Sinossi che non hai ancora scelto le aspetta (**Scegli prima le bozze della Sinossi**); una scritta a partire da una bozza che non hai adottato non corrisponde più al piano: **Rifalla** con un nuovo giro. Ogni bozza e ogni proposta che usi viene registrata in **ChangeSet applicati al libro**, nello Studio, con ciò che ha sostituito: **Annulla** la riporta indietro finché nulla di ciò che ha scritto è cambiato.
 
 ## Lavora su ciò che esiste già
 
-Nella **Configurazione** dell'autopilot, **Ciò che esiste già** dice che cosa fa l'autopilot con la descrizione, la Sinossi e la prosa che ci sono già:
+Nella **Configurazione** dell'autopilot, **Ciò che esiste già** dice che cosa fa l'autopilot con la descrizione, la Sinossi, gli Script e la prosa che ci sono già:
 
 - **Mantieni**;
 - **Alternativa nelle bozze, scelgo io**, la scelta sicura;
@@ -94,7 +96,7 @@ Quando l'autopilot parte su un libro che non ha ancora una descrizione, prima ne
 
 ## Configura gli auditor e usa l'Audit
 
-Ogni auditor controlla un aspetto del libro con il proprio mandato e i propri criteri. Quelli predefiniti sono ventuno, tra cui i Custodi della trama, della continuità, dei segreti, della cronologia, dei personaggi, delle voci, della tua identità d'autore e della saga. Il tuo **Stile di valutazione** lavora come l'auditor «Valutazione editoriale»: nome, criteri e metodo vengono dallo stile, che cambi con **Apri lo stile di valutazione**. L'Avvocato del diavolo non è un auditor: resta tra i **Fuori dal coro**.
+Ogni auditor controlla un aspetto del libro con il proprio mandato e i propri criteri. Quelli predefiniti sono ventuno, tra cui i Custodi della trama, della continuità, dei segreti, della cronologia, dei personaggi, delle voci, della tua identità d'autore e della saga. Il tuo **Stile di valutazione** lavora come l'auditor «Valutazione editoriale»: nome, criteri e metodo vengono dallo stile, che cambi con **Apri lo stile di valutazione**. L'Avvocato del diavolo non è un auditor: è uno dei **Provocatori**, e nemmeno i **Guardiani**, che difendono ciò che funziona, sono auditor (vedi la guida *Provocatori e Guardiani*).
 
 Nella pagina **Auditor** (**Valutazione** → **Auditor**, oppure **Configura gli auditor** dall'Audit) puoi:
 
@@ -109,15 +111,16 @@ In **Strumenti** → **Audit**, **Auditor di questo audit** sceglie chi legge il
 - **Verifica** (oppure **Verifica le selezionate**) fa rileggere il testo attuale ai loro auditor: solo così una segnalazione diventa verificata.
 - **Risolvi le selezionate** avvia un giro di risoluzione sulle segnalazioni di un capitolo: il ghostwriter propone le correzioni più piccole, e non si applica nulla senza di te.
 - Una segnalazione il cui passo, testo o auditor è cambiato viene segnata come superata, con il motivo.
+- Una Sinossi lunga viene letta dagli auditor a finestre di al massimo venti voci consecutive che si sovrappongono, ogni voce intera: ciò che due finestre hanno trovato è una sola segnalazione.
 - **Proposte degli auditor** elenca idee, non difetti (ciò che è già scritto e potrebbe diventare un indizio, un richiamo o una ricompensa); nulla viene applicato da solo.
 
 ## Guarda le ricerche del Direttore
 
-Quando il Direttore di un giro chiede una ricerca, passa da **Deep Research** (**Strumenti** → **Ricerche**). Non porta mai fuori i segreti del libro e non raggiunge mai un indirizzo privato. Una ricerca che risponde già alla domanda viene riusata. **Chi l'ha chiesta** filtra le ricerche (**Tutti**, **La tua ricerca**, **Chiesta dal Copilot**, **Chiesta dal Direttore**), e **Da dove viene** mostra di una ricerca il giro, il turno, il motivo e le domande. Sul server personale i giri editoriali non hanno ricerche: il Direttore decide senza.
+Quando il Direttore di un giro ha bisogno di fatti del mondo, li chiede a uno dei **Ricercatori** del libro, in una modalità che questo posto sa fare (vedi la guida *Ricercatori e Deep Research*); il giro aspetta la ricerca (**In attesa della ricerca**), e un ricercatore che chiede la tua autorizzazione lo fa aspettare te, con **Autorizza la ricerca** e **Rifiutala** nei suoi **Dettagli**. Una ricerca non porta mai fuori i segreti del libro e non raggiunge mai un indirizzo privato, e una ricerca che risponde già alla domanda viene riusata, mai pagata di nuovo. Ogni rapporto è in **Strumenti** → **Ricerche**: **Chi l'ha chiesta** li filtra (**Tutti**, **La tua ricerca**, **Chiesta dal Copilot**, **Chiesta dal Direttore**), e **Da dove viene** mostra di un rapporto il giro, il turno, il motivo e le domande.
 
 ## Guarda che cosa ricorda la stanza
 
-**Memoria editoriale**, in **Pianificazione**, elenca ciò che ogni agente ha proposto e trovato: chi l'ha dato, in quale giro e turno, che cosa si è deciso e perché. Puoi filtrarla per stato, agente, giro, turno o ciò che riguarda, oppure cercarvi dentro. Gli agenti la ricevono prima di proporre di nuovo, così un'idea scartata non torna, a meno che qualcuno la riapra con **Riapri**, dicendo perché.
+**Memoria editoriale**, in **Progettazione**, elenca ciò che ogni agente ha proposto e trovato: chi l'ha dato, in quale giro e turno, che cosa si è deciso e perché. Puoi filtrarla per stato, agente, giro, turno o ciò che riguarda, oppure cercarvi dentro. Gli agenti la ricevono prima di proporre di nuovo, così un'idea scartata non torna, a meno che qualcuno la riapra con **Riapri**, dicendo perché.
 
 - Cambia lo stato di un'idea: **Accetta**, **Adatta**, **Scarta**, **Rimanda** (ciascuna con il suo motivo), poi **Segna come realizzata** e **Segna come verificata**.
 - **Rendila l'obiettivo di un giro** apre la finestra di avvio di un giro editoriale con quell'idea.
@@ -128,7 +131,7 @@ Quando il Direttore di un giro chiede una ricerca, passa da **Deep Research** (*
 
 ## Esplora la rete e le alternative
 
-La **Rete narrativa**, in **Pianificazione**, mostra fili, archi, conoscenze e cause del libro come un'unica struttura, letta dai file del libro:
+La **Rete narrativa**, in **Progettazione**, mostra fili, archi, conoscenze e cause del libro come un'unica struttura, letta dai file del libro:
 
 - **Matrice**: fili e archi capitolo per capitolo, con i filtri; una cella mostra i suoi punti, e **Modifica «…» e i suoi punti** cambia il filo e i suoi punti;
 - **Grafo**: **Trova un nodo** e guarda che cosa vi è collegato, fino a quattro **Livelli** di distanza;

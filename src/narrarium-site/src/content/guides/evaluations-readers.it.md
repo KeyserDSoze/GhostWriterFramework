@@ -13,3 +13,7 @@ Le Reader Persona possono essere abilitate, disabilitate, personalizzate, duplic
 ## Stato stale e sintesi
 
 Gli hash sorgente identificano feedback non aggiornati dopo la modifica del testo. Le sintesi del panel mantengono convergenze, disaccordi, punti forti/problemi ricorrenti e priorità senza sostituire le valutazioni singole.
+
+## Lettori di un livello, lettori di un confronto
+
+I lettori simulati giudicano anche ciò che non è ancora prosa. Un piano della Progettazione si legge per il suo interesse, la sua coerenza, la posta in gioco e le sue promesse; uno Script si legge come la regia di una scena, sui suoi eventi, la messa in scena, la tensione e i dialoghi come intenzioni, mai sulla rifinitura di una prosa che non ha (vedi la guida *Scripting: gli Script delle scene*); un lettore non incontra mai un segreto che il testo non può ancora rivelare. **Chiedi il parere ai Lettori**, in un confronto, fa giudicare due versioni a ogni lettore da solo e alla cieca, criterio per criterio: nel libro non cambia niente, e una versione che rompe un tuo blocco non è mai la migliore (vedi la guida *Confrontare e unire con un prompt*).

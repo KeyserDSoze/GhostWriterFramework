@@ -79,6 +79,7 @@ Speed of development comes first. Tests are slow on this machine (several sessio
 
 - Use `create_chapter` and `create_paragraph` for new structure.
 - After creating or updating any file in `scripts/**/*.md`, run `sync_script_ledger` or `npm run sync:script-ledger -- <book-root>` and inspect reported errors or warnings.
+- The script ledger (`state/script-ledger.md`) is refreshed automatically by every write path (the web app, the engine, the personal server and the MCP tools); the manual sync above is needed only after a hand edit of the files.
 - Use `create_chapter_draft` and `create_paragraph_draft` for rough scaffolding before final prose.
 - Use `chapter_writing_context` and `paragraph_writing_context` before drafting polished prose from rough material.
 - Use `resume_book_context` when restarting work from exported conversation history or a fresh session.

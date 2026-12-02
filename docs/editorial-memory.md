@@ -12,9 +12,9 @@ They live once in [`narrarium-engine`](../packages/engine/README.md): `src/edito
 
 ## The memory of the room (`bible/ideas.yml`)
 
-`bible/ideas.yml` began as the journal of the wildcards (see [Wildcards](wildcards-spec.md)). It is now the memory of every agent of the book. It records:
+`bible/ideas.yml` began as the journal of the room of the wildcards, now the Provocateurs and the Guardians (see [The editorial team](team.md)). It is now the memory of every agent of the book. It records:
 
-- the ideas and findings of the Brainstormer, the provocateurs, the sentinels, the weaver, the readers, the auditors, the Director, the Ghostwriter, the researcher and the author;
+- the ideas and findings of the Brainstormer, the Provocateurs, the Guardians, the readers, the auditors, the Director, the Ghostwriter, the researcher and the author;
 - who gave each one, when, in which run and round;
 - what was decided of it, and why.
 
@@ -28,7 +28,7 @@ The memory lives in keys of each idea that the journal's reader keeps and writes
 
 | Key | What it holds |
 |---|---|
-| `role` | The agent that gave the idea. When it is absent, the idea is a wildcard voice's. |
+| `role` | The agent that gave the idea (`brainstormer`, `provocateur`, `guardian`, `reader`, `auditor`, `director`, `ghostwriter`, `author`, `researcher`; the old `sentinel` and `weaver` are read as `guardian` and never written). When it is absent, the idea is a voice's consulted outside a run, its family in `persona.group`. |
 | `status` | `proposed`, `in_review`, `accepted`, `adapted`, `rejected`, `refine`, `deferred`, `superseded`, `implemented`, `verified`, `needs_human` |
 | `history` | Every change of status as `{ at, from, to, by, reason }`, never rewritten. At most 200 entries. |
 | `fingerprint` | The normalized title and text. |
@@ -43,7 +43,7 @@ How the statuses work:
 
 - Accepted is not implemented, and implemented is not verified.
 - When `status` is absent it comes from the decision: adopted → accepted, adapted → adapted, rejected → rejected, none → proposed.
-- When the status is a decision (accepted, adapted or rejected), `decision` is written too, with its verdict (`adopted`, `adapted`, `rejected`), so the room of the wildcards sees it.
+- When the status is a decision (accepted, adapted or rejected), `decision` is written too, with its verdict (`adopted`, `adapted`, `rejected`), so the room of the Provocateurs and the Guardians sees it.
 
 ### Changing the memory
 
@@ -83,7 +83,7 @@ The sync merges `bible/ideas.yml` and `editorial/memory/archive.yml` without a c
 
 It returns 30 records by default and at most 200. `memoryBlock` turns them into a compact prompt block of at most 4,000 characters: the state of each record and its rationale, never the whole history.
 
-The **Editorial memory** view (Planning → **Editorial memory**) shows the records of the journal and of the archive:
+The **Editorial memory** view (Design → **Editorial memory**) shows the records of the journal and of the archive:
 
 - the ideas and findings of every agent, with who gave them, when, and in which run and round (**Open the run**, **Open chapter N**);
 - their status in words (accepted is not implemented, implemented is not verified), the decisions and their reasons, and the history of each;
@@ -128,25 +128,19 @@ A draft of an entry of the Synopsis, of the description of the book, or of a new
   - `restore` brings back an earlier version.
 - A `delete` needs the author's approval. A `move` is the author's alone.
 
-### Drafts of the prose (`drafts/`)
+### Proposals of the prose (`editorial/candidates/prose/<id>/`)
 
-The draft of a chapter follows the core's convention:
+A version of a chapter's prose is a **proposal** in a folder of its own (D11), never in the author's working drafts and never over the chapter: `candidate.md` (the manifest: the chapter, the order of its scenes, where it comes from, its target, its sources with their hashes, its status and the choices made on it), one `<NNN-slug>.md` per scene with the hash of the file it was made on (`base_hash`), and `chapter.md` when it proposes the chapter's own text. See [Writing](writing.md).
 
-- `drafts/<chapter>/chapter.md` (`chapter-draft`);
-- one `drafts/<chapter>/<NNN-slug>.md` (`paragraph-draft`) per scene.
-
-Each draft names its `candidate`, `run` and `round`, its `origin`, and the hash of the final it was made on (`base_hash`).
-
-- A draft already in a slot (the author's, or an earlier candidate's) is archived first, never overwritten: `history/drafts/<chapter>/<slot>/<when>-<origin>.md`.
-- **Promotion** (`promoteProseCandidate`) is one set of changes for one commit:
-  - every final keeps all its frontmatter and takes the body of the draft;
+- **Promotion** (`promoteProseCandidate`, `promoteWritingProposal`) is one set of changes for one commit:
+  - every final keeps all its frontmatter and takes the proposal's prose;
   - its previous text is archived in `history/prose/<chapter>/<slot>/<when>.md`;
-  - the draft's slot then holds the previous text (a swap: nothing is lost);
-  - a scene the chapter did not have is created.
-- A final whose hash is not `base_hash` changed since the draft was made, and refuses the promotion: the draft is stale.
-- Promoting some scenes only says that the chapter must be checked again as a whole.
+  - a scene or a `chapter.md` the chapter did not have is created; the working draft is never touched (a proposal made for the draft replaces it only with the author's word, archiving it in `history/drafts/<chapter>/<slot>/<when>.md`).
+- A final whose hash is not `base_hash` changed since the proposal was made, and refuses the promotion until the author compared it again.
+- Using some scenes only says that the chapter must be checked again as a whole (`partially_applied`).
 - Frozen chapters and locked decisions are checked through a ChangeSet (`changeSetItemsFromChanges`, `validateChangeSet`).
-- A draft that depends on a Synopsis draft not adopted yet is not used while that choice waits (see [Hypotheses](editorial-engine.md#hypotheses-drafts-of-the-synopsis-not-adopted-yet)).
+- A proposal that depends on a Synopsis draft not adopted yet is not used while that choice waits (see [Hypotheses](editorial-engine.md#hypotheses-drafts-of-the-synopsis-not-adopted-yet)).
+- Proposals an older version wrote into `drafts/` are moved out on request (see [Migrations](migrations.md)).
 
 ### The Director's blind choice
 
@@ -173,12 +167,12 @@ Under the policy `delegate`, the end of a run asks for this choice by itself, an
     - **Show differences**, **History** and **Compare again** (for a draft that is out of date).
   - Several drafts can be chosen at once.
   - A draft that a locked decision covers cannot be used, and a deletion or a move needs its own confirmation.
-- **A prose draft**, on the chapter's page. «A draft of this chapter waits for your choice» compares the chapter with the draft scene by scene, with these actions:
-  - **Keep the final**;
-  - **Use the draft for the whole chapter**: one change, with the previous texts archived;
-  - **Use the draft for this scene only**;
-  - **Let the Director choose**.
-  A frozen chapter or a changed final refuses the choice. A draft whose run assumed Synopsis drafts not adopted yet waits for them (**Choose the drafts of the Synopsis first**); one whose assumed draft was not adopted is out of date (**Make it again**).
+- **A proposal of the prose**, on the chapter's page and in Writing. «Proposals for this chapter wait for your choice» compares the chapter with the proposal scene by scene, with these actions:
+  - **Keep the current text**;
+  - **Use the proposal for the whole chapter**: one change, with the previous texts archived;
+  - **Use the proposal for this scene only**;
+  - **Regenerate with a prompt**, **Let the Director choose**, **Ask the readers**, **Merge with a prompt** (see [Merge and compare](merge-and-compare.md)).
+  A frozen chapter or a changed final refuses the choice (**I compared it again with the current text** lifts the second). A proposal whose run assumed Synopsis drafts not adopted yet waits for them (**Choose the drafts of the Synopsis first**); one whose assumed draft was not adopted is out of date (**Make it again**).
 - Every draft used from the comparison, by the author or through the Director's choice, is recorded as an applied ChangeSet in the same commit (see [ChangeSets](#changesets)).
 
 ## ChangeSets

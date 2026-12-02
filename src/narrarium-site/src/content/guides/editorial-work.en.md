@@ -1,6 +1,6 @@
 # Editorial work: sagas, Constitution, editorial runs and auditors
 
-An **editorial run** is the room of the book working on one part of it: the Brainstormer or the ghostwriter makes a version, every participant you chose examines it on its own, and the Director decides, round after round. What a run makes waits for you as a **draft**: your Synopsis and your chapters change only when you choose, or when you allowed it in advance. This guide shows how to group books in a saga, set what the work must say, start and follow a run, choose between versions, check the book with the auditors, and explore what the room remembers, the narrative network and the alternatives of the book.
+An **editorial run** is the room of the book working on one part of it: the Brainstormer or the ghostwriter makes a version, every participant you chose examines it on its own, and the Director decides, round after round. What a run makes waits for your choice: a **draft** of the Synopsis in the Studio, a proposal of the Scripts in Scripting, a proposal of the prose in Writing. Your Synopsis, your Scripts and your chapters change only when you choose, or when you allowed it in advance. This guide shows how to group books in a saga, set what the work must say, start and follow a run, choose between versions, check the book with the auditors, and explore what the room remembers, the narrative network and the alternatives of the book.
 
 ## Create a saga and add its volumes
 
@@ -32,53 +32,55 @@ The Director adopts a proposal for you only when you delegated the choice, and t
 
 In **Studio**, the section **Editorial runs** lists the runs of the book. **New editorial run** opens the launcher:
 
-- **What to work on**: the description of the book, the Synopsis, the design of a chapter or of its scenes, a scene or a chapter to write, a review, resolving findings, comparing versions.
+- **What to work on**: the description of the book, the Synopsis, the design of a chapter or of its scenes, the Script of a scene or the Scripts of a chapter, a scene or a chapter to write, a review, resolving findings, comparing versions, Brainstorming.
 - **How**: create, complete (only what is missing), review, refine, rewrite, evaluate only, compare, resolve.
 - **On what**: the part of the book.
 - **Objective**: what you want, in your words. Every agent receives it.
 - **Rounds**: **Up to this many** stops earlier when the Director approves or the work converges; **Exactly this many** runs them all. **Force a final decision** makes the Director decide every open proposal in the last round, inside that round, never in an extra one.
-- **Who takes part**: provocateurs, sentinels, the weaver of the plot, simulated readers, and **The Researcher**, through which the Director may ask Deep Research about facts of the world, never about the book.
+- **Who takes part**: the **Provocateurs** and the **Guardians** of the book (see the guide *Provocateurs and Guardians*), with **The Guardians answer the Provocateurs**, the **Simulated readers**, and **The Researcher**, through which the Director may ask one of the Researchers about facts of the world, never about the book (see the guide *Researchers and Deep Research*).
 - **Auditors**: the specialised checks that apply to this work.
 - **Your notes and real readers' feedback**: **Use my open notes on this chapter**, or **Add feedback** as you or a real reader wrote it. **Protect this passage** with its exact words keeps it in every version. The simulated readers never see any of this.
 - **What happens to the result**: **Never apply it**, **Ask me**, **Let the Director decide**, or **Replace it with the result**.
-- **Budget** and **Estimate**: the calls the run will make, from the fewest to the most.
+- **Quality targets**: **Vote to reach (1–10)**, the Director's vote of the version, and **Targets of the criteria (1–10)**: the simulated readers score each criterion of the rubric of the level (a plan, a Script or prose), and a criterion's target is reached when their average reaches it (by the Director's own score when no reader scores it). Until every target is reached the run goes on, and if it ends short it says so.
+- **Budget** and **Estimate**: the calls the run will make, from the fewest to the most, and what they will cost with the models and the prices of your AI settings (*not known* for a model without a price), and whether that fits the budget of the run.
 
 **Start the run** saves the run in the book and lets the autopilot drive it. Other pages open the launcher already filled in: on a chapter's page, **Work on it in rounds**; on a card of the Synopsis, **Work on chapter N in rounds with the room**; on an issue of the **Narrative network**, **Start a loop** or **Propose a solution**; on a record of the **Editorial memory**, **Make it a run objective**.
 
 **Details** shows the run as it goes:
 
 - your notes and the real readers' feedback;
-- **The Director's score, round by round**;
+- **The Director's score, round by round**, and **The rubric against the targets**: for each criterion, the readers' average, the Director's score and the target;
 - the **Regressions**: rounds whose version came out worse, where the Director kept the earlier one;
 - **The best version observed and the last version**;
 - how the run stopped.
 
-A run paused or interrupted goes on with **Continue** or **Resume**; **Cancel the run** ends it and keeps what it made. A run approved by the Director is still a proposal: **Not applied to the book: the drafts wait for you**, and **Compare the drafts** takes you to them. What a run applies by itself (because you let the Director decide, or chose to replace) is listed in **ChangeSets applied to the book**, where you can undo it. A run that only judged the text, without making a version, adds its auditors' findings to the book's **Audit**.
+A run that waits says why: **Waiting for the research**, **Waiting for you** (a question of the Director, or a research to authorise), or **Waiting for an agent**, when no AI integration answered after its retries and its fallbacks. Every reply of the AI is saved in the book as soon as it arrives, so a run paused or interrupted (a closed tab, a pause, a failure) goes on with **Continue** or **Resume** from the call that stopped, and never asks again what was saved; when a reply could not be saved before the stop, the band of the autopilot says that the request asked again may have been billed twice. **Cancel the run** ends it and keeps what it made. A run approved by the Director is still a proposal: **Not applied to the book: the drafts wait for you**, and **Compare the drafts** takes you to them (**Compare in Scripting**, for a run on the Scripts). What a run applies by itself (because you let the Director decide, or chose to replace) is listed in **ChangeSets applied to the book**, where you can undo it. A run that only judged the text, without making a version, adds its auditors' findings to the book's **Audit**.
 
 ## Choose between your version and a draft
 
-In **Studio**, **Drafts of the Synopsis** shows each draft next to the active version (the summary **Drafts waiting for your choice** counts them). For each one:
+Every comparison has the same bar, described in the guide *Compare and merge with a prompt*. In **Studio**, **Drafts of the Synopsis** shows each draft next to the active version (the summary **Drafts waiting for your choice** counts them). For each one:
 
 - **Keep current**: nothing changes, and the draft stays available.
 - **Use draft**: the entry takes the draft. Before that, the Synopsis and the Bible are kept as a version you can restore.
 - **Let the Director choose**: the Director reads the two without knowing which one is in the book and recommends one, with its reasons. **Apply the Director's choice** applies it; nothing happens until you do. If the Director prefers the draft but says it needs work first, its choice cannot be applied: edit or combine the draft, or choose yourself.
 - **Edit / combine**: write your own version from the two. **Save as a new draft** saves it, to choose like the others.
+- **Ask the readers**, **Regenerate with a prompt** and **Merge with a prompt**.
 - **Show differences**, **History**, and **Compare again** for a draft the active entry has outgrown.
 
 **Show the drafts** filters them (**To choose**, **Adopted**, **Kept**, **Out of date**). **Select all the drafts shown** chooses for several at once.
 
-A draft of a chapter's prose waits on the chapter's page: **A draft of this chapter waits for your choice** compares the two scene by scene. You can then:
+A proposal of a chapter's prose waits in Writing and on the chapter's page: **Proposals for this chapter wait for your choice** compares it with the current text, scene by scene. You can then:
 
-- **Keep the final**;
-- **Use the draft for the whole chapter** (one change: the previous texts are archived and stay among the drafts);
-- **Use the draft for this scene only**;
-- **Let the Director choose**.
+- **Keep the current text**;
+- **Use the proposal for the whole chapter** (one change: the previous texts are archived, and your working draft does not change);
+- **Use the proposal for this scene only**;
+- **Let the Director choose**, **Ask the readers**, **Regenerate with a prompt** or **Merge with a prompt** (see the guide *Writing: drafts, consolidated text and proposals*).
 
-A draft made on a text that has changed since is out of date and cannot replace it. A locked decision or a frozen chapter is never overridden. A prose draft written from drafts of the Synopsis you have not chosen yet waits for them (**Choose the drafts of the Synopsis first**); one written from a draft you did not adopt no longer fits the plan: **Make it again** with a new run. Every draft you use is recorded in **ChangeSets applied to the book**, in the Studio, with what it replaced: **Undo** takes it back while nothing it wrote has changed since.
+A proposal made on a text that has changed since is out of date and cannot replace it. A locked decision or a frozen chapter is never overridden. A proposal of the prose written from drafts of the Synopsis you have not chosen yet waits for them (**Choose the drafts of the Synopsis first**); one written from a draft you did not adopt no longer fits the plan: **Make it again** with a new run. Every draft and every proposal you use is recorded in **ChangeSets applied to the book**, in the Studio, with what it replaced: **Undo** takes it back while nothing it wrote has changed since.
 
 ## Work on what already exists
 
-In the autopilot's **Configuration**, **What already exists** says what the autopilot does with the description, the Synopsis and the prose already there:
+In the autopilot's **Configuration**, **What already exists** says what the autopilot does with the description, the Synopsis, the Scripts and the prose already there:
 
 - **Keep it**;
 - **Alternative in drafts, I choose**, the safe choice;
@@ -94,7 +96,7 @@ When the autopilot starts on a book that has no description yet, it first propos
 
 ## Configure the auditors and run the Audit
 
-Each auditor checks one aspect of the book with its own mandate and criteria. There are twenty-one built-in auditors, among them the Custodians of the plot, continuity, secrets, timeline, characters, voices, your identity as an author and the saga. Your **Evaluation style** works as the «Editorial evaluation» auditor: its name, criteria and method come from the style, which you change with **Open the evaluation style**. The Devil's Advocate is not an auditor: it stays among the **Wildcards**.
+Each auditor checks one aspect of the book with its own mandate and criteria. There are twenty-one built-in auditors, among them the Custodians of the plot, continuity, secrets, timeline, characters, voices, your identity as an author and the saga. Your **Evaluation style** works as the «Editorial evaluation» auditor: its name, criteria and method come from the style, which you change with **Open the evaluation style**. The Devil's Advocate is not an auditor: it is one of the **Provocateurs**, and the **Guardians**, who defend what works, are not auditors either (see the guide *Provocateurs and Guardians*).
 
 On the **Auditors** page (**Evaluation** → **Auditors**, or **Configure the auditors** from the Audit) you can:
 
@@ -109,15 +111,16 @@ In **Tools** → **Audit**, **Auditors of this audit** chooses who reads the tex
 - **Verify** (or **Verify the selected**) makes their auditors read the current text again: only that makes a finding verified.
 - **Resolve the selected** starts a resolution run on the findings of one chapter: the ghostwriter proposes the smallest fixes, and nothing is applied without you.
 - A finding whose passage, text or auditor changed is marked stale, with the reason.
+- A long Synopsis is read by the auditors in windows of at most twenty consecutive entries that overlap, each entry whole: what two windows found is one finding.
 - **Proposals of the auditors** lists ideas, not defects (what is already written that could become a clue, a callback or a payoff); nothing is applied by itself.
 
 ## See the Director's research
 
-When the Director of a run asks for research, it goes through **Deep Research** (**Tools** → **Research**). It never carries the book's secrets out and never reaches a private address. A report that already answers the question is reused. **Who asked** filters the reports (**Everyone**, **Your research**, **Asked by the Copilot**, **Asked by the Director**), and **Where it comes from** shows a report's run, round, reason and questions. On the personal server the editorial runs have no research: the Director decides without it.
+When the Director of a run needs facts of the world, it asks one of the **Researchers** of the book, in a mode this place can run (see the guide *Researchers and Deep Research*); the run waits for the research (**Waiting for the research**), and a researcher that asks for your authorisation makes it wait for you, with **Authorise the research** and **Refuse it** in its **Details**. A research never carries the book's secrets out and never reaches a private address, and a report that already answers the question is reused, never paid again. Every report is in **Tools** → **Research**: **Who asked** filters them (**Everyone**, **Your research**, **Asked by the Copilot**, **Asked by the Director**), and **Where it comes from** shows a report's run, round, reason and questions.
 
 ## See what the room remembers
 
-**Editorial memory**, under **Planning**, lists what every agent proposed and found: who gave it, in which run and round, what was decided and why. Filter it by status, agent, run, round or what it is about, or search it. The agents are told it before they propose again, so a rejected idea does not come back unless you **Reopen** it, with a reason.
+**Editorial memory**, under **Design**, lists what every agent proposed and found: who gave it, in which run and round, what was decided and why. Filter it by status, agent, run, round or what it is about, or search it. The agents are told it before they propose again, so a rejected idea does not come back unless you **Reopen** it, with a reason.
 
 - Change an idea's status: **Accept**, **Adapt**, **Reject**, **Defer** (each with its reason), then **Mark implemented** and **Mark verified**.
 - **Make it a run objective** opens the launcher of an editorial run with it.
@@ -128,7 +131,7 @@ When the Director of a run asks for research, it goes through **Deep Research** 
 
 ## Explore the network and the alternatives
 
-The **Narrative network**, under **Planning**, shows the book's threads, arcs, knowledge and causes as one structure, read from the book's files:
+The **Narrative network**, under **Design**, shows the book's threads, arcs, knowledge and causes as one structure, read from the book's files:
 
 - **Matrix**: threads and arcs by chapter, with filters; a cell shows its points, and **Edit «…» and its points** changes the thread and its points;
 - **Graph**: **Find a node** and see what is linked to it, up to four **Levels** away;

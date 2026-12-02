@@ -159,6 +159,27 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "AI retries, fallbacks and request ids",
+    "href": "/docs/ai-retries",
+    "slug": "ai-retries",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/ai-retries.md",
+    "summary": "How every AI request of Narrarium is asked again, passed to a fallback, or stopped, and how its attempts are traced.",
+    "translations": {
+      "en": {
+        "title": "AI retries, fallbacks and request ids",
+        "summary": "How every AI request of Narrarium is asked again, passed to a fallback, or stopped, and how its attempts are traced.",
+        "sourcePath": "docs/ai-retries.md"
+      },
+      "it": {
+        "title": "AI retries, fallbacks and request ids",
+        "summary": "How every AI request of Narrarium is asked again, passed to a fallback, or stopped, and how its attempts are traced.",
+        "sourcePath": "docs/ai-retries.md"
+      }
+    }
+  },
+  {
     "title": "Auditors (Editorial Quality Engine)",
     "href": "/docs/auditors",
     "slug": "auditors",
@@ -201,6 +222,27 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "What the interface reads from the autopilot",
+    "href": "/docs/autopilot-interface",
+    "slug": "autopilot-interface",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/autopilot-interface.md",
+    "summary": "The fields of the state and of the summary of an autopilot run that the pages of the web app read, one by one: what each says, when it is there, and how an older engine's files read.",
+    "translations": {
+      "en": {
+        "title": "What the interface reads from the autopilot",
+        "summary": "The fields of the state and of the summary of an autopilot run that the pages of the web app read, one by one: what each says, when it is there, and how an older engine's files read.",
+        "sourcePath": "docs/autopilot-interface.md"
+      },
+      "it": {
+        "title": "What the interface reads from the autopilot",
+        "summary": "The fields of the state and of the summary of an autopilot run that the pages of the web app read, one by one: what each says, when it is there, and how an older engine's files read.",
+        "sourcePath": "docs/autopilot-interface.md"
+      }
+    }
+  },
+  {
     "title": "Autopilot and Director Spec",
     "href": "/docs/autopilot-spec",
     "slug": "autopilot-spec",
@@ -218,6 +260,27 @@ export const docEntries: DocEntry[] = [
         "title": "Autopilot and Director Spec",
         "summary": "Narrarium can write a book on autopilot while the author keeps the final word. The same engine ([`narrarium-engine`](../packages/engine/README.md)) runs in the web app and in the personal server ([`narrarium-server`](../packages/server/README.md)), so the book files, the decisions and the live events are identical wherever it runs.",
         "sourcePath": "docs/autopilot-spec.md"
+      }
+    }
+  },
+  {
+    "title": "Checkpoints: every AI reply saved as it arrives",
+    "href": "/docs/checkpoints",
+    "slug": "checkpoints",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/checkpoints.md",
+    "summary": "How each AI reply is saved as it arrives, and reused when a run resumes.",
+    "translations": {
+      "en": {
+        "title": "Checkpoints: every AI reply saved as it arrives",
+        "summary": "How each AI reply is saved as it arrives, and reused when a run resumes.",
+        "sourcePath": "docs/checkpoints.md"
+      },
+      "it": {
+        "title": "Checkpoints: every AI reply saved as it arrives",
+        "summary": "How each AI reply is saved as it arrives, and reused when a run resumes.",
+        "sourcePath": "docs/checkpoints.md"
       }
     }
   },
@@ -270,16 +333,16 @@ export const docEntries: DocEntry[] = [
     "group": "reference",
     "groupLabel": "Reference",
     "sourcePath": "docs/editorial-engine.md",
-    "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
+    "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the Script of a scene or of a chapter, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
     "translations": {
       "en": {
         "title": "Editorial Engine (editorial runs)",
-        "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
+        "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the Script of a scene or of a chapter, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
         "sourcePath": "docs/editorial-engine.md"
       },
       "it": {
         "title": "Editorial Engine (editorial runs)",
-        "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
+        "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the Script of a scene or of a chapter, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
         "sourcePath": "docs/editorial-engine.md"
       }
     }
@@ -306,6 +369,27 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "Environments: Design, Scripting, Writing",
+    "href": "/docs/environments",
+    "slug": "environments",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/environments.md",
+    "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the selective autopilot.",
+    "translations": {
+      "en": {
+        "title": "Environments: Design, Scripting, Writing",
+        "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the selective autopilot.",
+        "sourcePath": "docs/environments.md"
+      },
+      "it": {
+        "title": "Environments: Design, Scripting, Writing",
+        "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the selective autopilot.",
+        "sourcePath": "docs/environments.md"
+      }
+    }
+  },
+  {
     "title": "Signing in with GitHub from the static Narrarium client",
     "href": "/docs/github-oauth-static-client",
     "slug": "github-oauth-static-client",
@@ -323,6 +407,48 @@ export const docEntries: DocEntry[] = [
         "title": "Signing in with GitHub from the static Narrarium client",
         "summary": "Narrarium offers two ways to reach GitHub, and both can create a complete book repository wherever their permissions allow it:",
         "sourcePath": "docs/github-oauth-static-client.md"
+      }
+    }
+  },
+  {
+    "title": "Merge and compare",
+    "href": "/docs/merge-and-compare",
+    "slug": "merge-and-compare",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/merge-and-compare.md",
+    "summary": "How two versions of a part of the book are compared, judged, made again or merged with a prompt, in every environment.",
+    "translations": {
+      "en": {
+        "title": "Merge and compare",
+        "summary": "How two versions of a part of the book are compared, judged, made again or merged with a prompt, in every environment.",
+        "sourcePath": "docs/merge-and-compare.md"
+      },
+      "it": {
+        "title": "Merge and compare",
+        "summary": "How two versions of a part of the book are compared, judged, made again or merged with a prompt, in every environment.",
+        "sourcePath": "docs/merge-and-compare.md"
+      }
+    }
+  },
+  {
+    "title": "Migrations",
+    "href": "/docs/migrations",
+    "slug": "migrations",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/migrations.md",
+    "summary": "What Narrarium converts in a book written by an earlier version, when, and how to ask for it.",
+    "translations": {
+      "en": {
+        "title": "Migrations",
+        "summary": "What Narrarium converts in a book written by an earlier version, when, and how to ask for it.",
+        "sourcePath": "docs/migrations.md"
+      },
+      "it": {
+        "title": "Migrations",
+        "summary": "What Narrarium converts in a book written by an earlier version, when, and how to ask for it.",
+        "sourcePath": "docs/migrations.md"
       }
     }
   },
@@ -432,6 +558,48 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "Research routes: providers × environments",
+    "href": "/docs/research-routes",
+    "slug": "research-routes",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/research-routes.md",
+    "summary": "Where each Deep Research provider is reachable from, how the web app and the personal server reach it, and where the keys live.",
+    "translations": {
+      "en": {
+        "title": "Research routes: providers × environments",
+        "summary": "Where each Deep Research provider is reachable from, how the web app and the personal server reach it, and where the keys live.",
+        "sourcePath": "docs/research-routes.md"
+      },
+      "it": {
+        "title": "Research routes: providers × environments",
+        "summary": "Where each Deep Research provider is reachable from, how the web app and the personal server reach it, and where the keys live.",
+        "sourcePath": "docs/research-routes.md"
+      }
+    }
+  },
+  {
+    "title": "Researchers and the research archive",
+    "href": "/docs/researchers",
+    "slug": "researchers",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/researchers.md",
+    "summary": "The Researchers are the family of agents that answer questions of fact, in three modes, and keep every answer in one archive.",
+    "translations": {
+      "en": {
+        "title": "Researchers and the research archive",
+        "summary": "The Researchers are the family of agents that answer questions of fact, in three modes, and keep every answer in one archive.",
+        "sourcePath": "docs/researchers.md"
+      },
+      "it": {
+        "title": "Researchers and the research archive",
+        "summary": "The Researchers are the family of agents that answer questions of fact, in three modes, and keep every answer in one archive.",
+        "sourcePath": "docs/researchers.md"
+      }
+    }
+  },
+  {
     "title": "Review Dialogue Action Beats Guide",
     "href": "/docs/review-dialogue-action-beats",
     "slug": "review-dialogue-action-beats",
@@ -516,6 +684,48 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "The Script format",
+    "href": "/docs/script-dsl",
+    "slug": "script-dsl",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/script-dsl.md",
+    "summary": "The format of a scene's Script, its ledger, its editor and its proposals.",
+    "translations": {
+      "en": {
+        "title": "The Script format",
+        "summary": "The format of a scene's Script, its ledger, its editor and its proposals.",
+        "sourcePath": "docs/script-dsl.md"
+      },
+      "it": {
+        "title": "The Script format",
+        "summary": "The format of a scene's Script, its ledger, its editor and its proposals.",
+        "sourcePath": "docs/script-dsl.md"
+      }
+    }
+  },
+  {
+    "title": "The personal server client",
+    "href": "/docs/server-client",
+    "slug": "server-client",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/server-client.md",
+    "summary": "Every call of the typed client of the personal server, route by route: what it sends, what it answers and how it fails.",
+    "translations": {
+      "en": {
+        "title": "The personal server client",
+        "summary": "Every call of the typed client of the personal server, route by route: what it sends, what it answers and how it fails.",
+        "sourcePath": "docs/server-client.md"
+      },
+      "it": {
+        "title": "The personal server client",
+        "summary": "Every call of the typed client of the personal server, route by route: what it sends, what it answers and how it fails.",
+        "sourcePath": "docs/server-client.md"
+      }
+    }
+  },
+  {
     "title": "The Story Bible: decisions, questions, threads, the Constitution and checks",
     "href": "/docs/story-bible",
     "slug": "story-bible",
@@ -558,23 +768,65 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "The editorial team: Provocateurs and Guardians",
+    "href": "/docs/team",
+    "slug": "team",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/team.md",
+    "summary": "The two families of creative voices of the editorial team, which replace the old room «Fuori dal coro» (the «wildcards»).",
+    "translations": {
+      "en": {
+        "title": "The editorial team: Provocateurs and Guardians",
+        "summary": "The two families of creative voices of the editorial team, which replace the old room «Fuori dal coro» (the «wildcards»).",
+        "sourcePath": "docs/team.md"
+      },
+      "it": {
+        "title": "The editorial team: Provocateurs and Guardians",
+        "summary": "The two families of creative voices of the editorial team, which replace the old room «Fuori dal coro» (the «wildcards»).",
+        "sourcePath": "docs/team.md"
+      }
+    }
+  },
+  {
     "title": "Wildcards Spec (Fuori dal coro)",
     "href": "/docs/wildcards-spec",
     "slug": "wildcards-spec",
     "group": "reference",
     "groupLabel": "Reference",
     "sourcePath": "docs/wildcards-spec.md",
-    "summary": "The wildcards are a writers' room next to the Director, the Ghostwriters and the simulated Readers: voices that propose and check, never with a score.",
+    "summary": "Renamed: the «wildcards» are now the Provocateurs and the Guardians.",
     "translations": {
       "en": {
         "title": "Wildcards Spec (Fuori dal coro)",
-        "summary": "The wildcards are a writers' room next to the Director, the Ghostwriters and the simulated Readers: voices that propose and check, never with a score.",
+        "summary": "Renamed: the «wildcards» are now the Provocateurs and the Guardians.",
         "sourcePath": "docs/wildcards-spec.md"
       },
       "it": {
         "title": "Wildcards Spec (Fuori dal coro)",
-        "summary": "The wildcards are a writers' room next to the Director, the Ghostwriters and the simulated Readers: voices that propose and check, never with a score.",
+        "summary": "Renamed: the «wildcards» are now the Provocateurs and the Guardians.",
         "sourcePath": "docs/wildcards-spec.md"
+      }
+    }
+  },
+  {
+    "title": "Writing: drafts, consolidated text and proposals",
+    "href": "/docs/writing",
+    "slug": "writing",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/writing.md",
+    "summary": "How a chapter's prose goes from the author's working draft to the consolidated text, through proposals the author chooses.",
+    "translations": {
+      "en": {
+        "title": "Writing: drafts, consolidated text and proposals",
+        "summary": "How a chapter's prose goes from the author's working draft to the consolidated text, through proposals the author chooses.",
+        "sourcePath": "docs/writing.md"
+      },
+      "it": {
+        "title": "Writing: drafts, consolidated text and proposals",
+        "summary": "How a chapter's prose goes from the author's working draft to the consolidated text, through proposals the author chooses.",
+        "sourcePath": "docs/writing.md"
       }
     }
   },
@@ -734,13 +986,17 @@ export const docEntries: DocEntry[] = [
 export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "AGENTS.md": () => import("../../../../AGENTS.md?raw"),
   "README.md": () => import("../../../../README.md?raw"),
+  "docs/ai-retries.md": () => import("../../../../docs/ai-retries.md?raw"),
   "docs/auditors.md": () => import("../../../../docs/auditors.md?raw"),
   "docs/auth-session-persistence.md": () => import("../../../../docs/auth-session-persistence.md?raw"),
+  "docs/autopilot-interface.md": () => import("../../../../docs/autopilot-interface.md?raw"),
   "docs/autopilot-spec.md": () => import("../../../../docs/autopilot-spec.md?raw"),
+  "docs/checkpoints.md": () => import("../../../../docs/checkpoints.md?raw"),
   "docs/dependency-security.md": () => import("../../../../docs/dependency-security.md?raw"),
   "docs/deployment-routing.md": () => import("../../../../docs/deployment-routing.md?raw"),
   "docs/editorial-engine.md": () => import("../../../../docs/editorial-engine.md?raw"),
   "docs/editorial-memory.md": () => import("../../../../docs/editorial-memory.md?raw"),
+  "docs/environments.md": () => import("../../../../docs/environments.md?raw"),
   "docs/github-oauth-static-client.md": () => import("../../../../docs/github-oauth-static-client.md?raw"),
   "docs/guide-1-how-it-works.en.md": () => import("../../../../docs/guide-1-how-it-works.en.md?raw"),
   "docs/guide-1-how-it-works.it.md": () => import("../../../../docs/guide-1-how-it-works.it.md?raw"),
@@ -750,18 +1006,26 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "docs/guide-3-writing-flow.it.md": () => import("../../../../docs/guide-3-writing-flow.it.md?raw"),
   "docs/guide-4-github-drive.en.md": () => import("../../../../docs/guide-4-github-drive.en.md?raw"),
   "docs/guide-4-github-drive.it.md": () => import("../../../../docs/guide-4-github-drive.it.md?raw"),
+  "docs/merge-and-compare.md": () => import("../../../../docs/merge-and-compare.md?raw"),
+  "docs/migrations.md": () => import("../../../../docs/migrations.md?raw"),
   "docs/narrative-network.md": () => import("../../../../docs/narrative-network.md?raw"),
   "docs/publishing.md": () => import("../../../../docs/publishing.md?raw"),
   "docs/query-canon.md": () => import("../../../../docs/query-canon.md?raw"),
   "docs/reader-password.md": () => import("../../../../docs/reader-password.md?raw"),
   "docs/repository-spec.md": () => import("../../../../docs/repository-spec.md?raw"),
+  "docs/research-routes.md": () => import("../../../../docs/research-routes.md?raw"),
+  "docs/researchers.md": () => import("../../../../docs/researchers.md?raw"),
   "docs/review-dialogue-action-beats.md": () => import("../../../../docs/review-dialogue-action-beats.md?raw"),
   "docs/revise-chapter.md": () => import("../../../../docs/revise-chapter.md?raw"),
   "docs/revise-paragraph.md": () => import("../../../../docs/revise-paragraph.md?raw"),
   "docs/sagas.md": () => import("../../../../docs/sagas.md?raw"),
+  "docs/script-dsl.md": () => import("../../../../docs/script-dsl.md?raw"),
+  "docs/server-client.md": () => import("../../../../docs/server-client.md?raw"),
   "docs/story-bible.md": () => import("../../../../docs/story-bible.md?raw"),
   "docs/style-profiles.md": () => import("../../../../docs/style-profiles.md?raw"),
+  "docs/team.md": () => import("../../../../docs/team.md?raw"),
   "docs/wildcards-spec.md": () => import("../../../../docs/wildcards-spec.md?raw"),
+  "docs/writing.md": () => import("../../../../docs/writing.md?raw"),
   "packages/astro-reader/README.md": () => import("../../../../packages/astro-reader/README.md?raw"),
   "packages/core/README.md": () => import("../../../../packages/core/README.md?raw"),
   "packages/create-narrarium-book/README.md": () => import("../../../../packages/create-narrarium-book/README.md?raw"),
@@ -779,8 +1043,12 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "src/narrarium-site/src/content/guides/book-structure.it.md": () => import("../content/guides/book-structure.it.md?raw"),
   "src/narrarium-site/src/content/guides/canon-research.en.md": () => import("../content/guides/canon-research.en.md?raw"),
   "src/narrarium-site/src/content/guides/canon-research.it.md": () => import("../content/guides/canon-research.it.md?raw"),
+  "src/narrarium-site/src/content/guides/compare-merge.en.md": () => import("../content/guides/compare-merge.en.md?raw"),
+  "src/narrarium-site/src/content/guides/compare-merge.it.md": () => import("../content/guides/compare-merge.it.md?raw"),
   "src/narrarium-site/src/content/guides/copilot-tools.en.md": () => import("../content/guides/copilot-tools.en.md?raw"),
   "src/narrarium-site/src/content/guides/copilot-tools.it.md": () => import("../content/guides/copilot-tools.it.md?raw"),
+  "src/narrarium-site/src/content/guides/deep-research.en.md": () => import("../content/guides/deep-research.en.md?raw"),
+  "src/narrarium-site/src/content/guides/deep-research.it.md": () => import("../content/guides/deep-research.it.md?raw"),
   "src/narrarium-site/src/content/guides/editorial-work.en.md": () => import("../content/guides/editorial-work.en.md?raw"),
   "src/narrarium-site/src/content/guides/editorial-work.it.md": () => import("../content/guides/editorial-work.it.md?raw"),
   "src/narrarium-site/src/content/guides/evaluations-readers.en.md": () => import("../content/guides/evaluations-readers.en.md?raw"),
@@ -795,10 +1063,14 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "src/narrarium-site/src/content/guides/overview.it.md": () => import("../content/guides/overview.it.md?raw"),
   "src/narrarium-site/src/content/guides/privacy-settings.en.md": () => import("../content/guides/privacy-settings.en.md?raw"),
   "src/narrarium-site/src/content/guides/privacy-settings.it.md": () => import("../content/guides/privacy-settings.it.md?raw"),
+  "src/narrarium-site/src/content/guides/provocateurs-guardians.en.md": () => import("../content/guides/provocateurs-guardians.en.md?raw"),
+  "src/narrarium-site/src/content/guides/provocateurs-guardians.it.md": () => import("../content/guides/provocateurs-guardians.it.md?raw"),
   "src/narrarium-site/src/content/guides/reader-export.en.md": () => import("../content/guides/reader-export.en.md?raw"),
   "src/narrarium-site/src/content/guides/reader-export.it.md": () => import("../content/guides/reader-export.it.md?raw"),
-  "src/narrarium-site/src/content/guides/wildcards.en.md": () => import("../content/guides/wildcards.en.md?raw"),
-  "src/narrarium-site/src/content/guides/wildcards.it.md": () => import("../content/guides/wildcards.it.md?raw"),
+  "src/narrarium-site/src/content/guides/scene-scripts.en.md": () => import("../content/guides/scene-scripts.en.md?raw"),
+  "src/narrarium-site/src/content/guides/scene-scripts.it.md": () => import("../content/guides/scene-scripts.it.md?raw"),
+  "src/narrarium-site/src/content/guides/three-environments.en.md": () => import("../content/guides/three-environments.en.md?raw"),
+  "src/narrarium-site/src/content/guides/three-environments.it.md": () => import("../content/guides/three-environments.it.md?raw"),
   "src/narrarium-site/src/content/guides/writing-workflow.en.md": () => import("../content/guides/writing-workflow.en.md?raw"),
   "src/narrarium-site/src/content/guides/writing-workflow.it.md": () => import("../content/guides/writing-workflow.it.md?raw"),
 };

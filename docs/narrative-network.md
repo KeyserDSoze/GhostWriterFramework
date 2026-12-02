@@ -293,7 +293,7 @@ Hidden beyond a position are:
 - what a red herring is;
 - the title of a mystery not solved yet.
 
-In an editorial run, the Director, the Brainstormer, the Ghostwriter and the weaver get the author's view. The other examiners get the threshold view, and the readers get nothing.
+In an editorial run, the Director, the Brainstormer, the Ghostwriter and the Guardians that know the secrets as the author does (`secrets: author`: the Plot Weaver, the Secrets Guardian) get the author's view. The other examiners get the threshold view, and the readers get nothing.
 
 ### Impact
 
@@ -333,7 +333,7 @@ No MCP tool assigns stable ids: that is done in the app (**Give them stable ids*
 
 ## In the app
 
-**The Narrative network** (Planning → **Narrative network**) reads the book's files once and shows six views. Above them it offers **Give them stable ids** while written chapters or scenes have no uid. A `bible/threads.md` that is not in the multi-point format is said as a problem of the file, and none of its threads is shown; one of the old format is offered **Convert to the multi-point format** (to the author), which first says what it would do (the threads, the points made from their setups and payoffs, the paid threads now resolved, what is kept as it is), then writes it in one commit with **Convert**, expecting the file as it was read (a file changed meanwhile is a conflict, and **Read the book again** reads it), or says why the file cannot be converted.
+**The Narrative network** (Design → **Narrative network**) reads the book's files once and shows six views. Above them it offers **Give them stable ids** while written chapters or scenes have no uid. A `bible/threads.md` that is not in the multi-point format is said as a problem of the file, and none of its threads is shown; one of the old format is offered **Convert to the multi-point format** (to the author), which first says what it would do (the threads, the points made from their setups and payoffs, the paid threads now resolved, what is kept as it is), then writes it in one commit with **Convert**, expecting the file as it was read (a file changed meanwhile is a conflict, and **Read the book again** reads it), or says why the file cannot be converted.
 
 - **Matrix**: the chapters in rows, the threads and arcs in columns, every point by its role and its design and prose status, a shared point marked as such. It can be filtered by kind, arc, character, design, prose and priority, and it pages through long books. A cell shows its points: where, the instruction, the evidence or its absence, an intentional exception with its reason, with **Open the text**, **Show it in the Synopsis** and **Edit «…» and its points**.
 - **The editor of a thread**: the thread itself (title, kind, priority, status, what it is about) and each point with its role, place (chapter, then a scene or **The whole chapter**), what the prose must do, design and prose status, and evidence as a quote of the text (verified needs one). **Remove (mark abandoned)** keeps the point with its history, and **Restore** brings it back. A point shared with another thread is edited in that thread. **Add a point**, then **Save the thread**: the file is written only if it is as it was read.

@@ -30,6 +30,9 @@ chapters/
     chapter.md
     001-paragraph-title.md
     002-paragraph-title.md
+scripts/
+  001-chapter-title/
+    001-paragraph-title.md
 audit/
   book.md
   chapters/
@@ -62,6 +65,7 @@ resumes/
 state/
   current.md
   status.md
+  script-ledger.md
   chapters/
 evaluations/
   total.md
@@ -101,19 +105,46 @@ bible/
   glossary.md
   vision.md
   ideas.yml
-wildcards/
+provocateurs/
+  <slug>.md
+guardians/
+  <slug>.md
+researchers/
+  <slug>.md
+wildcards/         (old: moved to provocateurs/ and guardians/ on request)
   <slug>.md
 auditors/
   <slug>.md
+autopilot/
+  state.json
+  activity.json
+  plan.md
+  checkpoints/
 editorial/
+  instructions.md
+  maintenance.yml
+  consolidation/
+    design.yml
+    scripting.yml
+    writing.yml
+    baselines/
   runs/
     <run-id>/
       run.json
       base.json
       cand-r1.json
+      checkpoints/
   candidates/
     synopsis/
       <candidate-id>.md
+    script/
+      <candidate-id>/
+    prose/
+      <candidate-id>/
+    brainstorm/
+  merges/
+  regenerations/
+  comparisons/
   changes/
     <changeset-id>.json
     <changeset-id>.journal.json
@@ -127,6 +158,7 @@ history/
   design/
   drafts/
   prose/
+  scripts/
   changesets/
 assets/
   book/
@@ -168,7 +200,7 @@ The quality engine of `narrarium-engine` reads and writes the same Audit files: 
 
 Generated prose drafts use the path `drafts/<chapter-slug>/<paragraph-slug>.md`: `drafts/<chapter-slug>/` is the only place of the drafts of a chapter and of its scenes, and the app never reads `chapters/<chapter-slug>/drafts/` (nor the old `chapters/<chapter-slug>/draft.md`). A book that still keeps drafts there is told so above its chapters, and **Move them** moves them to `drafts/<chapter-slug>/` in one commit (`legacyDraftMoves` of narrarium-engine plans it): each keeps its name (the chapter's own draft becomes `chapter.md`), a name already taken gets `-from-chapter-folder` beside the draft that is there, which is never overwritten, and nothing is removed without its text written at the new place in the same commit.
 
-Every applied rewrite has a regular Git-tracked operation directory under `operations/rewrite-from-reader-feedback/`. The manifest records the target ids, base remote head, progress, full LLM run metadata, aggregate token/cost data, source hashes, and every modified draft. Before any draft changes, the operation commits and pushes its manifest plus a `before` snapshot for each target file. An absent original draft is represented in the manifest with `existedBefore: false` and an empty marker snapshot.
+A rewrite from the readers' feedback writes a **proposal** of the prose (`editorial/candidates/prose/<id>/`, origin `feedback`), never the working draft (D11); an operation recorded before that wrote drafts, and is not continued. Every applied rewrite has a regular Git-tracked operation directory under `operations/rewrite-from-reader-feedback/`. The manifest records the target ids, base remote head, progress, full LLM run metadata, aggregate token/cost data, source hashes, and every modified draft. Before any draft changes, the operation commits and pushes its manifest plus a `before` snapshot for each target file. An absent original draft is represented in the manifest with `existedBefore: false` and an empty marker snapshot.
 
 Each successfully generated paragraph is committed and pushed with its `generated` snapshot and updated manifest. Chapter rewrites make one routed generation call per paragraph in chapter order; incomplete operations remain `failed`, `cancelled`, or `conflict` and retain the list of successfully modified files.
 
@@ -252,8 +284,9 @@ The Story Bible is the book's own files composed, plus `bible/` for what has no 
 - `bible/arcs.md`, `bible/knowledge.md`, `bible/causality.md` and `bible/glossary.md` (`type: bible`, ids `bible:arcs`, `bible:knowledge`, `bible:causality`, `bible:glossary`): the arcs and their stages, who knows what and from when, what causes what, and the names and terms of the book or of the saga. `characters/<slug>.md` may carry `voice:`, how the character speaks. With the threads and the design of the entries they make the narrative network, derived and never saved. See [Narrative network](narrative-network.md).
 - `bible/vision.md` (`type: bible`, `id: bible:vision`, `schema_version: 1`): the Constitution of the work, ten sections of items each with whose it is (`author`, `locked`, `adopted`, `proposed`, `rejected`). See [Story Bible](story-bible.md#the-constitution-biblevisionmd).
 - The checks of the design need no model and are findings, never blockers (the Bible and the Studio show them with their severity and chapter, a review uses them as evidence, and the director's review of a written chapter gets the spoiler check as evidence): a secret told too early (`reveal-too-early`), a clue or an event that names the secret before its reveal (`hint-too-explicit`), a character acting on a secret, or speaking of it, in any chapter before learning it (`character-acts-on-secret`; also the point-of-view case, `knowledge-before-learning`), the timeline (`timeline-date-mismatch`: an event of `timelines/events/` anchored to a chapter by `reveal_in` or `known_from` whose date differs from the `time` of that chapter's design; `timeline-order`: dates against the order of the chapters, a flashback is allowed), a character at the same time in two places (`character-in-two-places`: two chapters with the same `time` and different `setting`), names the canon does not have (`unknown-character` also in the holders and learners of a secret and in the participants of an event, `unknown-secret`, `unknown-location`), and `spoiler-in-prose` (a sentence of a WRITTEN chapter that states a secret, by its id, its title or the words particular to its truth, before the chapter from which the reader may know it). Dates are read only in forms that cannot be misread: `1348-03-12`, `1348-03`, `12/03/1348`, or a year from 100 to 2999. The threads of `bible/threads.md` are not checked here: the narrative network checks them (`checkNarrativeGraph`).
-- `bible/ideas.yml`: the journal of the room of the wildcards (Fuori dal coro): every consultation on which something was decided, what each voice proposed and what was decided of it (adopted, adapted or rejected, why, by the Director or the author). Append-only, merged by the sync without a conflict, never a source of decisions. See [Wildcards](wildcards-spec.md). It is now the memory of every agent of the book: an editorial run adds one consultation per round (`<run-id>:r<round>`), and each idea may carry `role`, `status` (with its `history`), `fingerprint`, `cluster`, `target_refs`, `authors`, `reopened`, `implemented_by`, `verified_by` and `archived_at`, keys the journal's reader keeps and writes back as they are. The decisions of the consultations the journal prunes move first to `editorial/memory/archive.yml`: a decided consultation stays in the journal until the archive has taken its decisions. See [Editorial memory](editorial-memory.md).
-- `wildcards/<slug>.md` (`type: wildcard`): a wildcard of the book, the frontmatter saying who it is and the body its prompt; one whose `id` is a built-in one (`wildcard:<slug>`) changes it. See [Wildcards](wildcards-spec.md).
+- `bible/ideas.yml`: the journal of the room of the Provocateurs and the Guardians (once «Fuori dal coro»): every consultation on which something was decided, what each voice proposed and what was decided of it (adopted, adapted or rejected, why, by the Director or the author). Append-only, merged by the sync without a conflict, never a source of decisions. See [The editorial team](team.md). It is now the memory of every agent of the book: an editorial run adds one consultation per round (`<run-id>:r<round>`), and each idea may carry `role`, `status` (with its `history`), `fingerprint`, `cluster`, `target_refs`, `authors`, `reopened`, `implemented_by`, `verified_by` and `archived_at`, keys the journal's reader keeps and writes back as they are. The decisions of the consultations the journal prunes move first to `editorial/memory/archive.yml`: a decided consultation stays in the journal until the archive has taken its decisions. See [Editorial memory](editorial-memory.md).
+- `provocateurs/<slug>.md` (`type: provocateur`) and `guardians/<slug>.md` (`type: guardian`): a voice of the editorial team, the frontmatter saying who it is (`id`, `name`, `mandate`, `temperament`, `audacity`, `canon_respect`, `output_format`, `domain`, `secrets`, `workflows`, `capability`, `enabled`, `legacy_id`…) and the body its prompt; one whose `id` is a built-in one (`provocateur:<slug>`, `guardian:<slug>`) changes it, `provocateur:custom:<key>` and `guardian:custom:<key>` are the author's own. The old `wildcards/<slug>.md` (`type: wildcard`) are still read until the author moves them (**Move them**, MCP `migrate_team`). See [The editorial team](team.md).
+- `researchers/<slug>.md` (`type: researcher`): the book's change of a built-in researcher (only what it changes) or a researcher of its own (`researcher:custom:<slug>`). See [Researchers](researchers.md).
 
 ```md
 ---
@@ -283,15 +316,19 @@ Mara climbs to the lamp room at dusk and finds the logbook torn out.
 The editorial work of a book (its runs, the drafts they leave, the memory of the room, the auditors, the sandboxes) lives in the book's own repository, syncs like every file, and never changes the final text or the Synopsis by itself.
 
 - `book.md` may carry `uid: bk-…` (the stable identity of the book) and `saga: saga:<uid>` (the saga it belongs to, one at a time). The repository of a saga has `book.md` with `kind: saga`, `saga.md` (the manifest: `type: saga`, `id: saga:<uid>`, `uid: sg-…`, `schema_version`, `title`, `language`, the volumes in `books` with `reading_order`, `publication_order`, `chronology`, `status`, `role` and `added_at`, and `removed`) and the canon the volumes share in the usual folders. A book without `saga` is a book as it always was. See [Sagas](sagas.md).
-- `editorial/runs/<run-id>/run.json` (`type: editorial-run`, `schemaVersion: 1`, JSON): the state of an editorial run, its configuration, its rounds with every contribution and the Director's decisions, its steps, usage and regressions. Next to it, one file per version: `base.json`, `cand-r<N>.json`, and `cand-r<N>f.json` for the final version of a forced final decision. See [Editorial engine](editorial-engine.md).
+- `editorial/runs/<run-id>/run.json` (`type: editorial-run`, `schemaVersion: 2`, JSON; a file of schema 1 is migrated when it is read): the state of an editorial run, its configuration, its rounds with every contribution and the Director's decisions, its steps, usage, regressions, research and lease. Next to it, one file per version: `base.json`, `cand-r<N>.json`, and `cand-r<N>f.json` for the final version of a forced final decision; and `checkpoints/<scope>/<requestId>.json`, the replies of a phase not saved yet (see [Checkpoints](checkpoints.md)). See [Editorial engine](editorial-engine.md).
 - `editorial/candidates/synopsis/<id>.md` (`type: synopsis-candidate`): a draft of an entry of the Synopsis, of the description or of a new entry, made on the active file it names (`base_hash`, `base_digest`) and outside `outline/`, so that no reader of the Synopsis takes it for an entry. See [Editorial memory](editorial-memory.md#versions).
-- `drafts/<chapter>/chapter.md` and `drafts/<chapter>/<NNN-slug>.md`: a prose draft that an editorial run made carries `candidate`, `run`, `round`, `origin` and `base_hash` (the final it was made on). Using it swaps it with the final, whose previous text goes to `history/prose/<chapter>/<slot>/<when>.md`; a draft that was in the slot before is archived in `history/drafts/<chapter>/<slot>/<when>-<origin>.md`, never overwritten.
+- `editorial/candidates/prose/<id>/` (`candidate.md`, one `<NNN-slug>.md` per scene with its `base_hash`, and `chapter.md` when it proposes the chapter's own text): a proposal of a chapter's prose, never in `drafts/` (D11). Using it keeps the frontmatter of each final and archives its previous text in `history/prose/<chapter>/<slot>/<when>.md`; a proposal made for the working draft archives the draft it replaces in `history/drafts/<chapter>/<slot>/<when>.md`. Proposals an older version left in `drafts/` (with `candidate:`) are moved out on request. See [Writing](writing.md).
+- `editorial/candidates/script/<id>/` (`candidate.md` and one `<NNN-slug>.md` per scene): a proposal of a chapter's Scripts; using it archives each previous Script in `history/scripts/<chapter>/<slot>/<when>.md`. `editorial/candidates/brainstorm/`: the proposals made from a Brainstorming run's alternatives. `editorial/merges/<id>.json`, `editorial/regenerations/<id>.json` and `editorial/comparisons/<id>.json`: the operations of the universal comparison, each reply committed as it arrives. See [Script format](script-dsl.md#proposals-of-scripts) and [Merge and compare](merge-and-compare.md).
+- `editorial/consolidation/<level>.yml` (`design`, `scripting`, `writing`; `version: 1`) and `editorial/consolidation/baselines/<level>/…`: what the author approved of each unit, and a copy of it. `editorial/instructions.md`: the author's persistent instructions. See [Environments](environments.md).
+- `editorial/maintenance.yml`: what using prose proposals left to refresh with an AI (summaries, resumes, story state, `plot.md`). See [Writing](writing.md#what-a-promotion-leaves-to-refresh).
 - `editorial/changes/<id>.json` (a ChangeSet: items with `before_hash` and `after`, validated and applied whole in one commit), its archive `history/changesets/<id>.json` (what it replaced, to undo it while nothing changed since) and, across the repositories of a saga, its journal `editorial/changes/<id>.journal.json`. Every application of an editorial run (`delegate`, `replace`), every draft used from the comparison and every promotion of a sandbox writes one, in the same commit as the change; the Studio lists them and undoes one. See [Editorial memory](editorial-memory.md#changesets).
 - `editorial/memory/archive.yml`: the archive of the decisions of the memory, append-only, with the tombstones of what the author chose to forget. See [Editorial memory](editorial-memory.md#the-archive-editorialmemoryarchiveyml).
 - `editorial/sandboxes/<id>/sandbox.json` and `editorial/sandboxes/<id>/files/<path>`: an alternative of the book explored as an overlay, promoted only by the author's choice. The app never searches it as the book's text. See [Editorial memory](editorial-memory.md#the-sandbox-editorialsandboxes).
 - `auditors/<slug>.md` (`type: auditor`): the book's change of a built-in auditor (only what it changes) or an auditor of the author's own (`auditor:custom:<slug>`), the frontmatter saying what it checks and how, the body its mandate. See [Auditors](auditors.md).
 - `audit/…` reports may also hold the findings of the auditors of an editorial run that judged the text as it is (origin `loop`, with the run and the round), in the same list as the Audit's, and the proposals of the auditors that propose (`auditorProposals`), kept apart from the findings.
-- `research/*.md`: a Deep Research report the Director of an editorial run asked for carries `origin: director`, `request_id`, `run_id`, `round`, `scope_refs`, `saga`, `reason` and `questions`, so that the Deep Research page shows where it comes from.
+- `research/<YYYY-MM-DD>-<slug>[-N].md`: a research report (`schema: 2`; created only where nothing is, never written over), with its mode, status, researcher, origin (`author`, `copilot` or `director`, with `request_id`, `run_id`, `round`, `step`, `scope_refs` and `saga`), the question and its context, the sources, the usage and the cost. See [Researchers](researchers.md#the-archive).
+- `autopilot/checkpoints/<scope>/<requestId>.json`: the AI replies of the autopilot's step in progress, removed by the commit that saves the step. See [Checkpoints](checkpoints.md).
 - `autopilot/state.json` may carry `editorial` (`{ runs, done, purpose, startedAt, cursor, continuePlanning? }`), the editorial runs the autopilot drives (`purpose`: `run`, `overview` or `campaign`; `continuePlanning`: the ordinary planning goes on once the overview the author delegated is applied), and `options.existing`, what the autopilot does with what already exists (`synopsis` and `prose`: `keep`, `draft`, `draft-director`, `delegate` or `replace`; `chapters`: the choices of single chapters, by number).
 
 ## Markdown frontmatter
@@ -456,6 +493,7 @@ This avoids forcing every continuity fact into a single prose summary while stil
 - `state/status.md`: persistent dirty flag and sync metadata
 - `state/current.md`: consolidated latest snapshot after all known chapter deltas
 - `state/chapters/<slug>.md`: snapshot after each chapter in reading order
+- `state/script-ledger.md` (`type: script-ledger`, `schema_version: 2`): generated from the Scripts (`scripts/<chapter>/<NNN-scene>.md`, `type: script`), the chapters' numbers and the secrets' thresholds, never from the prose, and written in the same commit as every change of a Script by every write path; `sync_script_ledger` is needed only after a hand edit. See [Script format](script-dsl.md#the-script-ledger).
 
 ### Manual sync model
 

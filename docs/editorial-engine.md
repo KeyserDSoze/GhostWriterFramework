@@ -1,10 +1,10 @@
 # Editorial Engine (editorial runs)
 
-An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.
+An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the Script of a scene or of a chapter, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.
 
 The autopilot decides **what** is worked on and **when**; the editorial engine decides **how** the agents work together. A run returns versions, decisions and proposals. Nothing it makes changes the active files of the book unless the run's policy allows it (see [End of a run](#end-of-a-run)).
 
-The engine lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/editorial/`). The web app, the autopilot and the MCP endpoint of the personal server call the same code. See also [Auditors](auditors.md), [Editorial memory](editorial-memory.md), [Narrative network](narrative-network.md) and [Sagas](sagas.md).
+The engine lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/editorial/`). The web app, the autopilot and the MCP endpoint of the personal server call the same code. See also [Environments](environments.md), [The editorial team](team.md), [Researchers](researchers.md), [Auditors](auditors.md), [Editorial memory](editorial-memory.md), [Merge and compare](merge-and-compare.md), [Checkpoints](checkpoints.md), [Narrative network](narrative-network.md) and [Sagas](sagas.md).
 
 ## Presets
 
@@ -25,12 +25,15 @@ A preset is not a separate implementation. It sets up the one loop for a kind of
 | `book-review` | Review of the book | book | nobody | `review-plan` | evaluate, review | exactly 1 |
 | `finding-resolution` | Resolve findings | finding, chapter, scene, paragraph, book | Ghostwriter | `resolution` | resolve, evaluate | up to 2 |
 | `version-comparison` | Compare versions | saga, book, chapter, scene, paragraph | nobody | `comparison` | compare | exactly 1 |
+| `scene-scripting` | Script of a scene | scene, paragraph | Ghostwriter | `script` | create, complete, review, refine, rewrite, evaluate | up to 2 |
+| `chapter-scripting` | Scripts of a chapter | chapter | Ghostwriter | `script` | create, complete, review, refine, rewrite, evaluate | up to 2 |
 
 - The participants a preset calls by default:
-  - The design presets call the Brainstormer, the provocateurs, the sentinels, the plot weaver, the simulated readers, the auditors and the Director. `scene-design` calls no readers.
+  - The design presets call the Brainstormer, the Provocateurs, the Guardians, the simulated readers, the auditors and the Director. `scene-design` calls no readers.
   - The writing presets add the Ghostwriter to those.
+  - The Scripting presets call the Brainstormer, the Provocateurs, the Guardians, the Ghostwriter, the readers, the auditors and the Director, and discuss first (`flow: "discuss-first"`): the Brainstormer ideates, each Provocateur provokes and each Guardian guards **before** the Ghostwriter writes the Script; only the readers (on the Script's rubric) and the auditors review it. In `evaluate` mode they judge the Scripts as they are and nothing is written. See [Script format](script-dsl.md#proposals-of-scripts).
   - The review presets call the same participants without anyone who makes a version.
-  - `brainstorm` calls the Brainstormer, the provocateurs, the sentinels, the weaver and the Director.
+  - `brainstorm` calls the Brainstormer, the Provocateurs, the Guardians and the Director.
   - `finding-resolution` calls the Ghostwriter, the auditors and the Director.
   - `version-comparison` calls the readers, the auditors and the Director.
 - What the readers read:
@@ -73,16 +76,16 @@ The configuration of a run is resolved from layers: the engine's defaults, then 
 | `rounds.readerRounds`: the first rounds in which the readers read | every round | 0–10 |
 | `participants.brainstormer` | `brainstormer:main` when the preset designs | a Brainstormer profile id |
 | `participants.ghostwriter` | none | a ghostwriter slug. The run's prose is written by the Ghostwriter it names, when that profile exists; otherwise by the one the scene, the chapter or the book selects, as for any writing. |
-| `participants.provocateurs` | `devils-advocate`, `cliche-hunter` when the preset calls provocateurs | at most 8 |
-| `participants.sentinels` | `continuity-keeper` when the preset calls sentinels | at most 8 |
+| `participants.provocateurs` | `devils-advocate`, `cliche-hunter` when the preset calls Provocateurs | at most 8 |
+| `participants.guardians` | `authors-advocate`, `weaver` when the preset calls Guardians | at most 8 |
+| `participants.guardianDialogue`: the Guardians answer the Provocateurs (phase `counter`) | `false` | |
 | `participants.readers` | none | at most 12 |
 | `participants.readerIdeaReview`: the readers vote on the ideas of the round | `false` | |
 | `participants.auditors` | none | at most 24 |
-| `participants.weaver` | when the preset calls it | |
 | `participants.director` | `director:main` | |
 | `participants.researcher`: the Director may ask for research | `false` | |
 | `targets.score`: the score that approves a version | 8 | 1–10 |
-| `targets.criteria`: target scores per criterion | none | |
+| `targets.criteria`: target scores per criterion of the level's rubric | none | at most 20, each 1–10 |
 | `apply` | the preset's (`never`) | `never`, `ask`, `delegate`, `replace` |
 | `limits.maxCalls` | 200 | 1–5000 |
 | `limits.maxRetries` | 1 | 0–3 |
@@ -95,6 +98,12 @@ The configuration of a run is resolved from layers: the engine's defaults, then 
 | `assumes`: Synopsis drafts the run takes as a hypothesis | none | at most 20 |
 
 `limits.maxMinutes` counts the time the run's calls took, not the time on the clock.
+
+**The Brainstormer's profile.** The run speaks with the Brainstormer the book selects (`participants.brainstormer`: `brainstormer.md`, or `brainstormers/<slug>.md`). A profile that cannot be read as it is written (YAML that does not parse, a value that is not understood, a selected file that is missing) refuses the run when it is created, and fails a step of the Brainstormer, rather than letting another voice speak in its name (`brainstormerProfileProblem`).
+
+The names of schema 1 are still read: `participants.sentinels` is read as `participants.guardians`, and `participants.weaver: true` adds the Guardian `weaver` (`false` removes it). A configuration that uses them says so in `deprecations`. See [The editorial team](team.md#in-the-editorial-runs).
+
+**Rubrics.** The simulated readers score the version criterion by criterion, with a reason, on the rubric of its level (`editorial/rubrics.ts`): the Design's (`DESIGN_READING_CRITERIA`: interest, coherence, structure, stakes, character arcs, promises, originality, emotion), the Writing's (`PROSE_READING_CRITERIA`: engagement, voice, clarity, rhythm, dialogue, show don't tell, emotion, consistency) or the Scripting's nine (`SCRIPT_READING_CRITERIA`). A criterion left out is asked again, never invented. A target of `targets.criteria` is reached only when the readers' average for the round's version (else the Director's own score of it) reaches it, an unknown score never does, and the Director's approval counts only when every target is reached; the fit with the Constitution is the Director's alone (`constitution`).
 
 ### Human inputs
 
@@ -117,10 +126,12 @@ A run may go on from drafts of the Synopsis the author has not adopted yet (`ass
 
 ## A round
 
-A round goes through these phases in order: `materialize → review → [reader-ideas] → decide → [research → redecide] → [final-materialize → final-validate]`.
+A round goes through these phases in order: `[ideate → provoke → guard] → materialize → review → [counter] → [reader-ideas] → decide → [research → redecide] → [final-materialize → final-validate]` (`EDITORIAL_PHASES`).
 
-1. **materialize**: the Brainstormer (design) or the Ghostwriter (prose) makes the version of the round from the previous one and from the Director's decisions.
-2. **review**: every selected provocateur, every sentinel, the weaver, every reader and every auditor examines the version. Each is a call of its own, and nobody sees what the others said. A sentinel whose job a selected auditor does is skipped, never called twice for the same job (see [Auditors](auditors.md)).
+0. **ideate**, **provoke** and **guard**, only in the Scripting presets: the Brainstormer, then each Provocateur, then each Guardian discuss the work before the version is made.
+1. **materialize**: the Brainstormer (design) or the Ghostwriter (Script, prose) makes the version of the round from the previous one and from the Director's decisions.
+2. **review**: every selected Provocateur and Guardian (in the presets that do not discuss first), every reader and every auditor examines the version. Each is a call of its own, and nobody sees what the others said. A Guardian is never skipped because an auditor is selected: a Guardian takes part creatively, an auditor checks (see [Auditors](auditors.md)).
+   - **counter**, only with `guardianDialogue`: the Guardians answer the Provocateurs, with their proposals and the previous version.
 3. **reader-ideas** (only with `readerIdeaReview`, and only in the reading rounds): each reader votes on the ideas of the round, again on its own.
 4. **decide**: the Director decides on every relevant idea and finding, says what the next version must do, and may ask for research.
 5. **research** and **redecide**, only in the last round: the research the Director asked for is carried out, and the Director decides again with it. Research asked for in an earlier round feeds the next round instead.
@@ -150,7 +161,7 @@ A simulated reader judges like an audience, not like a member of the room:
 
 ### Research
 
-The Director may ask for research when the run allows it (`participants.researcher`, `research.maxRequests`):
+The Director may ask for research when the run allows it (`participants.researcher`, `research.maxRequests`). Its decision lists the book's Researchers that are on, with the modes this host serves (and why not the others), and a request is structured: the researcher, the mode (`deep`, `ai-only`, `internal`), the purpose, the period, the place, the constraints, the kinds of source, the output, the depth and a call budget. See [Researchers](researchers.md#who-asks).
 
 - A request is about facts of the world, never about the book. Before it leaves the book it is checked (`researchRequestLeaks`), and it is never sent when:
   - it quotes a secret of the book: its name, its summary or the words of its truth, even inside another sentence;
@@ -163,8 +174,11 @@ The Director may ask for research when the run allows it (`participants.research
   - it is at most 365 days old;
   - it has sources.
 - The Director gets a digest of at most 2,400 characters.
-- In the web app the port is `src/narrarium-site/src/research/editorialPort.ts`. It saves every new report in `research/*.md` with the keys `origin: director`, `request_id`, `run_id`, `round`, `scope_refs`, `saga`, `reason` and `questions`. The Deep Research page shows where each report comes from and filters by who asked for it.
-- The personal server has no research port: there the research of a run is `unavailable`, and the Director decides without it.
+- **Before any call** the request is saved with the decision and the run is committed `awaiting_research`. A research only in the first decision of a round, and the same question only once in a run (otherwise `skipped`). A refused or skipped request takes no slot of `research.maxRequests`.
+- **Authorisation.** A researcher with `approval: always` makes the run wait: the request is `needs_approval`, the run `awaiting_human` (stop code `research_approval`), and nothing is asked or finalized until the author chooses in the Studio **Authorise the research** or **Refuse it** (`answerResearchApproval`).
+- **Outcomes.** `done`, `reused`, `insufficient`, `failed` (with its cause), `unavailable`, `refused`, `skipped`: the Director reads every outcome and never gets an invented source. A drive that stopped after a report was saved adopts it by request id when it resumes: nothing is asked again, and its cost counts once. With `research.factsBlocking`, an approval over a research that ended without its facts becomes `needs_human` (`facts_unverified`).
+- The research's calls, tokens, cost and network requests count in the run's usage and budget.
+- **Hosts.** In the web app the port is `src/narrarium-site/src/research/editorialPort.ts`; on the personal server it is the server's own research (`ServerResearch.editorialPort`, with Brave when the owner set its key). Both save every new report in `research/*.md` with `origin: director`, `request_id`, `run_id`, `round`, `step`, `researcher`, the mode, `scope_refs`, `saga`, `reason` and `questions`. The Research page shows where each report comes from and filters by who asked for it.
 
 ### When a run stops
 
@@ -177,26 +191,32 @@ The Director may ask for research when the run allows it (`participants.research
 | `completed_proposed` or `failed` | the writer failed: `completed_proposed` if a version exists, `failed` otherwise. A failure of the Director is `failed`. |
 | `incomplete` | the final version of the forced final decision could not be made. |
 | `budget_exhausted` | a mandatory step does not fit the budget. |
+| `awaiting_research` | the Director's research is about to run: the request was saved first. |
+| `awaiting_human` | a researcher waits for the author's authorisation (`research_approval`). |
+| `awaiting_agent` | an agent could not be reached (stop code `agent_unavailable`, also when every integration of its route failed): **Resume** (`resumeEditorialRun`) asks only that participant again, with the replies already saved. |
 
-The statuses `awaiting_*`, `verified` and `superseded` exist in the contract but no code sets them yet.
+The statuses `verified` and `superseded` exist in the contract but no code sets them on a run yet.
 
 ### Budget, estimate and retries
 
 - **Estimate.** Before it starts, a run shows its calls as an interval (`estimateEditorialCalls`):
   - the fewest assume `up-to` rounds that stop at the first round, with no research and no retry;
   - the most assume every round, every participant, the forced final sub-phase, every research allowed and every retry.
-  The host prices the calls with its models.
+  The host prices the calls with its models: the launcher says **Cost: between … and …** (or **Cost: about …**) with the models and prices of the author's AI settings, compares it with the run's budget (`limits.maxCost`) and says when a task has no price (**Cost: not known**). A book on the personal server is estimated with this browser's settings, and the launcher says the server may use others.
 - **Budget.**
   - The Director's decision is reserved first (two more calls for the final sub-phase).
   - An optional reviewer that does not fit is skipped, with the reason.
   - A mandatory step that does not fit stops the run with `budget_exhausted`.
   - An unknown cost stays unknown (`null`), never 0.
 - **Retries.**
+  - A failure of the moment is retried by the AI client, then passed to the fallbacks of the route (see [AI retries](ai-retries.md)).
   - A reply that cannot be used is asked again inside the same step, with the reason: «Your previous reply was rejected: … Answer again, fixing exactly that.»
   - Other errors are retried by the planner while the attempts are at most `limits.maxRetries`.
+- **Checkpoints.** Every reply of a phase is saved as it arrives (`editorial/runs/<runId>/checkpoints/…`, or the autopilot's own folder when the autopilot drives the run): a phase executed again reuses them. See [Checkpoints](checkpoints.md).
 - **Commits.**
   - Every step is written with the state of the run, in one commit that expects `run.json` as it was read (compare-and-set). A run interrupted at any point resumes where it stopped.
   - A step that succeeded is never paid for twice: its idempotency key is in `steps`.
+- **One driver at a time.** A standalone driver holds the run's lease (`EditorialRunState.lease`, stale after 20 minutes): another driver gets `EditorialRunBusyError` and writes nothing. `createEditorialRun(…, { idempotencyKey })` (and `editorial_start` with `idempotencyKey`) finds the run a lost request created instead of creating a second one.
 - **Cancel, pause and resume.** `cancelEditorialRun` ends a run that has not ended, in one commit, and the run keeps everything it made. A paused run waits; `resumeEditorialRun` puts it back in the queue, and the next drive continues where it stopped. A run interrupted in the middle continues from its last committed step.
 
 ### What the agents are told
@@ -205,8 +225,9 @@ Prompts put the stable part first and the variable part last, so that a provider
 
 - **The Constitution.** The items of `bible/vision.md` that bind are given as constraints: the author's, the locked ones and those the Director adopted, of the saga and of the book. See [Story Bible](story-bible.md#the-constitution-biblevisionmd).
 - **The memory of the room.** The ideas and decisions that matter for the target, ranked. See [Editorial memory](editorial-memory.md).
+- **The author's persistent instructions** that apply to the target (`editorial/instructions.md`), in their order, below the Constitution and the locks and above the run's objective. See [Environments](environments.md#persistent-instructions).
 - **The narrative network** of the target:
-  - the Director, the Brainstormer, the Ghostwriter and the weaver get the author's view;
+  - the Director, the Brainstormer, the Ghostwriter and the Guardians that know the secrets as the author does (`secrets: author`: the Plot Weaver, the Secrets Guardian) get the author's view;
   - the other examiners get the view of a reader at the target's position;
   - the readers get nothing of it.
   The block has the sections «WHAT THIS CHAPTER MUST PLANT, RECALL OR PAY OFF», «WHAT LEADS HERE» and «WHAT DEPENDS ON THIS CHAPTER», then the projected network as text (at most 6,000 characters). See [Narrative network](narrative-network.md).
@@ -222,22 +243,24 @@ Prompts put the stable part first and the variable part last, so that a provider
 
 | Path | What it is |
 |---|---|
-| `editorial/runs/<runId>/run.json` | The state of a run: `type: editorial-run`, `schemaVersion: 1`, the configuration, the rounds with every contribution and decision, the steps, the usage, the regressions, the proposed version and how it stopped. `runId` is `run-` and 6 to 32 lowercase letters or digits. Read strictly: a file of a later schema is never rewritten. |
+| `editorial/runs/<runId>/run.json` | The state of a run: `type: editorial-run`, `schemaVersion: 2` (a file of schema 1 is migrated when it is read, its step keys rewritten), the configuration, the rounds with every contribution and decision, the steps, the usage, the regressions, the proposed version and how it stopped. `runId` is `run-` and 6 to 32 lowercase letters or digits. Read strictly: a file of a later schema is never rewritten. |
 | `editorial/runs/<runId>/base.json` | The version the run started from. |
 | `editorial/runs/<runId>/cand-r<N>.json` | The version of round `N`. |
 | `editorial/runs/<runId>/cand-r<N>f.json` | The final version of the last round, with the forced final decision. |
+| `editorial/runs/<runId>/checkpoints/<scope>/<requestId>.json` | A reply of a phase not saved yet. See [Checkpoints](checkpoints.md). |
 | `editorial/candidates/synopsis/<id>.md` | A draft of the Synopsis made by a run. See [Editorial memory](editorial-memory.md#versions). |
-| `drafts/<chapter>/chapter.md`, `drafts/<chapter>/<NNN-slug>.md` | A prose draft made by a run (`candidate`, `run`, `round`, `origin`, `base_hash`). |
-| `history/drafts/<chapter>/<slot>/<when>-<origin>.md` | A draft that was in a slot before a run's draft took it, archived. |
+| `editorial/candidates/script/<id>/` | A proposal of Scripts made by a Scripting run. See [Script format](script-dsl.md#proposals-of-scripts). |
+| `editorial/candidates/prose/<id>/` | A proposal of prose made by a run (`candidate.md` and one file per scene, with the hash of what it was made on). Never in `drafts/`. See [Writing](writing.md). |
 
 ## Drivers
 
 A run is created first (`createEditorialRun`, one commit) and then driven step by step.
 
-- **The Studio** (Planning → Studio, section **Editorial runs**):
+- **The Studio** (Design → Studio, section **Editorial runs**):
   - **New editorial run** opens the launcher: what to work on, how, on what, the objective, the rounds, who takes part, the auditors, the author's notes and real readers' feedback, what happens to the result, the budget, and the estimate.
-  - The list shows every run with its status. **Details** shows the rounds, the score trend, the regressions, the versions and how the run stopped. **Continue**, **Resume** and **Cancel the run** act on it.
+  - The list shows every run with its status. **Details** shows the rounds, the score trend, the regressions, the versions and how the run stopped. **Continue**, **Resume** and **Cancel the run** act on it. A Scripting run links to its chapter in Scripting (**Compare in Scripting**, `/app/books/:bookId/scripting/<chapter>?run=<runId>`), where its proposal is compared.
   - The web app creates the run in the book, then starts the autopilot to drive it. See the app's guide «Editorial work».
+  - A chapter in Scripting has **Start a Scripting run**, which starts a `chapter-scripting` run of that chapter at once, with the voices on for the Scripting and up to two of the book's readers (`startScriptingRun`).
   - Other pages open the launcher prefilled through a link to the Studio (`editorialRunHref`) that names a preset, a chapter, an objective and a mode. The Studio removes them from the address once the launcher is open, and drops what does not fit the book or the preset. The pages that use it:
     - a chapter's page has the chip **Work on it in rounds** (`chapter-writing` in `refine` mode);
     - a card of the Synopsis has **Work on chapter N in rounds with the room** (`chapter-design` in `refine` mode);
@@ -250,7 +273,7 @@ A run is created first (`createEditorialRun`, one commit) and then driven step b
 - **MCP** (the `/mcp` of a book on the personal server):
   - `editorial_runs` lists the runs (20 by default);
   - `editorial_run` reads one;
-  - `editorial_start` creates a run and starts the book's autopilot on it, as the app does. It takes `preset`, `chapter`, `objective`, `mode`, `rounds`, `exact`, `forceFinalDecision`, `provocateurs`, `sentinels`, `readers`, `weaver`, `auditors`, `annotations`, `feedback`, `assumes`, `apply`, `confirmReplace` and `maxCalls`. `apply: replace` requires `confirmReplace`. It has no research parameter: the personal server has no research.
+  - `editorial_start` creates a run and starts the book's autopilot on it, as the app does. It takes `preset`, `chapter`, `scene` (for `scene-scripting` and `scene-writing`), `objective`, `mode`, `rounds`, `exact`, `forceFinalDecision`, `provocateurs`, `guardians`, `guardianDialogue`, `readers`, `auditors`, `annotations`, `feedback`, `assumes`, `apply`, `confirmReplace`, `maxCalls`, `targetScore`, `targetCriteria` and `idempotencyKey`; `sentinels` and `weaver` are deprecated aliases. `apply: replace` requires `confirmReplace`. It has no research parameter: the Director's research follows the book's settings.
   - A saga-scoped run started through MCP is scoped to `saga:self`.
 - **An alternative of the book** (a sandbox, see [Editorial memory](editorial-memory.md#the-sandbox-editorialsandboxes)). The autopilot drives runs only on the book's own store, so the web app drives the run of an alternative in the page with `driveEditorialRun`, on the alternative's store: everything the run writes goes into the alternative. **Stop** cancels it, and the replies still on their way are not kept. No Deep Research is lent to it, because its reports would be written into the book.
 
@@ -260,11 +283,12 @@ At the end, `finalizeEditorialRun` writes what the run leaves:
 
 - **Memory.** One consultation per round is added to `bible/ideas.yml`, with the key `<runId>:r<round>` and the source `editorial`. The Director's verdicts are mapped as follows: accept → accepted, adapt → adapted, reject → rejected, defer → deferred, refine → refine, research → in_review, needs_author → needs_human. A cancelled or failed run writes its memory only.
 - **Design versions.** A design version (`overview`, `synopsis`, `chapter-design`, `scene-plan`) becomes drafts of the Synopsis in `editorial/candidates/synopsis/<id>.md`. Nothing goes into `outline/`.
+- **Script versions.** A Scripting run's version becomes a proposal of Scripts in `editorial/candidates/script/<id>/`, compared and chosen in Scripting. Nothing goes into `scripts/`.
   - A `book-overview` or `saga-overview` run also adds its main messages, secondary messages and experience to the Constitution as items proposed by `editorial`.
 - **Prose versions.**
-  - The prose of a written chapter becomes a draft in `drafts/<chapter>/`. Any other draft in the same slot is archived first in `history/drafts/<chapter>/<slot>/<when>-<origin>.md`.
-  - The fixes of a `finding-resolution` run are applied to the text they quote, and the result becomes a draft the same way. A fix whose quote is not found is left out, and the run says so.
-  - For a chapter not written yet, the prose stays in the run.
+  - The prose becomes a proposal in `editorial/candidates/prose/<id>/` (D11): never in the author's working drafts (`drafts/`), never over the chapter. See [Writing](writing.md).
+  - The fixes of a `finding-resolution` run are applied to the text they quote, and the result becomes a proposal the same way. A fix whose quote is not found is left out, and the run says so.
+  - A chapter written only as working drafts gets a proposal too: using it gives the chapter its first consolidated text. For a chapter with neither, the prose stays in the run.
 - **Reviews, proposals and comparisons** stay in the run.
 - **The auditors' findings.** A run that judged the book's text as it is (it made no version, so its auditors read the book itself) adds its auditors' findings to the same audit report as the standalone Audit: the report of its chapter (`audit/chapters/<chapter>/chapter.md`), or of the book (`audit/book.md`) for a run on the whole book. The findings carry the run and the round as their provenance, and the decisions already taken on them are kept: one list of findings, never two. A run that made versions judged its versions, not the book, so its findings stay in the run. A report that cannot be read is never rewritten from a partial reading: the findings then stay in the run. See [Auditors](auditors.md#reports-audit).
 
@@ -328,5 +352,5 @@ Frozen chapters are held and listed. **Show the plan** lists the runs and the ra
 
 - A run changes the Synopsis (`outline/`) and the final text (`chapters/`) only through its policy and its guards. In `bible/` it only adds to the memory (`bible/ideas.yml`) and adds proposals to the Constitution (`bible/vision.md`).
 - The engine does not decide what to work on: the author, the Studio or the autopilot does.
-- On the personal server a run has no research and no saga context: neither a research port nor a `sagaContextProvider` is registered there.
+- On the personal server a run has no saga context: no `sagaContextProvider` is registered there. Its research is the server's own (see [Research](#research)).
 - Only the author's choice, a delegation or an explicit `replace` applies a version. A version the Director approved is still only a proposal.

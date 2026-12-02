@@ -87,6 +87,7 @@ What a volume inherits from its saga is resolved over the files of the two repos
 - **Shared canon.** The canon of the saga is the volume's canon too, without a copy: a fact of the saga has one canonical file, in the saga.
 - **Specialization.** A file of the book with the kind and the slug of a saga entity is a specialization only when it says so: `extends: saga:<uid>/<kind>:<slug>`. A specialization holds what is particular to this volume, such as a snapshot of the character at its time. A file under another name may extend a saga entity too.
 - **Duplicate.** Without `extends`, a book file with the kind and slug of a saga entity is a duplicate (`duplicate_entity`) that the author settles. Neither file ever replaces the other in silence: both are listed.
+- **Researchers.** The saga's `researchers/<slug>.md` change the researchers of every volume, between the author's account and the book (built-in → account → saga → book → run): the Researchers page of a volume edits them in the layer **The saga «…»**. See [Researchers](researchers.md#the-family).
 
 ### Decisions and conflicts
 

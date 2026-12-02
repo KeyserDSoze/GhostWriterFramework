@@ -14,6 +14,19 @@ Switching it off, or changing the address, **disconnects every app** connected t
 
 If the server has no public address yet, the address works only on the computer that runs the server, and the section says so with the server's own words: ChatGPT, Claude.ai and assistants on other devices need a public **https** address, which you set in the admin panel of the server (**Approved network**).
 
+## What an assistant can do with the book
+
+What an assistant may do depends on the permissions you give it: read the book, change the book, and control the autopilot (the tools that put the AI to work, and spend the credits of the server, need this last one). Besides the chapters, the scenes, the canon and the Synopsis (below), its tools follow the environments of the book, as the app does:
+
+- **Design, Scripting and Writing**: `consolidation_status` and `read_instructions` read where each unit stands and your persistent instructions; `consolidate_units`, `reopen_units` and `edit_instructions` change them as the panels of the app do (an instruction that meets a locked decision is saved only once you confirm it).
+- **The drafts of the Synopsis**: `synopsis_drafts` lists them, `synopsis_request` makes one entry again from a prompt, as **Regenerate with a prompt…** does, and `synopsis_choose` relays your choice.
+- **Scripting**: `scripting_chapter` and `scripting_proposal` read the Scripts of a chapter and a proposal beside them; `scripting_generate` asks the Ghostwriter for the Scripts of the scenes, as a proposal; `scripting_choose` relays your choice.
+- **Writing**: `writing_units` and `writing_proposal` read the drafts, the consolidated text and the proposals; `writing_request` asks the Ghostwriter for a proposal from a draft, a Script or the current text; `writing_choose` relays your choice, and `writing_refresh` refreshes the summaries and the resumes that using a proposal left to do.
+- **Compare and merge**: `version_merge`, `version_regenerate` and `version_ask_readers` do what **Merge with a prompt**, **Regenerate with a prompt** and **Ask the readers** do in the app; `version_operations` lists them, `version_continue` continues one that stopped half-way, and `version_brainstorm_choose` adopts or sets aside an alternative of a Brainstorming run.
+- **The team and the research**: `list_team` lists the Provocateurs and the Guardians, and `migrate_team` moves the profiles of the old «Fuori dal coro» to them; `research_list` and `research_read` read the research archive, and `research_run` makes a research with one of the Researchers (on the server, Brave Search included); `editorial_start` starts an editorial run, the Scripting presets included.
+
+A tool that relays a choice of yours is used only when you made it, and runs the checks of the app: a proposal that changed after it was read, a frozen chapter, a locked decision or your working draft stops it, and nothing is written. The public [MCP page](/mcp) lists every tool with its parameters.
+
 ## Claude Code, Cursor and VS Code
 
 These assistants send a **token** in a header. Create one for the assistant in the admin panel of the server (**Clients**), with only the permissions it needs, and put it in place of `YOUR_TOKEN` in the configuration the section shows for each of them, for example:

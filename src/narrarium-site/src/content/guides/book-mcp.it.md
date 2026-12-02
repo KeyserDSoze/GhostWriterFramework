@@ -14,6 +14,19 @@ Spegnerlo, o cambiare l'indirizzo, **scollega ogni app** collegata al libro: ogn
 
 Se il server non ha ancora un indirizzo pubblico, l'indirizzo funziona solo sul computer del server, e la sezione lo dice con le parole del server: ChatGPT, Claude.ai e gli assistenti su altri dispositivi hanno bisogno di un indirizzo pubblico **https**, che imposti nel pannello di amministrazione del server (**Rete approvata**).
 
+## Che cosa può fare un assistente con il libro
+
+Che cosa può fare un assistente dipende dai permessi che gli dai: leggere il libro, modificare il libro e controllare l'autopilot (gli strumenti che mettono al lavoro l'IA, e spendono i crediti del server, hanno bisogno di quest'ultimo). Oltre ai capitoli, alle scene, al canone e alla Sinossi (più sotto), i suoi strumenti seguono gli ambienti del libro, come fa l'app:
+
+- **Progettazione, Scripting e Scrittura**: `consolidation_status` e `read_instructions` leggono a che punto è ogni unità e le tue istruzioni persistenti; `consolidate_units`, `reopen_units` ed `edit_instructions` le cambiano come fanno i riquadri dell'app (un'istruzione che incontra una decisione bloccata si salva solo dopo che la confermi).
+- **Le bozze della Sinossi**: `synopsis_drafts` le elenca, `synopsis_request` rifà una voce da un prompt, come **Rigenera con un prompt…**, e `synopsis_choose` riferisce la tua scelta.
+- **Scripting**: `scripting_chapter` e `scripting_proposal` leggono gli Script di un capitolo e una proposta accanto a loro; `scripting_generate` chiede al Ghostwriter gli Script delle scene, come proposta; `scripting_choose` riferisce la tua scelta.
+- **Scrittura**: `writing_units` e `writing_proposal` leggono le bozze, il testo consolidato e le proposte; `writing_request` chiede al Ghostwriter una proposta da una bozza, da uno Script o dal testo attuale; `writing_choose` riferisce la tua scelta, e `writing_refresh` aggiorna i riassunti e i resume che l'uso di una proposta ha lasciato da fare.
+- **Confrontare e unire**: `version_merge`, `version_regenerate` e `version_ask_readers` fanno ciò che fanno nell'app **Unisci con un prompt**, **Rigenera con un prompt** e **Chiedi il parere ai Lettori**; `version_operations` le elenca, `version_continue` riprende una che si è fermata a metà, e `version_brainstorm_choose` adotta o mette da parte un'alternativa di un giro di Brainstorming.
+- **La squadra e le ricerche**: `list_team` elenca i Provocatori e i Guardiani, e `migrate_team` sposta tra loro i profili dei vecchi «Fuori dal coro»; `research_list` e `research_read` leggono l'archivio delle ricerche, e `research_run` fa una ricerca con uno dei Ricercatori (sul server, Brave Search compreso); `editorial_start` avvia un giro editoriale, compresi i preset dello Scripting.
+
+Uno strumento che riferisce una tua scelta si usa solo quando l'hai fatta, e fa i controlli dell'app: una proposta cambiata dopo che è stata letta, un capitolo congelato, una decisione bloccata o la tua bozza di lavoro lo fermano, e non si scrive niente. La [pagina MCP](/mcp) pubblica elenca ogni strumento con i suoi parametri.
+
 ## Claude Code, Cursor e VS Code
 
 Questi assistenti mandano un **token** in un'intestazione. Creane uno per l'assistente nel pannello di amministrazione del server (**Client**), con i soli permessi che gli servono, e mettilo al posto di `IL_TUO_TOKEN` nella configurazione che la sezione mostra per ciascuno, per esempio:

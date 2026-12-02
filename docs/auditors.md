@@ -15,31 +15,31 @@ The quality engine lives once in [`narrarium-engine`](../packages/engine/README.
 
 There are twenty-one built-in auditors, in English and Italian. They include the eight **Custodians** («Custodi»), the keepers of the plot, the continuity, the secrets and knowledge, the timeline and causality, the characters and arcs, the voices, the author's identity, and the universe and saga. The Custodians are auditors like the others.
 
-**The Devil's Advocate is not an auditor.** It stays a provocateur of the room of the wildcards (Fuori dal coro): it objects, it does not check. See [Wildcards](wildcards-spec.md).
+**The Devil's Advocate is not an auditor.** It is one of the Provocateurs of the editorial team: it objects, it does not check. The Guardians are not auditors either: they argue, the auditors check, and neither ever takes the other's place in a run. See [The editorial team](team.md).
 
 | Order | Slug | Name (en / it) | Scopes | Reads | Notes |
 |---|---|---|---|---|---|
-| 10 | `narrative-contracts` | Narrative contracts / Contratti narrativi | chapter, scene | prose, synopsis, design | Blocking from `high` |
-| 20 | `secrets-knowledge-keeper` | Secrets and knowledge keeper / Custode dei segreti e delle conoscenze | book, chapter, scene, paragraph | prose, synopsis, design | Custodian. Reads the author's secrets (`secrets: author`). Covers the sentinel `secrets-guardian`. Blocking from `high` |
-| 30 | `continuity-keeper` | Continuity keeper / Custode della continuità | book, chapter, scene, paragraph | prose, synopsis, design | Custodian. Covers the sentinel `continuity-keeper`. Blocking from `high` |
-| 40 | `timeline-causality-keeper` | Timeline and causality keeper / Custode della cronologia e della causalità | book, chapter, scene | prose, synopsis, design | Custodian. Blocking from `high` |
-| 50 | `plot-keeper` | Plot keeper / Custode della trama | book, chapter, scene | prose, synopsis, design | Custodian. `verify_and_propose`. Covers the sentinel `ledger-keeper` |
-| 60 | `characters-arcs-keeper` | Characters and arcs keeper / Custode dei personaggi e degli archi | book, chapter, scene | prose, synopsis, design | Custodian |
-| 70 | `pov-narrator` | Point of view and narrator / Punto di vista e narratore | chapter, scene, paragraph | prose | |
-| 80 | `voices-keeper` | Voices keeper / Custode delle voci | chapter, scene, paragraph | prose | Custodian |
-| 90 | `author-identity-keeper` | Author identity keeper / Custode dell'identità d'autore | book, chapter, scene | prose, synopsis, design | Custodian |
+| 10 | `narrative-contracts` | Narrative contracts / Contratti narrativi | chapter, scene | prose, synopsis, design, script | Blocking from `high` |
+| 20 | `secrets-knowledge-keeper` | Secrets and knowledge keeper / Custode dei segreti e delle conoscenze | book, chapter, scene, paragraph | prose, synopsis, design, script | Custodian. Reads the author's secrets (`secrets: author`). Related Guardian `secrets-guardian`. Blocking from `high` |
+| 30 | `continuity-keeper` | Continuity keeper / Custode della continuità | book, chapter, scene, paragraph | prose, synopsis, design, script | Custodian. Related Guardian `continuity-keeper`. Blocking from `high` |
+| 40 | `timeline-causality-keeper` | Timeline and causality keeper / Custode della cronologia e della causalità | book, chapter, scene | prose, synopsis, design, script | Custodian. Blocking from `high` |
+| 50 | `plot-keeper` | Plot keeper / Custode della trama | book, chapter, scene | prose, synopsis, design, script | Custodian. `verify_and_propose`. Related Guardian `ledger-keeper` |
+| 60 | `characters-arcs-keeper` | Characters and arcs keeper / Custode dei personaggi e degli archi | book, chapter, scene | prose, synopsis, design, script | Custodian |
+| 70 | `pov-narrator` | Point of view and narrator / Punto di vista e narratore | chapter, scene, paragraph | prose, script | |
+| 80 | `voices-keeper` | Voices keeper / Custode delle voci | chapter, scene, paragraph | prose, script | Custodian |
+| 90 | `author-identity-keeper` | Author identity keeper / Custode dell'identità d'autore | book, chapter, scene | prose, synopsis, design, script | Custodian |
 | 100 | `editorial-evaluation` | Editorial evaluation / Valutazione editoriale | book, chapter, scene, paragraph | prose | Scores (`scoring`). Carries the book's evaluation style |
 | 110 | `ghostwriter-style` | Ghostwriter style / Stile del ghostwriter | chapter, scene, paragraph | prose | |
-| 120 | `universe-saga-keeper` | Universe and saga keeper / Custode dell'universo e della saga | saga, book, chapter, scene | prose, synopsis, design, research | Custodian |
+| 120 | `universe-saga-keeper` | Universe and saga keeper / Custode dell'universo e della saga | saga, book, chapter, scene | prose, synopsis, design, research, script | Custodian |
 | 130 | `show-dont-tell` | Show, don't tell / Mostrare, non dire | chapter, scene, paragraph | prose | |
-| 140 | `dialogue-subtext` | Dialogue and subtext / Dialoghi e sottotesto | chapter, scene, paragraph | prose | |
-| 150 | `pacing-structure-tension` | Pacing, structure and tension / Ritmo, struttura e tensione | book, chapter, scene | prose, synopsis, design | |
+| 140 | `dialogue-subtext` | Dialogue and subtext / Dialoghi e sottotesto | chapter, scene, paragraph | prose, script | |
+| 150 | `pacing-structure-tension` | Pacing, structure and tension / Ritmo, struttura e tensione | book, chapter, scene | prose, synopsis, design, script | |
 | 160 | `grammar-syntax` | Grammar and syntax / Grammatica e sintassi | chapter, scene, paragraph | prose | |
 | 170 | `punctuation-typography` | Punctuation and typography / Punteggiatura e tipografia | chapter, scene, paragraph | prose | |
 | 180 | `repetition-redundancy` | Repetition and redundancy / Ripetizioni e ridondanze | chapter, scene, paragraph | prose | |
-| 190 | `fact-check-sources` | Fact-check and sources / Verifica dei fatti e delle fonti | book, chapter, scene, paragraph | prose, synopsis, design, research | Covers the sentinel `domain-expert` |
-| 200 | `originality-cliche` | Originality and clichés / Originalità e cliché | book, chapter, scene, paragraph | prose, synopsis, design | Audit only, not in the loops |
-| 210 | `themes-symbolism` | Themes and symbolism / Temi e simbolismo | saga, book, chapter, scene | prose, synopsis, design | Audit only, not in the loops. Covers the sentinel `moral-stress-test` |
+| 190 | `fact-check-sources` | Fact-check and sources / Verifica dei fatti e delle fonti | book, chapter, scene, paragraph | prose, synopsis, design, research, script | Related Guardian `domain-expert` |
+| 200 | `originality-cliche` | Originality and clichés / Originalità e cliché | book, chapter, scene, paragraph | prose, synopsis, design, script | Audit only, not in the loops |
+| 210 | `themes-symbolism` | Themes and symbolism / Temi e simbolismo | saga, book, chapter, scene | prose, synopsis, design, script | Audit only, not in the loops. Related Guardian `moral-stress-test` |
 
 - `order` is the priority. When a run cannot call every auditor, the lower order goes first: the checks of correctness before those of style.
 - Unless the table says otherwise, a built-in auditor:
@@ -62,7 +62,7 @@ There are twenty-one built-in auditors, in English and Italian. They include the
 | `evidence` | What each finding must carry: `quote`, `reference` or `general`. |
 | `severity` | `{ default, blocking_from }`, from `critical`, `high`, `medium`, `low`, `informational`. |
 | `scopes` | `saga`, `book`, `chapter`, `scene`, `paragraph`. |
-| `content_types` | `synopsis`, `design`, `prose`, `research`. |
+| `content_types` | `synopsis`, `design`, `prose`, `research`, `script` (the Scripts of the scenes, judged as direction: intentions, not sentences). |
 | `genres` | It applies only to these genres, when set. |
 | `secrets` | `threshold` (what a reader at that point knows) or `author` (every secret). |
 | `activation` | `{ standalone, loop }`: whether it runs by itself in the Audit and in the editorial loops. |
@@ -70,7 +70,7 @@ There are twenty-one built-in auditors, in English and Italian. They include the
 | `capability` | The model task it runs on. |
 | `max_findings` | 1–50, default 10. |
 | `blocking`, `weight`, `scoring` | Its policy: whether its findings can block, its weight, and whether it scores. |
-| `covers` | The sentinel wildcards whose job it does. |
+| `covers` | The Guardians whose themes it shares (`AUDITOR_RELATED_GUARDIANS`): a hint for the interface, never a reason to skip a Guardian or an auditor. |
 | `enabled`, `order`, `language` | Whether it runs, its priority and its language. |
 
 The definition is the name, description, mandate, categories, criteria, method, evidence, severity, scopes, content types, secrets, mode and genres. Every edit of the definition raises `version` (`serializeAuditor`), and the findings made by an older version become stale. The other keys are settings: changing them keeps the version.
@@ -110,8 +110,9 @@ The evaluation styles (`evaluation-guidelines.md` and `evaluation-styles/<slug>.
 
 1. **Applicability**: the scope, the kind of content, the genre.
 2. **Mode**: an auditor runs where its `activation` says, unless it is chosen by name.
-3. **Sentinels**: an auditor and a sentinel never do the same job twice.
-4. **Budget**: a small fix never costs twenty calls.
+3. **Budget**: a small fix never costs twenty calls.
+
+The Guardians of the editorial team are not selected here: a Guardian never takes an auditor's place, nor an auditor a Guardian's (B37).
 
 Every auditor left out says why:
 
@@ -121,15 +122,14 @@ Every auditor left out says why:
 | `invalid` | Its file has problems. |
 | `not_applicable` | It does not check this kind of work on this part of the book. |
 | `not_in_mode` | It does not run here unless chosen. |
-| `covered` | A sentinel of the room already does its job. |
 | `budget` | It is over the limit of calls. |
 | `unknown` | No such auditor exists in the book. |
 
-By default `selectAuditors` keeps the sentinel and skips the auditor (`covered`). With `preferAuditors` it keeps the auditor and drops the sentinel. **The editorial loop prefers the auditor**: a sentinel whose job a selected auditor does is skipped and never called twice for the same job. This is what the `covers` list is for.
-
 ## Auditors in the editorial loops
 
-In an editorial run every selected auditor is one call of the **review** phase of every round. It reads the version against its mandate and returns findings. The Director decides on them with the ideas of the room (see [Editorial engine](editorial-engine.md#a-round)). A run calls at most 24 auditors. The launcher offers only the auditors that apply to the preset and to the part chosen, and it says which sentinels will not be called because an auditor covers them.
+In an editorial run every selected auditor is one call of the **review** phase of every round. It reads the version against its mandate and returns findings. The Director decides on them with the ideas of the room (see [Editorial engine](editorial-engine.md#a-round)). A run calls at most 24 auditors. The launcher offers only the auditors that apply to the preset and to the part chosen. In the Scripting presets the auditors whose content types include `script` review the Script of the round.
+
+**A long Synopsis** is never sent to an auditor whole in one call, nor cut where a call ends: its entries are read in windows of consecutive chapters (`synopsisAuditWindows`: at most 20 entries and about 24,000 characters each, every entry whole, a window overlapping the one before by 2 entries so that what lies across a border is read whole by both), one call per window, and the findings of the windows are merged: one that two windows saw in their overlap is one finding.
 
 Where the findings of a run go depends on what the auditors read:
 
@@ -213,7 +213,7 @@ Compatibility works in both directions:
 - **The editor** shows every field of the chosen auditor, in sections: Identity (name, description, mandate), Method and criteria, Evidence and severity, Where it runs, What it returns. **Save** writes only what differs from the built-in definition into `auditors/<slug>.md`; **Discard the changes** drops the edit. A change made elsewhere since the auditor was opened is never overwritten.
 - **Reset to default** deletes the book's change of a built-in auditor, **Duplicate as custom** copies any auditor as the author's own, **New auditor** creates one (then **Create**), and **Delete** removes an auditor of the author's own.
 - The auditor of the evaluation style takes its name, criteria and method from the style, which is edited on its own page (**Open the evaluation style**).
-- The Devil's Advocate is not in the list: the page says it is a provocateur of the room and links to the wildcards.
+- The Devil's Advocate is not in the list: the page says it is one of the Provocateurs (and that the Guardians are not auditors either), with **Open the Provocateurs**.
 - **Where they run** previews which auditors a run would call for a part of the book, a kind of content and a mode (the Audit or an editorial loop), how many calls that is, and why each other auditor is left out.
 
 **The Audit** (Tools → **Audit**):
