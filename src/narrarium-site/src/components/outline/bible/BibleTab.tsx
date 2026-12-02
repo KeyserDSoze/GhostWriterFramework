@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useId, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookMarked, Loader2 } from "lucide-react";
 import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, findingText, serverSupportsDecisions, serializeBibleThemes, serializeBibleWorld, type AutopilotState, type DesignFinding, type OutlineChapterEntry } from "narrarium-engine";
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useBibleFiles } from "@/components/outline/bible/useBibleFiles";
 import { useAutopilotStore } from "@/autopilot/store";
+import { planningHref } from "@/autopilot/pageRoute";
 import { canonHref, composeBible, type BibleCanonEntry, type BibleData, type BibleSecret, type BibleSection } from "@/outline/bibleModel";
 import type { OutlineSource } from "@/outline/outlineSource";
 import type { BookEntry } from "@/types/settings";
@@ -26,6 +27,7 @@ import { cn } from "@/lib/utils";
 const DesignTable = lazy(() => import("@/components/outline/bible/DesignTable"));
 const ConstitutionSection = lazy(() => import("@/components/outline/bible/ConstitutionSection").then((module) => ({ default: module.ConstitutionSection })));
 const SagaCanonSection = lazy(() => import("@/components/outline/bible/SagaCanonSection").then((module) => ({ default: module.SagaCanonSection })));
+const ThreadsNetworkSection = lazy(() => import("@/components/network/ThreadsNetworkSection").then((module) => ({ default: module.ThreadsNetworkSection })));
 
 export interface BibleTabProps {
   bookId: string;
@@ -53,6 +55,7 @@ const SECTION_IDS = { constitution: "bible-constitution", premise: "bible-premis
 export function BibleTab({ bookId, book, branch = "main", source, entries, state, refreshKey, onShowEntry, onShowSynopsis, onSaveState }: BibleTabProps) {
   const { t, i18n } = useTranslation();
   const { files, failure, reload } = useBibleFiles(source, refreshKey);
+  const navigate = useNavigate();
   const saves = useBibleSaveRegistry();
   const data = useMemo(() => (files ? composeBible({ files, entries, state }) : null), [files, entries, state]);
   const language = i18n.resolvedLanguage ?? i18n.language;
@@ -147,6 +150,12 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
 
       <Section id={SECTION_IDS.threads} title={t("design.bible.sections.threads")}>
         <ThreadsSection data={data} source={source} onSaved={reload} />
+        {/* The threads of many points (version 2), their statuses and the way to the whole network. */}
+        {book && branch && (
+          <Suspense fallback={null}>
+            <ThreadsNetworkSection book={book} branch={branch} refreshKey={refreshKey} onWritten={reload} onOpenNetwork={() => navigate(planningHref(bookId, "network"))} />
+          </Suspense>
+        )}
       </Section>
 
       <Section id={SECTION_IDS.timeline} title={t("design.bible.sections.timeline")}>

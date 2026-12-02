@@ -68,6 +68,7 @@ import { planningHref } from "@/autopilot/pageRoute";
 import { editorialRunHref } from "@/editorial/links";
 
 const ProseDraftsCompare = lazy(() => import("@/components/compare/ProseDraftsCompare"));
+const ChapterNetworkPanel = lazy(() => import("@/components/network/ChapterNetworkPanel").then((module) => ({ default: module.ChapterNetworkPanel })));
 
 function stringifyFrontmatter(frontmatter: Record<string, unknown>): string {
   return `---\n${stringify(frontmatter).trimEnd()}\n---`;
@@ -542,6 +543,19 @@ export function ChapterPage() {
           </button>
         )}
       </div>
+
+      {/* What the narrative network asks of this chapter: what leads here, what it must plant or pay off, what depends on it. */}
+      {book && Number.parseInt(chapter.slug, 10) > 0 && (
+        <Suspense fallback={null}>
+          <ChapterNetworkPanel
+            book={book}
+            branch={branch}
+            chapter={{ number: Number.parseInt(chapter.slug, 10), slug: chapter.slug, ...(typeof chapterFm?.uid === "string" ? { uid: chapterFm.uid } : {}), title: chapter.title }}
+            refreshKey={chapterSha}
+            language={structure?.language}
+          />
+        </Suspense>
+      )}
 
       {/* A draft of the chapter's prose that waits for the author's choice (an editorial run's version, in drafts/) */}
       {chapter.draftPath === `drafts/${chapter.slug}/chapter.md` && (

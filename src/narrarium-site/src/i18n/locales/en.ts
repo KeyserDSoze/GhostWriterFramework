@@ -20,6 +20,8 @@ const en = {
     currentBook: "Current book",
     bookOverview: "Overview",
     saga: "Saga",
+    auditors: "Auditors",
+    network: "Narrative network",
     memory: "Editorial memory",
     groupBook: "Book",
     groupPlanning: "Planning",

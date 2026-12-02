@@ -20,6 +20,8 @@ const it = {
     currentBook: "Libro corrente",
     bookOverview: "Panoramica",
     saga: "Saga",
+    auditors: "Auditor",
+    network: "Rete narrativa",
     memory: "Memoria editoriale",
     groupBook: "Libro",
     groupPlanning: "Pianificazione",

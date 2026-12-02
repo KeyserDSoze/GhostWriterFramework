@@ -17,10 +17,10 @@ const t = (key: string) => i18n.t(key) as string;
 /** The groups the owner chose, in his order, with the address of every entry (the Outline after the Dashboard, the notes of the book after the reader). */
 const GROUPS: Array<[string, string[]]> = [
   ["nav.groupBook", [ROOT, `${ROOT}/dashboard`]],
-  ["nav.groupPlanning", [`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/memory`]],
+  ["nav.groupPlanning", [`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/network`, `${ROOT}/planning/memory`]],
   ["autopilot.title", [`${ROOT}/autopilot`, `${ROOT}/autopilot/settings`]],
   ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`]],
-  ["nav.groupEvaluation", [`${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`, `${ROOT}/wildcards`]],
+  ["nav.groupEvaluation", [`${ROOT}/auditors`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`, `${ROOT}/wildcards`]],
   ["nav.groupTools", [`${ROOT}/reader`, `${ROOT}/annotations`, `${ROOT}/export`, `${ROOT}/audit`, `${ROOT}/research`, `${ROOT}/assets`]],
 ];
 const CANON = ["characters", "locations", "factions", "items", "timelines", "secrets"].map((section) => `${ROOT}#${section}`);
@@ -167,10 +167,10 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual(["Libro", "Pianificazione", "Autopilot", "Profili", "Valutazione", "Strumenti"]);
     const names = (key: string) => within(group(key)).getAllByRole("link").map((link) => link.textContent?.trim());
     expect(names("nav.groupBook")).toEqual(["Panoramica", "Dashboard"]);
-    expect(names("nav.groupPlanning")).toEqual(["Sinossi", "Bibbia", "Studio", "Memoria editoriale"]);
+    expect(names("nav.groupPlanning")).toEqual(["Sinossi", "Bibbia", "Studio", "Rete narrativa", "Memoria editoriale"]);
     expect(names("autopilot.title")).toEqual(["In diretta", "Configurazione"]);
     expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter"]);
-    expect(names("nav.groupEvaluation")).toEqual(["Stile di valutazione", "Lettori simulati", "Fuori dal coro"]);
+    expect(names("nav.groupEvaluation")).toEqual(["Auditor", "Stile di valutazione", "Lettori simulati", "Fuori dal coro"]);
     expect(names("nav.groupTools")).toEqual(["Reader", "Appunti", "Esporta", "Audit", "Ricerche", "Asset"]);
     expect(screen.getByRole("link", { name: "Impostazioni libro" })).toHaveAttribute("href", `${ROOT}/settings`);
   });
@@ -181,8 +181,8 @@ describe("the Planning workspace", () => {
     expect(OUTLINE_PAGE_READY).toBe(true);
     open("desktop", ROOT);
     const planning = bookMenuGroups("book-1").find((entry) => entry.id === "planning");
-    expect(planning?.items.map((item) => item.href)).toEqual([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/memory`]);
-    expect(planning?.items.map((item) => item.labelKey)).toEqual(["nav.outline", "nav.bible", "nav.studio", "nav.memory"]);
+    expect(planning?.items.map((item) => item.href)).toEqual([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/network`, `${ROOT}/planning/memory`]);
+    expect(planning?.items.map((item) => item.labelKey)).toEqual(["nav.outline", "nav.bible", "nav.studio", "nav.network", "nav.memory"]);
     expect([i18n.getFixedT("en")("nav.outline"), i18n.getFixedT("it")("nav.outline")]).toEqual(["Synopsis", "Sinossi"]);
     expect([i18n.getFixedT("en")("nav.bible"), i18n.getFixedT("it")("nav.bible")]).toEqual(["Bible", "Bibbia"]);
   });
@@ -195,7 +195,7 @@ describe("the Planning workspace", () => {
   it("leaves the groups as they were without it", () => {
     const groups = bookMenuGroups("book-1", { outlineReady: false });
     expect(groups.map((entry) => entry.id)).toEqual(["book", "autopilot", "profiles", "evaluation", "tools"]);
-    const planningHrefs = new Set([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/memory`]);
+    const planningHrefs = new Set([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/network`, `${ROOT}/planning/memory`]);
     expect(groups.flatMap((entry) => entry.items.map((item) => item.href))).toEqual(GROUPS.flatMap(([, entries]) => entries).filter((href) => !planningHrefs.has(href)));
   });
 });

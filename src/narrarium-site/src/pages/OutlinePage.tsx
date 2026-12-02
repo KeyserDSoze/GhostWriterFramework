@@ -41,6 +41,7 @@ import { withAutopilotTranslations } from "@/i18n/autopilot";
 const BibleTab = lazy(() => import("@/components/outline/bible/BibleTab").then((module) => ({ default: module.BibleTab })));
 const StudioTab = lazy(withAutopilotTranslations(() => import("@/components/outline/studio/StudioTab").then((module) => ({ default: module.StudioTab }))));
 const MemoryView = lazy(() => import("@/components/memory/MemoryView").then((module) => ({ default: module.MemoryView })));
+const NetworkView = lazy(() => import("@/components/network/NetworkView").then((module) => ({ default: module.NetworkView })));
 
 /** The entries drawn at once: an outline has no maximum, and a book of 5000 chapters opens as fast as one of ten. */
 export const OUTLINE_PAGE_SIZE = 50;
@@ -521,6 +522,19 @@ export function OutlinePage() {
               refreshKey={`${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`}
               brainstormTarget={brainstormTarget}
               onShowTab={showTab}
+            />
+          </Suspense>
+        </section>}
+        {tab === "network" && <section data-planning-view="network">
+          <Suspense fallback={<TabLoading />}>
+            <NetworkView
+              key={`${bookId}|${branch}`}
+              book={book}
+              branch={branch}
+              refreshKey={`${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`}
+              onOpenChapter={(number) => showTab("synopsis", `#outline-chapter-${number}`)}
+              onStartLoop={(target) => navigate(editorialRunHref(bookId, { preset: target.preset, ...(target.scope.chapter !== undefined ? { chapter: target.scope.chapter } : {}), objective: target.objective, mode: target.mode }))}
+              onWritten={editor.refresh}
             />
           </Suspense>
         </section>}
