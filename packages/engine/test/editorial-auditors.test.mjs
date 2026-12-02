@@ -70,3 +70,11 @@ test("an auditor's finding quotes the text under review or is general: a quote t
   const invented = findings.find((finding) => /invented passage/.test(finding.idea));
   assert.ok(!invented.evidence || !/moon screamed/.test(invented.evidence), "the invented quote is not evidence");
 });
+
+test("a custom evaluation style is an auditor a run may name (auditor:evaluation-style:<slug>)", async () => {
+  const store = book({
+    "evaluation-styles/noir.md": "---\ntype: evaluation-style\ntitle: Noir\ncriteria:\n  - name: atmosphere\n    description: The fog is felt.\n---\n\nJudge it as a noir.\n",
+  });
+  const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "chapter-writing", mode: "review", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: [], auditors: ["auditor:evaluation-style:noir"], weaver: false } }, { createdBy: "author" });
+  assert.deepEqual(created.problems, []);
+});

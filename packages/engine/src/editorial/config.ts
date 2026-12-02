@@ -147,7 +147,7 @@ function uniqueSlugs(values: readonly string[] | undefined, key: string, max: nu
   return list.slice(0, max);
 }
 
-const AUDITOR_ID = /^auditor:(?:custom:)?[A-Za-z0-9][A-Za-z0-9-]{0,79}$|^[A-Za-z0-9][A-Za-z0-9-]{0,79}$/;
+const AUDITOR_ID = /^auditor:(?:custom:|evaluation-style:)?[A-Za-z0-9][A-Za-z0-9-]{0,79}$|^[A-Za-z0-9][A-Za-z0-9-]{0,79}$/;
 const DIRECTOR_ID = /^director:(?:main|custom:[A-Za-z0-9][A-Za-z0-9-]{0,79})$/;
 const BRAINSTORMER_ID = /^brainstormer:(?:main|custom:[A-Za-z0-9][A-Za-z0-9-]{0,79})$/;
 
