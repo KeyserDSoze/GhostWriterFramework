@@ -102,7 +102,7 @@ export function NetworkView({ book, branch, refreshKey, language: languageProp, 
           {canEdit && store && data.threadsFile && threadsNeedUpgrade(data) && (
             <ThreadsUpgrade key={data.threadsFile.hash} store={store} file={data.threadsFile} repair={data.sources.threads.value.schemaVersion >= 2} onDone={written} onReload={reload} />
           )}
-          {canEdit && store && <StableIdsAction store={store} refreshKey={refreshKey} onDone={written} />}
+          {canEdit && store && <StableIdsAction store={store} refreshKey={refreshKey} onDone={() => { network.reload(); onWritten?.(); }} />}
           <NetworkTabs id={tabsId} selected={tab} onSelect={setTab} />
           <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${tab}`} tabIndex={0} className="min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {tab === "matrix" && (

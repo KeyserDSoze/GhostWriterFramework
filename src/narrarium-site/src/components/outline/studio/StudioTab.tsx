@@ -35,6 +35,7 @@ const EditorialRunsSection = lazy(() => import("@/components/editorial/Editorial
 const SynopsisDraftsCompare = lazy(() => import("@/components/compare/SynopsisDraftsCompare"));
 const PendingDraftsSummary = lazy(() => import("@/components/compare/PendingDraftsSummary"));
 const ChangeSetsPanel = lazy(() => import("@/components/memory/ChangeSetsPanel").then((module) => ({ default: module.ChangeSetsPanel })));
+const AlternativesSection = lazy(() => import("@/components/sandbox/AlternativesSection"));
 
 export interface StudioTabProps {
   book: BookEntry;
@@ -222,6 +223,11 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
           <SynopsisDraftsCompare book={book} branch={branch} source={source} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} onChanged={studioChanged} />
         </Suspense>
       </div>
+
+      {/* Alternatives explored beside the book (sandboxes): edited, worked on in rounds, compared, promoted only by choice. */}
+      <Suspense fallback={null}>
+        <AlternativesSection book={book} branch={branch} language={structure?.language} refreshKey={`${refreshKey}|${studioWrites}`} onChanged={() => { studioChanged(); void refresh(); }} />
+      </Suspense>
 
       {/* The related changes applied together (ChangeSets), each undoable while nothing changed since. */}
       <Suspense fallback={null}>
