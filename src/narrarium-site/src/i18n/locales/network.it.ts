@@ -1,6 +1,13 @@
 /** Testi della Rete di un libro: la matrice, l'esploratore del grafo, le linee temporali, i problemi, la curva, l'anteprima d'impatto e il pannello di un capitolo (vedi `@/i18n/network`). */
 const networkIt = {
   network: {
+    stableIds: {
+      hint: "{{chapters}} capitoli e {{scenes}} scene non hanno ancora un identificativo stabile: la rete li nomina allora per numero, e rinominarli o riordinarli romperebbe i collegamenti.",
+      action: "Dai loro identificativi stabili",
+      done: "Ogni capitolo e ogni scena ha il suo identificativo stabile: i collegamenti reggono a rinomine e riordini.",
+      partly: "Alcuni file sono rimasti com'erano: {{problems}}",
+      conflict: "Il libro è cambiato nel frattempo: non è stato scritto nulla. Riprova.",
+    },
     title: "Rete",
     intro: "I fili, gli archi, chi sa cosa e le cause del libro come un'unica struttura, il grafo narrativo, letta dai suoi file. Ogni vista qui sotto viene da lì; non si salva nulla oltre a quello che cambi tu.",
     loading: "Sto leggendo la rete del libro…",

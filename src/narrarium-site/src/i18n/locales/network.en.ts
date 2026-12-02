@@ -1,6 +1,13 @@
 /** Texts of the Network of a book: the matrix, the graph explorer, the timelines, the issues, the curve, the impact preview and the panel of a chapter (see `@/i18n/network`). */
 const networkEn = {
   network: {
+    stableIds: {
+      hint: "{{chapters}} chapters and {{scenes}} scenes have no stable id yet: the network then names them by their number, which renaming or reordering would break.",
+      action: "Give them stable ids",
+      done: "Every chapter and scene has its stable id: links survive renaming and reordering.",
+      partly: "Some files were left as they are: {{problems}}",
+      conflict: "The book changed meanwhile: nothing was written. Try again.",
+    },
     title: "Network",
     intro: "The threads, arcs, knowledge and causes of the book as one structure, the narrative graph, read from its files. Every view below comes from it; nothing is saved except what you change.",
     loading: "Reading the network of the book…",

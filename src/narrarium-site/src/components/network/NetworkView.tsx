@@ -13,6 +13,7 @@ import { NetworkMatrix } from "@/components/network/NetworkMatrix";
 import { NetworkTimelines } from "@/components/network/NetworkTimelines";
 import { ThreadPointsEditor } from "@/components/network/ThreadPointsEditor";
 import { ThreadsUpgrade } from "@/components/network/ThreadsUpgrade";
+import { StableIdsAction } from "@/components/network/StableIdsAction";
 import { useNarrativeNetwork } from "@/network/useNarrativeNetwork";
 import { editableThreads, threadsNeedUpgrade, type NetworkLoopTarget } from "@/network/networkWrites";
 import type { BookEntry } from "@/types/settings";
@@ -101,6 +102,7 @@ export function NetworkView({ book, branch, refreshKey, language: languageProp, 
           {canEdit && store && data.threadsFile && threadsNeedUpgrade(data) && (
             <ThreadsUpgrade key={data.threadsFile.hash} store={store} file={data.threadsFile} repair={data.sources.threads.value.schemaVersion >= 2} onDone={written} onReload={reload} />
           )}
+          {canEdit && store && <StableIdsAction store={store} refreshKey={refreshKey} onDone={written} />}
           <NetworkTabs id={tabsId} selected={tab} onSelect={setTab} />
           <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${tab}`} tabIndex={0} className="min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {tab === "matrix" && (
