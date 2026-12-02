@@ -90,7 +90,7 @@ A chapter can follow another choice than the book's: under **Different choices f
 
 **Work on what exists** starts editorial runs on what you select: **The Synopsis (every entry that exists)** and the **Written chapters** you tick. **Show the plan** lists the runs and their calls, and the frozen chapters it leaves alone. When some result would be applied without your choice, tick the authorisation. **Start N runs** starts them; follow them in the Studio and in the autopilot.
 
-When you ask for a design and the book has no description, the autopilot first writes one with an editorial run. If you let the Director choose, the design goes on from the chosen description by itself; otherwise the description waits for you as a draft.
+When the autopilot starts on a book that has no description yet, it first proposes one with an editorial run on the overview of the work. If you let the Director choose (**The Director chooses** or **Replace with the autopilot's version**, for **Description and Synopsis**), the planning goes on from the chosen description by itself; otherwise the description waits for you as a draft in the Studio. The run of the entry of a chapter already written says that a change of the entry stays an alternative in the drafts, and that using it leaves the prose of that chapter to rewrite.
 
 ## Configure the auditors and run the Audit
 
@@ -130,14 +130,14 @@ When the Director of a run asks for research, it goes through **Deep Research** 
 
 The **Narrative network**, under **Planning**, shows the book's threads, arcs, knowledge and causes as one structure, read from the book's files:
 
-- **Matrix**: threads and arcs by chapter, with filters; a cell shows its points, and **Edit the points of «…»** changes them;
+- **Matrix**: threads and arcs by chapter, with filters; a cell shows its points, and **Edit «…» and its points** changes the thread and its points;
 - **Graph**: **Find a node** and see what is linked to it, up to four **Levels** away;
 - **Timelines**: who knows what, the reveals of the secrets, and what causes what in the story's time;
 - **Issues**: the checks, such as payoffs before setups, threads never paid, or reveals before their time. **Mark intentional** records why one is wanted (for a payoff before its setup, a reveal before its time or a thread left open); **Start a loop** and **Propose a solution** open an editorial run on it;
 - **Curve**: the planned emotional curve beside what simulated and real readers felt, indicative;
 - **Impact**: **Find what changes**, then **What would it touch?** before you remove a character or rewrite a chapter.
 
-A thread can now have many points: setups, clues, red herrings, reminders, payoffs. If your threads are still in the old format, **Upgrade the threads to the multi-point format** converts them without losing anything; the Bible keeps editing their first setup and last payoff as before, and lists every point below them. **Give them stable ids** gives the chapters and scenes a stable id, so that the network survives renaming and reordering. **Network of this chapter**, next to a chapter, says what leads to it, what it must plant, recall and pay off, and what it must not reveal yet.
+A thread can have many points: setups, clues, red herrings, reminders, payoffs. The Bible lists every thread with all its points in reading order: **Add the thread**, under **New thread**, adds one, and **Edit «…» and its points** changes its title, kind, priority, status, description and points. The threads are read only in the multi-point format of `bible/threads.md` (`schema_version: 2`): a file in another format is not converted, and the Bible and the network say why instead of showing or changing its threads. **Give them stable ids** gives the chapters and scenes a stable id, so that the network survives renaming and reordering. **Network of this chapter**, next to a chapter, says what leads to it, what it must plant, recall and pay off, and what it must not reveal yet.
 
 An **alternative** is a copy of the book you can change freely (a tragic ending, another chapter, another structure) without touching the book. In **Studio**, under **Alternatives**:
 

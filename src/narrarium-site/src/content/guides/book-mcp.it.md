@@ -4,7 +4,7 @@ Ogni libro sul tuo server personale può avere il suo **Server MCP**: un indiriz
 
 ## Dove si trova
 
-Apri il libro e vai in **Impostazioni libro**: la sezione **Server MCP** è in fondo alla pagina. Ciò che cambi lì vale subito sul server, senza **Salva**. La sezione è per un libro che sta sul tuo server personale (spostalo lì da **Dove gira**, nella pagina **In diretta** del suo autopilot); per ogni altro libro ha una riga con la strada per **Impostazioni** → **Server personale**. Un server troppo vecchio per averlo lo dice: aggiornalo dalle stesse impostazioni.
+Apri il libro e vai in **Impostazioni libro**: la sezione **Server MCP** è in fondo alla pagina. Ciò che cambi lì vale subito sul server, senza **Salva**. La sezione è per un libro che sta sul tuo server personale (spostalo lì da **Dove gira**, nella pagina **In diretta** del suo autopilot); per ogni altro libro ha una riga con la strada per **Impostazioni** → **Server personale**.
 
 ## Accenderlo
 

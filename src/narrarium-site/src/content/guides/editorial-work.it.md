@@ -90,7 +90,7 @@ Un capitolo può seguire una scelta diversa da quella del libro: in **Scelte div
 
 **Lavora su ciò che esiste** avvia giri editoriali su ciò che selezioni: **La Sinossi (ogni voce che esiste)** e i **Capitoli scritti** che spunti. **Mostra il piano** elenca i giri e le loro chiamate, e i capitoli congelati che lascia stare. Se qualche risultato verrebbe applicato senza la tua scelta, spunta l'autorizzazione. **Avvia N giri** li avvia; seguili nello Studio e nell'autopilot.
 
-Quando chiedi un progetto e il libro non ha una descrizione, l'autopilot prima ne scrive una con un giro editoriale. Se hai lasciato scegliere al Direttore, il progetto prosegue da solo dalla descrizione scelta; altrimenti la descrizione ti aspetta come bozza.
+Quando l'autopilot parte su un libro che non ha ancora una descrizione, prima ne propone una con un giro editoriale sulla visione d'insieme dell'opera. Se hai lasciato scegliere al Direttore (**Sceglie il Direttore** o **Sostituisci con la versione dell'autopilot**, per **Descrizione e Sinossi**), la pianificazione prosegue da sola dalla descrizione scelta; altrimenti la descrizione ti aspetta come bozza nello Studio. Il giro della voce di un capitolo già scritto dice che una modifica della voce resta un'alternativa nelle bozze, e che usarla lascia da riscrivere la prosa di quel capitolo.
 
 ## Configura gli auditor e usa l'Audit
 
@@ -130,14 +130,14 @@ Quando il Direttore di un giro chiede una ricerca, passa da **Deep Research** (*
 
 La **Rete narrativa**, in **Pianificazione**, mostra fili, archi, conoscenze e cause del libro come un'unica struttura, letta dai file del libro:
 
-- **Matrice**: fili e archi capitolo per capitolo, con i filtri; una cella mostra i suoi punti, e **Modifica i punti di «…»** li cambia;
+- **Matrice**: fili e archi capitolo per capitolo, con i filtri; una cella mostra i suoi punti, e **Modifica «…» e i suoi punti** cambia il filo e i suoi punti;
 - **Grafo**: **Trova un nodo** e guarda che cosa vi è collegato, fino a quattro **Livelli** di distanza;
 - **Linee del tempo**: chi sa che cosa, le rivelazioni dei segreti, e che cosa causa che cosa nel tempo della storia;
 - **Problemi**: i controlli, come risoluzioni prima delle preparazioni, fili mai chiusi o rivelazioni anticipate. **Segna come voluto** registra perché uno è voluto (per una risoluzione prima della sua preparazione, una rivelazione anticipata o un filo lasciato aperto); **Avvia un giro editoriale** e **Proponi una soluzione** aprono un giro su quel problema;
 - **Curva**: la curva emotiva prevista accanto a ciò che hanno provato i lettori simulati e quelli reali, indicativa;
 - **Impatto**: **Trova che cosa cambia**, poi **Che cosa toccherebbe?** prima di togliere un personaggio o riscrivere un capitolo.
 
-Ora un filo può avere molti punti: preparazioni, indizi, false piste, promemoria, risoluzioni. Se i tuoi fili sono ancora nel formato vecchio, **Porta i fili al formato a più punti** li converte senza perdere nulla; la Bibbia continua a modificarne la prima preparazione e l'ultima risoluzione come prima, ed elenca sotto tutti i loro punti. **Dai loro identificativi stabili** dà ai capitoli e alle scene un identificativo stabile, perché la rete regga a rinomine e riordini. **Rete di questo capitolo**, accanto a un capitolo, dice che cosa porta a esso, che cosa deve preparare, richiamare e risolvere, e che cosa non deve ancora rivelare.
+Un filo può avere molti punti: preparazioni, indizi, false piste, promemoria, risoluzioni. La Bibbia elenca ogni filo con tutti i suoi punti in ordine di lettura: **Aggiungi il filo**, sotto **Nuovo filo**, ne aggiunge uno, e **Modifica «…» e i suoi punti** ne cambia titolo, tipo, priorità, stato, descrizione e punti. I fili si leggono solo nel formato a più punti di `bible/threads.md` (`schema_version: 2`): un file in un altro formato non viene convertito, e la Bibbia e la rete dicono perché invece di mostrarne o cambiarne i fili. **Dai loro identificativi stabili** dà ai capitoli e alle scene un identificativo stabile, perché la rete regga a rinomine e riordini. **Rete di questo capitolo**, accanto a un capitolo, dice che cosa porta a esso, che cosa deve preparare, richiamare e risolvere, e che cosa non deve ancora rivelare.
 
 Un'**alternativa** è una copia del libro che puoi cambiare liberamente (un finale tragico, un altro capitolo, un'altra struttura) senza toccare il libro. Nello **Studio**, in **Alternative**:
 

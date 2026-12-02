@@ -4,7 +4,7 @@ Every book on your personal server can have its own **MCP server**: an address o
 
 ## Where it is
 
-Open the book and go to **Book settings**: the **MCP server** section is at the bottom of the page. What you change there applies at once on the server, without **Save**. The section is for a book that is on your personal server (move it there from **Where it runs**, on the **Live** page of its autopilot); for any other book it has one line with the way to **Settings** → **Personal server**. A server too old for it says so: update it from the same settings.
+Open the book and go to **Book settings**: the **MCP server** section is at the bottom of the page. What you change there applies at once on the server, without **Save**. The section is for a book that is on your personal server (move it there from **Where it runs**, on the **Live** page of its autopilot); for any other book it has one line with the way to **Settings** → **Personal server**.
 
 ## Switch it on
 
