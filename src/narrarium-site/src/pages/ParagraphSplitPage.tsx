@@ -69,7 +69,7 @@ export function ParagraphSplitPage() {
 
   const draftPath = useMemo(() => {
     if (!chapter || !paragraph) return "";
-    return paragraph.draftPath ?? `${chapter.path}/drafts/${paragraphSlug(paragraph.path)}.md`;
+    return paragraph.draftPath ?? `drafts/${chapter.slug}/${paragraphSlug(paragraph.path)}.md`;
   }, [chapter, paragraph]);
   const finalPath = paragraph?.path ?? "";
 

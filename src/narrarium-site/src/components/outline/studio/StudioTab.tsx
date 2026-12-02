@@ -32,6 +32,8 @@ const DesignRounds = lazy(() => import("@/components/outline/studio/DesignRounds
 const DesignHistory = lazy(() => import("@/components/outline/studio/DesignHistory"));
 const SynopsisReview = lazy(() => import("@/components/outline/studio/SynopsisReview"));
 const EditorialRunsSection = lazy(() => import("@/components/editorial/EditorialRunsSection"));
+const SynopsisDraftsCompare = lazy(() => import("@/components/compare/SynopsisDraftsCompare"));
+const PendingDraftsSummary = lazy(() => import("@/components/compare/PendingDraftsSummary"));
 
 export interface StudioTabProps {
   book: BookEntry;
@@ -209,6 +211,16 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
       <Suspense fallback={null}>
         <EditorialRunsSection book={book} branch={branch} entries={entries} chapters={editorialChapters} language={structure?.language} refreshKey={`${refreshKey}|${studioWrites}`} />
       </Suspense>
+
+      {/* The drafts the editorial runs made, beside the active versions: the author keeps, uses, asks the Director or combines (§11). */}
+      <div id="studio-drafts" className="space-y-3 scroll-mt-20">
+        <Suspense fallback={null}>
+          <PendingDraftsSummary book={book} branch={branch} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <SynopsisDraftsCompare book={book} branch={branch} source={source} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} onChanged={studioChanged} />
+        </Suspense>
+      </div>
 
       {(status.kind === "active" || status.kind === "ready") && status.rounds.length > 0 && (
         <section aria-labelledby="studio-rounds-title" className="space-y-2 rounded-2xl border border-layer bg-card p-4 shadow-sm">

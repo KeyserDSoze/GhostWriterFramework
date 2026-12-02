@@ -2,7 +2,7 @@ import {
   readFileWithSha,
   mutateTextFilesAtomically,
 } from "@/github/githubClient";
-import { parseDocument, stringify } from "yaml";
+import { isMap, parseDocument } from "yaml";
 import { sha256Text } from "@/repository/safeRepositoryMutation";
 
 export interface DraftFinalContext {
@@ -15,7 +15,7 @@ export interface DraftFinalContext {
   paragraphNumber: number;
   /** Final paragraph markdown path (chapters/<chapter>/NNN-slug.md). */
   finalPath: string;
-  /** Draft markdown path; if omitted it is derived from the final path. */
+  /** Draft markdown path; if omitted it is where the drafts are kept: drafts/<chapter>/NNN-slug.md. */
   draftPath?: string;
   /** Paragraph title used when a header must be (re)built. */
   title: string;
@@ -28,7 +28,12 @@ export type SwitchOutcome =
   | { action: "noop"; reason: "both-empty" | "source-empty" };
 
 interface DocParts {
+  path: string;
   frontmatter: Record<string, unknown>;
+  /** The frontmatter as it is written (`null`: the file has none): rewritten with its keys, order and comments kept. */
+  yaml: string | null;
+  /** Why the frontmatter cannot be read: such a file is never rewritten, its keys would be lost. */
+  error?: string;
   body: string;
   exists: boolean;
   hash: string | null;
@@ -38,27 +43,29 @@ function paragraphSlug(finalPath: string): string {
   return (finalPath.split("/").pop() ?? "").replace(/\.md$/i, "");
 }
 
-function splitDoc(raw: string): { fm: Record<string, unknown>; body: string } {
+function splitDoc(raw: string): { fm: Record<string, unknown>; yaml: string | null; error?: string; body: string } {
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
-  if (!match) return { fm: {}, body: raw.trim() };
-  let fm: Record<string, unknown> = {};
+  if (!match) return { fm: {}, yaml: null, body: raw.trim() };
+  const body = (match[2] ?? "").trim();
   try {
-    const parsed = parseDocument(match[1]).toJSON();
-    if (parsed && typeof parsed === "object") fm = parsed as Record<string, unknown>;
-  } catch {
-    fm = {};
+    const document = parseDocument(match[1]);
+    if (document.errors.length) return { fm: {}, yaml: match[1], error: document.errors[0].message.split("\n")[0], body };
+    if (document.contents !== null && !isMap(document.contents)) return { fm: {}, yaml: match[1], error: "it is not a mapping of keys and values", body };
+    const parsed = document.toJSON();
+    return { fm: parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {}, yaml: match[1], body };
+  } catch (error) {
+    return { fm: {}, yaml: match[1], error: error instanceof Error ? error.message.split("\n")[0] : String(error), body };
   }
-  return { fm, body: (match[2] ?? "").trim() };
 }
 
 async function readDoc(ctx: DraftFinalContext, path: string): Promise<DocParts> {
   try {
     const { content } = await readFileWithSha(ctx.token, ctx.owner, ctx.repo, ctx.branch, path);
-    const { fm, body } = splitDoc(content);
-    return { frontmatter: fm, body, exists: true, hash: await sha256Text(content) };
+    const { fm, yaml, error, body } = splitDoc(content);
+    return { path, frontmatter: fm, yaml, ...(error ? { error } : {}), body, exists: true, hash: await sha256Text(content) };
   } catch (err) {
     if (err && typeof err === "object" && "status" in err && (err as { status?: number }).status === 404) {
-      return { frontmatter: {}, body: "", exists: false, hash: null };
+      return { path, frontmatter: {}, yaml: null, body: "", exists: false, hash: null };
     }
     throw err;
   }
@@ -68,7 +75,7 @@ function isEmpty(doc: DocParts): boolean {
   return !doc.exists || doc.body.trim().length === 0;
 }
 
-/** Canonical frontmatter for a FINAL paragraph, preserving optional ghostwriter/title. */
+/** The canonical keys of a FINAL paragraph (with the source's ghostwriter/title); the file keeps its other keys. */
 function finalFrontmatter(ctx: DraftFinalContext, slug: string, source: Record<string, unknown>): Record<string, unknown> {
   const fm: Record<string, unknown> = {
     type: "paragraph",
@@ -81,7 +88,7 @@ function finalFrontmatter(ctx: DraftFinalContext, slug: string, source: Record<s
   return fm;
 }
 
-/** Canonical frontmatter for a DRAFT paragraph, preserving optional ghostwriter/title. */
+/** The canonical keys of a DRAFT paragraph (with the source's ghostwriter/title); the file keeps its other keys. */
 function draftFrontmatter(ctx: DraftFinalContext, slug: string, source: Record<string, unknown>): Record<string, unknown> {
   const fm: Record<string, unknown> = {
     type: "paragraph-draft",
@@ -96,16 +103,24 @@ function draftFrontmatter(ctx: DraftFinalContext, slug: string, source: Record<s
   return fm;
 }
 
-function buildDoc(fm: Record<string, unknown>, body: string): string {
-  return `---\n${stringify(fm).trim()}\n---\n\n${body.trim()}\n`;
+/**
+ * The text of a file rewritten with `body`: its frontmatter keeps every key it has (the uid, the summary, the author's own keys, with their order
+ * and comments), and the canonical keys of its kind are set. A file whose frontmatter cannot be read is refused: rewriting it would lose its keys.
+ */
+function buildDoc(target: DocParts, canonical: Record<string, unknown>, body: string): string {
+  if (target.error) throw new Error(`The frontmatter of ${target.path} cannot be read (${target.error}): correct it before switching the draft and the final, or its keys would be lost.`);
+  const document = parseDocument(target.yaml ?? "");
+  for (const [key, value] of Object.entries(canonical)) document.set(key, value);
+  return `---\n${String(document).trim()}\n---\n\n${body.trim()}\n`;
 }
 
 /**
  * Move/swap prose between a paragraph's draft and its final file.
  *
  * - If the destination is empty, the source prose is copied there (source kept intact).
- * - If both sides have prose, their bodies are swapped; each file keeps the canonical
- *   header for its own type so both remain valid draft/final files.
+ * - If both sides have prose, their bodies are swapped; each file keeps every key of its frontmatter
+ *   and the canonical keys for its own type, so both remain valid draft/final files.
+ * - A paragraph with no draft yet gets one in drafts/<chapter>/NNN-slug.md.
  *
  * @param direction "toFinal" moves the draft into the final; "toDraft" moves the final into the draft.
  */
@@ -114,7 +129,7 @@ export async function switchDraftAndFinal(
   direction: "toFinal" | "toDraft",
 ): Promise<SwitchOutcome> {
   const slug = paragraphSlug(ctx.finalPath);
-  const draftPath = ctx.draftPath ?? `${ctx.chapterPath}/drafts/${slug}.md`;
+  const draftPath = ctx.draftPath ?? `drafts/${ctx.chapterSlug}/${slug}.md`;
   const finalPath = ctx.finalPath;
 
   const [draft, final] = await Promise.all([readDoc(ctx, draftPath), readDoc(ctx, finalPath)]);
@@ -133,17 +148,17 @@ export async function switchDraftAndFinal(
   // Destination empty → promote (copy source prose, leave source intact).
   if (isEmpty(dest)) {
     if (direction === "toFinal") {
-      await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, [{ path: finalPath, content: buildDoc(finalFrontmatter(ctx, slug, source.frontmatter), source.body), expectedCurrentHash: final.hash }], `Promote draft to final: ${finalPath}`);
+      await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, [{ path: finalPath, content: buildDoc(final, finalFrontmatter(ctx, slug, source.frontmatter), source.body), expectedCurrentHash: final.hash }], `Promote draft to final: ${finalPath}`);
       return { action: "promoted-to-final" };
     }
-    await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, [{ path: draftPath, content: buildDoc(draftFrontmatter(ctx, slug, source.frontmatter), source.body), expectedCurrentHash: draft.hash }], `Copy final to draft: ${draftPath}`);
+    await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, [{ path: draftPath, content: buildDoc(draft, draftFrontmatter(ctx, slug, source.frontmatter), source.body), expectedCurrentHash: draft.hash }], `Copy final to draft: ${draftPath}`);
     return { action: "promoted-to-draft" };
   }
 
-  // Both non-empty → swap bodies, keeping each file's canonical header.
+  // Both non-empty → swap bodies, each file keeping its keys and the canonical header of its type.
   await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, [
-    { path: finalPath, content: buildDoc(finalFrontmatter(ctx, slug, draft.frontmatter), draft.body), expectedCurrentHash: final.hash },
-    { path: draftPath, content: buildDoc(draftFrontmatter(ctx, slug, final.frontmatter), final.body), expectedCurrentHash: draft.hash },
+    { path: finalPath, content: buildDoc(final, finalFrontmatter(ctx, slug, draft.frontmatter), draft.body), expectedCurrentHash: final.hash },
+    { path: draftPath, content: buildDoc(draft, draftFrontmatter(ctx, slug, final.frontmatter), final.body), expectedCurrentHash: draft.hash },
   ], `Swap draft/final: ${finalPath}`);
   return { action: "swapped" };
 }
