@@ -100,12 +100,20 @@ export function recordStep(input: EditorialRunState, step: EditorialStep, outcom
     if (outcome.decision.phase === "final-validate") round.final = outcome.decision;
     else round.decision = outcome.decision;
     const best = outcome.decision.bestCandidate;
-    if (best && state.candidates.some((candidate) => candidate.id === best)) state.proposed = best;
-    else if (round.candidate) state.proposed = round.candidate;
     if (outcome.decision.score !== null) {
-      const scored = state.candidates.find((candidate) => candidate.id === (outcome.decision!.phase === "final-validate" ? round.candidate : round.candidate));
+      const scored = state.candidates.find((candidate) => candidate.id === round.candidate);
       if (scored) scored.score = outcome.decision.score;
     }
+    if (best && state.candidates.some((candidate) => candidate.id === best)) {
+      state.proposed = best;
+      // The Director kept an earlier version over the round's own: a regression, recorded with what is known of it.
+      if (round.candidate && best !== round.candidate) {
+        const preferred = state.candidates.find((candidate) => candidate.id === best);
+        const setAside = state.candidates.find((candidate) => candidate.id === round.candidate);
+        const regression = { round: round.round, candidate: round.candidate, preferred: best, candidateScore: setAside?.score ?? null, preferredScore: preferred?.score ?? null, reason: outcome.decision.summary, at: now };
+        state.regressions = [...(state.regressions ?? []).filter((entry) => !(entry.round === regression.round && entry.candidate === regression.candidate)), regression];
+      }
+    } else if (round.candidate) state.proposed = round.candidate;
   }
   if (outcome.research?.length) state.research = [...state.research.filter((entry) => !outcome.research!.some((next) => next.id === entry.id)), ...outcome.research];
   if (outcome.researchDone) state.research = state.research.map((entry) => (entry.id === outcome.researchDone!.id ? outcome.researchDone! : entry));

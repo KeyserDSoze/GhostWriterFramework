@@ -242,6 +242,18 @@ export interface EditorialIdea {
   fingerprint: string;
 }
 
+export interface EditorialRegression {
+  round: number;
+  /** The version of the round, set aside. */
+  candidate: string;
+  /** The earlier version (or the base) the Director preferred. */
+  preferred: string;
+  candidateScore: number | null;
+  preferredScore: number | null;
+  reason: string;
+  at: string;
+}
+
 export interface EditorialReaderJudgement {
   reader: string;
   name: string;
@@ -344,6 +356,11 @@ export interface EditorialRunState {
   proposed?: string;
   /** What remains open for the author (questions, unresolved findings, decisions). */
   open: string[];
+  /**
+   * The regressions the Director saw (§18): a round whose new version was worse than an earlier one, which the Director kept instead — the round,
+   * the version set aside, the one preferred, the scores when given (never invented), and why. Absent in runs that had none.
+   */
+  regressions?: EditorialRegression[];
   /** When the run is driven by an autopilot session, its run id (the lease is the autopilot's). */
   autopilotRun?: string;
   version: number;
