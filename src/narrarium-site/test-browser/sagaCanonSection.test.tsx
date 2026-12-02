@@ -1,0 +1,68 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { addBookToSaga, newSagaManifest, serializeSagaManifest } from "narrarium-engine";
+import i18n from "@/i18n";
+import "@/i18n/sagaCanon";
+import { SagaCanonSection } from "@/components/outline/bible/SagaCanonSection";
+import { useSettingsStore } from "@/store/settingsStore";
+import { DEFAULT_SETTINGS } from "@/types/settings";
+import { createLocalOnlyBook, resetLocalWorkspace } from "./helpers/localFirst";
+
+// The Story Bible of a volume shows the canon it inherits from its saga, each entry with where it lives, and the conflicts the author settles;
+// a book without a saga shows nothing of it (A04, A05).
+
+const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
+const SG = "sg-aaaaaaaaaaaa";
+const BK = "bk-111111111111";
+const NOW = new Date("2026-12-01T10:00:00.000Z");
+
+async function sagaWithVolume() {
+  let manifest = newSagaManifest({ title: "The Glass Cycle", language: "en", uid: SG });
+  manifest = addBookToSaga(manifest, { ref: `book:${BK}`, title: "The Harbor", publicationOrder: 1 }, NOW).manifest;
+  const saga = await createLocalOnlyBook("The Glass Cycle", [
+    { path: "saga.md", content: serializeSagaManifest(manifest) },
+    { path: "characters/orrin.md", content: "---\ntype: character\nid: character:orrin\nname: Orrin Hale\nsummary: The keeper of the wall.\n---\n" },
+    { path: "characters/mira.md", content: "---\ntype: character\nid: character:mira\nname: Mira Vale\n---\n" },
+  ]);
+  const volume = await createLocalOnlyBook("The Harbor", [
+    { path: "characters/mira.md", content: "---\ntype: character\nid: character:mira\nname: Mira Vale\nsummary: A second Mira.\n---\n" },
+  ]);
+  // The volume names its saga in book.md, as the saga page writes it.
+  const { createBrowserBookStore } = await import("@/autopilot/browserStore");
+  const store = createBrowserBookStore(volume.book, volume.branch);
+  const bookMd = (await store.read("book.md"))!;
+  await store.commit([{ path: "book.md", content: bookMd.content.replace(/^---\n/, `---\nuid: ${BK}\nsaga: saga:${SG}\n`), expectedHash: bookMd.hash }], "join");
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [{ ...saga.book, kind: "saga" }, { ...volume.book, sagaId: saga.book.id }] } });
+  return { saga, volume };
+}
+
+beforeEach(async () => {
+  await resetLocalWorkspace();
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+});
+
+afterEach(async () => {
+  cleanup();
+  await act(async () => { await i18n.changeLanguage("en"); });
+});
+
+describe.each(["en", "it"] as const)("the canon a volume inherits from its saga (%s)", (language) => {
+  beforeEach(async () => {
+    await act(async () => { await i18n.changeLanguage(language); });
+  });
+
+  it("lists the saga's entries with where they live, and the conflicts for the author", async () => {
+    const { volume } = await sagaWithVolume();
+    render(<SagaCanonSection book={volume.book} branch={volume.branch} refreshKey="1" language={language} />);
+    expect(await screen.findByText("Orrin Hale")).toBeInTheDocument();
+    expect(screen.getByText(t("sagaCanon.from", { saga: "The Glass Cycle" }))).toBeInTheDocument();
+    expect(await screen.findByText(t("sagaCanon.conflicts"))).toBeInTheDocument();
+  });
+
+  it("shows nothing for a book without a saga", async () => {
+    const plain = await createLocalOnlyBook("Alone");
+    const { container } = render(<SagaCanonSection book={plain.book} branch={plain.branch} refreshKey="1" language={language} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(container.textContent).toBe("");
+  });
+});

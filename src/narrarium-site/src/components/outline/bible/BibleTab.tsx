@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 const DesignTable = lazy(() => import("@/components/outline/bible/DesignTable"));
 const ConstitutionSection = lazy(() => import("@/components/outline/bible/ConstitutionSection").then((module) => ({ default: module.ConstitutionSection })));
+const SagaCanonSection = lazy(() => import("@/components/outline/bible/SagaCanonSection").then((module) => ({ default: module.SagaCanonSection })));
 
 export interface BibleTabProps {
   bookId: string;
@@ -101,6 +102,12 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
         <Suspense fallback={<Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}>
           <ConstitutionSection source={source} refreshKey={refreshKey} language={language} onSaved={reload} />
         </Suspense>
+        {/* A volume of a saga: the canon it inherits, with where it lives (nothing for a book without a saga). */}
+        {book && branch && (
+          <Suspense fallback={null}>
+            <SagaCanonSection book={book} branch={branch} refreshKey={refreshKey} language={language} />
+          </Suspense>
+        )}
       </Section>
 
       <Section id={SECTION_IDS.premise} title={t("design.bible.sections.premise")}>

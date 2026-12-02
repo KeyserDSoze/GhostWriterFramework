@@ -11,8 +11,6 @@ import {
   readStoredAutopilot,
   registerWildcardsPlateauBreaker,
   registerEditorialServices,
-  SAGA_FILE,
-  readSagaManifest,
   sagaContextProvider,
   remoteBookStore,
   resolveAiCandidates,
@@ -63,8 +61,7 @@ import "@/autopilot/taskCosts";
 import { usePlanningContinuationStore } from "@/autopilot/planningContinuationStore";
 import { useQualityReviewStore } from "@/autopilot/qualityReviewStore";
 import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
-import { isSagaEntry } from "@/saga/sagaCatalog";
-import { workingCopyBranch } from "@/saga/sagaPorts";
+import { openSagaByRef } from "@/saga/sagaOpen";
 import { selectAutopilotControl } from "@/autopilot/control";
 import { HandoverCoordinator, HandoverConsentError, type HandoverConsent, type HandoverOptions, type HandoverPorts, type HandoverRequest, type HandoverSide, type RunInspection, type RunOutcome } from "@/autopilot/handover";
 import { setAutopilotHost } from "@/autopilot/host";
@@ -131,25 +128,16 @@ registerEditorialServices((bookId) => {
   const branch = resolveBookBranch(book);
   const port = () => import("@/research/editorialPort").then((module) => module.browserResearchPort({ book, branch, settings: () => useSettingsStore.getState().settings }));
   // The saga of the book, as the agents of its runs are told it: only a saga of this library, opened from its working copy on this device, whose
-  // manifest is the one the book names; the volumes it lists are the ones the author may open (her own saga). Never guessed from the files.
+  // manifest is the one the book names (`openSagaByRef`); the volumes it lists are the ones the author may open (her own saga). Never guessed.
   let members: ReadonlySet<string> = new Set();
   const saga = sagaContextProvider({
     bookStore: createBrowserBookStore(book, branch),
     allowedBooks: () => members,
     sagaStore: async (ref) => {
-      const uid = ref.replace(/^saga:/, "");
-      for (const entry of useSettingsStore.getState().settings.books.filter((candidate) => isSagaEntry(candidate))) {
-        const sagaBranch = await workingCopyBranch(entry);
-        if (!sagaBranch) continue;
-        const store = createBrowserBookStore(entry, sagaBranch);
-        const file = await store.read(SAGA_FILE).catch(() => null);
-        if (!file) continue;
-        const manifest = readSagaManifest(file.content).value;
-        if (manifest.uid !== uid) continue;
-        members = new Set(manifest.books.map((volume) => volume.ref.replace(/^book:/, "")));
-        return store;
-      }
-      return null;
+      const opened = await openSagaByRef(ref);
+      if (!opened) return null;
+      members = new Set(opened.manifest.books.map((volume) => volume.ref.replace(/^book:/, "")));
+      return opened.store;
     },
   });
   return { research: { find: async (request) => (await port()).find(request), run: async (request, options) => (await port()).run(request, options) }, providers: { saga } };
