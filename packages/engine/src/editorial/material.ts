@@ -154,7 +154,11 @@ async function baseOf(store: BookStore, config: EditorialRunConfig, snapshot: Bo
       return entry ? { kind: "chapter-design", title: entry.title, text: entry.body, design: { ...(entry.frontmatter.design && typeof entry.frontmatter.design === "object" ? (entry.frontmatter.design as Record<string, unknown>) : {}) } } : undefined;
     case "scene-plan": {
       const plan = entry?.frontmatter.design && typeof entry.frontmatter.design === "object" ? (entry.frontmatter.design as Record<string, unknown>).scene_plan : undefined;
-      return Array.isArray(plan) && plan.length ? { kind: "scene-plan", scenes: plan.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object").map((item, index) => ({ ...item, id: String(item.id ?? `s${index + 1}`), title: String(item.title ?? ""), goal: String(item.goal ?? "") })) } : undefined;
+      if (Array.isArray(plan) && plan.length) return { kind: "scene-plan", scenes: plan.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object").map((item, index) => ({ ...item, id: String(item.id ?? `s${index + 1}`), title: String(item.title ?? ""), goal: String(item.goal ?? "") })) };
+      // A written chapter without a plan: its scenes are the plan to start from, each with its stable id (its uid, else its file), so that a new plan
+      // keeps them and says what it adds, removes and reorders (A15).
+      if (chapter?.paragraphs.length) return { kind: "scene-plan", scenes: chapter.paragraphs.map((paragraph) => ({ id: paragraph.uid ?? paragraph.slug, title: paragraph.title, goal: paragraph.summary ?? "", beats: [] })) };
+      return undefined;
     }
     case "prose":
     case "resolution": {

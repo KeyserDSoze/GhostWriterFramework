@@ -15,7 +15,7 @@ import { recordContributionIdeas, setIdeaStatus, type ContributionIdea } from ".
 import { loadOutline } from "./material.js";
 import { editorialUpstreamState } from "./dependencies.js";
 import type { EditorialPayload, OverviewPayload, ProsePayload } from "./payloads.js";
-import { applyProseEdits, renderPayload } from "./payloads.js";
+import { applyProseEdits, renderPayload, scenePlanChanges } from "./payloads.js";
 import { editorialPreset } from "./presets.js";
 import { readCandidateFile } from "./run-store.js";
 import type { EditorialIdea, EditorialRunState, EditorialVerdict } from "./types.js";
@@ -292,6 +292,16 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
     return { state: { ...state, status: "applied", open }, changes: [...merged.values()] };
   }
 
+  if (payload.kind === "scene-plan") {
+    // What the plan does to the scenes it started from (A15), said to the author with the draft.
+    const base = await loadPayload(ports.store, state, "base");
+    if (base?.kind === "scene-plan") {
+      const changes = scenePlanChanges(base.scenes, payload.scenes);
+      if (changes.added.length) say(`Scenes added: ${changes.added.join(", ")}.`, `Scene aggiunte: ${changes.added.join(", ")}.`);
+      if (changes.removed.length) say(`Scenes removed: ${changes.removed.join(", ")} (their text stays until you choose).`, `Scene tolte: ${changes.removed.join(", ")} (il loro testo resta finché non scegli).`);
+      if (changes.reordered) say(`Scenes reordered: ${changes.kept.join(", ")}.`, `Scene riordinate: ${changes.kept.join(", ")}.`);
+    }
+  }
   if (["overview", "synopsis", "chapter-design", "scene-plan"].includes(preset.payload)) {
     const drafts = await synopsisDrafts(state, payload, outline, ports.store, now);
     changes.push(...drafts.changes);

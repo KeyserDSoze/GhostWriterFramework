@@ -14,6 +14,32 @@ import type { EditorialPayloadKind } from "./presets.js";
 export const PAYLOAD_TEXT_MAX = 6000;
 export const PAYLOAD_PROSE_MAX = 60_000;
 export const PAYLOAD_LIST_MAX = 60;
+/** A chapter's entry longer than this is prose, not a plan (A14). */
+export const DESIGN_ENTRY_MAX = 3000;
+/** Lines of dialogue written out that make a design a script (A14): dialogues are intentions. */
+export const DESIGN_DIALOGUE_LINES_MAX = 3;
+
+/** Every text of a design mapping, deep (the strings of its lists and records). */
+function designTexts(value: unknown, depth = 0): string[] {
+  if (depth > 4) return [];
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap((item) => designTexts(item, depth + 1));
+  if (value && typeof value === "object") return Object.values(value as Record<string, unknown>).flatMap((item) => designTexts(item, depth + 1));
+  return [];
+}
+
+/**
+ * Why a design is not a plan (A14): the entry is prose (longer than `DESIGN_ENTRY_MAX`), or it writes a conversation out (more than
+ * `DESIGN_DIALOGUE_LINES_MAX` lines of dialogue) instead of saying who speaks, what each wants and what passes.
+ */
+export function designProseProblems(texts: readonly string[]): string[] {
+  const problems: string[] = [];
+  const entry = texts[0] ?? "";
+  if (entry.length > DESIGN_ENTRY_MAX) problems.push(`the entry is ${entry.length} characters long: a design is a plan, not prose (at most ${DESIGN_ENTRY_MAX})`);
+  const dialogue = texts.join("\n").split(/\n+/).filter((line) => /^\s*(?:[—–]|-\s|«|“|"|„)/.test(line) && line.trim().length > 2).length;
+  if (dialogue > DESIGN_DIALOGUE_LINES_MAX) problems.push(`it writes ${dialogue} lines of dialogue out: give the dialogues as intentions (who speaks, what each wants or hides, what passes), never written`);
+  return problems;
+}
 export const PAYLOAD_CHAPTERS_MAX = 200;
 
 export interface OverviewPayload {
@@ -337,6 +363,7 @@ export function readMaterializerReply(value: unknown, kind: EditorialPayloadKind
     case "chapter-design": {
       const design = record(version.design);
       if (!Object.keys(design).length) problems.push("the design is missing");
+      problems.push(...designProseProblems([str(version.text, PAYLOAD_TEXT_MAX * 2), ...designTexts(design)]));
       payload = { kind, ...(str(version.title, 200) ? { title: str(version.title, 200) } : {}), ...(str(version.text) ? { text: str(version.text) } : {}), design };
       break;
     }
@@ -467,4 +494,13 @@ export function renderPayload(payload: EditorialPayload, options: { maxChars?: n
       break;
   }
   return truncate(lines.join("\n"), max);
+}
+
+/** What a new plan of scenes does to the plan it starts from (A15): the scenes it keeps (in its order), adds and removes, and whether it reorders the kept ones. */
+export function scenePlanChanges(before: ReadonlyArray<{ id: string }>, after: ReadonlyArray<{ id: string }>): { kept: string[]; added: string[]; removed: string[]; reordered: boolean } {
+  const was = before.map((scene) => scene.id);
+  const now = after.map((scene) => scene.id);
+  const kept = now.filter((id) => was.includes(id));
+  const keptBefore = was.filter((id) => now.includes(id));
+  return { kept, added: now.filter((id) => !was.includes(id)), removed: was.filter((id) => !now.includes(id)), reordered: kept.join("\n") !== keptBefore.join("\n") };
 }
