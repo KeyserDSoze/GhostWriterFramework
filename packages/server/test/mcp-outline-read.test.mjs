@@ -198,8 +198,8 @@ test("S9: what the autopilot does when the entry of a chapter it closed changes 
     await seededBook(client, "b", { chapters: 0 });
     // The entry of chapter 1 is one the autopilot wrote earlier and nobody touched: it binds nothing, and the run writes it again.
     await client.commitFiles("b", [await autopilotEntry(1, { title: "Chapter Title 1", body: "Event 1 happens and the story turns." })], "an entry the autopilot wrote");
-    // No idea is sent: the description of the book is then the one the autopilot writes from its concept.
-    await client.startAutopilot("b", { ...startOf(1), brief: { targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 } });
+    // The idea is sent with the start: it is the author's description (a book with no description would begin with the overview run, §9.1).
+    await client.startAutopilot("b", startOf(1));
     assert.equal((await finished(client, "b")).state.status, "completed");
     const status = await enableMcp(server, "b");
     const rpc = mcpClient(server, status.slug, await issueToken(server));
@@ -210,7 +210,7 @@ test("S9: what the autopilot does when the entry of a chapter it closed changes 
     assert.match(written.afterChange, /ask the author whether to rewrite the chapter/);
     const overview = done(await rpc.call("read_outline"));
     assert.deepEqual(overview.entries.map((item) => [item.number, item.origin, item.intact, item.written, item.frozen]), [[1, "autopilot", true, true, true]]);
-    assert.equal(overview.book.origin, "autopilot", "and the description of the book, from its concept");
+    assert.equal(overview.book.origin, "author", "and the description of the book is the idea the author started with");
 
     await client.updateAutopilotOptions("b", { frozenEdits: "auto" });
     assert.match((await entry()).afterChange, /rewrite the chapter to follow it, without asking/);

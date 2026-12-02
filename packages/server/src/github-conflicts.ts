@@ -3,8 +3,10 @@ import { copyFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   AUTOPILOT_ACTIVITY_FILE,
+  AUTOPILOT_CHECKPOINTS_DIRECTORY,
   AUTOPILOT_PLAN_FILE,
   AUTOPILOT_STATE_FILE,
+  EDITORIAL_RUNS_DIRECTORY,
   GITHUB_CONFLICT_CHOICES,
   GITHUB_CONFLICT_CODE,
   GITHUB_CONFLICTS_MAX_PAGE_LIMIT,
@@ -27,6 +29,16 @@ import { HttpError, badRequest } from "./errors.js";
 
 /** The autopilot's own files: one record (its state, its log, its plan), never asked about. */
 export const AUTOPILOT_FILES: readonly string[] = [AUTOPILOT_STATE_FILE, AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE];
+
+const EDITORIAL_CHECKPOINTS = new RegExp(`^${EDITORIAL_RUNS_DIRECTORY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/[^/]+/checkpoints/`);
+
+/**
+ * Whether a path is the autopilot's own: its three files, and the replies a run saved as they completed (D13), the autopilot's (`autopilot/checkpoints/…`)
+ * and a standalone editorial run's (`editorial/runs/<run>/checkpoints/…`). Nobody but a run writes them: a conflict in them is never the author's to decide.
+ */
+export function isAutopilotOwned(raw: string): boolean {
+  return AUTOPILOT_FILES.includes(raw) || raw.startsWith(`${AUTOPILOT_CHECKPOINTS_DIRECTORY}/`) || EDITORIAL_CHECKPOINTS.test(raw);
+}
 
 /** The mark the server leaves in `.git` while git changes the working copy in a way that must be undone if the process stops in the middle. */
 export const GIT_OPERATION_MARKER = "narrarium-operation";
@@ -123,6 +135,8 @@ export interface TrialMerge {
   conflicts: Conflict[];
   /** Both sides changed the autopilot's files: they are taken whole from one side (`autopilotSide`). */
   autopilotBoth: boolean;
+  /** The paths of the autopilot's own that git could not merge besides its three files (saved replies, see `isAutopilotOwned`): they come from the same side. */
+  autopilotPaths?: string[];
   ahead: number;
   behind: number;
 }
@@ -305,6 +319,7 @@ export async function trialMerge(runner: GitRunner, server: string, github: stri
   const { tree, stages } = options.mergeTree ? await mergeTreeTrial(runner, server, github) : await worktreeTrial(runner, github);
   const conflicts: Conflict[] = [];
   let autopilotConflict = false;
+  const autopilotPaths: string[] = [];
   // A file on one side where the other has a folder: git moves the file aside, to `path~side`, a name neither side has.
   const suspects = [...stages.keys()].filter((raw) => raw.includes("~"));
   const real = new Set<string>();
@@ -312,8 +327,9 @@ export async function trialMerge(runner: GitRunner, server: string, github: stri
   const folders = new Map<string, string[]>();
   for (const staged of stages.values()) {
     const { raw } = staged;
-    if (AUTOPILOT_FILES.includes(raw)) {
+    if (isAutopilotOwned(raw)) {
       autopilotConflict = true;
+      if (!AUTOPILOT_FILES.includes(raw)) autopilotPaths.push(raw);
       continue;
     }
     if (raw.includes("~") && !real.has(raw)) {
@@ -357,7 +373,7 @@ export async function trialMerge(runner: GitRunner, server: string, github: stri
     const [mine, theirs] = await Promise.all([autopilotChanged(runner, base, server), autopilotChanged(runner, base, github)]);
     autopilotBoth = [...mine].some((file) => theirs.has(file));
   }
-  return { server, github, tree, conflicts, autopilotBoth, ahead, behind };
+  return { server, github, tree, conflicts, autopilotBoth, ...(autopilotPaths.length ? { autopilotPaths: autopilotPaths.sort() } : {}), ahead, behind };
 }
 
 /** What the conflicts are, version by version: the same conflicts give the same fingerprint, a change of any of them another. */
@@ -396,8 +412,8 @@ export async function autopilotSide(runner: GitRunner, server: string, github: s
 
 /**
  * The tree of a resolution: the merge, with every conflict the version chosen (`decide`; the server's for one that is not resolvable, and the server's
- * whole folder or file for a file that met a folder) and the autopilot's three files from `autopilotFrom` when both sides changed them. Built in a
- * temporary index: the working copy and its index are not touched.
+ * whole folder or file for a file that met a folder) and the autopilot's three files from `autopilotFrom` when both sides changed them, with the saved
+ * replies that conflict (`autopilotPaths`). Built in a temporary index: the working copy and its index are not touched.
  */
 export async function resolutionTree(runner: GitRunner, trial: TrialMerge, decide: (conflict: Conflict) => GithubConflictChoice, autopilotFrom?: GithubConflictChoice): Promise<string> {
   if (!trial.tree) throw new Error("There is no merge to resolve.");
@@ -426,7 +442,8 @@ export async function resolutionTree(runner: GitRunner, trial: TrialMerge, decid
     }
     if (autopilotFrom) {
       const revision = autopilotFrom === "server" ? trial.server : trial.github;
-      for (const file of AUTOPILOT_FILES) {
+      // The three files, and the saved replies git could not merge (a reply only one side saved is merged as any file): from the side whose state is kept.
+      for (const file of [...AUTOPILOT_FILES, ...(trial.autopilotPaths ?? [])]) {
         const entry = (await treeEntries(runner, revision, file)).find((candidate) => candidate.raw === file);
         if (entry) set(entry.mode, entry.oid, file);
         else drop(file);

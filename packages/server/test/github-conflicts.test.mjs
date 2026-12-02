@@ -463,6 +463,44 @@ test("J3: a book whose only conflict is in the autopilot's files has nothing to 
   }, { files: { ...seedBookFilesWithChapters(), ...BASE_FILES, ...AUTOPILOT } });
 });
 
+/** A reply an autopilot saved as it completed (D13): a file of the autopilot's own, written once by the host that made the call. */
+const AUTOPILOT_REPLY = "autopilot/checkpoints/0123456789abcdef/req_0123456789abcdef.json";
+/** A reply the driver of a standalone editorial run saved: the run's own scratch, beside its `run.json`. */
+const EDITORIAL_REPLY = "editorial/runs/run-abc123/checkpoints/fedcba9876543210/req_fedcba9876543210.json";
+const replyFile = (requestId, side) => `${JSON.stringify({ type: "ai-reply-checkpoint", version: 1, requestId, label: "autopilot:write:1.1", occurrence: 1, promptHash: "h", capability: "autopilot", at: "2026-03-02T10:00:00.000Z", response: { text: `the reply ${side} received` } }, null, 2)}\n`;
+const replies = (side) => ({ [AUTOPILOT_REPLY]: replyFile("req_0123456789abcdef", side), [EDITORIAL_REPLY]: replyFile("req_fedcba9876543210", side) });
+
+test("J3: the saved replies of the autopilot and of an editorial run are the autopilot's own: a conflict in them is never asked about, and they come from the side that keeps the autopilot's files", async () => {
+  for (const newer of ["server", "github"]) {
+    await scenario(async ({ client, seeded, folder }) => {
+      await onServer(folder, { "autopilot/state.json": stateFile(newer === "server" ? "2026-03-03T10:00:00.000Z" : "2026-03-02T10:00:00.000Z", "server"), ...replies("server"), [ONE]: "server one\n" });
+      await onGithub(seeded, { "autopilot/state.json": stateFile(newer === "github" ? "2026-03-03T10:00:00.000Z" : "2026-03-02T10:00:00.000Z", "github"), ...replies("github"), [ONE]: "github one\n" });
+      const listed = await client.listGithubConflicts("gh");
+      assert.deepEqual(listed.conflicts.map((entry) => entry.path), [ONE], `${newer}: only the author's scene is asked about, never a saved reply`);
+      assert.equal(listed.total, 1);
+      assert.equal(listed.autopilotFiles, newer);
+      const answer = await client.resolveGithubConflicts("gh", { default: "github", fingerprint: listed.fingerprint });
+      assert.equal(answer.autopilotFiles, newer);
+      assert.equal(await readFile(path.join(folder, ONE), "utf8"), "github one\n", "the author's choice");
+      for (const [file, content] of Object.entries(replies(newer))) assert.equal(await readFile(path.join(folder, file), "utf8"), content, `${newer}: ${file} comes whole from the side whose autopilot files are kept, never with conflict markers`);
+      assert.equal(git(folder, "status", "--porcelain"), "");
+    }, { files: { ...seedBookFilesWithChapters(), ...BASE_FILES, ...AUTOPILOT } });
+  }
+  // Only saved replies conflict: there is nothing for the author to resolve, and a sync merges the two sides by itself, the replies of the newer state kept.
+  await scenario(async ({ client, seeded, folder }) => {
+    await onServer(folder, { "autopilot/state.json": stateFile("2026-03-05T10:00:00.000Z", "server"), [AUTOPILOT_REPLY]: replyFile("req_0123456789abcdef", "server") });
+    await onGithub(seeded, replies("github"));
+    const listed = await client.listGithubConflicts("gh");
+    assert.deepEqual([listed.conflicts, listed.total, listed.autopilotFiles], [[], 0, "server"]);
+    assert.equal((await attempt(() => client.resolveGithubConflicts("gh", { default: "github", fingerprint: listed.fingerprint }))).code, "not_conflicted");
+    const synced = await client.syncGitHub("gh");
+    assert.equal(synced.lastSync.ok, true);
+    assert.equal(await readFile(path.join(folder, AUTOPILOT_REPLY), "utf8"), replyFile("req_0123456789abcdef", "server"), "the reply of the side whose state is newer");
+    assert.equal(await readFile(path.join(folder, EDITORIAL_REPLY), "utf8"), replyFile("req_fedcba9876543210", "github"), "a reply only one side saved is merged as any file");
+    assert.equal(git(seeded.origin, "rev-parse", "main"), git(folder, "rev-parse", "HEAD"));
+  }, { files: { ...seedBookFilesWithChapters(), ...BASE_FILES, ...AUTOPILOT } });
+});
+
 // ---------------------------------------------------------------------------------------------
 // The run
 // ---------------------------------------------------------------------------------------------

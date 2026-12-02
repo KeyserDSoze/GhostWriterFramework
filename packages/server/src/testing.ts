@@ -43,6 +43,7 @@ export * from "./process-identity.js";
 export * from "./autostart.js";
 export * from "./network.js";
 export * from "./ai-approval.js";
+export { ResearchEgress, ServerResearch, serverResearchKeys, serverResearchNetwork } from "./research.js";
 export * from "./spend.js";
 export * from "./admin-client.js";
 export * from "./admin-log.js";

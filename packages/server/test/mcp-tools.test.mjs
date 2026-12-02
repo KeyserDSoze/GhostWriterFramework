@@ -253,7 +253,11 @@ test("S7: create_chapter and create_paragraph add a chapter and its scenes in th
     assert.deepEqual([chapter.created, chapter.path, chapter.slug, chapter.number], [true, "chapters/003-the-tide/chapter.md", "003-the-tide", 3]);
     const file = await onDisk(server, chapter.path);
     assert.equal(chapter.hash, sha(file));
-    assert.deepEqual(parseMarkdown(file).frontmatter, { type: "chapter", id: "chapter:003-the-tide", number: 3, title: "The Tide", summary: "The water goes out.", pov: ["mira"], canon: "draft" });
+    // D16: a new chapter has its stable uid from the start (and a scene too), so that nothing depends on its number.
+    const { uid: chapterUid, ...chapterFields } = parseMarkdown(file).frontmatter;
+    assert.match(String(chapterUid), /^ch-[0-9a-z]{12}$/);
+    assert.equal(chapter.uid, chapterUid);
+    assert.deepEqual(chapterFields, { type: "chapter", id: "chapter:003-the-tide", number: 3, title: "The Tide", summary: "The water goes out.", pov: ["mira"], canon: "draft" });
     assert.equal(parseMarkdown(file).body, "# The Tide");
     assert.equal(lastCommit(server), "MCP (Claude Code): create chapter 003-the-tide");
     assert.equal(commitCount(server), before + 1, "one commit");
@@ -262,7 +266,10 @@ test("S7: create_chapter and create_paragraph add a chapter and its scenes in th
     const scene = done(await rpc.call("create_paragraph", { chapter: "003-the-tide", title: "Low Water", body: "The tide went out.\n\nBoats leaned on the mud.", summary: "The tide leaves.", viewpoint: "mira" }));
     assert.deepEqual([scene.created, scene.path, scene.slug, scene.number], [true, "chapters/003-the-tide/001-low-water.md", "001-low-water", 1]);
     const sceneFile = await onDisk(server, scene.path);
-    assert.deepEqual(parseMarkdown(sceneFile).frontmatter, { type: "paragraph", id: "paragraph:003-the-tide:001-low-water", chapter: "chapter:003-the-tide", number: 1, title: "Low Water", summary: "The tide leaves.", viewpoint: "mira", canon: "draft" });
+    const { uid: sceneUid, ...sceneFields } = parseMarkdown(sceneFile).frontmatter;
+    assert.match(String(sceneUid), /^sc-[0-9a-z]{12}$/);
+    assert.equal(scene.uid, sceneUid);
+    assert.deepEqual(sceneFields, { type: "paragraph", id: "paragraph:003-the-tide:001-low-water", chapter: "chapter:003-the-tide", number: 1, title: "Low Water", summary: "The tide leaves.", viewpoint: "mira", canon: "draft" });
     assert.equal(parseMarkdown(sceneFile).body, "The tide went out.\n\nBoats leaned on the mud.");
     assert.equal(lastCommit(server), "MCP (Claude Code): create scene 003-the-tide/001-low-water");
     const next = done(await rpc.call("create_paragraph", { chapter: "3", title: "High Water", body: "It came back." }));

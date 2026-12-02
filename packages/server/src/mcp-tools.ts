@@ -8,6 +8,7 @@ import { QUALITY_READ_TOOLS, QUALITY_WRITE_TOOLS } from "./mcp-quality.js";
 import { READ_TOOLS } from "./mcp-read.js";
 import { WRITE_TOOLS } from "./mcp-write.js";
 import { EDITORIAL_READ_TOOLS, EDITORIAL_RUN_TOOLS } from "./mcp-editorial.js";
+import { RESEARCH_READ_TOOLS, RESEARCH_RUN_TOOLS } from "./mcp-research.js";
 
 /**
  * Every tool of a book's MCP, in the order `tools/list` gives them: what reads (`read`), then what changes the book (`write`), then what steers
@@ -24,9 +25,9 @@ import { EDITORIAL_READ_TOOLS, EDITORIAL_RUN_TOOLS } from "./mcp-editorial.js";
  * `read_findings`, and `decide_finding`) come after the tools of their permission too.
  */
 export const TOOLS: readonly McpTool[] = [
-  ...READ_TOOLS, ...OUTLINE_READ_TOOLS, ...BIBLE_READ_TOOLS, ...EDITORIAL_READ_TOOLS, ...GRAPH_READ_TOOLS, ...MEMORY_READ_TOOLS, ...QUALITY_READ_TOOLS,
+  ...READ_TOOLS, ...OUTLINE_READ_TOOLS, ...BIBLE_READ_TOOLS, ...EDITORIAL_READ_TOOLS, ...GRAPH_READ_TOOLS, ...MEMORY_READ_TOOLS, ...QUALITY_READ_TOOLS, ...RESEARCH_READ_TOOLS,
   ...WRITE_TOOLS, ...OUTLINE_WRITE_TOOLS, ...BIBLE_WRITE_TOOLS, ...GRAPH_WRITE_TOOLS, ...MEMORY_WRITE_TOOLS, ...QUALITY_WRITE_TOOLS,
-  ...RUN_TOOLS, ...EDITORIAL_RUN_TOOLS,
+  ...RUN_TOOLS, ...EDITORIAL_RUN_TOOLS, ...RESEARCH_RUN_TOOLS,
 ];
 
 export const toolNamed = (name: string): McpTool | undefined => TOOLS.find((tool) => tool.name === name);

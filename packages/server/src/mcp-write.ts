@@ -1,4 +1,7 @@
 import { CANON_DIRECTORIES, canonPath, canonSlug, chapterFilePath, chapterId, chapterSlug, keepChapterFreeze, paragraphFilePath, paragraphId, paragraphSlug, parseChapterFilePath, renderMarkdown, sha256Hex, type BookFileContent, type BookSnapshot, type CanonKind, type ChapterInfo, type MarkdownDocument } from "narrarium-engine";
+import { OutlineReader, newUid, uidForNewChapter } from "narrarium-engine";
+import { isBookConflictError, type BookFileChange } from "narrarium-engine";
+import { isScriptLedgerValidationError, isScriptPath, scriptLedgerRefreshChanges, scriptMutationChanges, SCRIPT_LEDGER_PATH, touchesScriptLedger } from "narrarium-engine/script";
 import { judgePath } from "./mcp-policy.js";
 import { choice, free, integer, list, shape, string, type JsonSchema } from "./mcp-schema.js";
 import { asString, changesNothing, checkSeen, composeDocument, conflictError, expectedHashOf, findCanon, findChapter, findScene, json, openForEdit, pick, plain, replacePassage, shorten, ToolError, type McpTool, type ToolContext, type ToolResult } from "./mcp-kit.js";
@@ -26,6 +29,33 @@ function ghostwriterOf(snapshot: BookSnapshot, value: unknown): string | undefin
 }
 
 const trimmed = (value: unknown): string | undefined => asString(value)?.trim();
+
+/**
+ * The changes of a write with the script ledger that goes with them, in the same commit (B20): a script goes through the engine's one save path for
+ * scripts (refused when it brings new errors into the script, with their lines; an error the book already had never blocks it), and a write of what
+ * the ledger reads (a secret, a chapter's chapter.md) carries the regenerated ledger. Anything else is committed as it is.
+ */
+async function withScriptLedger(context: ToolContext, changes: BookFileChange[]): Promise<{ changes: BookFileChange[]; ledger?: { path: string; updated: boolean } }> {
+  if (!changes.some((change) => touchesScriptLedger(change.path))) return { changes };
+  try {
+    const planned = changes.some((change) => isScriptPath(change.path))
+      ? (await scriptMutationChanges(context.runtime.store, changes.map((change) => ({ path: change.path, content: change.content, ...(change.expectedHash !== undefined ? { expectedHash: change.expectedHash } : {}) })))).changes
+      : await scriptLedgerRefreshChanges(context.runtime.store, changes);
+    return { changes: planned, ledger: { path: SCRIPT_LEDGER_PATH, updated: planned.some((change) => change.path === SCRIPT_LEDGER_PATH) } };
+  } catch (error) {
+    if (isScriptLedgerValidationError(error)) {
+      throw new ToolError("invalid_script", `The script has problems it did not have before, so nothing was written: ${error.checks.map((check) => `${check.line ? `line ${check.line}: ` : ""}${check.message} [${check.code}]`).join("; ")}. Correct them and write it again.`);
+    }
+    if (isBookConflictError(error)) throw conflictError(error.path ?? changes[0]?.path ?? "the file");
+    throw error;
+  }
+}
+
+/** One commit of `changes` and of the script ledger that goes with them; answers the commit and what happened to the ledger. */
+async function commitWithLedger(context: ToolContext, changes: BookFileChange[], what: string): Promise<{ commit: string | undefined; ledger?: { path: string; updated: boolean } }> {
+  const planned = await withScriptLedger(context, changes);
+  return { commit: await context.commit(planned.changes, what), ...(planned.ledger ? { ledger: planned.ledger } : {}) };
+}
 
 /** A title or a name that is given: never empty (an empty one would take the key out of the file). */
 function named(value: unknown, what: string): string {
@@ -59,11 +89,14 @@ const createChapter: McpTool = {
     const slug = chapterSlug(number, title);
     const path = chapterFilePath(slug);
     if (pathTaken(snapshot, path)) throw new ToolError("already_exists", `${path} already exists: use update_chapter to change it, or choose another title or number.`);
-    const frontmatter = { type: "chapter", id: chapterId(slug), number, title, summary: trimmed(args.summary), pov: args.pov, ghostwriter: ghostwriterOf(snapshot, args.ghostwriter), canon: "draft" };
+    // D16: the chapter has its stable uid from the start: its Synopsis entry's (one identity in Design and Writing), else a new one.
+    const entry = await OutlineReader.of(context.runtime.store, snapshot).chapter(number).catch(() => null);
+    const uid = uidForNewChapter(entry, new Set(snapshot.chapters.flatMap((chapter) => (chapter.uid ? [chapter.uid] : []))));
+    const frontmatter = { type: "chapter", id: chapterId(slug), number, title, summary: trimmed(args.summary), pov: args.pov, ghostwriter: ghostwriterOf(snapshot, args.ghostwriter), uid, canon: "draft" };
     const content = renderMarkdown(frontmatter, asString(args.body) ?? `# ${title}`);
     context.touch(path);
     const commit = await context.commit([{ path, content, expectedHash: null }], `create chapter ${slug}`);
-    return json({ created: true, path, slug, number, hash: await sha256Hex(content), commit });
+    return json({ created: true, path, slug, number, uid, hash: await sha256Hex(content), commit });
   },
 };
 
@@ -126,11 +159,12 @@ const createParagraph: McpTool = {
     const slug = paragraphSlug(number, title);
     const path = paragraphFilePath(chapter.slug, slug);
     if (pathTaken(snapshot, path)) throw new ToolError("already_exists", `${path} already exists: use update_paragraph to change it, or choose another title or number.`);
-    const frontmatter = { type: "paragraph", id: paragraphId(chapter.slug, slug), chapter: `chapter:${chapter.slug}`, number, title, summary: trimmed(args.summary), viewpoint: trimmed(args.viewpoint), ghostwriter: ghostwriterOf(snapshot, args.ghostwriter), canon: "draft" };
+    const uid = newUid("scene");
+    const frontmatter = { type: "paragraph", id: paragraphId(chapter.slug, slug), chapter: `chapter:${chapter.slug}`, number, title, summary: trimmed(args.summary), viewpoint: trimmed(args.viewpoint), ghostwriter: ghostwriterOf(snapshot, args.ghostwriter), uid, canon: "draft" };
     const content = renderMarkdown(frontmatter, args.body as string);
     context.touch(path);
     const commit = await context.commit([{ path, content, expectedHash: null }], `create scene ${chapter.slug}/${slug}`);
-    return json({ created: true, path, slug, number, hash: await sha256Hex(content), commit });
+    return json({ created: true, path, slug, number, uid, hash: await sha256Hex(content), commit });
   },
 };
 
@@ -177,8 +211,8 @@ async function rewrite(context: ToolContext, change: { path: string; file: BookF
   if (changesNothing(document, patch, body)) return json({ updated: false, path, hash: file.hash, message: "Nothing to change: the file already says this." });
   const content = composeDocument(document, patch, body);
   if (content === file.content) return json({ updated: false, path, hash: file.hash, message: "Nothing to change: the file already says this." });
-  const commit = await context.commit([{ path, content, expectedHash: file.hash }], what);
-  return json({ updated: true, path, hash: await sha256Hex(content), previousHash: file.hash, commit });
+  const { commit, ledger } = await commitWithLedger(context, [{ path, content, expectedHash: file.hash }], what);
+  return json({ updated: true, path, hash: await sha256Hex(content), previousHash: file.hash, commit, ...(ledger?.updated ? { ledger } : {}) });
 }
 
 // ─── Canon ───────────────────────────────────────────────────────────────────
@@ -282,8 +316,8 @@ const createCanonEntry: McpTool = {
     const frontmatter = { type: kind, id: `${kind}:${slug}`, [titleKey(kind)]: name, summary, canon: "draft", ...fields };
     const content = renderMarkdown(frontmatter, asString(args.body) ?? `# ${name}${summary ? `\n\n${summary}` : ""}`);
     context.touch(path);
-    const commit = await context.commit([{ path, content, expectedHash: null }], `create ${kind} ${slug}`);
-    return json({ created: true, path, slug, hash: await sha256Hex(content), commit });
+    const { commit, ledger } = await commitWithLedger(context, [{ path, content, expectedHash: null }], `create ${kind} ${slug}`);
+    return json({ created: true, path, slug, hash: await sha256Hex(content), commit, ...(ledger?.updated ? { ledger } : {}) });
   },
 };
 
@@ -336,6 +370,7 @@ const writeFileTool: McpTool = {
     const verdict = judgePath(args.path as string);
     if (!verdict.ok) throw new ToolError(verdict.code, verdict.message);
     if (!verdict.writable) throw new ToolError("forbidden", `${verdict.path} cannot be written here: ${verdict.readOnly}`);
+    if (verdict.path === SCRIPT_LEDGER_PATH) throw new ToolError("forbidden", `${SCRIPT_LEDGER_PATH} cannot be written here: it is generated from the scripts in the same commit as each change of them. Write the script itself (scripts/<chapter>/<scene>.md) and the ledger follows.`);
     const expected = expectedHashOf(args.expectedHash);
     const current = await context.runtime.store.read(verdict.path);
     // A model never freezes a chapter or takes its freeze away: the record stays the one chapter.md holds, and a change of a frozen chapter is noticed.
@@ -347,8 +382,9 @@ const writeFileTool: McpTool = {
     } else if (expected !== undefined) {
       throw conflictError(verdict.path);
     }
-    const commit = await context.commit([{ path: verdict.path, content, expectedHash: current ? current.hash : null }], `write ${verdict.path}`);
-    return json({ written: true, created: !current, path: verdict.path, hash: await sha256Hex(content), commit });
+    // A script, a secret or a chapter.md carries the script ledger in the same commit (a script that brings new errors is refused with their lines).
+    const { commit, ledger } = await commitWithLedger(context, [{ path: verdict.path, content, expectedHash: current ? current.hash : null }], `write ${verdict.path}`);
+    return json({ written: true, created: !current, path: verdict.path, hash: await sha256Hex(content), commit, ...(ledger && (ledger.updated || isScriptPath(verdict.path)) ? { ledger } : {}) });
   },
 };
 

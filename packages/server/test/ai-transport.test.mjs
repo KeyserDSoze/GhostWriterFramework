@@ -110,13 +110,16 @@ function lowerPlatformLimits(ms) {
   };
 }
 
+/** The configuration of a provider that is asked once: the transport of one request is the subject here; how a request is asked again is ai-retry-policy.test.mjs's. */
+const askedOnce = (provider) => aiConfigFor(provider, { extra: { aiRetryPolicy: { retries: 0 } } });
+
 /** A server whose AI is `provider` (approved by the owner), with a seeded book; a client that talks to the server with the real `fetch`, whatever the process wears. */
 async function withProviderServer(provider, run) {
   const realFetch = globalThis.fetch;
   await withServer(async (server, client) => {
     const bookId = await seededBook(client);
     await approve(await adminLogin(server), provider.origin);
-    await client.putAiConfig(aiConfigFor(provider));
+    await client.putAiConfig(askedOnce(provider));
     const direct = new NarrariumServerClient({ baseUrl: server.url, token: (await server.auth.issue("direct", ["read", "write", "run"])).token, fetch: (input, init) => realFetch(input, init) });
     await run({ server, client, direct, bookId, session: server.books.get(bookId).session });
   }, { ai: undefined });
@@ -243,7 +246,7 @@ test("S6: the server as it is published (dist/server.mjs, a process of its own) 
     await withServer(async (server, client) => {
       const bookId = await seededBook(client);
       await approve(await adminLogin(server), origin);
-      await client.putAiConfig(aiConfigFor({ url: `${origin}/v1` }));
+      await client.putAiConfig(askedOnce({ url: `${origin}/v1` }));
       await asked(client, bookId);
     }, { ai: undefined });
     assert.deepEqual(hits, { chat: 1, moved: 1 }, "the platform's fetch followed it");
@@ -261,7 +264,7 @@ test("S6: the server as it is published (dist/server.mjs, a process of its own) 
     try {
       const client = new NarrariumServerClient({ baseUrl: published.api, token });
       const bookId = await seededBook(client);
-      await client.putAiConfig(aiConfigFor({ url: `${origin}/v1` }));
+      await client.putAiConfig(askedOnce({ url: `${origin}/v1` }));
       const refused = await asked(client, bookId);
       assert.equal(refused.status, 502, "the call failed");
       assert.equal(refused.code, "ai_provider");

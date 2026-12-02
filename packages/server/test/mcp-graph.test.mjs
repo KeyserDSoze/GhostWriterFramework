@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { captureDecision, readNarrativeThreads, renderMarkdown, serializeOutlineChapter, setDecisionStatus } from "narrarium-engine";
+import { captureDecision, parseMarkdown, readNarrativeThreads, renderMarkdown, serializeOutlineChapter, setDecisionStatus } from "narrarium-engine";
 import { withServer } from "./helpers.mjs";
 import { commitCount, issueToken, lastCommit, mcpClient, mcpFixture } from "./mcp-helpers.mjs";
 import { done, invalid, onDisk, refused, sha } from "./mcp-outline-helpers.mjs";
@@ -262,7 +262,7 @@ test("edit_network validates a delta with the engine and commits it in one commi
   });
 });
 
-test("edit_network says a locked decision and refuses a threads file that is not of version 2, and a client that may only read cannot call it", async () => {
+test("edit_network says a locked decision, and a client that may only read cannot call it", async () => {
   await withServer(async (server, client) => {
     const locked = setDecisionStatus(captureDecision(null, { decision: "The threads stay as they are until the draft is done.", reason: "The author is rewriting them.", files: ["bible/threads.md"], by: "author" }, NOW).content, "d-001", "locked");
     const { rpc, slug } = await networkBook(server, client, { extra: [{ path: "bible/decisions.md", content: locked }] });
@@ -274,15 +274,53 @@ test("edit_network says a locked decision and refuses a threads file that is not
     refused(await reader.call("edit_network", { addPoints: [{ thread: "t-002", role: "callback", target: "chapter:3" }] }), "scope");
     assert.ok(!(await reader.list()).includes("edit_network"));
   });
+});
+
+test("edit_network never changes threads of the old format without migrate (migration_needed, with how); with migrate: true it converts the file and applies the change in ONE commit (A43)", async () => {
   await withServer(async (server, client) => {
     const { rpc } = await networkBook(server, client, { threads: THREADS_V1 });
     const count = commitCount(server);
     const answer = await rpc.call("edit_network", { addPoints: [{ thread: "t-001", role: "payoff", target: "chapter:3" }] });
-    refused(answer, "frontmatter_invalid", /bible\/threads\.md cannot be rewritten as it is/);
+    refused(answer, "migration_needed", /bible\/threads\.md is not in the multi-point format/);
+    assert.match(answer.text, /migrate: true/);
     assert.match(answer.text, /Nothing was written/);
-    refused(await rpc.call("edit_network", { addThreads: [{ title: "The green lantern", points: [{ role: "setup", target: "chapter:2" }] }] }), "frontmatter_invalid", /bible\/threads\.md/);
-    invalid(await rpc.call("edit_network", { addPoints: [{ thread: "t-001", role: "payoff", target: "chapter:3" }], migrate: true }), /`migrate` is not a property of this tool/);
+    refused(await rpc.call("edit_network", { addThreads: [{ title: "The green lantern", points: [{ role: "setup", target: "chapter:2" }] }] }), "migration_needed", /migrate: true/);
     assert.equal(commitCount(server), count);
-    assert.equal(await onDisk(server, "bible/threads.md"), THREADS_V1, "never converted");
+    assert.equal(await onDisk(server, "bible/threads.md"), THREADS_V1, "never converted without being asked");
+
+    const migrated = done(await rpc.call("edit_network", { addThreads: [{ title: "The green lantern", points: [{ role: "setup", target: "chapter:2" }] }], addPoints: [{ thread: "t-001", role: "payoff", target: "chapter:3" }], migrate: true }));
+    assert.equal(commitCount(server), count + 1, "the conversion and the change are one commit");
+    assert.deepEqual(migrated.migrated, { threads: 1, points: 1, converted: ["t-001"], resolved: [], kept: [] });
+    assert.match(migrated.applied[0], /^bible\/threads\.md converted to the multi-point format/);
+    const file = await onDisk(server, "bible/threads.md");
+    const reading = readNarrativeThreads(file);
+    assert.deepEqual(reading.problems, []);
+    const [watch, lantern] = reading.value.threads;
+    assert.deepEqual([watch.id, watch.title, watch.points[0].id, watch.points[0].role, watch.points[0].instruction], ["t-001", "The keeper's watch", "p-t001setup", "setup", "The watch stops."]);
+    assert.deepEqual(watch.points.map((point) => point.role), ["setup", "payoff"], "the old setup became a point, and the new payoff is there");
+    assert.equal(lantern.id, "t-002", "a new thread takes the next id after the converted ones");
+  });
+  await withServer(async (server, client) => {
+    const { rpc } = await networkBook(server, client, { threads: THREADS_V1 });
+    const count = commitCount(server);
+    // The conversion alone, nothing else changed.
+    const only = done(await rpc.call("edit_network", { migrate: true }));
+    assert.equal(only.edited, true);
+    assert.equal(only.migrated.points, 1);
+    assert.equal(commitCount(server), count + 1);
+    assert.equal(parseMarkdown(await onDisk(server, "bible/threads.md")).frontmatter.schema_version, 2);
+    // A file in the multi-point format is not converted again.
+    assert.equal(done(await rpc.call("edit_network", { migrate: true })).edited, false);
+    assert.equal(commitCount(server), count + 1);
+  });
+  await withServer(async (server, client) => {
+    const broken = md({ type: "bible", id: "bible:threads", title: "Threads", threads: [{ id: "t-001", title: "One", setup: { chapter: 1 } }, { id: "t-001", title: "Twice" }] });
+    const { rpc } = await networkBook(server, client, { threads: broken });
+    const count = commitCount(server);
+    const answer = await rpc.call("edit_network", { addPoints: [{ thread: "t-001", role: "payoff", target: "chapter:3" }], migrate: true });
+    refused(answer, "migration_refused", /the thread t-001 appears twice/);
+    assert.match(answer.text, /Nothing was written/);
+    assert.equal(commitCount(server), count);
+    assert.equal(await onDisk(server, "bible/threads.md"), broken);
   });
 });

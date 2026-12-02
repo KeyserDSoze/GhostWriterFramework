@@ -115,6 +115,8 @@ The server accepts an update only when no autopilot is running and from then on 
 
 Locally, `npx narrarium-server update [--to VERSION]` installs a version that the next start will use. It never installs a version older than the highest one this data folder has run (see [Going back](#going-back)).
 
+The app does not ask a server what it can do feature by feature: each release of Narrarium needs a server of at least one version (`MIN_SERVER_VERSION` of narrarium-engine, the server of the same release), and a server older than that is told so once, in one notice of the app with the way to update it. Until it is updated the app starts nothing on it (the autopilot, the editorial runs) and moves no book there; the browser stays available, and a book already on the server can still be paused, synced and brought back.
+
 The admin panel keeps the **history** of the last twenty updates, with what the supervisor verified in each and why one was refused: see [The history of the updates](#the-history-of-the-updates).
 
 ### How an update is verified
@@ -761,7 +763,7 @@ A token with only `write`, `run` or `update` is refused with `403`: reading come
 | `read_network`, `check_network`, `network_impact` | read | The narrative network (threads, arcs, knowledge, causes, contracts) projected for the client — by default as an agent at the last written chapter, nothing of a secret before its reveal; the whole of it only when asked with `secrets: "author"` —, its checks, and what a change would touch. |
 | `read_memory` | read | The editorial memory for a target: ideas and decisions with who gave them and their history (the archive included). |
 | `list_auditors`, `read_findings` | read | The book's auditors, and the findings of the audit reports with their status. |
-| `edit_network` | write | A change of the network (the threads of `bible/threads.md` included: `edit_bible` writes the decisions, the questions, the themes and the rules), validated and committed at once, expecting the files as read; a locked decision, or a file of the network the engine cannot read as it writes it (a threads file that is not of version 2), is said and nothing is written. |
+| `edit_network` | write | A change of the network (the threads of `bible/threads.md` included: `edit_bible` writes the decisions, the questions, the themes and the rules), validated and committed at once, expecting the files as read; a locked decision, or a file of the network the engine cannot read as it writes it, is said and nothing is written. A threads file of the old format (one setup and one payoff for each thread) is refused with `migration_needed` until the call says `migrate: true`, which converts it to the multi-point format in the same commit (every id, title, note, status and key kept; `migrate: true` alone only converts it). |
 | `propose_idea` | write | Record a proposal in the memory, always as `proposed` (an idea rejected before needs new `evidence`). |
 | `decide_finding` | write | Change a finding's status with a reason: a fix the client declares only reaches `fixed_pending_verification`. |
 

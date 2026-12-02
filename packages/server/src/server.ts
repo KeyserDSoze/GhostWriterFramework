@@ -86,6 +86,8 @@ import { REVISION_CHAPTER_MODES, REVISION_REASONS, RevisionCampaignError, type R
 import type { ReviseAnnotationsInput } from "narrarium-engine";
 import { BOOK_ROUND_MODES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, type BookCorrectionsDecision, type ReviewBookInput } from "narrarium-engine";
 import { AutopilotStartError, registerWildcardsPlateauBreaker } from "narrarium-engine";
+import { registerEditorialServices, type ResearchKeys } from "narrarium-engine";
+import { ResearchEgress, ServerResearch, attachServerResearch, researchArchiveList, researchFromApi } from "./research.js";
 
 /** Tuning of the server's own limits (the defaults are the ones to run with; tests shorten them). */
 export interface ServerLimits {
@@ -115,6 +117,8 @@ export interface NarrariumServerOptions {
   origins?: string[];
   /** Inject an AI port (tests and demos). */
   ai?: AiPort;
+  /** The network and the provider keys of the Deep Research (tests inject a fake network; default: the guarded outbound fetch and the owner's environment). */
+  research?: { fetch?: (url: string, init?: RequestInit) => Promise<Response>; keys?: () => ResearchKeys };
   /** Override the GitHub clone URL (tests). */
   githubRemoteUrl?: (owner: string, repo: string) => string;
   /** The server's own GitHub connection (tests run a fake GitHub and a fake broker in the process, and move its clock). */
@@ -894,6 +898,11 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
     });
     await books.load();
     closers.push(() => books.close());
+    // The Deep Research of this server (D17): the engine's research through the guarded network, for the editorial runs it drives and the books' MCP.
+    const researchEgress = new ResearchEgress();
+    const research = new ServerResearch({ data, spend, egress: researchEgress, ...(options.ai ? { ai: options.ai } : {}), ...(options.research?.fetch ? { fetch: options.research.fetch } : {}), ...(options.research?.keys ? { keys: options.research.keys } : {}) });
+    attachServerResearch(books, research);
+    closers.push(registerEditorialServices((bookId) => ({ research: research.editorialPort(books, bookId) })));
 
     // The MCP endpoint of every book (off until the owner switches a book on): which books are on and at which slug, and what was called through them.
     const mcpBooks = await McpBooks.open(data.file("mcp.json"), log);
@@ -1003,7 +1012,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       const { config: aiConfig, updatedAt } = await data.aiConfig();
       const redacted = redactAiRuntimeConfig(aiConfig);
       const pending = unapprovedAiBases(aiConfig, data.config.allowedAiBases);
-      return { configured: options.ai ? true : aiConfig.aiIntegrations.length > 0, integrations: redacted.integrations, routedTasks: redacted.routedTasks, toolsOnly: redacted.toolsOnly, promptCacheHints: redacted.promptCacheHints, taskRouting: redacted.taskRouting, updatedAt, ...(pending.length && !options.ai ? { pendingApproval: pending } : {}), spend: spendStatus() };
+      return { configured: options.ai ? true : aiConfig.aiIntegrations.length > 0, integrations: redacted.integrations, routedTasks: redacted.routedTasks, toolsOnly: redacted.toolsOnly, promptCacheHints: redacted.promptCacheHints, taskRouting: redacted.taskRouting, ...(redacted.retryPolicy ? { retryPolicy: redacted.retryPolicy } : {}), updatedAt, ...(pending.length && !options.ai ? { pendingApproval: pending } : {}), spend: spendStatus() };
     };
 
     /**
@@ -1278,6 +1287,16 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           const runtime = books.get(params[0]);
           if (!(await oauth.revokeGrant(params[1], runtime.book.bookId))) throw new HttpError(404, "client_missing", "No app with this id is connected to this book.");
           return { revoked: true };
+        },
+      },
+      // The Deep Research of a book on this server (D17): its archive, and a research made through the server's network.
+      {
+        method: "GET", pattern: /^\/api\/v1\/books\/([^/]+)\/research$/, scope: "read", handler: async ({ params, url }) => researchArchiveList(books.get(params[0]).store, url.searchParams),
+      },
+      {
+        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/research$/, scope: "run", handler: async ({ request, params }) => {
+          books.assertNotInMaintenance();
+          return researchFromApi(research, books, books.get(params[0]), asObject(await readBody(request, SMALL_BODY)));
         },
       },
       {
@@ -2361,7 +2380,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       calls,
       autoResumed,
       githubConnection,
-      allowedBases: () => [...data.config.allowedAiBases, ...githubConnection.brokerOrigins()],
+      allowedBases: () => [...data.config.allowedAiBases, ...githubConnection.brokerOrigins(), ...researchEgress.origins()],
       close,
     };
   } catch (error) {

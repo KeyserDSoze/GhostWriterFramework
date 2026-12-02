@@ -5,7 +5,9 @@ import {
   EDITORIAL_FEEDBACK_QUOTE_MAX_CHARS,
   EDITORIAL_FINAL_STATUSES,
   EDITORIAL_PRESETS,
+  editorialRunIdOf,
   editorialRunIds,
+  isBookConflictError,
   prepareEditorialRun,
   readEditorialRunFromStore,
   type EditorialPresetId,
@@ -125,7 +127,7 @@ const feedbackShape = shape({
 const editorialStart: McpTool = {
   name: "editorial_start",
   title: "Start an editorial run",
-  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons.",
+  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
   scope: "run",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: shape({
@@ -147,6 +149,7 @@ const editorialStart: McpTool = {
     apply: choice("What happens to the result: never (default: a proposal for the author), ask, delegate (the Director chooses within the mandate), replace (only with confirmReplace).", ["never", "ask", "delegate", "replace"]),
     confirmReplace: boolean("Required with apply: replace — the author authorised the final valid version to replace the active one (the original is archived)."),
     maxCalls: integer("The most model calls the run may make (default 200).", 1, 5000),
+    idempotencyKey: string("A key of the client for this request, the same when it sends the request again (after an answer that was lost): the same key finds the run it created instead of creating and paying for a second one.", { minLength: 8, maxLength: 200 }),
   }, ["preset"]),
   async run(context, args) {
     const { runtime, books } = context;
@@ -187,9 +190,21 @@ const editorialStart: McpTool = {
       ...(apply ? { apply } : {}),
       ...(typeof args.maxCalls === "number" ? { limits: { maxCalls: args.maxCalls } } : {}),
     };
-    const prepared = await prepareEditorialRun(runtime.store, new Date(), request, { createdBy: "mcp" });
+    // A request sent again with the same idempotency key finds the run it created (D13, F-C4): nothing is created, started or paid again.
+    const idempotencyKey = asString(args.idempotencyKey);
+    const runId = idempotencyKey ? await editorialRunIdOf(idempotencyKey) : undefined;
+    const existing = runId ? await readEditorialRunFromStore(runtime.store, runId) : null;
+    if (existing) return json({ started: runId, existing: true, ...runSummary(existing.state), final: EDITORIAL_FINAL_STATUSES.includes(existing.state.status) });
+    const prepared = await prepareEditorialRun(runtime.store, new Date(), request, { createdBy: "mcp", ...(runId ? { runId } : {}) });
     if (!prepared.state) throw new ToolError("invalid_input", prepared.problems.join("; "));
-    await context.commit(prepared.changes, `editorial run ${prepared.state.config.preset}`);
+    try {
+      await context.commit(prepared.changes, `editorial run ${prepared.state.config.preset}`);
+    } catch (error) {
+      // The same request created it meanwhile: that run is the answer.
+      const raced = runId && isBookConflictError(error) ? await readEditorialRunFromStore(runtime.store, runId) : null;
+      if (raced) return json({ started: runId, existing: true, ...runSummary(raced.state), final: EDITORIAL_FINAL_STATUSES.includes(raced.state.status) });
+      throw error;
+    }
     await books.startRun(runtime, { editorial: { runs: [prepared.state.config.runId] } });
     return json({ started: prepared.state.config.runId, ...runSummary(prepared.state), final: EDITORIAL_FINAL_STATUSES.includes(prepared.state.status) });
   },

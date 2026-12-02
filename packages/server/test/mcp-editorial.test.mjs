@@ -66,3 +66,22 @@ test("editorial_start says what the engine finds wrong in them, and creates noth
     refused(await writer.call("editorial_start", { preset: "brainstorm", feedback: [{ text: "A note.", source: "author" }] }), "scope");
   });
 });
+
+test("editorial_start with an idempotency key creates the run once: the same request sent again (after a lost answer) finds it and pays for nothing more", async () => {
+  await withServer(async (server, client) => {
+    const { rpc, bookId } = await mcpFixture(server, client);
+    const request = { preset: "brainstorm", chapter: 1, maxCalls: 1, idempotencyKey: "client-42:tool-call-7" };
+    const first = done(await rpc.call("editorial_start", request));
+    assert.match(first.started, /^run-/);
+    await finished(client, bookId);
+    const commits = commitCount(server);
+    const again = done(await rpc.call("editorial_start", request));
+    assert.equal(again.started, first.started, "the same run");
+    assert.equal(again.existing, true);
+    assert.equal(commitCount(server), commits, "nothing created, nothing started again");
+    const other = done(await rpc.call("editorial_start", { ...request, idempotencyKey: "client-42:tool-call-8" }));
+    assert.notEqual(other.started, first.started);
+    await finished(client, bookId);
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", idempotencyKey: "short" }), /idempotencyKey/);
+  });
+});

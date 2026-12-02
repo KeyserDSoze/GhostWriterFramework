@@ -8,21 +8,36 @@ import { adminLogin, until, withServer } from "./helpers.mjs";
 import { ONE_CHAPTER, aiConfigFor, approve, fakeProvider, finished, seedBookFilesWithChapters, seededBook } from "./fake-provider.mjs";
 import { autopilotEvents, bookEvents, filesHolding, followStream, historyOf, stateEvents } from "./api-helpers.mjs";
 
-// What the engine's autopilot now says besides what it said (the final verdict, the working time, the kind and the detail of an error, the retry that
-// waits, the rounds of the review) goes through the server as it is: not filtered, not rewritten, not made up, and with no secret in it. Two runs
-// against a provider on this machine give the data once, and each test reads what it is about.
+// What the engine's autopilot now says besides what it said (the final verdict, the working time, the kind and the detail of an error, the retries of the
+// client, a pause on a chain no integration answered, the rounds of the review) goes through the server as it is: not filtered, not rewritten, not made up,
+// and with no secret in it. Two runs against a provider on this machine give the data once, and each test reads what it is about.
 
 const BOOK = "b";
 /** A key that no pattern of a key would find: only knowing that it is the key tells a text that it must go. */
 const KEY = "zzkey-7f3a91c2b8d44e0f9a1b";
-/** A quarter of the engine's own pace (4 s for the first retry, 12 s for the second…), with no jitter: the first retry waits 750 ms, and the Retry-After of the provider counts a quarter as well. */
-const PACE = { retryDelayMs: 1000, random: () => 0 };
+/** The client's policy in the slow run: one retry, after 200 ms; the Retry-After of the provider (2 s) is longer, and is what the client waits then. */
+const POLICY = { retries: 1, waitMs: 200 };
+const RETRY_AFTER_MS = 2000;
 const ALLOWED_DETAIL = ["attempt", "body", "endpoint", "integration", "model", "provider", "retries", "retryAfterMs", "route", "status"];
 
 const stateText = (server, file = "state.json") => readFile(path.join(server.data.bookDirectory(BOOK), "autopilot", file), "utf8");
 const succeeded = (activities) => activities.filter((activity) => activity.status === "succeeded");
 const failed = (activities) => activities.filter((activity) => activity.status === "failed");
 const durationOf = (activity) => Date.parse(activity.endedAt) - Date.parse(activity.startedAt);
+const insightsOf = (messages, code) => autopilotEvents(messages).filter((event) => event.type === "insight" && event.code === code);
+
+/**
+ * What the run saved last, as the session says it besides the state (D13, `summary.checkpoint`): the last step it committed, with the commit git made of it, so
+ * that a page tells «saved on the server» from «synced to GitHub». It is not in the state file: the summary of the state alone does not have it.
+ */
+function assertCheckpoint(snapshot) {
+  const { checkpoint } = snapshot.summary;
+  assert.equal(checkpoint?.kind, "step", "the last thing the run saved is a step");
+  assert.equal(checkpoint.label, succeeded(snapshot.activities).at(-1).title, "the last step that succeeded");
+  assert.match(checkpoint.revision ?? "", /^[0-9a-f]{40}$/, "with the commit that holds it");
+  assert.equal(new Date(checkpoint.at).toISOString(), checkpoint.at);
+  assert.equal("checkpoint" in snapshot.state, false, "never in the state file");
+}
 
 /** What the server holds that a secret could be in, and whether it is: every answer it gave, every line it logged, every file and every change git kept. */
 async function leaksOf(server, client, answers) {
@@ -34,20 +49,35 @@ async function leaksOf(server, client, answers) {
   };
 }
 
+/** Every AI call the server recorded for the book, once no task of it is running any more, in the order the tasks began. */
+async function recordedCalls(client) {
+  let tasks = [];
+  await until(async () => {
+    tasks = (await client.listCalls(BOOK, { limit: 100 })).tasks;
+    return tasks.length > 0 && tasks.every((task) => task.status !== "running");
+  }, 30_000);
+  const calls = [];
+  for (const task of [...tasks].reverse()) calls.push(...(await client.readCallTask(BOOK, task.activityId)).calls);
+  return calls;
+}
+
 // ---------------------------------------------------------------------------------------------
-// Run 1: a book that is written to the end, with a provider that says "slow down" twice
+// Run 1: a book that is written to the end, with a provider that says "slow down"
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The provider answers 429 to the second request with a Retry-After of 100 s, and to the third without one; the concept step (the first) is done before.
- * The run waits (and the author pauses it in the wait), starts again, waits again (and the wait ends by itself), and writes the book.
+ * The provider answers 429 to the second request with a Retry-After of 2 s: the client asks it again once the 2 s are over (its own wait is shorter), and the
+ * step goes on. It answers 429 to the fifth and the sixth requests with no Retry-After: the client asks once more after its own wait, its policy is spent, and the
+ * chain is exhausted, so the run pauses by itself (`aiExhausted`), keeping what it received. The author resumes it, and the book is written to the end.
  */
 async function runWithSlowProvider() {
   const slow = { error: { message: `Rate limit reached for the key ${KEY}: slow down.` } };
+  const arrivals = [];
   const provider = await fakeProvider({
     respond: (number) => {
-      if (number === 2) return { status: 429, body: slow, headers: { "retry-after": "100" } };
-      if (number === 3) return { status: 429, body: slow };
+      arrivals[number] = Date.now();
+      if (number === 2) return { status: 429, body: slow, headers: { "retry-after": String(RETRY_AFTER_MS / 1000) } };
+      if (number === 5 || number === 6) return { status: 429, body: slow };
       return undefined;
     },
   });
@@ -57,31 +87,29 @@ async function runWithSlowProvider() {
     await withServer(async (server, client) => {
       await seededBook(client, BOOK);
       await approve(await adminLogin(server), provider.origin);
-      await client.putAiConfig(aiConfigFor(provider, { apiKey: KEY }));
+      // The client asks a failure of the moment again, as its policy says (ai-retry-policy.test.mjs): the run never repeats what the client repeated.
+      await client.putAiConfig(aiConfigFor(provider, { apiKey: KEY, extra: { aiRetryPolicy: POLICY } }));
       const stream = await followStream(client);
       try {
         await client.startAutopilot(BOOK, ONE_CHAPTER);
-        const waits = () => stateEvents(stream.messages).filter((state) => state.retry).length;
-        await until(() => waits() >= 1, 60_000);
-        // (A server that left it out of the book events does not stop the run from being read, and the wait for them ends well before the wait of the run does: the test that is about them says so.)
-        await until(() => bookEvents(stream.messages).some((summary) => summary.autopilot?.retry), 10_000).catch(() => undefined);
-        seen.waiting = { snapshot: await client.autopilot(BOOK), list: await client.listBooks(), stateFile: await stateText(server), activityFile: await stateText(server, "activity.json") };
-        await client.pauseAutopilot(BOOK, "now");
-        seen.paused = { snapshot: await finished(client, BOOK, 120_000), list: await client.listBooks() };
+        seen.paused = { snapshot: await finished(client, BOOK, 120_000), list: await client.listBooks(), stateFile: await stateText(server), activityFile: await stateText(server, "activity.json") };
+        await until(() => stateEvents(stream.messages).at(-1)?.status === "paused", 10_000).catch(() => undefined);
+        seen.pausedAt = stream.messages.length;
         await client.startAutopilot(BOOK);
-        await until(() => waits() >= 2, 60_000);
         seen.done = { snapshot: await finished(client, BOOK, 180_000), list: await client.listBooks(), events: (await client.events(BOOK)).events, stateFile: await stateText(server), activityFile: await stateText(server, "activity.json") };
         await until(() => stateEvents(stream.messages).at(-1)?.status === "completed", 30_000).catch(() => undefined);
+        seen.calls = await recordedCalls(client);
         seen.messages = [...stream.messages];
-        seen.leaks = await leaksOf(server, client, [seen.waiting, seen.paused, seen.done, seen.messages]);
+        seen.leaks = await leaksOf(server, client, [seen.paused, seen.done, seen.messages, seen.calls]);
       } finally {
         await stream.stop();
       }
-    }, { ai: undefined, autopilot: PACE, log: (line) => lines.push(line) });
+    }, { ai: undefined, aiCalls: { minFreeDiskBytes: 0 }, log: (line) => lines.push(line) });
   } finally {
     await provider.close();
   }
   seen.log = lines;
+  seen.arrivals = arrivals;
   seen.provider = { requests: provider.requests.length, withKey: provider.requests.filter((request) => (request.headers.authorization ?? "") === `Bearer ${KEY}`).length };
   return seen;
 }
@@ -100,81 +128,89 @@ let aloneRun;
 const slow = () => (slowRun ??= runWithSlowProvider());
 const alone = () => (aloneRun ??= runByTheEngine());
 
-test("S5: while the run waits to try a failed step again, `summary.retry` says when and which retry in the snapshot, the list and the live stream, and the provider's Retry-After sets the wait", async () => {
-  const { waiting, messages } = await slow();
-  const first = stateEvents(messages).find((state) => state.retry);
-  assert.deepEqual(Object.keys(first.retry).sort(), ["at", "attempt", "retries"], "what the engine says, and nothing else");
-  assert.deepEqual([first.retry.attempt, first.retry.retries], [1, 3], "retry 1 of 3");
-  assert.equal(new Date(first.retry.at).toISOString(), first.retry.at, "a time");
-  assert.equal(waiting.snapshot.running, true);
-  assert.deepEqual(waiting.snapshot.summary.retry, first.retry, "the snapshot says what the stream said");
-  assert.deepEqual(waiting.list[0].autopilot.retry, first.retry, "and so does the list of books");
-  assert.deepEqual(bookEvents(messages).find((summary) => summary.autopilot?.retry)?.autopilot.retry, first.retry, "and the book events");
+test("S5: a failure of the moment is asked again by the client, not by the run: the wait is the provider's Retry-After when it is longer than the policy's, each retry is in the record of its call, and the run never waits by itself", async () => {
+  const { calls, arrivals, messages, paused, done } = await slow();
+  // The request after the 429 that asked for 2 s came no sooner than that; the one after the 429 that asked for nothing, after the client's own wait.
+  assert.ok(arrivals[3] - arrivals[2] >= RETRY_AFTER_MS - 50, `the retry waited what the provider asked (${arrivals[3] - arrivals[2]} ms)`);
+  const own = arrivals[6] - arrivals[5];
+  assert.ok(own >= POLICY.waitMs - 50 && own < RETRY_AFTER_MS, `with no Retry-After the wait is the policy's own (${own} ms)`);
 
-  const insights = autopilotEvents(messages).filter((event) => event.type === "insight" && event.code === "failureRetry");
-  assert.equal(insights.length, 2, "one for each time the provider said slow down");
-  assert.deepEqual([insights[0].attempt, insights[0].retries], [1, 3]);
-  assert.equal(insights[0].waitMs, 25_000, "the Retry-After of 100 s, at a quarter of the engine's pace: not sooner than the provider said");
-  const countdown = Date.parse(first.retry.at) - Date.parse(insights[0].at);
-  assert.ok(Math.abs(countdown - 25_000) < 2_000, `the time of the next attempt is when the wait ends (${countdown} ms)`);
-  assert.equal(insights[1].waitMs, 750, "with no Retry-After the wait is the engine's own");
+  // The records of the calls say every request the client made, why each was made and what the client waited before it.
+  const retried = calls.filter((call) => call.attempts.some((attempt) => attempt.cause === "retry"));
+  assert.equal(retried.length, 2, "two calls were asked again: the one the retry saved, and the one whose policy was spent");
+  const [saved, spent] = retried;
+  assert.deepEqual(saved.attempts.map((attempt) => [attempt.cause, attempt.candidateAttempt, attempt.outcome, attempt.error?.status ?? null]), [["first", 1, "failed", 429], ["retry", 2, "ok", null]]);
+  assert.deepEqual(saved.attempts[1].retry, { number: 1, of: POLICY.retries, reason: "429", waitedMs: RETRY_AFTER_MS }, "retry 1 of the 1 the policy allows, after a 429, having waited what the provider asked");
+  assert.equal(saved.status, "ok", "the retry's answer is the call's answer");
+  assert.equal(saved.requestId, saved.attempts[1].requestId, "both requests are the same logical request");
+  assert.deepEqual(spent.attempts.map((attempt) => [attempt.cause, attempt.outcome, attempt.error?.status ?? null, attempt.retry?.waitedMs ?? null, attempt.noRetry ?? null]), [["first", "failed", 429, null, null], ["retry", "failed", 429, POLICY.waitMs, "exhausted"]], "the call whose retries were all made says so");
+  assert.equal(JSON.stringify(calls).includes(KEY), false, "no key in any record");
 
-  assert.ok(!/"retry"\s*:/.test(waiting.stateFile), "it is never saved: not in the state file…");
-  assert.ok(!/"retry"\s*:/.test(waiting.activityFile), "…nor in the log of the activities");
+  // The run itself never waits to try a step again: no `summary.retry` anywhere, no retry of its own, and nothing of a retry saved in its files.
+  assert.ok(stateEvents(messages).every((state) => state.retry === undefined), "no state event says a wait of the run");
+  assert.ok(bookEvents(messages).every((summary) => summary.autopilot?.retry === undefined), "nor any book event");
+  assert.deepEqual(insightsOf(messages, "failureRetry"), [], "the run does not repeat what the client repeated");
+  for (const snapshot of [paused.snapshot, done.snapshot]) assert.equal(snapshot.summary.retry, undefined);
+  assert.equal("retry" in JSON.parse(paused.stateFile), false, "it is never saved: not in the state file…");
+  assert.ok(JSON.parse(paused.activityFile).activities.every((activity) => !("retry" in activity)), "…nor in the log of the activities");
 });
 
-test("S5: the retry goes away when the wait ends, by the author's pause or by itself: the next state event, the snapshot and the list have none", async () => {
-  const { paused, done, messages } = await slow();
-  const states = stateEvents(messages);
-  const waits = states.map((state, index) => (state.retry ? index : -1)).filter((index) => index >= 0);
-  assert.equal(waits.length, 2, "two waits");
-  assert.equal(states[waits[0] + 1].retry, undefined, "the pause that ended the first wait");
-  assert.equal(states[waits[0] + 1].status, "paused");
+test("S5: a chain that no request answered pauses the run by itself (`aiExhausted`), never an error that ends it: the snapshot, the list and the stream say why, and the usual Resume goes on to the end of the book", async () => {
+  const { paused, done, messages, pausedAt } = await slow();
+  const { state } = paused.snapshot;
   assert.equal(paused.snapshot.running, false);
-  assert.equal(paused.snapshot.summary.retry, undefined);
-  assert.equal(paused.list[0].autopilot.retry, undefined);
+  assert.deepEqual([state.status, state.lastError?.code, state.lastError?.errorKind], ["paused", "aiExhausted", "rate_limit"], "a recoverable pause, with its reason");
+  assert.match(state.message ?? "", /no AI integration answered/i, "the message says why, and that what it received is saved");
+  assertCheckpoint(paused.snapshot);
+  const expected = summarizeAutopilotState(state, { pausePending: null, limits: null, defaultPublish: "step", checkpoint: paused.snapshot.summary.checkpoint });
+  assert.deepEqual(paused.snapshot.summary, expected, "the summary of the snapshot is what the engine makes of the state");
+  assert.deepEqual(paused.list[0].autopilot, expected, "the list says the same");
+  const first = messages.slice(0, pausedAt);
+  assert.deepEqual(stateEvents(first).at(-1), expected, "and so does the last state event of the first run");
+  assert.equal(insightsOf(first, "aiExhausted").length, 1, "the pause is told once, with its code");
+  const ended = autopilotEvents(first).filter((event) => event.type === "run-ended");
+  assert.deepEqual(ended.map((event) => [event.status, event.code]), [["paused", "aiExhausted"]]);
 
-  assert.equal(states[waits[1] + 1].retry, undefined, "the attempt that followed the second wait");
-  assert.equal(states[waits[1] + 1].status, "running", "the run went on");
-  const events = autopilotEvents(messages);
-  const second = events.findIndex((event) => event.type === "state" && event.state === states[waits[1]]);
-  const over = events.findIndex((event, index) => index > second && event.type === "state");
-  assert.ok(events.slice(over).some((event) => event.type === "task-started"), "and the step was tried again after it");
-  assert.equal(done.snapshot.summary.retry, undefined);
-  assert.equal(done.list[0].autopilot.retry, undefined);
+  // Resumed as any pause is: the step that paused is done again from where it stopped, and the book is written to the end.
+  const events = autopilotEvents(messages.slice(pausedAt));
+  assert.ok(events.some((event) => event.type === "task-started"), "the step was tried again");
   assert.equal(done.snapshot.state.status, "completed");
-
-  const replayed = done.events.filter((event) => event.type === "state" && event.state.retry);
-  assert.deepEqual(replayed.map((event) => event.state.retry.attempt), [1, 1], "a client that comes later is told as well");
+  assert.equal(done.snapshot.state.lastError, null, "the pause is over: nothing is left of it");
+  assert.equal(done.snapshot.summary.lastError, null);
+  assert.equal(done.list[0].autopilot.retry, undefined);
+  // A client that comes later is told as well: the replay holds the pause and why.
+  assert.ok(done.events.some((event) => event.type === "insight" && event.code === "aiExhausted"), "the replay of the events has the pause");
+  assert.ok(done.events.some((event) => event.type === "run-ended" && event.status === "paused" && event.code === "aiExhausted"));
 });
 
-test("S5: a failed attempt that is retried says its kind and where it happened, in the activity and in the event; a retried failure is no failure", async () => {
+test("S5: the step whose chain was exhausted says its kind and where it happened, every request of the client in its route, in the activity and in the event; the step a retry saved is no failure", async () => {
   const { done, messages, origin } = await slow();
   const attempts = failed(done.snapshot.activities);
-  assert.equal(attempts.length, 2);
-  // The provider asked for 100 s with the first 429 and said nothing with the second: the detail of the first says so, the second has none made up.
-  const retryAfter = [100_000, undefined];
-  for (const [index, activity] of attempts.entries()) {
-    assert.equal(activity.errorKind, "rate_limit");
-    // The fields are those of the last candidate the call asked, which here is the only one: the route (engine 0.1.17) says it as the step it was.
-    const { route, ...fields } = activity.errorDetail;
-    // What the provider answered (engine 0.1.19), in its own words with the key it quoted taken out.
-    const body = { status: 429, shape: "openai", message: "Rate limit reached for the key [redacted]: slow down." };
-    assert.deepEqual(fields, { status: 429, endpoint: origin, body, model: "gpt-test", provider: "openai", integration: "p", ...(retryAfter[index] === undefined ? {} : { retryAfterMs: retryAfter[index] }), attempt: 1, retries: 3 }, "the retry it belongs to is the first of three, and the Retry-After of the provider is there when it gave one");
-    assert.deepEqual(route.map((step) => [step.position, step.integrationId, step.integrationName, step.model, step.outcome, step.status]), [[0, "p", "Local provider", "gpt-test", "failed", 429]], "the one candidate that was asked, as it ended");
-    assert.equal(JSON.stringify(route).includes(KEY), false, "no key in the route");
-    assert.ok(AUTOPILOT_ERROR_KINDS.includes(activity.errorKind));
-    assert.ok(Object.keys(activity.errorDetail).every((key) => ALLOWED_DETAIL.includes(key)));
-    assert.match(activity.error, /HTTP 429/);
-    assert.ok(activity.error.includes("[redacted]") && !activity.error.includes(KEY), "what the provider said of the key is gone");
-    const event = autopilotEvents(messages).find((entry) => entry.type === "task-finished" && entry.activity.id === activity.id);
-    assert.equal(event.activity.errorKind, activity.errorKind, "the event carries them too");
-    assert.deepEqual(event.activity.errorDetail, activity.errorDetail);
-  }
-  assert.equal(done.snapshot.state.stats.failures, 0, "a step that was retried is not a failure");
+  assert.equal(attempts.length, 1, "one step failed: the one whose chain was exhausted (the retry of the client saved the other)");
+  const [activity] = attempts;
+  assert.equal(activity.errorKind, "rate_limit");
+  // The fields are those of the last request the call made; the route (engine 0.1.17) says every request of the chain, as each ended.
+  const { route, ...fields } = activity.errorDetail;
+  // What the provider answered (engine 0.1.19), in its own words with the key it quoted taken out.
+  const body = { status: 429, shape: "openai", message: "Rate limit reached for the key [redacted]: slow down." };
+  assert.deepEqual(fields, { status: 429, endpoint: origin, body, model: "gpt-test", provider: "openai", integration: "p" }, "no retry of the run in it (it made none), and no Retry-After made up: the provider gave none");
+  assert.deepEqual(route.map((step) => [step.position, step.integrationId, step.integrationName, step.model, step.outcome, step.status, step.retry ?? null, step.noRetry ?? null]), [
+    [0, "p", "Local provider", "gpt-test", "failed", 429, null, null],
+    [0, "p", "Local provider", "gpt-test", "failed", 429, 1, "exhausted"],
+  ], "the one candidate, asked and then asked again as its policy allows, as each request ended");
+  assert.equal(route[1].waitedMs, POLICY.waitMs, "with the wait before the retry");
+  assert.equal(JSON.stringify(route).includes(KEY), false, "no key in the route");
+  assert.ok(AUTOPILOT_ERROR_KINDS.includes(activity.errorKind));
+  assert.ok(Object.keys(activity.errorDetail).every((key) => ALLOWED_DETAIL.includes(key)));
+  assert.match(activity.error, /HTTP 429/);
+  assert.ok(activity.error.includes("[redacted]") && !activity.error.includes(KEY), "what the provider said of the key is gone");
+  const event = autopilotEvents(messages).find((entry) => entry.type === "task-finished" && entry.activity.id === activity.id);
+  assert.equal(event.activity.errorKind, activity.errorKind, "the event carries them too");
+  assert.deepEqual(event.activity.errorDetail, activity.errorDetail);
+  assert.equal(done.snapshot.state.stats.failures, 1, "the exhausted chain is the one failure; the call the retry saved is none");
   assert.equal(done.snapshot.state.lastError, null);
   assert.equal(done.snapshot.summary.lastError, null);
-  assert.ok(succeeded(done.snapshot.activities).every((activity) => activity.errorKind === undefined && activity.errorDetail === undefined), "a step that worked has neither");
+  assert.ok(succeeded(done.snapshot.activities).every((activity) => activity.errorKind === undefined && activity.errorDetail === undefined), "a step that worked has neither, the one the retry saved included");
 });
 
 test("S5: the final verdict is in the state, in the snapshot's summary, in the list and in the last state event, as the engine summarizes it", async () => {
@@ -189,7 +225,8 @@ test("S5: the final verdict is in the state, in the snapshot's summary, in the l
   assert.ok(JSON.parse(done.stateFile).finalReview, "it is in the file that the engine saved");
   assert.deepEqual(JSON.parse(done.stateFile).finalReview, state.finalReview, "and the snapshot is that file");
 
-  const expected = summarizeAutopilotState(state, { pausePending: null, limits: null, defaultPublish: "step" });
+  const expected = summarizeAutopilotState(state, { pausePending: null, limits: null, defaultPublish: "step", checkpoint: done.snapshot.summary.checkpoint });
+  assertCheckpoint(done.snapshot);
   assert.ok(expected.finalReview.text.length <= FINAL_REVIEW_SUMMARY_CHARACTERS);
   assert.deepEqual(Object.keys(expected.finalReview).sort(), ["at", "score", "text", "verdict"], "the summary does not carry the points: they are in the state");
   assert.deepEqual(done.snapshot.summary, expected, "the summary of the snapshot is what the engine makes of the state, field for field");
@@ -206,8 +243,8 @@ test("S5: the working time is the sum of the steps that were saved, over the run
   assert.ok(Number.isInteger(workedMs) && workedMs >= 0, String(workedMs));
   const worked = succeeded(done.snapshot.activities);
   assert.equal(workedMs, worked.reduce((total, activity) => total + durationOf(activity), 0), "each step from its start to its end, as its activity shows");
-  assert.equal(failed(done.snapshot.activities).length, 2, "(the attempts that failed are in the log, and not in the sum)");
-  assert.ok(succeeded(paused.snapshot.activities).length >= 1, "(the first run saved a step before it was paused: the sum is over both runs)");
+  assert.equal(failed(done.snapshot.activities).length, 1, "(the step whose chain was exhausted is in the log, and not in the sum)");
+  assert.ok(succeeded(paused.snapshot.activities).length >= 1, "(the first run saved a step before it paused: the sum is over both runs)");
   assert.equal(paused.snapshot.state.stats.workedMs, succeeded(paused.snapshot.activities).reduce((total, activity) => total + durationOf(activity), 0), "what the first run had worked when it stopped");
   assert.equal(JSON.parse(done.stateFile).stats.workedMs, workedMs, "it is in the file");
   assert.equal(done.snapshot.summary.stats.workedMs, workedMs);
@@ -268,7 +305,7 @@ async function runWithRefusedKey() {
       try {
         await client.startAutopilot(BOOK, ONE_CHAPTER);
         seen.snapshot = await finished(client, BOOK, 120_000);
-        await until(() => stateEvents(stream.messages).at(-1)?.status === "error", 30_000).catch(() => undefined);
+        await until(() => stateEvents(stream.messages).at(-1)?.status === "paused", 30_000).catch(() => undefined);
         seen.list = await client.listBooks();
         seen.events = (await client.events(BOOK)).events;
         seen.stateFile = await stateText(server);
@@ -277,7 +314,7 @@ async function runWithRefusedKey() {
       } finally {
         await stream.stop();
       }
-    }, { ai: undefined, autopilot: PACE, log: (line) => lines.push(line) });
+    }, { ai: undefined, log: (line) => lines.push(line) });
   } finally {
     await provider.close();
   }
@@ -289,15 +326,18 @@ async function runWithRefusedKey() {
 let refusedRun;
 const refused = () => (refusedRun ??= runWithRefusedKey());
 
-test("S5: an error that ends the run puts its kind and detail in `lastError`, in the summary as `kind` and `detail`, and in the failed activity: the same in the snapshot, the list and the stream", async () => {
-  const { snapshot, list, messages, origin, url, stateFile } = await refused();
-  assert.equal(snapshot.state.status, "error");
+test("S5: a failure that stops the run puts its kind and detail in `lastError`, in the summary as `kind` and `detail`, and in the failed activity: the same in the snapshot, the list and the stream", async () => {
+  const { snapshot, list, messages, origin, url, stateFile, provider } = await refused();
+  // A key the provider refuses is never asked again (it is not a failure of the moment), and the only integration of the route is then exhausted: the run pauses by
+  // itself with its reason (`aiExhausted`), so that the author resumes it once the key is right; it is not an error that ends it.
+  assert.equal(provider.requests, 1, "asked once: a refusal is not asked again");
+  assert.deepEqual([snapshot.state.status, snapshot.state.lastError.code], ["paused", "aiExhausted"]);
   // The fields are the last candidate's, and the route (engine 0.1.17) is every candidate that was asked: here the one, as it ended.
   const { route, ...fields } = snapshot.state.lastError.errorDetail;
   // What the provider answered (engine 0.1.19), in its own words with the key it quoted taken out.
   const body = { status: 401, shape: "openai", message: "Incorrect API key provided: [redacted]. You can find your API key at https://platform.openai.com/account/api-keys.", type: "invalid_request_error", code: "invalid_api_key" };
   assert.deepEqual(fields, { status: 401, endpoint: origin, body, model: "gpt-test", provider: "openai", integration: "p" }, "the detail says only the origin of the address; a failure that is never retried has no retry in it");
-  assert.deepEqual(route.map((step) => [step.position, step.integrationId, step.model, step.outcome, step.status, step.endpoint]), [[0, "p", "gpt-test", "failed", 401, origin]], "the route has the only candidate, with the origin too");
+  assert.deepEqual(route.map((step) => [step.position, step.integrationId, step.model, step.outcome, step.status, step.endpoint, step.retry ?? null]), [[0, "p", "gpt-test", "failed", 401, origin, null]], "the route has the only candidate, with the origin too, and no retry");
   const detail = { ...fields, route };
   assert.notEqual(url, origin, "the provider's address has a path (/v1) …");
   assert.deepEqual(snapshot.state.lastError.errorDetail, detail, "… and the detail says only its origin");

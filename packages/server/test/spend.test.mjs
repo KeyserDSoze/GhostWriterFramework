@@ -55,14 +55,14 @@ async function withFolder(run) {
 }
 
 /** A server whose AI is a fake provider (approved and configured), with the clock in the test's hands. */
-async function withProvider(run, { provider: providerOptions, pricing, serverOptions } = {}) {
+async function withProvider(run, { provider: providerOptions, pricing, serverOptions, aiExtra } = {}) {
   const provider = await fakeProvider(providerOptions);
   const clock = { now: new Date(`${DAY}T10:00:00.000Z`) };
   try {
     await withServer(async (server, client, dataDir) => {
       const admin = await adminLogin(server);
       await approve(admin, provider.origin);
-      await client.putAiConfig(aiConfigFor(provider, { pricing }));
+      await client.putAiConfig(aiConfigFor(provider, { pricing, ...(aiExtra ? { extra: aiExtra } : {}) }));
       const bookId = await seededBook(client);
       await run({ server, client, admin, provider, clock, bookId, dataDir });
     }, { ai: undefined, now: () => clock.now, ...serverOptions });
@@ -715,10 +715,10 @@ test("S3: failed attempts count when they used tokens: a reply cut by the limit 
     ({ today } = (await client.aiStatus()).spend);
     assert.deepEqual([today.tokens, today.calls], [300, 3]);
     assert.equal(provider.requests.length, 3);
-  }, { provider: { respond: (number) => (number === 1 ? "truncate" : number === 2 ? { status: 500, body: { error: { message: "internal failure" } } } : undefined) } });
+  }, { provider: { respond: (number) => (number === 1 ? "truncate" : number === 2 ? { status: 500, body: { error: { message: "internal failure" } } } : undefined) }, aiExtra: { aiRetryPolicy: { retries: 0 } } });
 });
 
-test("S3: it is every attempt that counts, not every call: a primary that failed and the fallback that answered are two calls of one question", async () => {
+test("S3: it is every attempt that counts, not every call: a primary that failed, its retry, and the fallback that answered are three calls of one question", async () => {
   const primary = await fakeProvider({ respond: () => ({ status: 500, body: { error: { message: "primary down" } } }) });
   const backup = await fakeProvider();
   try {
@@ -728,12 +728,14 @@ test("S3: it is every attempt that counts, not every call: a primary that failed
       const config = aiConfigFor(primary);
       config.aiIntegrations.push({ id: "b", name: "Backup", provider: "openai", endpoint: backup.url, apiKey: "sk-backup", chatModels: [{ id: "m", name: "gpt-test", capabilities: ["default"] }] });
       config.taskRouting = { director: { primary: { integrationId: "p", model: "gpt-test" }, fallbacks: [{ integrationId: "b", model: "gpt-test" }] } };
+      // One retry of the primary, at once: the retry is an attempt of its own, counted once like the others.
+      config.aiRetryPolicy = { retries: 1, waitMs: 0 };
       await client.putAiConfig(config);
       const bookId = await seededBook(client);
       assert.equal((await client.askDirector(bookId, { target: { kind: "book" } })).opinion.verdict, "revise", "the fallback answered");
       const { today } = (await client.aiStatus()).spend;
-      assert.deepEqual([today.calls, today.tokens], [2, 150], "two attempts were sent; only the one that was answered used tokens");
-      assert.equal(primary.requests.length + backup.requests.length, 2);
+      assert.deepEqual([today.calls, today.tokens], [3, 150], "three attempts were sent; only the one that was answered used tokens");
+      assert.deepEqual([primary.requests.length, backup.requests.length], [2, 1]);
     }, { ai: undefined });
   } finally {
     await primary.close();
