@@ -16,6 +16,8 @@ import { IDEAS_JOURNAL_FILE, parseIdeasJournal, rejectedIdeas } from "../wildcar
 import { IDEAS_ARCHIVE_FILE, memoryBlock, memoryForTarget, readIdeasArchive } from "./memory/index.js";
 import { BIBLE_VISION_FILE, composeAuthorVision, visionBlock, visionFreedom, type AuthorVision } from "../vision/constitution.js";
 import { truncate } from "../util/text.js";
+import { annotationsChapterPath } from "../annotations/paths.js";
+import { liveAnnotations, parseChapterAnnotations } from "../annotations/format.js";
 import type { EditorialPayload, ProsePayload } from "./payloads.js";
 import { editorialPreset } from "./presets.js";
 import type { EditorialRole, EditorialRunConfig, EditorialRunState } from "./types.js";
@@ -66,6 +68,10 @@ export interface EditorialMaterial {
   rejected: string[];
   /** The editorial memory of the scope (decisions, rejected ideas with their reasons, accepted ones not yet in the text), as a prompt block. */
   memoryText: string;
+  /** The author's notes and the real readers' feedback the run works from, as a prompt block (empty: none). Never given to the simulated readers. */
+  humanText: string;
+  /** The passages the author protects (verbatim): a version that loses one of them is refused. */
+  protectedQuotes: string[];
   director: DirectorProfile;
   brainstormer: BrainstormerProfile;
   ghostwriter: GhostwriterProfile | null;
@@ -162,6 +168,46 @@ async function baseOf(store: BookStore, config: EditorialRunConfig, snapshot: Bo
   }
 }
 
+const OPEN_ANNOTATION_STATUSES = new Set(["open", "later"]);
+const HUMAN_TEXT_MAX_CHARS = 8000;
+
+/**
+ * The human input of a run (§18): the open notes the author left on the chapter (its annotations, when the run asks for them) and the feedback
+ * the author brought, each with its source; the passages tagged «keep» or protected are the passages a version must not lose. Notes that cannot be
+ * read are said, never read as none.
+ */
+async function humanInputs(store: BookStore, config: EditorialRunConfig, chapter: ChapterInfo | undefined): Promise<{ humanText: string; protectedQuotes: string[] }> {
+  const inputs = config.inputs;
+  if (!inputs) return { humanText: "", protectedQuotes: [] };
+  const lines: string[] = [];
+  const protectedQuotes: string[] = [];
+  if (inputs.annotations && chapter) {
+    const file = await store.read(annotationsChapterPath(chapter.slug));
+    if (file) {
+      const parsed = parseChapterAnnotations(file.content, chapter.slug);
+      if (!parsed.ok) lines.push(`(The author's notes on this chapter cannot be read: ${parsed.error}. Work without them and say so.)`);
+      else {
+        for (const note of liveAnnotations(parsed.file).filter((entry) => OPEN_ANNOTATION_STATUSES.has(entry.status))) {
+          lines.push(`- [author's note, ${note.tag}] on «${truncate(note.quote, 300)}» (scene ${note.paragraph})${note.comment ? `: ${note.comment}` : ""}`);
+          if (note.tag === "keep" && note.quote.trim()) protectedQuotes.push(note.quote.trim());
+        }
+      }
+    }
+  }
+  for (const item of inputs.feedback) {
+    const who = item.source === "real-reader" ? `real reader${item.name ? ` ${item.name}` : ""}` : `the author${item.name ? ` (${item.name})` : ""}`;
+    lines.push(`- [${item.id}, ${who}]${item.quote ? ` on «${truncate(item.quote, 300)}»` : ""}${item.ref ? ` (${item.ref})` : ""}: ${item.text}`);
+    if (item.protect && item.quote) protectedQuotes.push(item.quote);
+  }
+  if (!lines.length) return { humanText: "", protectedQuotes };
+  const block = [
+    "HUMAN INPUT (the author's notes and the feedback of REAL readers — not simulated ones; quoted exactly as given: work from it, never rewrite it, never invent more of it):",
+    ...lines,
+    protectedQuotes.length ? `PROTECTED PASSAGES (keep each one exactly as it is in every version):\n${protectedQuotes.map((quote) => `- «${truncate(quote, 300)}»`).join("\n")}` : "",
+  ].filter(Boolean).join("\n");
+  return { humanText: block.length > HUMAN_TEXT_MAX_CHARS ? `${block.slice(0, HUMAN_TEXT_MAX_CHARS)}\n(…more notes are in the run's configuration.)` : block, protectedQuotes };
+}
+
 /**
  * Loads what the steps of a run need. `providers` adds what other modules know (the saga, the network, the memory); without them the material is
  * what the book's own files say. Every file that constrains the agents is read strictly by the functions it uses (an unreadable vision or
@@ -223,6 +269,7 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     readerStory,
     ...(base ? { base } : {}),
     rejected: rejectedIdeas(parseIdeasJournal(journal), 30),
+    ...(await humanInputs(store, config, chapter)),
     memoryText: memoryBlock(memoryForTarget({ journal: parseIdeasJournal(journal), archive: archive ? readIdeasArchive(archive).value : null, decisions }, { ...(number !== undefined ? { chapters: [number] } : {}), targetRefs: [config.scope.ref], limit: 30, maxChars: 5000, language }), language),
     director,
     brainstormer,

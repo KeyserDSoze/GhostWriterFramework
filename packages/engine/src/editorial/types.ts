@@ -118,6 +118,30 @@ export interface EditorialParticipants {
   researcher: boolean;
 }
 
+/**
+ * Human input a run works from (§18): the author's own notes and the feedback of real readers (a beta reader, an editor), kept exactly as they
+ * were given — never rewritten or regenerated, and never mistaken for a simulated reader. A passage marked `protect` must stay as it is.
+ */
+export interface EditorialHumanInput {
+  id: string;
+  source: "author" | "real-reader";
+  /** How the author names the source («Anna, beta reader»), when she does. */
+  name?: string;
+  text: string;
+  /** The passage it is about, verbatim, when it is about one. */
+  quote?: string;
+  /** Where it is (a chapter or scene reference), when known. */
+  ref?: string;
+  /** The passage must stay as it is: a version that loses it is refused. */
+  protect?: boolean;
+}
+
+export interface EditorialInputs {
+  /** The open notes of the chapter (the annotations of the reader, `annotations/chapters/<slug>.yml`) are read when the run works on it. */
+  annotations: boolean;
+  feedback: EditorialHumanInput[];
+}
+
 export interface EditorialRunConfig {
   schemaVersion: typeof EDITORIAL_RUN_SCHEMA_VERSION;
   runId: string;
@@ -149,6 +173,8 @@ export interface EditorialRunConfig {
   base?: { ref: string; hash: string | null; label?: string };
   /** The files the run depends on, with their hashes when it began: a change of one makes the run's candidates stale. */
   dependencies: Array<{ path: string; hash: string | null }>;
+  /** The author's notes and the real readers' feedback the run works from (absent: none). */
+  inputs?: EditorialInputs;
   language: string;
   createdAt: string;
   createdBy: "author" | "autopilot" | "mcp" | "brainstorming" | "server";

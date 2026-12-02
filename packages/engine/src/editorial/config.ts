@@ -7,6 +7,8 @@ import {
   EDITORIAL_RUN_SCHEMA_VERSION,
   EDITORIAL_SCOPE_KINDS,
   type EditorialApplyPolicy,
+  type EditorialHumanInput,
+  type EditorialInputs,
   type EditorialLimits,
   type EditorialMode,
   type EditorialParticipants,
@@ -49,6 +51,45 @@ export interface EditorialRunRequest {
   limits?: Partial<EditorialLimits>;
   research?: Partial<EditorialResearchPolicy>;
   language?: string;
+  /** The author's notes and the real readers' feedback to work from. */
+  inputs?: { annotations?: boolean; feedback?: ReadonlyArray<Partial<EditorialHumanInput> & { text: string }> };
+}
+
+export const EDITORIAL_FEEDBACK_MAX = 40;
+export const EDITORIAL_FEEDBACK_MAX_CHARS = 4000;
+export const EDITORIAL_FEEDBACK_QUOTE_MAX_CHARS = 600;
+
+/** The human inputs of a request, checked: what is wrong is a problem (the run does not start), never a silent cut. */
+function resolveInputs(raw: EditorialRunRequest["inputs"], problems: string[]): EditorialInputs | undefined {
+  if (!raw) return undefined;
+  const feedback: EditorialHumanInput[] = [];
+  const list = raw.feedback ?? [];
+  if (list.length > EDITORIAL_FEEDBACK_MAX) problems.push(`inputs.feedback lists ${list.length} items: at most ${EDITORIAL_FEEDBACK_MAX}`);
+  const seen = new Set<string>();
+  for (const [index, item] of list.slice(0, EDITORIAL_FEEDBACK_MAX).entries()) {
+    const text = typeof item.text === "string" ? item.text.trim() : "";
+    const id = typeof item.id === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/.test(item.id) ? item.id : `fb-${index + 1}`;
+    if (!text) {
+      problems.push(`inputs.feedback ${index + 1} has no text`);
+      continue;
+    }
+    if (text.length > EDITORIAL_FEEDBACK_MAX_CHARS) problems.push(`inputs.feedback ${id} is longer than ${EDITORIAL_FEEDBACK_MAX_CHARS} characters`);
+    const quote = typeof item.quote === "string" ? item.quote.trim() : "";
+    if (quote.length > EDITORIAL_FEEDBACK_QUOTE_MAX_CHARS) problems.push(`inputs.feedback ${id} quotes more than ${EDITORIAL_FEEDBACK_QUOTE_MAX_CHARS} characters`);
+    if (item.protect && !quote) problems.push(`inputs.feedback ${id} protects a passage but quotes none`);
+    if (seen.has(id)) problems.push(`inputs.feedback has the id ${id} twice`);
+    seen.add(id);
+    feedback.push({
+      id,
+      source: item.source === "real-reader" ? "real-reader" : "author",
+      ...(typeof item.name === "string" && item.name.trim() ? { name: item.name.trim().slice(0, 120) } : {}),
+      text,
+      ...(quote ? { quote } : {}),
+      ...(typeof item.ref === "string" && item.ref.trim() ? { ref: item.ref.trim().slice(0, 200) } : {}),
+      ...(item.protect ? { protect: true } : {}),
+    });
+  }
+  return { annotations: raw.annotations === true, feedback };
 }
 
 /** One layer of settings: what the account, a saga, a book or the run says (absent fields say nothing). */
@@ -225,6 +266,7 @@ export function resolveEditorialConfig(input: {
   if (research.enabled && !participants.researcher) participants.researcher = true;
   if (!research.enabled) participants.researcher = false;
 
+  const inputs = resolveInputs(request.inputs, problems);
   const config: EditorialRunConfig = {
     schemaVersion: EDITORIAL_RUN_SCHEMA_VERSION,
     runId: input.runId,
@@ -241,6 +283,7 @@ export function resolveEditorialConfig(input: {
     research,
     ...(input.base ? { base: input.base } : {}),
     dependencies: input.dependencies ?? [],
+    ...(inputs ? { inputs } : {}),
     language: request.language ?? input.defaultLanguage ?? "en",
     createdAt: input.now,
     createdBy: input.createdBy,

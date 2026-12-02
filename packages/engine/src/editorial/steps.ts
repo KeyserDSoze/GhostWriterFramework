@@ -171,6 +171,18 @@ function roundLine(state: EditorialRunState, step: EditorialStep): string {
   return `Round ${step.round} of ${rounds.count} (${rounds.mode === "exact" ? "exactly" : "at most"} ${rounds.count}).${final ? " This is the FINAL decision of the run, inside the last round." : ""}`;
 }
 
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** The protected passages that were in the version the round started from and are not in the new one (spacing aside). */
+export function lostProtectedPassages(quotes: readonly string[], before: string, after: string): string[] {
+  const was = flat(before);
+  const now = flat(after);
+  return quotes.filter((quote) => {
+    const passage = flat(quote);
+    return passage.length > 0 && (!was || was.includes(passage)) && !now.includes(passage);
+  });
+}
+
 async function call(ports: EditorialStepPorts, request: Omit<AiRequest, "signal">, attempts: number, read: (response: AiResponse) => void): Promise<{ usage: EditorialUsage; attempts: number; error?: string }> {
   let usage = emptyUsage();
   let lastError = "";
@@ -233,6 +245,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
       working.id !== "base" && working.payload ? `THE VERSION TO START FROM (${working.id}):\n${renderPayload(working.payload)}` : "",
       isFinal && finalDecision ? `THE FINAL DECISION OF THE DIRECTOR (materialize it completely now): ${finalDecision.summary}\n${finalDecision.instructions.map((line, index) => `${index + 1}. ${line}`).join("\n")}` : decisionsText(state, step.round),
       researchText(state),
+      material.humanText,
       memory,
     ];
     const asked = working.payload
@@ -242,6 +255,10 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     let reply: ReturnType<typeof readMaterializerReply> | undefined;
     const result = await call(ports, { capability: AI_CAPABILITIES.writer, label: `editorial:${config.preset}:${step.phase}`, system, ...prompt, cacheKey, json: materializerTool(preset.payload), maxOutputTokens: prose ? 16_000 : 8_000 }, attempts, (response) => {
       reply = readMaterializerReply(response.json, preset.payload, working.payload);
+      if (prose && reply.payload) {
+        const lost = lostProtectedPassages(material.protectedQuotes, working.payload ? renderPayload(working.payload, { forReaders: true }) : "", renderPayload(reply.payload, { forReaders: true }));
+        if (lost.length) throw new AiReplyRejectedError(`the version loses passages the author protects; keep each exactly: ${lost.map((quote) => `«${quote.slice(0, 200)}»`).join("; ")}.`);
+      }
     });
     if (result.error || !reply?.payload) return { outcome: { status: "failed", reason: result.error ?? "no version", attempts: result.attempts, usage: result.usage }, files: [] };
     const id = `cand-r${step.round}${isFinal ? "f" : ""}`;
@@ -378,6 +395,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     `THE VERSION UNDER REVIEW (${reviewed.id}):\n${version}`,
     contributions.length ? `THE CONTRIBUTIONS OF THE ROUND (decide each relevant one by id):\n${ideasBlock(contributions)}` : "THE CONTRIBUTIONS OF THE ROUND: none.",
     judgements ? `THE SIMULATED READERS (not real readers):\n${judgements}` : "",
+    material.humanText,
     researchText(state),
     memory,
     `Calls of the run: ${state.usage.calls} of ${config.limits.maxCalls}.`,
