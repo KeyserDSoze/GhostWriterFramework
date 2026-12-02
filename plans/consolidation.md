@@ -312,7 +312,7 @@ Prior status = the first run's claim (targeted local tests only, never a full ru
 | F-R1 | P1 | Security | Research source links are rendered without checking the URL scheme (`ResearchProvenance.tsx:54`, `EditorialRunView.tsx:398`): a `javascript:` URL in a report runs as script (A61) | WS3/WS4: safe links + test |
 | F-R2 | P1 | Research | No Researchers family, no AI-only mode, no internal-sources mode, no tool/provider allowlist; the Director cannot pick a researcher; `awaiting_research` never set; research only in the browser (no server parity) (B38–B42, B39, A72) | WS3/WS4: router/providers/fetcher into the engine, host-supplied network |
 | F-R3 | P1 | Research | Brave is the default internet provider and cannot work in a browser (no CORS) (B47) | WS4: Brave via the personal server; disabled with a reason in the browser |
-| F-B1 | P1 | Release | Baseline `release:check` at `02d2e0a6` (clean `npm ci` worktree /tmp/opencode/verify) FAILS in the site build: «Initial graph 655547 bytes exceeds 655000» (+547 B over the budget, from the refactoring's shell additions; wave 1 adds more navigation keys). Budgets must not be raised: move page-specific texts/code out of the shell entry | integrator after wave 1 |
+| F-B1 | P1 | Release | (wave 1 makes it worse: at `e501a1f1` «Initial entry 420,629 bytes exceeds 416,000»; wave-2 agents told to put new texts in feature namespaces) Baseline `release:check` at `02d2e0a6` (clean `npm ci` worktree /tmp/opencode/verify) FAILS in the site build: «Initial graph 655547 bytes exceeds 655000» (+547 B over the budget, from the refactoring's shell additions; wave 1 adds more navigation keys). Budgets must not be raised: move page-specific texts/code out of the shell entry | integrator after wave 1 |
 | F-R4 | P2 | Research | A failed provider consumes its slot; DuckDuckGo never called without a Brave/Tavily key; outages/429 reported as «No results»; no provider timeouts; GDELT not paced; result pages fetched with no URL guard (CSP allows localhost); Copilot origin never written; same-day reports overwritten (Director «Deepen» too); MCP snapshots in research/wikipedia/ missing from the archive; `factsBlocking` unused; cost bookkeeping incomplete; no provider/router/fetcher tests, no research E2E | WS4 |
 
 ## 6. Test inventory
@@ -340,6 +340,96 @@ Full inventory, commands and the classification of the deleted tests: /tmp/openc
 ## 8. Log
 
 - 2026-12-02: mandate 2 received; D9 work committed locally (`803ff5d2..02d2e0a6`); plan created.
+- 2026-12-02: E (wave 2, team families) done: engine `team/` (families, profiles, legacy, migration, voice, run); roles provocateur /
+  guardian (EDITORIAL_ROLES: brainstormer, ghostwriter, provocateur, guardian, reader, reader-ideas, auditor, director, researcher;
+  `sentinels`/`weaver` accepted as deprecated aliases), `counter` phase (Guardians answer the Provocateurs), runs schema 2 (v1 migrated on
+  read with step keys rewritten), book files `provocateurs/` `guardians/` with `legacy_id`, account `settings.team`, settings copy of the
+  wildcards route/tags/switch to both families; MCP `list_team`, `migrate_team`; site Provocateurs and Guardians pages (book/account scopes,
+  workflows, AI route link, import/export, «Move them»), launcher lists every voice with reasons, «Guardians answer the Provocateurs»; journal
+  groups provocateur/guardian. Tests: engine 81/81 (RED against the previous engine for families, migration, editorial, room, triage,
+  consult, journal, autopilot, planner A35/A42/B37/counter, auditors B37/A52), server 14/14 (with the code), site adapted/new (after), E2E
+  team-families + wildcards 6/6. Residuals: engine profiles/wildcards.ts still used by the page Copilot (team pages have no page Copilot),
+  `ask-wildcards` tool to rename, internal names kept (wildcards/ folder, state fields), unsaved Sentinel checkpoints of v1 runs not mapped.
+- 2026-12-02: wave-2 integration: builds clean (core, engine, server), site app typecheck clean, test typecheck fixed (3 test-typing issues).
+  Full suites: core 81/81; engine 2,205/2,206 (plateau breaker → E); server 1,200/1,201 (minimum server version → release bump); site unit
+  722/727 (auditors/editorial words 'covered' + new presets/phases → E; mcpBookTools list_team/migrate_team → E; mutation policy of the new
+  Copilot tools → K); site components 9,541/9,575 (AI integration fields broken by the webAccess control → R; settings tabs → G; mcpPage → E).
+- 2026-12-02: G (wave 2, selective autopilot/instructions) done: engine `autopilot/environment-runs.ts` (`prepareEnvironmentRuns`,
+  `environmentPhasePlan`, `advanceEnvironmentSelection`: chosen chapters × phases design/scripting/writing/whole cycle, others byte-identical;
+  each phase planned from the consolidation states once the previous ended; consolidated units skipped unless included (then proposals);
+  waiting upstream never canon: wait (default) / sandbox (stale if rejected) / skip; Director-applied results recorded consolidated `via
+  run`; prompt/target/rounds/room/budget per phase; the selection travels in the start → same path on the server); the autopilot reads
+  consolidation (consolidated entries bind, plans never rewrite them; dashboard readiness); persistent instructions read by the autopilot
+  writing context, the editor's AI actions, the Synopsis assistant, the Copilot context, the Director's choice (engine + app), panels on the
+  chapter and scene pages; B05 `requestSynopsisEntry` (one Brainstormer call → a Synopsis proposal with the prompt; becomes an instruction
+  only if ticked); loaders read uid/scene_uid, new entries for written chapters reuse their uid (also MCP edit_outline); «Chosen units» tab
+  in the autopilot configuration (+ «Autopilot on the selection» from the Synopsis); A71 privacy test extended; switcher lazy, texts out of
+  the shell. Tests: engine 157/157, server 44+5, site 177/177 (most RED first), E2E 4/4 (environments, synopsis by hand, consolidation,
+  selective autopilot). Open: Director consolidation of applied Scripts in the scripting phase; the writing phase checks only the design;
+  unwritten chapters held in the writing phase (should use W's Ghostwriter proposals for a first consolidated); «who works» limited.
+- 2026-12-02: S (wave 2, Scripting) done: engine `script/{candidates,units,chapter,prompts,generate,editorial,states,view,blocks}.ts`
+  (proposals in `editorial/candidates/script/<id>/`, using one archives the previous Script in `history/scripts/…` and adds
+  scene_uid/chapter_uid/upstream; units `scene:<uid>`), presets `scene-scripting`/`chapter-scripting` (`flow: "discuss-first"`, phases
+  ideate/provoke/guard, payload `script`, auditor content type `script`, 9-criteria reader rubric), core `scriptGhostwriterBrief`
+  (audience reader) / `scriptForReaders`; legacy MCP `script_to_paragraph` sends only the safe brief (F-S6 fixed); server MCP
+  scripting_chapter/scripting_proposal/scripting_choose/scripting_generate; site Scripting hub «Generate scene scripts for every consolidated
+  chapter», `/scripting/:chapter` page (entry + state, every scene with its Script, state and prose staleness, inline editor with block AI
+  actions, generate, consolidate/reopen, ask readers/Director, start a Scripting run, proposals with M's bar side by side / stacked). Tests:
+  engine script suites 33/33 (RED for most; editorial-scripting mostly after), site 11/11 component (after), core brief + legacy MCP RED →
+  GREEN; E2E scripting.spec.ts passed (vite build without tsc -b). Residuals: E's missing texts, K's contrast/types, `editorial_start` lacks
+  scripting presets/scene scopes, launcher groups omit scripting presets, runs list does not link Script proposals.
+- 2026-12-02: K (wave 2, Copilot/MCP) done: 15 Copilot tools (read: unit-status, compare-versions, query-network, query-memory; with a
+  confirmation card `confirm-environment-action`: consolidate-units, reopen-units, set-instruction (lock conflict shown first),
+  start-editorial-run (launcher form + E's team API), generate-script-proposal (S), generate-prose-proposal (W), decide-proposal (no AI),
+  merge-versions / regenerate-with-prompt / ask-readers (M), ask-director) — on confirm the usual checks run again, then the same service as
+  the page; cards list the unit's persistent instructions (B32); a research prompt can name a researcher and AI-only / internal; a «Copilot»
+  group in the selection menu (ask, explain, edit/regenerate/merge with a prompt: opens the Copilot with the passage, sends nothing); MCP
+  consolidation_status/read_instructions/consolidate_units/reopen_units/edit_instructions (`mcp-environments.ts`). Tests: site
+  environmentActions RED 5/5 → 12/12, catalogIntegrity RED → 27/27, others with/after the code (real services, fake stores/AI, counted
+  calls); server mcp-environments RED 3/3 → GREEN; E2E copilot-environments.spec.ts 3/3 on a bundle built without `tsc -b`.
+- 2026-12-02: M (wave 2, merge/regenerate/readers) done: engine `editorial/versions/{version-model,version-context,version-levels,
+  version-script,merge,version-readers,version-regenerate}.ts`: `mergeVersions` (Director instructs → optional Brainstormer → Ghostwriter
+  writes C with the `merge` capability → deterministic checks (locks, phrases to avoid, Script validity) overrule the Director → Director
+  validates; one repair at most; `needs_author` stops before writing; C built on the hashes read at the start → `stale` if inputs change;
+  `apply: "delegate"` adopts only a complete, valid, fresh, lock-safe C), `regenerateVersion`, `askReadersAboutVersions` (blind readers,
+  rubric per level, a lock-breaking version is never the best — A63), records in `editorial/{merges,comparisons,regenerations}/`, C as a
+  normal proposal with `version_op` provenance (parents with fingerprints). Site `VersionActionBar` (mounted in Synopsis, prose — W — and
+  Script — S — comparisons), `VersionInsights`, `compare/versionActions.ts` through createBrowserAi, `versionActions` namespace. MCP
+  `version_operations`/`version_merge`/`version_regenerate`/`version_ask_readers`; `MCP_TOOLS_PER_PAGE` 50 → 100 (59 tools). Tests written
+  after the code; RED shown by mutation for the lock guard, stale detection, delegate guard; engine 34/34, site 48/48 + text scan, server 3;
+  E2E compare-merge.spec.ts passed once in a private tree (HEAD + M's files). Gaps: no web UI to merge Brainstorming versions (engine/MCP
+  only), no «Continue» for an interrupted merge (service exported).
+- 2026-12-02: R (wave 2, research in runs) done: the Director's decision lists the enabled researchers/modes and may ask a structured
+  research (researcher, mode, purpose, period, place, constraints, sources, output, depth, call budget); request saved, run committed
+  `awaiting_research` before the call (driver and autopilot); resume adopts the archived report by request id (no double research/cost);
+  refused/unavailable/failed outcomes truthful, reported to later decisions; one research per question per run, only in a round's first
+  decision; `factsBlocking` stops an approval without facts (`needs_human`); research usage counted once in the run budget; internal addresses
+  dropped from provider results. Web app → server research route for server-held books (Brave + page reads there; token + `run` scope; no
+  client-sent fetch; 1 per book, 6/min/client, 240 s cap, abort on disconnect, idempotent by request id). Researcher layers (book/saga/
+  account) in the UI; «Searches the web on its own» per model (webAccess) kept by engine/server parsers; costs mapping (researchers →
+  research, ghostwriter → editor actions); exact run link; content-proxy setting removed; 58 Deep Research keys moved out of en.ts/it.ts.
+  Tests: engine 49/49 research + 40/40 editorial; server 7/7 route contract + 81/81 MCP/hardening; site touched files (RED: editorial-
+  researchers 7/7 against HEAD, internal-address, costs, run link; others after). E2E research.spec.ts written, NOT run (tree did not build).
+  Not verified live: browser→server route in a real browser, Brave/Tavily, real AI synthesis.
+- 2026-12-02: W (wave 2, Writing) done: `/writing` lists every chapter (written, drafts/Scripts only, planned) with its Writing state,
+  instructions and pending refreshes; `/writing/:chapter` shows per scene draft / consolidated / proposals (3 columns desktop, stacked mobile)
+  with «Generate the consolidated from the draft», «… a draft from the Script», «… the consolidated from the Script», consolidate/reopen,
+  compare; the Ghostwriter reads Scripts only through the safe brief, a Script counts as approved only when consolidated as is; a draft from a
+  Script replaces the author's draft only on «Replace my draft» (archived); reader-feedback rewrites are proposals; prose runs read drafts and
+  Scripts (never shown to the simulated readers); «Refresh now» of the pending maintenance; M's bar mounted in the prose comparison; A73/A74
+  root cause fixed (an acted-on proposal keeps its card and outcome; RED shown). MCP writing_units/proposal/choose/request/refresh. Tests:
+  engine writing-* 41/41, related 187/187, server MCP 77/77, site 135/135 (RED for writing-script, writing-consolidation, writing material,
+  feedback proposal, the A73/A74 assertion; others written after). E2E written but NOT run (tree did not build mid-wave). Engine README
+  265,622 bytes (doc-chunk budget 267,000 — no more README growth; trim in wave 3). Integrator fixes: areas.json `azure-openai/` rule removed;
+  ChapterScriptsRedirect loaded through appPages (routePreload).
+- 2026-12-02: wave 1 committed locally (`279bbe14` core, `08404a55` engine, `378d63c2` server, `17071a03` site, `e501a1f1` docs/plan)
+  after B's and G's integration fixes (waiting author notes never dropped by the 100 cap — real bug; request id now on call records — real
+  bug; S5 server tests on the new pause contract; attempt N/M counts candidates with «retry k/R»; checkpoint folders are the autopilot's in
+  GitHub conflicts; goldens deterministic through `withDeterministicUids`, regenerated: only uid lines and hashes of those files changed,
+  0/210 requests changed). Wave 2 launched (spec /tmp/opencode/wave2-spec.md): E team (ses_dc8a2a1ffffeNmxSk4Z8roNKuh), S Scripting
+  (ses_dc9570171ffe9KXzJAWRULfFFT), W Writing (ses_dc956c750ffeLixnzcKvXxBUiy), M merge (ses_dc8a20218ffe0RUuqsk1P1qDpD), R research in runs
+  (ses_dc9568cb1ffe8AJDOnsfoywF53), G selective autopilot/instructions (ses_dc95659cfffe8QyI9U0SRsmxH5), K Copilot/MCP (ses_dc8a17731ffeJxbDumoRz94hBT).
+  Open findings noted: permanent rules silently capped at 80 (oldest first) — P2; no event while the client waits before a retry — P3.
 - 2026-12-02: wave-1 integration in the main tree: the AI-family routes applied to the editorial steps (A's handoff); builds and type
   checks clean (core, engine, server, site app/test). Full suites: core 78/78; engine 2,102/2,105 (storm interventions, nonlatin and
   world-parity goldens → B and G); server 1,169/1,178 (8 S5 tests of the old retry contract → B; the minimum-server-version test waits for
