@@ -24,7 +24,8 @@ export const MCP_CALLS_PER_MINUTE = 300;
 export const MCP_WRITES_PER_MINUTE = 60;
 /** How long a call may take before its caller is told that it did not finish. */
 export const MCP_CALL_MS = 60_000;
-export const MCP_TOOLS_PER_PAGE = 50;
+/** Tools of one page of `tools/list`: the whole catalogue of a book's MCP fits in one (a client that pages still works). */
+export const MCP_TOOLS_PER_PAGE = 100;
 /** The largest answer of a tool, in bytes: past it the call says to ask for less. */
 export const MCP_RESULT_BYTES = 512 * 1024;
 const MINUTE_MS = 60_000;

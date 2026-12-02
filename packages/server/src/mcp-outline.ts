@@ -7,11 +7,13 @@ import {
   readOutlineBrief,
   chapterHasProse,
   changeOfWritten,
+  composeWithEntryUids,
   groupOutlineChanges,
   isValidGhostwriterSlug,
   outlineChapterPath,
   outlineIndex,
   outlineJournalChange,
+  parseMarkdown,
   parseOutline,
   parseOutlineChapterPath,
   type AutopilotState,
@@ -321,6 +323,19 @@ const edit = shape({
   expectedHash: string("For `update` with `body`, for `remove` and for `book` with `body`, when the entry (or the description) exists: the hash that read_outline_entry gave for the entry (read_outline for the description), as you read it, wherever the edits before have put it. A new entry has none.", { maxLength: 128 }),
 }, ["kind"], "One edit of the synopsis: `kind` and what the kind takes.");
 
+/** The frontmatter of every entry of the outline, for the uids they hold; an entry that is gone or cannot be read holds none. */
+async function entryFrontmatters(store: { read(path: string): Promise<{ content: string } | null> }, entries: readonly OutlineIndexEntry[]): Promise<{ frontmatter: Record<string, unknown> }[]> {
+  const files = await Promise.all(entries.map((entry) => store.read(entry.path).catch(() => null)));
+  return files.flatMap((file) => {
+    if (!file) return [];
+    try {
+      return [{ frontmatter: parseMarkdown(file.content).frontmatter }];
+    } catch {
+      return [];
+    }
+  });
+}
+
 const editOutline: McpTool = {
   name: "edit_outline",
   title: "Edit the synopsis",
@@ -338,15 +353,19 @@ const editOutline: McpTool = {
     const { store } = context.runtime;
     // What the composer reads is kept: the journal compares the entries as they were with what the series writes, and reads again only what the series did not read (an entry it deletes).
     const read = new Map<string, string>();
-    const composed = await composeToolEdits({
-      index: snapshot.outline ?? outlineIndex(snapshot.files),
-      paths: snapshot.files.keys(),
-      read: async (path) => {
+    const index = snapshot.outline ?? outlineIndex(snapshot.files);
+    const source = {
+      index,
+      // A list, not the iterator of the keys: a series may be composed twice (the uids of D16).
+      paths: [...snapshot.files.keys()],
+      read: async (path: string) => {
         const file = await store.read(path);
         if (file) read.set(path, file.content);
         return file;
       },
-    }, edits, snapshot.ghostwriterSlugs);
+    };
+    // Every entry the series adds gets its stable uid, and the entry added for a written chapter that chapter's (D16): the entries are read for it only then.
+    const composed = await composeWithEntryUids((uidFor) => composeToolEdits(source, edits, snapshot.ghostwriterSlugs, { uidFor }), snapshot.chapters, () => entryFrontmatters(store, index.chapters));
     const warnings = composed.warnings.map(warningView);
     if (!composed.changes.length) {
       return json({ edited: false, applied: composed.applied, created: [], updated: [], removed: [], moved: [], files: 0, warnings, message: "Nothing to change: the synopsis already says this." });

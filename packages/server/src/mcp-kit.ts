@@ -1,4 +1,4 @@
-import { assertFrontmatterReadable, parseMarkdown, renderMarkdown, type BookFileChange, type BookFileContent, type BookSnapshot, type CanonInfo, type CanonKind, type ChapterInfo, type MarkdownDocument, type ParagraphInfo } from "narrarium-engine";
+import { BookConflictError, assertFrontmatterReadable, parseMarkdown, renderMarkdown, type BookFileChange, type BookFileContent, type BookSnapshot, type BookStore, type CanonInfo, type CanonKind, type ChapterInfo, type MarkdownDocument, type ParagraphInfo } from "narrarium-engine";
 import type { BookRegistry, BookRuntime } from "./books.js";
 import type { McpPrincipal, McpScope } from "./mcp-access.js";
 import { integer, type JsonSchema } from "./mcp-schema.js";
@@ -42,6 +42,29 @@ export interface McpTool {
   annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: false };
   inputSchema: JsonSchema;
   run(context: ToolContext, args: Record<string, unknown>): Promise<ToolResult>;
+}
+
+/**
+ * The book's store for an engine service (a merge, a request to the Ghostwriter, a consolidation…), with every commit going through the MCP: its audit, its
+ * publication and its conflicts. A file that changed meanwhile is the engine's own conflict error (`BookConflictError`): nothing is written.
+ */
+export function mcpStore(context: ToolContext): BookStore {
+  const store = context.runtime.store;
+  return {
+    list: () => store.list(),
+    read: (path) => store.read(path),
+    readMany: async (paths) => (await Promise.all([...new Set(paths)].map((path) => store.read(path)))).filter((file): file is NonNullable<typeof file> => Boolean(file)),
+    commit: async (changes, message) => {
+      context.touch(...changes.map((change) => change.path));
+      try {
+        const revision = await context.commit(changes, message);
+        return revision ? { revision } : {};
+      } catch (error) {
+        if (error instanceof ToolError && error.code === "conflict") throw new BookConflictError(error.message, changes[0]?.path);
+        throw error;
+      }
+    },
+  };
 }
 
 // ─── Answers ─────────────────────────────────────────────────────────────────

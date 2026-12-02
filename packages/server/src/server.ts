@@ -87,7 +87,7 @@ import type { ReviseAnnotationsInput } from "narrarium-engine";
 import { BOOK_ROUND_MODES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, type BookCorrectionsDecision, type ReviewBookInput } from "narrarium-engine";
 import { AutopilotStartError, registerWildcardsPlateauBreaker } from "narrarium-engine";
 import { registerEditorialServices, type ResearchKeys } from "narrarium-engine";
-import { ResearchEgress, ServerResearch, attachServerResearch, researchArchiveList, researchFromApi } from "./research.js";
+import { ResearchApiGate, ResearchEgress, ServerResearch, attachServerResearch, researchArchiveList, researchFromApi } from "./research.js";
 
 /** Tuning of the server's own limits (the defaults are the ones to run with; tests shorten them). */
 export interface ServerLimits {
@@ -791,7 +791,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
     // Nothing below the highest version ever installed here is offered (the supervisor refuses it as well).
     const checkRelease = options.checkRelease ?? ((version: string) => checkNpmServerRelease(version, undefined, { highestInstalled: () => installer.highestVersion() }));
     const gitAvailable = Boolean(await gitVersion());
-    // The room of the wildcards takes on the plateaus of the reviews whose policy turns it on (`ReviewPolicy.wildcards.plateau`); the others end as they always did.
+    // The Provocateurs and the Guardians take on the plateaus of the reviews whose policy turns them on (`ReviewPolicy.wildcards.plateau`); the others end as they always did.
     closers.push(registerWildcardsPlateauBreaker());
 
     const bodyIdleMs = typeof options.limits?.bodyIdleMs === "number" && options.limits.bodyIdleMs > 0 ? options.limits.bodyIdleMs : BODY_IDLE_MS;
@@ -901,6 +901,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
     // The Deep Research of this server (D17): the engine's research through the guarded network, for the editorial runs it drives and the books' MCP.
     const researchEgress = new ResearchEgress();
     const research = new ServerResearch({ data, spend, egress: researchEgress, ...(options.ai ? { ai: options.ai } : {}), ...(options.research?.fetch ? { fetch: options.research.fetch } : {}), ...(options.research?.keys ? { keys: options.research.keys } : {}) });
+    const researchGate = new ResearchApiGate();
     attachServerResearch(books, research);
     closers.push(registerEditorialServices((bookId) => ({ research: research.editorialPort(books, bookId) })));
 
@@ -1294,9 +1295,19 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
         method: "GET", pattern: /^\/api\/v1\/books\/([^/]+)\/research$/, scope: "read", handler: async ({ params, url }) => researchArchiveList(books.get(params[0]).store, url.searchParams),
       },
       {
-        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/research$/, scope: "run", handler: async ({ request, params }) => {
+        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/research$/, scope: "run", handler: async ({ request, response, params, client }) => {
           books.assertNotInMaintenance();
-          return researchFromApi(research, books, books.get(params[0]), asObject(await readBody(request, SMALL_BODY)));
+          const runtime = books.get(params[0]);
+          const body = asObject(await readBody(request, SMALL_BODY));
+          // A client that goes away stops its research: nothing more is asked of the providers or the models for it.
+          const gone = new AbortController();
+          const leave = () => { if (!response.writableFinished) gone.abort(new DOMException("The client went away.", "AbortError")); };
+          response.once("close", leave);
+          try {
+            return await researchFromApi(research, books, runtime, body, { clientId: client.id, gate: researchGate, signal: gone.signal });
+          } finally {
+            response.off("close", leave);
+          }
         },
       },
       {

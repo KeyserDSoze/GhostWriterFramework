@@ -191,13 +191,15 @@ export interface ComposedToolEdits extends ComposedOutlineEdits {
  * hash is missing (`expected_hash_required`) or is not the entry's (`conflict`), and a series that would change more than `maxFiles` files (`too_many_files`); nothing was
  * written then, for nothing is written here.
  */
-export async function composeToolEdits(source: OutlineSource, edits: readonly OutlineToolEdit[], ghostwriters: readonly string[], options: { maxFiles?: number } = {}): Promise<ComposedToolEdits> {
+export async function composeToolEdits(source: OutlineSource, edits: readonly OutlineToolEdit[], ghostwriters: readonly string[], options: { maxFiles?: number; uidFor?: (number: number) => string } = {}): Promise<ComposedToolEdits> {
   try {
     const composed = await composeOutlineEdits(source, edits.map(seriesEditOf), {
       ghostwriters,
       maxEdits: OUTLINE_EDIT_MAX_EDITS,
       maxFiles: options.maxFiles ?? OUTLINE_EDIT_MAX_FILES,
       requireHash: outlineEditNeedsHash,
+      // The stable uid of every entry the series adds (D16).
+      ...(options.uidFor ? { uidFor: options.uidFor } : {}),
     });
     return { ...composed, applied: composed.steps.map(appliedLine) };
   } catch (error) {

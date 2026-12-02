@@ -234,8 +234,8 @@ export class BookRegistry {
     for (const runtime of this.all()) runtime.session.pause("now");
   }
 
-  /** The AI port of one book: the latest saved configuration is read on every call. */
-  private aiFor(bookId: string): AiPort {
+  /** The AI port of one book: the latest saved configuration is read on every call (the owner's switch and caps first). The MCP's writing tools use it too. */
+  aiFor(bookId: string): AiPort {
     return { complete: (request) => this.complete(bookId, request) };
   }
 

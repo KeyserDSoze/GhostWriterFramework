@@ -47,7 +47,7 @@ function runSummary(state: EditorialRunState): Record<string, unknown> {
 const editorialRuns: McpTool = {
   name: "editorial_runs",
   title: "List the editorial runs",
-  description: "Lists the editorial runs of the book (newest first): what each worked on (preset, mode, scope), its status, its rounds, the Director's last decision, the version it proposes and what it cost. An editorial run is the collaboration of the agents (Brainstormer or Ghostwriter, wildcards, readers, auditors, Director) on a part of the book; its versions are proposals and never overwrite the book.",
+  description: "Lists the editorial runs of the book (newest first): what each worked on (preset, mode, scope), its status, its rounds, the Director's last decision, the version it proposes and what it cost. An editorial run is the collaboration of the agents (Brainstormer or Ghostwriter, Provocateurs, Guardians, readers, auditors, Director) on a part of the book; its versions are proposals and never overwrite the book.",
   scope: "read",
   annotations: READ,
   inputSchema: shape({ limit: integer("How many runs to list (default 20).", 1, 200) }),
@@ -138,10 +138,12 @@ const editorialStart: McpTool = {
     rounds: integer("How many rounds (default the preset's).", 1, 10),
     exact: boolean("true: exactly that many rounds; false (default): at most, stopping at the Director's approval."),
     forceFinalDecision: boolean("In the last round the Director decides every proposal and the final version is made and validated inside that round."),
-    provocateurs: list("Slugs of the wildcard provocateurs (each a call of its own).", string("A slug."), 8),
-    sentinels: list("Slugs of the wildcard sentinels.", string("A slug."), 8),
+    provocateurs: list("The Provocateurs that take part, by id or slug (list_team lists them; `devils-advocate`, `provocateur:custom:<key>`): each a call of its own.", string("An id or a slug."), 8),
+    guardians: list("The Guardians that take part, by id or slug (`authors-advocate`, `weaver` — the Plot weaver —, `guardian:custom:<key>`): each a call of its own; they defend what works and contest what makes it worse, they are not auditors.", string("An id or a slug."), 8),
+    guardianDialogue: boolean("The Guardians answer the Provocateurs: they are asked after them in each round, with their proposals and the previous version."),
+    sentinels: list("Deprecated: read as `guardians`.", string("A slug."), 8),
     readers: list("Slugs of the simulated readers.", string("A slug."), 12),
-    weaver: boolean("The weaving of the narrative network (links, setups, payoffs)."),
+    weaver: boolean("Deprecated: true adds the Guardian «Plot weaver» (`weaver`) to `guardians`."),
     auditors: list("The auditors that take part, by id (`auditor:show-dont-tell`, `auditor:custom:<slug>`, `auditor:evaluation-style:<slug>`): each checks the versions with its own mandate.", string("The id of an auditor.", { minLength: 1, maxLength: 120 }), EDITORIAL_START_MAX_AUDITORS),
     annotations: boolean("Work from the author's open notes on the chapter (the notes made reading it)."),
     feedback: list(`What the author or real readers said, to work from (at most ${EDITORIAL_FEEDBACK_MAX}).`, feedbackShape, EDITORIAL_FEEDBACK_MAX),
@@ -180,6 +182,9 @@ const editorialStart: McpTool = {
       rounds: { ...(typeof args.rounds === "number" ? { count: args.rounds } : {}), ...(args.exact === true ? { mode: "exact" as const } : {}), ...(typeof args.forceFinalDecision === "boolean" ? { forceFinalDecision: args.forceFinalDecision } : {}) },
       participants: {
         ...(Array.isArray(args.provocateurs) ? { provocateurs: args.provocateurs.map(String) } : {}),
+        ...(Array.isArray(args.guardians) ? { guardians: args.guardians.map(String) } : {}),
+        ...(typeof args.guardianDialogue === "boolean" ? { guardianDialogue: args.guardianDialogue } : {}),
+        // The names of the old contract, read by the engine as the new ones and said back (`deprecations`).
         ...(Array.isArray(args.sentinels) ? { sentinels: args.sentinels.map(String) } : {}),
         ...(Array.isArray(args.readers) ? { readers: args.readers.map(String) } : {}),
         ...(typeof args.weaver === "boolean" ? { weaver: args.weaver } : {}),
@@ -206,7 +211,7 @@ const editorialStart: McpTool = {
       throw error;
     }
     await books.startRun(runtime, { editorial: { runs: [prepared.state.config.runId] } });
-    return json({ started: prepared.state.config.runId, ...runSummary(prepared.state), final: EDITORIAL_FINAL_STATUSES.includes(prepared.state.status) });
+    return json({ started: prepared.state.config.runId, ...runSummary(prepared.state), final: EDITORIAL_FINAL_STATUSES.includes(prepared.state.status), ...(prepared.deprecations?.length ? { deprecations: prepared.deprecations } : {}) });
   },
 };
 

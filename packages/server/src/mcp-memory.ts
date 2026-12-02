@@ -54,7 +54,8 @@ export const MEMORY_READ_HISTORY_MAX = 20;
 /** What a call measures the records against: the engine's budget of characters, set so that the number of records is the limit. */
 const MEMORY_SCAN_CHARS = 10_000_000;
 /** The roles a client may give a proposal: every agent's but the ones that decide (the author and the Director). */
-const PROPOSER_ROLES = IDEA_ROLES.filter((role) => role !== "author" && role !== "director");
+// The roles a client may propose in, by their names of now: the old `sentinel` and `weaver` (Guardians) are read in the memory, never written (D10).
+const PROPOSER_ROLES = IDEA_ROLES.filter((role) => role !== "author" && role !== "director" && role !== "sentinel" && role !== "weaver");
 
 const MEMORY_NOTICE = "The memory is the author's working material: it may speak of secrets and of chapters ahead. Never reveal a secret in prose before its known_from / reveal_in chapter; do not propose again what was rejected unless you bring new evidence.";
 
@@ -139,13 +140,13 @@ function recordView(record: MemoryRecord, ideas: ReadonlyMap<string, Located>, a
 const readMemory: McpTool = {
   name: "read_memory",
   title: "Read the editorial memory",
-  description: "Reads the editorial memory of the book: every idea and finding the agents (and the clients) proposed, with what was decided of it (accepted, adapted, rejected, implemented, verified…) and why, from the journal of the room (bible/ideas.yml), its archive and the decisions of the Bible. The records are ranked for what you work on (`refs`, then `chapter`, then the book; what was accepted and is not yet in the text, a rejection with its reason and a locked decision first), each with who gave it, its consultation and the history of its status. `query` keeps the records whose title and text have all its words. Read it before proposing: an idea that was rejected is not proposed again without new evidence.",
+  description: "Reads the editorial memory of the book: every idea and finding the agents (and the clients) proposed, with what was decided of it (accepted, adapted, rejected, implemented, verified…) and why, from the journal of the ideas (bible/ideas.yml), its archive and the decisions of the Bible. The records are ranked for what you work on (`refs`, then `chapter`, then the book; what was accepted and is not yet in the text, a rejection with its reason and a locked decision first), each with who gave it, its consultation and the history of its status. `query` keeps the records whose title and text have all its words. Read it before proposing: an idea that was rejected is not proposed again without new evidence.",
   scope: "read",
   annotations: READ_ONLY,
   inputSchema: shape({
     chapter: integer("The chapter you work on: its records come before the book's.", 1, 1_000_000),
     refs: list("What you work on, as references (`thread:t-002`, `scene:sc-…`, `character:mira`): their records come first.", string("A reference.", { minLength: 1, maxLength: 300 }), 40),
-    roles: list("Only the records of these roles (the agent that gave them; a wildcard voice is a provocateur or a sentinel).", choice("A role.", IDEA_ROLES), IDEA_ROLES.length),
+    roles: list("Only the records of these roles (the agent that gave them; a voice of the team is a provocateur or a guardian — the old sentinel and weaver are read as guardian).", choice("A role.", IDEA_ROLES), IDEA_ROLES.length),
     statuses: list("Only the records in these statuses.", choice("A status.", IDEA_STATUSES), IDEA_STATUSES.length),
     query: string("Words the title and the text must all have (case and accents do not matter).", { maxLength: 300 }),
     archive: boolean("Also the archive of decisions the journal no longer keeps (default true)."),

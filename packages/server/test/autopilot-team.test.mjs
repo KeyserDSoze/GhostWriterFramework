@@ -6,7 +6,7 @@ import { withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
 import { startOf } from "./hold.mjs";
 
-// The room of the wildcards in the autopilot on the server (#127): the options keep the room as the engine reads it, and the server registers the room's plateau breaker
+// The voices of the editorial team at a stall of a review, in the autopilot on the server (#127): the options keep the room as the engine reads it, and the server registers the room's plateau breaker
 // while it runs. The engine decides (its tests are the proof of how): these tests are about what the server keeps, registers and carries out.
 
 test("the options keep the room as the engine reads it, and `null` takes it back", async () => {
@@ -43,11 +43,11 @@ test("the server takes on the stall of a review with the room when the policy tu
     assert.equal(done.state.status, "completed", done.state.lastError?.message);
     const [journal, stateFile] = await client.readFiles("b", [IDEAS_JOURNAL_FILE, "autopilot/state.json"]);
     const entries = parseIdeasJournal(journal.content).entries;
-    assert.deepEqual(entries.map((entry) => [entry.by, entry.target.kind, entry.preset, entry.voices]), [["autopilot", "book", "creative-room", ["subversive"]]], "one consultation, at the stall");
+    assert.deepEqual(entries.map((entry) => [entry.by, entry.target.kind, entry.preset, entry.voices]), [["autopilot", "book", "creative-room", ["provocateur:subversive"]]], "one consultation, at the stall");
     const review = parseAutopilotState(stateFile.content).reviews.at(-1);
     assert.equal(review.outcome, "plateau", "after the rounds the room's ideas made, the stall ends the review");
     assert.ok(review.rounds > 2, "the room took the review on: more rounds than the two of a stall");
     const corrections = ai.calls.filter((call) => call.label === "autopilot:book-corrections");
-    assert.equal(corrections.filter((call) => /WHAT THE ROOM FOUND:\nIDEAS ACCEPTED FROM THE ROOM/.test(call.user)).length, 1, "the round the room made reads its accepted ideas");
+    assert.equal(corrections.filter((call) => /WHAT THE PROVOCATEURS AND THE GUARDIANS PROPOSED:\nIDEAS ACCEPTED FROM THE PROVOCATEURS AND THE GUARDIANS/.test(call.user)).length, 1, "the round the voices made reads their accepted ideas");
   }, { ai });
 });

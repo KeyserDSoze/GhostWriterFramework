@@ -117,7 +117,9 @@ test("S9: append adds a chapter after the last one, and insert puts one at a num
   await withPlain(async (server, _client, { rpc }) => {
     const appended = done(await edit(rpc, { kind: "append", title: "Five", body: "text five", ghostwriter: "default" }));
     assert.deepEqual([appended.created, appended.updated, appended.moved, appended.files, appended.applied], [[5], [], [], 1, ["append chapter 5"]]);
-    assert.deepEqual((await read(server, 5)).frontmatter, { type: "outline-chapter", id: "outline-chapter:005", number: 5, title: "Five", ghostwriter: "default", origin: "author" });
+    const { uid, ...frontmatter } = (await read(server, 5)).frontmatter;
+    assert.deepEqual(frontmatter, { type: "outline-chapter", id: "outline-chapter:005", number: 5, title: "Five", ghostwriter: "default", origin: "author" });
+    assert.match(String(uid), /^ch-[0-9a-z]{12}$/, "a new entry has its stable uid (D16)");
 
     const before = commitCount(server);
     const inserted = done(await edit(rpc, { kind: "insert", at: 2, title: "Between", body: "a chapter in between" }));
@@ -731,6 +733,24 @@ test("S9: the entry of a chapter that is being written says that the autopilot d
   } finally {
     ai.release();
   }
+});
+
+// ─── The identity of the entries it adds (D16) ─────────────────────────────
+
+test("D16: edit_outline gives every entry it adds a stable uid, and the entry added for a written chapter that chapter's uid: one chapter in Design and Writing", async () => {
+  await withPlain(async (server, client, { rpc, bookId }) => {
+    const chapter = "---\ntype: chapter\nid: chapter:005-five\nnumber: 5\ntitle: Five\nuid: ch-555555555555\n---\n\n# Five\n";
+    const scene = "---\ntype: paragraph\nid: paragraph:005-five:001-dock\nchapter: chapter:005-five\nnumber: 1\ntitle: Dock\n---\n\nThe dock at night.\n";
+    await client.commitFiles(bookId, [{ path: "chapters/005-five/chapter.md", content: chapter }, { path: "chapters/005-five/001-dock.md", content: scene }], "chapter five, written before its entry");
+    done(await edit(rpc, { kind: "append", title: "Five", body: "The written chapter five." }, { kind: "append", title: "Six" }));
+    assert.equal((await read(server, 5)).frontmatter.uid, "ch-555555555555", "the entry of written chapter 5 is chapter 5 in Design too");
+    assert.match(String((await read(server, 6)).frontmatter.uid), /^ch-[0-9a-z]{12}$/, "no written chapter 6: a new uid");
+    // The entry that holds the chapter's uid keeps it alone: an entry inserted at its number is another chapter.
+    done(await edit(rpc, { kind: "insert", at: 5, title: "Before five" }));
+    assert.match(String((await read(server, 5)).frontmatter.uid), /^ch-[0-9a-z]{12}$/);
+    assert.notEqual((await read(server, 5)).frontmatter.uid, "ch-555555555555");
+    assert.equal((await read(server, 6)).frontmatter.uid, "ch-555555555555", "the entry that moved keeps its uid");
+  });
 });
 
 // ─── An outline of any length ──────────────────────────────────────────────

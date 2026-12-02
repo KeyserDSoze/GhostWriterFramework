@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EDITORIAL_FINAL_STATUSES, createEditorialRun, remoteBookStore } from "narrarium-engine";
+import { EDITORIAL_FINAL_STATUSES, createEditorialRun, prepareEnvironmentRuns, remoteBookStore } from "narrarium-engine";
 import * as testing from "../dist/testing.mjs";
 import { withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
@@ -68,6 +68,29 @@ test("an `editorial` start takes the runs it names and the autopilot works them;
     assert.ok(done.state.editorial?.done.some((entry) => entry.runId === runId), JSON.stringify(done.state.editorial ?? done.state.lastError));
     const [file] = await client.readFiles("b", [`editorial/runs/${runId}/run.json`]);
     assert.ok(EDITORIAL_FINAL_STATUSES.includes(JSON.parse(file.content).status), "the autopilot took the run to its end");
+  });
+});
+
+test("B04: an `editorial` start may carry the selection of the selective autopilot: the personal server keeps it with the runs and drives them as the browser does; a selection that is not one is 400", async () => {
+  await withServer(async (server, client) => {
+    await seededBook(client, "b");
+    const api = await rawApi(server);
+    const store = remoteBookStore(client, "b");
+    const prepared = await prepareEnvironmentRuns(store, { phases: ["design"], chapters: [1], gating: "skip", request: { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] }, limits: { maxCalls: 6 } }, language: "en" }, { now: new Date(), createdBy: "author" });
+    assert.deepEqual(prepared.problems, []);
+    assert.equal(prepared.runs.length, 1);
+    await store.commit(prepared.changes, "the selection");
+    const runs = prepared.runs.map((run) => run.runId);
+    const refused = await api("POST", startRoute(), { editorial: { runs, selection: { input: { phases: [] } } }, options: OPTIONS });
+    assert.deepEqual([refused.status, refused.json?.code], [400, "invalid_request"]);
+    assert.match(refused.json.message, /selection/);
+    const started = await api("POST", startRoute(), { editorial: { runs, purpose: "campaign", selection: prepared.selection }, options: OPTIONS });
+    assert.equal(started.status, 200, JSON.stringify(started.json));
+    const done = await finished(client, "b");
+    const editorial = done.state.editorial;
+    assert.deepEqual(editorial?.selection?.input.chapters, [1], JSON.stringify(editorial ?? done.state.lastError));
+    assert.deepEqual(editorial.selection.runs.map((run) => run.runId), runs);
+    assert.ok(editorial.done.some((entry) => entry.runId === runs[0]));
   });
 });
 

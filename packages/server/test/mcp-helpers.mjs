@@ -8,9 +8,9 @@ import { rawApi } from "./api-helpers.mjs";
 export const VERSION = "2025-06-18";
 export const TITLE = "The Glass Harbor";
 /** The tools of each permission, in the order the endpoint lists them. */
-export const READ_TOOLS = ["book_info", "list_chapters", "read_chapter", "read_paragraph", "search_book", "list_canon", "read_canon_entry", "list_files", "read_file", "autopilot_status", "read_outline", "read_outline_entry", "read_bible", "read_design", "editorial_runs", "editorial_run", "read_network", "check_network", "network_impact", "read_memory", "list_auditors", "read_findings", "research_list", "research_read"];
-export const WRITE_TOOLS = ["create_chapter", "update_chapter", "create_paragraph", "update_paragraph", "create_canon_entry", "update_canon_entry", "write_file", "edit_outline", "edit_bible", "edit_network", "propose_idea", "decide_finding"];
-export const RUN_TOOLS = ["autopilot_pause", "autopilot_retry_now", "autopilot_resume", "autopilot_note", "autopilot_answer", "editorial_start", "research_run"];
+export const READ_TOOLS = ["book_info", "list_chapters", "read_chapter", "read_paragraph", "search_book", "list_canon", "read_canon_entry", "list_files", "read_file", "autopilot_status", "read_outline", "read_outline_entry", "read_bible", "read_design", "editorial_runs", "editorial_run", "read_network", "check_network", "network_impact", "read_memory", "list_auditors", "read_findings", "list_team", "research_list", "research_read", "writing_units", "writing_proposal", "version_operations", "consolidation_status", "read_instructions", "scripting_chapter", "scripting_proposal"];
+export const WRITE_TOOLS = ["create_chapter", "update_chapter", "create_paragraph", "update_paragraph", "create_canon_entry", "update_canon_entry", "write_file", "edit_outline", "edit_bible", "edit_network", "propose_idea", "decide_finding", "migrate_team", "writing_choose", "consolidate_units", "reopen_units", "edit_instructions", "scripting_choose"];
+export const RUN_TOOLS = ["autopilot_pause", "autopilot_retry_now", "autopilot_resume", "autopilot_note", "autopilot_answer", "editorial_start", "research_run", "writing_request", "writing_refresh", "version_merge", "version_regenerate", "version_ask_readers", "scripting_generate"];
 
 const document = (fields, body) => `---\n${Object.entries(fields).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n")}\n---\n\n${body}\n`;
 
