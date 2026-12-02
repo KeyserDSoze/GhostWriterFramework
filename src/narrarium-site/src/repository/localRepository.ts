@@ -3284,7 +3284,8 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
       .filter((file) => ["context.md", "ideas.md", "story-design.md", "notes.md", "promoted.md", "evaluation-guidelines.md", "state/current.md", "state/status.md", "state/script-ledger.md", "resumes/total.md", "evaluations/total.md"].includes(file.path))
       .map((file) => ({ path: file.path, sha: file.baseSha ?? file.currentHash, size: file.size })),
     searchableFiles: files
-      .filter((file) => file.kind === "text" && /\.(md|txt)$/i.test(file.path))
+      // The alternatives of a sandbox are not the book: they are never searched as its text (they are read through the sandbox).
+      .filter((file) => file.kind === "text" && /\.(md|txt)$/i.test(file.path) && !file.path.startsWith("editorial/sandboxes/"))
       .map((file) => ({ path: file.path, sha: file.baseSha ?? file.currentHash, size: file.size, role: file.path.startsWith("research/") ? "research" : file.path.startsWith("notes/") || file.path === "notes.md" ? "note" : file.path.startsWith("chapters/") ? "chapter or paragraph" : "repository text" })),
     bookCoverPath: firstExistingImage("assets/book/cover"),
     bookCoverPromptPath: allPaths.includes("assets/book/cover.md") ? "assets/book/cover.md" : undefined,
