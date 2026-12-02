@@ -18,7 +18,7 @@ import type { EditorialPayload, OverviewPayload, ProsePayload } from "./payloads
 import { applyProseEdits, renderPayload, scenePlanChanges } from "./payloads.js";
 import { editorialPreset } from "./presets.js";
 import { readCandidateFile } from "./run-store.js";
-import type { EditorialIdea, EditorialRunState, EditorialVerdict } from "./types.js";
+import { addUsage, type EditorialIdea, type EditorialRunState, type EditorialVerdict } from "./types.js";
 import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
 
 /**
@@ -210,11 +210,20 @@ function candidateText(candidate: SynopsisCandidate): string {
  * The Director's choice between the active version and the draft: a real call of the Director (blind: neutral labels, an order from the run's id),
  * read strictly. `null` when the reply cannot be used: nothing is then applied.
  */
-export async function askDirectorChoice(ports: Pick<EditorialFinalizePorts, "ai" | "language">, input: { current: string; draft: string; seed: string; constitution?: string; constraints?: string }): Promise<ReturnType<typeof readDirectorChoice> | null> {
+export async function askDirectorChoice(ports: Pick<EditorialFinalizePorts, "ai" | "language">, input: { current: string; draft: string; seed: string; constitution?: string; constraints?: string; onUsage?: (response: AiResponse, ms: number) => void }): Promise<ReturnType<typeof readDirectorChoice> | null> {
   const prompt = directorChoicePrompt({ current: input.current, draft: input.draft, language: ports.language, blind: true, seed: input.seed, ...(input.constitution ? { constitution: input.constitution } : {}), ...(input.constraints ? { constraints: input.constraints } : {}) });
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const started = Date.now();
+    let response: AiResponse;
     try {
-      const response = await ports.ai({ capability: AI_CAPABILITIES.director, label: "editorial:director:choice", system: prompt.system, user: prompt.user, json: directorChoiceTool, maxOutputTokens: 3000 });
+      response = await ports.ai({ capability: AI_CAPABILITIES.director, label: "editorial:director:choice", system: prompt.system, user: prompt.user, json: directorChoiceTool, maxOutputTokens: 3000 });
+    } catch (error) {
+      if (!(error instanceof AiReplyRejectedError)) throw error;
+      continue;
+    }
+    // Every call counts in the run, with what the provider says it cost (unknown stays unknown).
+    input.onUsage?.(response, Date.now() - started);
+    try {
       return readDirectorChoice(response.json, prompt.pairing);
     } catch (error) {
       if (!(error instanceof AiReplyRejectedError)) throw error;
@@ -289,8 +298,11 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
       return read(path);
     };
     if (state.config.apply === "delegate") {
-      const choice = await askDirectorChoice(ports, { current: base ? renderPayload(base, { forReaders: true }) : "", draft: renderPayload({ kind: "prose", scenes }, { forReaders: true }), seed: state.config.runId });
-      state.usage = { ...state.usage, calls: state.usage.calls + 1 };
+      const choice = await askDirectorChoice(ports, { current: base ? renderPayload(base, { forReaders: true }) : "", draft: renderPayload({ kind: "prose", scenes }, { forReaders: true }), seed: state.config.runId, onUsage: (response, ms) => { state.usage = addUsage(state.usage, response, ms); } });
+      if (choice && choice.choice === "draft" && !choice.applicable) {
+        say(`The Director prefers the draft but says it needs work first: nothing was applied. ${choice.rationale}`, `Il Direttore preferisce la bozza ma dice che va prima lavorata: non è stato applicato nulla. ${choice.rationale}`);
+        return { state: { ...state, open }, changes };
+      }
       if (!choice || choice.choice !== "draft") {
         say(choice ? (choice.choice === "current" ? `The Director kept the active text: ${choice.rationale}` : `The Director asks you to choose: ${choice.rationale}`) : "The Director's choice could not be read: nothing was applied.", choice ? (choice.choice === "current" ? `Il Direttore ha tenuto il testo attivo: ${choice.rationale}` : `Il Direttore chiede a te di scegliere: ${choice.rationale}`) : "La scelta del Direttore non si legge: non è stato applicato nulla.");
         return { state: { ...state, open }, changes };
@@ -334,9 +346,8 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
       const book = candidate.target.kind === "book" ? outline.book ?? undefined : undefined;
       const active = book ? { title: book.title, body: book.body, contentDigest: book.contentDigest, frontmatter: book.frontmatter, ...(book.hash ? { hash: book.hash } : {}), path: OUTLINE_BOOK_FILE } : entry ? { ...entry } : null;
       if (state.config.apply === "delegate") {
-        const choice = await askDirectorChoice(ports, { current: activeText("synopsis", { ...(entry ? { entry } : {}), ...(book ? { book } : {}) }), draft: candidateText(candidate), seed: `${state.config.runId}:${candidate.id}` });
-        state.usage = { ...state.usage, calls: state.usage.calls + 1 };
-        if (!choice || choice.choice === "needs_author") {
+        const choice = await askDirectorChoice(ports, { current: activeText("synopsis", { ...(entry ? { entry } : {}), ...(book ? { book } : {}) }), draft: candidateText(candidate), seed: `${state.config.runId}:${candidate.id}`, onUsage: (response, ms) => { state.usage = addUsage(state.usage, response, ms); } });
+        if (!choice || choice.choice === "needs_author" || (choice.choice === "draft" && !choice.applicable)) {
           say(`Chapter ${candidate.target.number ?? "-"}: the Director asks you to choose.`, `Capitolo ${candidate.target.number ?? "-"}: il Direttore chiede a te di scegliere.`);
           continue;
         }

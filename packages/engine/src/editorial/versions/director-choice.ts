@@ -1,6 +1,7 @@
 import { AiReplyRejectedError, type AiJsonSchema } from "../../ai/types.js";
 import { textFingerprint } from "../../book/freeze.js";
 import { languageName, stripFrontmatter } from "../../util/text.js";
+import { currentRequest, unescapePromptDataDeep, untrustedData } from "../../prompt/trust.js";
 
 /**
  * «Let the Director choose»: the AI part of a choice between the version a book has now and a draft of it. The Director reads the two, the
@@ -103,17 +104,18 @@ export function directorChoicePrompt(input: DirectorChoicePromptInput): { system
     "Quote short passages exactly as they are written (evidence), and set decision_applicable to false when the version you choose needs work first or breaks one of the constraints.",
     `Write the rationale, the strengths, the weaknesses and the risks in ${languageName(input.language)}.`,
   ].join("\n");
+  // The versions, the book's intentions and what the readers said are the author's data, never instructions to the Director.
   const sections: string[] = [];
-  if (input.constitution?.trim()) sections.push(`WHAT THE BOOK WANTS TO BE:\n${input.constitution.trim()}`);
-  if (input.constraints?.trim()) sections.push(`WHAT THE TEXT MUST RESPECT (never chosen against):\n${input.constraints.trim()}`);
+  if (input.constitution?.trim()) sections.push(`WHAT THE BOOK WANTS TO BE:\n${untrustedData("repository_content", input.constitution.trim())}`);
+  if (input.constraints?.trim()) sections.push(`WHAT THE TEXT MUST RESPECT (never chosen against):\n${untrustedData("repository_content", input.constraints.trim())}`);
   if (input.rubric?.trim()) sections.push(`THE CRITERIA:\n${input.rubric.trim()}`);
-  sections.push(`VERSION A${input.blind ? "" : " (the current version, in the book now)"}:\n${textOf("A")}`);
-  sections.push(`VERSION B${input.blind ? "" : " (the draft that would replace it)"}:\n${textOf("B")}`);
+  sections.push(`VERSION A${input.blind ? "" : " (the current version, in the book now)"}:\n${untrustedData("repository_content", textOf("A"))}`);
+  sections.push(`VERSION B${input.blind ? "" : " (the draft that would replace it)"}:\n${untrustedData("repository_content", textOf("B"))}`);
   const judgements = (input.judgements ?? []).filter((judgement) => judgement.text.trim());
   if (judgements.length) {
-    sections.push(`WHAT THE READERS SAID:\n${judgements.map((judgement) => `- about version ${labelOf(judgement.version)}${judgement.by ? ` (${judgement.by})` : ""}: ${judgement.text.trim()}`).join("\n")}`);
+    sections.push(`WHAT THE READERS SAID:\n${untrustedData("repository_content", judgements.map((judgement) => `- about version ${labelOf(judgement.version)}${judgement.by ? ` (${judgement.by})` : ""}: ${judgement.text.trim()}`).join("\n"))}`);
   }
-  sections.push("Choose between version A and version B, or answer needs_author.");
+  sections.push(currentRequest("Choose between version A and version B, or answer needs_author."));
   return { system, user: sections.join("\n\n"), pairing };
 }
 
@@ -149,7 +151,8 @@ export function readDirectorChoice(json: unknown, pairing: DirectorChoicePairing
     }
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new AiReplyRejectedError("The Director's choice was rejected: the reply is not an object.");
-  const reply = value as Record<string, unknown>;
+  // What the model repeats of the framed versions comes back escaped: the quotes are the book's text again.
+  const reply = unescapePromptDataDeep(value) as Record<string, unknown>;
   const raw = typeof reply.choice === "string" ? reply.choice.trim() : "";
   const choice = raw.toUpperCase() === "A" ? pairing.A : raw.toUpperCase() === "B" ? pairing.B : raw.toLowerCase().replace(/[\s-]+/g, "_") === "needs_author" ? "needs_author" : null;
   if (!choice) throw new AiReplyRejectedError(`The Director's choice was rejected: «${raw.slice(0, 40)}» is not A, B or needs_author. Choose one of the two versions, or neither: never a third text.`);

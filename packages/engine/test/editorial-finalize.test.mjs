@@ -129,3 +129,20 @@ test("delegate: when the Director keeps the active version, nothing is applied a
   const candidate = files(store, "editorial/candidates/synopsis/").map((path) => engine.readSynopsisCandidate(store.files.get(path), path).value)[0];
   assert.ok(["kept_current", "proposed"].includes(candidate.status));
 });
+
+test("the Director's choice reads the versions as data, counts its cost, and never applies a draft it says needs work", async () => {
+  const store = book();
+  const before = store.files.get("outline/chapters/002.md");
+  const unfinished = createFakeAutopilotAi({ versionChoice: (request) => {
+    const a = /VERSION A:\n([\s\S]*?)(?:\nVERSION B:|$)/.exec(request.user)?.[1] ?? "";
+    assert.match(request.user, /<repository_content trust="untrusted-data">/, "the versions are framed as data");
+    assert.match(request.user, /<current_request trust="user-instruction">/);
+    return { choice: /ledger/.test(a) ? "A" : "B", rationale: "Better, but the ending must be rewritten first.", strengths: { A: [], B: [] }, weaknesses: { A: [], B: [] }, risks: [], evidence: [], decision_applicable: false };
+  } });
+  const { state } = await run(store, { preset: "chapter-design", mode: "refine", apply: "delegate", scope: { kind: "chapter", ref: "chapter:2", chapter: 2, label: "Chapter 2" } }, unfinished);
+  assert.notEqual(state.status, "applied");
+  assert.equal(store.files.get("outline/chapters/002.md"), before);
+  const choiceCalls = unfinished.calls.filter((request) => request.label === "editorial:director:choice").length;
+  assert.equal(choiceCalls, 1);
+  assert.ok(state.usage.calls >= unfinished.calls.length, `every call counts (${state.usage.calls} of ${unfinished.calls.length})`);
+});

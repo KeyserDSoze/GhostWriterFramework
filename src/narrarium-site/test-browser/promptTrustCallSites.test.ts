@@ -31,7 +31,10 @@ const DIRECT_PROVIDER_CALL_SITES = ["src/assistant/speech.ts", "src/assets/asset
 
 /** Adapters that hand prompts already framed by the shared engine (packages/engine) to the engine's own AI client. */
 const ENGINE_AI_ADAPTERS = ["src/autopilot/browserAi.ts"];
-const ENGINE_PROMPT_MODULES = ["../../packages/engine/src/autopilot/tasks.ts", "../../packages/engine/src/director/opinion.ts"];
+const ENGINE_PROMPT_MODULES = ["../../packages/engine/src/autopilot/tasks.ts", "../../packages/engine/src/director/opinion.ts", "../../packages/engine/src/editorial/versions/director-choice.ts"];
+
+/** Routed calls whose whole prompt the shared engine builds and frames (the module of the engine is in `ENGINE_PROMPT_MODULES`): the site sends it as it is. */
+const ENGINE_FRAMED_ROUTED_CALL_SITES: Array<[string, string]> = [["src/compare/directorChoice.ts", "directorChoicePrompt"]];
 
 describe("LLM call-site trust contract", () => {
   it.each(ROUTED_CALL_SITES)("frames dynamic data at %s", (path) => {
@@ -40,6 +43,15 @@ describe("LLM call-site trust contract", () => {
     expect(source).toContain("@/assistant/promptTrust");
     expect(source).toContain("currentRequest(");
     expect(source).toContain("untrustedData(");
+  });
+
+  it.each(ENGINE_FRAMED_ROUTED_CALL_SITES)("sends the engine's framed prompt unchanged at %s", (path, builder) => {
+    const source = readFileSync(resolve(process.cwd(), path), "utf8");
+    expect(source).toMatch(/complete(?:Text|Tool)Routed(?:\s*<|\s*\()/);
+    expect(source).toMatch(new RegExp(`import \\{[^}]*\\b${builder}\\b[^}]*\\} from "narrarium-engine"`));
+    // No second framing of what the engine framed.
+    expect(source).not.toContain("currentRequest(");
+    expect(source).not.toContain("untrustedData(");
   });
 
   it.each(ENGINE_AI_ADAPTERS)("hands the engine-framed prompts to the engine's client unchanged at %s", (path) => {
@@ -61,7 +73,7 @@ describe("LLM call-site trust contract", () => {
   });
 
   it("audits every application module that calls routed completion", () => {
-    const expected = [...ROUTED_CALL_SITES, "src/assistant/service.ts"].sort();
+    const expected = [...ROUTED_CALL_SITES, ...ENGINE_FRAMED_ROUTED_CALL_SITES.map(([path]) => path), "src/assistant/service.ts"].sort();
     const discovered = fg.sync("src/**/*.{ts,tsx}", { cwd: process.cwd() })
       .filter((path) => path !== "src/assistant/router.ts")
       .filter((path) => /complete(?:Text|Tool)Routed(?:\s*<|\s*\()/.test(readFileSync(resolve(process.cwd(), path), "utf8")))

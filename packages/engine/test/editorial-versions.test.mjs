@@ -296,7 +296,9 @@ test("the Director chooses blind: neutral labels in an order the seed decides, n
   assert.match(prompt.user, /VERSION B/);
   assert.match(prompt.user, /A quiet book about grief/);
   assert.match(prompt.user, /Marta/);
-  const words = `${prompt.system}\n${prompt.user}`.replace(/needs_author/g, "");
+  // The frame that marks the versions as data and the request as the author's is structure, not provenance.
+  assert.match(prompt.user, /<repository_content trust="untrusted-data">/);
+  const words = `${prompt.system}\n${prompt.user}`.replace(/needs_author/g, "").replace(/<\/?current_request(?: trust="user-instruction")?>/g, "");
   assert.doesNotMatch(words, /current|draft|author|autopilot|\bAI\b|generated|candidate/i);
   assert.equal(prompt.pairing.blind, true);
   const open = versions.directorChoicePrompt({ ...input, blind: false, seed: "seed-1" });

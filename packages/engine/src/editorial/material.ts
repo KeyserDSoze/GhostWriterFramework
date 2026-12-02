@@ -266,7 +266,10 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
   const [director, brainstormer, ghostwriter, readers] = await Promise.all([
     loadDirectorProfile(store, language),
     loadBrainstormerProfile(store, language),
-    loadGhostwriter(store, snapshot, chapter),
+    // The Ghostwriter the run names, when it names one that exists; else the scene's, the chapter's or the book's.
+    config.participants.ghostwriter && snapshot.ghostwriterSlugs.includes(config.participants.ghostwriter)
+      ? loadGhostwriter(store, { ...snapshot, book: { ...snapshot.book, ghostwriter: config.participants.ghostwriter } }, undefined)
+      : loadGhostwriter(store, snapshot, chapter),
     loadReaderPanel(store, snapshot),
   ]);
   const wildcardFiles = await readMany(store, wildcardFilePaths(snapshot.files.keys()));

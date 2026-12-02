@@ -5,9 +5,9 @@ import type { AiUsage } from "../ai/types.js";
  * description, its Synopsis, the design of a chapter or of its scenes, the prose, a review, the resolution of findings, the comparison of
  * versions). The Autopilot decides WHAT is worked on and WHEN; the editorial engine decides HOW the agents collaborate, round by round, and
  * returns versions, decisions and proposals with their state. Nothing a run produces is applied to the active files of the book unless the
- * finalization policy of the run allows it, and then only through a ChangeSet (see `editorial/changes/`).
+ * finalization policy of the run allows it, and then only with the guards of a ChangeSet (see `editorial/changes/` and `finalize.ts`).
  *
- * The whole state of a run is in the book (`editorial/runs/<runId>/run.json`, one file of contributions per round, one file per candidate
+ * The whole state of a run is in the book (`editorial/runs/<runId>/run.json` with every round's contributions, and one file per candidate
  * version), written in the same commit as the step that produced it: a run interrupted at any point is resumed where it stopped, and a step
  * that succeeded is never paid for twice (its idempotency key is in `steps`).
  */
