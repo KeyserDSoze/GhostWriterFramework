@@ -15,7 +15,7 @@ On the saga's page (**Saga** in the menu of any of its volumes):
 
 The three orders are different things: a prequel can be read second and happen first. **Remove** takes a book out of the saga and deletes nothing. The saga and its books live in different repositories; when one side was saved and the other was not, **What does not match** says so and **Repair** finishes the job.
 
-The agents of a volume's editorial runs are told its saga: its locked decisions, its Constitution, its volumes and its shared canon. In the **Bible** of a volume, **From the saga** lists the canon it inherits, the book's entries that add to one of the saga, and the conflicts only you settle. A reader is never told anything of a volume that comes later in reading order.
+The agents of a volume's editorial runs started in the app are told its saga: its locked decisions, its Constitution, its volumes and its shared canon (on the personal server they are not). In the **Bible** of a volume, **From the saga** lists the canon it inherits, the book's entries that add to one of the saga, and the conflicts only you settle. A reader is never told anything of a volume that comes later in reading order.
 
 ## Set the Constitution
 
@@ -43,7 +43,7 @@ In **Studio**, the section **Editorial runs** lists the runs of the book. **New 
 - **What happens to the result**: **Never apply it**, **Ask me**, **Let the Director decide**, or **Replace it with the result**.
 - **Budget** and **Estimate**: the calls the run will make, from the fewest to the most.
 
-**Start the run** saves the run in the book and lets the autopilot drive it. On a chapter's page, **Work on it in rounds** opens the launcher already set on that chapter; on a card of the Synopsis, **Work on chapter N in rounds with the room** opens it on that chapter's design.
+**Start the run** saves the run in the book and lets the autopilot drive it. Other pages open the launcher already filled in: on a chapter's page, **Work on it in rounds**; on a card of the Synopsis, **Work on chapter N in rounds with the room**; on an issue of the **Narrative network**, **Start a loop** or **Propose a solution**; on a record of the **Editorial memory**, **Make it a run objective**.
 
 **Details** shows the run as it goes:
 
@@ -53,7 +53,7 @@ In **Studio**, the section **Editorial runs** lists the runs of the book. **New 
 - **The best version observed and the last version**;
 - how the run stopped.
 
-A run paused or interrupted goes on with **Continue** or **Resume**; **Cancel the run** ends it and keeps what it made. A run approved by the Director is still a proposal: **Not applied to the book: the drafts wait for you**, and **Compare the drafts** takes you to them.
+A run paused or interrupted goes on with **Continue** or **Resume**; **Cancel the run** ends it and keeps what it made. A run approved by the Director is still a proposal: **Not applied to the book: the drafts wait for you**, and **Compare the drafts** takes you to them. What a run applies by itself (because you let the Director decide, or chose to replace) is listed in **ChangeSets applied to the book**, where you can undo it. A run that only judged the text, without making a version, adds its auditors' findings to the book's **Audit**.
 
 ## Choose between your version and a draft
 
@@ -61,7 +61,7 @@ In **Studio**, **Drafts of the Synopsis** shows each draft next to the active ve
 
 - **Keep current**: nothing changes, and the draft stays available.
 - **Use draft**: the entry takes the draft. Before that, the Synopsis and the Bible are kept as a version you can restore.
-- **Let the Director choose**: the Director reads the two without knowing which one is in the book and recommends one, with its reasons. **Apply the Director's choice** applies it; nothing happens until you do.
+- **Let the Director choose**: the Director reads the two without knowing which one is in the book and recommends one, with its reasons. **Apply the Director's choice** applies it; nothing happens until you do. If the Director prefers the draft but says it needs work first, its choice cannot be applied: edit or combine the draft, or choose yourself.
 - **Edit / combine**: write your own version from the two. **Save as a new draft** saves it, to choose like the others.
 - **Show differences**, **History**, and **Compare again** for a draft the active entry has outgrown.
 
@@ -74,7 +74,7 @@ A draft of a chapter's prose waits on the chapter's page: **A draft of this chap
 - **Use the draft for this scene only**;
 - **Let the Director choose**.
 
-A draft made on a text that has changed since is out of date and cannot replace it. A locked decision or a frozen chapter is never overridden. A prose draft written from drafts of the Synopsis you have not chosen yet waits for them (**Choose the drafts of the Synopsis first**); one written from a draft you did not adopt no longer fits the plan: **Make it again** with a new run.
+A draft made on a text that has changed since is out of date and cannot replace it. A locked decision or a frozen chapter is never overridden. A prose draft written from drafts of the Synopsis you have not chosen yet waits for them (**Choose the drafts of the Synopsis first**); one written from a draft you did not adopt no longer fits the plan: **Make it again** with a new run. Every draft you use is recorded in **ChangeSets applied to the book**, in the Studio, with what it replaced: **Undo** takes it back while nothing it wrote has changed since.
 
 ## Work on what already exists
 
@@ -86,27 +86,30 @@ In the autopilot's **Configuration**, **What already exists** says what the auto
 - **The Director chooses**;
 - **Replace with the autopilot's version**.
 
+A chapter can follow another choice than the book's: under **Different choices for some chapters**, pick the **Chapter**, then **Its Synopsis entry** and **Its prose** (or **As the book**), and **Add the choice**. Each choice says what it is and can be removed.
+
 **Work on what exists** starts editorial runs on what you select: **The Synopsis (every entry that exists)** and the **Written chapters** you tick. **Show the plan** lists the runs and their calls, and the frozen chapters it leaves alone. When some result would be applied without your choice, tick the authorisation. **Start N runs** starts them; follow them in the Studio and in the autopilot.
 
 When you ask for a design and the book has no description, the autopilot first writes one with an editorial run. If you let the Director choose, the design goes on from the chosen description by itself; otherwise the description waits for you as a draft.
 
 ## Configure the auditors and run the Audit
 
-Each auditor checks one aspect of the book with its own mandate and criteria. There are twenty-one built-in auditors, among them the Custodians of the plot, continuity, secrets, timeline, characters, voices, your identity as an author and the saga. Your **Evaluation style** works as the «Editorial evaluation» auditor. The Devil's Advocate is not an auditor: it stays among the **Wildcards**.
+Each auditor checks one aspect of the book with its own mandate and criteria. There are twenty-one built-in auditors, among them the Custodians of the plot, continuity, secrets, timeline, characters, voices, your identity as an author and the saga. Your **Evaluation style** works as the «Editorial evaluation» auditor: its name, criteria and method come from the style, which you change with **Open the evaluation style**. The Devil's Advocate is not an auditor: it stays among the **Wildcards**.
 
-On the **Auditors** page (from the Audit, **Configure the auditors**) you can:
+On the **Auditors** page (**Evaluation** → **Auditors**, or **Configure the auditors** from the Audit) you can:
 
-- turn an auditor on or off;
-- change its mandate, criteria, scopes and limits, and **Save**;
+- turn an auditor on or off, without deleting it;
+- change its mandate, criteria, severity, scopes and limits, then **Save** (or **Discard the changes**): a built-in auditor you change keeps, in the book, only what you changed;
 - **Reset to default** a built-in one you changed;
-- **Duplicate as custom**, or make a **New auditor** of your own;
+- **Duplicate as custom**, or make a **New auditor** of your own (and **Delete** one of your own);
 - see in **Where they run** which auditors a run would call for a part of the book, and why the others are left out.
 
-In **Tools** → **Audit**, **Auditors of this audit** chooses who reads the text; each one is a call. Each finding has a status you change with a reason where it needs one: **Accept**, **Dismiss**, **False positive**, **Intentional**, **Defer**, **Mark as fixed**, **Reopen**.
+In **Tools** → **Audit**, **Auditors of this audit** chooses who reads the text (**Defaults**, **All** or **None**); each one is a call. Each finding has a status you change with a reason where it needs one: **Accept**, **Dismiss**, **False positive**, **Intentional**, **Defer**, **Mark as fixed**, and **Reopen** for a closed one.
 
-- **Verify the selected** makes their auditors read the current text again: only that makes a finding verified.
+- **Verify** (or **Verify the selected**) makes their auditors read the current text again: only that makes a finding verified.
 - **Resolve the selected** starts a resolution run on the findings of one chapter: the ghostwriter proposes the smallest fixes, and nothing is applied without you.
 - A finding whose passage, text or auditor changed is marked stale, with the reason.
+- **Proposals of the auditors** lists ideas, not defects (what is already written that could become a clue, a callback or a payoff); nothing is applied by itself.
 
 ## See the Director's research
 
@@ -114,31 +117,33 @@ When the Director of a run asks for research, it goes through **Deep Research** 
 
 ## See what the room remembers
 
-**Editorial memory**, under **Planning**, lists what every agent proposed and found: who gave it, in which run and round, what was decided and why. The agents are told it before they propose again, so a rejected idea does not come back unless you **Reopen** it.
+**Editorial memory**, under **Planning**, lists what every agent proposed and found: who gave it, in which run and round, what was decided and why. Filter it by status, agent, run, round or what it is about, or search it. The agents are told it before they propose again, so a rejected idea does not come back unless you **Reopen** it, with a reason.
 
-- Change an idea's status: **Accept**, **Adapt**, **Reject**, **Defer**, **Mark implemented**, **Mark verified**.
-- **Make it a run objective**.
-- **Forget** it, which only you can do.
+- Change an idea's status: **Accept**, **Adapt**, **Reject**, **Defer** (each with its reason), then **Mark implemented** and **Mark verified**.
+- **Make it a run objective** opens the launcher of an editorial run with it.
+- **Forget** it, which only you can do; selected records can also be forgotten, or exported as Markdown, together.
+- **What the agents are told** shows the block the agents read before they propose.
 
-**The archive of the decisions** keeps the decisions of old consultations before the journal lets them go. In **Studio**, **ChangeSets applied to the book** lists the changes applied together, by a run, by the Director or by you; **Undo** takes one back while nothing it wrote has changed since.
+**The archive of the decisions** keeps the decisions of old consultations before the journal lets them go: **Archive them** moves them there in one commit. In **Studio**, **ChangeSets applied to the book** lists the changes applied together, by a run, by the Director or by you, with what each replaced; **Undo** takes one back while nothing it wrote has changed since.
 
 ## Explore the network and the alternatives
 
 The **Narrative network**, under **Planning**, shows the book's threads, arcs, knowledge and causes as one structure, read from the book's files:
 
-- **Matrix**: threads and arcs by chapter;
-- **Graph**;
-- **Timelines**: who knows what, and what causes what;
-- **Issues**: the checks, such as payoffs before setups, threads never paid, or reveals before their time;
-- **Curve**: the planned emotional curve, indicative;
-- **Impact**: **What would it touch?** before you remove a character or rewrite a chapter.
+- **Matrix**: threads and arcs by chapter, with filters; a cell shows its points, and **Edit the points of «…»** changes them;
+- **Graph**: **Find a node** and see what is linked to it, up to four **Levels** away;
+- **Timelines**: who knows what, the reveals of the secrets, and what causes what in the story's time;
+- **Issues**: the checks, such as payoffs before setups, threads never paid, or reveals before their time. **Mark intentional** records why one is wanted (for a payoff before its setup, a reveal before its time or a thread left open); **Start a loop** and **Propose a solution** open an editorial run on it;
+- **Curve**: the planned emotional curve beside what simulated and real readers felt, indicative;
+- **Impact**: **Find what changes**, then **What would it touch?** before you remove a character or rewrite a chapter.
 
-A thread can now have many points: setups, clues, red herrings, reminders, payoffs. If your threads are still in the old format, **Upgrade the threads to the multi-point format** converts them without losing anything; the Bible keeps editing their first setup and last payoff as before. **Network of this chapter**, next to a chapter, says what leads to it, what it must plant, recall and pay off, and what it must not reveal yet.
+A thread can now have many points: setups, clues, red herrings, reminders, payoffs. If your threads are still in the old format, **Upgrade the threads to the multi-point format** converts them without losing anything; the Bible keeps editing their first setup and last payoff as before, and lists every point below them. **Give them stable ids** gives the chapters and scenes a stable id, so that the network survives renaming and reordering. **Network of this chapter**, next to a chapter, says what leads to it, what it must plant, recall and pay off, and what it must not reveal yet.
 
 An **alternative** is a copy of the book you can change freely (a tragic ending, another chapter, another structure) without touching the book. In **Studio**, under **Alternatives**:
 
-- **New alternative** creates one, with a title and what it explores. **Open**, **Duplicate**, **Archive**, **Restore** and **Discard** manage it, and **Delete for good** removes it with all its files.
-- **Start a loop in this alternative** runs an editorial run that works only there: its versions, its memory and its costs stay in the alternative. Deep Research is not used inside an alternative.
-- **What it changes in the book** lists its files, with **Show the differences**. **Promote the chosen files**, then **Put them into the book**, brings only the files you choose into the book in one change; the book's versions are archived and can be restored.
-- **Compare with another alternative** puts two of them side by side, with the Director's recommendation.
-- **Show the ideas** under **Ideas of this alternative**, then **Import the chosen ideas**, copies ideas into the book's memory as proposals.
+- **New alternative** creates one, with a title and what it explores. **Open**, **Duplicate**, **Archive**, **Restore** and **Discard** manage it, and **Delete for good** removes it with all its files once you type its title.
+- **What it changes in the book** lists its files beside the book's, with **Show the differences**; **Edit in the alternative** changes a file there only, and **Ask the Director** compares the two versions of a file without applying anything.
+- **Promote the chosen files**, then **Put them into the book**, brings only the files you choose into the book in one change; the book's versions are archived and can be restored. If the book changed a file meanwhile, **Keep the alternative's version over the book's current one** first.
+- **Start an editorial run in this alternative** runs a run that works only there (**Stop** ends it): its versions, its memory and its costs stay in the alternative. Deep Research is not used inside an alternative.
+- **Compare with another alternative** puts two of them side by side, file by file, with **Ask the Director**.
+- **Show the ideas** under **Ideas of this alternative**, then **Import the N chosen ideas**, copies ideas into the book's memory as proposals.

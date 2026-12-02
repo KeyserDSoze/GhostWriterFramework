@@ -12,7 +12,7 @@ The **narrative network** of a book (and of a saga) is one structure that holds:
 
 The canonical files are the source of truth. The **narrative graph** is derived from them: deterministic, and never saved.
 
-The network lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/graph/`). The editorial runs tell their agents the part of the network that concerns their target (see [Editorial engine](editorial-engine.md#what-the-agents-are-told)). The author sees it in the **Narrative network** view under Planning and in the network panel of a chapter (the interface is described in the app's guide).
+The network lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/graph/`). The editorial runs tell their agents the part of the network that concerns their target (see [Editorial engine](editorial-engine.md#what-the-agents-are-told)). The author sees it in the **Narrative network** view under Planning, in the threads of the Bible and in the network panel of each chapter (see [In the app](#in-the-app)).
 
 ## The files
 
@@ -44,6 +44,8 @@ A point, a stage or a link names where it happens by a reference that survives r
 - `book:<uid>/chapter:…` for another book of the saga.
 
 The stable uids live in the files: `uid:` of `book.md`, of every `chapter.md`, of a scene and of an entry of the Synopsis. They look like `bk-…`, `ch-…`, `sc-…`. A rename, a renumbering or a move keeps them. An entry of the Synopsis and the written chapter of the same number share the uid when both have one. A reference by number still works, but the check `legacy_ref` says that a renumbering would break it.
+
+`assignUids` gives a uid to the written chapters and scenes that have none, in one commit that adds the key and changes nothing of their text. In the app it is **Give them stable ids** in the Narrative network view, offered while some chapters or scenes have no stable id.
 
 ## Threads (version 2)
 
@@ -122,8 +124,8 @@ How the roles and statuses work together:
 A version 1 file has no `schema_version`. Each of its threads has one `setup: { chapter, note }`, one `payoff: { chapter, note }` and a status of `open`, `paid` or `dropped`.
 
 - **Reading.** A version 1 file is read as it is. Its setup and payoff become points with stable ids (`legacyPointId`). Nothing is upgraded in silence.
-- **Migration.** `migrateThreadsFile` writes the file as version 2. It keeps every id, note, unknown key and the body, and it reports what it converted. Migration is an explicit act of the author.
-- **The v1 view.** Code written for version 1, such as the threads of the Bible page, reads and edits a version 2 file through its mirrors (`threads-view.ts`). An edit of that view changes only what the view shows: the title, the status, and the point that the setup or the payoff mirrors. Such a point is moved, rewritten, or abandoned when the view removes it, never deleted. Every other point, its evidence, the kinds, the refs and the unknown keys stay as they are.
+- **Migration.** `migrateThreadsFile` writes the file as version 2. It keeps every id, note, unknown key and the body, and it reports what it converted. Migration is an explicit act of the author: in the app, **Upgrade the threads to the multi-point format** in the Narrative network view shows what it would convert, then **Upgrade** writes it. The same action repairs a version 2 file that an older version rewrote. The points of a thread can be edited only once the file is version 2.
+- **The v1 view.** Code written for version 1, such as the threads editor of the Bible page, reads and edits a version 2 file through its mirrors (`threads-view.ts`). An edit of that view changes only what the view shows: the title, the status, and the point that the setup or the payoff mirrors. Such a point is moved, rewritten, or abandoned when the view removes it, never deleted. Every other point, its evidence, the kinds, the refs and the unknown keys stay as they are.
 - **Downgrade detection.** `thread_points` records how many points each thread has. When an older version rewrites a version 2 file and loses the points of a thread, the file still has its mirrors but fewer points. The engine reports the thread as `downgraded` («intermediate points may be lost: restore them from the history») and rebuilds its points from what is left.
 
 ## Arcs (`bible/arcs.md`)
@@ -193,7 +195,7 @@ links:
 - **Kinds.** `kind` is `causes`, `enables`, `motivates`, `prevents` or `requires`. `necessary` says whether the effect needs the cause.
 - **Story time.** The order of the story's time comes from the dates, never from the order of the chapters: a flashback tells later what happened before.
 - **Nearness is not cause.** Two events side by side are linked only when a file says so.
-- **Cycles.** A cycle of causes is a finding, unless the world allows it (`world_rule`: a time loop, a prophecy) or the author marks the link as `intentional`.
+- **Cycles.** A cycle of causes is a finding, unless the world allows it (`world_rule`: a time loop, a prophecy) or the link says it is intentional (`intentional: { reason }`). That key is written in `bible/causality.md` itself: the app's **Mark intentional** does not apply to causal links.
 
 ## Glossary (`bible/glossary.md`)
 
@@ -327,9 +329,25 @@ The MCP endpoint of the personal server exposes the network to a book's clients:
 - `read_network` reads the network as a reader at a position knows it: by default the last written chapter, so nothing ahead of it and no secret before its reveal. The whole network is given only when asked. It also gives the hash of each file.
 - `check_network` runs the checks.
 - `network_impact` says what a change would touch.
-- `edit_network` applies a delta in one commit that expects the files as read (`expectedHashes`). It needs the write permission. A point or a stage it adds is `proposed` unless the author asked for `approved`. It is refused when a locked decision covers what it changes, and it can upgrade a version 1 `bible/threads.md` first (`migrate`).
+- `edit_network` applies a delta in one commit that expects the files as read (`expectedHashes`). It needs the write permission. A point or a stage it adds is `proposed` unless the author asked for `approved`. It is refused when a locked decision covers what it changes, and on a version 1 `bible/threads.md` unless it is told to migrate it in the same commit (`migrate: true`).
 
-`assignUids` is not exposed.
+No MCP tool assigns stable ids: that is done in the app (**Give them stable ids**).
+
+## In the app
+
+**The Narrative network** (Planning → **Narrative network**) reads the book's files once and shows six views. Above them it offers **Upgrade the threads to the multi-point format** while `bible/threads.md` is version 1 (or was rewritten by an older version), and **Give them stable ids** while written chapters or scenes have no uid.
+
+- **Matrix**: the chapters in rows, the threads and arcs in columns, every point by its role and its design and prose status, a shared point marked as such. It can be filtered by kind, arc, character, design, prose and priority, and it pages through long books. A cell shows its points: where, the instruction, the evidence or its absence, an intentional exception with its reason, with **Open the text**, **Show it in the Synopsis** and **Edit the points of «…»**.
+- **The points editor** (version 2 only): each point with its role, place (chapter, then a scene or **The whole chapter**), what the prose must do, design and prose status, and evidence as a quote of the text (verified needs one). **Remove (mark abandoned)** keeps the point with its history, and **Restore** brings it back. A point shared with another thread is edited in that thread. **Add a point**, then **Save the points**: the file is written only if it is as it was read.
+- **Graph**: **Find a node**, focus on it, and see what is linked to it up to four **Levels** away, with the links that lead to it and those that leave it, and a link to the node's page.
+- **Timelines**: who knows what in reading order (the reader and each character), the reveals of the secrets, the story's time with its causes (by the dates of the events, not the order of the chapters), and the order of the volumes of the saga.
+- **Issues**: the findings of the checks, filtered by severity. **Mark intentional** records the author's reason in `bible/threads.md`; it is offered only for a payoff before its setup, a reveal before the secret's threshold (an intentional point) and a thread with no payoff (a thread left open on purpose), and never for causal links or the other checks. **Start a loop** and **Propose a solution** open the launcher of an editorial run with the issue as its objective (see [Editorial engine](editorial-engine.md#drivers)).
+- **Curve**: the planned emotional curve of each chapter by axis, with what simulated and real readers perceived beside it, as indicative values, each with where it comes from.
+- **Impact**: **Find what changes** (a character, a place, a secret, an item, a thread, a chapter), say whether it is removed or its text is rewritten, then **What would it touch?**: the chapters to look at, what is certain because the files say so, and the possible risks to check.
+
+**The Bible**, in its threads section, keeps the editor of the first setup and the last payoff and lists every thread with all its points in reading order, with **Edit the points of «…»** and **Open the Network**.
+
+**Network of this chapter**, on each chapter's page, says what leads to the chapter, what it must plant, recall and pay off, what else happens there, what depends on it later, the arcs that change there, the secrets it must not reveal yet, its obligations (objective, must, must not, may), what its characters do not know yet, and how much of what is designed is written.
 
 ## Limits
 

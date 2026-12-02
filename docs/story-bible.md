@@ -38,7 +38,8 @@ How the points work:
 What changes for the author:
 
 - **The Bible's editor works as before.** The threads editor of the Bible still shows each thread as one setup and one payoff: they are the first setup and the last payoff of a version 2 thread, and the file keeps them as mirrors. Editing them changes only those two points. Every other point, its evidence and every key the editor does not know stay as they are, and a point the editor removes is marked abandoned, never deleted.
-- **Upgrading is explicit.** A version 1 file stays version 1 until the author upgrades it to the multi-point format, which keeps every id, note and unknown key. When an older version of the app rewrites a version 2 file and loses points, the engine notices (`thread_points`) and says so: restore them from the history.
+- **Every point is listed.** Below the editor, the Bible lists every thread with all its points in reading order, their roles and statuses. **Edit the points of «…»** opens the editor of a thread's points (role, place, what the prose must do, design and prose status, evidence as a quote of the text), and **Open the Network** opens the Narrative network.
+- **Upgrading is explicit.** A version 1 file stays version 1 until the author upgrades it to the multi-point format (**Upgrade the threads to the multi-point format**, in the Narrative network), which keeps every id, note and unknown key. Points can be edited only in a version 2 file. When an older version of the app rewrites a version 2 file and loses points, the engine notices (`thread_points`) and says so: the same upgrade rebuilds the threads from what is left, and the history keeps the points that may be lost.
 - **The other files.** The threads are part of the **narrative network** of the book, with the arcs (`bible/arcs.md`), who knows what (`bible/knowledge.md`), what causes what (`bible/causality.md`), the glossary (`bible/glossary.md`), and the contracts, scene plans and curves of the Synopsis entries. The format and the checks are in [Narrative network](narrative-network.md).
 
 ## The Constitution (`bible/vision.md`)
@@ -113,6 +114,7 @@ Every agent gets the items that bind, as constraints: the author's, the locked o
 - **Timeline** and **Guidelines**: the events in the order of their dates with the chapter each is anchored to; the guidelines edited in place.
 - **Checks**: findings with severity («Warning», «To look at») and chapter, filtered by severity. The **spoiler check on written text** reads the chapters already written when you ask, and lists the sentences that state a secret before its reveal. The design run gives the findings to the director; the director's review of a written chapter gets the spoiler check of that chapter as evidence.
 - **Constitution**: the items of `bible/vision.md`, section by section, with whose each one is and the actions it allows (see above).
+- **Threads of many points**: every thread with all its points, beside the editor of the first setup and the last payoff (see above).
 - **From the saga**: for a volume of a saga, the canon it inherits with where each entry lives, the book's entries that add to one of the saga, and the conflicts only you settle (see [Sagas](sagas.md#shared-canon-and-inheritance)).
 
 ## For tools

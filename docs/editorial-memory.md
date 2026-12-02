@@ -83,13 +83,22 @@ The sync merges `bible/ideas.yml` and `editorial/memory/archive.yml` without a c
 
 It returns 30 records by default and at most 200. `memoryBlock` turns them into a compact prompt block of at most 4,000 characters: the state of each record and its rationale, never the whole history.
 
-The **Editorial memory** view (Planning → **Editorial memory**) shows the records:
+The **Editorial memory** view (Planning → **Editorial memory**) shows the records of the journal and of the archive:
 
-- the ideas and findings of every agent, with who gave them and when;
-- their status in words (accepted is not implemented, implemented is not verified), the decisions and their reasons;
-- similar ideas grouped, with filters, a search and an export.
+- the ideas and findings of every agent, with who gave them, when, and in which run and round (**Open the run**, **Open chapter N**);
+- their status in words (accepted is not implemented, implemented is not verified), the decisions and their reasons, and the history of each;
+- similar ideas grouped (**Show the ideas similar to «…»**);
+- filters (search, journal or archive, status, ideas or findings, what it is about, agent, profile, editorial run, round) and pages.
 
-From it the author reopens an idea with a reason, decides one, forgets one after a confirmation, archives what is decided without losing it (**Archive them**), or makes an idea the objective of a new editorial run. A journal that cannot be read is shown as an error and is never rewritten.
+What the author does with a record depends on its status:
+
+- an undecided idea can be accepted, adapted (with the version that is kept), rejected or deferred, each with its reason;
+- an accepted or adapted idea can be **Mark implemented**, naming the ChangeSet or the run's version that put it in the book; an implemented one can be **Mark verified**;
+- a decided idea, and every archived record, can be reopened with a reason and optional new evidence;
+- **Make it a run objective** opens the launcher of an editorial run with it;
+- **Forget** deletes it for ever after a confirmation (only a tombstone stays); several records can be forgotten, or exported as Markdown, at once.
+
+**What the agents are told** previews the block the agents read about what the filter «About» selects. **The archive of the decisions** says how many decided ideas wait for the archive and moves them there in one commit (**Archive them**). A journal or an archive that cannot be read is shown as an error, and nothing is written to it.
 
 On the personal server, MCP clients read the memory with `read_memory`, ranked for what they work on. With `propose_idea` they record an idea as a proposal: it is never accepted by being recorded, and an idea already rejected is refused without new evidence.
 
@@ -143,12 +152,13 @@ Each draft names its `candidate`, `run` and `round`, its `origin`, and the hash 
 
 «Let the Director choose» (`versions/director-choice.ts`) is the AI part of a choice between the active version and a draft:
 
-- The Director reads the two versions, the book's Constitution, the constraints, the criteria and what the readers said.
+- The Director reads the two versions, the book's Constitution, the constraints, the criteria and what the readers said. All of these are given to it as data, never as instructions: only the request is the author's. The quotes it gives back are the book's text again.
 - The choice is blind: the two versions get neutral labels, A and B, in an order the seed decides. Nothing says which is which or how either was made, and `pairing` reads the reply back.
-- The reply is `A`, `B` or `needs_author`, with the rationale, the strengths, weaknesses and risks of each, the quoted evidence, and `decision_applicable`, which is false when the chosen draft needs work before it can be used.
+- The reply is `A`, `B` or `needs_author`, with the rationale, the strengths, weaknesses and risks of each, the quoted evidence, and `decision_applicable`, which is false when the chosen draft needs work before it can be used or breaks a constraint.
 - A reply that names a third text, or cannot be read, is rejected and nothing is promoted.
+- A draft the Director prefers but says needs work (`decision_applicable: false`) is never applied: not by the end of a run, and not by **Apply the Director's choice** in the comparison, which says so and leaves the choice to the author.
 
-Under the policy `delegate`, the end of a run asks for this choice by itself (see [Editorial engine](editorial-engine.md#end-of-a-run)).
+Under the policy `delegate`, the end of a run asks for this choice by itself, and the call counts in the run's usage with its cost (see [Editorial engine](editorial-engine.md#end-of-a-run)).
 
 ### Choosing in the app
 
@@ -167,8 +177,9 @@ Under the policy `delegate`, the end of a run asks for this choice by itself (se
   - **Keep the final**;
   - **Use the draft for the whole chapter**: one change, with the previous texts archived;
   - **Use the draft for this scene only**;
-  - letting the Director choose.
-  A frozen chapter or a changed final refuses the choice.
+  - **Let the Director choose**.
+  A frozen chapter or a changed final refuses the choice. A draft whose run assumed Synopsis drafts not adopted yet waits for them (**Choose the drafts of the Synopsis first**); one whose assumed draft was not adopted is out of date (**Make it again**).
+- Every draft used from the comparison, by the author or through the Director's choice, is recorded as an applied ChangeSet in the same commit (see [ChangeSets](#changesets)).
 
 ## ChangeSets
 
@@ -214,9 +225,11 @@ A failure in the middle leaves the ChangeSet `partially_applied`, with the exact
 
 ### Who uses them today
 
-- The promotion of a sandbox applies a ChangeSet.
-- The end of a run (`delegate`, `replace`) and the prose comparison build one only to validate their changes, which they then commit themselves.
-- The Studio lists **ChangeSets applied to the book** and offers **Undo** while nothing a ChangeSet wrote has changed since. A ChangeSet that also changed other books of the saga is undone from the saga.
+- The end of an editorial run that applies its result (`delegate`, `replace`) records it as an applied ChangeSet in the same commit (`recordAppliedChangeSet`): the record, with the run as its source and the drafts it used (`draft_refs`), and the archive of what it replaced. It is applied by `director` under a delegation, by `author` under `replace`.
+- A draft used from the comparison, of the Synopsis or of the prose, by the author or through the Director's choice, is recorded the same way, with the drafts it used (`draft_refs`).
+- The promotion of a sandbox applies a ChangeSet (`applyChangeSet`).
+- Only the book's active files are items of a recorded ChangeSet; the engine's own files (`editorial/`, `history/`, `drafts/`, `autopilot/`) are written with it but are not items, so undoing never touches them.
+- The Studio lists the ChangeSets in **ChangeSets applied to the book**: title, reason, status, where it comes from (the run and round, or the version), who applied it and when, and its files. **Undo** (confirmed with **Undo it**) restores the archive in one commit, only while nothing a ChangeSet wrote has changed since; the panel checks it first and lists the files that changed. A ChangeSet that also changed other books of the saga is listed but not undone from a book's Studio.
 
 ## The sandbox (`editorial/sandboxes/`)
 
@@ -258,7 +271,21 @@ The manifest is read strictly: a manifest with any problem is refused by every a
   - **Rebase** (`rebaseSandboxFile`): the author confirms that the sandbox's version of a file stands over the book's file as it is now. No merge is invented.
 - **Ideas.** `importSandboxIdeas` copies chosen ideas of the sandbox's memory into the book's memory, one by one, as proposals with their provenance (`imported_from: sandbox:<id>`). The sandbox's decisions stay the sandbox's.
 
-The app never searches a sandbox's files as the book's text. Deep Research is not used inside a sandbox, because its reports would go into the book. In the app the sandboxes are the **Alternatives** of the Studio (the interface is described in the app's guide).
+The app never searches a sandbox's files as the book's text.
+
+In the app the sandboxes are the **Alternatives** of the Studio:
+
+- **The list.** Each alternative shows its status, what it is about, when it was made (and from which alternative), how many of the book's files it changes, how many of them the book changed meanwhile, and its editorial runs. It can be filtered by status.
+- **Managing it.** **New alternative** asks a title and, optionally, what it explores, what it is about and a chapter. **Open**, **Duplicate**, **Archive**, **Restore** and **Discard** act on it. **Delete for good** removes it with all its files, after the author types its title. An alternative whose manifest cannot be read can only be deleted.
+- **Inside an alternative.**
+  - **What it changes in the book** lists its files side by side with the book's (**Show the differences**), and lists apart its own work, which never goes into the book.
+  - **Edit in the alternative** opens a file of the alternative in an editor (**Save in the alternative**); the book's file does not change.
+  - **Ask the Director** compares the book's version of a file with the alternative's, blind, in one call. Nothing is applied: the author decides.
+  - A file the book changed after the alternative took it is a conflict: **Keep the alternative's version over the book's current one** rebases it.
+  - **Promote the chosen files**, then **Put them into the book**, promotes them in one change, with the book's versions archived. A promotion refused because it deletes files or changes a frozen chapter can be approved and promoted again. **Close the alternative with this promotion** sets it aside as promoted.
+  - **Start an editorial run in this alternative** runs a run that writes only into the alternative, driven in the page; **Stop** cancels it. Deep Research is not used inside an alternative, because its reports would go into the book.
+  - **Compare with another alternative** puts the files either of them changes side by side, with **Ask the Director** for each file.
+  - **Ideas of this alternative** (**Show the ideas**) lists the ideas its runs proposed; **Import the N chosen ideas** copies them into the book's memory as proposals.
 
 ## What the reader never shows
 

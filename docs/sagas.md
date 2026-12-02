@@ -133,7 +133,7 @@ A reader or the public is never told the saga's decisions, conflicts or Constitu
 
 When the budget is short, the descriptive parts are shortened first, then left out in this order: the volumes, the Constitution, the earlier events, the canon, the threads, the secrets, the conflicts. The block says what it left out. The locked decisions and the conflicts between locked decisions are never cut.
 
-In the web app the editorial runs of a volume get this block through `sagaContextProvider` (see [Editorial engine](editorial-engine.md#what-the-agents-are-told)). The provider currently passes the saga, its volumes, its canon, its decisions and its Constitution; it does not pass the threads, the earlier events or the secrets yet.
+In the web app the editorial runs of a volume get this block through `sagaContextProvider` (see [Editorial engine](editorial-engine.md#what-the-agents-are-told)), for a saga of the library whose working copy is on the device. The provider currently passes the saga, its volumes, its canon, its decisions and its Constitution; it does not pass the threads, the earlier events or the secrets yet. The personal server registers no provider, so a run there gets no saga context.
 
 ## Promises across volumes
 

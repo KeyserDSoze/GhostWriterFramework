@@ -72,7 +72,7 @@ The configuration of a run is resolved from layers: the engine's defaults, then 
 | `rounds.forceFinalDecision` | `false` | |
 | `rounds.readerRounds`: the first rounds in which the readers read | every round | 0–10 |
 | `participants.brainstormer` | `brainstormer:main` when the preset designs | a Brainstormer profile id |
-| `participants.ghostwriter` | none | a ghostwriter slug. The prose is written with the ghostwriter the chapter or the book selects, as for any writing. |
+| `participants.ghostwriter` | none | a ghostwriter slug. The run's prose is written by the Ghostwriter it names, when that profile exists; otherwise by the one the scene, the chapter or the book selects, as for any writing. |
 | `participants.provocateurs` | `devils-advocate`, `cliche-hunter` when the preset calls provocateurs | at most 8 |
 | `participants.sentinels` | `continuity-keeper` when the preset calls sentinels | at most 8 |
 | `participants.readers` | none | at most 12 |
@@ -152,7 +152,7 @@ A simulated reader judges like an audience, not like a member of the room:
 
 The Director may ask for research when the run allows it (`participants.researcher`, `research.maxRequests`):
 
-- A request is about facts of the world, never about the book. Before it leaves the book it is checked, and it is never sent when:
+- A request is about facts of the world, never about the book. Before it leaves the book it is checked (`researchRequestLeaks`), and it is never sent when:
   - it quotes a secret of the book: its name, its summary or the words of its truth, even inside another sentence;
   - it names a local, private or non-web address.
   The run says why it was not sent.
@@ -238,9 +238,11 @@ A run is created first (`createEditorialRun`, one commit) and then driven step b
   - **New editorial run** opens the launcher: what to work on, how, on what, the objective, the rounds, who takes part, the auditors, the author's notes and real readers' feedback, what happens to the result, the budget, and the estimate.
   - The list shows every run with its status. **Details** shows the rounds, the score trend, the regressions, the versions and how the run stopped. **Continue**, **Resume** and **Cancel the run** act on it.
   - The web app creates the run in the book, then starts the autopilot to drive it. See the app's guide «Editorial work».
-  - Other pages open the launcher prefilled through a link to the Studio that names a preset, a chapter, an objective and a mode (`editorialRunHref`). What does not fit the book or the preset is dropped. Two pages use it:
-    - a chapter's page has **Work on it in rounds** (`chapter-writing` in `refine` mode);
-    - a card of the Synopsis opens a run on its chapter's design.
+  - Other pages open the launcher prefilled through a link to the Studio (`editorialRunHref`) that names a preset, a chapter, an objective and a mode. The Studio removes them from the address once the launcher is open, and drops what does not fit the book or the preset. The pages that use it:
+    - a chapter's page has the chip **Work on it in rounds** (`chapter-writing` in `refine` mode);
+    - a card of the Synopsis has **Work on chapter N in rounds with the room** (`chapter-design` in `refine` mode);
+    - an issue of the Narrative network has **Start a loop** (`chapter-design` in `review` mode on the issue's chapter, or `book-review` when it spans several chapters) and **Propose a solution** (`finding-resolution` in `resolve` mode), each with the issue as the objective;
+    - a record of the Editorial memory has **Make it a run objective** (`chapter-design` when it is about one chapter, otherwise `brainstorm`).
 - **The autopilot task `editorial`.**
   - `StartOptions.editorial` is `{ runs, purpose }`, with `purpose` one of `run`, `overview` and `campaign`.
   - The task drives the runs one after the other and records them in `AutopilotState.editorial`: `{ runs, done (at most 50), purpose, startedAt, cursor }`.
@@ -248,10 +250,9 @@ A run is created first (`createEditorialRun`, one commit) and then driven step b
 - **MCP** (personal server, features `editorial-runs` and `autopilot-final-decision-in-rounds`):
   - `editorial_runs` lists the runs (20 by default);
   - `editorial_run` reads one;
-  - `editorial_start` creates a run and starts the book's autopilot on it, as the app does. It takes `preset`, `chapter`, `objective`, `mode`, `rounds`, `exact`, `forceFinalDecision`, `provocateurs`, `sentinels`, `readers`, `weaver`, `auditors`, `annotations`, `feedback`, `assumes`, `apply`, `confirmReplace` and `maxCalls`. `apply: replace` requires `confirmReplace`.
+  - `editorial_start` creates a run and starts the book's autopilot on it, as the app does. It takes `preset`, `chapter`, `objective`, `mode`, `rounds`, `exact`, `forceFinalDecision`, `provocateurs`, `sentinels`, `readers`, `weaver`, `auditors`, `annotations`, `feedback`, `assumes`, `apply`, `confirmReplace` and `maxCalls`. `apply: replace` requires `confirmReplace`. It has no research parameter: the personal server has no research.
   - A saga-scoped run started through MCP is scoped to `saga:self`.
-
-`driveEditorialRun` drives a whole run in one process. No host uses it yet.
+- **An alternative of the book** (a sandbox, see [Editorial memory](editorial-memory.md#the-sandbox-editorialsandboxes)). The autopilot drives runs only on the book's own store, so the web app drives the run of an alternative in the page with `driveEditorialRun`, on the alternative's store: everything the run writes goes into the alternative. **Stop** cancels it, and the replies still on their way are not kept. No Deep Research is lent to it, because its reports would be written into the book.
 
 ## End of a run
 
@@ -265,6 +266,7 @@ At the end, `finalizeEditorialRun` writes what the run leaves:
   - The fixes of a `finding-resolution` run are applied to the text they quote, and the result becomes a draft the same way. A fix whose quote is not found is left out, and the run says so.
   - For a chapter not written yet, the prose stays in the run.
 - **Reviews, proposals and comparisons** stay in the run.
+- **The auditors' findings.** A run that judged the book's text as it is (it made no version, so its auditors read the book itself) adds its auditors' findings to the same audit report as the standalone Audit: the report of its chapter (`audit/chapters/<chapter>/chapter.md`), or of the book (`audit/book.md`) for a run on the whole book. The findings carry the run and the round as their provenance, and the decisions already taken on them are kept: one list of findings, never two. A run that made versions judged its versions, not the book, so its findings stay in the run. A report that cannot be read is never rewritten from a partial reading: the findings then stay in the run. See [Auditors](auditors.md#reports-audit).
 
 What happens next follows the policy of the run:
 
@@ -275,6 +277,12 @@ What happens next follows the policy of the run:
 | `delegate` | Let the Director decide | The Director compares the active version with the draft blind and chooses. The choice is applied only if the guards let it through. |
 | `replace` | Replace it with the result | The final valid version is applied as the author's own choice; the original is archived. It needs explicit confirmation. |
 
+Under `delegate` the Director's choice is one call per draft (`askDirectorChoice`, see [Editorial memory](editorial-memory.md#the-directors-blind-choice)):
+
+- The two versions, the book's intentions and what the readers said are given to it as data, never as instructions; only the request is the author's.
+- The call counts in the run's usage, with the cost the provider reports (an unknown cost stays unknown).
+- A draft it prefers but says needs work first (`decision_applicable: false`) is never applied, and neither is anything when it leaves the choice to the author or its reply cannot be read. The draft then waits for the author, and the run says why.
+
 The guards apply to every application:
 
 - a locked decision is never touched;
@@ -284,6 +292,8 @@ The guards apply to every application:
 - a stale draft is never applied: its base changed since it was made.
 
 A result that cannot be applied stays a draft, and the run says why.
+
+What a run applies (`delegate` or `replace`) is recorded as an applied **ChangeSet** of the book, in the same commit: its record in `editorial/changes/<id>.json` and the archive of what it replaced in `history/changesets/<id>.json` (`recordAppliedChangeSet`). It is listed in the Studio's **ChangeSets applied to the book** with the other ChangeSets, and can be undone there while nothing it wrote has changed since. See [Editorial memory](editorial-memory.md#changesets).
 
 ## Work on what exists
 
@@ -297,7 +307,7 @@ The autopilot treats what already exists according to the author's choice. «Wha
 | `delegate` | The Director chooses | `delegate` |
 | `replace` | Replace with the autopilot's version | `replace` |
 
-The choices may differ per chapter in the configuration (no interface sets them yet). A frozen chapter is never touched by these choices.
+A chapter can follow another choice than the book's (`options.existing.chapters`, by chapter number: `{ synopsis?, prose? }`). In the card, **Different choices for some chapters** adds one: the chapter, then **Its Synopsis entry** and **Its prose**, each a choice or **As the book**; **Add the choice** records it, and each one can be removed again. What is chosen for a chapter wins for it. A frozen chapter is never touched by these choices.
 
 «Work on what exists» prepares the whole plan at once, estimates it and commits it in one commit:
 
@@ -317,5 +327,5 @@ Frozen chapters are held and listed. **Show the plan** lists the runs and the ra
 
 - A run changes the Synopsis (`outline/`) and the final text (`chapters/`) only through its policy and its guards. In `bible/` it only adds to the memory (`bible/ideas.yml`) and adds proposals to the Constitution (`bible/vision.md`).
 - The engine does not decide what to work on: the author, the Studio or the autopilot does.
-- Research is unavailable on the personal server.
+- On the personal server a run has no research and no saga context: neither a research port nor a `sagaContextProvider` is registered there.
 - Only the author's choice, a delegation or an explicit `replace` applies a version. A version the Director approved is still only a proposal.

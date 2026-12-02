@@ -9,7 +9,7 @@ An **auditor** is a specialised reviewer of the book. Each one has:
 
 The same auditors and the same findings serve the Audit page and the [editorial runs](editorial-engine.md).
 
-The quality engine lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/quality/`). The author sees and changes the auditors on the Auditors page of the book, and chooses them in the Audit (the interface is described in the app's guide).
+The quality engine lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/quality/`). The author sees and changes the auditors on the **Auditors** page of the book (Evaluation → **Auditors**), and chooses them in the **Audit** (Tools → **Audit**): see [In the app](#in-the-app).
 
 ## The built-in auditors
 
@@ -82,7 +82,8 @@ The auditors in force are the built-in ones, then the author's account, then the
 - A layer changes an auditor of the layers below by its id, and adds its own.
 - **A file that changes a built-in auditor says only what it changes.** A file of two lines can turn one off, and what a later release improves in the rest still reaches the book. A built-in auditor stays built-in.
 - **The author's own auditor** (`auditor:custom:<slug>`) says everything.
-- The book's files are `auditors/<slug>.md`: the frontmatter and the mandate as the body. The account keeps copies of the same text that every book of the author shares.
+- The book's files are `auditors/<slug>.md`: the frontmatter and the mandate as the body.
+- The engine also accepts a layer of the author's account between the built-in ones and the book (`loadBookAuditors(store, language, { account })`), meant to hold auditors every book of the author shares. No host passes one yet: the app neither loads nor edits account-level auditors, and the Auditors page works on the book's files only.
 - Keys this version does not know are kept and written back. A file with problems makes an auditor with warnings, which never runs.
 
 ### Reset and clone
@@ -130,6 +131,11 @@ By default `selectAuditors` keeps the sentinel and skips the auditor (`covered`)
 
 In an editorial run every selected auditor is one call of the **review** phase of every round. It reads the version against its mandate and returns findings. The Director decides on them with the ideas of the room (see [Editorial engine](editorial-engine.md#a-round)). A run calls at most 24 auditors. The launcher offers only the auditors that apply to the preset and to the part chosen, and it says which sentinels will not be called because an auditor covers them.
 
+Where the findings of a run go depends on what the auditors read:
+
+- A run that made versions judged its versions, not the book, so its findings stay in the run.
+- A run that only judged the book's text as it is (no version made) adds its auditors' findings to the audit report of its chapter or of the book, in the same list as those of the Audit, with the run and the round as their provenance (see [Reports](#reports-audit)).
+
 ## Findings
 
 A finding says:
@@ -149,6 +155,8 @@ A finding says:
 
 A finding found by several auditors is one cluster («Found by N auditors»).
 
+An auditor in `verify_and_propose` mode (the plot keeper) may also give **proposals**: ideas, not defects, such as what is already written that could become a clue, a callback or a payoff (at most 8 per reply). They are kept in the report apart from the findings (`auditorProposals`), never as defects, and nothing applies them by itself.
+
 ### Lifecycle
 
 `transitionFinding` is a small state machine. The statuses are:
@@ -166,7 +174,7 @@ Its rules:
 - The history is appended to, never rewritten. Its actors are the author, the Director, an auditor, an agent and the system.
 - `resolved` is the site's earlier status: the author's declaration that the finding is solved, which is not a verification.
 
-Resolving findings starts a [`finding-resolution`](editorial-engine.md#presets) run on the findings of one chapter. The findings are `in_resolution` while it works, and nothing is applied without the author.
+Resolving findings starts a [`finding-resolution`](editorial-engine.md#presets) run on the findings of one chapter (at most 40 at a time). The findings are `in_resolution` while it works, and nothing is applied without the author.
 
 ### Staleness and anchoring
 
@@ -195,7 +203,27 @@ Compatibility works in both directions:
 - The engine reads every file the site writes. The site's statuses (`open`, `resolved`, `ignored`, `false-positive`, `needs-review`) are mapped (`readFindingStatus`).
 - It writes files the site still reads: each finding's `status` is one the site knows, and the engine's own status is in `qualityStatus` when it says more.
 - Every new field is optional, unknown keys are kept, and a report of the site is written back byte for byte.
-- The findings of the editorial loops are meant to go into the report of their target, in the same list as those of the Audit (`upsertLoopFindings`).
+- The findings of an editorial run that judged the book's text as it is go into the report of its target, in the same list as those of the Audit (`upsertLoopFindings`): origin `loop`, with the run and the round, and the decisions already taken on a finding found again are kept. A report that cannot be read is never rewritten from a partial reading; the findings then stay in the run.
+
+## In the app
+
+**The Auditors page** (Evaluation → **Auditors**, also reached from the Audit with **Configure the auditors**):
+
+- **The list** shows every auditor of the book: the built-in ones, those the book changed, the author's own, and the evaluation style as the Editorial evaluation. For each it shows whether it is on, whether it blocks, its problems, its scopes, what it reads, and where it runs by itself (the Audit, the editorial loops, or only when chosen by name). A switch turns each one on or off without deleting it.
+- **The editor** shows every field of the chosen auditor, in sections: Identity (name, description, mandate), Method and criteria, Evidence and severity, Where it runs, What it returns. **Save** writes only what differs from the built-in definition into `auditors/<slug>.md`; **Discard the changes** drops the edit. A change made elsewhere since the auditor was opened is never overwritten.
+- **Reset to default** deletes the book's change of a built-in auditor, **Duplicate as custom** copies any auditor as the author's own, **New auditor** creates one (then **Create**), and **Delete** removes an auditor of the author's own.
+- The auditor of the evaluation style takes its name, criteria and method from the style, which is edited on its own page (**Open the evaluation style**).
+- The Devil's Advocate is not in the list: the page says it is a provocateur of the room and links to the wildcards.
+- **Where they run** previews which auditors a run would call for a part of the book, a kind of content and a mode (the Audit or an editorial loop), how many calls that is, and why each other auditor is left out.
+
+**The Audit** (Tools → **Audit**):
+
+- **Auditors of this audit** chooses who reads the text: **Defaults** (those that run in the Audit and apply to this part), **All** or **None**. Each one is a call of its own. The Editorial evaluation runs as the complete-coverage audit, never twice.
+- The findings can be filtered by status, by auditor (the complete-coverage audit is one of the choices), by part of the book and by version of the auditor, besides severity, certainty and category. A stale finding says why, and a finding found by several auditors says so.
+- Each finding offers what its status allows: an open one can be accepted, dismissed, marked as a false positive or intentional, deferred, or marked as fixed; a closed one can only be reopened. Dismissing, false positive, intentional and reopening ask a reason; deferring takes an optional one. **Verify** asks its auditor again on the current text.
+- Several findings can be selected: accepted, dismissed or deferred together, **Verify the selected**, or **Resolve the selected**, which starts a `finding-resolution` run on them.
+- **Proposals of the auditors** lists the proposals apart from the findings.
+- A new audit run keeps the findings found before, with their status, notes and history.
 
 ## For tools
 
@@ -210,3 +238,4 @@ The MCP endpoint of the personal server exposes the auditors and the findings to
 - An auditor's judgement is the model's: the engine checks the mandate, the anchoring and the pipeline, not the truth of a finding.
 - A finding blocks a version only when its auditor's policy makes it blocking (`blocking`, `severity.blocking_from`). Style preferences and creative suggestions never block, and no average score makes up for a blocking finding.
 - The Audit and the loops never change the text: a fix is a version that the author or the policy of a run applies.
+- Account-level auditors are not edited in the app: the Auditors page changes the book's files only.
