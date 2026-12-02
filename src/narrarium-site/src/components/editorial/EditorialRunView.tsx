@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BookOpenCheck, ExternalLink, Eye, EyeOff, Gavel, Lightbulb, Loader2, ShieldAlert, Telescope, Users } from "lucide-react";
+import { BookOpenCheck, ExternalLink, Eye, EyeOff, Gavel, Lightbulb, Loader2, MessageSquareQuote, ShieldAlert, Telescope, TrendingDown, TrendingUp, Users } from "lucide-react";
 import { renderPayload, type EditorialCandidate, type EditorialDirectorDecision, type EditorialIdea, type EditorialReaderJudgement, type EditorialRunState } from "narrarium-engine";
 import "@/i18n/editorial";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { EditorialStatusBadge } from "@/components/editorial/EditorialStatusBadg
 import { formatDateTime, formatDuration, formatWhole, voteText } from "@/autopilot/format";
 import { useMoney } from "@/costs/useMoney";
 import { loadRunVersions, type EditorialVersionFile } from "@/editorial/runs";
-import { researchHref, roundCandidates, roundNumbers, unfinishedSteps } from "@/editorial/model";
+import { bookOutcome, lastCandidate, researchHref, roundCandidates, roundNumbers, scoreTrend, unfinishedSteps } from "@/editorial/model";
 import type { BookEntry } from "@/types/settings";
 
 export interface EditorialRunViewProps {
@@ -37,9 +37,11 @@ function Block({ id, title, icon, children, note }: { id: string; title: string;
 }
 
 /**
- * The detail of one editorial run: how it was configured, then round by round the version (with its reasons, kept or changed, shown on request), the ideas
- * and findings by role and author with their ids, the simulated readers' readings apart from their votes on the ideas, the auditors' findings, the Director's
- * decision, the research and every step skipped or failed with its reason; then how the run ended, the version it proposes and what it used.
+ * The detail of one editorial run: how it was configured and the human input it worked from (as given, apart from the simulated readers), the Director's
+ * score round by round, the regressions (a round whose version came out worse, set aside), then round by round the version (with its reasons, kept or
+ * changed, shown on request), the ideas and findings by role and author with their ids, the simulated readers' readings apart from their votes on the
+ * ideas, the auditors' findings, the Director's decision, the research and every step skipped or failed with its reason; then how the run ended and what
+ * reached the book (approved by the Director is a proposal; only applied is in the book), the best version observed and the last one, and what it used.
  */
 export function EditorialRunView({ book, branch, state, names, id }: EditorialRunViewProps) {
   const { t } = useTranslation();
@@ -234,6 +236,14 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
   ].join(", ");
   const usage = state.usage;
   const proposed = state.proposed ? candidates.find((candidate) => candidate.id === state.proposed) : undefined;
+  const latest = lastCandidate(state);
+  // A score is the Director's, or none: never one made up.
+  const scoreText = (score: number | null | undefined) => (typeof score === "number" && Number.isFinite(score) ? voteText(score) : t("editorialRuns.view.noScore"));
+  const inputs = config.inputs;
+  const feedback = list(inputs?.feedback);
+  const trend = scoreTrend(state);
+  const regressions = list(state.regressions);
+  const outcome = bookOutcome(state.status);
 
   return (
     <section aria-label={t("editorialRuns.view.label")} data-editorial-view={config.runId} className="space-y-3 text-sm">
@@ -259,6 +269,68 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
           <dd>{t("editorialRuns.view.createdBy", { date: formatDateTime(config.createdAt), who: t(`editorialRuns.who.${config.createdBy}`, { defaultValue: config.createdBy }) })}</dd>
         </dl>
       </Block>
+
+      {(inputs?.annotations || feedback.length > 0) && (
+        <Block id={`${base}-inputs`} title={t("editorialRuns.view.inputs")} note={t("editorialRuns.view.inputsNote")} icon={<MessageSquareQuote className="h-4 w-4 text-primary" aria-hidden="true" />}>
+          {inputs?.annotations && <p>{t("editorialRuns.view.inputsAnnotations")}</p>}
+          {feedback.length > 0 && (
+            <ul className="space-y-2">
+              {feedback.map((item, index) => (
+                <li key={item.id || index} data-editorial-input={item.source} className="space-y-0.5">
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {item.source === "real-reader"
+                      ? (item.name ? t("editorialRuns.view.inputReaderNamed", { name: item.name }) : t("editorialRuns.view.inputReader"))
+                      : (item.name ? t("editorialRuns.view.inputAuthorNamed", { name: item.name }) : t("editorialRuns.view.inputAuthor"))}
+                    {item.protect && <Badge variant="outline" className="font-medium hover:bg-inherit">{t("editorialRuns.view.inputProtected")}</Badge>}
+                  </p>
+                  <p className="whitespace-pre-wrap break-words">{item.text}</p>
+                  {item.quote && <p className="whitespace-pre-wrap break-words text-muted-foreground">{t("editorialRuns.view.inputQuote", { quote: item.quote })}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Block>
+      )}
+
+      {trend.length > 0 && (
+        <Block id={`${base}-trend`} title={t("editorialRuns.view.trend")} icon={<TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />}>
+          <div className="overflow-x-auto">
+            <table aria-labelledby={`${base}-trend`} className="w-full min-w-[20rem] text-left text-sm">
+              <thead>
+                <tr className="border-b border-layer text-muted-foreground">
+                  <th scope="col" className="py-1 pr-3 font-medium">{t("editorialRuns.view.trendRound")}</th>
+                  <th scope="col" className="py-1 pr-3 font-medium">{t("editorialRuns.view.trendVersion")}</th>
+                  <th scope="col" className="py-1 pr-3 font-medium">{t("editorialRuns.view.trendScore")}</th>
+                  <th scope="col" className="py-1 font-medium">{t("editorialRuns.view.trendDecision")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {trend.map((row) => (
+                  <tr key={row.round} className="border-b border-layer last:border-0">
+                    <th scope="row" className="py-1 pr-3 font-medium">{row.round}</th>
+                    <td className="break-all py-1 pr-3">{row.candidate ?? t("editorialRuns.view.trendNoVersion")}</td>
+                    <td className="py-1 pr-3">{row.decision ? scoreText(row.decision.score) : t("editorialRuns.view.noScore")}</td>
+                    <td className="py-1">{row.decision ? t(`editorialRuns.verdict.${row.decision.verdict}`, { defaultValue: row.decision.verdict }) : t("editorialRuns.view.trendPending")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Block>
+      )}
+
+      {regressions.length > 0 && (
+        <Block id={`${base}-regressions`} title={t("editorialRuns.view.regressions")} note={t("editorialRuns.view.regressionsNote")} icon={<TrendingDown className="h-4 w-4 text-primary" aria-hidden="true" />}>
+          <ul className="space-y-1.5">
+            {regressions.map((regression) => (
+              <li key={`${regression.round}-${regression.candidate}`} data-editorial-regression={regression.round} className="space-y-0.5">
+                <p>{t("editorialRuns.view.regression", { round: regression.round, candidate: regression.candidate, candidateScore: scoreText(regression.candidateScore), preferred: regression.preferred, preferredScore: scoreText(regression.preferredScore) })}</p>
+                {regression.reason && <p className="text-muted-foreground">{t("editorialRuns.view.regressionReason", { text: regression.reason })}</p>}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
 
       {numbers.map((number) => {
         const record = rounds.find((round) => round.round === number);
@@ -362,10 +434,35 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
             {state.stop.message && <p>{state.stop.message}</p>}
           </>
         ) : <p className="text-muted-foreground">{t("editorialRuns.view.notStopped")}</p>}
+        {/* What reached the book, in words: a version the Director approved is a proposal; only an applied one is in the book. */}
+        {outcome && (
+          <p data-editorial-book-outcome={outcome} className="font-medium">
+            {outcome === "approved" ? t("editorialRuns.view.outcomeApproved")
+              : outcome === "proposed" ? t("editorialRuns.view.outcomeProposed")
+                : outcome === "applied" ? t("editorialRuns.view.outcomeApplied")
+                  : outcome === "verified" ? t("editorialRuns.view.outcomeVerified")
+                    : t("editorialRuns.view.outcomeNothing")}
+          </p>
+        )}
       </Block>
 
-      <Block id={`${base}-proposed`} title={t("editorialRuns.view.proposed")}>
-        {proposed ? version(proposed, `proposed-${proposed.id}`) : <p className="text-muted-foreground">{t("editorialRuns.view.noProposed")}</p>}
+      <Block id={`${base}-versions`} title={t("editorialRuns.view.versions")}>
+        {proposed ? (
+          <>
+            <p>{t("editorialRuns.view.bestObserved", { id: proposed.id, score: scoreText(proposed.score) })}</p>
+            {latest && latest.id !== proposed.id
+              ? <p>{t("editorialRuns.view.lastVersion", { id: latest.id, score: scoreText(latest.score) })}</p>
+              : <p className="text-muted-foreground">{t("editorialRuns.view.sameVersion")}</p>}
+            {version(proposed, `best-${proposed.id}`)}
+            {latest && latest.id !== proposed.id && version(latest, `last-${latest.id}`)}
+          </>
+        ) : latest ? (
+          <>
+            <p className="text-muted-foreground">{t("editorialRuns.view.noProposed")}</p>
+            <p>{t("editorialRuns.view.lastVersion", { id: latest.id, score: scoreText(latest.score) })}</p>
+            {version(latest, `last-${latest.id}`)}
+          </>
+        ) : <p className="text-muted-foreground">{t("editorialRuns.view.noProposed")}</p>}
       </Block>
 
       {list(state.open).length > 0 && (

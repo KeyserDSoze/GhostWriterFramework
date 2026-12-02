@@ -1,9 +1,11 @@
 import {
   EDITORIAL_FINAL_STATUSES,
+  builtinAuditors,
   cancelEditorialRun,
   createEditorialRun,
   editorialRunIds,
   isBookConflictError,
+  loadBookAuditors,
   mergeReaderPersonas,
   mergeWildcards,
   parseReaderPersona,
@@ -14,6 +16,7 @@ import {
   resumeEditorialRun,
   runStatePath,
   wildcardFilePaths,
+  type AuditorProfile,
   type BookFileContent,
   type BookStore,
   type CandidateFile,
@@ -60,10 +63,12 @@ export interface StartedEditorialRun {
   error?: EditorialActionError;
 }
 
-/** The room a run may call on: the wildcards and the simulated readers of the book (built-in ones under the book's files), and the saga it belongs to. */
+/** The room a run may call on: the wildcards, the simulated readers and the auditors of the book (built-in ones under the book's files), and its saga. */
 export interface EditorialRoom {
   wildcards: WildcardProfile[];
   readers: ReaderPersonaProfile[];
+  /** Built-in (the Custodians among them), the book's `auditors/<slug>.md`, and its evaluation style as the editorial evaluation. */
+  auditors: AuditorProfile[];
   /** `saga:<uid>` from `book.md`, when the book belongs to a saga. */
   saga?: string;
   /** What could not be read (the room is then the built-in one): technical details. */
@@ -206,7 +211,7 @@ export async function loadRunVersions(book: BookEntry, branch: string, state: Ed
 
 /**
  * The room of the book, as the engine merges it for a run: the built-in wildcards under the book's `wildcards/*.md`, the built-in readers under its
- * `personas/*.md`, and the saga of `book.md`. It never throws: what cannot be read leaves the built-in room, and says why.
+ * `personas/*.md`, the auditors (`loadBookAuditors`), and the saga of `book.md`. It never throws: what cannot be read leaves the built-in room, and says why.
  */
 export async function loadEditorialRoom(book: BookEntry, branch: string, language?: string): Promise<EditorialRoom> {
   try {
@@ -219,8 +224,9 @@ export async function loadEditorialRoom(book: BookEntry, branch: string, languag
     const wildcards = mergeWildcards(language, { book: wildcardPaths.filter((path) => byPath.has(path)).map((path) => parseWildcard(path.slice("wildcards/".length, -3), byPath.get(path) ?? "", path)) });
     const readers = mergeReaderPersonas(language, personaPaths.filter((path) => byPath.has(path)).map((path) => parseReaderPersona(path.slice("personas/".length, -3), byPath.get(path) ?? "")));
     const saga = readBookSagaLink(byPath.get("book.md")).value.saga;
-    return { wildcards, readers, ...(saga ? { saga } : {}), problems: [] };
+    const auditors = await loadBookAuditors(store, language ?? "en");
+    return { wildcards, readers, auditors, ...(saga ? { saga } : {}), problems: [] };
   } catch (error) {
-    return { wildcards: mergeWildcards(language), readers: mergeReaderPersonas(language, []), problems: [messageOf(error)] };
+    return { wildcards: mergeWildcards(language), readers: mergeReaderPersonas(language, []), auditors: builtinAuditors(language), problems: [messageOf(error)] };
   }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronUp, Loader2, Play, Plus, RefreshCw, RotateCcw, Users, XCircle } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Loader2, Play, Plus, RefreshCw, RotateCcw, Users, XCircle } from "lucide-react";
 import { serverSupportsEditorialRuns, type EditorialRunRequest, type OutlineChapterEntry } from "narrarium-engine";
 import "@/i18n/editorial";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -25,7 +25,7 @@ import {
   type EditorialRunEntry,
 } from "@/editorial/runs";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
-import { canCancel, canContinue, canResume, comparisonVersions, roundsDone } from "@/editorial/model";
+import { bookOutcome, canCancel, canContinue, canResume, comparisonVersions, endedWithDrafts, roundsDone } from "@/editorial/model";
 import type { BookEntry } from "@/types/settings";
 
 export interface EditorialRunsSectionProps {
@@ -46,8 +46,9 @@ type Outcome = { kind: "started" | "continued" | "resumed" | "cancelled" } | { k
 
 /**
  * The editorial runs of the book, in the Studio: each one with what it works on, its status in words, the rounds it did of those asked, its calls, its cost and
- * when it started, newest first. A run that waits is continued by the autopilot, a paused one resumed, one that has not ended cancelled (after a confirmation);
- * «Details» shows every round of it. «New editorial run» opens the launcher with the room of the book (its wildcards and its readers).
+ * when it started, newest first; a run approved by the Director or proposed says it was not applied to the book, and one that left drafts links to their
+ * comparison (`#studio-drafts`). A run that waits is continued by the autopilot, a paused one resumed, one that has not ended cancelled (after a
+ * confirmation); «Details» shows every round of it. «New editorial run» opens the launcher with the room of the book (its wildcards, readers and auditors).
  */
 export function EditorialRunsSection({ book, branch, entries, chapters, language, refreshKey = "" }: EditorialRunsSectionProps) {
   const { t } = useTranslation();
@@ -170,7 +171,11 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   };
 
   const versions = useMemo(() => comparisonVersions(runs ?? [], (state, candidate) => t(candidate.origin === "final" ? "editorialRuns.dialog.versions.final" : "editorialRuns.dialog.versions.round", { preset: t(`editorialRuns.preset.${state.config.preset}.label`, { defaultValue: state.config.preset }), round: candidate.round })), [runs, t]);
-  const names = useMemo(() => (room ? new Map([...room.wildcards.map((profile) => [profile.slug, profile.name] as const), ...room.readers.map((profile) => [profile.slug, profile.name] as const)]) : undefined), [room]);
+  const names = useMemo(() => (room ? new Map([
+    ...room.wildcards.map((profile) => [profile.slug, profile.name] as const),
+    ...room.readers.map((profile) => [profile.slug, profile.name] as const),
+    ...room.auditors.flatMap((profile) => [[profile.id, profile.name] as const, [profile.slug, profile.name] as const]),
+  ]) : undefined), [room]);
 
   return (
     <section aria-labelledby={`${id}-title`} data-editorial-runs="" className="space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
@@ -235,6 +240,8 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
             }
             const usage = state.usage;
             const disabled = busy !== null;
+            const drafts = endedWithDrafts(state);
+            const outcome = bookOutcome(state.status);
             return (
               <li key={entry.runId} data-editorial-run={entry.runId} data-status={state.status} className="space-y-2 rounded-xl border border-layer bg-background/60 p-3 text-sm">
                 <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
@@ -248,8 +255,15 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
                       <span>{t("editorialRuns.run.created", { date: formatDate(state.config.createdAt) })}</span>
                     </div>
                     {driving === entry.runId && <p className="flex items-center gap-1.5 text-xs font-medium"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t("editorialRuns.run.driving")}</p>}
+                    {/* Approved by the Director or proposed is never «applied»: the book changes only when a version is applied. */}
+                    {(outcome === "approved" || outcome === "proposed") && <p data-editorial-not-applied="" className="text-xs font-medium">{drafts ? t("editorialRuns.run.notApplied") : t("editorialRuns.run.notAppliedKept")}</p>}
                   </div>
                   <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
+                    {drafts && (
+                      <Button asChild size="sm" variant="outline">
+                        <a href="#studio-drafts" data-editorial-drafts="" aria-label={named(t("editorialRuns.run.compareDrafts"), entry)}><Columns2 className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.compareDrafts")}</a>
+                      </Button>
+                    )}
                     <Button type="button" size="sm" variant="ghost" aria-expanded={expanded === entry.runId} aria-controls={detailId} aria-label={named(expanded === entry.runId ? t("editorialRuns.run.hideDetails") : t("editorialRuns.run.details"), entry)} onClick={() => setExpanded((now) => (now === entry.runId ? null : entry.runId))}>
                       {expanded === entry.runId ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
                       {expanded === entry.runId ? t("editorialRuns.run.hideDetails") : t("editorialRuns.run.details")}
@@ -310,6 +324,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
           chapters={chapters}
           wildcards={room.wildcards}
           readers={room.readers}
+          auditors={room.auditors}
           {...(language ? { language } : {})}
           {...(room.saga ? { saga: room.saga } : {})}
           versions={versions}

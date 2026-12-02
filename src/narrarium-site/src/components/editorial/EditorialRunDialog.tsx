@@ -1,7 +1,8 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Play, Users } from "lucide-react";
+import { Loader2, Play, Plus, Trash2, Users } from "lucide-react";
 import {
+  EDITORIAL_FEEDBACK_MAX,
   EDITORIAL_MAX_CALLS,
   EDITORIAL_MAX_RESEARCH,
   EDITORIAL_MAX_ROUNDS,
@@ -9,6 +10,7 @@ import {
   editorialPreset,
   estimateEditorialCalls,
   resolveEditorialConfig,
+  type AuditorProfile,
   type EditorialPresetId,
   type EditorialRunRequest,
   type OutlineChapterEntry,
@@ -30,8 +32,10 @@ import {
   PREVIEW_RUN_ID,
   PRESET_GROUPS,
   RESEARCH_DEPTHS,
+  auditorChoices,
   availableScopeKinds,
   chapterChoices,
+  chosenChapter,
   classifyProblem,
   formMaterializer,
   initialRunForm,
@@ -41,6 +45,7 @@ import {
   requestOf,
   versionChoices,
   withPreset,
+  type EditorialFeedbackForm,
   type EditorialFormContext,
   type EditorialFormField,
   type EditorialRunForm,
@@ -67,6 +72,8 @@ export interface EditorialRunDialogProps {
   saga?: string;
   /** The versions the runs of the book made, which a comparison may take. */
   versions?: readonly EditorialVersionChoice[];
+  /** The auditors of the book (`loadBookAuditors`): those that apply to the preset and the part are offered, the others said with their reason. */
+  auditors?: readonly AuditorProfile[];
   /**
    * Creates the run and starts it. `problems`: the engine refused the request, nothing was written. `error` with `runId`: the run is in the book but did
    * not start (it can be continued later); `error` without it: it could not be created.
@@ -119,7 +126,7 @@ function TextField({ id, label, value, hint, problem, placeholder, disabled = fa
   );
 }
 
-function CheckRow({ id, label, hint, checked, disabled = false, onChange }: { id: string; label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
+function CheckRow({ id, label, hint, note, checked, disabled = false, onChange }: { id: string; label: string; hint?: string; note?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (
     <div className="flex min-h-11 items-start gap-2 text-sm">
       <input
@@ -129,12 +136,13 @@ function CheckRow({ id, label, hint, checked, disabled = false, onChange }: { id
         checked={checked}
         disabled={disabled}
         aria-labelledby={`${id}-label`}
-        aria-describedby={hint ? `${id}-hint` : undefined}
+        aria-describedby={describedBy(hint && `${id}-hint`, note && `${id}-note`)}
         onChange={(event) => onChange(event.target.checked)}
       />
       <span className="min-w-0">
         <label id={`${id}-label`} htmlFor={id} className={cn("font-medium", disabled ? "cursor-not-allowed opacity-75" : "cursor-pointer")}>{label}</label>
         {hint && <span id={`${id}-hint`} className="block text-xs text-muted-foreground">{hint}</span>}
+        {note && <span id={`${id}-note`} className="block text-xs font-medium">{note}</span>}
       </span>
     </div>
   );
@@ -163,15 +171,16 @@ function Section({ legend, children, className }: { legend: string; children: Re
 
 /**
  * «New editorial run»: what to work on (the thirteen presets, each said in a line), how (the modes of the preset), on which part of the book, the objective,
- * the rounds, who takes part, what happens to the result and the budget. The engine resolves and checks the configuration as it is typed: its problems are
- * said next to their field, and the run starts only without any; the calls it may make are estimated as an interval. Starting creates the run in the book
- * and asks the autopilot to carry it out (`onStart`); a start the autopilot refuses leaves the run saved, to be continued later.
+ * the rounds, who takes part (the wildcards, the weaver, the simulated readers, the auditors of the book that apply to the work, the Researcher), the
+ * author's notes and the real readers' feedback, what happens to the result and the budget. The engine resolves and checks the configuration as it is
+ * typed: its problems are said next to their field, and the run starts only without any; the calls it may make are estimated as an interval. Starting
+ * creates the run in the book and asks the autopilot to carry it out (`onStart`); a start the autopilot refuses leaves the run saved, to be continued later.
  */
-export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wildcards, readers, language, saga, versions, onStart }: EditorialRunDialogProps) {
+export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wildcards, readers, language, saga, versions, auditors, onStart }: EditorialRunDialogProps) {
   const { t } = useTranslation();
   const uid = useId();
   const money = useMoney();
-  const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, wildcards, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}) }), [entries, chapters, wildcards, readers, saga, language, versions]);
+  const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, wildcards, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, wildcards, readers, saga, language, versions, auditors]);
   const [form, setForm] = useState<EditorialRunForm>(() => initialRunForm(context));
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
@@ -203,7 +212,11 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wild
   const problems = useMemo(() => resolved.problems.map(classifyProblem), [resolved]);
   const problemWords = (problem: ReturnType<typeof classifyProblem>) => t(`editorialRuns.problems.${problem.key}`, problem.values);
   const problemOf = (field: EditorialFormField): string | null => {
-    const texts = problems.filter((problem) => problem.field === field).map(problemWords);
+    const texts = problems.filter((problem) => problem.field === field && problem.item === undefined).map(problemWords);
+    return texts.length ? texts.join(" ") : null;
+  };
+  const feedbackProblemOf = (index: number, part: "text" | "quote"): string | null => {
+    const texts = problems.filter((problem) => problem.field === "feedback" && problem.item === index && problem.part === part).map(problemWords);
     return texts.length ? texts.join(" ") : null;
   };
   const general = problems.filter((problem) => problem.field === "general").map(problemWords);
@@ -219,6 +232,31 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wild
   const panel = offeredReaders(readers);
   const readersOn = panel.some((reader) => form.readers.includes(reader.slug));
   const comparable = form.preset === "version-comparison" ? versionChoices(context, request.scope.ref) : [];
+  const auditorList = auditorChoices(form, context);
+  const sentinelName = (slug: string) => wildcards.find((profile) => profile.slug === slug)?.name ?? slug;
+  const sentinelsInRoom = request.participants?.sentinels ?? [];
+  // The notes of a chapter are those left on its prose: a planned chapter has none.
+  const notesChapter = scopeKind === "chapter" ? chosenChapter(form, context) : undefined;
+  const notesBlocked = Boolean(notesChapter && !notesChapter.written);
+  const feedbackKeys = useRef(0);
+  const addButton = useRef<HTMLButtonElement | null>(null);
+  const [focusFeedback, setFocusFeedback] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusFeedback) return;
+    if (focusFeedback === "add") addButton.current?.focus();
+    else document.getElementById(focusFeedback)?.focus();
+    setFocusFeedback(null);
+  }, [focusFeedback]);
+  const addFeedback = () => {
+    const key = `fb${++feedbackKeys.current}`;
+    setForm((now) => ({ ...now, feedback: [...now.feedback, { key, source: "author", name: "", text: "", quote: "", protect: false }] }));
+    setFocusFeedback(`${uid}-feedback-${key}-source`);
+  };
+  const changeFeedback = (key: string, patch: Partial<EditorialFeedbackForm>) => setForm((now) => ({ ...now, feedback: now.feedback.map((item) => (item.key === key ? { ...item, ...patch } : item)) }));
+  const removeFeedback = (key: string) => {
+    setForm((now) => ({ ...now, feedback: now.feedback.filter((item) => item.key !== key) }));
+    setFocusFeedback("add");
+  };
   const uiChapterLabel = (number: number, title: string) => (title.trim() ? t("editorialRuns.scopeLabel.chapter", { number, title }) : t("editorialRuns.scopeLabel.chapterUntitled", { number }));
   const scopeProblem = problemOf("scope");
 
@@ -433,6 +471,45 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wild
                 ))}</div>}
               {readersOn && <CheckRow id={`${uid}-idea-review`} label={t("editorialRuns.dialog.participants.ideaReview")} hint={t("editorialRuns.dialog.participants.ideaReviewHint")} checked={form.readerIdeaReview} onChange={(checked) => change({ readerIdeaReview: checked })} />}
             </fieldset>
+            {auditors && <fieldset data-editorial-auditors="" className="min-w-0 space-y-1">
+              <legend className="text-sm font-medium">{t("editorialRuns.dialog.auditors.legend")}</legend>
+              <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.auditors.hint")}</p>
+              {auditorList.offered.length === 0
+                ? <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.auditors.none")}</p>
+                : <div className="grid gap-x-4 sm:grid-cols-2">{auditorList.offered.map(({ profile, byName }) => {
+                  const chosen = form.auditors.includes(profile.id);
+                  const covers = profile.covers ?? [];
+                  const coveredHere = covers.filter((slug) => sentinelsInRoom.includes(slug));
+                  // A sentinel and an auditor never do the same check twice: the engine skips the sentinel, with that reason.
+                  const note = !covers.length ? undefined : chosen && coveredHere.length
+                    ? t("editorialRuns.dialog.auditors.coversSelected", { sentinels: coveredHere.map(sentinelName).join(", ") })
+                    : t("editorialRuns.dialog.auditors.covers", { sentinels: covers.map(sentinelName).join(", ") });
+                  return (
+                    <CheckRow
+                      key={profile.id}
+                      id={`${uid}-auditor-${profile.slug}`}
+                      label={profile.name}
+                      hint={[profile.description, byName ? t("editorialRuns.dialog.auditors.notInLoop") : ""].filter(Boolean).join(" ")}
+                      {...(note ? { note } : {})}
+                      checked={chosen}
+                      onChange={(on) => change({ auditors: toggle(form.auditors, profile.id, on) })}
+                    />
+                  );
+                })}</div>}
+              {auditorList.unavailable.length > 0 && (
+                <details className="rounded-lg border border-layer">
+                  <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("editorialRuns.dialog.auditors.unavailable", { count: auditorList.unavailable.length })}</summary>
+                  <ul className="space-y-1.5 px-3 pb-3 text-sm">
+                    {auditorList.unavailable.map((entry) => (
+                      <li key={entry.id} data-auditor-unavailable={entry.id}>
+                        <span className="font-medium">{entry.name}</span>: {t(`editorialRuns.auditorSkip.${entry.reason}`)}
+                        {entry.detail && <span className="block break-words text-xs text-muted-foreground">{entry.detail}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </fieldset>}
             <CheckRow id={`${uid}-researcher`} label={t("editorialRuns.dialog.participants.researcher")} hint={t("editorialRuns.dialog.participants.researcherHint")} checked={form.researcher} onChange={(checked) => change({ researcher: checked })} />
             {form.researcher && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -446,6 +523,75 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, wild
               </div>
             )}
             <Problem id={`${uid}-participants-problem`} text={problemOf("participants")} />
+          </Section>
+
+          <Section legend={t("editorialRuns.dialog.inputs.legend")}>
+            <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.inputs.hint")}</p>
+            {scopeKind === "chapter" && (
+              <CheckRow
+                id={`${uid}-annotations`}
+                label={t("editorialRuns.dialog.inputs.annotations")}
+                hint={notesBlocked ? t("editorialRuns.dialog.inputs.annotationsUnwritten") : t("editorialRuns.dialog.inputs.annotationsHint")}
+                checked={form.annotations && !notesBlocked}
+                disabled={notesBlocked}
+                onChange={(checked) => change({ annotations: checked })}
+              />
+            )}
+            <div className="space-y-2">
+              <p className="text-sm font-medium">{t("editorialRuns.dialog.inputs.feedback")}</p>
+              {form.feedback.length === 0 && <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.inputs.empty")}</p>}
+              {form.feedback.length > 0 && (
+                <ol className="space-y-3">
+                  {form.feedback.map((item, index) => {
+                    const id = `${uid}-feedback-${item.key}`;
+                    const textProblem = feedbackProblemOf(index, "text");
+                    const quoteProblem = feedbackProblemOf(index, "quote");
+                    return (
+                      <li key={item.key}>
+                        <fieldset data-editorial-feedback={index + 1} className="min-w-0 space-y-2 rounded-lg border border-layer p-3">
+                          <legend className="px-1 text-sm font-medium">{t("editorialRuns.dialog.inputs.item", { number: index + 1 })}</legend>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="flex min-w-0 flex-col gap-1">
+                              <Label htmlFor={`${id}-source`} className="text-sm font-medium">{t("editorialRuns.dialog.inputs.source")}</Label>
+                              <select id={`${id}-source`} value={item.source} className={FIELD_CLASS} onChange={(event) => changeFeedback(item.key, { source: event.target.value === "real-reader" ? "real-reader" : "author" })}>
+                                <option value="author">{t("editorialRuns.dialog.inputs.sourceAuthor")}</option>
+                                <option value="real-reader">{t("editorialRuns.dialog.inputs.sourceReader")}</option>
+                              </select>
+                            </div>
+                            <div className="flex min-w-0 flex-col gap-1">
+                              <Label htmlFor={`${id}-name`} className="text-sm font-medium">{t("editorialRuns.dialog.inputs.name")}</Label>
+                              <Input id={`${id}-name`} type="text" autoComplete="off" value={item.name} placeholder={t("editorialRuns.dialog.inputs.namePlaceholder")} className="h-11 sm:h-9" onChange={(event) => changeFeedback(item.key, { name: event.target.value })} />
+                            </div>
+                          </div>
+                          <div className="flex min-w-0 flex-col gap-1">
+                            <Label htmlFor={`${id}-text`} className="text-sm font-medium">{t("editorialRuns.dialog.inputs.text")}</Label>
+                            <Textarea id={`${id}-text`} rows={3} value={item.text} aria-invalid={textProblem ? true : undefined} aria-describedby={textProblem ? `${id}-text-problem` : undefined} onChange={(event) => changeFeedback(item.key, { text: event.target.value })} />
+                            <Problem id={`${id}-text-problem`} text={textProblem} />
+                          </div>
+                          <div className="flex min-w-0 flex-col gap-1">
+                            <Label htmlFor={`${id}-quote`} className="text-sm font-medium">{t("editorialRuns.dialog.inputs.quote")}</Label>
+                            <Textarea id={`${id}-quote`} rows={2} value={item.quote} aria-invalid={quoteProblem ? true : undefined} aria-describedby={describedBy(`${id}-quote-hint`, quoteProblem && `${id}-quote-problem`)} onChange={(event) => changeFeedback(item.key, { quote: event.target.value })} />
+                            <p id={`${id}-quote-hint`} className="text-xs text-muted-foreground">{t("editorialRuns.dialog.inputs.quoteHint")}</p>
+                            <Problem id={`${id}-quote-problem`} text={quoteProblem} />
+                          </div>
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                            <CheckRow id={`${id}-protect`} label={t("editorialRuns.dialog.inputs.protect")} hint={t("editorialRuns.dialog.inputs.protectHint")} checked={item.protect} onChange={(checked) => changeFeedback(item.key, { protect: checked })} />
+                            <Button type="button" size="sm" variant="ghost" className="self-start" onClick={() => removeFeedback(item.key)}>
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.dialog.inputs.remove", { number: index + 1 })}
+                            </Button>
+                          </div>
+                        </fieldset>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+              <Button ref={addButton} type="button" size="sm" variant="outline" disabled={form.feedback.length >= EDITORIAL_FEEDBACK_MAX} aria-describedby={form.feedback.length >= EDITORIAL_FEEDBACK_MAX ? `${uid}-feedback-max` : undefined} onClick={addFeedback}>
+                <Plus className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.dialog.inputs.add")}
+              </Button>
+              {form.feedback.length >= EDITORIAL_FEEDBACK_MAX && <p id={`${uid}-feedback-max`} className="text-xs text-muted-foreground">{t("editorialRuns.dialog.inputs.max", { max: EDITORIAL_FEEDBACK_MAX })}</p>}
+              <Problem id={`${uid}-feedback-problem`} text={problemOf("feedback")} />
+            </div>
           </Section>
 
           <Section legend={t("editorialRuns.dialog.apply.legend")}>

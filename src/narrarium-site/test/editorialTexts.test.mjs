@@ -90,4 +90,12 @@ test("every preset, mode, status, role, phase and scope of the engine, and every
   for (const depth of ["low", "medium", "high"]) assert.ok(english.has(`editorialRuns.depth.${depth}`), depth);
   for (const who of ["author", "autopilot", "mcp", "brainstorming", "server"]) assert.ok(english.has(`editorialRuns.who.${who}`), who);
   for (const origin of ["base", "round", "final"]) assert.ok(english.has(`editorialRuns.view.origin.${origin}`), origin);
+  // Why an auditor is not offered for a run: every reason `selectAuditors` gives.
+  for (const reason of ["disabled", "invalid", "not_applicable", "not_in_mode", "covered", "budget", "unknown"]) assert.ok(english.has(`editorialRuns.auditorSkip.${reason}`), reason);
+});
+
+test("every problem of the engine the launcher recognises has its words", () => {
+  const keys = [...source("src/editorial/form.ts").matchAll(/\bkey: "([A-Za-z]+)"/g)].map((match) => match[1]);
+  assert.ok(keys.length >= 20, "the problems of the form are found");
+  for (const key of new Set(keys)) assert.ok(english.has(`editorialRuns.problems.${key}`), key);
 });

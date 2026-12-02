@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { builtinReaderPersonas, builtinWildcards, estimateEditorialCalls, resolveEditorialConfig, type EditorialRunRequest, type OutlineChapterEntry } from "narrarium-engine";
+import { builtinAuditors, builtinReaderPersonas, builtinWildcards, estimateEditorialCalls, mergeAuditors, parseAuditor, resolveEditorialConfig, type EditorialRunRequest, type OutlineChapterEntry } from "narrarium-engine";
 import i18n from "@/i18n";
 import "@/i18n/editorial";
 import { EditorialRunDialog, type EditorialRunDialogProps } from "@/components/editorial/EditorialRunDialog";
@@ -44,6 +44,11 @@ const field = (label: string) => screen.getByLabelText(label) as HTMLInputElemen
 const type = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
 const optionValues = (select: HTMLSelectElement) => [...select.options].map((option) => option.value).filter(Boolean);
 const NOW = "2026-12-01T10:00:00.000Z";
+// The book's auditors: the built-in ones (the Custodians among them), with one the book turned off.
+const AUDITORS = mergeAuditors({ builtins: builtinAuditors("en"), book: [parseAuditor("---\nenabled: false\n---\n", { path: "auditors/grammar-syntax.md", source: "book" })] });
+const auditorsGroup = () => screen.getByRole("group", { name: t("editorialRuns.dialog.auditors.legend") });
+const unavailableAuditor = (id: string) => document.querySelector<HTMLElement>(`[data-auditor-unavailable="${id}"]`);
+const feedbackItem = (number: number) => screen.getByRole("group", { name: t("editorialRuns.dialog.inputs.item", { number }) });
 
 beforeEach(async () => {
   await i18n.changeLanguage("en");
@@ -254,5 +259,118 @@ describe("what the launcher sends", () => {
     fireEvent.click(startButton());
     expect(await screen.findByRole("alert")).toHaveTextContent(t("editorialRuns.dialog.refused", { problems: t("editorialRuns.problems.rounds", { min: 1, max: 10 }) }));
     expect(startButton()).toBeEnabled();
+  });
+});
+
+describe.each(["en", "it"] as const)("the auditors of a run (%s)", (language) => {
+  beforeEach(async () => {
+    await act(async () => { await i18n.changeLanguage(language); });
+  });
+
+  it("offers the auditors that apply to the work and to the part chosen, with what each checks, and says why the others are not offered", () => {
+    show({ auditors: AUDITORS });
+    fireEvent.click(presetRadio("chapter-design"));
+    const continuity = within(auditorsGroup()).getByRole("checkbox", { name: "Continuity keeper" });
+    expect(continuity).toHaveAccessibleDescription(expect.stringContaining(AUDITORS.find((profile) => profile.id === "auditor:continuity-keeper")!.description));
+    expect(continuity).not.toBeChecked();
+    // A check of prose does not apply to the design of a chapter, and the book turned one auditor off: each is listed with why.
+    expect(within(auditorsGroup()).queryByRole("checkbox", { name: "Show, don't tell" })).toBeNull();
+    expect(unavailableAuditor("auditor:show-dont-tell")).toHaveTextContent("Show, don't tell");
+    expect(unavailableAuditor("auditor:show-dont-tell")).toHaveTextContent(t("editorialRuns.auditorSkip.not_applicable"));
+    expect(unavailableAuditor("auditor:grammar-syntax")).toHaveTextContent(t("editorialRuns.auditorSkip.disabled"));
+    // An auditor that runs in the loops only when it is asked by name is offered, and says so.
+    expect(within(auditorsGroup()).getByRole("checkbox", { name: "Originality and clichés" })).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.dialog.auditors.notInLoop")));
+
+    // On the prose of a chapter, the check of prose applies.
+    fireEvent.click(presetRadio("chapter-writing"));
+    expect(within(auditorsGroup()).getByRole("checkbox", { name: "Show, don't tell" })).toBeInTheDocument();
+    expect(unavailableAuditor("auditor:show-dont-tell")).toBeNull();
+  });
+
+  it("says which sentinel a chosen auditor covers, counts its call in every round, and sends it", async () => {
+    const { onStart } = show({ auditors: AUDITORS });
+    fireEvent.click(presetRadio("chapter-design"));
+    type(screen.getByLabelText(t("editorialRuns.dialog.scope.chapter")), "2");
+    // The Continuity Keeper is a sentinel of this room by default: the auditor that does its job says the check is never asked twice.
+    expect(auditorsGroup()).toHaveTextContent(t("editorialRuns.dialog.auditors.covers", { sentinels: "The Continuity Keeper" }));
+    const shown = screen.getByRole("status", { name: t("editorialRuns.dialog.estimate.title") });
+    const before = shown.textContent;
+    fireEvent.click(within(auditorsGroup()).getByRole("checkbox", { name: "Continuity keeper" }));
+    expect(auditorsGroup()).toHaveTextContent(t("editorialRuns.dialog.auditors.coversSelected", { sentinels: "The Continuity Keeper" }));
+    expect(shown.textContent).not.toBe(before);
+    const after = shown.textContent ?? "";
+
+    fireEvent.click(startButton());
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    const request = onStart.mock.calls[0][0];
+    expect(request.participants?.auditors).toEqual(["auditor:continuity-keeper"]);
+    const estimate = estimateEditorialCalls(resolveEditorialConfig({ request, runId: "run-preview0", now: NOW, createdBy: "author" }).config);
+    expect(estimate.perRound.auditors).toBe(1);
+    expect(after).toContain(t("editorialRuns.dialog.estimate.range", { min: estimate.min, max: estimate.max }));
+  });
+});
+
+describe.each(["en", "it"] as const)("the author's notes and the feedback of real readers (%s)", (language) => {
+  beforeEach(async () => {
+    await act(async () => { await i18n.changeLanguage(language); });
+  });
+
+  it("offers the open notes only when the run works on a chapter, and only on a written one", () => {
+    show();
+    fireEvent.click(presetRadio("book-review"));
+    expect(screen.queryByRole("checkbox", { name: t("editorialRuns.dialog.inputs.annotations") })).toBeNull();
+    fireEvent.click(presetRadio("chapter-design"));
+    const chapter = screen.getByLabelText(t("editorialRuns.dialog.scope.chapter"));
+    type(chapter, "2");
+    const notes = screen.getByRole("checkbox", { name: t("editorialRuns.dialog.inputs.annotations") });
+    expect(notes).toBeDisabled();
+    expect(notes).toHaveAccessibleDescription(t("editorialRuns.dialog.inputs.annotationsUnwritten"));
+    type(chapter, "1");
+    expect(notes).toBeEnabled();
+    expect(notes).toHaveAccessibleDescription(t("editorialRuns.dialog.inputs.annotationsHint"));
+  });
+
+  it("takes the feedback as it is written, protects a passage only with its exact quote, says what is missing next to it, and sends it", async () => {
+    const { onStart } = show();
+    fireEvent.click(presetRadio("chapter-writing"));
+    type(screen.getByLabelText(t("editorialRuns.dialog.scope.chapter")), "1");
+    fireEvent.click(screen.getByRole("checkbox", { name: t("editorialRuns.dialog.inputs.annotations") }));
+    expect(screen.getByText(t("editorialRuns.dialog.inputs.empty"))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: t("editorialRuns.dialog.inputs.add") }));
+
+    const text = within(feedbackItem(1)).getByLabelText(t("editorialRuns.dialog.inputs.text"));
+    expect(text).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.problems.feedbackText")));
+    expect(startButton()).toBeDisabled();
+    type(within(feedbackItem(1)).getByLabelText(t("editorialRuns.dialog.inputs.source")), "real-reader");
+    type(within(feedbackItem(1)).getByLabelText(t("editorialRuns.dialog.inputs.name")), "Anna, beta reader");
+    type(text, "The bell scene drags.");
+    expect(startButton()).toBeEnabled();
+
+    fireEvent.click(within(feedbackItem(1)).getByRole("checkbox", { name: t("editorialRuns.dialog.inputs.protect") }));
+    const quote = within(feedbackItem(1)).getByLabelText(t("editorialRuns.dialog.inputs.quote"));
+    expect(quote).toHaveAttribute("aria-invalid", "true");
+    expect(quote).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.problems.feedbackProtect")));
+    expect(startButton()).toBeDisabled();
+    type(quote, "the bell rang");
+    expect(quote).not.toHaveAttribute("aria-invalid");
+    expect(startButton()).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: t("editorialRuns.dialog.inputs.add") }));
+    type(within(feedbackItem(2)).getByLabelText(t("editorialRuns.dialog.inputs.text")), "Keep Mira's silence.");
+    fireEvent.click(screen.getByRole("button", { name: t("editorialRuns.dialog.inputs.add") }));
+    expect(startButton()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: t("editorialRuns.dialog.inputs.remove", { number: 3 }) }));
+    expect(screen.queryByRole("group", { name: t("editorialRuns.dialog.inputs.item", { number: 3 }) })).toBeNull();
+    expect(startButton()).toBeEnabled();
+
+    fireEvent.click(startButton());
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart.mock.calls[0][0].inputs).toEqual({
+      annotations: true,
+      feedback: [
+        { source: "real-reader", name: "Anna, beta reader", text: "The bell scene drags.", quote: "the bell rang", protect: true },
+        { source: "author", text: "Keep Mira's silence." },
+      ],
+    });
   });
 });

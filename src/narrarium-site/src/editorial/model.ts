@@ -1,4 +1,4 @@
-import type { EditorialCandidate, EditorialRunState, EditorialRunStatus, EditorialStepRecord } from "narrarium-engine";
+import { EDITORIAL_PRESETS, editorialPreset, type EditorialCandidate, type EditorialDirectorDecision, type EditorialPayloadKind, type EditorialRunState, type EditorialRunStatus, type EditorialStepRecord } from "narrarium-engine";
 import { isEditorialRunEnded, type EditorialRunEntry } from "@/editorial/runs";
 import type { EditorialVersionChoice } from "@/editorial/form";
 
@@ -81,5 +81,59 @@ export function comparisonVersions(entries: readonly EditorialRunEntry[], label:
     return state.candidates
       .filter((candidate) => candidate.origin !== "base")
       .map((candidate) => ({ id: `run:${state.config.runId}/candidate:${candidate.id}`, label: label(state, candidate), scopeRef: state.config.scope.ref }));
+  });
+}
+
+/**
+ * The versions the end of a run writes as drafts where the app compares them (the finalization of the engine): the prose of a written chapter, and the
+ * description, the Synopsis and the designs as candidates of the Synopsis. A review, a proposal or a comparison leaves its result in the run.
+ */
+const DRAFTED: ReadonlySet<EditorialPayloadKind> = new Set(["prose", "resolution", "overview", "synopsis", "chapter-design", "scene-plan"]);
+
+/** A run that ended with drafts waiting for the author: approved by the Director or proposed, with a policy that leaves the choice to the author. */
+export function endedWithDrafts(state: EditorialRunState): boolean {
+  if (state.status !== "completed_proposed" && state.status !== "approved") return false;
+  if (state.config?.apply !== "never" && state.config?.apply !== "ask") return false;
+  if (!state.proposed || !(EDITORIAL_PRESETS as readonly string[]).includes(state.config.preset)) return false;
+  return DRAFTED.has(editorialPreset(state.config.preset).payload);
+}
+
+/** What reached the book, in words to come: approved by the Director (a proposal), proposed, applied, applied and verified, or nothing. */
+export type EditorialBookOutcome = "approved" | "proposed" | "applied" | "verified" | "nothing";
+
+export function bookOutcome(status: EditorialRunStatus): EditorialBookOutcome | null {
+  switch (status) {
+    case "approved":
+      return "approved";
+    case "completed_proposed":
+      return "proposed";
+    case "applied":
+      return "applied";
+    case "verified":
+      return "verified";
+    case "cancelled":
+    case "failed":
+    case "budget_exhausted":
+    case "incomplete":
+    case "needs_human":
+      return "nothing";
+    default:
+      return null;
+  }
+}
+
+/** The last version the run made (the final one of a round after the round's own). */
+export function lastCandidate(state: EditorialRunState): EditorialCandidate | undefined {
+  const made = (Array.isArray(state.candidates) ? state.candidates : []).filter((candidate) => candidate.origin !== "base");
+  return [...made].sort((left, right) => left.round - right.round || Number(left.origin === "final") - Number(right.origin === "final")).pop();
+}
+
+/** The Director's score round by round: the version of the round, and the decision that closed it (the final check when there was one). */
+export function scoreTrend(state: EditorialRunState): Array<{ round: number; candidate?: string; decision?: EditorialDirectorDecision }> {
+  const rounds = Array.isArray(state.rounds) ? state.rounds : [];
+  return roundNumbers(state).map((round) => {
+    const record = rounds.find((entry) => entry.round === round);
+    const decision = record?.final ?? record?.decision;
+    return { round, ...(record?.candidate ? { candidate: record.candidate } : {}), ...(decision ? { decision } : {}) };
   });
 }

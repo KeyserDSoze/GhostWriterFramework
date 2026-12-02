@@ -3,6 +3,11 @@ import {
   editorialPreset,
   resolveEditorialConfig,
   runMaterializer,
+  selectAuditors,
+  type AuditorContentType,
+  type AuditorProfile,
+  type AuditorScope,
+  type AuditorSkipReason,
   type EditorialApplyPolicy,
   type EditorialMode,
   type EditorialPresetId,
@@ -54,6 +59,18 @@ export interface EditorialFormContext {
   /** The language of the book: the run's, and the one its scope is named in. */
   language?: string;
   versions?: readonly EditorialVersionChoice[];
+  /** The auditors of the book (`loadBookAuditors`): built-in, the book's own, the evaluation style. */
+  auditors?: readonly AuditorProfile[];
+}
+
+/** One item of human input as the author writes it in the launcher (`key` only tells the items apart on screen). */
+export interface EditorialFeedbackForm {
+  key: string;
+  source: "author" | "real-reader";
+  name: string;
+  text: string;
+  quote: string;
+  protect: boolean;
 }
 
 export interface EditorialRunForm {
@@ -83,6 +100,11 @@ export interface EditorialRunForm {
   maxCalls: string;
   /** "" for no limit. */
   maxCost: string;
+  /** The ids of the auditors chosen; only those that apply to the preset and the part are sent. */
+  auditors: string[];
+  /** Read the author's open notes on the chapter (a written chapter only). */
+  annotations: boolean;
+  feedback: EditorialFeedbackForm[];
 }
 
 /** How the scope of a run is named (in the language of the book). */
@@ -181,6 +203,9 @@ export function initialRunForm(context: EditorialFormContext, preset: EditorialP
     researchDepth: config.research.depth,
     maxCalls: String(config.limits.maxCalls),
     maxCost: "",
+    auditors: [],
+    annotations: false,
+    feedback: [],
   };
 }
 
@@ -220,6 +245,41 @@ export function versionChoices(context: EditorialFormContext, scopeRef: string):
   return scopeRef ? (context.versions ?? []).filter((version) => version.scopeRef === scopeRef) : [];
 }
 
+/** The kind of the part the form works on, as the auditors know scopes (a finding is checked as part of the book). */
+export function auditorScopeOf(form: Pick<EditorialRunForm, "preset" | "scopeKind">, context: EditorialFormContext): AuditorScope {
+  const kinds = availableScopeKinds(form.preset, context);
+  const kind = kinds.includes(form.scopeKind) ? form.scopeKind : kinds[0] ?? editorialPreset(form.preset).scopes[0];
+  return kind === "saga" || kind === "book" || kind === "chapter" || kind === "scene" || kind === "paragraph" ? kind : "book";
+}
+
+/** An auditor the launcher offers; `byName`: it runs in editorial runs only when it is chosen (its activation leaves the loops out). */
+export interface AuditorChoice {
+  profile: AuditorProfile;
+  byName: boolean;
+}
+
+/** The auditors of the book for a preset and a part, as the engine selects them for a loop: those that apply, and the others with the reason. */
+export function auditorChoices(form: Pick<EditorialRunForm, "preset" | "scopeKind">, context: EditorialFormContext): { offered: AuditorChoice[]; unavailable: Array<{ id: string; name: string; reason: AuditorSkipReason; detail?: string }> } {
+  const profiles = context.auditors ?? [];
+  if (!profiles.length) return { offered: [], unavailable: [] };
+  const selection = selectAuditors(profiles, { scope: auditorScopeOf(form, context), contentType: editorialPreset(form.preset).contentType as AuditorContentType, mode: "loop", maxCalls: profiles.length });
+  const byId = new Map(profiles.map((profile) => [profile.id, profile]));
+  const offered: AuditorChoice[] = selection.selected.map((profile) => ({ profile, byName: false }));
+  const unavailable: Array<{ id: string; name: string; reason: AuditorSkipReason; detail?: string }> = [];
+  for (const skip of selection.skipped) {
+    const profile = byId.get(skip.id);
+    // An auditor asked by name runs in either mode: the author choosing it is asking for it by name.
+    if (skip.reason === "not_in_mode" && profile) offered.push({ profile, byName: true });
+    else unavailable.push({ id: skip.id, name: profile?.name || skip.id, reason: skip.reason, ...(skip.detail ? { detail: skip.detail } : {}) });
+  }
+  return { offered, unavailable };
+}
+
+/** The chapter the form names, with whether it is written (only a written chapter has the author's notes). */
+export function chosenChapter(form: Pick<EditorialRunForm, "chapter">, context: Pick<EditorialFormContext, "entries" | "chapters">): ChapterChoice | undefined {
+  return form.chapter ? chapterChoices(context).find((entry) => String(entry.number) === form.chapter) : undefined;
+}
+
 /** Whether the run makes versions (so that a final decision has something to decide). */
 export function formMaterializer(form: Pick<EditorialRunForm, "preset" | "mode">): "brainstormer" | "ghostwriter" | null {
   return (EDITORIAL_PRESETS as readonly string[]).includes(form.preset) ? runMaterializer(editorialPreset(form.preset), form.mode) : null;
@@ -233,6 +293,16 @@ export function requestOf(form: EditorialRunForm, context: EditorialFormContext,
   const inOrder = (offered: readonly { slug: string }[], chosen: readonly string[]) => offered.map((profile) => profile.slug).filter((slug) => chosen.includes(slug));
   const readers = inOrder(offeredReaders(context.readers), form.readers);
   const scope = scopeOf(form, context, label);
+  const auditors = auditorChoices(form, context).offered.map((choice) => choice.profile.id).filter((id) => form.auditors.includes(id));
+  const annotations = form.annotations && scope.kind === "chapter" && chosenChapter(form, context)?.written === true;
+  // As the author wrote them: the engine trims and checks them, and keeps them exactly as given.
+  const feedback = form.feedback.map((item) => ({
+    source: item.source,
+    ...(item.name.trim() ? { name: item.name } : {}),
+    text: item.text,
+    ...(item.quote.trim() ? { quote: item.quote } : {}),
+    ...(item.protect ? { protect: true } : {}),
+  }));
   if (form.preset === "version-comparison") {
     const allowed = new Set(versionChoices(context, scope.ref).map((version) => version.id));
     scope.versions = ["current", ...form.versions.filter((id) => allowed.has(id))];
@@ -255,25 +325,35 @@ export function requestOf(form: EditorialRunForm, context: EditorialFormContext,
       readers,
       readerIdeaReview: readers.length > 0 && form.readerIdeaReview,
       researcher: form.researcher,
+      ...(auditors.length ? { auditors } : {}),
     },
     apply: form.apply,
     limits: { maxCalls: whole(form.maxCalls), ...(form.maxCost.trim() ? { maxCost: amount(form.maxCost) } : {}) },
     research: form.researcher ? { enabled: true, maxRequests: whole(form.researchMax), depth: form.researchDepth } : { enabled: false },
+    ...(annotations || feedback.length ? { inputs: { annotations, feedback } } : {}),
     ...(context.language ? { language: context.language } : {}),
   };
 }
 
 /** The fields of the launcher a problem of the engine is said next to; `general` under the form. */
-export type EditorialFormField = "preset" | "mode" | "scope" | "versions" | "objective" | "rounds" | "readerRounds" | "participants" | "research" | "apply" | "maxCalls" | "maxCost" | "general";
+export type EditorialFormField = "preset" | "mode" | "scope" | "versions" | "objective" | "rounds" | "readerRounds" | "participants" | "research" | "apply" | "maxCalls" | "maxCost" | "feedback" | "general";
 
-/** A problem of the engine, by field: the key of its words (`editorialRuns.problems.<key>`) and their values (`other`: the engine's own text, when the launcher does not know it). */
+/**
+ * A problem of the engine, by field: the key of its words (`editorialRuns.problems.<key>`) and their values (`other`: the engine's own text, when the launcher
+ * does not know it). A problem of one item of feedback says which (`item`, from 0) and which of its fields (`part`).
+ */
 export interface EditorialFormProblem {
   field: EditorialFormField;
   key: string;
   values: Record<string, string | number>;
+  item?: number;
+  part?: "text" | "quote";
 }
 
-const PROBLEMS: ReadonlyArray<{ pattern: RegExp; field: EditorialFormField; key: string; values?: (match: RegExpExecArray) => Record<string, string | number> }> = [
+// The engine names an item of feedback by its place (`inputs.feedback 2`) or by the id it gives it from its place (`fb-2`), counting from 1.
+const itemOf = (value: string) => Number(value) - 1;
+
+const PROBLEMS: ReadonlyArray<{ pattern: RegExp; field: EditorialFormField; key: string; values?: (match: RegExpExecArray) => Record<string, string | number>; item?: (match: RegExpExecArray) => number; part?: "text" | "quote" }> = [
   { pattern: /^«.*» is not an editorial preset$/, field: "preset", key: "preset" },
   { pattern: /^«.*» is not a mode$/, field: "mode", key: "mode" },
   { pattern: /^the preset \S+ does not work in the mode \S+$/, field: "mode", key: "modeOfPreset" },
@@ -294,13 +374,19 @@ const PROBLEMS: ReadonlyArray<{ pattern: RegExp; field: EditorialFormField; key:
   { pattern: /^limits\.maxCost must be a positive number$/, field: "maxCost", key: "maxCost" },
   { pattern: /^research\.maxRequests must be a whole number from (\d+) to (\d+)$/, field: "research", key: "maxRequests", values: (match) => ({ min: Number(match[1]), max: Number(match[2]) }) },
   { pattern: /^research\.depth must be/, field: "research", key: "depth" },
+  { pattern: /^inputs\.feedback lists (\d+) items: at most (\d+)$/, field: "feedback", key: "feedbackTooMany", values: (match) => ({ count: Number(match[1]), max: Number(match[2]) }) },
+  { pattern: /^inputs\.feedback (\d+) has no text$/, field: "feedback", key: "feedbackText", item: (match) => itemOf(match[1]), part: "text" },
+  { pattern: /^inputs\.feedback fb-(\d+) is longer than (\d+) characters$/, field: "feedback", key: "feedbackLong", values: (match) => ({ max: Number(match[2]) }), item: (match) => itemOf(match[1]), part: "text" },
+  { pattern: /^inputs\.feedback fb-(\d+) quotes more than (\d+) characters$/, field: "feedback", key: "feedbackQuoteLong", values: (match) => ({ max: Number(match[2]) }), item: (match) => itemOf(match[1]), part: "quote" },
+  { pattern: /^inputs\.feedback fb-(\d+) protects a passage but quotes none$/, field: "feedback", key: "feedbackProtect", item: (match) => itemOf(match[1]), part: "quote" },
+  { pattern: /^inputs\.feedback has the id \S+ twice$/, field: "feedback", key: "feedbackDuplicate" },
 ];
 
 /** A problem of `resolveEditorialConfig` by field, with the key of its words; one the launcher does not know is said as the engine says it. */
 export function classifyProblem(problem: string): EditorialFormProblem {
   for (const known of PROBLEMS) {
     const match = known.pattern.exec(problem);
-    if (match) return { field: known.field, key: known.key, values: known.values?.(match) ?? {} };
+    if (match) return { field: known.field, key: known.key, values: known.values?.(match) ?? {}, ...(known.item ? { item: known.item(match) } : {}), ...(known.part ? { part: known.part } : {}) };
   }
   return { field: "general", key: "other", values: { problem } };
 }

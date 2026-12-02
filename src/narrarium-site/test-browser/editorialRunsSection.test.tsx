@@ -29,7 +29,7 @@ vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.r
 
 import i18n from "@/i18n";
 import "@/i18n/editorial";
-import EditorialRunsSection from "@/components/editorial/EditorialRunsSection";
+import EditorialRunsSection, { type EditorialRunsSectionProps } from "@/components/editorial/EditorialRunsSection";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { formatDate } from "@/autopilot/format";
 import { useAutopilotStore } from "@/autopilot/store";
@@ -52,6 +52,7 @@ const PAUSED = "run-bbbbbb222";
 const APPROVED = "run-cccccc333";
 const CANCELLED = "run-dddddd444";
 const BROKEN = "run-eeeeee555";
+const APPLIED = "run-hhhhhh888";
 const IDEA = `${stepKey(1, "review", "provocateur", "devils-advocate")}#1`;
 const RESEARCH = "rq-a1b2c3d4e5";
 
@@ -118,10 +119,10 @@ async function readRun(book: LocalFirstBook, runId: string): Promise<Record<stri
   return file ? JSON.parse(file.content) : null;
 }
 
-function show(book: LocalFirstBook) {
+function show(book: LocalFirstBook, chapters: EditorialRunsSectionProps["chapters"] = []) {
   render(
     <MemoryRouter>
-      <EditorialRunsSection book={book.book} branch={book.branch} entries={[]} chapters={[]} language="en" />
+      <EditorialRunsSection book={book.book} branch={book.branch} entries={[]} chapters={chapters} language="en" />
     </MemoryRouter>,
   );
 }
@@ -210,6 +211,42 @@ describe.each(["en", "it"] as const)("the editorial runs of the Studio (%s)", (l
     await waitFor(() => expect(screen.queryByRole("dialog", { name: t("editorialRuns.dialog.title") })).toBeNull());
     await waitFor(() => expect(runItem(runId)).not.toBeNull());
     expect(await screen.findByText(t("editorialRuns.outcome.started"))).toBeInTheDocument();
+  });
+
+  it("links the runs that ended with drafts to their comparison, and never calls a proposal applied", async () => {
+    const book = await createLocalOnlyBook("The Glass Harbor");
+    const applied = stopRun(runState(APPLIED, T0, { preset: "chapter-design", scope: { kind: "chapter", ref: "chapter:3", chapter: 3, label: "Chapter 3: The Tower" }, apply: "replace" }), "applied", "applied", "The final version replaced the active one.", T0);
+    const paused = stopRun(runState(PAUSED, T2, { preset: "chapter-design", scope: { kind: "chapter", ref: "chapter:2", chapter: 2, label: "Chapter 2: The Harbour" } }), "paused", "paused", "The run was paused.", T2);
+    await seed(book, [approvedRun(), paused, applied]);
+    show(book);
+    await waitFor(() => expect(runItems()).toHaveLength(3));
+
+    // Approved by the Director, with its drafts waiting: a proposal, linked to the comparison of the Studio.
+    const approved = runItem(APPROVED);
+    expect(within(approved).getByText(t("editorialRuns.status.approved"))).toBeInTheDocument();
+    expect(approved).toHaveTextContent(t("editorialRuns.run.notApplied"));
+    expect(within(approved).getByRole("link", { name: new RegExp(`^${t("editorialRuns.run.compareDrafts")}`) })).toHaveAttribute("href", "#studio-drafts");
+    // Applied to the book: said so, and nothing left to compare.
+    const done = runItem(APPLIED);
+    expect(within(done).getByText(t("editorialRuns.status.applied"))).toBeInTheDocument();
+    expect(done).not.toHaveTextContent(t("editorialRuns.run.notApplied"));
+    expect(within(done).queryByRole("link", { name: new RegExp(t("editorialRuns.run.compareDrafts")) })).toBeNull();
+    // A run that has not ended has no drafts yet.
+    expect(within(runItem(PAUSED)).queryByRole("link", { name: new RegExp(t("editorialRuns.run.compareDrafts")) })).toBeNull();
+    expect(runItem(PAUSED)).not.toHaveTextContent(t("editorialRuns.run.notApplied"));
+  });
+
+  it("offers the book's own auditors in the launcher, next to the built-in ones", async () => {
+    const book = await createLocalOnlyBook("The Glass Harbor");
+    await seed(book, [], [{ path: "auditors/sea-terms.md", content: "---\nname: Sea terms\ndescription: Checks the nautical terms.\ncategories: [terminology]\nscopes: [chapter, scene]\ncontent_types: [prose]\n---\n\nCheck the nautical terms.\n" }]);
+    show(book, [{ number: 1, title: "The Gate", slug: "001-the-gate", scenes: [{ slug: "001-arrival", title: "Arrival" }] }]);
+    await screen.findByText(t("editorialRuns.section.empty"));
+    fireEvent.click(screen.getByRole("button", { name: t("editorialRuns.section.new") }));
+    const dialog = await screen.findByRole("dialog", { name: t("editorialRuns.dialog.title") });
+    fireEvent.click(within(dialog).getByRole("radio", { name: t("editorialRuns.preset.chapter-writing.label") }));
+    const auditors = within(dialog).getByRole("group", { name: t("editorialRuns.dialog.auditors.legend") });
+    expect(within(auditors).getByRole("checkbox", { name: "Sea terms" })).toHaveAccessibleDescription(expect.stringContaining("Checks the nautical terms."));
+    expect(within(auditors).getByRole("checkbox", { name: "Continuity keeper" })).toBeInTheDocument();
   });
 });
 
