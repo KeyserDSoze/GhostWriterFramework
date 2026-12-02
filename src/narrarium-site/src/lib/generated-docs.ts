@@ -159,6 +159,27 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "Auditors (Editorial Quality Engine)",
+    "href": "/docs/auditors",
+    "slug": "auditors",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/auditors.md",
+    "summary": "An **auditor** is a specialised reviewer of the book. Each one has:",
+    "translations": {
+      "en": {
+        "title": "Auditors (Editorial Quality Engine)",
+        "summary": "An **auditor** is a specialised reviewer of the book. Each one has:",
+        "sourcePath": "docs/auditors.md"
+      },
+      "it": {
+        "title": "Auditors (Editorial Quality Engine)",
+        "summary": "An **auditor** is a specialised reviewer of the book. Each one has:",
+        "sourcePath": "docs/auditors.md"
+      }
+    }
+  },
+  {
     "title": "Local workspace, connector credentials, and session persistence",
     "href": "/docs/auth-session-persistence",
     "slug": "auth-session-persistence",
@@ -243,6 +264,48 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "Editorial Engine (editorial runs)",
+    "href": "/docs/editorial-engine",
+    "slug": "editorial-engine",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/editorial-engine.md",
+    "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
+    "translations": {
+      "en": {
+        "title": "Editorial Engine (editorial runs)",
+        "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
+        "sourcePath": "docs/editorial-engine.md"
+      },
+      "it": {
+        "title": "Editorial Engine (editorial runs)",
+        "summary": "An **editorial run** is the one loop in which the agents of Narrarium work together on one part of a book or of a saga: its description, its Synopsis, the design of a chapter or of its scenes, the prose of a scene or of a chapter, a review, the resolution of findings, or the comparison of versions. Round after round a version is made, every participant the author chose examines it on its own, and the Director decides.",
+        "sourcePath": "docs/editorial-engine.md"
+      }
+    }
+  },
+  {
+    "title": "Editorial Memory, Versions and ChangeSets",
+    "href": "/docs/editorial-memory",
+    "slug": "editorial-memory",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/editorial-memory.md",
+    "summary": "What the agents of a book propose and decide is remembered. What they make never replaces the active text by itself. What is applied is applied whole, with the means to undo it. This note describes the three parts that make this hold:",
+    "translations": {
+      "en": {
+        "title": "Editorial Memory, Versions and ChangeSets",
+        "summary": "What the agents of a book propose and decide is remembered. What they make never replaces the active text by itself. What is applied is applied whole, with the means to undo it. This note describes the three parts that make this hold:",
+        "sourcePath": "docs/editorial-memory.md"
+      },
+      "it": {
+        "title": "Editorial Memory, Versions and ChangeSets",
+        "summary": "What the agents of a book propose and decide is remembered. What they make never replaces the active text by itself. What is applied is applied whole, with the means to undo it. This note describes the three parts that make this hold:",
+        "sourcePath": "docs/editorial-memory.md"
+      }
+    }
+  },
+  {
     "title": "Signing in with GitHub from the static Narrarium client",
     "href": "/docs/github-oauth-static-client",
     "slug": "github-oauth-static-client",
@@ -260,6 +323,27 @@ export const docEntries: DocEntry[] = [
         "title": "Signing in with GitHub from the static Narrarium client",
         "summary": "Narrarium offers two ways to reach GitHub, and both can create a complete book repository wherever their permissions allow it:",
         "sourcePath": "docs/github-oauth-static-client.md"
+      }
+    }
+  },
+  {
+    "title": "Narrative Network",
+    "href": "/docs/narrative-network",
+    "slug": "narrative-network",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/narrative-network.md",
+    "summary": "The **narrative network** of a book (and of a saga) is one structure that holds:",
+    "translations": {
+      "en": {
+        "title": "Narrative Network",
+        "summary": "The **narrative network** of a book (and of a saga) is one structure that holds:",
+        "sourcePath": "docs/narrative-network.md"
+      },
+      "it": {
+        "title": "Narrative Network",
+        "summary": "The **narrative network** of a book (and of a saga) is one structure that holds:",
+        "sourcePath": "docs/narrative-network.md"
       }
     }
   },
@@ -411,7 +495,28 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
-    "title": "The Story Bible: decisions, questions, threads and checks",
+    "title": "Sagas",
+    "href": "/docs/sagas",
+    "slug": "sagas",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/sagas.md",
+    "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own, in its own repository.",
+    "translations": {
+      "en": {
+        "title": "Sagas",
+        "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own, in its own repository.",
+        "sourcePath": "docs/sagas.md"
+      },
+      "it": {
+        "title": "Sagas",
+        "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own, in its own repository.",
+        "sourcePath": "docs/sagas.md"
+      }
+    }
+  },
+  {
+    "title": "The Story Bible: decisions, questions, threads, the Constitution and checks",
     "href": "/docs/story-bible",
     "slug": "story-bible",
     "group": "reference",
@@ -420,12 +525,12 @@ export const docEntries: DocEntry[] = [
     "summary": "The Bible page under Planning composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
     "translations": {
       "en": {
-        "title": "The Story Bible: decisions, questions, threads and checks",
+        "title": "The Story Bible: decisions, questions, threads, the Constitution and checks",
         "summary": "The Bible page under Planning composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
         "sourcePath": "docs/story-bible.md"
       },
       "it": {
-        "title": "The Story Bible: decisions, questions, threads and checks",
+        "title": "The Story Bible: decisions, questions, threads, the Constitution and checks",
         "summary": "The Bible page under Planning composes everything the book has agreed, from its own files (the format is in `repository-spec.md`, «The Synopsis and the Story Bible»). This note says how the parts work together.",
         "sourcePath": "docs/story-bible.md"
       }
@@ -629,10 +734,13 @@ export const docEntries: DocEntry[] = [
 export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "AGENTS.md": () => import("../../../../AGENTS.md?raw"),
   "README.md": () => import("../../../../README.md?raw"),
+  "docs/auditors.md": () => import("../../../../docs/auditors.md?raw"),
   "docs/auth-session-persistence.md": () => import("../../../../docs/auth-session-persistence.md?raw"),
   "docs/autopilot-spec.md": () => import("../../../../docs/autopilot-spec.md?raw"),
   "docs/dependency-security.md": () => import("../../../../docs/dependency-security.md?raw"),
   "docs/deployment-routing.md": () => import("../../../../docs/deployment-routing.md?raw"),
+  "docs/editorial-engine.md": () => import("../../../../docs/editorial-engine.md?raw"),
+  "docs/editorial-memory.md": () => import("../../../../docs/editorial-memory.md?raw"),
   "docs/github-oauth-static-client.md": () => import("../../../../docs/github-oauth-static-client.md?raw"),
   "docs/guide-1-how-it-works.en.md": () => import("../../../../docs/guide-1-how-it-works.en.md?raw"),
   "docs/guide-1-how-it-works.it.md": () => import("../../../../docs/guide-1-how-it-works.it.md?raw"),
@@ -642,6 +750,7 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "docs/guide-3-writing-flow.it.md": () => import("../../../../docs/guide-3-writing-flow.it.md?raw"),
   "docs/guide-4-github-drive.en.md": () => import("../../../../docs/guide-4-github-drive.en.md?raw"),
   "docs/guide-4-github-drive.it.md": () => import("../../../../docs/guide-4-github-drive.it.md?raw"),
+  "docs/narrative-network.md": () => import("../../../../docs/narrative-network.md?raw"),
   "docs/publishing.md": () => import("../../../../docs/publishing.md?raw"),
   "docs/query-canon.md": () => import("../../../../docs/query-canon.md?raw"),
   "docs/reader-password.md": () => import("../../../../docs/reader-password.md?raw"),
@@ -649,6 +758,7 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "docs/review-dialogue-action-beats.md": () => import("../../../../docs/review-dialogue-action-beats.md?raw"),
   "docs/revise-chapter.md": () => import("../../../../docs/revise-chapter.md?raw"),
   "docs/revise-paragraph.md": () => import("../../../../docs/revise-paragraph.md?raw"),
+  "docs/sagas.md": () => import("../../../../docs/sagas.md?raw"),
   "docs/story-bible.md": () => import("../../../../docs/story-bible.md?raw"),
   "docs/style-profiles.md": () => import("../../../../docs/style-profiles.md?raw"),
   "docs/wildcards-spec.md": () => import("../../../../docs/wildcards-spec.md?raw"),
@@ -671,6 +781,8 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "src/narrarium-site/src/content/guides/canon-research.it.md": () => import("../content/guides/canon-research.it.md?raw"),
   "src/narrarium-site/src/content/guides/copilot-tools.en.md": () => import("../content/guides/copilot-tools.en.md?raw"),
   "src/narrarium-site/src/content/guides/copilot-tools.it.md": () => import("../content/guides/copilot-tools.it.md?raw"),
+  "src/narrarium-site/src/content/guides/editorial-work.en.md": () => import("../content/guides/editorial-work.en.md?raw"),
+  "src/narrarium-site/src/content/guides/editorial-work.it.md": () => import("../content/guides/editorial-work.it.md?raw"),
   "src/narrarium-site/src/content/guides/evaluations-readers.en.md": () => import("../content/guides/evaluations-readers.en.md?raw"),
   "src/narrarium-site/src/content/guides/evaluations-readers.it.md": () => import("../content/guides/evaluations-readers.it.md?raw"),
   "src/narrarium-site/src/content/guides/first-book.en.md": () => import("../content/guides/first-book.en.md?raw"),

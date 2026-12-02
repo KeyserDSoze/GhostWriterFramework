@@ -6,6 +6,7 @@ Narrarium treats a repository as the source of truth for a book project.
 
 ```text
 book.md
+saga.md            (only in the repository of a saga)
 context.md
 ideas.md
 story-design.md
@@ -94,9 +95,39 @@ bible/
   world.md
   decisions.md
   threads.md
+  arcs.md
+  knowledge.md
+  causality.md
+  glossary.md
+  vision.md
   ideas.yml
 wildcards/
   <slug>.md
+auditors/
+  <slug>.md
+editorial/
+  runs/
+    <run-id>/
+      run.json
+      base.json
+      cand-r1.json
+  candidates/
+    synopsis/
+      <candidate-id>.md
+  changes/
+    <changeset-id>.json
+    <changeset-id>.journal.json
+  memory/
+    archive.yml
+  sandboxes/
+    <sandbox-id>/
+      sandbox.json
+      files/
+history/
+  design/
+  drafts/
+  prose/
+  changesets/
 assets/
   book/
   characters/
@@ -131,6 +162,8 @@ Keep at most one current Audit companion at each mapped path. Source renames mov
 
 Core does not currently expose semantic `deleteChapter`, `deleteParagraph`, `deleteEntity`, or `deleteBook` operations. `NarrariumBookWorkspace.deleteDocument(path)` is a generic single-document change and does not cascade. A caller deleting source files directly must also delete their mapped Audit companions; `doctorBook()` reports malformed and orphan Audit files but never removes them automatically.
 
+The quality engine of `narrarium-engine` reads and writes the same Audit files: it maps the statuses the site writes, keeps every key it does not know, and adds the lifecycle of a finding (who found it, on which text, what was decided of it, and when it went stale) in optional fields the site ignores. See [Auditors](auditors.md#reports-audit).
+
 ## Reader-feedback rewrite operations
 
 Generated prose drafts use the canonical path `drafts/<chapter-slug>/<paragraph-slug>.md`. Implementations may read the legacy `chapters/<chapter-slug>/drafts/<paragraph-slug>.md` path as a fallback, but all new writes use the canonical path.
@@ -148,7 +181,7 @@ The reader of the app lets the author mark a passage, tag it and add a note. The
 - `annotations/chapters/<chapter-slug>.yml`: the annotations of one chapter, one entry per marked passage
 - `annotations/tags.yml`: the tags made for this book (the built-in tags live in the app, the tags for every book in the author's account settings)
 
-They are the author's notes about the book, not the book: plain YAML without frontmatter, outside every folder `validateBook()`, `doctorBook()` and `searchBook()` read, never published by the online reader (public or protected), and not part of the context the engine builds for the autopilot. The autopilot reads them only when the author asks it to answer them (`AutopilotSession.reviseAnnotations`, the campaign of reason `annotations`): the open notes of the chapters it closed are rewritten as they ask, and each note it answered is closed with a `resolution` by `autopilot`. A book whose repository is public on GitHub makes its annotations public there; the app says so once per book.
+They are the author's notes about the book, not the book: plain YAML without frontmatter, outside every folder `validateBook()`, `doctorBook()` and `searchBook()` read, never published by the online reader (public or protected), and not part of the context the engine builds for the autopilot. The autopilot reads them only when the author asks it to answer them (`AutopilotSession.reviseAnnotations`, the campaign of reason `annotations`): the open notes of the chapters it closed are rewritten as they ask, and each note it answered is closed with a `resolution` by `autopilot`. An editorial run reads the open notes (and those kept for later) of its chapter only when the author asks it to (`inputs.annotations`); a note tagged `keep` becomes a passage every version must keep (see [Editorial engine](editorial-engine.md#human-inputs)). A book whose repository is public on GitHub makes its annotations public there; the app says so once per book.
 
 ```yaml
 # Annotations of this chapter, written by Narrarium: one entry per marked passage, sorted by id. Do not rename this file by hand.
@@ -208,6 +241,7 @@ The `description` of a tag says what it means and is also the instruction for th
 The Story Bible is the book's own files composed, plus `bible/` for what has no other home. Nothing is copied: the app's Bible reads the description and the Synopsis (`outline/`), `story-design.md`, `context.md`, the canon and the secrets, and edits each part where it lives.
 
 - `outline/chapters/<NNN>.md` may carry `design:`, the design of the chapter (what a writer needs to write it, never its prose): `goal`, `pov`, `characters`, `setting`, `time`, `events`, `scenes`, `conflicts`, `emotions`, `reveals`, `withholds`, `clues`, `previous`, `next`, `ending`, `cliffhanger` (true or false), `notes` (for the ghostwriter). Texts, lists of lines, all optional; a key the engine does not know is kept. An entry without `design:` is an entry as it always was, with the same `digest`.
+- The design may also carry the narrative network of the chapter: `contract` (what the chapter is for, what it must, must not and may do, what holds at its end, with the evidence that the prose keeps it), `scene_plan` (the planned scenes with their goals, beats and dialogue intentions, each with an optional `contract`; dialogues are intentions, a line is exact only as `exact_line`) and `curve` (the planned tension, curiosity, surprise, engagement and impact from 1 to 10, indicative). An entry, like `book.md`, every `chapter.md` and every scene, may carry `uid:` (`ch-…`, `sc-…`, `bk-…`), the stable identity that references keep through renames and renumbering. See [Narrative network](narrative-network.md).
 - `outline/book.md` may carry `design_approved: { at, run }`: the author approved the design run that started at `run` (the autopilot's `state.design.startedAt`). The writing autopilot reads it (`readDesignApproval`): the design of an entry the design run wrote binds the chapter once it is approved, and is a proposal to follow until then; the design of an entry of the author's always binds.
 - «Review and complete» never writes an entry by itself: the proposals it makes wait in `autopilot/state.json` (`design.completion`) until the author applies the chosen ones, in one commit that writes only the design fields an entry still lacks, appends the chosen findings to its `design.notes` («Review (the director): …»), creates the chosen canon entries as drafts (`canon: draft`), and records the entries written as a series of `outline/changes.yml` by `autopilot`; the entry stays the author's (`origin: author`), with its title and its text as they were.
 - The findings of the analysis of the design wait in `autopilot/state.json` (`design.coherence.findings`), each with what the author decided and what was proposed for it (`solving`: the solutions besides the analysis' own `proposal`, at most eight (the one chosen is never dropped), each `{ id, text, chapters, by: ai|author, at }`; `chosen`, the one that stands; `applied`, the design run that was asked to apply one, `{ run, at, solution? }`), so that they survive a reload, the sync and another device. A solution writes nothing of the Synopsis: only a design run that resolves the finding rewrites the autopilot's entries, and proposes for the author's.
@@ -216,11 +250,16 @@ The Story Bible is the book's own files composed, plus `bible/` for what has no 
 - `secrets/<slug>.md` may carry the ledger of the secret, chapters as numbers (0: before the book begins): `learned_by` (`- { character: character:<slug>, chapter: 7 }`), `reader_knows`, `clues`, `red_herrings` (`- { chapter: 3, note: … }`) and `consequences` (a list of lines), beside `holders` (who knows it from the start), `known_from` and `reveal_in`.
 - `bible/themes.md` (`type: bible`, `id: bible:themes`): `themes` (a list), `tone` and `audience` (who the book is for); `bible/world.md` (`type: bible`, `id: bible:world`): `rules`, the rules of the world the story never breaks. The body of each is free notes.
 
-- `bible/decisions.md` (`type: bible`, `id: bible:decisions`) is the log of the decisions of the book and its open questions, in the frontmatter, oldest first; the body is free notes. `decisions` is a list of `{ id: d-001, date, decision, reason, by, status, chapters, files, secrets, avoid }`: `by` is `author`, `brainstorming`, `copilot`, `director` or `autopilot`; `status` is `locked` or `open`; `chapters` (numbers or `chapter:<slug>`), `files` and `secrets` (slugs) say what the decision covers, `avoid` the phrases it forbids. `questions` is a list of `{ id: q-001, date, question, by, status: open|answered, answer, chapters, ref }` (`ref` is the question of the autopilot that a `director` question mirrors). Ids are never reused. **Only the author locks a decision**: a decision another agent captures is always `open`.
+- `bible/decisions.md` (`type: bible`, `id: bible:decisions`) is the log of the decisions of the book and its open questions, in the frontmatter, oldest first; the body is free notes. `decisions` is a list of `{ id: d-001, date, decision, reason, by, status, chapters, files, secrets, avoid }`: `by` is `author`, `brainstorming`, `copilot`, `director` or `autopilot`; `status` is `locked` or `open`; `chapters` (numbers or `chapter:<slug>`), `files` and `secrets` (slugs) say what the decision covers, `avoid` the phrases it forbids. `questions` is a list of `{ id: q-001, date, question, by, status: open|answered, answer, chapters, ref }` (`ref` is the question of the autopilot that a `director` question mirrors). Ids are never reused. **Only the author locks a decision**: a decision another agent captures is always `open`. A decision keeps every key the engine does not manage; in a volume of a saga two of them matter: `exception_of: saga:<uid>/decision:<id>` (an open decision of the book that is a local exception to a decision of the saga, for this book only) and `overrides: <a decision of the saga>` (a locked decision of the book that goes against the saga's, a conflict only the author settles). See [Sagas](sagas.md#decisions-and-conflicts).
 - A LOCKED decision binds every agent: the design run and the writing autopilot carry it in every request as the author's instruction (the open questions as not theirs to settle), Brainstorming and the Copilot are told it, and a change that contradicts one is held and put to the author instead of being applied. The check needs no model: a change is held when it touches what a locked decision covers (the entry of its `chapters` in the Synopsis, its `files`, the file of one of its `secrets`), when its new text has a phrase in `avoid` (case, accents and spacing do not matter; also in the prose of a chapter, which is otherwise never held for being written), or when it alters a locked decision in the log. The autopilot repeats the step once with the reason and then stops and says which decision; the Copilot and Brainstorming ask «apply it anyway, or leave it». A change that leaves an entry as it was (only its digest) is no change.
-- `bible/threads.md` (`type: bible`, `id: bible:threads`): `threads`, a list of `{ id: t-001, title, setup: { chapter, note }, payoff: { chapter, note }, status: open|paid|dropped }`: what the story plants and has to pay off later. A thread that is open and never paid, paid before it is planted, or beyond the last chapter is a finding; `dropped` says the author gave it up on purpose. A secret keeps its own clues and reveal in its own file.
+- `bible/threads.md` (`type: bible`, `id: bible:threads`): `threads`, what the story plants and has to pay off later. A secret keeps its own clues and reveal in its own file.
+  - **Version 2** (`schema_version: 2`, written by the engine with `thread_points`, the count of each thread's points): a thread is `{ id: t-001, title, kind, priority, status: open|active|resolved|dropped|deferred, secret_ref, character_refs, related_threads, decision_refs, expected_resolution, outcome, outcome_reason, intentional_open, non_linear, points }`, and each point is one record `{ id: p-…, role, target, threads, order, design_status, prose_status, instruction, evidence, intentional, note }` on a chapter or a scene of this book or of another book of the saga. A thread still writes `setup: { chapter, note }` and `payoff: { chapter, note }` as mirrors (its first setup and its last payoff) for older versions. See [Narrative network](narrative-network.md#threads-version-2).
+  - **Version 1** (no `schema_version`): a list of `{ id: t-001, title, setup: { chapter, note }, payoff: { chapter, note }, status: open|paid|dropped }`. It is read as it is (its setup and payoff become points with stable ids) and written as it was; it becomes version 2 only when the author upgrades it, without losing a key. The Bible's threads editor and the other code written for version 1 edit a version 2 file through its mirrors, never deleting a point.
+  - A thread that is open and never paid, paid before it is planted, or beyond the last chapter is a finding; `dropped` says the author gave it up on purpose. In version 2 a promise meant for a later book of the saga (`expected_resolution`) or left open on purpose (`intentional_open`) is not a finding.
+- `bible/arcs.md`, `bible/knowledge.md`, `bible/causality.md` and `bible/glossary.md` (`type: bible`, ids `bible:arcs`, `bible:knowledge`, `bible:causality`, `bible:glossary`): the arcs and their stages, who knows what and from when, what causes what, and the names and terms of the book or of the saga. `characters/<slug>.md` may carry `voice:`, how the character speaks. With the threads and the design of the entries they make the narrative network, derived and never saved. See [Narrative network](narrative-network.md).
+- `bible/vision.md` (`type: bible`, `id: bible:vision`, `schema_version: 1`): the Constitution of the work, ten sections of items each with whose it is (`author`, `locked`, `adopted`, `proposed`, `rejected`). See [Story Bible](story-bible.md#the-constitution-biblevisionmd).
 - The checks of the design need no model and are findings, never blockers (the design run tells them to the director, the Bible and the Studio show them with their severity and chapter, the director's review of a written chapter gets the spoiler check as evidence): a secret told too early (`reveal-too-early`), a clue or an event that names the secret before its reveal (`hint-too-explicit`), a character acting on a secret, or speaking of it, in any chapter before learning it (`character-acts-on-secret`; also the point-of-view case, `knowledge-before-learning`), threads (`thread-without-payoff`, `thread-payoff-before-setup`, `thread-out-of-range`), the timeline (`timeline-date-mismatch`: an event of `timelines/events/` anchored to a chapter by `reveal_in` or `known_from` whose date differs from the `time` of that chapter's design; `timeline-order`: dates against the order of the chapters, a flashback is allowed), a character at the same time in two places (`character-in-two-places`: two chapters with the same `time` and different `setting`), names the canon does not have (`unknown-character` also in the holders and learners of a secret and in the participants of an event, `unknown-secret`, `unknown-location`), and `spoiler-in-prose` (a sentence of a WRITTEN chapter that states a secret, by its id, its title or the words particular to its truth, before the chapter from which the reader may know it). Dates are read only in forms that cannot be misread: `1348-03-12`, `1348-03`, `12/03/1348`, or a year from 100 to 2999.
-- `bible/ideas.yml`: the journal of the room of the wildcards (Fuori dal coro): every consultation on which something was decided, what each voice proposed and what was decided of it (adopted, adapted or rejected, why, by the Director or the author). Append-only, merged by the sync without a conflict, never a source of decisions. See [Wildcards](wildcards-spec.md).
+- `bible/ideas.yml`: the journal of the room of the wildcards (Fuori dal coro): every consultation on which something was decided, what each voice proposed and what was decided of it (adopted, adapted or rejected, why, by the Director or the author). Append-only, merged by the sync without a conflict, never a source of decisions. See [Wildcards](wildcards-spec.md). It is now the memory of every agent of the book: an editorial run adds one consultation per round (`<run-id>:r<round>`), and each idea may carry `role`, `status` (with its `history`), `fingerprint`, `cluster`, `target_refs`, `authors`, `reopened`, `implemented_by`, `verified_by` and `archived_at`, keys an older version keeps and writes back. The decisions of the consultations the journal prunes move first to `editorial/memory/archive.yml`. See [Editorial memory](editorial-memory.md).
 - `wildcards/<slug>.md` (`type: wildcard`): a wildcard of the book, the frontmatter saying who it is and the body its prompt; one whose `id` is a built-in one (`wildcard:<slug>`) changes it. See [Wildcards](wildcards-spec.md).
 
 ```md
@@ -245,6 +284,21 @@ design:
 
 Mara climbs to the lamp room at dusk and finds the logbook torn out.
 ```
+
+## Editorial work, sagas and quality
+
+The editorial work of a book (its runs, the drafts they leave, the memory of the room, the auditors, the sandboxes) lives in the book's own repository, syncs like every file, and never changes the final text or the Synopsis by itself.
+
+- `book.md` may carry `uid: bk-…` (the stable identity of the book) and `saga: saga:<uid>` (the saga it belongs to, one at a time). The repository of a saga has `book.md` with `kind: saga`, `saga.md` (the manifest: `type: saga`, `id: saga:<uid>`, `uid: sg-…`, `schema_version`, `title`, `language`, the volumes in `books` with `reading_order`, `publication_order`, `chronology`, `status`, `role` and `added_at`, and `removed`) and the canon the volumes share in the usual folders. A book without `saga` is a book as it always was. See [Sagas](sagas.md).
+- `editorial/runs/<run-id>/run.json` (`type: editorial-run`, `schemaVersion: 1`, JSON): the state of an editorial run, its configuration, its rounds with every contribution and the Director's decisions, its steps, usage and regressions. Next to it, one file per version: `base.json`, `cand-r<N>.json`, and `cand-r<N>f.json` for the final version of a forced final decision. See [Editorial engine](editorial-engine.md).
+- `editorial/candidates/synopsis/<id>.md` (`type: synopsis-candidate`): a draft of an entry of the Synopsis, of the description or of a new entry, made on the active file it names (`base_hash`, `base_digest`) and outside `outline/`, so that no reader of the Synopsis takes it for an entry. See [Editorial memory](editorial-memory.md#versions).
+- `drafts/<chapter>/chapter.md` and `drafts/<chapter>/<NNN-slug>.md`: a prose draft that an editorial run made carries `candidate`, `run`, `round`, `origin` and `base_hash` (the final it was made on). Using it swaps it with the final, whose previous text goes to `history/prose/<chapter>/<slot>/<when>.md`; a draft that was in the slot before is archived in `history/drafts/<chapter>/<slot>/<when>-<origin>.md`, never overwritten.
+- `editorial/changes/<id>.json` (a ChangeSet: items with `before_hash` and `after`, validated and applied whole in one commit), its archive `history/changesets/<id>.json` (what it replaced, to undo it while nothing changed since) and, across the repositories of a saga, its journal `editorial/changes/<id>.journal.json`. See [Editorial memory](editorial-memory.md#changesets).
+- `editorial/memory/archive.yml`: the archive of the decisions of the memory, append-only, with the tombstones of what the author chose to forget. See [Editorial memory](editorial-memory.md#the-archive-editorialmemoryarchiveyml).
+- `editorial/sandboxes/<id>/sandbox.json` and `editorial/sandboxes/<id>/files/<path>`: an alternative of the book explored as an overlay, promoted only by the author's choice. The app never searches it as the book's text. See [Editorial memory](editorial-memory.md#the-sandbox-editorialsandboxes).
+- `auditors/<slug>.md` (`type: auditor`): the book's change of a built-in auditor (only what it changes) or an auditor of the author's own (`auditor:custom:<slug>`), the frontmatter saying what it checks and how, the body its mandate. See [Auditors](auditors.md).
+- `research/*.md`: a Deep Research report the Director of an editorial run asked for carries `origin: director`, `request_id`, `run_id`, `round`, `scope_refs`, `saga`, `reason` and `questions`, so that the Deep Research page shows where it comes from.
+- `autopilot/state.json` may carry `editorial` (`{ runs, done, purpose, startedAt, cursor }`), the editorial runs the autopilot drives, and `options.existing`, what the autopilot does with what already exists (`keep`, `draft`, `draft-director`, `delegate`, `replace`).
 
 ## Markdown frontmatter
 
@@ -500,6 +554,21 @@ Generated readers default to a spoiler-safe public mode.
 - plain-text canon mentions in chapter and paragraph prose are upgraded by the reader into spoiler-safe popups and links when they are visible at the current threshold
 
 For author-only or spoiler-friendly deployments, enable full canon mode with `NARRARIUM_READER_CANON_MODE=full` or `NARRARIUM_READER_ALLOW_FULL_CANON=true` before running the reader build.
+
+## What the reader and the export never include
+
+The reader shows the final text (`chapters/`) and the canon; the export of the app reads only the chapters and their scenes (with their assets). What the editorial work leaves in a book is the author's, never the reader's: the pages of the reader (its home, its chapters, its canon) never include
+
+- the prose drafts of `drafts/`, whoever made them (the author, an editorial run, the autopilot);
+- `editorial/runs/` (the runs, their objectives, versions and decisions) and `editorial/candidates/` (the drafts of the Synopsis);
+- `editorial/sandboxes/` (the alternatives of the book);
+- `editorial/changes/` and `history/` (the ChangeSets and the archives of earlier versions);
+- `bible/ideas.yml` and `editorial/memory/` (the memory of the room);
+- `bible/vision.md` (the Constitution);
+- `auditors/` and `audit/` (the auditors and their reports);
+- `annotations/` (the author's notes).
+
+`packages/astro-reader/test/reader-editorial-privacy.test.mjs` keeps the pages of the reader to this rule. The one exception is the reader's **Workshop** page, which exists only in full canon mode (an author-only deployment): it shows the drafts of the chapters in `drafts/` with their ideas and notes, as it always did.
 
 ## Asset conventions
 
