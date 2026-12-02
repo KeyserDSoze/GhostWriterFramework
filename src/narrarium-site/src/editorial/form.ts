@@ -1,0 +1,306 @@
+import {
+  EDITORIAL_PRESETS,
+  editorialPreset,
+  resolveEditorialConfig,
+  runMaterializer,
+  type EditorialApplyPolicy,
+  type EditorialMode,
+  type EditorialPresetId,
+  type EditorialRoundMode,
+  type EditorialRunRequest,
+  type EditorialScope,
+  type OutlineChapterEntry,
+  type ReaderPersonaProfile,
+  type WildcardGroup,
+  type WildcardProfile,
+} from "narrarium-engine";
+import type { EditorialWrittenChapter } from "@/editorial/chapters";
+
+/**
+ * The launcher of an editorial run as data: the form the author fills in, the request it makes for the engine, and the problems of the engine said
+ * by field. The engine checks the configuration (`resolveEditorialConfig`) and estimates the calls (`estimateEditorialCalls`); this module only turns the
+ * fields into its request and its problems into the words of the interface, never checking a value a second time.
+ */
+
+/** The parts of a book a run started from the Studio may work on. */
+export type EditorialFormScopeKind = "saga" | "book" | "chapter" | "scene";
+export const FORM_SCOPE_KINDS: readonly EditorialFormScopeKind[] = ["saga", "book", "chapter", "scene"];
+
+/** The presets as the launcher groups them; together they are every preset of the engine. */
+export const PRESET_GROUPS: ReadonlyArray<{ id: "saga" | "book" | "chapters" | "fix"; presets: readonly EditorialPresetId[] }> = [
+  { id: "saga", presets: ["saga-overview", "saga-design", "saga-review"] },
+  { id: "book", presets: ["book-overview", "synopsis", "brainstorm", "book-review"] },
+  { id: "chapters", presets: ["chapter-design", "scene-design", "chapter-writing", "scene-writing"] },
+  { id: "fix", presets: ["finding-resolution", "version-comparison"] },
+];
+
+export const RESEARCH_DEPTHS = ["low", "medium", "high"] as const;
+export const APPLY_POLICIES: readonly EditorialApplyPolicy[] = ["never", "ask", "delegate", "replace"];
+
+/** A version a comparison may take: one made by a run of the book (`run:<runId>/candidate:<id>`), on the part it was made for. */
+export interface EditorialVersionChoice {
+  id: string;
+  label: string;
+  scopeRef: string;
+}
+
+export interface EditorialFormContext {
+  entries: readonly OutlineChapterEntry[];
+  chapters: readonly EditorialWrittenChapter[];
+  wildcards: readonly WildcardProfile[];
+  readers: readonly ReaderPersonaProfile[];
+  /** `saga:<uid>` when the book belongs to a saga. */
+  saga?: string;
+  /** The language of the book: the run's, and the one its scope is named in. */
+  language?: string;
+  versions?: readonly EditorialVersionChoice[];
+}
+
+export interface EditorialRunForm {
+  preset: EditorialPresetId;
+  mode: EditorialMode;
+  scopeKind: EditorialFormScopeKind;
+  /** The number of the chapter, as text ("" while none is chosen). */
+  chapter: string;
+  /** `<chapter slug>#<scene slug>` ("" while none is chosen). */
+  scene: string;
+  versions: string[];
+  objective: string;
+  rounds: string;
+  roundMode: EditorialRoundMode;
+  forceFinalDecision: boolean;
+  /** "" for every round. */
+  readerRounds: string;
+  provocateurs: string[];
+  sentinels: string[];
+  weaver: boolean;
+  readers: string[];
+  readerIdeaReview: boolean;
+  researcher: boolean;
+  researchMax: string;
+  researchDepth: (typeof RESEARCH_DEPTHS)[number];
+  apply: EditorialApplyPolicy;
+  maxCalls: string;
+  /** "" for no limit. */
+  maxCost: string;
+}
+
+/** How the scope of a run is named (in the language of the book). */
+export interface ScopeLabeler {
+  saga: () => string;
+  book: () => string;
+  chapter: (number: number, title: string) => string;
+  scene: (number: number, title: string) => string;
+}
+
+export interface ChapterChoice {
+  number: number;
+  title: string;
+  planned: boolean;
+  written: boolean;
+}
+
+export const PREVIEW_RUN_ID = "run-preview0";
+const DEFAULTS_AT = "2026-01-01T00:00:00.000Z";
+
+/** The wildcards of a group the run may call: turned on in the book, and with a file that is as it says. */
+export function offeredWildcards(wildcards: readonly WildcardProfile[], group: WildcardGroup): WildcardProfile[] {
+  return wildcards.filter((profile) => profile.group === group && profile.enabled && !profile.warnings?.length);
+}
+
+/** The simulated readers the run may call: turned on in the panel of the book, and with a file that is as it says. */
+export function offeredReaders(readers: readonly ReaderPersonaProfile[]): ReaderPersonaProfile[] {
+  return readers.filter((profile) => profile.enabled && !profile.warnings?.length);
+}
+
+/** The chapters a run may work on: the entries of the Synopsis and the written chapters, by number. */
+export function chapterChoices(context: Pick<EditorialFormContext, "entries" | "chapters">): ChapterChoice[] {
+  const byNumber = new Map<number, ChapterChoice>();
+  for (const entry of context.entries) byNumber.set(entry.number, { number: entry.number, title: entry.title, planned: true, written: false });
+  for (const chapter of context.chapters) {
+    const planned = byNumber.get(chapter.number);
+    byNumber.set(chapter.number, { number: chapter.number, title: chapter.title || planned?.title || "", planned: Boolean(planned), written: true });
+  }
+  return [...byNumber.values()].sort((left, right) => left.number - right.number);
+}
+
+/** The kinds of scope the preset works on that the book has. */
+export function availableScopeKinds(preset: EditorialPresetId, context: EditorialFormContext): EditorialFormScopeKind[] {
+  const accepted = editorialPreset(preset).scopes;
+  return FORM_SCOPE_KINDS.filter((kind) => {
+    if (!accepted.includes(kind)) return false;
+    if (kind === "saga") return Boolean(context.saga);
+    if (kind === "chapter") return chapterChoices(context).length > 0;
+    if (kind === "scene") return context.chapters.some((chapter) => chapter.scenes.length > 0);
+    return true;
+  });
+}
+
+/** A preset of a saga can be chosen only for a book of a saga. */
+export function presetBlocked(preset: EditorialPresetId, context: Pick<EditorialFormContext, "saga">): boolean {
+  return !context.saga && editorialPreset(preset).scopes.every((kind) => kind === "saga");
+}
+
+/** What a preset sets when it is chosen: its mode, its rounds, its room and what happens to its result, as the engine's defaults say. */
+export function presetDefaults(preset: EditorialPresetId): Pick<EditorialRunForm, "mode" | "rounds" | "roundMode" | "forceFinalDecision" | "provocateurs" | "sentinels" | "weaver" | "apply"> {
+  const definition = editorialPreset(preset);
+  const { config } = resolveEditorialConfig({ request: { preset, scope: { kind: definition.scopes[0], ref: "book:self", label: "" } }, runId: PREVIEW_RUN_ID, now: DEFAULTS_AT, createdBy: "author" });
+  return {
+    mode: config.mode,
+    rounds: String(config.rounds.count),
+    roundMode: config.rounds.mode,
+    forceFinalDecision: config.rounds.forceFinalDecision,
+    provocateurs: [...config.participants.provocateurs],
+    sentinels: [...config.participants.sentinels],
+    weaver: config.participants.weaver,
+    apply: config.apply,
+  };
+}
+
+/** The preset offered first: the design of a chapter when the book has chapters, else its description. */
+export function defaultPreset(context: Pick<EditorialFormContext, "entries" | "chapters">): EditorialPresetId {
+  return context.entries.length || context.chapters.length ? "chapter-design" : "book-overview";
+}
+
+export function initialRunForm(context: EditorialFormContext, preset: EditorialPresetId = defaultPreset(context)): EditorialRunForm {
+  const { config } = resolveEditorialConfig({ request: { preset, scope: { kind: "book", ref: "book:self", label: "" } }, runId: PREVIEW_RUN_ID, now: DEFAULTS_AT, createdBy: "author" });
+  const kinds = availableScopeKinds(preset, context);
+  return {
+    preset,
+    ...presetDefaults(preset),
+    scopeKind: kinds[0] ?? "book",
+    chapter: "",
+    scene: "",
+    versions: [],
+    objective: "",
+    readerRounds: "",
+    readers: [],
+    readerIdeaReview: false,
+    researcher: false,
+    researchMax: String(config.research.maxRequests),
+    researchDepth: config.research.depth,
+    maxCalls: String(config.limits.maxCalls),
+    maxCost: "",
+  };
+}
+
+/** The form with another preset: its defaults, and the part of the book kept when the preset works on it too. */
+export function withPreset(form: EditorialRunForm, preset: EditorialPresetId, context: EditorialFormContext): EditorialRunForm {
+  const kinds = availableScopeKinds(preset, context);
+  return { ...form, preset, ...presetDefaults(preset), scopeKind: kinds.includes(form.scopeKind) ? form.scopeKind : kinds[0] ?? form.scopeKind, versions: [] };
+}
+
+/** The scope the form names: an empty reference while what it works on is not chosen (the engine then says so). */
+export function scopeOf(form: EditorialRunForm, context: EditorialFormContext, label: ScopeLabeler): EditorialScope {
+  const kinds = availableScopeKinds(form.preset, context);
+  const kind = kinds.includes(form.scopeKind) ? form.scopeKind : kinds[0];
+  if (!kind) return { kind: editorialPreset(form.preset).scopes[0], ref: "", label: "" };
+  switch (kind) {
+    case "saga":
+      return { kind, ref: context.saga ?? "", label: label.saga() };
+    case "book":
+      return { kind, ref: "book:self", label: label.book() };
+    case "chapter": {
+      const choice = form.chapter ? chapterChoices(context).find((entry) => String(entry.number) === form.chapter) : undefined;
+      if (!choice) return { kind, ref: "", label: "" };
+      return { kind, ref: `chapter:${choice.number}`, chapter: choice.number, label: label.chapter(choice.number, choice.title) };
+    }
+    case "scene": {
+      const separator = form.scene.indexOf("#");
+      const chapter = separator > 0 ? context.chapters.find((entry) => entry.slug === form.scene.slice(0, separator)) : undefined;
+      const scene = chapter?.scenes.find((entry) => entry.slug === form.scene.slice(separator + 1));
+      if (!chapter || !scene) return { kind, ref: "", label: "" };
+      return { kind, ref: `scene:${chapter.slug}#${scene.slug}`, chapter: chapter.number, label: label.scene(chapter.number, scene.title || scene.slug) };
+    }
+  }
+}
+
+/** The versions a comparison of this scope may take. */
+export function versionChoices(context: EditorialFormContext, scopeRef: string): EditorialVersionChoice[] {
+  return scopeRef ? (context.versions ?? []).filter((version) => version.scopeRef === scopeRef) : [];
+}
+
+/** Whether the run makes versions (so that a final decision has something to decide). */
+export function formMaterializer(form: Pick<EditorialRunForm, "preset" | "mode">): "brainstormer" | "ghostwriter" | null {
+  return (EDITORIAL_PRESETS as readonly string[]).includes(form.preset) ? runMaterializer(editorialPreset(form.preset), form.mode) : null;
+}
+
+const whole = (text: string) => (text.trim() === "" ? Number.NaN : Number(text.trim()));
+const amount = (text: string) => Number(text.trim().replace(",", "."));
+
+/** The request the form makes: what the engine resolves and checks, and what the run is created with. */
+export function requestOf(form: EditorialRunForm, context: EditorialFormContext, label: ScopeLabeler): EditorialRunRequest {
+  const inOrder = (offered: readonly { slug: string }[], chosen: readonly string[]) => offered.map((profile) => profile.slug).filter((slug) => chosen.includes(slug));
+  const readers = inOrder(offeredReaders(context.readers), form.readers);
+  const scope = scopeOf(form, context, label);
+  if (form.preset === "version-comparison") {
+    const allowed = new Set(versionChoices(context, scope.ref).map((version) => version.id));
+    scope.versions = ["current", ...form.versions.filter((id) => allowed.has(id))];
+  }
+  return {
+    preset: form.preset,
+    mode: form.mode,
+    scope,
+    objective: form.objective.trim(),
+    rounds: {
+      count: whole(form.rounds),
+      mode: form.roundMode,
+      forceFinalDecision: formMaterializer(form) !== null && form.forceFinalDecision,
+      ...(readers.length && form.readerRounds.trim() ? { readerRounds: whole(form.readerRounds) } : {}),
+    },
+    participants: {
+      provocateurs: inOrder(offeredWildcards(context.wildcards, "provocateur"), form.provocateurs),
+      sentinels: inOrder(offeredWildcards(context.wildcards, "sentinel"), form.sentinels),
+      weaver: form.weaver,
+      readers,
+      readerIdeaReview: readers.length > 0 && form.readerIdeaReview,
+      researcher: form.researcher,
+    },
+    apply: form.apply,
+    limits: { maxCalls: whole(form.maxCalls), ...(form.maxCost.trim() ? { maxCost: amount(form.maxCost) } : {}) },
+    research: form.researcher ? { enabled: true, maxRequests: whole(form.researchMax), depth: form.researchDepth } : { enabled: false },
+    ...(context.language ? { language: context.language } : {}),
+  };
+}
+
+/** The fields of the launcher a problem of the engine is said next to; `general` under the form. */
+export type EditorialFormField = "preset" | "mode" | "scope" | "versions" | "objective" | "rounds" | "readerRounds" | "participants" | "research" | "apply" | "maxCalls" | "maxCost" | "general";
+
+/** A problem of the engine, by field: the key of its words (`editorialRuns.problems.<key>`) and their values (`other`: the engine's own text, when the launcher does not know it). */
+export interface EditorialFormProblem {
+  field: EditorialFormField;
+  key: string;
+  values: Record<string, string | number>;
+}
+
+const PROBLEMS: ReadonlyArray<{ pattern: RegExp; field: EditorialFormField; key: string; values?: (match: RegExpExecArray) => Record<string, string | number> }> = [
+  { pattern: /^«.*» is not an editorial preset$/, field: "preset", key: "preset" },
+  { pattern: /^«.*» is not a mode$/, field: "mode", key: "mode" },
+  { pattern: /^the preset \S+ does not work in the mode \S+$/, field: "mode", key: "modeOfPreset" },
+  { pattern: /^the scope is missing or of an unknown kind$/, field: "scope", key: "scope" },
+  { pattern: /^the preset \S+ does not work on a \S+$/, field: "scope", key: "scopeOfPreset" },
+  { pattern: /^the scope reference is not valid/, field: "scope", key: "scope" },
+  { pattern: /^a finding-resolution run needs the findings/, field: "scope", key: "findings" },
+  { pattern: /^a comparison needs at least two versions/, field: "versions", key: "versions" },
+  { pattern: /^the objective is longer than (\d+) characters$/, field: "objective", key: "objective", values: (match) => ({ max: Number(match[1]) }) },
+  { pattern: /^rounds\.count must be a whole number from (\d+) to (\d+)$/, field: "rounds", key: "rounds", values: (match) => ({ min: Number(match[1]), max: Number(match[2]) }) },
+  { pattern: /^rounds\.mode must be/, field: "rounds", key: "roundMode" },
+  { pattern: /^rounds\.readerRounds must be a whole number from (\d+) to (\d+)$/, field: "readerRounds", key: "readerRounds", values: (match) => ({ min: Number(match[1]), max: Number(match[2]) }) },
+  { pattern: /^participants\.\w+ lists (\d+) participants: at most (\d+)$/, field: "participants", key: "tooMany", values: (match) => ({ count: Number(match[1]), max: Number(match[2]) }) },
+  { pattern: /^participants\.\w+ has an invalid id «(.*)»$/, field: "participants", key: "invalidId", values: (match) => ({ id: match[1] }) },
+  { pattern: /^participants\.\w+ «(.*)» is not a/, field: "participants", key: "profile", values: (match) => ({ id: match[1] }) },
+  { pattern: /^apply must be/, field: "apply", key: "apply" },
+  { pattern: /^limits\.maxCalls must be a whole number from (\d+) to (\d+)$/, field: "maxCalls", key: "maxCalls", values: (match) => ({ min: Number(match[1]), max: Number(match[2]) }) },
+  { pattern: /^limits\.maxCost must be a positive number$/, field: "maxCost", key: "maxCost" },
+  { pattern: /^research\.maxRequests must be a whole number from (\d+) to (\d+)$/, field: "research", key: "maxRequests", values: (match) => ({ min: Number(match[1]), max: Number(match[2]) }) },
+  { pattern: /^research\.depth must be/, field: "research", key: "depth" },
+];
+
+/** A problem of `resolveEditorialConfig` by field, with the key of its words; one the launcher does not know is said as the engine says it. */
+export function classifyProblem(problem: string): EditorialFormProblem {
+  for (const known of PROBLEMS) {
+    const match = known.pattern.exec(problem);
+    if (match) return { field: known.field, key: known.key, values: known.values?.(match) ?? {} };
+  }
+  return { field: "general", key: "other", values: { problem } };
+}

@@ -23,6 +23,7 @@ import type { OutlineSource } from "@/outline/outlineSource";
 import type { BrainstormingTarget } from "@/assistant/store";
 import type { BookStructure } from "@/types/book";
 import type { BookEntry } from "@/types/settings";
+import { writtenChaptersOf } from "@/editorial/chapters";
 
 const DesignDialog = lazy(() => import("@/components/outline/studio/DesignDialog"));
 const StudioReviews = lazy(() => import("@/components/outline/studio/StudioReviews"));
@@ -30,6 +31,7 @@ const DesignProposals = lazy(() => import("@/components/outline/studio/DesignPro
 const DesignRounds = lazy(() => import("@/components/outline/studio/DesignRounds"));
 const DesignHistory = lazy(() => import("@/components/outline/studio/DesignHistory"));
 const SynopsisReview = lazy(() => import("@/components/outline/studio/SynopsisReview"));
+const EditorialRunsSection = lazy(() => import("@/components/editorial/EditorialRunsSection"));
 
 export interface StudioTabProps {
   book: BookEntry;
@@ -82,6 +84,7 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
 
   // What the design made: the secrets and the world, read from the book (the Bible's reading).
   const bible = useBibleFiles(source, refreshKey);
+  const editorialChapters = useMemo(() => writtenChaptersOf(structure), [structure]);
   const data = useMemo(() => (bible.files ? composeBible({ files: bible.files, entries, state }) : null), [bible.files, entries, state]);
   const counts = useMemo(() => (data ? { secrets: data.secrets.length, world: worldEntries(data) } : null), [data]);
   const agreed = useMemo(() => (data ? {
@@ -202,6 +205,10 @@ export function StudioTab({ book, branch, structure, source, snapshot, state: fi
           {announcement && <p role="status" className="text-sm"><Link to={autopilotLiveHref(book.id)} className="underline underline-offset-4">{announcement}</Link></p>}
         </section>
       )}
+
+      <Suspense fallback={null}>
+        <EditorialRunsSection book={book} branch={branch} entries={entries} chapters={editorialChapters} language={structure?.language} refreshKey={`${refreshKey}|${studioWrites}`} />
+      </Suspense>
 
       {(status.kind === "active" || status.kind === "ready") && status.rounds.length > 0 && (
         <section aria-labelledby="studio-rounds-title" className="space-y-2 rounded-2xl border border-layer bg-card p-4 shadow-sm">

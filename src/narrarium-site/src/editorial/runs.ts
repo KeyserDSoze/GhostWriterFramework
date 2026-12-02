@@ -1,0 +1,226 @@
+import {
+  EDITORIAL_FINAL_STATUSES,
+  cancelEditorialRun,
+  createEditorialRun,
+  editorialRunIds,
+  isBookConflictError,
+  mergeReaderPersonas,
+  mergeWildcards,
+  parseReaderPersona,
+  parseWildcard,
+  readBookSagaLink,
+  readCandidateFile,
+  readEditorialRun,
+  resumeEditorialRun,
+  runStatePath,
+  wildcardFilePaths,
+  type BookFileContent,
+  type BookStore,
+  type CandidateFile,
+  type EditorialRunRequest,
+  type EditorialRunState,
+  type ReaderPersonaProfile,
+  type WildcardProfile,
+} from "narrarium-engine";
+import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
+import { loadAutopilotRuntime } from "@/autopilot/loader";
+import type { BookEntry } from "@/types/settings";
+
+/**
+ * The editorial runs of a book as the web app reaches them: the engine owns the runs (their configuration, their state, their steps), the files are the
+ * book's (`editorial/runs/<runId>/run.json` and one file per version), and the autopilot carries them out (`StartOptions.editorial`). This module only
+ * adapts: it reads and writes through the local working copy and asks the runtime to start, and it says what went wrong as a kind the interface words.
+ */
+
+/** A run of the book as the list shows it: its state, or why its file cannot be read (a run is never hidden for that). */
+export interface EditorialRunEntry {
+  runId: string;
+  path: string;
+  state?: EditorialRunState;
+  /** The hash of `run.json` as it was read. */
+  hash?: string;
+  problem?: { kind: "missing" } | { kind: "unreadable"; detail: string };
+}
+
+/** What went wrong with an action on a run, for the interface to say in words. */
+export type EditorialActionError =
+  | { kind: "conflict" }
+  | { kind: "working-copy" }
+  | { kind: "server-without" }
+  /** The runtime refused to start (the autopilot is busy, another tab holds the book…): `detail` is the runtime's own description, in words. */
+  | { kind: "refused"; detail: string }
+  | { kind: "failed"; detail: string };
+
+export interface StartedEditorialRun {
+  /** The run, once it is written in the book (a refused start leaves it there, to be continued later). */
+  runId?: string;
+  state?: EditorialRunState;
+  /** What the engine refused in the request: nothing was written. */
+  problems: string[];
+  error?: EditorialActionError;
+}
+
+/** The room a run may call on: the wildcards and the simulated readers of the book (built-in ones under the book's files), and the saga it belongs to. */
+export interface EditorialRoom {
+  wildcards: WildcardProfile[];
+  readers: ReaderPersonaProfile[];
+  /** `saga:<uid>` from `book.md`, when the book belongs to a saga. */
+  saga?: string;
+  /** What could not be read (the room is then the built-in one): technical details. */
+  problems: string[];
+}
+
+/** A version of a run, read from its file, or why it cannot be. */
+export interface EditorialVersionFile {
+  file?: CandidateFile;
+  problem?: string;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isFeatureUnavailable(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "ServerRequestError" && (error as { code?: unknown }).code === "feature_unavailable";
+}
+
+/** The kind of an error of the working copy or of the engine: a conflict, a working copy that is not ready, or anything else with its message. */
+export function editorialErrorOf(error: unknown): EditorialActionError {
+  if (isBookConflictError(error)) return { kind: "conflict" };
+  if (error instanceof LocalWorkingCopyMissingError) return { kind: "working-copy" };
+  if (isFeatureUnavailable(error)) return { kind: "server-without" };
+  return { kind: "failed", detail: messageOf(error) };
+}
+
+async function readFiles(store: BookStore, paths: string[]): Promise<BookFileContent[]> {
+  if (!paths.length) return [];
+  if (store.readMany) return store.readMany(paths);
+  const files = await Promise.all(paths.map((path) => store.read(path)));
+  return files.filter((file): file is BookFileContent => Boolean(file));
+}
+
+export function isEditorialRunEnded(state: Pick<EditorialRunState, "status">): boolean {
+  return EDITORIAL_FINAL_STATUSES.includes(state.status);
+}
+
+/**
+ * The runs of the book, newest first (by the time they were created); a file that cannot be read is listed after them with its problem. Throws when the
+ * working copy cannot be read at all.
+ */
+export async function loadEditorialRuns(book: BookEntry, branch: string): Promise<EditorialRunEntry[]> {
+  const store = createBrowserBookStore(book, branch);
+  const ids = editorialRunIds((await store.list()).map((entry) => entry.path));
+  const files = new Map((await readFiles(store, ids.map(runStatePath))).map((file) => [file.path, file]));
+  const entries = ids.map((runId): EditorialRunEntry => {
+    const path = runStatePath(runId);
+    const file = files.get(path);
+    if (!file) return { runId, path, problem: { kind: "missing" } };
+    try {
+      return { runId, path, state: readEditorialRun(file.content, path), hash: file.hash };
+    } catch (error) {
+      return { runId, path, problem: { kind: "unreadable", detail: messageOf(error) } };
+    }
+  });
+  const created = (entry: EditorialRunEntry) => (typeof entry.state?.config?.createdAt === "string" ? entry.state.config.createdAt : "");
+  return entries.sort((left, right) => {
+    if (Boolean(left.state) !== Boolean(right.state)) return left.state ? -1 : 1;
+    return created(right).localeCompare(created(left)) || right.runId.localeCompare(left.runId);
+  });
+}
+
+/** Asks the autopilot to carry out a run that is in the book (one phase per step, until the run is over). */
+export async function continueEditorialRun(book: BookEntry, runId: string): Promise<{ error?: EditorialActionError }> {
+  let runtime: Awaited<ReturnType<typeof loadAutopilotRuntime>>;
+  try {
+    runtime = await loadAutopilotRuntime();
+  } catch (error) {
+    return { error: editorialErrorOf(error) };
+  }
+  try {
+    await runtime.start(book.id, { editorial: { runs: [runId] } });
+    return {};
+  } catch (error) {
+    if (isFeatureUnavailable(error)) return { error: { kind: "server-without" } };
+    return { error: { kind: "refused", detail: runtime.describeError(error) } };
+  }
+}
+
+/**
+ * Creates the run in the book (one commit of the working copy, by the engine) and asks the autopilot to carry it out. A request the engine refuses writes
+ * nothing and comes back with its problems; a start the autopilot refuses leaves the run in the book, and the error says why.
+ */
+export async function startEditorialRun(input: { book: BookEntry; branch: string; request: EditorialRunRequest; now?: () => Date }): Promise<StartedEditorialRun> {
+  const store = createBrowserBookStore(input.book, input.branch);
+  let created: Awaited<ReturnType<typeof createEditorialRun>>;
+  try {
+    created = await createEditorialRun({ store, now: input.now ?? (() => new Date()) }, input.request, { createdBy: "author" });
+  } catch (error) {
+    return { problems: [], error: editorialErrorOf(error) };
+  }
+  if (!created.state) return { problems: created.problems };
+  const runId = created.state.config.runId;
+  const started = await continueEditorialRun(input.book, runId);
+  return { runId, state: created.state, problems: [], ...(started.error ? { error: started.error } : {}) };
+}
+
+/** Cancels a run that has not ended (the engine writes it, expecting the state it read: a run that moved on meanwhile is a conflict). */
+export async function cancelRun(book: BookEntry, branch: string, runId: string, now: Date = new Date()): Promise<{ state?: EditorialRunState | null; error?: EditorialActionError }> {
+  try {
+    return { state: await cancelEditorialRun(createBrowserBookStore(book, branch), runId, now) };
+  } catch (error) {
+    return { error: editorialErrorOf(error) };
+  }
+}
+
+/** Resumes a paused run in the book, then asks the autopilot to go on with it. A refused start leaves it resumed, to be continued later. */
+export async function resumeRun(book: BookEntry, branch: string, runId: string, now: Date = new Date()): Promise<{ state?: EditorialRunState | null; error?: EditorialActionError }> {
+  let state: EditorialRunState | null;
+  try {
+    state = await resumeEditorialRun(createBrowserBookStore(book, branch), runId, now);
+  } catch (error) {
+    return { error: editorialErrorOf(error) };
+  }
+  const started = await continueEditorialRun(book, runId);
+  return { state, ...(started.error ? { error: started.error } : {}) };
+}
+
+/** The versions of a run (the base included), by candidate id; a file that is missing or cannot be read comes with its problem. */
+export async function loadRunVersions(book: BookEntry, branch: string, state: EditorialRunState): Promise<Record<string, EditorialVersionFile>> {
+  const candidates = Array.isArray(state.candidates) ? state.candidates : [];
+  const files = new Map((await readFiles(createBrowserBookStore(book, branch), candidates.map((candidate) => candidate.path))).map((file) => [file.path, file]));
+  const versions: Record<string, EditorialVersionFile> = {};
+  for (const candidate of candidates) {
+    const file = files.get(candidate.path);
+    if (!file) {
+      versions[candidate.id] = { problem: `${candidate.path} is missing` };
+      continue;
+    }
+    try {
+      versions[candidate.id] = { file: readCandidateFile(file.content, file.path) };
+    } catch (error) {
+      versions[candidate.id] = { problem: messageOf(error) };
+    }
+  }
+  return versions;
+}
+
+/**
+ * The room of the book, as the engine merges it for a run: the built-in wildcards under the book's `wildcards/*.md`, the built-in readers under its
+ * `personas/*.md`, and the saga of `book.md`. It never throws: what cannot be read leaves the built-in room, and says why.
+ */
+export async function loadEditorialRoom(book: BookEntry, branch: string, language?: string): Promise<EditorialRoom> {
+  try {
+    const store = createBrowserBookStore(book, branch);
+    const paths = (await store.list()).map((entry) => entry.path);
+    const wildcardPaths = wildcardFilePaths(paths);
+    const personaPaths = paths.filter((path) => /^personas\/[^/]+\.md$/.test(path)).sort();
+    const files = await readFiles(store, [...wildcardPaths, ...personaPaths, "book.md"]);
+    const byPath = new Map(files.map((file) => [file.path, file.content]));
+    const wildcards = mergeWildcards(language, { book: wildcardPaths.filter((path) => byPath.has(path)).map((path) => parseWildcard(path.slice("wildcards/".length, -3), byPath.get(path) ?? "", path)) });
+    const readers = mergeReaderPersonas(language, personaPaths.filter((path) => byPath.has(path)).map((path) => parseReaderPersona(path.slice("personas/".length, -3), byPath.get(path) ?? "")));
+    const saga = readBookSagaLink(byPath.get("book.md")).value.saga;
+    return { wildcards, readers, ...(saga ? { saga } : {}), problems: [] };
+  } catch (error) {
+    return { wildcards: mergeWildcards(language), readers: mergeReaderPersonas(language, []), problems: [messageOf(error)] };
+  }
+}
