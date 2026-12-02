@@ -10,6 +10,7 @@ vi.mock("@/drive/useSettings", () => ({ useSettings: () => ({ save: mocks.save }
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }), toast: mocks.toast }));
 
 import i18n from "@/i18n";
+import "@/i18n/settings";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { ErrorPanel } from "@/components/autopilot/ErrorPanel";
 import { RunErrorNotice } from "@/components/autopilot/StopNotices";

@@ -10,6 +10,7 @@ import "@/i18n/googleAccess";
 import { GoogleFullAccessNotice } from "@/components/auth/GoogleFullAccessNotice";
 import type { GoogleScopeGrant } from "@/account/googleScopeConsent";
 import { createGoogleDriveFolder, listGoogleDriveFolders, type DriveFolderEntry } from "@/drive/exportDriveClient";
+import "@/i18n/bookExport";
 
 interface GoogleDriveFolderDialogProps {
   open: boolean;

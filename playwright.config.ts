@@ -15,6 +15,8 @@ export default defineConfig({
   testDir: ".",
   testMatch: "e2e/**/*.spec.ts",
   testIgnore: "src/narrarium-site/test-browser/**",
+  // A stray test.only must never shrink a run of the checks to one test (mandate 2 §26): on CI it fails the run.
+  forbidOnly: !!process.env.CI,
   fullyParallel: false,
   workers: 1,
   reporter: "list",

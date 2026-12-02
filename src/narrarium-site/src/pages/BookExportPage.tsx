@@ -14,6 +14,8 @@ import { useBookStructure } from "@/hooks/useBookStructure";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useSettingsStore } from "@/store/settingsStore";
 import { resolveBookExportProfiles, resolveBookExportSettings, resolveWorkingCopyToken } from "@/types/settings";
+import "@/i18n/bookExport";
+import "@/i18n/reader";
 
 export function BookExportPage() {
   const { t } = useTranslation();

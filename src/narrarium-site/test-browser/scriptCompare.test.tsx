@@ -34,7 +34,7 @@ async function book(): Promise<{ store: MemoryBookStore; id: string }> {
     [`scripts/${SLUG}/002-lantern.md`]: script("002-lantern", 2, "Lantern", "sc-lantern00001", "[action id=b-lamp] The lantern swings.\n[gesture id=b-hand] Orrin steadies it.\n"),
     [`scripts/${SLUG}/003-bell.md`]: script("003-bell", 3, "Bell", "sc-bell00000001", "[event id=b-bell] The bell rings once.\n"),
   });
-  // The proposal opens with the lantern, keeps the quay second, leaves the bell out and adds the tide.
+  // The proposal opens with the lantern, keeps the quay second, leaves the bell out and adds the tide — at the bell's number: a new scene, not the bell.
   const written = await writeScriptCandidate({
     read: (path) => store.read(path),
     id: "scr-reorder",
@@ -42,7 +42,7 @@ async function book(): Promise<{ store: MemoryBookStore; id: string }> {
     scenes: [
       { slug: "002-lantern", number: 1, title: "Lantern", sceneUid: "sc-lantern00001", body: "[action id=b-lamp] The lantern swings over the black water.\n[gesture id=b-hand] Orrin steadies it.\n" },
       { slug: "001-quay", number: 2, title: "Quay", sceneUid: "sc-quay00000001", body: "[action id=b-quay] Mira walks to the end of the quay.\n" },
-      { number: 4, title: "The tide", body: "[event id=b-tide] The tide rises over the moorings.\n" },
+      { number: 3, title: "The tide", body: "[event id=b-tide] The tide rises over the moorings.\n" },
     ],
     origin: "ghostwriter",
     prompt: "Open with the lantern.",
@@ -80,7 +80,7 @@ describe("the comparison of a proposal of Scripts", () => {
     expect([...compare.querySelectorAll<HTMLElement>("[data-compare-scene]")].map((section) => [section.dataset.compareScene, section.dataset.compareStatus])).toEqual([
       ["002-lantern", "moved"],
       ["001-quay", "moved"],
-      ["004-the-tide", "added"],
+      ["003-the-tide", "added"],
       ["003-bell", "removed"],
     ]);
     expect(within(compare).getByText(t("scripting.compare.reordered"))).toBeInTheDocument();

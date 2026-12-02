@@ -1,12 +1,22 @@
 import {
+  adoptBrainstormVersion,
   askReadersAboutVersions,
+  continueVersionOperation,
+  loadPendingVersionOperations,
+  loadVersionBookContext,
   mergeVersions,
   mergedVersionInputsChanged,
   readVersionProvenance,
   recordDirectorVersionChoice,
   regenerateVersion,
   resumeVersionMerge,
+  setAsideBrainstormCandidate,
+  versionLevelAdapter,
+  versionRefKey,
   type BookStore,
+  type BrainstormAdoption,
+  type ContinuedVersionOperation,
+  type PendingVersionOperation,
   type DirectorChoicePairing,
   type DirectorVersionChoice,
   type VersionComparisonRecord,
@@ -22,7 +32,8 @@ import {
 } from "narrarium-engine";
 import { createBrowserAi } from "@/autopilot/browserAi";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
-import type { BookEntry } from "@/types/settings";
+import { askDirectorVersionChoice, type DirectorAsk } from "@/compare/directorChoice";
+import type { AppSettings, BookEntry } from "@/types/settings";
 
 /**
  * The universal comparison in the web app: the engine's merge, regeneration and readers (`editorial/versions/`) over the book's working copy and the
@@ -39,7 +50,7 @@ export interface VersionActionsHost {
   signal?: AbortSignal;
 }
 
-function storeOf(host: VersionActionsHost): BookStore {
+function storeOf(host: Pick<VersionActionsHost, "book" | "branch" | "store">): BookStore {
   return host.store ?? createBrowserBookStore(host.book, host.branch);
 }
 
@@ -93,4 +104,58 @@ export async function mergedInputsChanged(host: Pick<VersionActionsHost, "book" 
     // What cannot be read now is said as changed: the proposal is compared again before it is used.
     return ["a", "b"];
   }
+}
+
+/** The operations on versions that stopped half-way (a merge, a regeneration, a reading by the readers), of a unit or about a version, newest first. */
+export function loadPendingOperations(host: Pick<VersionActionsHost, "book" | "branch" | "store">, filter: { unit?: VersionUnit; ref?: VersionRef } = {}): Promise<PendingVersionOperation[]> {
+  return loadPendingVersionOperations(storeOf(host), { now: new Date(), ...filter });
+}
+
+/** What «Continue» says as it goes: the merge's steps, the regeneration's parts, the readers. */
+export interface ContinueEvents {
+  onStep?: (event: { step: VersionMergeStep["step"]; part?: string; attempt: number; status: "started" | "done" | "failed" }) => void;
+  onPart?: (event: { part: string; index: number; total: number; status: "started" | "done" | "failed" }) => void;
+  onReader?: (event: { reader: string; index: number; total: number; status: "started" | "done" | "failed" }) => void;
+}
+
+/** «Continue»: an operation that stopped goes on from its next step; what it saved is never asked again (see the engine's `continueVersionOperation`). */
+export function continueOperation(host: VersionActionsHost, operation: Pick<PendingVersionOperation, "kind" | "id">, events: ContinueEvents = {}): Promise<ContinuedVersionOperation> {
+  return continueVersionOperation({ ...portsOf(host), ...events }, { kind: operation.kind, id: operation.id });
+}
+
+/**
+ * «Let the Director choose» between two versions of any unit: one real call of the Director's task (`askDirectorVersionChoice`, blind), with what the
+ * engine's agents read of the unit — the Constitution, the locked decisions and the author's persistent instructions (B32) —, the two versions as the engine
+ * reads them; the choice is kept as a comparison of the book (`recordDirectorVersionChoice`). Nothing is applied: that is the author's click.
+ */
+export async function askDirectorAboutVersions(host: VersionActionsHost, input: { settings: AppSettings; unit: VersionUnit; a: VersionRef; b: VersionRef; label?: string }): Promise<{ answer: DirectorAsk; record: VersionComparisonRecord | null }> {
+  const store = storeOf(host);
+  const adapter = versionLevelAdapter(input.unit.level);
+  const [a, b, context] = await Promise.all([adapter.load(store, input.unit, input.a), adapter.load(store, input.unit, input.b), loadVersionBookContext(store, input.unit, host.language ? { language: host.language } : {})]);
+  const seed = `${versionRefKey(input.a)}|${versionRefKey(input.b)}`;
+  const answer = await askDirectorVersionChoice({
+    settings: input.settings,
+    current: a.text,
+    draft: b.text,
+    language: context.language,
+    seed,
+    ...(context.constitution ? { constitution: context.constitution } : {}),
+    ...(context.constraints ? { constraints: context.constraints } : {}),
+    ...(context.instructions ? { instructions: context.instructions } : {}),
+    label: input.label ?? `compare:director-choice:${input.unit.level}`,
+    ...(host.signal ? { signal: host.signal } : {}),
+  });
+  if (answer.status !== "ready") return { answer, record: null };
+  const record = await recordDirectorVersionChoice({ store, unit: input.unit, a: input.a, b: input.b, choice: answer.choice, pairing: { seed, blind: true }, now: new Date(), language: context.language });
+  return { answer, record };
+}
+
+/** The author adopts an alternative of a Brainstorming run: its proposals become accepted ideas of the book's memory (nothing else changes). */
+export function adoptBrainstormAlternative(host: VersionActionsHost, input: { unit: VersionUnit; ref: VersionRef; reason?: string }): Promise<BrainstormAdoption> {
+  return adoptBrainstormVersion({ store: storeOf(host), now: () => new Date(), language: host.language }, { unit: input.unit, ref: input.ref, by: "author", ...(input.reason ? { reason: input.reason } : {}) });
+}
+
+/** The author sets aside a proposal made from the alternatives of a run (a merge, a regeneration): it stays, readable. */
+export function setAsideBrainstormAlternative(host: VersionActionsHost, input: { unit: VersionUnit; id: string }): Promise<{ changed: boolean }> {
+  return setAsideBrainstormCandidate({ store: storeOf(host), now: () => new Date(), language: host.language }, { unit: input.unit, id: input.id, by: "author" });
 }

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Archive, CheckCircle2, Clapperboard, Clock, GitCompare, GitMerge, HelpCircle, History, Loader2, PenLine, RefreshCw, ShieldCheck, XCircle, type LucideIcon } from "lucide-react";
-import { decisionConflictText, type VersionComparisonRecord } from "narrarium-engine";
+import { decisionConflictText, type PendingVersionOperation, type VersionComparisonRecord } from "narrarium-engine";
 import "@/i18n/compare";
 import "@/i18n/versionActions";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ import { FileDiff } from "@/components/diff/DiffView";
 import { DirectorRecommendation, type DirectorPanelState } from "@/components/compare/DirectorRecommendation";
 import { SynopsisCombineEditor } from "@/components/compare/SynopsisCombineEditor";
 import { VersionActionBar, type VersionActionId, type VersionMergeAsk, type VersionMergeOption } from "@/components/compare/VersionActionBar";
-import { VersionProvenancePanel, VersionReadersPanel } from "@/components/compare/VersionInsights";
+import { VersionPendingOperations, VersionProvenancePanel, VersionReadersPanel } from "@/components/compare/VersionInsights";
 import { SideBySide, VersionBody, useDesignLabel, useOriginWords, useValueText } from "@/components/compare/VersionColumns";
 import { formatDateTime } from "@/autopilot/format";
 import {
@@ -37,7 +37,7 @@ export type CardOutcome =
   | { kind: "locked"; reasons: string }
   | { kind: "failed"; message: string }
   // The universal comparison: a merge, a regeneration, the readers.
-  | { kind: "merged" | "mergeStale" | "regenerated" | "readers" }
+  | { kind: "merged" | "mergeStale" | "regenerated" | "readers" | "readersStale" }
   | { kind: "mergedIncomplete"; problems: string }
   | { kind: "needsAuthor"; reasons: string }
   | { kind: "mergeFailed" | "regenerateFailed" | "readersFailed"; message: string };
@@ -77,6 +77,11 @@ export interface SynopsisDraftCardProps {
   progress: string | null;
   /** What the readers said of the current entry (A) and this draft (B), the latest comparison. */
   readers: VersionComparisonRecord | null;
+  /** The operations about this draft that stopped half-way (a merge, a regeneration, a reading), with «Continue». */
+  pending: readonly PendingVersionOperation[];
+  /** The one being continued now. */
+  continuing: string | null;
+  onContinue: (operation: PendingVersionOperation) => void;
 }
 
 const ATTENTION = "border-amber-700/50 text-amber-900 dark:border-amber-300/60 dark:text-amber-200";
@@ -238,11 +243,13 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
         return t("versionActions.outcome.readers");
       case "readersFailed":
         return t("versionActions.outcome.readersFailed", { message: outcome.message });
+      case "readersStale":
+        return t("versionActions.outcome.readersStale");
       default:
         return t("compare.outcome.failed", { message: outcome.message });
     }
   })();
-  const failure = outcome && ["conflict", "stale", "locked", "failed", "mergeFailed", "regenerateFailed", "readersFailed", "needsAuthor", "mergedIncomplete", "mergeStale"].includes(outcome.kind);
+  const failure = outcome && ["conflict", "stale", "locked", "failed", "mergeFailed", "regenerateFailed", "readersFailed", "readersStale", "needsAuthor", "mergedIncomplete", "mergeStale"].includes(outcome.kind);
 
   const use = () => {
     if (needsConfirm) setConfirming("use");
@@ -362,6 +369,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
         </p>
       ))}
       {props.readers && <VersionReadersPanel record={props.readers} />}
+      <VersionPendingOperations operations={props.pending} busy={busy} working={props.continuing} onContinue={props.onContinue} />
 
       {confirming && (
         <div data-draft-confirm={confirming === "merge" ? "merge" : candidate.op} role="group" aria-labelledby={`${id}-confirm`} className="space-y-2 rounded-lg border border-destructive/40 p-3">

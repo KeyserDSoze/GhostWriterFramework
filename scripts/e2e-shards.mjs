@@ -45,8 +45,8 @@ export const E2E_SECONDS = {
   // Estimated before their first run: three editorial runs and a saga for the first, one run and the Director for the second.
   "e2e/editorial-path.spec.ts": 90,
   "e2e/editorial-written-book.spec.ts": 45,
-  // One merge of the Synopsis (three calls of the stub) and one use of C: about 3 s in its first run.
-  "e2e/compare-merge.spec.ts": 4,
+  // One merge of the Synopsis and one of a Brainstorming run's alternatives (three calls of the stub each), a use and an adoption: about 6 s.
+  "e2e/compare-merge.spec.ts": 7,
   // Estimated before its first run: one Ghostwriter request and three choices, no editorial run.
   "e2e/writing-from-draft.spec.ts": 20,
   "e2e/scripting.spec.ts": 45,

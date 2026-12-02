@@ -11,6 +11,7 @@ import {
   incomingOutgoing,
   loadGraphSources,
   memoryForTarget,
+  memoryRecordLine,
   normalizeIdeaText,
   parseIdeasJournal,
   projectGraph,
@@ -109,7 +110,8 @@ export const queryMemory: EnvironmentTool = {
         archive: { ...archive, records: archive.records.filter((record) => has(record.title, record.summary)) },
         decisions: { decisions: decisions.decisions.filter((decision) => has(decision.id, decision.decision)) },
       }, { ...(args.chapter !== undefined ? { chapters: [args.chapter] } : {}), limit: Math.min(args.limit ?? 20, RECORDS_MAX), maxChars: 200_000 });
-      const lines = selection.records.map((record) => `- [${record.id} · ${record.status}${record.by ? ` · ${record.by}` : ""}] ${record.title}${record.reason ? ` — ${record.reason}` : ""}`);
+      // Each record as every agent reads it (the engine's line): what it says, where it stands (a locked decision said as one), who decided it and why.
+      const lines = selection.records.map((record) => memoryRecordLine(record, env.italian ? "it" : "en"));
       return toolData("query-memory", [t("environmentCopilot.memory.title", { count: lines.length }), ...(lines.length ? lines : [t("environmentCopilot.memory.none")])].join("\n"));
     } catch (error) {
       return readFailure("query-memory", env, error);

@@ -20,6 +20,7 @@ import {
 import { cloudDeletionReconnectState, completeCloudDeletion, failCloudDeletion, registerCloudAccount, resumeCloudWrites, suspendCloudWrites } from "@/drive/cloudWriteBarrier";
 import { requireGoogleProviderAccountId } from "@/auth/accountIdentity";
 import { fetchMicrosoftGraph } from "@/drive/microsoftGraph";
+import "@/i18n/migration";
 
 interface TargetAccount {
   provider: AuthProvider;

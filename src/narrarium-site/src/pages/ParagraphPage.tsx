@@ -44,6 +44,7 @@ import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { paragraphRenameTarget } from "@/narrarium/paragraphSave";
 import { scrollBehavior } from "@/lib/motion";
 import "@/i18n/writing";
+import { refreshStructureAfterWrite } from "@/writing/refreshStructure";
 
 /** The proposals for this scene (D11: kept apart, never over the scene or its draft), compared and chosen on the page of the scene (B26). */
 const ProseDraftsCompare = lazy(() => import("@/components/compare/ProseDraftsCompare"));
@@ -918,7 +919,7 @@ export function ParagraphPage() {
             chapter={{ slug: chapter.slug, number: Number.parseInt(chapter.slug, 10) || undefined, title: chapter.title }}
             scene={sceneSlugOfPath(paragraph.path)}
             {...(structure?.language ? { language: structure.language } : {})}
-            onChanged={() => { loadedTargetRef.current = null; void reload(); }}
+            onChanged={() => { loadedTargetRef.current = null; refreshStructureAfterWrite(book, branch, () => void reload()); }}
           />
         </Suspense>
       )}
@@ -976,7 +977,7 @@ export function ParagraphPage() {
           source="draft"
           ghostwriters={structure?.ghostwriters ?? []}
           {...(structure?.language ? { language: structure.language } : {})}
-          onChanged={() => { loadedTargetRef.current = null; void reload(); }}
+          onChanged={() => { loadedTargetRef.current = null; refreshStructureAfterWrite(book, branch, () => void reload()); }}
         />
         </Suspense>
       )}

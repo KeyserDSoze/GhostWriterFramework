@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { TokenMode } from "@/bookSettings/draft";
+import "@/i18n/bookSettings";
 
 interface Props {
   mode: TokenMode;

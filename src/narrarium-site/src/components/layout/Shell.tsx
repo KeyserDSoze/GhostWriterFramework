@@ -26,7 +26,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useNavigationHistoryStore, type NavigationHistoryEntry } from "@/store/navigationHistoryStore";
-import { FeedbackRewriteWorkflowDialog } from "@/components/book/FeedbackRewriteWorkflowDialog";
+import { useFeedbackRewriteWorkflowStore } from "@/store/feedbackRewriteWorkflowStore";
 import { useDirtyNavigationGuard } from "@/hooks/useDirtyNavigationGuard";
 import { useRewriteDatabaseBlockedNotification } from "@/hooks/useRewriteDatabaseBlockedNotification";
 import { useAssistantStore } from "@/assistant/store";
@@ -70,6 +70,8 @@ const PlanningContinuationDialog = lazy(() =>
 const QualityReviewDialog = lazy(() =>
   withAutopilotTranslations(() => import("@/components/autopilot/QualityReviewDialog"))().then((module) => ({ default: module.QualityReviewDialog })),
 );
+// The rewrite from the readers' feedback (its dialog, its workflow and the engine's prose proposals): loaded when a rewrite is asked for, never with the shell.
+const FeedbackRewriteWorkflowDialog = lazy(() => import("@/components/book/FeedbackRewriteWorkflowDialog").then((module) => ({ default: module.FeedbackRewriteWorkflowDialog })));
 
 // What the prompt of a new version says while autopilots run in this tab comes with the shell, where every run starts: the entry does not carry it.
 provideUpdateRunsView(UpdatePromptRuns);
@@ -94,6 +96,7 @@ export function Shell() {
   const wildcardsOpen = useWildcardsDialogStore((s) => Boolean(s.request));
   const planningContinuationOpen = usePlanningContinuationStore((state) => Boolean(state.intent));
   const qualityReviewOpen = useQualityReviewStore((state) => Boolean(state.intent));
+  const feedbackRewriteOpen = useFeedbackRewriteWorkflowStore((state) => Boolean(state.intent));
   // The live panel that cannot be loaded closes, and the page goes on: its launcher stays, and the runs with it.
   const closeDock = () => {
     useAutopilotStore.getState().setDockOpen(false);
@@ -241,7 +244,7 @@ export function Shell() {
       <GlobalContextMenu />
       <LlmDebugPanel />
       <GenerateDiffDialog />
-      <FeedbackRewriteWorkflowDialog />
+      {feedbackRewriteOpen && <LazyPartBoundary onError={() => useFeedbackRewriteWorkflowStore.getState().closeWorkflow()}><Suspense fallback={null}><FeedbackRewriteWorkflowDialog /></Suspense></LazyPartBoundary>}
       <OnboardingDialog />
       {askDirectorOpen && <LazyPartBoundary onError={() => useAskDirectorStore.getState().close()}><Suspense fallback={null}><AskDirectorDialog /></Suspense></LazyPartBoundary>}
       {wildcardsOpen && <LazyPartBoundary onError={() => useWildcardsDialogStore.getState().close()}><Suspense fallback={null}><WildcardsDialog /></Suspense></LazyPartBoundary>}

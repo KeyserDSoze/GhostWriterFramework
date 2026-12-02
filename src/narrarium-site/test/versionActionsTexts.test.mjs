@@ -20,7 +20,7 @@ const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url)
 const english = new Map(leaves(actionsEn));
 const italian = new Map(leaves(actionsIt));
 
-const COMPONENTS = ["components/compare/VersionActionBar.tsx", "components/compare/VersionInsights.tsx", "components/compare/SynopsisDraftCard.tsx", "components/compare/SynopsisDraftsCompare.tsx"];
+const COMPONENTS = ["components/compare/VersionActionBar.tsx", "components/compare/VersionInsights.tsx", "components/compare/SynopsisDraftCard.tsx", "components/compare/SynopsisDraftsCompare.tsx", "components/compare/BrainstormVersionsCompare.tsx"];
 
 test("the texts of the universal comparison speak both languages, with the same keys and placeholders, and the Italian is not copied", () => {
   assert.deepEqual([...italian.keys()].sort(), [...english.keys()].sort());
@@ -59,7 +59,9 @@ test("every text the components ask for exists (the actions, the steps, the inpu
   for (const action of ["keep", "use", "director", "readers", "regenerate", "merge"]) assert.ok(english.has(`versionActions.actions.${action}`), action);
   for (const step of ["instruct", "contribute", "materialize", "validate"]) assert.ok(english.has(`versionActions.progress.${step}`), step);
   // What a comparison of any level says when an action ends: composed from the status of the engine's result.
-  for (const outcome of ["merged", "mergedIncomplete", "needsAuthor", "mergeStale", "mergeFailed", "regenerated", "regenerateFailed", "readers", "readersFailed"]) assert.ok(english.has(`versionActions.outcome.${outcome}`), outcome);
+  for (const outcome of ["merged", "mergedIncomplete", "needsAuthor", "mergeStale", "mergeFailed", "regenerated", "regenerateFailed", "readers", "readersFailed", "readersStale"]) assert.ok(english.has(`versionActions.outcome.${outcome}`), outcome);
+  // «Continue»: what each kind of operation that stopped is called.
+  for (const kind of ["merge", "regeneration", "comparison"]) assert.ok(english.has(`versionActions.pending.kind.${kind}`), kind);
   for (const input of ["a", "b", "base", "director", "ghostwriter", "instructions"]) assert.ok(english.has(`versionActions.provenance.inputs.${input}`), input);
   assert.deepEqual([...VERSION_LEVELS], ["design", "scripting", "writing", "brainstorming"]);
 });

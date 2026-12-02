@@ -23,6 +23,9 @@ import { renderAssistantMarkdownHtml } from "@/assistant/chatArtifacts";
 import { useRegisterPageActions } from "@/store/pageActionsStore";
 import { openFeedbackRewriteWorkflow, type FeedbackRewriteMode } from "@/store/feedbackRewriteWorkflowStore";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import "@/i18n/feedbackRewrite";
+import "@/i18n/readerEvaluations";
+import "@/i18n/readerPersonas";
 
 export function ReaderEvaluationsPage() {
   const { bookId, chapterId, paragraphNum } = useParams<{ bookId: string; chapterId: string; paragraphNum?: string }>();

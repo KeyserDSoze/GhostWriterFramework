@@ -26,7 +26,8 @@ test("the team speaks both languages, with the same texts and placeholders, and 
     assert.ok(value.trim(), `${key} is not empty`);
     assert.deepEqual(placeholders(italian.get(key)), placeholders(value), `${key}: placeholders`);
   }
-  const same = new Set(["team.presets.pre-mortem", "team.toggle", "team.review.idea", "team.review.kind.idea", "team.source.saga"]);
+  // «Scripting» is the name of the environment in both languages (the book menu says it so in Italian too).
+  const same = new Set(["team.presets.pre-mortem", "team.toggle", "team.review.idea", "team.review.kind.idea", "team.source.saga", "team.workflows.scripting"]);
   assert.deepEqual(leaves(teamEn).filter(([key, value]) => !same.has(key) && italian.get(key) === value).map(([key]) => key), [], "the Italian is written in Italian");
   assert.equal("team" in en, false, "the always-loaded catalogue has none of them");
   assert.equal("wildcards" in en.nav, false, "the old entry of the book's menu is gone");

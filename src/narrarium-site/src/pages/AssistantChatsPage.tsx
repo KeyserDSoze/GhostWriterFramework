@@ -10,6 +10,7 @@ import { refreshAssistantSessionIndex } from "@/assistant/sessionIndex";
 import { migrateAssistantChatArchive, readAssistantChatArchiveFile } from "@/assistant/chatArchive";
 import { deleteLocalChatSession, loadLocalChatSession, saveLocalChatSession } from "@/assistant/chatLocal";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import "@/i18n/assistant";
 
 export function AssistantChatsPage() {
   const { t } = useTranslation();

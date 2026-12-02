@@ -13,6 +13,7 @@ import { readTokenHealth, type TokenHealth } from "@/repository/tokenHealth";
 import { resolveGitHubCredential, resolveBookToken, type BookEntry } from "@/types/settings";
 import { useSettingsStore } from "@/store/settingsStore";
 import { describeTokenStatus } from "@/bookSettings/tokenStatus";
+import "@/i18n/repoStatus";
 
 /**
  * The state of the token this book uses. For a token of the GitHub app it says what is known (who is connected, until when the current token lasts, that it

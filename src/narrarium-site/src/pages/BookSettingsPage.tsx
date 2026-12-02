@@ -23,6 +23,7 @@ import { bookStorageMode, type BookEntry } from "@/types/settings";
 import { applyDraft, draftOfBook, isDraftDirty, type BookSettingsDraft } from "@/bookSettings/draft";
 import { chooseBranch } from "@/branches/memoryEdits";
 import { DEFAULT_BOOK_SETTINGS_TAB, bookSettingsHash, bookSettingsTabOfHash, bookSettingsTabState, type BookSettingsTab } from "@/bookSettings/tabs";
+import "@/i18n/bookSettings";
 
 interface Session { base: BookEntry; draft: BookSettingsDraft }
 

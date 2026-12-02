@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import "@/i18n/endpoint";
 import "@/i18n/catalog";
+import "@/i18n/settings";
 import { appDocEntries } from "@/lib/appDocs";
 import { guideText, loadGuides } from "./helpers/guides";
 

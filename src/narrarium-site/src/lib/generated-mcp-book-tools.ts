@@ -382,7 +382,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "editorial_run",
     "permission": "read",
     "title": "Read an editorial run",
-    "description": "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped, the version it proposes, and what it was given to work from (the author's notes and feedback, the drafts it assumes).",
+    "description": "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings with their score of each criterion of the level's rubric, the rubric against the run's targets, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped, the version it proposes, and what it was given to work from (the author's notes and feedback, the drafts it assumes).",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -782,7 +782,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "version_operations",
     "permission": "read",
     "title": "List the merges, regenerations and comparisons",
-    "description": "Lists the operations of the universal comparison of the book (newest first) — the merges with a prompt (their status, the proposal C they made, the Director's instructions and validation), the regenerations and the readers' (or the Director's) comparisons of two versions —, or reads one in full by its id (merge-…, regen-…, cmp-…).",
+    "description": "Lists the operations of the universal comparison of the book (newest first) — the merges with a prompt (their status, the proposal C they made, the Director's instructions and validation), the regenerations and the readers' (or the Director's) comparisons of two versions, and first those that stopped half-way (`pending`: what each saved, and whether version_continue can go on with it now) —, or reads one in full by its id (merge-…, regen-…, cmp-…).",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -880,6 +880,27 @@ export const mcpBookTools: BookToolEntry[] = [
       {
         "name": "candidateId",
         "required": true
+      }
+    ]
+  },
+  {
+    "name": "synopsis_drafts",
+    "permission": "read",
+    "title": "List the drafts of the Synopsis",
+    "description": "Lists the drafts of the Synopsis waiting for the author's choice — what an editorial run, the autopilot, Brainstorming, a merge or synopsis_request proposed for an entry or for the description of the book, kept apart (editorial/candidates/synopsis/) and never written over the entry —, each with where it stands (pending: to choose; stale: the entry changed since it was made; identical; kept_current; applied; discarded), who made it and why, the locked decisions of the Bible using it would contradict, whether its chapter is written or frozen, and its `hash` (synopsis_choose needs it). With `candidateId` one draft in full beside the current entry. Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "candidateId",
+        "required": false
+      },
+      {
+        "name": "pending",
+        "required": false
       }
     ]
   },
@@ -1554,6 +1575,72 @@ export const mcpBookTools: BookToolEntry[] = [
     ]
   },
   {
+    "name": "version_brainstorm_choose",
+    "permission": "write",
+    "title": "Adopt or set aside an alternative of a Brainstorming run",
+    "description": "Relays the author's choice about an alternative of a Brainstorming run, only when the author made it, as the app does (no AI): `adopt` makes its proposals ideas of the book's editorial memory (bible/ideas.yml), accepted by the author, in one entry that names the run and the alternative — never a change of the Synopsis or the prose, which a run never writes; adopting it again changes nothing —; `set_aside` marks a proposal made by a merge or a regeneration as set aside (it stays readable, comparable and adoptable; a version of the run itself stays in the run).",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "run",
+        "required": true
+      },
+      {
+        "name": "version",
+        "required": true
+      },
+      {
+        "name": "action",
+        "required": true
+      },
+      {
+        "name": "reason",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "synopsis_choose",
+    "permission": "write",
+    "title": "Keep the current entry or use a draft of the Synopsis",
+    "description": "Relays the author's choice about a draft of the Synopsis, only when the author made it, as the app does: `keep_current` (the entry stays; only the draft changes; no AI) or `use` — with the app's checks, all in one commit: the draft as it was read (`expectedHash` from synopsis_drafts), one made on an entry that changed since (refused: stale — make it again), one already used or set aside, the locked decisions of the Bible (they must be readable, and a draft that would contradict one is never used), a merged draft whose inputs changed since (compare it again), the entry of a written chapter that is frozen (only with `frozen: true`, the author's approval), a draft that deletes an entry (only with `approveDelete: true`). Using it keeps the Synopsis and the Bible as a version to restore, writes the entry keeping its keys and uid, records the ChangeSet that undoes it and the series of the journal of the Synopsis; for a written chapter it says what the autopilot will do. A refusal writes nothing and says why.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "candidateId",
+        "required": true
+      },
+      {
+        "name": "action",
+        "required": true
+      },
+      {
+        "name": "expectedHash",
+        "required": false
+      },
+      {
+        "name": "frozen",
+        "required": false
+      },
+      {
+        "name": "approveDelete",
+        "required": false
+      },
+      {
+        "name": "reason",
+        "required": false
+      }
+    ]
+  },
+  {
     "name": "autopilot_pause",
     "permission": "run",
     "title": "Pause the autopilot",
@@ -1661,7 +1748,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "editorial_start",
     "permission": "run",
     "title": "Start an editorial run",
-    "description": "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
+    "description": "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-scripting, scene-scripting, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. A preset about a chapter works on `chapter` (one planned in the Synopsis too, for the design and the Scripts); one about a scene (scene-scripting, scene-writing) on `scene`. The Scripting presets make a proposal of the Scripts, compared and chosen with scripting_proposal and scripting_choose; in `evaluate` mode the readers and the Director judge the Scripts and nothing is written. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
@@ -1674,6 +1761,10 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "chapter",
+        "required": false
+      },
+      {
+        "name": "scene",
         "required": false
       },
       {
@@ -1749,6 +1840,14 @@ export const mcpBookTools: BookToolEntry[] = [
         "required": false
       },
       {
+        "name": "targetScore",
+        "required": false
+      },
+      {
+        "name": "targetCriteria",
+        "required": false
+      },
+      {
         "name": "idempotencyKey",
         "required": false
       }
@@ -1775,6 +1874,26 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "context",
+        "required": false
+      },
+      {
+        "name": "reason",
+        "required": false
+      },
+      {
+        "name": "period",
+        "required": false
+      },
+      {
+        "name": "place",
+        "required": false
+      },
+      {
+        "name": "constraints",
+        "required": false
+      },
+      {
+        "name": "output",
         "required": false
       },
       {
@@ -2008,6 +2127,27 @@ export const mcpBookTools: BookToolEntry[] = [
     ]
   },
   {
+    "name": "version_continue",
+    "permission": "run",
+    "title": "Continue a merge, a regeneration or a reading that stopped",
+    "description": "Continues an operation of the universal comparison that stopped half-way (a failure of the AI, a closed tab, a restart) from its next step, as the app's «Continue» does: what it saved — the Director's instructions, a scene, a reader's judgement — is never asked again. One whose versions changed since is not continued on the new ones: it is kept, marked stale. One saved less than a minute and a half ago that did not fail may still be running elsewhere: it is refused as a conflict, nothing asked. version_operations lists them (`pending`). It spends the owner's AI credits.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "kind",
+        "required": true
+      },
+      {
+        "name": "id",
+        "required": true
+      }
+    ]
+  },
+  {
     "name": "scripting_generate",
     "permission": "run",
     "title": "Generate scene scripts",
@@ -2040,6 +2180,35 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "replaces",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "synopsis_request",
+    "permission": "run",
+    "title": "Make an entry of the Synopsis again from a prompt",
+    "description": "Makes ONE entry of the Synopsis (`chapter`), or the description of the book (`target: book`), again as the author asks, without the autopilot and without a loop, as the app's «Regenerate with a prompt» on a card does: one call of the Brainstormer through this server's AI (the router's brainstormer task) with what the entry needs (the description, the entries around it, the others as titles, the Constitution, the locked decisions, the author's persistent instructions). What it makes is a PROPOSAL of the Synopsis beside the entry, with its prompt — the entry and the rest of the book stay as they are until the author chooses with synopsis_choose. A chapter with no entry yet gets a proposal of a new one. The prompt becomes a persistent instruction of the unit only with `keepAsInstruction` (an instruction that meets a locked decision is not saved: the conflict is said). It spends the owner's AI credits.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "chapter",
+        "required": false
+      },
+      {
+        "name": "target",
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "required": true
+      },
+      {
+        "name": "keepAsInstruction",
         "required": false
       }
     ]

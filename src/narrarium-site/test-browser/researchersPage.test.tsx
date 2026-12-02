@@ -21,6 +21,7 @@ vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.to
 
 import i18n from "@/i18n";
 import { ResearchersPage } from "@/pages/ResearchersPage";
+import { accessibilityProblems } from "./helpers/a11y";
 
 // The Researchers of a book (B38, §11): the General researcher / Deep Research (on) and the specialised templates (off), the author's own, each read
 // and changed field by field and written to the book's working copy (`researchers/<slug>.md`) by the engine; what each can use in this browser, with
@@ -68,6 +69,8 @@ describe.each(["en", "it"] as const)("the Researchers (%s)", (language) => {
     expect(policy).toHaveTextContent(`${t("researchers.providers.wikipedia")}: ${t("researchers.policy.allowed")}`);
     expect(policy).toHaveTextContent(`${t("researchers.policy.pages")}: ${t("researchers.policy.hostReason.pages")}`);
     expect(screen.getByRole("link", { name: t("researchers.openArchive") })).toHaveAttribute("href", `/app/books/${local.book.id}/research`);
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 });
 

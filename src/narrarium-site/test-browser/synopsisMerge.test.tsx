@@ -3,6 +3,10 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BIBLE_DECISIONS_FILE,
+  askReadersAboutVersions,
+  mergeVersions,
+  serializeInstructions,
+  versionMergePath,
   OUTLINE_BOOK_FILE,
   outlineChapterPath,
   parseMarkdown,
@@ -35,7 +39,12 @@ import "@/i18n/compare";
 import "@/i18n/versionActions";
 import SynopsisDraftsCompare from "@/components/compare/SynopsisDraftsCompare";
 import { storeOutlineSource } from "@/outline/outlineSource";
-import type { BookEntry } from "@/types/settings";
+import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
+import { useSettingsStore } from "@/store/settingsStore";
+import { localWorkspaceScope } from "@/account/deviceIdentity";
+import { setAiOperationAccountScope } from "@/assistant/accountScopedOperation";
+import { compatible } from "./helpers/aiFixtures";
+import { resetStores, routeOf } from "./helpers/copilotHarness";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -239,5 +248,82 @@ describe("in Italian", () => {
     const b = await present(() => card("cand-bbbbbbbbbbbb"));
     for (const action of ["readers", "regenerate", "merge"]) expect(within(b).getByRole("button", { name: t(`versionActions.actions.${action}`) })).toBeInTheDocument();
     expect(t("versionActions.actions.merge")).toBe("Unisci con un prompt");
+  });
+});
+
+describe("«Continue» an operation that stopped (wave 3)", () => {
+  const ports = (store: MemoryBookStore, ai: AiPort, extra: Record<string, unknown> = {}) => ({ store, ai: (request: AiRequest) => ai.complete(request), now: () => NOW, language: "en", ...extra });
+
+  it("a merge that stopped is listed on its draft with «Continue», which goes on from its next step: the Director's instructions are not asked again", async () => {
+    const store = await bookWithDraft();
+    // A merge stopped after the Director's instructions (the provider failed on the Ghostwriter's call).
+    const failing = createFakeAutopilotAi({ failOn: { call: 2, error: new Error("The provider is down.") }, answer: (request) => (request.json?.name === "merge_director_instructions" ? { verdict: "merge", summary: "Night and boats.", keep_from_a: ["the boats"], keep_from_b: ["the night"], instructions: ["Set it at night."], constraints: [], conflicts: [], rationale: "Both." } : undefined) });
+    const half = await mergeVersions(ports(store, failing), { unit: { level: "design", target: "entry", number: 1 }, a: { kind: "current" }, b: { kind: "candidate", id: "cand-bbbbbbbbbbbb" }, prompt: PROMPT });
+    expect(half.status).toBe("failed");
+    open(store);
+    const b = await present(() => card("cand-bbbbbbbbbbbb"));
+    const pending = await present(() => b.querySelector<HTMLElement>(`[data-version-pending='${half.id}']`));
+    expect(pending).toHaveTextContent(PROMPT);
+    expect(pending).toHaveTextContent("The provider is down.");
+    fireEvent.click(within(pending).getByRole("button", { name: t("versionActions.pending.continue") }));
+    await present(() => card("cand-bbbbbbbbbbbb")?.querySelector("[data-draft-outcome='merged']"));
+    expect(mocks.ai.calls.map((call) => call.json?.name)).toEqual(["merge_version", "merge_validation"]);
+    await waitFor(() => expect(card("cand-bbbbbbbbbbbb")!.querySelector(`[data-version-pending='${half.id}']`)).toBeNull());
+  });
+
+  it("a reading by the readers that stopped goes on with the readers who have not judged: a judgement kept is never asked again", async () => {
+    const store = await bookWithDraft();
+    const controller = new AbortController();
+    const stopped = await askReadersAboutVersions(ports(store, answers() as AiPort, { signal: controller.signal, onReader: (event: { status: string }) => { if (event.status === "done") controller.abort(); } }), { unit: { level: "design", target: "entry", number: 1 }, a: { kind: "current" }, b: { kind: "candidate", id: "cand-bbbbbbbbbbbb" } });
+    expect(stopped.status).toBe("running");
+    open(store);
+    const b = await present(() => card("cand-bbbbbbbbbbbb"));
+    const pending = await present(() => b.querySelector<HTMLElement>(`[data-version-pending='${stopped.id}']`));
+    fireEvent.click(within(pending).getByRole("button", { name: t("versionActions.pending.continue") }));
+    await present(() => card("cand-bbbbbbbbbbbb")?.querySelector("[data-draft-outcome='readers']"));
+    expect(mocks.ai.calls).toHaveLength(2);
+    for (const call of mocks.ai.calls) expect(call.label).not.toMatch(new RegExp(`${stopped.judgements[0].reader}$`));
+    const panel = await present(() => card("cand-bbbbbbbbbbbb")?.querySelector<HTMLElement>(`[data-version-readers='${stopped.id}']`));
+    expect(panel.querySelectorAll("[data-readers-judgement]")).toHaveLength(3);
+  });
+
+  it("an operation saved moments ago may still be running elsewhere: «Continue» is off, and says why", async () => {
+    const store = await bookWithDraft();
+    const failing = createFakeAutopilotAi({ failOn: { call: 2, error: new Error("The provider is down.") }, answer: (request) => (request.json?.name === "merge_director_instructions" ? { verdict: "merge", summary: "Both.", keep_from_a: [], keep_from_b: [], instructions: ["Both."], constraints: [], conflicts: [], rationale: "Both." } : undefined) });
+    const half = await mergeVersions(ports(store, failing), { unit: { level: "design", target: "entry", number: 1 }, a: { kind: "current" }, b: { kind: "candidate", id: "cand-bbbbbbbbbbbb" }, prompt: PROMPT });
+    // As a tab that is still working leaves it: the next step, no error, saved just now.
+    const record = JSON.parse(store.files.get(versionMergePath(half.id))!);
+    store.write(versionMergePath(half.id), `${JSON.stringify({ ...record, status: "materializing", error: undefined, updated_at: new Date().toISOString() }, null, 2)}\n`);
+    open(store);
+    const b = await present(() => card("cand-bbbbbbbbbbbb"));
+    const pending = await present(() => b.querySelector<HTMLElement>(`[data-version-pending='${half.id}']`));
+    expect(within(pending).getByRole("button", { name: t("versionActions.pending.continue") })).toBeDisabled();
+    expect(pending).toHaveTextContent(t("versionActions.pending.busy"));
+    expect(mocks.ai.calls).toHaveLength(0);
+  });
+});
+
+describe("«Let the Director choose» from the bar reads the author's instructions (B32)", () => {
+  afterEach(() => {
+    useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+    setAiOperationAccountScope(null);
+  });
+
+  it("sends the instructions of the entry with A and B, through the app's router, to the Director's task", async () => {
+    resetStores();
+    setAiOperationAccountScope(localWorkspaceScope());
+    const store = await bookWithDraft();
+    store.write("editorial/instructions.md", serializeInstructions({ instructions: [{ id: "in-001", scope: "synopsis", text: "Every entry ends on a question. SYNOPSIS-RULE", status: "active", by: "author", created: NOW.toISOString(), updated: NOW.toISOString(), rev: 1, history: [] }], notes: "" } as never));
+    useSettingsStore.setState({ settings: routeOf("director", [compatible("director")]) });
+    open(store);
+    const b = await present(() => card("cand-bbbbbbbbbbbb"));
+    fireEvent.click(within(within(b).getByRole("toolbar")).getByRole("button", { name: t("compare.actions.director") }));
+    await present(() => card("cand-bbbbbbbbbbbb")?.querySelector("[data-director-panel='ready']"));
+    const asked = mocks.ai.calls.filter((call) => call.json?.name === "director_version_choice");
+    expect(asked).toHaveLength(1);
+    const sent = JSON.stringify(asked[0]);
+    expect(sent).toContain("SYNOPSIS-RULE");
+    expect(sent).toContain(ENTRY_BODY);
+    expect(sent).toContain(B_BODY);
   });
 });

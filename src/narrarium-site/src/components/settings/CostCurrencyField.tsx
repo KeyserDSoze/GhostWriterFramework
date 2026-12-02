@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { ServerCurrencyNote } from "@/components/autopilot/costs/ServerCurrencyNote";
 import { useSettingsStore } from "@/store/settingsStore";
 import "@/i18n/costs";
+import "@/i18n/settings";
 
 export const COST_CURRENCIES = [
   { value: "USD", labelKey: "settings.currencies.USD", fallback: "USD — US Dollar" },

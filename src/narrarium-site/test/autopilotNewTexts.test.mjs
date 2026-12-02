@@ -4,6 +4,8 @@ import en from "../src/i18n/locales/en.ts";
 import it from "../src/i18n/locales/it.ts";
 import autopilotEn from "../src/i18n/locales/autopilot.en.ts";
 import autopilotIt from "../src/i18n/locales/autopilot.it.ts";
+import readerPersonasEn from "../src/i18n/locales/readerPersonas.en.ts";
+import readerPersonasIt from "../src/i18n/locales/readerPersonas.it.ts";
 
 function get(tree, path) {
   return path.split(".").reduce((node, key) => (node && typeof node === "object" ? node[key] : undefined), tree);
@@ -19,8 +21,10 @@ const EAGER = [
   "profileFile.warningsBody",
   "profileFile.saveConfirm",
   "profileFile.directorOpinionNote",
-  "readerPersonas.hasProblems",
 ];
+
+/** Read by the page of the readers' profiles, which loads them with its own texts (`@/i18n/readerPersonas`). */
+const WITH_READERS_PAGE = ["readerPersonas.hasProblems"];
 
 /** Loaded with the views of the autopilot, the director and the personal server. */
 const LAZY = [
@@ -76,14 +80,26 @@ test("the texts of the autopilot, the director and the personal server are in th
   }
 });
 
+test("the warning of the readers' profiles travels with their page, in both languages", () => {
+  for (const key of WITH_READERS_PAGE) {
+    for (const [language, locale] of [["en", readerPersonasEn], ["it", readerPersonasIt]]) {
+      assert.equal(typeof get(locale, key), "string", `${language}: ${key}`);
+      assert.ok(get(locale, key).trim(), `${language}: ${key} is not empty`);
+    }
+    assert.equal(get(en, key), undefined, `${key} is not repeated in the always-loaded bundle`);
+  }
+});
+
 test("each text keeps the same values to fill in, in both languages", () => {
   for (const key of EAGER) assert.deepEqual(placeholders(get(it, key)), placeholders(get(en, key)), key);
   for (const key of LAZY) assert.deepEqual(placeholders(get(autopilotIt, key)), placeholders(get(autopilotEn, key)), key);
+  for (const key of WITH_READERS_PAGE) assert.deepEqual(placeholders(get(readerPersonasIt, key)), placeholders(get(readerPersonasEn, key)), key);
 });
 
 test("each text is written in Italian, not copied from English", () => {
   for (const key of EAGER) assert.notEqual(get(it, key), get(en, key), key);
   for (const key of LAZY) assert.notEqual(get(autopilotIt, key), get(autopilotEn, key), key);
+  for (const key of WITH_READERS_PAGE) assert.notEqual(get(readerPersonasIt, key), get(readerPersonasEn, key), key);
 });
 
 test("the notices that name a count have a form for one and for many, in both languages", () => {

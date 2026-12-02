@@ -1,30 +1,29 @@
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { chapterFreezeRecord, createEditorialRun, driveEditorialRun, keepCurrentChanges, parseMarkdown, readSynopsisCandidate, renderMarkdown, writeProseCandidate, type EditorialRunRequest } from "narrarium-engine";
 import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 
 // A proposal for a chapter's prose (an editorial run's version, in its own folder: D11, never in the drafts) next to the chapter: scene by scene, the final on
 // the left and the proposal on the right. The author keeps the final, uses the draft for the whole chapter (one atomic commit, refused over a changed final or a frozen chapter) or for
-// one scene, or lets the Director choose.
+// one scene, or lets the Director choose. The AI is faked only at `fetch` (`useRoutedProvider`): the Director's call goes through the app's router to the
+// integration and the model the route of the Director names (B51, A25).
 
 const mocks = vi.hoisted(() => ({
   store: null as unknown as InstanceType<typeof import("narrarium-engine/testing").MemoryBookStore>,
-  complete: null as unknown as Mock<(...args: unknown[]) => Promise<unknown>>,
 }));
 vi.mock("@/autopilot/browserStore", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/autopilot/browserStore")>()),
   createBrowserBookStore: () => mocks.store,
-}));
-vi.mock("@/assistant/router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/assistant/router")>()),
-  completeToolRouted: (...args: unknown[]) => mocks.complete(...args),
 }));
 
 import i18n from "@/i18n";
 import "@/i18n/compare";
 import ProseDraftsCompare, { type ProseDraftsCompareProps } from "@/components/compare/ProseDraftsCompare";
 import type { BookEntry } from "@/types/settings";
+import { assertProvidersClean } from "./helpers/fakeProvider";
+import { accessibilityProblems } from "./helpers/a11y";
+import { ROUTED, noCallExpected, useRoutedProvider, type RoutedProvider } from "./helpers/routedProvider";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -95,14 +94,18 @@ beforeAll(async () => {
   await i18n.changeLanguage("en");
 });
 
+let ai: RoutedProvider;
+
 beforeEach(async () => {
   await i18n.changeLanguage("en");
-  mocks.complete = vi.fn(async () => {
-    throw new Error("no AI call was expected");
-  });
+  ai = useRoutedProvider("director", noCallExpected);
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  assertProvidersClean();
+});
 
 describe.each(["en", "it"])("the draft of a chapter next to the chapter (%s)", (language) => {
   beforeEach(async () => {
@@ -139,6 +142,8 @@ describe.each(["en", "it"])("the draft of a chapter next to the chapter (%s)", (
     expect(within(found).getByRole("button", { name: t("compare.prose.actions.keep") })).toBeEnabled();
     expect(within(found).getByRole("button", { name: t("compare.prose.actions.useAll") })).toBeEnabled();
     expect(within(found).getByRole("button", { name: t("compare.actions.director") })).toBeEnabled();
+    // What a screen reader and a keyboard need: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("«Keep the final» changes no final, keeps the draft in the drafts and asks no AI", async () => {
@@ -154,7 +159,7 @@ describe.each(["en", "it"])("the draft of a chapter next to the chapter (%s)", (
     expect(manifest.frontmatter).toMatchObject({ id: "cand-prose-1", status: "kept_current", choice: { action: "keep_current", by: "author" } });
     expect(store.files.get("editorial/candidates/prose/cand-prose-1/001-arrival.md")).toContain(DRAFT_ONE);
     expect([...store.files.keys()].some((path) => path.startsWith("drafts/")), "nothing goes to the working drafts").toBe(false);
-    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(ai.calls).toEqual([]);
   });
 });
 
@@ -182,7 +187,7 @@ describe("using the draft", () => {
     expect(store.files.get(archive)).toBe(old);
     // The previous text is archived (recoverable); the working drafts are never written by a proposal (D11).
     expect([...store.files.keys()].some((path) => path.startsWith("drafts/"))).toBe(false);
-    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(ai.calls).toEqual([]);
     expect(onChanged).toHaveBeenCalled();
     // A73/A74: the proposal no longer waits, and what was done stays said where the author did it (its card settled, with the outcome).
     await waitFor(() => expect(document.querySelector("[data-prose-proposal='cand-prose-1'][data-prose-settled]")).not.toBeNull());
@@ -245,19 +250,19 @@ describe("using the draft", () => {
 describe("«Let the Director choose» for a chapter", () => {
   it("makes one AI call with the chapter as it is and as the draft has it, and promotes only after the click", async () => {
     const store = await bookWithDraft();
-    mocks.complete = vi.fn(async (_settings: unknown, messages: Array<{ role: string; content: string }>) => {
-      const user = messages.find((message) => message.role === "user")!.content;
+    ai.answer(({ user }) => {
       const a = /VERSION A:\n([\s\S]*?)\n\nVERSION B:/.exec(user)?.[1] ?? "";
       const draft = a.includes(DRAFT_ONE) ? "A" : "B";
-      return { output: { choice: draft, rationale: "The draft runs.", strengths: { A: [], B: [] }, weaknesses: { A: [], B: [] }, risks: [], evidence: [], decision_applicable: true }, metadata: {} };
+      return { choice: draft, rationale: "The draft runs.", strengths: { A: [], B: [] }, weaknesses: { A: [], B: [] }, risks: [], evidence: [], decision_applicable: true };
     });
     open(store);
     await panel();
     const before = store.toObject();
     fireEvent.click(action("director"));
     const director = await present(() => document.querySelector<HTMLElement>("[data-director-panel='ready']"));
-    expect(mocks.complete).toHaveBeenCalledTimes(1);
-    const user = (mocks.complete.mock.calls[0][1] as Array<{ role: string; content: string }>).find((message) => message.role === "user")!.content;
+    // One request, through the route of the Director: its integration, its model, its function (B51).
+    expect(ai.calls.map((call) => [call.integration, call.model, call.tool])).toEqual([[ROUTED.integration, ROUTED.model, "director_version_choice"]]);
+    const [{ user }] = ai.calls;
     for (const text of [FINAL_ONE, DRAFT_ONE, FINAL_TWO, DRAFT_TWO, NEW_SCENE]) expect(user).toContain(text);
     // The choice is persisted with the comparison (§8, a record of its own in editorial/comparisons/); nothing else of the book changes before the click.
     await waitFor(() => expect(Object.keys(store.toObject()).some((path) => path.startsWith("editorial/comparisons/"))).toBe(true));
@@ -267,7 +272,7 @@ describe("«Let the Director choose» for a chapter", () => {
     expect([record.judge, record.level, record.b.ref.id]).toEqual(["director", "writing", "cand-prose-1"]);
     fireEvent.click(within(director).getByRole("button", { name: t("compare.director.apply") }));
     await waitFor(() => expect(body(store, `chapters/${SLUG}/001-arrival.md`)).toBe(DRAFT_ONE));
-    expect(mocks.complete).toHaveBeenCalledTimes(1);
+    expect(ai.calls, "promoting asks the AI nothing more").toHaveLength(1);
   });
 });
 

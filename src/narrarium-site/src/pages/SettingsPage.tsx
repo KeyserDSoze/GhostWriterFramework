@@ -55,6 +55,7 @@ import { CostSettingsBody } from "@/components/settings/CostSettingsBody";
 import "@/i18n/costs";
 import { AnnotationTagsSettingsBody } from "@/components/settings/AnnotationTagsSettingsBody";
 import "@/i18n/annotations";
+import "@/i18n/settings";
 
 /** How long the bar of the settings says that a save is done before it goes away. */
 const SAVED_NOTICE_MS = 4000;

@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { McpServerSection } from "@/components/book/McpServerSection";
 import type { BookEntry, ParagraphSeparator } from "@/types/settings";
 import type { BookPresentation } from "@/bookSettings/draft";
+import "@/i18n/bookSettings";
 
 interface Props {
   book: BookEntry;

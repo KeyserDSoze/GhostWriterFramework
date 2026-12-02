@@ -9,6 +9,8 @@ import debugAttemptEn from "../src/i18n/locales/debugAttempt.en.ts";
 import debugAttemptIt from "../src/i18n/locales/debugAttempt.it.ts";
 import entryEn from "../src/i18n/locales/en.ts";
 import entryIt from "../src/i18n/locales/it.ts";
+import settingsEn from "../src/i18n/locales/settings.en.ts";
+import settingsIt from "../src/i18n/locales/settings.it.ts";
 
 const SITE = new URL("../", import.meta.url);
 
@@ -91,9 +93,10 @@ test("none of the new texts is in the catalogue the app entry carries: they are 
 });
 
 test("the field names the timeout notice quotes are the ones on the card of the integration", () => {
-  for (const [name, autopilot, entry] of [["en", autopilotEn, entryEn], ["it", autopilotIt, entryIt]]) {
-    assert.ok(lookup(entry, "settings.requestTimeoutMs").startsWith(lookup(autopilot, "autopilot.failure.timeout.field.start")), `provider timeout (${name})`);
-    assert.ok(lookup(entry, "settings.idleTimeoutMs").startsWith(lookup(autopilot, "autopilot.failure.timeout.field.idle")), `idle timeout (${name})`);
+  // The fields of the card are texts of the settings pages, which travel with them (`@/i18n/settings`).
+  for (const [name, autopilot, settings] of [["en", autopilotEn, settingsEn], ["it", autopilotIt, settingsIt]]) {
+    assert.ok(lookup(settings, "settings.requestTimeoutMs").startsWith(lookup(autopilot, "autopilot.failure.timeout.field.start")), `provider timeout (${name})`);
+    assert.ok(lookup(settings, "settings.idleTimeoutMs").startsWith(lookup(autopilot, "autopilot.failure.timeout.field.idle")), `idle timeout (${name})`);
   }
   assert.equal(lookup(autopilotIt, "autopilot.failure.timeout.field.start"), "Timeout provider");
   assert.equal(lookup(autopilotIt, "autopilot.failure.timeout.field.idle"), "Inattività massima");

@@ -55,6 +55,8 @@ const mcpBookToolsIt = {
     version_merge: "Unisce due versioni con un prompt: il Direttore istruisce, il Ghostwriter ne scrive una terza, il Direttore la verifica.",
     version_regenerate: "Rifà una proposta con un prompt, a partire dalla versione attuale; la proposta precedente resta, sostituita.",
     version_ask_readers: "Chiede ai lettori di giudicare due versioni alla cieca, sulla rubrica del livello; nel libro non cambia nulla.",
+    version_continue: "Riprende dal passo successivo un'unione, una rigenerazione o un confronto dei lettori interrotti, senza rifare il salvato.",
+    version_brainstorm_choose: "Adotta un'alternativa di un Brainstorming nella memoria editoriale, o mette da parte una proposta nata da essa; senza AI.",
     consolidation_status: "A che punto sono le unità di Progettazione, Scripting o Scrittura, con le istruzioni persistenti di ciascuna.",
     read_instructions: "Le istruzioni persistenti dell'autore, o quelle che valgono per un lavoro, come le riceve ogni agente.",
     consolidate_units: "Consolida capitoli o scene di un ambiente; un'unità cambiata da quando è stata letta resta com'è.",
@@ -64,6 +66,9 @@ const mcpBookToolsIt = {
     scripting_proposal: "Una proposta degli Script di un capitolo accanto agli attuali: scene abbinate, spostate, aggiunte, blocco per blocco.",
     scripting_choose: "Riporta la scelta dell'autore su una proposta di Script: tenere gli attuali (senza AI), usarla (con il ledger) o scartarla.",
     scripting_generate: "Genera gli Script delle scene: il Ghostwriter scrive una proposta per capitolo; nessuno Script sovrascritto, nessuna prosa.",
+    synopsis_drafts: "Le bozze della Sinossi in attesa di una scelta, ognuna accanto alla sua voce, con lo stato e i vincoli che violerebbe.",
+    synopsis_request: "Rifà una voce della Sinossi (o la descrizione) da un prompt: una chiamata al Brainstormer, una proposta accanto alla voce.",
+    synopsis_choose: "Riporta la scelta dell'autore su una bozza della Sinossi: tenere la voce (senza AI) o usarla, con i controlli dell'app.",
   },
 };
 

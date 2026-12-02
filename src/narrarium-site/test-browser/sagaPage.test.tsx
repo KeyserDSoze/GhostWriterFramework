@@ -23,6 +23,7 @@ import { openSagaProject } from "@/saga/sagaView";
 import { addExistingBookToSaga, createSagaProject, updateVolume } from "@/saga/sagaActions";
 import { chooseOption, polyfillRadix } from "./helpers/radix";
 import { createLocalOnlyBook, resetLocalWorkspace } from "./helpers/localFirst";
+import { accessibilityProblems } from "./helpers/a11y";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const ports = () => browserSagaPorts({ save: mocks.save });
@@ -111,6 +112,8 @@ describe.each(["en", "it"] as const)("the page of a saga (%s)", (language) => {
     expect(within(items[1]).getByText(new RegExp(t("saga.relation.prequel")))).toHaveTextContent("Before the flood");
     expect(within(items[0]).getByRole("button", { name: t("saga.page.volumes.moveUp", { title: "The First Pane" }) })).toBeDisabled();
     expect(within(items[1]).getByRole("button", { name: t("saga.page.volumes.moveDown", { title: "The Second Pane" }) })).toBeDisabled();
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("adds an existing book of the library: both repositories and the library say it", async () => {

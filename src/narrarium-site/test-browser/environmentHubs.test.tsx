@@ -32,6 +32,7 @@ import { ChapterScriptsRedirect } from "@/routes/ChapterScriptsRedirect";
 import { useBooksStore } from "@/store/booksStore";
 import { useOutlineFocusStore } from "@/store/outlineFocusStore";
 import type { BookEntry } from "@/types/settings";
+import { accessibilityProblems } from "./helpers/a11y";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -117,6 +118,8 @@ describe("the hub of Scripting", () => {
     expect(within(row(1)).getByRole("link", { name: t("environments.hub.open.writing", { number: 1 }) })).toHaveAttribute("href", `${ROOT}/writing/001-arrival`);
     expect(within(row(2)).getByRole("link", { name: t("environments.hub.open.design", { number: 2 }) })).toHaveAttribute("href", `${ROOT}/planning#outline-chapter-2`);
     expect(mocks.store.files.has("autopilot/state.json"), "no autopilot is needed, and none is started").toBe(false);
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("brings the chapter another environment asked for into view, and says it in Italian", async () => {

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { actionsFor, canVerify, type LifecycleAction } from "@/auditors/lifecycle";
+import "@/i18n/audit";
 
 /** The words of a status of a finding: the engine's lifecycle, and the site's «needs review». */
 export function useFindingStatusLabel() {

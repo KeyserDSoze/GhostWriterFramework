@@ -20,6 +20,7 @@ vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.to
 
 import i18n from "@/i18n";
 import { AuditorsPage } from "@/pages/AuditorsPage";
+import { accessibilityProblems } from "./helpers/a11y";
 
 // The Auditors of a book (§16): the twenty-one built-in ones (the Custodians among them), the author's changes and own auditors, and the book's evaluation
 // style as the «Editorial evaluation» one. What the page writes goes into the book's working copy (`auditors/<slug>.md`), read and written by the engine.
@@ -77,6 +78,8 @@ describe.each(["en", "it"] as const)("the catalog of the auditors (%s)", (langua
     expect(within(list).queryByText(/devil|diavolo/i)).not.toBeInTheDocument();
     expect(screen.getByText(t("auditors.devilsAdvocate"))).toBeInTheDocument();
     expect(screen.getByRole("link", { name: t("auditors.openWildcards") })).toHaveAttribute("href", `/app/books/${local.book.id}/provocateurs`);
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("shows the book's evaluation style as the «Editorial evaluation» auditor, with its criteria and a link to the evaluation style (A52, A53)", async () => {

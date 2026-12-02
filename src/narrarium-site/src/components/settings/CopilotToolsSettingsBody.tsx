@@ -9,6 +9,7 @@ import { localizeCopilotToolArea, localizeCopilotToolPrerequisite, localizeCopil
 import { copilotToolRegistry, isCopilotToolEnabled } from "@/assistant/tools/registry";
 // The names of the tools of the pages travel with the Copilot's own texts.
 import "@/i18n/pageCopilot";
+import "@/i18n/copilotTools";
 
 ensureBuiltinCopilotToolsRegistered();
 

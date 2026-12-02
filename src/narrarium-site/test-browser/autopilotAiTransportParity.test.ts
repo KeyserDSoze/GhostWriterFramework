@@ -17,6 +17,7 @@ import { autopilotRuntime } from "@/autopilot/runtime";
 import { forgetServerVerification } from "@/autopilot/serverIdentity";
 import { useAutopilotStore } from "@/autopilot/store";
 import i18n from "@/i18n";
+import "@/i18n/settings";
 import { useLlmDebugStore } from "@/debug/llmDebugStore";
 import { putLocalRepository, removeLocalRepository } from "@/repository/localRepository";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";

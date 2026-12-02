@@ -22,6 +22,7 @@ import { useWritingBook } from "@/writing/useWritingBook";
 import { cn } from "@/lib/utils";
 import type { BookEntry } from "@/types/settings";
 import type { BookStructure } from "@/types/book";
+import { refreshStructureAfterWrite } from "@/writing/refreshStructure";
 
 /** The Ghostwriter's request and the comparison of proposals (they carry the AI client and the diff): loaded when the author opens them. */
 const GhostwriterProposalDialog = lazy(() => import("@/components/writing/GhostwriterProposalDialog").then((module) => ({ default: module.GhostwriterProposalDialog })));
@@ -285,7 +286,7 @@ export function WritingChapterPage() {
   const refresh = () => {
     setVersion((value) => value + 1);
     void writing.reload();
-    void reload();
+    refreshStructureAfterWrite(book, branch, () => void reload());
   };
   const state = chapterState(writing.data, chapter);
   const title = chapter.title.trim() || t("writing.hub.untitled");

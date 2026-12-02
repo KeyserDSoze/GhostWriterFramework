@@ -8,6 +8,8 @@ import researchRunsEn from "../src/i18n/locales/researchRuns.en.ts";
 import researchRunsIt from "../src/i18n/locales/researchRuns.it.ts";
 import webAccessEn from "../src/i18n/locales/webAccess.en.ts";
 import webAccessIt from "../src/i18n/locales/webAccess.it.ts";
+import settingsEn from "../src/i18n/locales/settings.en.ts";
+import settingsIt from "../src/i18n/locales/settings.it.ts";
 
 // The texts of the research travel with the views that show them (the app's entry is over its budget): the Deep Research page, the research of an
 // editorial run, the declaration of a model that browses. The entry keeps only what the menu, the shell and the context menus show. EN and IT alike.
@@ -28,6 +30,10 @@ test("the app's entry keeps only the research texts the shell shows; the page's 
   for (const key of Object.keys(deepResearchEn.research)) assert.equal(key in eagerEn.research, false, key);
   assert.equal("researchRuns" in eagerEn, false);
   assert.equal("webAccess" in eagerEn, false);
-  assert.equal("contentProxy" in eagerEn.deepSearch, false, "the obsolete content proxy setting is gone");
-  assert.equal("contentProxyHint" in eagerIt.deepSearch, false);
+  // The settings' texts travel with the settings now (`settings.<lang>.ts`): the obsolete content proxy setting is in neither catalogue.
+  for (const catalogue of [eagerEn, eagerIt, settingsEn, settingsIt]) {
+    const deepSearch = /** @type {Record<string, unknown>} */ (/** @type {Record<string, unknown>} */ (catalogue).deepSearch ?? {});
+    assert.equal("contentProxy" in deepSearch, false, "the obsolete content proxy setting is gone");
+    assert.equal("contentProxyHint" in deepSearch, false);
+  }
 });

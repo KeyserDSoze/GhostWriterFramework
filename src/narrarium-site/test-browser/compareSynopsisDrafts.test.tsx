@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BIBLE_DECISIONS_FILE,
   BIBLE_VISION_FILE,
@@ -24,19 +24,17 @@ import { MemoryBookStore } from "narrarium-engine/testing";
 
 // The drafts of the Synopsis next to the entries they would replace: what an editorial run (or the autopilot, Brainstorming, the author) proposed never
 // replaced an entry; the author keeps the current one, uses the draft, lets the Director choose (a real call, applied only with one more click), or writes a
-// third version. Every action is one commit that expects what it read, and the panel shows what the store says after it.
-
-const mocks = vi.hoisted(() => ({ complete: null as unknown as Mock<(...args: unknown[]) => Promise<unknown>> }));
-vi.mock("@/assistant/router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/assistant/router")>()),
-  completeToolRouted: (...args: unknown[]) => mocks.complete(...args),
-}));
+// third version. Every action is one commit that expects what it read, and the panel shows what the store says after it. The AI is faked only at `fetch`
+// (`useRoutedProvider`): the Director's call goes through the app's router to the integration and the model the route of the Director names (B51, A25).
 
 import i18n from "@/i18n";
 import "@/i18n/compare";
 import SynopsisDraftsCompare from "@/components/compare/SynopsisDraftsCompare";
 import { storeOutlineSource } from "@/outline/outlineSource";
-import type { BookEntry } from "@/types/settings";
+import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
+import { assertProvidersClean, failReply, hang } from "./helpers/fakeProvider";
+import { accessibilityProblems } from "./helpers/a11y";
+import { ROUTED, noCallExpected, useRoutedProvider, type RoutedCall, type RoutedProvider } from "./helpers/routedProvider";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -110,28 +108,32 @@ const action = (id: string, name: string) => card(id).querySelector<HTMLButtonEl
 const candidateIn = (store: MemoryBookStore, id: string) => readSynopsisCandidate(store.files.get(synopsisCandidatePath(id))).value!;
 const changedPaths = (before: Record<string, string>, after: Record<string, string>) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((path) => before[path] !== after[path]).sort();
 
-/** The Director's reply, by labels: it finds which label holds the draft in the prompt it is given. */
+/** The Director's reply, by labels: it finds which label holds the draft in the prompt its provider received. */
 function directorReply(choose: "current" | "draft", reply: Record<string, unknown> = {}) {
-  return async (_settings: unknown, messages: Array<{ role: string; content: string }>) => {
-    const user = messages.find((message) => message.role === "user")!.content;
+  return ({ user }: RoutedCall) => {
     const a = /VERSION A:\n([\s\S]*?)\n\nVERSION B:/.exec(user)?.[1] ?? "";
     const draft = a.includes(DRAFT_BODY) ? "A" : "B";
     const current = draft === "A" ? "B" : "A";
     return {
-      output: {
-        choice: choose === "draft" ? draft : current,
-        rationale: "The draft sets the stakes on the first page.",
-        strengths: { [draft]: ["Sharper stakes"], [current]: ["A calm opening"] },
-        weaknesses: { [draft]: [], [current]: ["Nothing happens yet"] },
-        risks: ["The night may feel rushed."],
-        evidence: [{ version: draft, quote: "the tide is already wrong" }],
-        decision_applicable: true,
-        ...reply,
-      },
-      metadata: {},
+      choice: choose === "draft" ? draft : current,
+      rationale: "The draft sets the stakes on the first page.",
+      strengths: { [draft]: ["Sharper stakes"], [current]: ["A calm opening"] },
+      weaknesses: { [draft]: [], [current]: ["Nothing happens yet"] },
+      risks: ["The night may feel rushed."],
+      evidence: [{ version: draft, quote: "the tide is already wrong" }],
+      decision_applicable: true,
+      ...reply,
     };
   };
 }
+
+/** The requests of the Director: each through the route of the Director, to its integration and its model, forcing its function. */
+function directorCalls(): RoutedCall[] {
+  for (const call of ai.calls) expect([call.integration, call.model, call.tool]).toEqual([ROUTED.integration, ROUTED.model, "director_version_choice"]);
+  return ai.calls;
+}
+
+let ai: RoutedProvider;
 
 beforeAll(async () => {
   await i18n.changeLanguage("en");
@@ -139,12 +141,14 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await i18n.changeLanguage("en");
-  mocks.complete = vi.fn(async () => {
-    throw new Error("no AI call was expected");
-  });
+  ai = useRoutedProvider("director", noCallExpected);
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  assertProvidersClean();
+});
 
 describe.each(["en", "it"])("the drafts of the Synopsis, side by side (%s)", (language) => {
   beforeEach(async () => {
@@ -200,6 +204,8 @@ describe.each(["en", "it"])("the drafts of the Synopsis, side by side (%s)", (la
     expect(within(item).getByRole("button", { name: t("compare.actions.keep") })).toBeEnabled();
     expect(within(item).getByRole("button", { name: t("compare.actions.use") })).toBeEnabled();
     expect(within(item).getByRole("button", { name: t("compare.actions.director") })).toBeEnabled();
+    // What a screen reader and a keyboard need: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("«Keep current» writes only the candidate, keeps the proposal in its history and asks no AI (A23)", async () => {
@@ -215,7 +221,7 @@ describe.each(["en", "it"])("the drafts of the Synopsis, side by side (%s)", (la
     const kept = candidateIn(store, "cand-one");
     expect(kept).toMatchObject({ status: "kept_current", body: DRAFT_BODY, choice: { action: "keep_current", by: "author" } });
     expect(kept.history[kept.history.length - 1]).toMatchObject({ from: "proposed", to: "kept_current", by: "author" });
-    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(ai.calls).toEqual([]);
     expect(card("cand-one").querySelector("[data-draft-outcome='kept']")).toHaveTextContent(t("compare.outcome.kept"));
     expect(card("cand-one").querySelector("[data-draft-badge]")).toHaveTextContent(t("compare.state.current_confirmed"));
     expect(onChanged).toHaveBeenCalled();
@@ -244,7 +250,7 @@ describe("the choices of the author", () => {
     expect(entry.frontmatter).toMatchObject({ title: "Arrival by night", uid: "ch-arrival-01", summary: "The arrival, as the author wrote it.", origin: "author" });
     expect(readDesignSnapshot(store.files.get(version))!.files[outlineChapterPath(1)]).toBe(old);
     expect(candidateIn(store, "cand-one")).toMatchObject({ status: "applied", choice: { action: "use_draft", by: "author" } });
-    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(ai.calls).toEqual([]);
     expect(card("cand-one").querySelector("[data-draft-outcome='used']")).toHaveTextContent(t("compare.outcome.used"));
   });
 
@@ -298,7 +304,7 @@ describe("the choices of the author", () => {
     expect(candidateIn(store, "cand-one").status).toBe("proposed");
     expect(card(third)).toHaveAttribute("data-draft-state", "pending");
     expect(card(third).querySelector("[data-draft-badge]")).toHaveTextContent(t("compare.state.merge_proposed"));
-    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(ai.calls).toEqual([]);
   });
 
   it("turns off the actions of a draft whose entry changed since, and compares it again on the entry as it is now (A30)", async () => {
@@ -342,17 +348,15 @@ describe("«Let the Director choose»", () => {
   it("makes exactly one AI call with both versions and the Constitution, shows the recommendation, and applies it only after one more click (A25)", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
-    mocks.complete = vi.fn(directorReply("draft"));
+    ai.answer(directorReply("draft"));
     open(store);
     await section();
     const before = store.toObject();
     fireEvent.click(action("cand-one", "director"));
     const panel = await present(() => card("cand-one").querySelector<HTMLElement>("[data-director-panel='ready']"));
-    expect(mocks.complete).toHaveBeenCalledTimes(1);
-    const [, messages, capability, tool] = mocks.complete.mock.calls[0] as [unknown, Array<{ role: string; content: string }>, string, { name: string }];
-    expect(capability).toBe("director");
-    expect(tool.name).toBe("director_version_choice");
-    const user = messages.find((message) => message.role === "user")!.content;
+    // One request, through the route of the Director: its integration, its model, its function (B51).
+    expect(directorCalls()).toHaveLength(1);
+    const [{ user }] = ai.calls;
     expect(user).toContain(ACTIVE_BODY);
     expect(user).toContain(DRAFT_BODY);
     expect(user).toContain(VISION_LINE);
@@ -370,13 +374,13 @@ describe("«Let the Director choose»", () => {
     await waitFor(() => expect(card("cand-one")).toHaveAttribute("data-draft-state", "applied"));
     expect(parseMarkdown(store.files.get(outlineChapterPath(1))!).body).toBe(DRAFT_BODY);
     expect(candidateIn(store, "cand-one")).toMatchObject({ status: "applied", choice: { action: "director", by: "director", rationale: "The draft sets the stakes on the first page." } });
-    expect(mocks.complete).toHaveBeenCalledTimes(1);
+    expect(ai.calls, "applying the recommendation asks the AI nothing more").toHaveLength(1);
   });
 
   it("keeps the current entry when the Director chooses it, again only after the click", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
-    mocks.complete = vi.fn(directorReply("current"));
+    ai.answer(directorReply("current"));
     open(store);
     await section();
     fireEvent.click(action("cand-one", "director"));
@@ -387,12 +391,13 @@ describe("«Let the Director choose»", () => {
     await waitFor(() => expect(card("cand-one")).toHaveAttribute("data-draft-state", "kept_current"));
     expect(candidateIn(store, "cand-one")).toMatchObject({ choice: { action: "keep_current", by: "director" } });
     expect(parseMarkdown(store.files.get(outlineChapterPath(1))!).body).toBe(ACTIVE_BODY);
+    expect(directorCalls()).toHaveLength(1);
   });
 
   it("applies nothing when the reply cannot be used, and says so with Retry (A26)", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
-    mocks.complete = vi.fn(directorReply("draft", { choice: "C" }));
+    ai.answer(directorReply("draft", { choice: "C" }));
     open(store);
     await section();
     const before = store.toObject();
@@ -401,19 +406,19 @@ describe("«Let the Director choose»", () => {
     expect(panel).toHaveTextContent(t("compare.director.unusable"));
     expect(within(panel).queryByRole("button", { name: t("compare.director.apply") })).toBeNull();
     expect(store.toObject()).toEqual(before);
-    mocks.complete.mockImplementation(directorReply("draft"));
+    ai.answer(directorReply("draft"));
     fireEvent.click(within(panel).getByRole("button", { name: t("compare.director.retry") }));
     await waitFor(() => expect(card("cand-one").querySelector("[data-director-panel='ready']")).not.toBeNull());
-    expect(mocks.complete).toHaveBeenCalledTimes(2);
+    expect(directorCalls()).toHaveLength(2);
     expect(store.toObject()).toEqual(before);
   });
 
   it("says that the Director did not answer in time, and applies nothing", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
-    mocks.complete = vi.fn(async () => {
-      throw Object.assign(new Error("Provider request timed out after 60000ms."), { name: "CandidateTimeoutError" });
-    });
+    // The route of the Director: its primary is overloaded, its fallback never answers, and the routing time of the settings (one second, the least it
+    // can be) runs out while it waits.
+    ai = useRoutedProvider("director", ({ model, call }) => (model === ROUTED.model ? failReply(503, "overloaded") : hang(call.signal)), { routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxTotalDurationMs: 1_000 } }, { fallback: true });
     open(store);
     await section();
     const before = store.toObject();
@@ -422,6 +427,7 @@ describe("«Let the Director choose»", () => {
     expect(panel).toHaveTextContent(t("compare.director.timeout"));
     expect(within(panel).getByRole("button", { name: t("compare.director.retry") })).toBeEnabled();
     expect(store.toObject()).toEqual(before);
+    expect(ai.calls.map((call) => [call.integration, call.model, call.tool])).toEqual([[ROUTED.integration, ROUTED.model, "director_version_choice"], [ROUTED.integration, ROUTED.fallback, "director_version_choice"]]);
   });
 
   it("does not ask the Director to choose between two identical versions, and says why", async () => {
@@ -432,7 +438,7 @@ describe("«Let the Director choose»", () => {
     expect(card("cand-same")).toHaveAttribute("data-draft-state", "identical");
     expect(action("cand-same", "director")).toBeDisabled();
     expect(card("cand-same").querySelector("[data-draft-reason='identical']")).toHaveTextContent(t("compare.disabled.identical"));
-    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(ai.calls).toEqual([]);
   });
 });
 
@@ -502,7 +508,7 @@ describe("the choices for several drafts at once", () => {
     expect(results.querySelector("[data-bulk-result='cand-three']")).toHaveTextContent(t("compare.bulk.skip.stale"));
     expect(readSynopsisCandidate(store.files.get(two)).value!.status).toBe("kept_current");
     expect(store.files.get(three)).toBe(staleBefore);
-    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(ai.calls).toEqual([]);
   });
 
   it("uses the valid drafts of the selection in one commit, never a locked chapter, and counts the AI calls of the Director before asking", async () => {
@@ -530,6 +536,6 @@ describe("the choices for several drafts at once", () => {
     expect(parseMarkdown(store.files.get(outlineChapterPath(1))!).body).toBe(DRAFT_BODY);
     expect(store.files.get(outlineChapterPath(2))).toBe(entryTwo);
     expect(readSynopsisCandidate(store.files.get(two)).value!.status).toBe("proposed");
-    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(ai.calls).toEqual([]);
   });
 });

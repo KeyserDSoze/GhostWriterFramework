@@ -216,7 +216,8 @@ test("reinstalling the app files deletes what the device keeps of the app, loads
   await expect.poll(() => cachedFiles(page, versionOf(CURRENT)), { timeout: 60_000 }).toBeGreaterThanOrEqual(criticalFilesOf(CURRENT).length);
   const after = await stored();
   expect(after.scope, "the settings of the account are where they were").toBe(before.scope);
-  expect(after.databases, "the books are where they were").toEqual(before.databases);
+  // The automatic sync of the account (the Google Drive copy of the seeded sign-in) may open the database of its cloud writes on any load, on either side of the reinstall.
+  expect(after.databases, "the books are where they were (a database the app opens may be added, none is lost)").toEqual(expect.arrayContaining(before.databases));
 });
 
 test("the real previous release (PWA_PREVIOUS_DIST) updates to this build through its own prompt, and this build then answers for itself", async ({ page }) => {

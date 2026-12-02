@@ -35,6 +35,7 @@ import { useAuthStore } from "@/store/authStore";
 import type { BookEntry } from "@/types/settings";
 import { putCleanLocalFile } from "./helpers/localRepositorySeed";
 import { polyfillRadix } from "./helpers/radix";
+import { accessibilityProblems } from "./helpers/a11y";
 
 // The Constitution («Costituzione narrativa») in the Bible: the items of `bible/vision.md` with whose each one is, what the other files already say (read, never
 // copied), and what the author does with them: every action is one commit that expects the file as it was read, and a status changes only by the engine's rules.
@@ -166,6 +167,8 @@ describe.each(["en", "it"] as const)("the Constitution in the Bible (%s)", (lang
     expect(actionNames("v-004")).toEqual([t("constitution.actions.adoptFor", { id: "v-004" }), t("constitution.actions.rejectFor", { id: "v-004" })]);
     expect(actionNames("v-006")).toEqual([t("constitution.actions.adoptFor", { id: "v-006" })]);
     expect(part("boundaries")).toHaveTextContent(t("constitution.empty.section"));
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("shows what the other files already say, read-only and from their file, and never copies it into vision.md", async () => {

@@ -3,6 +3,10 @@ import { resolve } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 import enLocale from "@/i18n/locales/en";
 import itLocale from "@/i18n/locales/it";
+import settingsEn from "@/i18n/locales/settings.en";
+import settingsIt from "@/i18n/locales/settings.it";
+import auditEn from "@/i18n/locales/audit.en";
+import auditIt from "@/i18n/locales/audit.it";
 import autopilotEn from "@/i18n/locales/autopilot.en";
 import autopilotIt from "@/i18n/locales/autopilot.it";
 import { appDocEntries } from "@/lib/appDocs";
@@ -13,7 +17,23 @@ import { guideText, loadGuides } from "./helpers/guides";
 type Tree = { [key: string]: string | Tree };
 type Language = "en" | "it";
 
-const LOCALES: Record<Language, Tree> = { en: enLocale as unknown as Tree, it: itLocale as unknown as Tree };
+/** What i18next holds once the settings and the Audit have loaded their own texts (`@/i18n/settings`, `@/i18n/audit`): theirs added to the entry's. */
+function withLazy(entry: Tree, ...lazy: Tree[]): Tree {
+  const merged: Tree = { ...entry };
+  for (const tree of lazy) {
+    for (const [key, value] of Object.entries(tree)) {
+      const current = merged[key];
+      if (typeof value === "object" && current && typeof current === "object") merged[key] = withLazy(current, value);
+      else if (!(key in merged)) merged[key] = value;
+    }
+  }
+  return merged;
+}
+
+const LOCALES: Record<Language, Tree> = {
+  en: withLazy(enLocale as unknown as Tree, settingsEn as unknown as Tree, auditEn as unknown as Tree),
+  it: withLazy(itLocale as unknown as Tree, settingsIt as unknown as Tree, auditIt as unknown as Tree),
+};
 const AUTOPILOT_LOCALES: Record<Language, Tree> = { en: autopilotEn as unknown as Tree, it: autopilotIt as unknown as Tree };
 const INTEGRATIONS: Record<Language, string> = { en: "AI Integrations", it: "Integrazioni AI" };
 const ROUTER = "AI Router";

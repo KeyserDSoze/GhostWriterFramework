@@ -16,6 +16,7 @@ import { useSettings } from "@/drive/useSettings";
 import { useRegisterPageSave } from "@/store/saveStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { ChatCapability, CustomAction, CustomActionActivation, CustomActionOutputMode } from "@/types/settings";
+import "@/i18n/customActions";
 
 export function CustomActionsPage() {
   const { t } = useTranslation();

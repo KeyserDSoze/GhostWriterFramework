@@ -21,6 +21,7 @@ import { AUTO_BRANCH } from "@/bookSettings/draft";
 import { workingBranchState } from "@/bookSettings/branchState";
 import { branchNameProblem } from "@/branches/branchNames";
 import "@/i18n/branches";
+import "@/i18n/bookSettings";
 
 interface Props {
   book: BookEntry;

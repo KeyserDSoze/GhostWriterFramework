@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_IDLE_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS, MAX_IDLE_TIMEOUT_MS, MIN_IDLE_TIMEOUT_MS, MIN_REQUEST_TIMEOUT_MS } from "narrarium-engine";
 import i18n from "@/i18n";
+import "@/i18n/settings";
 import { DEFAULT_PROVIDER_TIMEOUT_MS } from "@/assistant/executionLimits";
 import { appDocEntries } from "@/lib/appDocs";
 import { guideText, loadGuides } from "./helpers/guides";

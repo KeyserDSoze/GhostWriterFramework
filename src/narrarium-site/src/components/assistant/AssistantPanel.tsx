@@ -151,6 +151,7 @@ import { scrollBehavior } from "@/lib/motion";
 import { beginUsageTask } from "@/costs/usageTasks";
 import { onCopilotRequest, takeCopilotRequest } from "@/assistant/composerRequest";
 import { EnvironmentActionCard } from "@/components/assistant/EnvironmentActionCard";
+import "@/i18n/assistant";
 
 ensureBuiltinCopilotToolsRegistered();
 

@@ -1,22 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSandbox, parseIdeasJournal, readSandbox, recordContributionIdeas, sandboxBookStore, type BookFileChange } from "narrarium-engine";
 
-// «Ask the Director» is one real call of the app's router (capability `director`), with the engine's prompt: replaced here by a fake reply.
-const mocks = vi.hoisted(() => ({ complete: null as unknown as Mock<(...args: unknown[]) => Promise<unknown>> }));
-vi.mock("@/assistant/router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/assistant/router")>()),
-  completeToolRouted: (...args: unknown[]) => mocks.complete(...args),
-}));
-
+// «Ask the Director» is one real call of the app's router (capability `director`), with the engine's prompt: the AI is faked only at `fetch`
+// (`useRoutedProvider`), and the call is seen reaching the integration and the model the route of the Director names (B51, A25).
 import i18n from "@/i18n";
 import "@/i18n/sandbox";
 import AlternativesSection from "@/components/sandbox/AlternativesSection";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
-import { useSettingsStore } from "@/store/settingsStore";
-import { DEFAULT_SETTINGS } from "@/types/settings";
 import { createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
+import { assertProvidersClean, failReply } from "./helpers/fakeProvider";
+import { accessibilityProblems } from "./helpers/a11y";
+import { ROUTED, noCallExpected, useRoutedProvider, type RoutedCall, type RoutedProvider } from "./helpers/routedProvider";
 
 // Two alternatives side by side, file by file; the Director asked to choose between two versions of a file (the book's and an alternative's, or two
 // alternatives'), with its reasons and nothing applied; and the ideas of an alternative copied into the book's memory one by one, saying where they come from.
@@ -69,23 +65,30 @@ async function open(id: string, title: string): Promise<HTMLElement> {
 
 /** The Director's reply: it prefers the version that holds `preferred`, with its reasons. */
 function directorPrefers(preferred: string) {
-  return vi.fn(async (_settings: unknown, messages: unknown) => {
-    const user = (messages as Array<{ role: string; content: string }>).find((message) => message.role === "user")!.content;
+  return ({ user }: RoutedCall) => {
     const a = /VERSION A:\n([\s\S]*?)\n\nVERSION B:/.exec(user)?.[1] ?? "";
     const label = a.includes(preferred) ? "A" : "B";
-    return { output: { choice: label, rationale: "It keeps the hope of the book.", strengths: { A: ["A clear image"], B: ["A strong ending"] }, weaknesses: { A: [], B: ["A slow start"] }, risks: ["It may feel too soft."], evidence: [], decision_applicable: true }, metadata: {} };
-  });
+    return { choice: label, rationale: "It keeps the hope of the book.", strengths: { A: ["A clear image"], B: ["A strong ending"] }, weaknesses: { A: [], B: ["A slow start"] }, risks: ["It may feel too soft."], evidence: [], decision_applicable: true };
+  };
 }
 
-const userOf = (mock: Mock<(...args: unknown[]) => Promise<unknown>>) => (mock.mock.calls[0][1] as Array<{ role: string; content: string }>).find((message) => message.role === "user")!.content;
+/** The one request of the Director: through its route, to its integration and its model, forcing its function. */
+function directorCall(): RoutedCall {
+  expect(ai.calls.map((call) => [call.integration, call.model, call.tool])).toEqual([[ROUTED.integration, ROUTED.model, "director_version_choice"]]);
+  return ai.calls[0];
+}
+
+let ai: RoutedProvider;
 
 beforeEach(async () => {
   await resetLocalWorkspace();
-  useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+  ai = useRoutedProvider("director", noCallExpected);
 });
 
 afterEach(async () => {
   cleanup();
+  vi.unstubAllGlobals();
+  assertProvidersClean();
   await act(async () => { await i18n.changeLanguage("en"); });
 });
 
@@ -94,7 +97,7 @@ describe("comparing and choosing", () => {
     const book = await createLocalOnlyBook("The Glass Harbor", FILES);
     const drowned = await alternative(book, "Drowned", { [SCENE_A]: scene("001-a", 1, "Mira drowns in the flood.") });
     await alternative(book, "Saved", { [SCENE_A]: scene("001-a", 1, "Mira is saved by Orrin."), [SCENE_B]: scene("002-b", 2, "The bell is silent.") });
-    mocks.complete = directorPrefers("Mira is saved by Orrin.");
+    ai.answer(directorPrefers("Mira is saved by Orrin."));
     show(book);
     const view = await open(drowned.id, "Drowned");
 
@@ -119,20 +122,21 @@ describe("comparing and choosing", () => {
     const before = await everything(book);
     fireEvent.click(within(pair).getByRole("button", { name: t("sandbox.director.ask") }));
     const panel = await within(pair).findByRole("group", { name: t("sandbox.director.title") });
-    expect(mocks.complete).toHaveBeenCalledTimes(1);
-    expect(userOf(mocks.complete)).toContain("Mira drowns in the flood.");
-    expect(userOf(mocks.complete)).toContain("Mira is saved by Orrin.");
+    expect(directorCall().user).toContain("Mira drowns in the flood.");
+    expect(directorCall().user).toContain("Mira is saved by Orrin.");
     expect(panel).toHaveTextContent(t("sandbox.director.prefers", { version: "Saved" }));
     expect(panel).toHaveTextContent("It keeps the hope of the book.");
     expect(panel).toHaveTextContent("It may feel too soft.");
     expect(panel).toHaveTextContent(t("sandbox.director.nothingApplied"));
     expect(await everything(book)).toEqual(before);
+    // The two alternatives side by side, the Director's answer open: every action and field named, nothing dangling (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("asks the Director between the book's version of a file and the alternative's, applying nothing", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor", FILES);
     const drowned = await alternative(book, "Drowned", { [SCENE_A]: scene("001-a", 1, "Mira drowns in the flood.") });
-    mocks.complete = directorPrefers("The author's first scene.");
+    ai.answer(directorPrefers("The author's first scene."));
     show(book);
     const view = await open(drowned.id, "Drowned");
     const file = await waitFor(() => {
@@ -144,9 +148,8 @@ describe("comparing and choosing", () => {
     const before = await everything(book);
     fireEvent.click(await within(file).findByRole("button", { name: t("sandbox.director.ask") }));
     const panel = await within(file).findByRole("group", { name: t("sandbox.director.title") });
-    expect(mocks.complete).toHaveBeenCalledTimes(1);
-    expect(userOf(mocks.complete)).toContain("The author's first scene.");
-    expect(userOf(mocks.complete)).toContain("Mira drowns in the flood.");
+    expect(directorCall().user).toContain("The author's first scene.");
+    expect(directorCall().user).toContain("Mira drowns in the flood.");
     expect(panel).toHaveTextContent(t("sandbox.director.prefers", { version: t("sandbox.director.book") }));
     expect(panel).toHaveTextContent("It keeps the hope of the book.");
     expect(panel).toHaveTextContent(t("sandbox.director.nothingApplied"));
@@ -156,7 +159,8 @@ describe("comparing and choosing", () => {
   it("says when the Director's reply cannot be used, and offers to ask again", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor", FILES);
     const drowned = await alternative(book, "Drowned", { [SCENE_A]: scene("001-a", 1, "Mira drowns in the flood.") });
-    mocks.complete = vi.fn(async () => { throw new Error("The route failed."); });
+    // The provider of the Director's route fails (and the route has no fallback).
+    ai.answer(() => failReply(503, "The route failed."));
     show(book);
     const view = await open(drowned.id, "Drowned");
     const file = await waitFor(() => {
@@ -168,10 +172,11 @@ describe("comparing and choosing", () => {
     fireEvent.click(await within(file).findByRole("button", { name: t("sandbox.director.ask") }));
     const alert = await within(file).findByRole("alert");
     expect(alert).toHaveTextContent(t("sandbox.director.failed"));
-    mocks.complete = directorPrefers("Mira drowns in the flood.");
+    ai.answer(directorPrefers("Mira drowns in the flood."));
     fireEvent.click(within(file).getByRole("button", { name: t("sandbox.director.retry") }));
     const panel = await within(file).findByRole("group", { name: t("sandbox.director.title") });
     expect(panel).toHaveTextContent(t("sandbox.director.prefers", { version: t("sandbox.director.alternative", { title: "Drowned" }) }));
+    expect(ai.calls.map((call) => [call.integration, call.model, call.tool]), "the failed request and the one asked again, both on the Director's route").toEqual([[ROUTED.integration, ROUTED.model, "director_version_choice"], [ROUTED.integration, ROUTED.model, "director_version_choice"]]);
   });
 });
 

@@ -27,7 +27,7 @@ import {
   type ResearchUsage,
   type ResearcherProfile,
 } from "narrarium-engine";
-import { createBrowserAi } from "@/autopilot/browserAi";
+import { createBrowserAi, type BrowserAiUsage } from "@/autopilot/browserAi";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { browserResearchArchive } from "@/research/archive";
 import { browserResearchNetwork } from "@/research/browserNetwork";
@@ -71,7 +71,8 @@ export interface RunDeepResearchInput {
   signal?: AbortSignal;
   onProgress?: (message: string) => void;
   expectedRemoteHeadSha?: string;
-  accountScope: string | null;
+  /** The account the calls belong to (`null`: none). Absent: as the calls of a run — the local workspace. */
+  accountScope?: string | null;
   /** The request's id: its calls carry it (their cost is counted by it) and the report records it. Absent: one is made. */
   correlationId?: string;
   /** Who asked (absent: the author on the page). */
@@ -147,12 +148,23 @@ export function browserResearchHost(settings: AppSettings, options: { internal?:
   };
 }
 
+/** Whose the calls of a research are, for the costs: its book, and its origin (the Director's run is the autopilot's; the Copilot's turn is the Copilot's). */
+export function researchUsageOf(input: Pick<RunDeepResearchInput, "book" | "origin">): BrowserAiUsage {
+  const kind = input.origin?.kind;
+  const origin = kind === "director" || kind === "autopilot" ? { origin: "autopilot" as const } : kind === "copilot" ? { origin: "copilot" as const } : {};
+  return () => ({ bookId: input.book.id, bookName: input.book.name, ...origin });
+}
+
 /** The ports of one research in this browser (or the overrides a test lends). */
 export function browserResearchPorts(input: RunDeepResearchInput, host: ResearchHostOverrides = {}): ResearchPorts {
   const configure = input.overrideIntegrationId && input.overrideModelName ? preferring(input.overrideIntegrationId, input.overrideModelName) : undefined;
-  const ai = createBrowserAi({ settings: input.settings, accountScope: input.accountScope, ...(configure ? { configure } : {}) });
+  // Whose the calls are: the research's book (never the book open in the app), and the run's when the Director asked it (the run's own budget counts them),
+  // the Copilot's turn when the Copilot did; the account is the one said, or — the Director's research, as the run's other calls — the run's.
+  const usage = researchUsageOf(input);
+  const scope = input.accountScope !== undefined ? { accountScope: input.accountScope } : {};
+  const ai = createBrowserAi({ settings: input.settings, ...scope, usage, ...(configure ? { configure } : {}) });
   // An AI-only research is asked only of the models that do not browse the web on their own: the others are not in its configuration at all, fallbacks included.
-  const noWebAi = createBrowserAi({ settings: withoutBrowsingModels(input.settings).settings, accountScope: input.accountScope, ...(configure ? { configure } : {}) });
+  const noWebAi = createBrowserAi({ settings: withoutBrowsingModels(input.settings).settings, ...scope, usage, ...(configure ? { configure } : {}) });
   return {
     ai,
     noWebAi,
@@ -202,6 +214,7 @@ async function runOnServer(route: ResearchServerRoute, input: RunDeepResearchInp
     ...(ask.mode ? { mode: ask.mode } : {}),
     researcher: profile.id,
     researcherFile: researcherFileOf(profile),
+    routes: input.settings.deepSearch.routes,
     language: ask.language,
     requestId: serverRequestId(ask.id),
     origin: { kind: ask.origin.kind === "director" || ask.origin.kind === "copilot" ? ask.origin.kind : "author", ...(ask.origin.runId ? { runId: ask.origin.runId } : {}), ...(ask.origin.round !== undefined ? { round: ask.origin.round } : {}), ...(ask.origin.step ? { step: ask.origin.step } : {}), ...(ask.origin.refs?.length ? { refs: ask.origin.refs } : {}) },

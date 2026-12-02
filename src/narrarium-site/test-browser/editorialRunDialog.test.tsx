@@ -65,10 +65,10 @@ describe.each(["en", "it"] as const)("the launcher of an editorial run (%s)", (l
     await act(async () => { await i18n.changeLanguage(language); });
   });
 
-  it("offers the thirteen presets, each with its explanation, and only the modes of the one chosen", () => {
+  it("offers the fifteen presets, each with its explanation, and only the modes of the one chosen", () => {
     show();
     const presets = within(screen.getByRole("group", { name: t("editorialRuns.dialog.preset.legend") })).getAllByRole("radio");
-    expect(presets).toHaveLength(13);
+    expect(presets).toHaveLength(15);
     expect(presetRadio("chapter-design")).toHaveAccessibleDescription(t("editorialRuns.preset.chapter-design.hint"));
     expect(presetRadio("book-review")).toHaveAccessibleDescription(t("editorialRuns.preset.book-review.hint"));
     // Without a saga, the presets of a saga are there but cannot be chosen, and say why.
@@ -198,6 +198,40 @@ describe("what the launcher sends", () => {
       language: "en",
     });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("offers the Scripting presets among the chapters' ones: the Scripts of a chapter (a planned one too) or of a written scene, their modes, and the voices that take part in Scripting", async () => {
+    // The Poet takes part only in Scripting, the Devil's Advocate only in Design.
+    const team = builtinTeamProfiles("en").map((profile) => (profile.slug === "poet" ? { ...profile, workflows: ["scripting" as const] } : profile.slug === "devils-advocate" ? { ...profile, workflows: ["design" as const] } : profile));
+    const { onStart } = show({ team });
+    const chapters = within(screen.getByRole("group", { name: t("editorialRuns.dialog.preset.legend") })).getAllByRole("radio").map((radio) => (radio.getAttribute("aria-labelledby") ?? "").replace(/^.*-preset-/, "").replace(/-label$/, ""));
+    expect(chapters.slice(chapters.indexOf("chapter-design"), chapters.indexOf("chapter-design") + 6)).toEqual(["chapter-design", "scene-design", "chapter-scripting", "scene-scripting", "chapter-writing", "scene-writing"]);
+    expect(presetRadio("chapter-scripting")).toHaveAccessibleDescription(t("editorialRuns.preset.chapter-scripting.hint"));
+
+    fireEvent.click(presetRadio("chapter-scripting"));
+    expect(optionValues(modeSelect())).toEqual(["create", "complete", "review", "refine", "rewrite", "evaluate"]);
+    expect(optionValues(screen.getByLabelText(t("editorialRuns.dialog.scope.chapter")) as HTMLSelectElement)).toEqual(["1", "2"]);
+    expect(screen.queryByLabelText(t("editorialRuns.dialog.scope.scene"))).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "The Poet" })).toBeEnabled();
+    const devil = screen.getByRole("checkbox", { name: "The Devil's Advocate" });
+    expect(devil).toBeDisabled();
+    expect(devil).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.dialog.participants.unavailable.workflow", { list: t("editorialRuns.dialog.participants.workflow.design") })));
+    type(screen.getByLabelText(t("editorialRuns.dialog.scope.chapter")), "2");
+    fireEvent.click(startButton());
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart.mock.calls[0][0]).toMatchObject({ preset: "chapter-scripting", mode: "create", scope: { kind: "chapter", ref: "chapter:2", chapter: 2, label: "Chapter 2: The Harbour" } });
+    expect(onStart.mock.calls[0][0].participants?.provocateurs).not.toContain("devils-advocate");
+
+    fireEvent.click(presetRadio("scene-scripting"));
+    expect(optionValues(modeSelect())).toEqual(["create", "complete", "review", "refine", "rewrite", "evaluate"]);
+    expect(screen.queryByLabelText(t("editorialRuns.dialog.scope.chapter"))).toBeNull();
+    const scene = screen.getByLabelText(t("editorialRuns.dialog.scope.scene")) as HTMLSelectElement;
+    expect(optionValues(scene)).toEqual(["001-the-gate#001-arrival", "001-the-gate#002-the-bell"]);
+    type(scene, "001-the-gate#002-the-bell");
+    type(modeSelect(), "evaluate");
+    fireEvent.click(startButton());
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(2));
+    expect(onStart.mock.calls[1][0]).toMatchObject({ preset: "scene-scripting", mode: "evaluate", scope: { kind: "scene", ref: "scene:001-the-gate#002-the-bell", chapter: 1, label: "Chapter 1, scene «The Bell»" } });
   });
 
   it("names a scene by its chapter and its file, among the written chapters", async () => {

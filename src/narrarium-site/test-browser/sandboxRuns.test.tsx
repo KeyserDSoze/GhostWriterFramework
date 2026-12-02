@@ -20,6 +20,8 @@ import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
+import { assertProvidersClean } from "./helpers/fakeProvider";
+import { OTHER, familyRoute, useFamilyProvider } from "./helpers/routedProvider";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const NOW = new Date("2026-12-02T10:00:00.000Z");
@@ -86,6 +88,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup();
+  vi.unstubAllGlobals();
+  assertProvidersClean();
   await act(async () => { await i18n.changeLanguage("en"); });
 });
 
@@ -129,6 +133,28 @@ describe("an editorial run in an alternative", () => {
     expect(listed).not.toHaveTextContent(t("sandbox.item.callsUnknown"));
     // And what it changed is listed among the alternative's differences from the book.
     await waitFor(() => expect(view.querySelector(`[data-sandbox-file="${SCENE_A}"]`)).not.toBeNull());
+  });
+
+  it("asks each voice of the run through the route of its family, with the app's own client: the Ghostwriter's version, the readers, the Director (B51)", async () => {
+    // The app's client itself (not the engine's fake model in its place), over a provider faked only at `fetch`: each family routed to its own integration.
+    const { createBrowserAi } = await vi.importActual<typeof import("@/autopilot/browserAi")>("@/autopilot/browserAi");
+    mocks.ai = createBrowserAi();
+    const fake = createFakeAutopilotAi();
+    const ai = useFamilyProvider(["ghostwriter", "director", "reader-evaluation", "brainstormer", "provocateurs", "guardians", "auditors", "review"], (request) => fake.complete({ capability: "", label: "", ...request }));
+    const book = await createLocalOnlyBook("The Glass Harbor", FILES);
+    const one = await createSandbox(base(book), { title: "A tragic ending", now: NOW, createdBy: "author" });
+    show(book);
+    const view = await open(one.id, "A tragic ending");
+    await startRewrite(view);
+    await waitFor(() => expect(view.querySelector("[data-sandbox-drive]")).toHaveAttribute("data-sandbox-drive", "ended"), { timeout: 45_000 });
+    const [run] = await runsIn(book, one.id);
+    expect(run.state.status).toBe("applied");
+    const routeOf = (tool: string) => [...new Set(ai.calls.filter((call) => call.tool === tool).map((call) => `${call.integration}/${call.model}`))];
+    const route = (family: string) => `${familyRoute(family).integration}/${familyRoute(family).model}`;
+    expect(routeOf("editorial_version"), "the Ghostwriter writes the version").toEqual([route("ghostwriter")]);
+    expect(routeOf("editorial_decision"), "the Director decides").toEqual([route("director")]);
+    for (const reading of ["editorial_reading", "editorial_idea_votes"]) for (const used of routeOf(reading)) expect(used, reading).toBe(route("reader-evaluation"));
+    expect(ai.calls.filter((call) => call.integration === OTHER.integration).map((call) => call.tool), "no voice falls back to the default route").toEqual([]);
   });
 
   it("Stop cancels the editorial run: the run is cancelled and nothing of the replies on their way is written", async () => {

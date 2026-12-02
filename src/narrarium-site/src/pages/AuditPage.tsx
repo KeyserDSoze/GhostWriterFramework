@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -63,6 +63,7 @@ import { auditRunBlocker } from "@/narrarium/auditAvailability";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { useRegisterPageSave } from "@/store/saveStore";
 import { resolveUnsavedChanges } from "@/hooks/resolveUnsavedChanges";
+import "@/i18n/audit";
 
 const SEVERITIES = QUALITY_SEVERITIES;
 const CERTAINTIES = QUALITY_CERTAINTIES;
@@ -85,6 +86,7 @@ export function AuditPage() {
   const { branch } = useWorkingBranch(bookId);
   const { book, structure, loading: structureLoading, error: structureError, reload } = useBookStructure(bookId);
   const statusLabel = useFindingStatusLabel();
+  const depthId = useId();
   const token = book ? resolveWorkingCopyToken(book, settings) : "";
   const auditSettings = book ? resolveBookAuditSettings(book) : null;
   // The auditors are the book's, in its language (as the engine reads them for its editorial loops).
@@ -491,9 +493,9 @@ export function AuditPage() {
           </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
             <div className="min-w-40">
-              <Label>{t("audit.depth.label")}</Label>
+              <Label htmlFor={depthId}>{t("audit.depth.label")}</Label>
               <Select value={depth} onValueChange={(value) => setDepth(value as AuditDepth)} disabled={running}>
-                <SelectTrigger className="mt-1.5 bg-background" aria-label={t("audit.depth.label")}><SelectValue /></SelectTrigger>
+                <SelectTrigger id={depthId} className="mt-1.5 bg-background"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="quick">{t("audit.depth.quick")}</SelectItem>
                   <SelectItem value="standard">{t("audit.depth.standard")}</SelectItem>

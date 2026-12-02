@@ -14,6 +14,7 @@ import { effectiveAutoSync, type AutoSyncMode } from "@/account/autoSync";
 import { formatLocalDateTime, formatLocalTime, isLocalToday, isReadableInstant } from "@/lib/formatDateTime";
 import type { CredentialMode } from "@/account/credentialMode";
 import { APP_VERSION } from "@/config/version";
+import "@/i18n/accountSync";
 
 export interface ConnectionCardProps {
   title: string;

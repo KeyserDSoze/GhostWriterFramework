@@ -22,6 +22,7 @@ import { proseToScript, stripFrontmatter, type PipelineSource } from "@/narrariu
 import { commitCanonicalScriptMutation } from "@/narrarium/scriptLedger";
 import { sha256Text } from "@/repository/safeRepositoryMutation";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import { refreshStructureAfterWrite } from "@/writing/refreshStructure";
 
 /** The Ghostwriter's request (it carries the AI client): loaded when the author opens it. */
 const GhostwriterProposalDialog = lazy(() => import("@/components/writing/GhostwriterProposalDialog").then((module) => ({ default: module.GhostwriterProposalDialog })));
@@ -85,7 +86,7 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
       target={writing.source === "script" ? "draft" : "final"}
       ghostwriters={structure?.ghostwriters ?? []}
       {...(structure?.language ? { language: structure.language } : {})}
-      onChanged={() => { setUnitsVersion((value) => value + 1); void reload(); }}
+      onChanged={() => { setUnitsVersion((value) => value + 1); refreshStructureAfterWrite(book, branch, () => void reload()); }}
     />
     </Suspense>
   );

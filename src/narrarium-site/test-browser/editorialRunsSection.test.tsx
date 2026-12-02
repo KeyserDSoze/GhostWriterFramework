@@ -237,6 +237,25 @@ describe.each(["en", "it"] as const)("the editorial runs of the Studio (%s)", (l
     expect(runItem(PAUSED)).not.toHaveTextContent(t("editorialRuns.run.notApplied"));
   });
 
+  it("links the proposal of a Scripting run to its chapter's page in Scripting, where it is compared; a run that only judged the Scripts has none", async () => {
+    const book = await createLocalOnlyBook("The Glass Harbor");
+    const SCRIPTS = "run-iiiiii999";
+    const PLANNED = "run-jjjjjj000";
+    const JUDGED = "run-kkkkkk111";
+    const proposed = (runId: string, chapter: number, label: string) => ({ ...stopRun(runState(runId, T1, { preset: "chapter-scripting", scope: { kind: "chapter", ref: `chapter:${chapter}`, chapter, label } }), "completed_proposed", "completed", "The run proposes a version.", T1), proposed: "cand-r1" });
+    const judged = stopRun(runState(JUDGED, T0, { preset: "scene-scripting", mode: "evaluate", scope: { kind: "scene", ref: "scene:001-the-gate#001-arrival", chapter: 1, label: "Chapter 1, scene «Arrival»" }, participants: { readers: ["standard-general"] } }), "completed_proposed", "completed", "The readers judged the Script.", T0);
+    await seed(book, [proposed(SCRIPTS, 1, "Chapter 1: The Gate"), proposed(PLANNED, 2, "Chapter 2: The Harbour"), judged]);
+    show(book, [{ number: 1, title: "The Gate", slug: "001-the-gate", scenes: [{ slug: "001-arrival", title: "Arrival" }] }]);
+    await waitFor(() => expect(runItems()).toHaveLength(3));
+    const compare = (runId: string) => within(runItem(runId)).queryByRole("link", { name: new RegExp(`^${t("editorialRuns.run.compareScripts")}`) });
+    // A written chapter by its folder, one planned in the Synopsis by its number: the page opens the comparison of the run's proposal.
+    expect(compare(SCRIPTS)).toHaveAttribute("href", `/app/books/${encodeURIComponent(book.book.id)}/scripting/001-the-gate?run=${SCRIPTS}`);
+    expect(compare(PLANNED)).toHaveAttribute("href", `/app/books/${encodeURIComponent(book.book.id)}/scripting/2?run=${PLANNED}`);
+    expect(runItem(SCRIPTS)).toHaveTextContent(t("editorialRuns.run.notApplied"));
+    expect(within(runItem(SCRIPTS)).queryByRole("link", { name: new RegExp(t("editorialRuns.run.compareDrafts")) }), "never the Studio's drafts").toBeNull();
+    expect(compare(JUDGED)).toBeNull();
+  });
+
   it("offers the book's own auditors in the launcher, next to the built-in ones", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor");
     await seed(book, [], [{ path: "auditors/sea-terms.md", content: "---\nname: Sea terms\ndescription: Checks the nautical terms.\ncategories: [terminology]\nscopes: [chapter, scene]\ncontent_types: [prose]\n---\n\nCheck the nautical terms.\n" }]);

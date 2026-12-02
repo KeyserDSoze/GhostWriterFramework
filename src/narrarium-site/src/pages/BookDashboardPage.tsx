@@ -18,6 +18,7 @@ import "@/i18n/readiness";
 import type { Chapter, Paragraph } from "@/types/book";
 import { usePlanningReadiness, type PlanningReadiness } from "@/autopilot/usePlanningReadiness";
 import { useBooksStore } from "@/store/booksStore";
+import "@/i18n/dashboard";
 
 // «Volume N of <saga>»: loaded only for a book that belongs to a saga.
 const SagaVolumeBadge = lazy(() => import("@/components/saga/SagaVolumeBadge").then((module) => ({ default: module.SagaVolumeBadge })));

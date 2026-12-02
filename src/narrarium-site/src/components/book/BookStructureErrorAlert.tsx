@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/authStore";
 import { LEGACY_REPOSITORY_ADOPTION_DECLINED, LEGACY_REPOSITORY_AUTH_REQUIRED, LEGACY_REPOSITORY_CHANGED, LEGACY_REPOSITORY_COPY_CONFLICT, type BookStructureLoadError } from "@/store/booksStore";
+import "@/i18n/bookStructureError";
 
 export function BookStructureErrorAlert({ error, reload }: { error: BookStructureLoadError; reload: () => void }) {
   const { t } = useTranslation();

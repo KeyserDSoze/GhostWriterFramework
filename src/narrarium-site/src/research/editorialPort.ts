@@ -1,5 +1,4 @@
 import { DEFAULT_RESEARCHER_ID, createResearchPort, readResearchArchiveEntry, researchEntryToReport, type ResearcherProfile, type ResearchOutcome, type ResearchPort, type ResearchReport, type ResearchRequestInput, type ServerResearchAnswer, type ServerResearchRequest } from "narrarium-engine";
-import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { browserResearchArchive } from "@/research/archive";
 import { browserResearchHost, browserResearchPorts, researcherFileOf, serverRequestId, siteResearchCapability, type ResearchHostOverrides } from "@/research/engine";
 import { researchersForBook } from "@/research/researchers";
@@ -40,7 +39,7 @@ export function browserResearchPort(input: { book: BookEntry; branch: string; se
       if (!chosen || !chosen.enabled || (request.mode ?? chosen.defaultMode) !== "deep") return local.run(request, options);
       const settings = input.settings();
       const archive = input.host?.archive ?? browserResearchArchive({ book: input.book, branch: input.branch, token: resolveWorkingCopyToken(input.book, settings) });
-      return outcomeOfServer(await researchOnServer(route, serverRequestOf(request, chosen), { archive, ...(options.signal ? { signal: options.signal } : {}) }), chosen);
+      return outcomeOfServer(await researchOnServer(route, { ...serverRequestOf(request, chosen), routes: settings.deepSearch.routes }, { archive, ...(options.signal ? { signal: options.signal } : {}) }), chosen);
     },
   };
 }
@@ -100,7 +99,7 @@ function localResearchPort(input: { book: BookEntry; branch: string; settings: (
         query: request.query,
         depth: request.depth,
         language: request.language,
-        accountScope: localWorkspaceScope(),
+        // The account of its calls is the run's, as for the run's other calls (none is said); the costs are the run's book's and the autopilot's.
         origin: request.origin,
       }, input.host);
     },

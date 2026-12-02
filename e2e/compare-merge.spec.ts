@@ -4,7 +4,9 @@ import { engineModule, filesUnder, openApp, seed, settingsOf, startProvider, wai
 // B28 / A27 — «Merge with a prompt» in the Synopsis, on a book kept on this device, with a stub provider and GitHub out of reach. A draft (B) waits beside
 // the entry of chapter 1 (A); the author asks to merge them, saying what to keep of each. The Director instructs, the Ghostwriter writes C, the Director
 // validates it — three calls of the provider, each with its tool —; C appears as a new draft of the chapter, next to the entry and to B, saying where it
-// comes from; nothing of the Synopsis changes until the author uses C, and then the entry takes C.
+// comes from; nothing of the Synopsis changes until the author uses C, and then the entry takes C. The same for the two alternatives of a Brainstorming
+// run, in the detail of the run in the Studio: C is a proposal of the run's own, with its parents; the author adopts it, and its proposals become accepted
+// ideas of the book's memory — nothing of the Synopsis changes.
 
 test.use({ serviceWorkers: "block" });
 test.setTimeout(180_000);
@@ -43,16 +45,46 @@ function watchGitHub(page: Page): string[] {
 const textOf = async (page: Page, path: string) => (await filesUnder(page, BOOK.repo, path)).find((entry) => entry.path === path)?.text ?? null;
 const bodyOf = (text: string | null) => (text ?? "").replace(/^---[\s\S]*?\n---\n/, "").trim();
 
+// The alternatives of a Brainstorming run, one a round, and what merging them makes.
+const BRAINSTORM_BOOK = { id: "book-compare-brainstorm", repo: "e2e-local-compare-brainstorm", name: "The Glass Harbor" };
+const ONE = { title: "The keeper's lie", summary: "The keeper lies about the boats.", proposals: [{ target: "chapter 1", change: "The keeper says the boats sank in the storm.", why: "A lie to uncover." }] };
+const TWO = { title: "The tide speaks", summary: "The tide tells what happened.", proposals: [{ target: "chapter 2", change: "The tide brings back an oar with the keeper's mark.", why: "A clue." }] };
+const MERGED = { title: "The oar and the lie", summary: "The oar the tide brings back proves the keeper lied.", proposals: [{ target: "chapter 2", change: "The marked oar proves the keeper lied about the storm.", why: "Both ideas at once." }] };
+const BRAINSTORM_PROMPT = "Keep the lie of A and the oar of B.";
+
+/** A book with a Brainstorming run of two rounds, made in Node by the engine (its own fake for the run), each round with its own alternative. */
+async function brainstormBook(): Promise<{ book: SeedBook; runId: string }> {
+  const engine = await engineModule("index.js");
+  const { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
+  const store = new MemoryBookStore({
+    ...seedBookFiles({ title: BRAINSTORM_BOOK.name }),
+    [engine.OUTLINE_BOOK_FILE]: engine.serializeOutlineBook({ body: "A harbour town built on glass hides a lie that the tide will tell.", origin: "author" }),
+    [engine.outlineChapterPath(1)]: engine.serializeOutlineChapter({ number: 1, title: "The Harbour", body: ENTRY, origin: "author" }),
+  });
+  const now = () => new Date("2026-12-01T09:00:00.000Z");
+  const created = await engine.createEditorialRun({ store, now }, { preset: "brainstorm", mode: "create", scope: { kind: "book", ref: "book:self", label: "The book" }, rounds: { count: 2, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } }, { createdBy: "author" });
+  let round = 0;
+  const fake = createFakeAutopilotAi({ reviewVerdict: () => "revise", answer: (request: { json?: { name?: string } }) => (request.json?.name === "editorial_version" ? { unchanged: false, rationale: "A round.", version: (round += 1) === 1 ? ONE : TWO } : undefined) });
+  const state = await engine.driveEditorialRun({ store, ai: (request: unknown) => fake.complete(request), now }, created.state.config.runId);
+  return { book: { ...BRAINSTORM_BOOK, files: store.toObject() }, runId: state.config.runId };
+}
+
 let ai: StubProvider;
 const instructed: string[] = [];
+/** Which merge the provider answers: an entry of the Synopsis, or two alternatives of a Brainstorming run (the specs run one after the other). */
+let merging: "synopsis" | "brainstorm" = "synopsis";
 test.beforeAll(async () => {
   ai = await startProvider({
     answers: {
       merge_director_instructions: (user) => {
         instructed.push(user);
-        return { verdict: "merge", summary: "The night of B and the missing boats of A.", keep_from_a: ["the boats are gone"], keep_from_b: ["the night", "the wrong tide"], instructions: ["Set the arrival at night.", "Keep the boats gone."], constraints: ["The entry is a plan, not prose."], conflicts: [], rationale: "Together they raise the stakes." };
+        return merging === "brainstorm"
+          ? { verdict: "merge", summary: "The lie of A, proved by the oar of B.", keep_from_a: ["the lie"], keep_from_b: ["the oar"], instructions: ["Let the oar prove the lie."], constraints: [], conflicts: [], rationale: "Both ideas at once." }
+          : { verdict: "merge", summary: "The night of B and the missing boats of A.", keep_from_a: ["the boats are gone"], keep_from_b: ["the night", "the wrong tide"], instructions: ["Set the arrival at night.", "Keep the boats gone."], constraints: ["The entry is a plan, not prose."], conflicts: [], rationale: "Together they raise the stakes." };
       },
-      merge_version: () => ({ rationale: "As instructed.", kept_from_a: ["the boats"], kept_from_b: ["the night"], version: { title: "The Harbour at Night", text: C_BODY, design: { goal: "Reach the harbour unseen.", events: ["Mira arrives at night.", "The boats are gone."], ending: "She hides." } } }),
+      merge_version: () => (merging === "brainstorm"
+        ? { rationale: "As instructed.", version: MERGED }
+        : { rationale: "As instructed.", kept_from_a: ["the boats"], kept_from_b: ["the night"], version: { title: "The Harbour at Night", text: C_BODY, design: { goal: "Reach the harbour unseen.", events: ["Mira arrives at night.", "The boats are gone."], ending: "She hides." } } }),
       merge_validation: () => ({ valid: true, problems: [], repair: [], fix_parts: [], rationale: "C follows the instructions and keeps both." }),
     },
   });
@@ -60,6 +92,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await ai.close(); });
 
 test("two versions of an entry are merged with a prompt: Director, Ghostwriter, Director; C appears beside A and B, and the entry takes it only when the author uses it", async ({ page }) => {
+  merging = "synopsis";
   const github = watchGitHub(page);
   const book = await mergeBook();
   await seed(page, settingsOf(ai.url, [book]), [book]);
@@ -118,5 +151,67 @@ test("two versions of an entry are merged with a prompt: Director, Ghostwriter, 
   await expect(drafts.locator(`[data-draft-candidate][data-draft-state='applied']`)).toHaveCount(1, { timeout: 30_000 });
   expect(bodyOf(await textOf(page, "outline/chapters/001.md"))).toBe(C_BODY);
   expect(ai.calls.length, "using C asks no AI").toBe(before);
+  expect(github, "nothing went to GitHub").toEqual([]);
+});
+
+test("two alternatives of a Brainstorming run are merged with a prompt in the detail of the run: C is a proposal of the run's own, and adopting it fills the memory, not the Synopsis", async ({ page }) => {
+  merging = "brainstorm";
+  const github = watchGitHub(page);
+  const { book, runId } = await brainstormBook();
+  await seed(page, settingsOf(ai.url, [book]), [book]);
+  await openApp(page);
+  await page.goto("app/books", { waitUntil: "domcontentloaded" });
+  await waitForAiSettings(page, ai.url);
+  const files = async (prefix: string) => filesUnder(page, BRAINSTORM_BOOK.repo, prefix);
+  const runBefore = await files(`editorial/runs/${runId}/`);
+  const synopsisBefore = await files("outline/");
+
+  // The Studio lists the run; its detail compares its alternatives: round 1 (A) and round 2 (B), side by side.
+  await page.goto(`app/books/${BRAINSTORM_BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
+  const run = page.locator(`[data-editorial-run='${runId}']`);
+  await expect(run).toBeVisible({ timeout: 30_000 });
+  await run.getByRole("button", { name: /^Details/ }).click();
+  const compare = run.locator(`[data-brainstorm-compare='${runId}']`);
+  await expect(compare).toBeVisible({ timeout: 30_000 });
+  await expect(compare.locator("[data-brainstorm-pick='a']")).toHaveValue(`run:${runId}/cand-r1`);
+  await expect(compare.locator("[data-brainstorm-pick='b']")).toHaveValue(`run:${runId}/cand-r2`);
+  await expect(compare.locator("[data-version='a']")).toContainText(ONE.proposals[0].change);
+  await expect(compare.locator("[data-version='b']")).toContainText(TWO.proposals[0].change);
+
+  // Merged with a prompt: three calls, in order; the Director read both alternatives and the prompt.
+  const asked = ai.calls.length;
+  const bar = compare.getByRole("toolbar");
+  await bar.getByRole("button", { name: "Merge with a prompt" }).click();
+  const prompt = compare.locator("[data-version-form='merge']").getByRole("textbox", { name: "What to keep of A and of B" });
+  await expect(prompt).toBeFocused();
+  await prompt.fill(BRAINSTORM_PROMPT);
+  await compare.locator("[data-version-form='merge']").getByRole("button", { name: "Merge", exact: true }).click();
+  await expect(compare.locator("[data-brainstorm-outcome='merged']")).toHaveText("C is ready: a new proposal, next to A and B. Nothing changed in the book.", { timeout: 60_000 });
+  expect(ai.calls.slice(asked).map((call) => call.tool)).toEqual(["merge_director_instructions", "merge_version", "merge_validation"]);
+  expect(instructed.at(-1)).toContain(ONE.proposals[0].change);
+  expect(instructed.at(-1)).toContain(TWO.proposals[0].change);
+  expect(instructed.at(-1)).toContain(BRAINSTORM_PROMPT);
+
+  // C is now B, next to A, saying where it comes from; it is a proposal of the run's own, the run untouched.
+  const made = await files("editorial/candidates/brainstorm/");
+  expect(made).toHaveLength(1);
+  const cId = /([^/]+)\.md$/.exec(made[0].path)![1];
+  await expect(compare.locator("[data-brainstorm-pick='b']")).toHaveValue(`candidate:${cId}`);
+  await expect(compare.locator("[data-version='b']")).toContainText(MERGED.proposals[0].change);
+  await expect(compare.locator("[data-version-provenance='merge'] [data-provenance-prompt]")).toContainText(BRAINSTORM_PROMPT);
+  expect(made[0].text).toMatch(/^origin: merge$/m);
+  expect(made[0].text).toContain(`${runId}/cand-r1`);
+  expect(made[0].text).toContain(`${runId}/cand-r2`);
+  expect(await files(`editorial/runs/${runId}/`)).toEqual(runBefore);
+
+  // Adopted: one click, no AI; its proposal is an accepted idea of the book's memory, and the Synopsis is as it was.
+  const before = ai.calls.length;
+  await bar.getByRole("button", { name: "Adopt B" }).click();
+  await expect(compare.locator("[data-brainstorm-outcome='adopted']")).toHaveText("Adopted: accepted ideas added to the book's memory: 1. Nothing else changed.", { timeout: 30_000 });
+  const [memory] = await files("bible/ideas.yml");
+  expect(memory.text).toContain(MERGED.proposals[0].change);
+  expect(memory.text).toMatch(/accepted/);
+  expect(await files("outline/")).toEqual(synopsisBefore);
+  expect(ai.calls.length, "adopting asks no AI").toBe(before);
   expect(github, "nothing went to GitHub").toEqual([]);
 });

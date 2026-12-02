@@ -1,8 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinAuditors, parseAuditReportFile, qualityTextHash, readAuditorReply, type QualityFinding } from "narrarium-engine";
-
-const ai = vi.hoisted(() => ({ completeToolRouted: vi.fn() }));
-vi.mock("@/assistant/router", async (importOriginal) => ({ ...await importOriginal<typeof import("@/assistant/router")>(), completeToolRouted: ai.completeToolRouted }));
 
 import { auditTextPart, buildAuditTargetText, placeFinding } from "@/auditors/targetText";
 import { findingResolutionRequest, readStatusFilter, statusMatches } from "@/auditors/lifecycle";
@@ -11,11 +8,13 @@ import { formOf, profileOf, validateForm } from "@/auditors/form";
 import { runAudit, updateAuditFinding } from "@/narrarium/audit";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
-import { DEFAULT_SETTINGS } from "@/types/settings";
 import { createLocalOnlyBook, resetLocalWorkspace } from "./helpers/localFirst";
+import { assertProvidersClean } from "./helpers/fakeProvider";
+import { ROUTED, noCallExpected, useRoutedProvider } from "./helpers/routedProvider";
 
 // What the Audit page and the Auditors page rest on, without the pages: the text the auditors read and where their findings go, the auditors a run calls,
-// the request of a finding-resolution run, the form of an auditor, and the statuses the Copilot still sets in the site's words.
+// the request of a finding-resolution run, the form of an auditor, and the statuses the Copilot still sets in the site's words. The AI is faked only at
+// `fetch` (`useRoutedProvider`): the auditor's call is seen going through the Audit's route (B51).
 
 const CHAPTER = "001-the-gate";
 const sceneFile = (slug: string, title: string, body: string) => ({ path: `chapters/${CHAPTER}/${slug}.md`, content: `---\ntype: paragraph\ntitle: ${title}\n---\n\n${body}\n` });
@@ -35,7 +34,11 @@ function read(text: ReturnType<typeof chapterText>, reply: unknown, chunk = text
 
 beforeEach(async () => {
   await resetLocalWorkspace();
-  ai.completeToolRouted.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  assertProvidersClean();
 });
 
 describe("the text the auditors of a chapter read", () => {
@@ -135,14 +138,14 @@ describe("a run of the auditors on a chapter, and the statuses the Copilot sets"
       ONE,
       TWO,
     ]);
-    ai.completeToolRouted.mockResolvedValue({
-      output: { findings: [{ category: "grammar", severity: "medium", certainty: "confirmed", kind: "deterministic", quote: "The harbor slept under the fog.", description: "Fog without article.", why: "", evidence: "", criteria: [] }] },
-      metadata: { requestId: "request-1", task: "audit", provider: "openai", integrationId: "ai", model: "model", inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
-    });
+    const ai = useRoutedProvider("audit", noCallExpected);
+    ai.answer(() => ({ findings: [{ category: "grammar", severity: "medium", certainty: "confirmed", kind: "deterministic", quote: "The harbor slept under the fog.", description: "Fog without article.", why: "", evidence: "", criteria: [] }] }));
     const target = { scope: "chapter" as const, bookId: local.book.id, chapterId: CHAPTER };
-    const report = await runAudit({ accountScope: localWorkspaceScope(), token: local.token, book: local.book, branch: local.branch, structure: local.structure, settings: DEFAULT_SETTINGS, target, auditors: [grammar] });
-    expect(ai.completeToolRouted).toHaveBeenCalledTimes(1);
-    expect(ai.completeToolRouted.mock.calls[0][2]).toBe("audit");
+    const report = await runAudit({ accountScope: localWorkspaceScope(), token: local.token, book: local.book, branch: local.branch, structure: local.structure, settings: ai.settings, target, auditors: [grammar] });
+    // One request, on the whole chapter, through the Audit's route: its integration, its model (B51).
+    expect(ai.calls.map((call) => [call.integration, call.model])).toEqual([[ROUTED.integration, ROUTED.model]]);
+    expect(ai.calls[0].system).toContain("(auditor:grammar-syntax, version");
+    for (const text of ["The gate was open.", "The harbor slept under the fog."]) expect(ai.calls[0].user).toContain(text);
     expect(report.findings).toHaveLength(1);
     expect(report.findings[0]).toMatchObject({ auditor: { id: "auditor:grammar-syntax", version: 1 }, position: { sourcePath: TWO.path, paragraphId: "002-night" } });
 

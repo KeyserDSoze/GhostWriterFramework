@@ -11,6 +11,7 @@ import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { resolveWorkingCopyToken } from "@/types/settings";
 import { createCanonEntity, type EntityKind } from "@/narrarium/canon";
+import "@/i18n/script";
 
 export function CreateCanonInlineDialog({
   bookId,

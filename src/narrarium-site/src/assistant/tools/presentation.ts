@@ -1,5 +1,6 @@
 import i18n from "@/i18n";
 import type { CopilotToolArea, CopilotToolDescriptor } from "./types";
+import "@/i18n/copilotTools";
 
 function normalizeLanguage(language?: string): "it" | "en" {
   return language?.toLowerCase().startsWith("it") ? "it" : "en";

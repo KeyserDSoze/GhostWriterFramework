@@ -25,6 +25,7 @@ import "@/i18n/environments";
 import { WritingChapterPage, WritingHubPage } from "@/pages/WritingHubPage";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
+import { accessibilityProblems } from "./helpers/a11y";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const GATE = "001-gate";
@@ -116,6 +117,8 @@ describe("the hub of Writing", () => {
     expect(within(planned).getByText(t("writing.hub.planned"))).toBeInTheDocument();
     expect(within(planned).queryByRole("link", { name: t("writing.hub.openLabel", { number: 4 }) })).toBeNull();
     expect(await read("autopilot/state.json"), "no autopilot is needed, none is started").toBeNull();
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("lists what the proposals used left to refresh, and refreshes it on demand from the consolidated text (B27)", async () => {

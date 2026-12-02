@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitCompareArrows, Loader2, RefreshCw } from "lucide-react";
-import { BookConflictError, EditorialVersionError, decisionConflictText, loadVersionComparisons, recordAppliedChangeSet, reexaminedMergeProvenance, type BookFileChange, type DecisionConflict, type VersionComparisonRecord, type VersionMergeStep } from "narrarium-engine";
+import { BookConflictError, EditorialVersionError, decisionConflictText, loadVersionComparisons, recordAppliedChangeSet, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type PendingVersionOperation, type VersionComparisonRecord, type VersionMergeResult, type VersionMergeStep } from "narrarium-engine";
 import "@/i18n/compare";
 import "@/i18n/versionActions";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { formatDateTime } from "@/autopilot/format";
 import { askDirectorVersionChoice, type DirectorAsk } from "@/compare/directorChoice";
 import { versionUnitInstructions } from "@/narrarium/unitInstructions";
-import { keepDirectorChoice, mergedInputsChanged, runVersionMerge, runVersionReaders, runVersionRegeneration, type VersionActionsHost } from "@/compare/versionActions";
+import { continueOperation, keepDirectorChoice, loadPendingOperations, mergedInputsChanged, runVersionMerge, runVersionReaders, runVersionRegeneration, type VersionActionsHost } from "@/compare/versionActions";
 import {
   SYNOPSIS_FILTERS,
   combinedChange,
@@ -108,6 +108,9 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const [versionBusy, setVersionBusy] = useState<Record<string, VersionActionId>>({});
   const [progress, setProgress] = useState<Record<string, string>>({});
   const [readers, setReaders] = useState<Record<string, VersionComparisonRecord>>({});
+  // The operations of the Synopsis that stopped half-way (a merge, a regeneration, a reading), listed on the draft they are about, with «Continue».
+  const [pending, setPending] = useState<PendingVersionOperation[]>([]);
+  const [continuing, setContinuing] = useState<string | null>(null);
   const store = useMemo(() => (source ? source.store ?? createBrowserBookStore(book, branch) : null), [source, book, branch]);
   const host = useMemo<VersionActionsHost | null>(() => (store ? { book, branch, store, language } : null), [store, book, branch, language]);
 
@@ -118,7 +121,9 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       const next = await loadSynopsisDrafts(source, language, host ? { inputsChanged: (candidate, provenance) => mergedInputsChanged(host, versionUnitOf(candidate), provenance) } : {});
       // What the readers said is kept in the book: the latest comparison of each draft with its entry is shown again after a reload.
       const kept = store ? await loadVersionComparisons(store).catch(() => []) : [];
+      const stopped = host ? await loadPendingOperations(host).catch(() => []) : [];
       if (mine !== sequence.current) return;
+      setPending(stopped.filter((operation) => operation.level === "design"));
       const latest: Record<string, VersionComparisonRecord> = {};
       for (const record of kept) {
         if (record.judge !== "readers" || record.level !== "design" || record.b.ref.kind !== "candidate" || record.a.ref.kind !== "current") continue;
@@ -259,12 +264,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const say = (candidateId: string, text: string) => setProgress((previous) => ({ ...previous, [candidateId]: text }));
   const stepText = (event: { step: VersionMergeStep["step"]; part?: string }) => (event.step === "materialize" && event.part ? t("versionActions.progress.materializePart", { part: event.part }) : t(`versionActions.progress.${event.step}`));
 
-  const merge = (item: SynopsisDraftItem, ask: VersionMergeAsk) => versionAction(item, "merge", async () => {
-    if (!host) return { kind: "mergeFailed", message: "" };
-    const candidateId = item.candidate.id;
-    const result = await runVersionMerge(host, { unit: versionUnitOf(item.candidate), a: ask.a, b: { kind: "candidate", id: candidateId }, prompt: ask.prompt, mode: ask.mode, brainstormer: ask.brainstormer, by: "author" }, (event) => {
-      if (event.status === "started") say(candidateId, stepText(event));
-    });
+  const mergeOutcome = (result: VersionMergeResult): CardOutcome => {
     switch (result.status) {
       case "completed":
         return { kind: "merged" };
@@ -277,6 +277,16 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       default:
         return { kind: "mergeFailed", message: result.error ?? "" };
     }
+  };
+  const readersOutcome = (record: VersionComparisonRecord): CardOutcome => (record.status === "stale" ? { kind: "readersStale" } : record.status === "failed" ? { kind: "readersFailed", message: record.judgements.map((judgement) => judgement.error).filter(Boolean).join(" ") } : { kind: "readers" });
+
+  const merge = (item: SynopsisDraftItem, ask: VersionMergeAsk) => versionAction(item, "merge", async () => {
+    if (!host) return { kind: "mergeFailed", message: "" };
+    const candidateId = item.candidate.id;
+    const result = await runVersionMerge(host, { unit: versionUnitOf(item.candidate), a: ask.a, b: { kind: "candidate", id: candidateId }, prompt: ask.prompt, mode: ask.mode, brainstormer: ask.brainstormer, by: "author" }, (event) => {
+      if (event.status === "started") say(candidateId, stepText(event));
+    });
+    return mergeOutcome(result);
   });
 
   const regenerate = (item: SynopsisDraftItem, prompt: string) => versionAction(item, "regenerate", async () => {
@@ -293,8 +303,37 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       if (event.status === "started") say(candidateId, t("versionActions.progress.readers", { index: event.index + 1, total: event.total }));
     });
     setReaders((previous) => ({ ...previous, [candidateId]: record }));
-    return record.status === "failed" ? { kind: "readersFailed", message: record.judgements.map((judgement) => judgement.error).filter(Boolean).join(" ") } : { kind: "readers" };
+    return readersOutcome(record);
   });
+
+  /** «Continue» an operation about this draft that stopped: from its next step, never asking again what it saved. */
+  const continueOne = (item: SynopsisDraftItem, operation: PendingVersionOperation) => {
+    const candidateId = item.candidate.id;
+    setContinuing(operation.id);
+    versionAction(item, operation.kind === "merge" ? "merge" : operation.kind === "regeneration" ? "regenerate" : "readers", async () => {
+      if (!host) return { kind: "failed", message: "" };
+      try {
+        const continued = await continueOperation(host, operation, {
+          onStep: (event) => {
+            if (event.status === "started") say(candidateId, stepText(event));
+          },
+          onPart: () => say(candidateId, t("versionActions.progress.regenerate")),
+          onReader: (event) => {
+            if (event.status === "started") say(candidateId, t("versionActions.progress.readers", { index: event.index + 1, total: event.total }));
+          },
+        });
+        if (continued.kind === "merge") return mergeOutcome(continued.result);
+        if (continued.kind === "comparison") {
+          setReaders((previous) => ({ ...previous, [candidateId]: continued.record }));
+          return readersOutcome(continued.record);
+        }
+        return continued.result.status === "completed" || continued.result.status === "stale" ? { kind: "regenerated" } : { kind: "regenerateFailed", message: continued.result.error ?? continued.result.problems.join(" ") };
+      } finally {
+        setContinuing(null);
+      }
+    });
+  };
+  const pendingOf = (item: SynopsisDraftItem) => pending.filter((operation) => operation.refs.some((ref) => sameVersionRef(ref, { kind: "candidate", id: item.candidate.id })));
 
   /** The versions a draft can be merged with (A): the current entry, then the other drafts of its chapter that still say something. */
   const mergeWithOf = (item: SynopsisDraftItem, siblings: readonly SynopsisDraftItem[]): VersionMergeOption[] => [
@@ -535,6 +574,9 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
                         versionBusy={versionBusy[item.candidate.id] ?? null}
                         progress={progress[item.candidate.id] ?? null}
                         readers={readers[item.candidate.id] ?? null}
+                        pending={pendingOf(item)}
+                        continuing={continuing}
+                        onContinue={(operation) => continueOne(item, operation)}
                         onReload={() => {
                           setOutcomes((previous) => without(previous, item.candidate.id));
                           void load();

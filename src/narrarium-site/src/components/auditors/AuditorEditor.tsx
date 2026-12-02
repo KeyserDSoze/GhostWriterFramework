@@ -24,6 +24,7 @@ import { ProfileWarnings } from "@/components/book/ProfileWarnings";
 import { AuditorSummary } from "@/components/auditors/AuditorList";
 import { validateForm, type AuditorForm, type AuditorFormErrors } from "@/auditors/form";
 import type { AuditorOrigin } from "@/auditors/selection";
+import "@/i18n/audit";
 
 const FIELD = "h-10 w-full min-w-0 rounded-md border border-field bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70";
 

@@ -26,6 +26,7 @@ import { slugifyAny } from "@/narrarium/canon";
 import { findOrphanAuditPaths } from "@/narrarium/auditPaths";
 import { useRegisterPageSave } from "@/store/saveStore";
 import { resolveUnsavedChanges } from "@/hooks/resolveUnsavedChanges";
+import "@/i18n/readerPersonas";
 
 export function ReaderPersonasPage() {
   const { bookId } = useParams<{ bookId: string }>();

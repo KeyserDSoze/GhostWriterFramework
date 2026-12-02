@@ -36,6 +36,9 @@ import type { RoutedLlmRunMetadata } from "@/assistant/router";
 import { commitCanonicalScriptMutation } from "@/narrarium/scriptLedger";
 import { sha256Text } from "@/repository/safeRepositoryMutation";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import { refreshStructureAfterWrite } from "@/writing/refreshStructure";
+import "@/i18n/readerEvaluations";
+import "@/i18n/script";
 
 /** The Ghostwriter's request (it carries the AI client): loaded when the author opens it. */
 const GhostwriterProposalDialog = lazy(() => import("@/components/writing/GhostwriterProposalDialog").then((module) => ({ default: module.GhostwriterProposalDialog })));
@@ -927,7 +930,7 @@ export function WorkspaceDocPage() {
           target={workspaceKind === "script" ? "draft" : "final"}
           ghostwriters={structure?.ghostwriters ?? []}
           {...(structure?.language ? { language: structure.language } : {})}
-          onChanged={() => void reload()}
+          onChanged={() => refreshStructureAfterWrite(book, branch, () => void reload())}
         />
         </Suspense>
       )}

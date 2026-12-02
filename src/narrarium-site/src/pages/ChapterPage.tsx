@@ -68,6 +68,7 @@ import { FrozenChangeNotice, FrozenChapterBar } from "@/components/frozen/Frozen
 import { useFrozenChapter } from "@/components/frozen/useFrozenChapter";
 import { planningHref } from "@/autopilot/pageRoute";
 import { editorialRunHref } from "@/editorial/links";
+import { refreshStructureAfterWrite } from "@/writing/refreshStructure";
 
 const ProseDraftsCompare = lazy(() => import("@/components/compare/ProseDraftsCompare"));
 const ChapterNetworkPanel = lazy(() => import("@/components/network/ChapterNetworkPanel").then((module) => ({ default: module.ChapterNetworkPanel })));
@@ -576,7 +577,11 @@ export function ChapterPage() {
           branch={branch}
           chapter={{ slug: chapter.slug, number: Number.parseInt(chapter.slug, 10) || undefined, title: chapter.title }}
           language={structure?.language}
-          onChanged={() => void reload()}
+          onChanged={() => {
+            // In place: the page stays, and the panel with what it just said (A73, A74). A proposal may carry the chapter's own text: chapter.md is read again.
+            titleLoadedRef.current = "";
+            refreshStructureAfterWrite(book, branch, () => void reload());
+          }}
           onRemake={(target) => {
             // A stale draft is made again by a new editorial run from the active entry: the Studio follows it.
             const number = target.number ?? Number.parseInt(target.slug, 10);

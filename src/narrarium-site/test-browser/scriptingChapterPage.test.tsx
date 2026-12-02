@@ -212,6 +212,40 @@ describe("the Scripting page of a chapter", () => {
     expect(prose(), "no prose is written").toEqual(proseAtStart);
   });
 
+  it("opens the proposal of a Scripting run the address names (the link of the Studio's runs), and says when the run left none", async () => {
+    // A Scripting run of chapter 1, carried out by the engine: its version is a proposal of the chapter's Scripts, made by the run.
+    const { createEditorialRun, driveEditorialRun } = await import("narrarium-engine");
+    const created = await createEditorialRun({ store: mocks.store, now: () => new Date() }, { preset: "chapter-scripting", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1: Arrival" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] } }, { createdBy: "author" });
+    const runId = created.state!.config.runId;
+    await driveEditorialRun({ store: mocks.store, ai: (call) => mocks.ai.complete(call), now: () => new Date() }, runId);
+    const manifest = [...mocks.store.files].find(([path, content]) => /^editorial\/candidates\/script\/[^/]+\/candidate\.md$/.test(path) && content.includes(`run: ${runId}`));
+    expect(manifest, "the run left a proposal of the Scripts").toBeDefined();
+    const candidateId = manifest![0].split("/")[3];
+    renderAt(`${ROOT}/scripting/${SLUG}?run=${runId}`);
+    await screen.findByRole("heading", { level: 1, name: t("scripting.page.title", { number: 1, title: "Arrival" }) }, { timeout: 5000 });
+    const compare = await present(() => document.querySelector<HTMLElement>("[data-script-compare]"));
+    expect(compare.dataset.scriptCompare).toBe(candidateId);
+    expect(document.getElementById(`script-proposal-${candidateId}`)).toContainElement(compare);
+    cleanup();
+
+    renderAt(`${ROOT}/scripting/${SLUG}?run=run-nothing00`);
+    expect(await screen.findByText(t("scripting.proposals.noneOfRun", { run: "run-nothing00" }), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(document.querySelector("[data-script-compare]")).toBeNull();
+  });
+
+  it("«Start a Scripting run» asks the preset's voices of the team that take part in Scripting: one that takes part only in Design is not asked", async () => {
+    await mocks.store.commit([{ path: "provocateurs/devils-advocate.md", content: "---\nworkflows: [design]\n---\n", expectedHash: null }], "a voice only for Design");
+    await openChapter();
+    await act(async () => { fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.run") })); });
+    await waitFor(() => expect(screen.getByText(t("scripting.outcome.runStarted"))).toBeInTheDocument(), { timeout: 15000 });
+    const run = [...mocks.store.files].find(([path]) => /^editorial\/runs\/[^/]+\/run\.json$/.test(path));
+    const { config } = JSON.parse(run![1]);
+    expect(config.preset).toBe("chapter-scripting");
+    expect(config.participants.provocateurs).not.toContain("devils-advocate");
+    expect(config.participants.provocateurs.length).toBeGreaterThan(0);
+    expect(mocks.ai.calls.some((call) => call.label === "editorial:provocateur:devils-advocate")).toBe(false);
+  });
+
   it("B11: a planned chapter gets its Scripts from its entry, in the folder of its Scripts, and no prose", async () => {
     await openChapter(2, "The Storm", 2);
     fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.generate") }));

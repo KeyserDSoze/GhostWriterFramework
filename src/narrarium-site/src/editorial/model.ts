@@ -99,6 +99,17 @@ export function endedWithDrafts(state: EditorialRunState): boolean {
   return DRAFTED.has(editorialPreset(state.config.preset).payload);
 }
 
+/**
+ * The chapter whose page in Scripting compares the proposal a run of the Scripting left (its Scripts are always a proposal in the Scripting's own folder,
+ * `editorial/candidates/script/`): a run of a Scripting preset that made a version and ended without applying it; `null` otherwise (a run that only
+ * judged the Scripts made none).
+ */
+export function scriptingProposalChapter(state: EditorialRunState): number | null {
+  if (!(EDITORIAL_PRESETS as readonly string[]).includes(state.config.preset) || editorialPreset(state.config.preset).payload !== "script") return null;
+  if ((state.status !== "completed_proposed" && state.status !== "approved") || !state.proposed) return null;
+  return typeof state.config.scope.chapter === "number" ? state.config.scope.chapter : null;
+}
+
 /** What reached the book, in words to come: approved by the Director (a proposal), proposed, applied, applied and verified, or nothing. */
 export type EditorialBookOutcome = "approved" | "proposed" | "applied" | "verified" | "nothing";
 

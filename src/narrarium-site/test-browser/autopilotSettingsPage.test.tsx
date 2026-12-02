@@ -617,6 +617,8 @@ describe("the profiles used", () => {
     render(<Page />);
     const links = within(profiles()).getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual([`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`]);
+    // Each named in words this page has loaded (the Brainstormer's page's own texts come only with that page: its key would show here).
+    expect(links.map((link) => link.textContent)).toEqual([t("director.title"), t("nav.brainstormer"), t("ghostwriters.title"), t("evaluationStyle.title"), t("readerPersonas.title")]);
     await waitFor(() => expect(status("director.title")).toBe("present"));
     expect(within(row("director.title")).getByText(t("autopilot.config.profiles.status.present"))).toBeInTheDocument();
     expect(status("ghostwriters.title")).toBe("default");

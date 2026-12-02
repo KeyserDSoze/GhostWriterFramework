@@ -1,7 +1,8 @@
-import { bookSagaRef, loadBookSnapshot, sagaContextProvider, type BookStore, type EditorialRunRequest } from "narrarium-engine";
+import { bookSagaRef, editorialPreset, editorialPresetWorkflow, loadBookSnapshot, sagaContextProvider, type BookStore, type EditorialRunRequest, type TeamFamily } from "narrarium-engine";
 import type { GenerateSceneScriptsRequest, GenerateSceneScriptsResult, ScriptingChapterView, ScriptCandidate, ScriptComparison, ScriptCompareBlock, ScriptPromotion } from "narrarium-engine/script";
 import { createBrowserAi } from "@/autopilot/browserAi";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
+import { offeredTeam, presetDefaults, teamRef } from "@/editorial/form";
 import { loadEditorialRoom, startEditorialRun, type StartedEditorialRun } from "@/editorial/runs";
 import type { BookEntry } from "@/types/settings";
 
@@ -156,10 +157,17 @@ export async function askAboutScripts(host: ScriptingHost, input: { chapter: num
   return startEditorialRun({ book: host.book, branch: host.branch, request });
 }
 
-/** «Start a Scripting run» on a chapter: the room discusses, the Ghostwriter writes, the readers and the Director judge; its proposal waits for the author. */
+/**
+ * «Start a Scripting run» on a chapter: the room discusses, the Ghostwriter writes, the readers and the Director judge; its proposal waits for the author.
+ * The voices of the team are the preset's that take part in the Scripting (as the launcher offers them): one turned off, or only for another workflow, is
+ * not asked.
+ */
 export async function startScriptingRun(host: ScriptingHost, input: { chapter: number; title: string; objective?: string }): Promise<StartedEditorialRun> {
   const room = await loadEditorialRoom(host.book, host.branch, host.language).catch(() => null);
   const readers = room?.readers.filter((reader) => reader.enabled).slice(0, 2).map((reader) => reader.slug) ?? [];
+  const defaults = presetDefaults("chapter-scripting");
+  const workflow = editorialPresetWorkflow(editorialPreset("chapter-scripting"));
+  const voices = (family: TeamFamily, chosen: readonly string[]) => (room ? offeredTeam(room.team, family, workflow).map(teamRef).filter((ref) => chosen.includes(ref)) : [...chosen]);
   return startEditorialRun({
     book: host.book,
     branch: host.branch,
@@ -167,7 +175,7 @@ export async function startScriptingRun(host: ScriptingHost, input: { chapter: n
       preset: "chapter-scripting",
       scope: { kind: "chapter", ref: `chapter:${input.chapter}`, chapter: input.chapter, label: `Chapter ${input.chapter}: ${input.title}` },
       ...(input.objective?.trim() ? { objective: input.objective.trim() } : {}),
-      participants: { readers: readers.length ? readers : ["standard-general"] },
+      participants: { provocateurs: voices("provocateur", defaults.provocateurs), guardians: voices("guardian", defaults.guardians), ...(defaults.guardianDialogue ? { guardianDialogue: true } : {}), readers: readers.length ? readers : ["standard-general"] },
     },
   });
 }

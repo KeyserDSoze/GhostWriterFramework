@@ -106,6 +106,26 @@ describe("a run on a personal server older than this release", () => {
     expect(server.count("startAutopilot")).toBe(1);
   });
 
+  // The safety the per-feature checks gave before D9 (§30): an older server did not know the limits of a run, the locks or the frozen chapters, so a run
+  // started there with a limit would go on spending. The gate refuses every start on it, a limited one first among them, before anything is sent.
+  it("refuses a run limited to one step or one chapter as well, and with its money cap: nothing reaches the server that would not honour them", async () => {
+    server.serverVersion = OLD;
+    for (const start of [() => runtime.runOne(BOOK.id, "step"), () => runtime.runOne(BOOK.id, "chapter"), () => runtime.start(BOOK.id, { limits: { steps: 3 }, options: { ...OPTIONS, budgetLimit: 0.5 } })]) {
+      await expect(start()).rejects.toBeInstanceOf(ServerUpdateRequiredError);
+    }
+    expect(server.count("startAutopilot")).toBe(0);
+    expect(server.started).toEqual([]);
+  });
+
+  it("still lets the author stop a run that is already there, at once or after its step, and take the pause back: stopping is never gated", async () => {
+    await runtime.start(BOOK.id, { brief: BRIEF, options: OPTIONS });
+    expect(server.count("startAutopilot")).toBe(1);
+    // The server is found older than this release while its run goes on (it was replaced by an older install, or this app was updated first).
+    server.serverVersion = OLD;
+    for (const mode of ["after-step", "cancel", "now"] as const) await runtime.pause(BOOK.id, mode);
+    expect(server.paused).toEqual(["after-step", "cancel", "now"]);
+  });
+
   it("does not move a book there, nor pass a running one: nothing is sent and nothing is paused; the browser stays available", async () => {
     useBook(BOOK);
     server.serverVersion = OLD;

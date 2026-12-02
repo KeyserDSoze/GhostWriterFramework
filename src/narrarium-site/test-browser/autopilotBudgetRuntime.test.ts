@@ -182,4 +182,20 @@ describe("a budget stops the autopilot through the engine's own cap", () => {
     expect(sent.options?.budgetLimit, "what the ledger says is left, 3.5, added to the 0 the book has cost for the autopilot").toBe(3.5);
     expect(sent.options?.readers, "the other options go as they were").toBe(false);
   });
+
+  // The editorial runs of the launcher, of «Work on what exists» and of the Copilot are carried out by this autopilot: the budgets bind them as they bind
+  // a run of the autopilot (the money-vs-budget check of the removed design dialog, designDialogBudget, on the editorial engine; A41, §20).
+  it("binds the editorial runs the autopilot carries out: their start goes with the cap, and is refused when the budgets are used up", async () => {
+    budgets({ books: { [BOOK.id]: { USD: { total: 5 } } } }, [{ bookId: BOOK.id, source: "autopilot", cost: 1.5 }]);
+    useBook(SERVER_BOOK, { costBudgets: { books: { [BOOK.id]: { USD: { total: 5 } } } }, costCurrency: "USD" });
+    await runtime.start(BOOK.id, { editorial: { runs: ["run-0000000001"] } });
+    const sent = server.started[0] as { editorial?: { runs?: string[] }; options?: { budgetLimit?: number } };
+    expect(sent.editorial?.runs).toEqual(["run-0000000001"]);
+    expect(sent.options?.budgetLimit).toBe(3.5);
+
+    budgets({ global: { USD: { month: 0.1 } } }, [{ bookId: "book-2", source: "copilot", cost: 0.1 }]);
+    const refused = await runtime.start(BOOK.id, { editorial: { runs: ["run-0000000002"] } }).catch((error: unknown) => error);
+    expect((refused as { code?: string }).code).toBe("budget-used-up");
+    expect(savedState(), "nothing was started in this browser").toBeNull();
+  });
 });

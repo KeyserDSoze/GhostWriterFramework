@@ -9,6 +9,8 @@ import autopilotEn from "../src/i18n/locales/autopilot.en.ts";
 import autopilotIt from "../src/i18n/locales/autopilot.it.ts";
 import routingEn from "../src/i18n/locales/aiRouter.en.ts";
 import routingIt from "../src/i18n/locales/aiRouter.it.ts";
+import settingsEn from "../src/i18n/locales/settings.en.ts";
+import settingsIt from "../src/i18n/locales/settings.it.ts";
 
 /** @typedef {Record<string, any>} Tree */
 
@@ -55,8 +57,9 @@ test("every text the costs components and the dashboard ask for exists in both l
     for (const entry of entries) await walk(`${path}/${entry.name}`);
   };
   for (const root of roots) await walk(root);
-  const entry = new Map([...leaves(entryEn), ...leaves(autopilotEn), ...leaves(routingEn)]);
-  const entryItalian = new Map([...leaves(entryIt), ...leaves(autopilotIt), ...leaves(routingIt)]);
+  // The entry's texts, with those of the views the components belong to: the autopilot, the Router and the settings pages (`@/i18n/settings`).
+  const entry = new Map([...leaves(entryEn), ...leaves(autopilotEn), ...leaves(routingEn), ...leaves(settingsEn)]);
+  const entryItalian = new Map([...leaves(entryIt), ...leaves(autopilotIt), ...leaves(routingIt), ...leaves(settingsIt)]);
   const exists = (tree, key) => tree.has(key) || (tree.has(`${key}_one`) && tree.has(`${key}_other`));
   const missing = [];
   for (const path of files) {

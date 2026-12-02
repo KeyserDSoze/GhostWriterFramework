@@ -29,6 +29,7 @@ import { accountTeamProfiles, parseTeamProfile } from "narrarium-engine";
 import { useSaveStore } from "@/store/saveStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { BookEntry } from "@/types/settings";
+import { accessibilityProblems } from "./helpers/a11y";
 
 // The two pages of the editorial team (mandate 2 §4, B35, B36): the Provocateurs and the Guardians, each its own family, turned on and off, changed, given
 // workflows, created into the book or the account, imported; the old voices («Fuori dal coro», `wildcards/`, `settings.wildcards`) read until the author
@@ -104,6 +105,8 @@ describe("the pages of the Provocateurs and the Guardians", () => {
     expect(row("guardian", "The Author's Advocate")).toBeInTheDocument();
     expect(row("guardian", "The Plot Weaver")).toBeInTheDocument();
     expect(within(list("guardian")).queryByRole("button", { name: /^The Devil's Advocate/ })).toBeNull();
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("turns a Guardian off in the book with a file of its own, changes its mandate and its workflows, and shows the router task it is asked through", async () => {

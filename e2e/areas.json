@@ -31,7 +31,7 @@
   "e2e/long-context.spec.ts": ["copilot"],
   "e2e/long-paste.spec.ts": ["copilot"],
   "e2e/mobile-header.spec.ts": ["shell"],
-  "e2e/mobile-layout.spec.ts": ["shell"],
+  "e2e/mobile-layout.spec.ts": ["shell", "synopsis", "review"],
   "e2e/page-copilot.spec.ts": ["copilot"],
   "e2e/paragraph-sync.spec.ts": ["sync", "books", "shell"],
   "e2e/prompt-caching.spec.ts": ["ai"],

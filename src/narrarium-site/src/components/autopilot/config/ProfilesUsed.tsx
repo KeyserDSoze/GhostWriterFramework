@@ -17,7 +17,7 @@ type ProfileKey = "director" | "brainstormer" | "ghostwriters" | "evaluationStyl
 
 const PROFILES: Array<{ key: ProfileKey; titleKey: string; path: string; files?: RegExp }> = [
   { key: "director", titleKey: "director.title", path: "director", files: /^(?:director\.md|directors\/)/ },
-  { key: "brainstormer", titleKey: "brainstormerPage.title", path: "brainstormer", files: /^(?:brainstormer\.md|brainstormers\/)/ },
+  { key: "brainstormer", titleKey: "nav.brainstormer", path: "brainstormer", files: /^(?:brainstormer\.md|brainstormers\/)/ },
   { key: "ghostwriters", titleKey: "ghostwriters.title", path: "ghostwriters", files: /^ghostwriters\// },
   { key: "evaluationStyle", titleKey: "evaluationStyle.title", path: "evaluation-style", files: /^(?:evaluation-guidelines\.md|evaluation-styles\/)/ },
   { key: "readers", titleKey: "readerPersonas.title", path: "simulated-readers", files: /^personas\// },

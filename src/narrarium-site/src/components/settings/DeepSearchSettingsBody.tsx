@@ -10,6 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/components/ui/use-toast";
 import type { AppSettings, ResearchProviderId, ResearchRoutableIntent } from "@/types/settings";
 import { allResearchProviders, providersForIntent } from "@/research/providers";
+import "@/i18n/settings";
 
 export function DeepSearchSettingsBody({ settings, patchSettings, credentialsDisabled = false }: { settings: AppSettings; patchSettings: (patch: Partial<AppSettings>) => void; credentialsDisabled?: boolean }) {
   const { t } = useTranslation();

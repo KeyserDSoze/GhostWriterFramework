@@ -23,6 +23,7 @@ import { repositoryErrorDescription } from "@/repository/repositoryError";
 import { extractMarkdownImages, normalizeReaderLineBreaks, splitMarkdown } from "@/narrarium/readerText";
 import { useReaderAnnotations } from "@/components/annotations/reader/useReaderAnnotations";
 import { sceneSlugOfPath, type ReaderScene } from "@/components/annotations/reader/useLocatedAnnotations";
+import "@/i18n/reader";
 
 const PAGE_GAP = 32;
 

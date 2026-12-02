@@ -1,8 +1,8 @@
-import { useId, useState, type ReactNode } from "react";
+import { Suspense, lazy, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BookOpenCheck, Eye, EyeOff, Gavel, Lightbulb, Loader2, MessageSquareQuote, ShieldAlert, Telescope, TrendingDown, TrendingUp, Users } from "lucide-react";
-import { renderPayload, type EditorialCandidate, type EditorialDirectorDecision, type EditorialIdea, type EditorialReaderJudgement, type EditorialRunState } from "narrarium-engine";
+import { BookOpenCheck, Eye, EyeOff, Gavel, Lightbulb, Loader2, MessageSquareQuote, ShieldAlert, Target, Telescope, TrendingDown, TrendingUp, Users } from "lucide-react";
+import { editorialRoundCriteria, renderPayload, type EditorialCandidate, type EditorialDirectorDecision, type EditorialIdea, type EditorialReaderJudgement, type EditorialRunState } from "narrarium-engine";
 import "@/i18n/editorial";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,9 @@ import { loadRunVersions, type EditorialVersionFile } from "@/editorial/runs";
 import { bookOutcome, lastCandidate, researchHref, roundCandidates, roundNumbers, scoreTrend, unfinishedSteps } from "@/editorial/model";
 import type { BookEntry } from "@/types/settings";
 
+// The alternatives of a Brainstorming run in the universal comparison (B28): loaded with the detail of such a run only.
+const BrainstormVersionsCompare = lazy(() => import("@/components/compare/BrainstormVersionsCompare"));
+
 export interface EditorialRunViewProps {
   book: BookEntry;
   branch: string;
@@ -22,6 +25,8 @@ export interface EditorialRunViewProps {
   /** The names of the participants by slug (the wildcards and the readers of the book), when they are known; else the run's own, or the slug. */
   names?: ReadonlyMap<string, string>;
   id?: string;
+  /** The author's answer to a research that waits for her authorisation (absent: the detail only shows that it waits). */
+  onResearchAnswer?: (requestId: string, answer: "approve" | "refuse") => Promise<void>;
 }
 
 function list<T>(value: readonly T[] | undefined | null): readonly T[] {
@@ -39,13 +44,14 @@ function Block({ id, title, icon, children, note }: { id: string; title: string;
 }
 
 /**
- * The detail of one editorial run: how it was configured and the human input it worked from (as given, apart from the simulated readers), the Director's
- * score round by round, the regressions (a round whose version came out worse, set aside), then round by round the version (with its reasons, kept or
- * changed, shown on request), the ideas and findings by role and author with their ids, the simulated readers' readings apart from their votes on the
- * ideas, the auditors' findings, the Director's decision, the research and every step skipped or failed with its reason; then how the run ended and what
- * reached the book (approved by the Director is a proposal; only applied is in the book), the best version observed and the last one, and what it used.
+ * The detail of one editorial run: how it was configured (its targets included) and the human input it worked from (as given, apart from the simulated
+ * readers), the Director's score round by round, the regressions (a round whose version came out worse, set aside), then round by round the version (with
+ * its reasons, kept or changed, shown on request), the ideas and findings by role and author with their ids, the simulated readers' readings (each criterion
+ * of the level's rubric with its reason) apart from their votes on the ideas, the rubric of the round against the targets, the auditors' findings, the
+ * Director's decision, the research and every step skipped or failed with its reason; then how the run ended and what reached the book (approved by the
+ * Director is a proposal; only applied is in the book), the best version observed and the last one, and what it used.
  */
-export function EditorialRunView({ book, branch, state, names, id }: EditorialRunViewProps) {
+export function EditorialRunView({ book, branch, state, names, id, onResearchAnswer }: EditorialRunViewProps) {
   const { t } = useTranslation();
   const generated = useId();
   const base = id ?? generated;
@@ -72,6 +78,8 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
   }
   const nameOf = (slug: string) => known.get(slug) ?? slug;
   const role = (value: string) => t(`editorialRuns.role.${value}`, { defaultValue: value });
+  /** A criterion of a rubric by its name in the interface; one of the author's own as it is written. */
+  const criterionName = (criterion: string) => t(`editorialRuns.criterion.${criterion}`, { defaultValue: criterion.replace(/_/g, " ") });
 
   const showVersion = async (key: string, candidateId: string) => {
     if (shown.has(key)) {
@@ -217,8 +225,56 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
       <p><span className="font-medium">{judgement.name || nameOf(judgement.reader)}</span>{" · "}{judgement.score !== null && judgement.score !== undefined ? voteText(judgement.score) : t("editorialRuns.view.noVote")}</p>
       {judgement.reaction && <p>{judgement.reaction}</p>}
       {list(judgement.notes).length > 0 && <ul className="list-disc pl-5 text-muted-foreground">{list(judgement.notes).map((note, index) => <li key={index}>{note}</li>)}</ul>}
+      {/* The rubric of the level, criterion by criterion, each with the reader's reason (§3.1). */}
+      {list(judgement.criteria).length > 0 && (
+        <ul data-editorial-reading-criteria="" className="space-y-0.5 pl-3">
+          {list(judgement.criteria).map((entry) => (
+            <li key={entry.criterion}>
+              <span className="font-medium">{criterionName(entry.criterion)}</span>{": "}{typeof entry.score === "number" ? voteText(entry.score) : t("editorialRuns.view.criterionUnscored")}
+              {entry.note && <span className="text-muted-foreground">{` — ${entry.note}`}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   ));
+
+  /** The criteria of a round against the run's targets: the readers' average, the Director's score, the target and whether it is reached. */
+  const criteriaBlock = (number: number) => {
+    const measures = editorialRoundCriteria(state, number).filter((measure) => measure.readers !== null || measure.director !== null || measure.target !== undefined);
+    if (!measures.length) return null;
+    const id = `${base}-r${number}-criteria`;
+    return (
+      <Block id={id} title={t("editorialRuns.view.criteria")} note={t("editorialRuns.view.criteriaNote")} icon={<Target className="h-4 w-4 text-primary" aria-hidden="true" />}>
+        <div className="overflow-x-auto">
+          <table aria-labelledby={id} className="w-full min-w-[22rem] text-left text-sm">
+            <thead>
+              <tr className="border-b border-layer text-muted-foreground">
+                <th scope="col" className="py-1 pr-3 font-medium">{t("editorialRuns.view.criteriaCriterion")}</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{t("editorialRuns.view.criteriaReaders")}</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{t("editorialRuns.view.criteriaDirector")}</th>
+                <th scope="col" className="py-1 font-medium">{t("editorialRuns.view.criteriaTarget")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {measures.map((measure) => (
+                <tr key={measure.criterion} data-editorial-criterion={measure.criterion} {...(measure.target !== undefined ? { "data-reached": measure.reached ? "yes" : "no" } : {})} className="border-b border-layer last:border-0">
+                  <th scope="row" className="py-1 pr-3 font-medium">{criterionName(measure.criterion)}</th>
+                  <td className="py-1 pr-3">{measure.readers !== null ? t("editorialRuns.view.criteriaAverage", { score: voteText(measure.readers), count: measure.readerCount }) : t("editorialRuns.view.noScore")}</td>
+                  <td className="py-1 pr-3">{measure.director !== null ? voteText(measure.director) : t("editorialRuns.view.noScore")}</td>
+                  <td className="py-1">
+                    {measure.target === undefined ? t("editorialRuns.view.criteriaNoTarget") : measure.reached
+                      ? t("editorialRuns.view.criteriaReached", { target: voteText(measure.target) })
+                      : <span className="font-medium text-amber-900 dark:text-amber-200">{measure.score === null ? t("editorialRuns.view.criteriaUnknown", { target: voteText(measure.target) }) : t("editorialRuns.view.criteriaShort", { target: voteText(measure.target), score: voteText(measure.score) })}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Block>
+    );
+  };
 
   const numbers = roundNumbers(state);
   const last = numbers[numbers.length - 1];
@@ -240,6 +296,11 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
     config.rounds?.mode === "exact" ? t("editorialRuns.view.roundsExact", { count: config.rounds.count }) : t("editorialRuns.view.roundsUpTo", { count: config.rounds?.count ?? 0 }),
     ...(config.rounds?.forceFinalDecision ? [t("editorialRuns.view.finalDecision")] : []),
     ...(list(config.participants?.readers).length ? [readerRounds > 0 ? t("editorialRuns.view.readerRounds", { count: readerRounds }) : t("editorialRuns.view.noReaderRounds")] : []),
+  ].join(", ");
+  // The targets of the run (§3.1): the Director's vote, and those of the criteria, by their names.
+  const targets = [
+    ...(typeof config.targets?.score === "number" ? [t("editorialRuns.view.targetScore", { score: voteText(config.targets.score) })] : []),
+    ...Object.entries(config.targets?.criteria ?? {}).map(([criterion, target]) => t("editorialRuns.view.targetCriterion", { criterion: criterionName(criterion), target: voteText(target) })),
   ].join(", ");
   const budget = [
     t("editorialRuns.view.maxCalls", { count: config.limits?.maxCalls ?? 0 }),
@@ -272,6 +333,12 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
           <dd>{roundsText}</dd>
           <dt className="font-medium text-muted-foreground">{t("editorialRuns.view.participants")}</dt>
           <dd>{participants.join(", ")}</dd>
+          {targets && (
+            <>
+              <dt className="font-medium text-muted-foreground">{t("editorialRuns.view.targets")}</dt>
+              <dd data-editorial-targets="">{targets}</dd>
+            </>
+          )}
           <dt className="font-medium text-muted-foreground">{t("editorialRuns.view.apply")}</dt>
           <dd>{t(`editorialRuns.apply.${config.apply}.label`, { defaultValue: config.apply })}</dd>
           <dt className="font-medium text-muted-foreground">{t("editorialRuns.view.budget")}</dt>
@@ -388,6 +455,7 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
                   </ul>
                 </Block>
               )}
+              {criteriaBlock(number)}
               {auditorFindings.length > 0 && <Block id={`${key}-auditors`} title={t("editorialRuns.view.auditors")} icon={<ShieldAlert className="h-4 w-4 text-primary" aria-hidden="true" />}>{byAuthor(auditorFindings)}</Block>}
               {record?.decision && decisionBlock(record.decision, `r${number}-decision`, t("editorialRuns.view.directorDecision"))}
               {record?.final && decisionBlock(record.final, `r${number}-final`, t("editorialRuns.view.directorFinal"))}
@@ -399,7 +467,7 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
                       return (
                         <li key={request.id} data-editorial-research={request.status} className="space-y-0.5">
                           <p><span className="font-medium">{request.query}</span>{" · "}{t(`editorialRuns.researchStatus.${request.status}`, { defaultValue: request.status })}</p>
-                          <ResearchRequestFacts request={request} />
+                          <ResearchRequestFacts request={request} {...(onResearchAnswer ? { onAnswer: (answer: "approve" | "refuse") => onResearchAnswer(request.id, answer) } : {})} />
                           {request.reason && <p className="text-muted-foreground">{t("editorialRuns.view.researchReason", { text: request.reason })}</p>}
                           {request.problem && <p className="text-muted-foreground">{t("editorialRuns.view.researchProblem", { text: request.problem })}</p>}
                           {list(request.sources).length > 0 && (
@@ -476,6 +544,12 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
           </>
         ) : <p className="text-muted-foreground">{t("editorialRuns.view.noProposed")}</p>}
       </Block>
+
+      {config.preset === "brainstorm" && (
+        <Suspense fallback={null}>
+          <BrainstormVersionsCompare book={book} branch={branch} state={state} />
+        </Suspense>
+      )}
 
       {list(state.open).length > 0 && (
         <Block id={`${base}-open`} title={t("editorialRuns.view.open")}>

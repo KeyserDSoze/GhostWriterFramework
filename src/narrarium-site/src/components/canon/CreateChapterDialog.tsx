@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import "@/i18n/createDialogs";
 
 interface CreateChapterDialogProps {
   nextNumber: number;

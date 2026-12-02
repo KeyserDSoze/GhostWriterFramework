@@ -13,6 +13,8 @@ import { GoogleDriveFolderDialog } from "@/components/book/GoogleDriveFolderDial
 import { OneDriveFolderDialog } from "@/components/book/OneDriveFolderDialog";
 import type { DriveFolderEntry } from "@/drive/exportDriveClient";
 import { addExportPreset, patchExportSettings as patchExportDraft, removeExportPreset, renameExportPreset, selectExportPreset, type ExportDraft } from "@/bookSettings/exportDraft";
+import "@/i18n/bookExport";
+import "@/i18n/reader";
 
 interface Props {
   draft: ExportDraft;

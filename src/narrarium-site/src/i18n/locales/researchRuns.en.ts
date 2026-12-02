@@ -4,6 +4,7 @@ const researchRunsEn = {
     researchStatus: {
       insufficient: "Nothing found",
       refused: "Refused",
+      needs_approval: "Waiting for your authorisation",
     },
   },
   researchRuns: {
@@ -24,6 +25,12 @@ const researchRunsEn = {
     spent_other: "{{count}} model calls · {{requests}} requests to the providers",
     record: "The record of this research",
     waiting: "The run waits for its research: it goes on as soon as the research ends, and a run resumed later takes the report it saved.",
+    approval: {
+      note: "Its researcher runs only with your authorisation: the run waits for your answer. Authorised, the research is made; refused, the Director goes on without it.",
+      approve: "Authorise the research",
+      refuse: "Refuse it",
+      failed: "Your answer could not be saved: {{reason}}",
+    },
   },
 };
 

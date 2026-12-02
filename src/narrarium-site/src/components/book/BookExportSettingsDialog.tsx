@@ -9,6 +9,7 @@ import { useSettings } from "@/drive/useSettings";
 import { useSettingsStore } from "@/store/settingsStore";
 import { applyExportDraft, exportDraftOfBook, type ExportDraft } from "@/bookSettings/exportDraft";
 import { BookExportSettingsFields } from "@/components/book/BookExportSettingsFields";
+import "@/i18n/bookExport";
 
 interface BookExportSettingsDialogProps {
   bookId: string;

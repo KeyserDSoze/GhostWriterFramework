@@ -15,6 +15,7 @@ import "@/i18n/network";
 import { NetworkView } from "@/components/network/NetworkView";
 import { ThreadsNetworkSection } from "@/components/network/ThreadsNetworkSection";
 import type { BookEntry } from "@/types/settings";
+import { accessibilityProblems } from "./helpers/a11y";
 
 // The Network of a book: one structure, the engine's narrative graph, feeds the matrix of threads and arcs by chapter, the explorer of the graph, the
 // timelines of knowledge and causes, the issues of the deterministic checks, the indicative curve and the preview of the impact of a change. What is
@@ -217,6 +218,8 @@ describe.each(["en", "it"] as const)("the matrix of the network (%s)", (language
     expect(within(panel()).getByText(t("network.panel.shared", { thread: "The father's fate" }))).toBeInTheDocument();
     // The arcs are columns of the matrix too.
     expect(cell("arc:arc-elena00001", 8)).toHaveTextContent(t("network.stageKinds.test"));
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("says, with icon and text, the design and the prose of a point apart: a point written and verified, with its evidence and the text to open, and one only designed (A47)", async () => {

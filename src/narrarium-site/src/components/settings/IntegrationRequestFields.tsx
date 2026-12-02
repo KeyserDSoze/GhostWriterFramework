@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DEFAULT_PROVIDER_TIMEOUT_MS } from "@/assistant/executionLimits";
 import "@/i18n/aiRouter";
 import { THINKING_LEVELS, type AIIntegration, type ThinkingLevel } from "@/types/settings";
+import "@/i18n/settings";
 
 /** The idle timeout the engine will use for what was typed: a whole number of milliseconds between its limits. */
 const keepIdleTimeout = (typed: number) => Math.min(MAX_IDLE_TIMEOUT_MS, Math.max(MIN_IDLE_TIMEOUT_MS, Math.round(typed)));

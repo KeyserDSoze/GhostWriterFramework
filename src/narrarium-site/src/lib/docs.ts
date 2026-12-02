@@ -31,8 +31,12 @@ export function getDocGroups(entries: DocEntry[] = appDocEntries): Array<{ key: 
   })).filter((group) => group.docs.length > 0);
 }
 
+/** Guides that were renamed: their old address still opens them (a bookmark or a link written before keeps working). */
+export const RENAMED_DOC_SLUGS: Readonly<Record<string, string>> = Object.freeze({ wildcards: "provocateurs-guardians" });
+
 export function getDocBySlug(slug: string | undefined, entries: DocEntry[] = appDocEntries): DocEntry | undefined {
-  return entries.find((entry) => entry.slug === slug);
+  const wanted = slug !== undefined && Object.prototype.hasOwnProperty.call(RENAMED_DOC_SLUGS, slug) ? RENAMED_DOC_SLUGS[slug] : slug;
+  return entries.find((entry) => entry.slug === wanted);
 }
 
 function groupLabel(group: DocGroup): string {

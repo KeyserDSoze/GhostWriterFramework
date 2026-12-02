@@ -222,6 +222,20 @@ test("the full checks: the same suites as before, the component tests and the E2
   assert.match(await read("src/narrarium-site/vitest.config.ts"), /thresholds: \{\s+perFile: true/);
 });
 
+test("a stray only never shrinks the checks, and the coverage gate measures the editorial modules with thresholds never lowered", async () => {
+  // Playwright runs a lone test.only and passes; on CI (GitHub sets CI=true) it must fail instead. Vitest refuses .only on CI by default: nothing may allow it.
+  assert.match(await read("playwright.config.ts"), /\n\s*forbidOnly: !!process\.env\.CI,\n/);
+  const vitestConfig = await read("src/narrarium-site/vitest.config.ts");
+  assert.doesNotMatch(vitestConfig, /allowOnly/);
+  const thresholds = Object.fromEntries([...vitestConfig.matchAll(/^\s+(statements|branches|functions|lines): (\d+),$/gm)].map(([, name, value]) => [name, Number(value)]));
+  for (const [name, floor] of Object.entries({ statements: 25, branches: 18, functions: 33, lines: 30 })) {
+    assert.ok(thresholds[name] >= floor, `${name}: ${thresholds[name]} >= ${floor}`);
+  }
+  for (const measured of ["src/drive/migrationSafety.ts", "src/assistant/toolPolicy.ts", "src/assistant/environment/**/*.ts", "src/auditors/**/*.ts", "src/compare/**/*.ts", "src/editorial/**/*.ts", "src/environment/**/*.ts", "src/memory/**/*.ts", "src/network/**/*.ts", "src/research/**/*.ts", "src/saga/**/*.ts", "src/sandbox/**/*.ts", "src/team/**/*.ts", "src/writing/**/*.ts"]) {
+    assert.ok(vitestConfig.includes(`"${measured}"`), `coverage measures ${measured}`);
+  }
+});
+
 test("CI runs the same checks, for what the deploy does not check: the two path lists are one", async () => {
   const ci = await workflow("ci.yml");
   const deploy = await workflow("book-management-system.yml");

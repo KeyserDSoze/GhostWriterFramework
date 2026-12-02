@@ -23,6 +23,7 @@ import { RepositoryByteMeter } from "@/repository/repositoryLimits";
 import { useGitHubRemoteAvailability, type GitHubRemoteAvailability } from "@/github/remoteAvailability";
 import "@/i18n/localFirst";
 import "@/i18n/localFirstStatus";
+import "@/i18n/repoStatus";
 
 function PendingFileDiff({ file, token, owner, repo, expanded, remote }: { file: LocalRepositoryFile; token: string; owner: string; repo: string; expanded: boolean; remote: GitHubRemoteAvailability }) {
   const { t } = useTranslation();

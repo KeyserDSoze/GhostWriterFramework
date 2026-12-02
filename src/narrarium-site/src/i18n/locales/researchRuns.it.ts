@@ -4,6 +4,7 @@ const researchRunsIt = {
     researchStatus: {
       insufficient: "Nulla trovato",
       refused: "Rifiutata",
+      needs_approval: "In attesa della tua autorizzazione",
     },
   },
   researchRuns: {
@@ -24,6 +25,12 @@ const researchRunsIt = {
     spent_other: "{{count}} chiamate al modello · {{requests}} richieste ai provider",
     record: "Il resoconto di questa ricerca",
     waiting: "Il giro attende la sua ricerca: riprende appena la ricerca finisce, e un giro ripreso più tardi usa il report che ha salvato.",
+    approval: {
+      note: "Il suo ricercatore lavora solo con la tua autorizzazione: il giro attende la tua risposta. Autorizzata, la ricerca si fa; rifiutata, il Direttore va avanti senza.",
+      approve: "Autorizza la ricerca",
+      refuse: "Rifiutala",
+      failed: "La tua risposta non è stata salvata: {{reason}}",
+    },
   },
 };
 

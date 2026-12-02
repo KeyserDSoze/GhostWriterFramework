@@ -11,6 +11,7 @@ import { formatDate } from "@/autopilot/format";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
+import { accessibilityProblems } from "./helpers/a11y";
 
 // The alternatives of a book in the Studio (the Narrative Sandbox, §19): each one an overlay inside the book's own repository, listed with what it is,
 // what it changes and what its editorial runs cost; made, copied, set aside, recovered and deleted for good from here, never touching the book itself.
@@ -114,6 +115,8 @@ describe.each(["en", "it"] as const)("the alternatives of the Studio (%s)", (lan
     expect(entry).toHaveTextContent(t("sandbox.item.noRuns"));
     // The book itself is untouched: only the alternative's manifest was written.
     expect(await bookFiles(book)).toEqual(before);
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("keeps a discarded alternative listed with its files, among those set aside, and brings it back", async () => {

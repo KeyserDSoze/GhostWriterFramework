@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { LocalTime } from "@/components/ui/local-time";
 import { resolveAccountReconciliation, useAccountSyncStore, type ReplicaCandidate } from "@/account/accountSync";
 import { rankReconciliationCandidates, type ReconciliationCandidateId } from "@/account/reconciliationChoice";
+import "@/i18n/accountSync";
 
 /**
  * Asks which copy of the account data to keep when the device and the services hold different ones. The newest copy (see `rankReconciliationCandidates`)

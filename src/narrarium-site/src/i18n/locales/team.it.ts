@@ -76,7 +76,7 @@ const teamIt = {
       prompt: "Prompt del personaggio",
       promptHint: "Come pensa e che cosa cerca, con parole sue.",
     },
-    workflows: { design: "Progettazione", scripting: "Copione", writing: "Scrittura", review: "Revisione" },
+    workflows: { design: "Progettazione", scripting: "Scripting", writing: "Scrittura", review: "Revisione" },
     canonRespect: {
       faithful: "Fedele: propone dentro ciò che esiste",
       flexible: "Flessibile: piega il canone e dice che cosa cambia",

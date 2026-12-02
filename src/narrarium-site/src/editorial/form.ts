@@ -2,6 +2,7 @@ import {
   EDITORIAL_PRESETS,
   editorialPreset,
   editorialPresetWorkflow,
+  editorialRubricOf,
   resolveEditorialConfig,
   runMaterializer,
   selectAuditors,
@@ -39,7 +40,7 @@ export const FORM_SCOPE_KINDS: readonly EditorialFormScopeKind[] = ["saga", "boo
 export const PRESET_GROUPS: ReadonlyArray<{ id: "saga" | "book" | "chapters" | "fix"; presets: readonly EditorialPresetId[] }> = [
   { id: "saga", presets: ["saga-overview", "saga-design", "saga-review"] },
   { id: "book", presets: ["book-overview", "synopsis", "brainstorm", "book-review"] },
-  { id: "chapters", presets: ["chapter-design", "scene-design", "chapter-writing", "scene-writing"] },
+  { id: "chapters", presets: ["chapter-design", "scene-design", "chapter-scripting", "scene-scripting", "chapter-writing", "scene-writing"] },
   { id: "fix", presets: ["finding-resolution", "version-comparison"] },
 ];
 
@@ -106,6 +107,10 @@ export interface EditorialRunForm {
   maxCalls: string;
   /** "" for no limit. */
   maxCost: string;
+  /** The vote the Director's approval must reach, 1–10 ("" for the engine's default). */
+  targetScore: string;
+  /** The targets of the criteria of the preset's rubric, by criterion ("" or absent: no target); only those of the preset's rubric are sent. */
+  criteriaTargets: Record<string, string>;
   /** The ids of the auditors chosen; only those that apply to the preset and the part are sent. */
   auditors: string[];
   /** Read the author's open notes on the chapter (a written chapter only). */
@@ -237,6 +242,8 @@ export function initialRunForm(context: EditorialFormContext, preset: EditorialP
     researchDepth: config.research.depth,
     maxCalls: String(config.limits.maxCalls),
     maxCost: "",
+    targetScore: "",
+    criteriaTargets: {},
     auditors: [],
     annotations: false,
     feedback: [],
@@ -358,6 +365,23 @@ export function formMaterializer(form: Pick<EditorialRunForm, "preset" | "mode">
 const whole = (text: string) => (text.trim() === "" ? Number.NaN : Number(text.trim()));
 const amount = (text: string) => Number(text.trim().replace(",", "."));
 
+/** The criteria of the rubric the readers of the preset's versions score (§3.1), and the one only the Director scores: what a target may name. */
+export function rubricCriteriaOf(preset: EditorialPresetId): string[] {
+  const rubric = (EDITORIAL_PRESETS as readonly string[]).includes(preset) ? editorialRubricOf(editorialPreset(preset).payload) : null;
+  return rubric ? [...rubric.readers, ...rubric.director] : [];
+}
+
+/** The targets the form asks for: the vote, and the criteria of the preset's rubric that have one. Nothing when the author set none (the engine's default). */
+export function targetsOf(form: Pick<EditorialRunForm, "preset" | "targetScore" | "criteriaTargets">): Pick<EditorialRunRequest, "targets"> {
+  const criteria = Object.fromEntries(rubricCriteriaOf(form.preset).flatMap((criterion) => {
+    const typed = form.criteriaTargets[criterion]?.trim() ?? "";
+    return typed ? [[criterion, amount(typed)]] : [];
+  }));
+  const score = form.targetScore.trim() ? amount(form.targetScore) : undefined;
+  if (score === undefined && !Object.keys(criteria).length) return {};
+  return { targets: { ...(score !== undefined ? { score } : {}), ...(Object.keys(criteria).length ? { criteria } : {}) } };
+}
+
 /** The request the form makes: what the engine resolves and checks, and what the run is created with. */
 export function requestOf(form: EditorialRunForm, context: EditorialFormContext, label: ScopeLabeler): EditorialRunRequest {
   const inOrder = (offered: readonly { slug: string }[], chosen: readonly string[]) => offered.map((profile) => profile.slug).filter((slug) => chosen.includes(slug));
@@ -400,6 +424,7 @@ export function requestOf(form: EditorialRunForm, context: EditorialFormContext,
       ...(auditors.length ? { auditors } : {}),
     },
     apply: form.apply,
+    ...targetsOf(form),
     limits: { maxCalls: whole(form.maxCalls), ...(form.maxCost.trim() ? { maxCost: amount(form.maxCost) } : {}) },
     research: form.researcher ? { enabled: true, maxRequests: whole(form.researchMax), depth: form.researchDepth } : { enabled: false },
     ...(annotations || feedback.length ? { inputs: { annotations, feedback } } : {}),
@@ -408,7 +433,7 @@ export function requestOf(form: EditorialRunForm, context: EditorialFormContext,
 }
 
 /** The fields of the launcher a problem of the engine is said next to; `general` under the form. */
-export type EditorialFormField = "preset" | "mode" | "scope" | "versions" | "objective" | "rounds" | "readerRounds" | "participants" | "research" | "apply" | "maxCalls" | "maxCost" | "feedback" | "general";
+export type EditorialFormField = "preset" | "mode" | "scope" | "versions" | "objective" | "rounds" | "readerRounds" | "participants" | "research" | "apply" | "maxCalls" | "maxCost" | "targets" | "feedback" | "general";
 
 /**
  * A problem of the engine, by field: the key of its words (`editorialRuns.problems.<key>`) and their values (`other`: the engine's own text, when the launcher
@@ -452,6 +477,9 @@ const PROBLEMS: ReadonlyArray<{ pattern: RegExp; field: EditorialFormField; key:
   { pattern: /^inputs\.feedback fb-(\d+) quotes more than (\d+) characters$/, field: "feedback", key: "feedbackQuoteLong", values: (match) => ({ max: Number(match[2]) }), item: (match) => itemOf(match[1]), part: "quote" },
   { pattern: /^inputs\.feedback fb-(\d+) protects a passage but quotes none$/, field: "feedback", key: "feedbackProtect", item: (match) => itemOf(match[1]), part: "quote" },
   { pattern: /^inputs\.feedback has the id \S+ twice$/, field: "feedback", key: "feedbackDuplicate" },
+  { pattern: /^targets\.score must be a number from 1 to 10$/, field: "targets", key: "targetScore" },
+  { pattern: /^the target of (\S+) must be from 1 to 10$/, field: "targets", key: "criterionTarget", values: (match) => ({ criterion: match[1] }) },
+  { pattern: /^the Brainstormer profile cannot be read as it is written: ([\s\S]*)$/, field: "general", key: "brainstormerUnreadable", values: (match) => ({ detail: match[1] }) },
 ];
 
 /** A problem of `resolveEditorialConfig` by field, with the key of its words; one the launcher does not know is said as the engine says it. */

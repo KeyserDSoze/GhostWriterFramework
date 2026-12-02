@@ -7,7 +7,7 @@ import {
   type TeamFamily, type TeamProfile, type TeamWorkflow,
 } from "narrarium-engine";
 import "@/i18n/team";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -269,7 +269,8 @@ export function TeamFamilyPage({ family }: { family: TeamFamily }) {
       {pending > 0 || layers.leftovers.length ? (
         <Alert data-team-migration="">
           <ArrowRightLeft className="h-4 w-4" aria-hidden />
-          <AlertTitle>{t("team.migration.title")}</AlertTitle>
+          {/* A heading of the page's outline (under its title), not the alert's default h5. */}
+          <h2 className="mb-1 font-medium leading-none tracking-tight">{t("team.migration.title")}</h2>
           <AlertDescription className="space-y-2">
             {pending > 0 ? <p>{t("team.migration.description", { book: layers.pendingBook, account: layers.pendingAccount })}</p> : null}
             {layers.leftovers.length ? <p>{t("team.migration.leftovers", { list: layers.leftovers.join(", ") })}</p> : null}

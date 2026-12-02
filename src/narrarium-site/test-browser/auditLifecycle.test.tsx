@@ -3,8 +3,6 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQualityFinding, parseAuditReportFile, parseAuditor, quoteAnchor, qualityTextHash, serializeAuditReportFile, serializeAuditor, transitionFinding, type QualityAuditReport, type QualityFinding } from "narrarium-engine";
 
-const ai = vi.hoisted(() => ({ completeToolRouted: vi.fn() }));
-vi.mock("@/assistant/router", async (importOriginal) => ({ ...await importOriginal<typeof import("@/assistant/router")>(), completeToolRouted: ai.completeToolRouted }));
 const runs = vi.hoisted(() => ({ startEditorialRun: vi.fn() }));
 vi.mock("@/editorial/runs", async (importOriginal) => ({ ...await importOriginal<typeof import("@/editorial/runs")>(), startEditorialRun: runs.startEditorialRun }));
 
@@ -25,16 +23,18 @@ import { AuditPage } from "@/pages/AuditPage";
 import { parseAuditReport, serializeAuditReport } from "@/narrarium/audit";
 import { sceneTextOf } from "@/auditors/targetText";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
-import { DEFAULT_SETTINGS, type AppSettings } from "@/types/settings";
-import { useSettingsStore } from "@/store/settingsStore";
+import { DEFAULT_SETTINGS } from "@/types/settings";
 import { createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
+import { assertProvidersClean } from "./helpers/fakeProvider";
+import { accessibilityProblems } from "./helpers/a11y";
+import { ROUTED, useRoutedProvider, type RoutedCall, type RoutedProvider } from "./helpers/routedProvider";
 
 // The standalone Audit with the auditors (§16.3, §16.4): the author chooses the auditors of a run, each one is a call of its own, their findings go into the
 // same report (`audit/**.md`) with who found them, and their lifecycle lives there: a decision needs a reason and survives a rerun, «Resolve» starts a
-// finding-resolution run, a declared fix is verified only by a check of the changed text, a finding whose passage is gone is stale.
+// finding-resolution run, a declared fix is verified only by a check of the changed text, a finding whose passage is gone is stale. The AI is faked only at
+// `fetch` (`useRoutedProvider`): each auditor's call goes through the app's router to the integration and the model of the Audit's route (B51).
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
-const AI = { id: "ai", name: "AI", provider: "openai", apiKey: "key", chatModels: [{ id: "audit", name: "model", capabilities: ["audit"] }] };
 const CHAPTER = "001-the-gate";
 const SCENE = `chapters/${CHAPTER}/001-arrival.md`;
 const REPORT = `audit/chapters/${CHAPTER}/paragraphs/001-arrival.md`;
@@ -45,6 +45,16 @@ const TELL = { category: "show-dont-tell", severity: "low", certainty: "probable
 
 const replies = new Map<string, unknown>();
 let local: LocalFirstBook;
+let ai: RoutedProvider;
+
+/** The auditor's reply, by the auditor its system prompt names (`(auditor:…, version N)`): the findings set for it, else none. */
+const auditorReply = ({ system }: RoutedCall) => [...replies].find(([id]) => system.includes(`(${id}, version`))?.[1] ?? { findings: [] };
+
+/** The requests of the auditors so far: each through the Audit's route, to its integration and its model, forcing the auditor's function. */
+function auditorCalls(): RoutedCall[] {
+  for (const call of ai.calls) expect([call.integration, call.model, call.tool]).toEqual([ROUTED.integration, ROUTED.model, expect.any(String)]);
+  return ai.calls;
+}
 
 const store = () => createBrowserBookStore(local.book, local.branch);
 const readReport = async () => parseAuditReportFile(REPORT, (await store().read(REPORT))?.content).value!;
@@ -57,7 +67,7 @@ async function setup(language: "en" | "it" = "en") {
     { path: SCENE, content: scene(PROSE) },
   ]);
   mocks.local = { book: local.book, structure: local.structure, branch: local.branch };
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, ui: { ...DEFAULT_SETTINGS.ui, language }, aiIntegrations: [AI] } as unknown as AppSettings });
+  ai = useRoutedProvider("audit", auditorReply, { ui: { ...DEFAULT_SETTINGS.ui, language } });
 }
 
 function renderAudit() {
@@ -79,11 +89,11 @@ async function runWith(names: string[]) {
   const region = await selector();
   fireEvent.click(within(region).getByRole("button", { name: t("auditors.audit.selector.none") }));
   for (const name of names) fireEvent.click(within(region).getByRole("checkbox", { name }));
-  const calls = ai.completeToolRouted.mock.calls.length;
+  const calls = ai.calls.length;
   vi.spyOn(window, "confirm").mockReturnValue(true);
   const run = screen.queryAllByRole("button", { name: t("audit.actions.run") })[0] ?? screen.getByRole("button", { name: t("audit.actions.rerun") });
   fireEvent.click(run);
-  await waitFor(() => expect(ai.completeToolRouted.mock.calls.length).toBe(calls + names.length));
+  await waitFor(() => expect(auditorCalls().length).toBe(calls + names.length));
   await waitFor(() => expect(screen.getByText(t("audit.progress.completed"))).toBeInTheDocument());
 }
 
@@ -100,11 +110,6 @@ beforeEach(async () => {
   replies.clear();
   replies.set("auditor:grammar-syntax", { findings: [GRAMMAR] });
   replies.set("auditor:show-dont-tell", { findings: [TELL] });
-  ai.completeToolRouted.mockReset().mockImplementation(async (_settings: unknown, messages: Array<{ content: string }>) => {
-    const system = String(messages[0]?.content ?? "");
-    const reply = [...replies].find(([id]) => system.includes(`(${id}, version`))?.[1] ?? { findings: [] };
-    return { output: reply, metadata: { requestId: `request-${Math.random()}`, task: "audit", provider: "openai", integrationId: "ai", model: "model", inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 } };
-  });
   runs.startEditorialRun.mockReset();
   mocks.reload.mockReset();
   mocks.toast.mockReset();
@@ -113,6 +118,8 @@ beforeEach(async () => {
 afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  assertProvidersClean();
   await act(async () => { await i18n.changeLanguage("en"); });
 });
 
@@ -130,9 +137,16 @@ describe("the auditors of a standalone audit", () => {
 
     vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(screen.getAllByRole("button", { name: t("audit.actions.run") })[0]);
-    await waitFor(() => expect(ai.completeToolRouted).toHaveBeenCalledTimes(2));
+    // One request for each auditor, each with the auditor's own prompt, through the Audit's route (B51).
+    await waitFor(() => expect(auditorCalls()).toHaveLength(2));
+    expect(ai.calls.map((call) => /\((auditor:[\w:-]+), version/.exec(call.system)?.[1]).sort()).toEqual(["auditor:grammar-syntax", "auditor:show-dont-tell"]);
     expect(await screen.findByRole("article", { name: GRAMMAR.description })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: TELL.description })).toBeInTheDocument();
+
+    // The report on the screen: every action and field named, the severity said in words and not only by its colour, nothing dangling (A75).
+    expect(accessibilityProblems()).toEqual([]);
+    expect(screen.getByRole("combobox", { name: t("audit.depth.label") })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: GRAMMAR.description })).toHaveTextContent(t("audit.severities.medium"));
 
     const report = await readReport();
     expect(report.findings.map((finding) => finding.auditor?.id).sort()).toEqual(["auditor:grammar-syntax", "auditor:show-dont-tell"]);
@@ -215,9 +229,9 @@ describe("the auditors of a standalone audit", () => {
 
     // The auditor does not find it again, but the text did not change: nothing in it was fixed.
     replies.set("auditor:grammar-syntax", { findings: [] });
-    const before = ai.completeToolRouted.mock.calls.length;
+    const before = ai.calls.length;
     fireEvent.click(within(card(GRAMMAR.description)).getByRole("button", { name: t("auditors.audit.actions.verify") }));
-    await waitFor(() => expect(ai.completeToolRouted.mock.calls.length).toBe(before + 1));
+    await waitFor(() => expect(auditorCalls().length).toBe(before + 1));
     expect(await screen.findByText(t("auditors.audit.messages.unchanged", { count: 1 }), { exact: false })).toBeInTheDocument();
     expect(within(card(GRAMMAR.description)).getByText(t("auditors.audit.status.fixed_pending_verification"))).toBeInTheDocument();
     expect((await readReport()).findings[0].status).toBe("fixed_pending_verification");
@@ -225,7 +239,7 @@ describe("the auditors of a standalone audit", () => {
     // The author rewrites the sentence; the check on the new text passes.
     await store().commit([{ path: SCENE, content: scene(PROSE.replace("The gate was open.", "The gate stood open.")) }], "Fix the tense");
     fireEvent.click(within(card(GRAMMAR.description)).getByRole("button", { name: t("auditors.audit.actions.verify") }));
-    await waitFor(() => expect(ai.completeToolRouted.mock.calls.length).toBe(before + 2));
+    await waitFor(() => expect(auditorCalls().length).toBe(before + 2));
     await waitFor(() => expect(within(card(GRAMMAR.description)).getByText(t("auditors.audit.status.verified"))).toBeInTheDocument());
     const verified = (await readReport()).findings[0];
     expect(verified.status).toBe("verified");

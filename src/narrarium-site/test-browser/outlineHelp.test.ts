@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import "@/i18n/outline";
+import "@/i18n/assistant";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { appDocEntries } from "@/lib/appDocs";
 import { guideText, loadGuides } from "./helpers/guides";

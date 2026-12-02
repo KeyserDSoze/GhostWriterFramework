@@ -35,6 +35,7 @@ import { useAuthStore } from "@/store/authStore";
 import { migrateConnectedProviderRepositories } from "@/auth/accountScope";
 import { fetchMicrosoftGraph } from "@/drive/microsoftGraph";
 import { applyLegacyGoogleChatImport, prepareLegacyGoogleChatImport } from "@/account/legacyGoogleChatImport";
+import "@/i18n/accountSync";
 
 // The check of the Google configuration is read on this page only, and only when it is opened.
 const GoogleConfigCheck = lazy(() => import("@/components/account/GoogleConfigCheck").then((module) => ({ default: module.GoogleConfigCheck })));

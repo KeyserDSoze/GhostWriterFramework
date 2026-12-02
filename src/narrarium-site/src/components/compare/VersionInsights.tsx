@@ -1,13 +1,16 @@
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, CheckCircle2, GitMerge, Users, Wand2 } from "lucide-react";
-import type { VersionComparisonRecord, VersionProvenance, VersionRef } from "narrarium-engine";
+import { AlertTriangle, CheckCircle2, GitMerge, Loader2, Play, Users, Wand2 } from "lucide-react";
+import type { PendingVersionOperation, VersionComparisonRecord, VersionProvenance, VersionRef } from "narrarium-engine";
 import "@/i18n/versionActions";
+import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/autopilot/format";
 
 /**
  * What the universal comparison shows beside a version: where it comes from (`VersionProvenancePanel`: the merge or the regeneration that made it, the
  * author's prompt, the Director's instructions and validation, its parents with their fingerprints, and what changed since it was made) and what the
  * readers said of two versions (`VersionReadersPanel`: blind judgements read back to A and B, the rubric's averages side by side, the preferences, a lock
- * that no score compensates, each reader's opinion). Plain views: every value comes from the engine's records.
+ * that no score compensates, each reader's opinion), and the operations that stopped half-way (`VersionPendingOperations`, with «Continue»). Plain views:
+ * every value comes from the engine's records.
  */
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -114,6 +117,8 @@ export function VersionReadersPanel({ record }: VersionReadersPanelProps) {
     <section data-version-readers={record.id} aria-label={t("versionActions.readers.title")} className="min-w-0 space-y-2 rounded-lg border border-layer bg-background/60 p-3">
       <p className="flex items-center gap-2 text-sm font-semibold"><Users className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{t("versionActions.readers.title")}</p>
       <p className="text-xs text-muted-foreground">{t("versionActions.readers.blind")}</p>
+      {record.status === "running" && <p data-readers-status="running" className="text-xs font-medium">{t("versionActions.readers.running")}</p>}
+      {record.status === "stale" && <p data-readers-status="stale" role="note" className="break-words text-xs font-medium text-amber-900 dark:text-amber-200">{t("versionActions.readers.stale")}</p>}
       <div className="max-w-full overflow-x-hidden">
         <table data-readers-scores="" className="w-full table-fixed border-collapse text-sm">
           <thead>
@@ -162,6 +167,53 @@ export function VersionReadersPanel({ record }: VersionReadersPanelProps) {
           </ul>
         </details>
       )}
+    </section>
+  );
+}
+
+export interface VersionPendingOperationsProps {
+  operations: readonly PendingVersionOperation[];
+  /** Something is being done: «Continue» waits. */
+  busy?: boolean;
+  /** The operation being continued now. */
+  working?: string | null;
+  onContinue: (operation: PendingVersionOperation) => void;
+}
+
+const PENDING_KIND: Record<PendingVersionOperation["kind"], string> = {
+  merge: "versionActions.pending.kind.merge",
+  regeneration: "versionActions.pending.kind.regeneration",
+  comparison: "versionActions.pending.kind.comparison",
+};
+
+/**
+ * The operations on these versions that stopped half-way (a failure, a closed tab, a pause), each with what it saved and «Continue», which goes on from its
+ * next step without asking again what it saved. One saved moments ago may still be running elsewhere: its «Continue» is off, and says why.
+ */
+export function VersionPendingOperations({ operations, busy = false, working = null, onContinue }: VersionPendingOperationsProps) {
+  const { t } = useTranslation();
+  if (!operations.length) return null;
+  return (
+    <section data-version-pending-list="" aria-label={t("versionActions.pending.title")} className="min-w-0 space-y-2 rounded-lg border border-layer bg-background/60 p-3">
+      <p className="text-sm font-semibold">{t("versionActions.pending.title")}</p>
+      <p className="text-xs text-muted-foreground">{t("versionActions.pending.intro")}</p>
+      <ul className="space-y-2">
+        {operations.map((operation) => {
+          const reason = operation.resumable ? null : t("versionActions.pending.busy");
+          return (
+            <li key={operation.id} data-version-pending={operation.id} data-pending-kind={operation.kind} className="min-w-0 space-y-1 border-t border-border/50 pt-2 first:border-t-0 first:pt-0">
+              <p className="break-words text-sm font-medium">{t(PENDING_KIND[operation.kind])}</p>
+              {operation.prompt && <p className="break-words text-sm">{t("versionActions.pending.prompt", { prompt: operation.prompt })}</p>}
+              <p className="break-words text-xs text-muted-foreground">{t("versionActions.pending.saved", { count: operation.saved, date: formatDateTime(operation.updatedAt) })}</p>
+              {operation.error && <p className="break-words text-xs text-destructive">{t("versionActions.pending.failed", { message: operation.error })}</p>}
+              <Button type="button" size="sm" variant="outline" data-version-continue={operation.id} className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" disabled={busy || !operation.resumable} aria-describedby={reason ? `${operation.id}-reason` : undefined} onClick={() => onContinue(operation)}>
+                {working === operation.id ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Play aria-hidden="true" />}{t("versionActions.pending.continue")}
+              </Button>
+              {reason && <p id={`${operation.id}-reason`} className="break-words text-xs text-muted-foreground">{reason}</p>}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

@@ -31,6 +31,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { isFeedbackWorkflowRequestCurrent, useFeedbackRewriteWorkflowStore, type FeedbackRewriteIntent } from "@/store/feedbackRewriteWorkflowStore";
 import { resolveWorkingCopyToken } from "@/types/settings";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import "@/i18n/feedbackRewrite";
 
 export function FeedbackRewriteWorkflowDialog() {
   const { t } = useTranslation();

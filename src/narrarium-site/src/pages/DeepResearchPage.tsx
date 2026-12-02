@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useId } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { parse as parseYaml } from "yaml";
@@ -880,6 +880,8 @@ export function DeepResearchPage() {
 
   const patchFilter = (patch: Partial<Omit<ResearchArchiveFilter, "text">>) => setArchiveFilter((current) => Object.fromEntries(Object.entries({ ...current, ...patch }).filter(([, value]) => Boolean(value))) as Omit<ResearchArchiveFilter, "text">);
   const selectClass = "h-9 w-full min-w-0 rounded-md border border-field bg-background px-2 text-sm";
+  // Each filter is named by its own label only (a label that wrapped the select would name it with its current option too).
+  const filterId = useId();
 
   if (error && !structure) return <BookStructureErrorAlert error={error} reload={reload} />;
   if (!book) return <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
@@ -910,56 +912,56 @@ export function DeepResearchPage() {
         <details className="rounded-lg border p-2 text-sm" open={filtering}>
           <summary className="cursor-pointer select-none font-medium">{t("researchRun.filters.title")}</summary>
           <div className="mt-2 grid gap-2">
-            <label className="grid gap-1">
-              <span className="text-muted-foreground">{t("researchRun.filters.researcher")}</span>
-              <select className={selectClass} value={archiveFilter.researcher ?? ""} onChange={(event) => patchFilter({ researcher: event.target.value || undefined })}>
+            <div className="grid gap-1">
+              <label htmlFor={`${filterId}-researcher`} className="text-muted-foreground">{t("researchRun.filters.researcher")}</label>
+              <select id={`${filterId}-researcher`} className={selectClass} value={archiveFilter.researcher ?? ""} onChange={(event) => patchFilter({ researcher: event.target.value || undefined })}>
                 <option value="">{t("researchRun.filters.allResearchers")}</option>
                 {(researcherState?.researchers ?? []).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
               </select>
-            </label>
-            <label className="grid gap-1">
-              <span className="text-muted-foreground">{t("researchRun.filters.mode")}</span>
-              <select className={selectClass} value={archiveFilter.mode ?? ""} onChange={(event) => patchFilter({ mode: (event.target.value || undefined) as ResearchMode | undefined })}>
+            </div>
+            <div className="grid gap-1">
+              <label htmlFor={`${filterId}-mode`} className="text-muted-foreground">{t("researchRun.filters.mode")}</label>
+              <select id={`${filterId}-mode`} className={selectClass} value={archiveFilter.mode ?? ""} onChange={(event) => patchFilter({ mode: (event.target.value || undefined) as ResearchMode | undefined })}>
                 <option value="">{t("researchRun.filters.allModes")}</option>
                 {RESEARCH_MODES.map((mode) => <option key={mode} value={mode}>{t(`researchOrigin.mode.${mode}`)}</option>)}
               </select>
-            </label>
-            <label className="grid gap-1">
-              <span className="text-muted-foreground">{t("researchOrigin.filter")}</span>
-              <select className={selectClass} value={archiveFilter.origin ?? ""} onChange={(event) => patchFilter({ origin: (event.target.value || undefined) as ResearchOriginKind | undefined })}>
+            </div>
+            <div className="grid gap-1">
+              <label htmlFor={`${filterId}-origin`} className="text-muted-foreground">{t("researchOrigin.filter")}</label>
+              <select id={`${filterId}-origin`} className={selectClass} value={archiveFilter.origin ?? ""} onChange={(event) => patchFilter({ origin: (event.target.value || undefined) as ResearchOriginKind | undefined })}>
                 <option value="">{t("researchOrigin.filterAll")}</option>
                 {RESEARCH_ORIGIN_KINDS.map((kind) => <option key={kind} value={kind}>{t(`researchOrigin.kind.${kind}`)}</option>)}
               </select>
-            </label>
-            <label className="grid gap-1">
-              <span className="text-muted-foreground">{t("researchRun.filters.status")}</span>
-              <select className={selectClass} value={archiveFilter.status ?? ""} onChange={(event) => patchFilter({ status: (event.target.value || undefined) as ResearchArchiveFilter["status"] })}>
+            </div>
+            <div className="grid gap-1">
+              <label htmlFor={`${filterId}-status`} className="text-muted-foreground">{t("researchRun.filters.status")}</label>
+              <select id={`${filterId}-status`} className={selectClass} value={archiveFilter.status ?? ""} onChange={(event) => patchFilter({ status: (event.target.value || undefined) as ResearchArchiveFilter["status"] })}>
                 <option value="">{t("researchRun.filters.allStatuses")}</option>
                 {(["done", "insufficient", "failed"] as const).map((status) => <option key={status} value={status}>{t(`researchOrigin.status.${status}`)}</option>)}
               </select>
-            </label>
+            </div>
             {runs.length ? (
-              <label className="grid gap-1">
-                <span className="text-muted-foreground">{t("researchRun.filters.run")}</span>
-                <select className={selectClass} value={archiveFilter.run ?? ""} onChange={(event) => patchFilter({ run: event.target.value || undefined })}>
+              <div className="grid gap-1">
+                <label htmlFor={`${filterId}-run`} className="text-muted-foreground">{t("researchRun.filters.run")}</label>
+                <select id={`${filterId}-run`} className={selectClass} value={archiveFilter.run ?? ""} onChange={(event) => patchFilter({ run: event.target.value || undefined })}>
                   <option value="">{t("researchOrigin.filterAll")}</option>
                   {runs.map((run) => <option key={run} value={run}>{run}</option>)}
                 </select>
-              </label>
+              </div>
             ) : null}
             {sagas.length ? (
-              <label className="grid gap-1">
-                <span className="text-muted-foreground">{t("researchRun.filters.saga")}</span>
-                <select className={selectClass} value={archiveFilter.saga ?? ""} onChange={(event) => patchFilter({ saga: event.target.value || undefined })}>
+              <div className="grid gap-1">
+                <label htmlFor={`${filterId}-saga`} className="text-muted-foreground">{t("researchRun.filters.saga")}</label>
+                <select id={`${filterId}-saga`} className={selectClass} value={archiveFilter.saga ?? ""} onChange={(event) => patchFilter({ saga: event.target.value || undefined })}>
                   <option value="">{t("researchOrigin.filterAll")}</option>
                   {sagas.map((saga) => <option key={saga} value={saga}>{saga}</option>)}
                 </select>
-              </label>
+              </div>
             ) : null}
-            <label className="grid gap-1">
-              <span className="text-muted-foreground">{t("researchRun.filters.ref")}</span>
-              <input className={selectClass} value={archiveFilter.ref ?? ""} placeholder={t("researchRun.filters.refPlaceholder")} onChange={(event) => patchFilter({ ref: event.target.value.trim() || undefined })} />
-            </label>
+            <div className="grid gap-1">
+              <label htmlFor={`${filterId}-ref`} className="text-muted-foreground">{t("researchRun.filters.ref")}</label>
+              <input id={`${filterId}-ref`} className={selectClass} value={archiveFilter.ref ?? ""} placeholder={t("researchRun.filters.refPlaceholder")} onChange={(event) => patchFilter({ ref: event.target.value.trim() || undefined })} />
+            </div>
             {filtering ? <Button size="sm" variant="ghost" onClick={() => setArchiveFilter({})}>{t("researchRun.filters.clear")}</Button> : null}
           </div>
         </details>

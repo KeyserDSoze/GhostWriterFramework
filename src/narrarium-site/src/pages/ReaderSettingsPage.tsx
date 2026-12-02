@@ -14,6 +14,7 @@ import { useSettings } from "@/drive/useSettings";
 import { useRegisterPageSave } from "@/store/saveStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { ReaderLineBreakMode, ReaderSettings } from "@/types/settings";
+import "@/i18n/reader";
 
 export function ReaderSettingsPage() {
   const { t } = useTranslation();

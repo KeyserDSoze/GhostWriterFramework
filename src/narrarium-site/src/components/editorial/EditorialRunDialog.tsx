@@ -7,8 +7,10 @@ import {
   EDITORIAL_MAX_RESEARCH,
   EDITORIAL_MAX_ROUNDS,
   EDITORIAL_OBJECTIVE_MAX_CHARS,
+  editorialBudgetOutlook,
   editorialPreset,
   estimateEditorialCalls,
+  estimateEditorialCost,
   resolveEditorialConfig,
   type AuditorProfile,
   type EditorialPresetId,
@@ -25,9 +27,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { BudgetOutlook } from "@/components/costs/budget/BudgetOutlook";
 import { formatWhole } from "@/autopilot/format";
+import { formatMoney, roundMoneyRange } from "@/autopilot/runEstimateFormat";
 import { useMoney } from "@/costs/useMoney";
+import { editorialEstimateModels, editorialEstimateSizes } from "@/editorial/moneyEstimate";
 import { cn } from "@/lib/utils";
+import { useSettingsStore } from "@/store/settingsStore";
 import {
   APPLY_POLICIES,
   PREVIEW_RUN_ID,
@@ -43,6 +49,7 @@ import {
   prefilledRunForm,
   presetBlocked,
   requestOf,
+  rubricCriteriaOf,
   teamChoices,
   teamRef,
   versionChoices,
@@ -60,7 +67,8 @@ import type { EditorialWrittenChapter } from "@/editorial/chapters";
 export interface EditorialRunDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  book: { id: string; name?: string };
+  /** The book; `autopilotHost: "server"` when its runs are carried out by the personal server (whose models the estimate of the money cannot read here). */
+  book: { id: string; name?: string; autopilotHost?: "browser" | "server" };
   /** The entries of the Synopsis: the chapters a run may work on before they are written. */
   entries: readonly OutlineChapterEntry[];
   /** The written chapters, with their scenes. */
@@ -176,15 +184,19 @@ function Section({ legend, children, className }: { legend: string; children: Re
 
 /**
  * «New editorial run»: what to work on (the thirteen presets, each said in a line), how (the modes of the preset), on which part of the book, the objective,
- * the rounds, who takes part (the Provocateurs, the Guardians and whether they answer them, the simulated readers, the auditors of the book that apply to the work, the Researcher), the
+ * the rounds, the quality targets (the Director's vote, and a target for each criterion of the rubric of the work's level), who takes part (the Provocateurs,
+ * the Guardians and whether they answer them, the simulated readers, the auditors of the book that apply to the work, the Researcher), the
  * author's notes and the real readers' feedback, what happens to the result and the budget. The engine resolves and checks the configuration as it is
- * typed: its problems are said next to their field, and the run starts only without any; the calls it may make are estimated as an interval. Starting
- * creates the run in the book and asks the autopilot to carry it out (`onStart`); a start the autopilot refuses leaves the run saved, to be continued later.
+ * typed: its problems are said next to their field, and the run starts only without any; the calls it may make are estimated as an interval, and so is
+ * their money (each kind priced with the model the AI settings route its task to), against the run's own budget and the budgets of the book — a run over
+ * one is said before it starts. Starting creates the run in the book and asks the autopilot to carry it out (`onStart`); a start the autopilot refuses
+ * leaves the run saved, to be continued later.
  */
-export function EditorialRunDialog({ open, onOpenChange, entries, chapters, team, readers, language, saga, versions, auditors, prefill, onStart }: EditorialRunDialogProps) {
-  const { t } = useTranslation();
+export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters, team, readers, language, saga, versions, auditors, prefill, onStart }: EditorialRunDialogProps) {
+  const { t, i18n } = useTranslation();
   const uid = useId();
   const money = useMoney();
+  const settings = useSettingsStore((store) => store.settings);
   const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, team, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, team, readers, saga, language, versions, auditors]);
   const [form, setForm] = useState<EditorialRunForm>(() => prefilledRunForm(context, prefill));
   const [submitting, setSubmitting] = useState(false);
@@ -220,12 +232,30 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, team
     const texts = problems.filter((problem) => problem.field === field && problem.item === undefined).map(problemWords);
     return texts.length ? texts.join(" ") : null;
   };
+  // The targets (§3.1): the vote, and a target for each criterion of the rubric of the preset's level, each problem said next to its field.
+  const rubric = rubricCriteriaOf(form.preset);
+  const targetProblem = (key: string): string | null => {
+    const texts = problems.filter((problem) => problem.field === "targets" && problem.key === key).map(problemWords);
+    return texts.length ? texts.join(" ") : null;
+  };
+  const criterionProblem = (criterion: string): string | null => {
+    const texts = problems.filter((problem) => problem.field === "targets" && problem.key === "criterionTarget" && problem.values.criterion === criterion).map(problemWords);
+    return texts.length ? texts.join(" ") : null;
+  };
   const feedbackProblemOf = (index: number, part: "text" | "quote"): string | null => {
     const texts = problems.filter((problem) => problem.field === "feedback" && problem.item === index && problem.part === part).map(problemWords);
     return texts.length ? texts.join(" ") : null;
   };
   const general = problems.filter((problem) => problem.field === "general").map(problemWords);
-  const estimate = useMemo(() => (resolved.problems.length ? null : estimateEditorialCalls(resolved.config)), [resolved]);
+  // The calls and the money of the run (§20, A41): the same calls, each kind priced with the model this browser's AI settings route its task to.
+  const sizes = useMemo(() => (resolved.problems.length ? null : editorialEstimateSizes(resolved.config, { entries, chapters })), [resolved, entries, chapters]);
+  const estimate = useMemo(() => (resolved.problems.length || !sizes ? null : estimateEditorialCalls(resolved.config, { auditWindows: sizes.auditWindows })), [resolved, sizes]);
+  const models = useMemo(() => editorialEstimateModels(settings), [settings]);
+  const cost = useMemo(() => (resolved.problems.length || !sizes ? null : estimateEditorialCost(resolved.config, { models, ...sizes, currency: money.display })), [resolved, sizes, models, money.display]);
+  const runBudget = cost ? editorialBudgetOutlook(cost, { ...(resolved.config.limits.maxCost !== undefined ? { maxCost: resolved.config.limits.maxCost } : {}), currency: money.display }) : null;
+  const locale = i18n.resolvedLanguage || i18n.language || "en";
+  const moneyText = (value: number) => formatMoney(value, money.display, locale);
+  const costRange = cost?.cost ? roundMoneyRange(cost.cost) : null;
   const blocked = problems.length > 0;
 
   const kinds = availableScopeKinds(form.preset, context);
@@ -452,6 +482,32 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, team
             </div>
           </Section>
 
+          <Section legend={t("editorialRuns.dialog.targets.legend")}>
+            <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.targets.hint")}</p>
+            <div className="sm:max-w-sm">
+              <TextField id={`${uid}-target-score`} label={t("editorialRuns.dialog.targets.score")} value={form.targetScore} placeholder={t("editorialRuns.dialog.targets.scorePlaceholder", { score: resolved.config.targets.score })} hint={t("editorialRuns.dialog.targets.scoreHint")} problem={targetProblem("targetScore")} onChange={(value) => change({ targetScore: value })} />
+            </div>
+            {rubric.length > 0 ? (
+              <fieldset data-editorial-criteria-targets="" className="min-w-0 space-y-1">
+                <legend className="text-sm font-medium">{t("editorialRuns.dialog.targets.criteria")}</legend>
+                <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.targets.criteriaHint")}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {rubric.map((criterion) => (
+                    <TextField
+                      key={criterion}
+                      id={`${uid}-target-${criterion}`}
+                      label={t(`editorialRuns.criterion.${criterion}`, { defaultValue: criterion.replace(/_/g, " ") })}
+                      value={form.criteriaTargets[criterion] ?? ""}
+                      placeholder={t("editorialRuns.dialog.targets.none")}
+                      problem={criterionProblem(criterion)}
+                      onChange={(value) => change({ criteriaTargets: { ...form.criteriaTargets, [criterion]: value } })}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            ) : <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.targets.noRubric")}</p>}
+          </Section>
+
           <Section legend={t("editorialRuns.dialog.participants.legend")}>
             <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.participants.hint")}</p>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -618,9 +674,20 @@ export function EditorialRunDialog({ open, onOpenChange, entries, chapters, team
               <>
                 <p>{estimate.min === estimate.max ? t("editorialRuns.dialog.estimate.exact", { count: estimate.max }) : t("editorialRuns.dialog.estimate.range", { min: estimate.min, max: estimate.max })}</p>
                 {estimate.overLimit && <p data-editorial-over-limit="" className="font-medium text-amber-900 dark:text-amber-200">{t("editorialRuns.dialog.estimate.overLimit", { max: estimate.max, limit: resolved.config.limits.maxCalls })}</p>}
+                {cost && (costRange
+                  ? <p data-editorial-cost="">{costRange.min === costRange.max ? t("editorialRuns.dialog.estimate.costAbout", { amount: moneyText(costRange.max) }) : t("editorialRuns.dialog.estimate.cost", { min: moneyText(costRange.min), max: moneyText(costRange.max) })}</p>
+                  : <p data-editorial-cost="unknown">{t("editorialRuns.dialog.estimate.costUnknown", { tasks: cost.unpriced.map((task) => t(`editorialRuns.dialog.estimate.task.${task}`, { defaultValue: task })).join(", ") })}</p>)}
+                {runBudget && (
+                  <p data-editorial-run-budget={runBudget.kind} className={cn(runBudget.kind === "may-stop" || runBudget.kind === "stops" ? "font-medium text-amber-900 dark:text-amber-200" : "")}>
+                    {t(`editorialRuns.dialog.estimate.runBudget.${runBudget.kind === "may-stop" ? "mayStop" : runBudget.kind}`, { limit: moneyText(runBudget.limit) })}
+                  </p>
+                )}
+                {cost && <p className="text-xs text-muted-foreground">{t(book.autopilotHost === "server" ? "editorialRuns.dialog.estimate.basisServer" : "editorialRuns.dialog.estimate.basis")}</p>}
               </>
             ) : <p className="text-muted-foreground">{t("editorialRuns.dialog.estimate.pending")}</p>}
           </div>
+          {/* The book's budgets (and the budget of all books) against the same estimate: what is left, and whether the run fits, before it starts. */}
+          {cost && <BudgetOutlook bookId={book.id} cost={cost.cost ? { min: cost.cost.min, max: cost.cost.max } : null} currency={money.display} />}
 
           {blocked && (
             <div id={`${uid}-problems`} className="space-y-1 text-sm font-medium text-destructive">

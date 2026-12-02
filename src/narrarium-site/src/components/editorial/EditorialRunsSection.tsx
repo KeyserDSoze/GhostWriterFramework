@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, Columns2, Loader2, Play, Plus, RefreshCw, RotateCcw, Users, XCircle } from "lucide-react";
 import type { EditorialRunRequest, OutlineChapterEntry } from "narrarium-engine";
@@ -26,8 +26,10 @@ import {
   type EditorialRunEntry,
 } from "@/editorial/runs";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
-import { bookOutcome, canCancel, canContinue, canResume, comparisonVersions, endedWithDrafts, roundsDone } from "@/editorial/model";
+import { bookOutcome, canCancel, canContinue, canResume, comparisonVersions, endedWithDrafts, roundsDone, scriptingProposalChapter } from "@/editorial/model";
+import { scriptingChapterHref } from "@/environment/routes";
 import { editorialPrefillOf, teamRef, type EditorialPrefill } from "@/editorial/form";
+import { answerResearchRequest } from "@/research/approval";
 import { EDITORIAL_LINK_ANCHOR, readEditorialLink, readEditorialRunLink, withoutEditorialLink, withoutEditorialRunLink } from "@/editorial/links";
 import type { BookEntry } from "@/types/settings";
 
@@ -50,8 +52,8 @@ type Outcome = { kind: "started" | "continued" | "resumed" | "cancelled" } | { k
 /**
  * The editorial runs of the book, in the Studio: each one with what it works on, its status in words, the rounds it did of those asked, its calls, its cost and
  * when it started, newest first; a run approved by the Director or proposed says it was not applied to the book, and one that left drafts links to their
- * comparison (`#studio-drafts`). A run that waits is continued by the autopilot, a paused one resumed, one that has not ended cancelled (after a
- * confirmation); «Details» shows every round of it. «New editorial run» opens the launcher with the room of the book (its Provocateurs and Guardians, readers and auditors).
+ * comparison (`#studio-drafts`; a run of the Scripting to its chapter's page in Scripting, which opens its proposal). A run that waits is continued by the
+ * autopilot, a paused one resumed, one that has not ended cancelled (after a confirmation); «Details» shows every round of it. «New editorial run» opens the launcher with the room of the book (its Provocateurs and Guardians, readers and auditors).
  */
 export function EditorialRunsSection({ book, branch, entries, chapters, language, refreshKey = "" }: EditorialRunsSectionProps) {
   const { t } = useTranslation();
@@ -133,6 +135,20 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
 
   const runName = (entry: EditorialRunEntry) => entry.state ? `${t(`editorialRuns.preset.${entry.state.config.preset}.label`, { defaultValue: entry.state.config.preset })} · ${entry.state.config.scope?.label || entry.state.config.scope?.ref || entry.runId}` : entry.runId;
   const named = (action: string, entry: EditorialRunEntry) => t("editorialRuns.run.named", { action, run: runName(entry) });
+
+  // The author's answer to a research that waits for her authorisation: written in the run, which is queued again and goes on (with the research, or without).
+  const answerResearch = async (entry: EditorialRunEntry, requestId: string, answer: "approve" | "refuse") => {
+    try {
+      const next = await answerResearchRequest({ book, branch, runId: entry.runId, requestId, answer });
+      if (!alive.current) return;
+      if (next.status === "queued") await act(entry, "continue");
+      else await load();
+    } catch (error) {
+      if (!alive.current) return;
+      setOutcome({ kind: "error", error: { kind: "failed", detail: error instanceof Error ? error.message : String(error) } });
+      setFocus("outcome");
+    }
+  };
 
   const act = async (entry: EditorialRunEntry, action: RunAction) => {
     setBusy({ runId: entry.runId, action });
@@ -291,6 +307,10 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
             const usage = state.usage;
             const disabled = busy !== null;
             const drafts = endedWithDrafts(state);
+            // A run of the Scripting leaves its Scripts as a proposal of the chapter: compared on the chapter's page in Scripting, which opens it.
+            const scripted = scriptingProposalChapter(state);
+            const scriptedSlug = scripted === null ? undefined : chapters.find((chapter) => chapter.number === scripted)?.slug;
+            const scriptingHref = scripted === null ? null : `${scriptingChapterHref(book.id, { ...(scriptedSlug ? { slug: scriptedSlug } : {}), number: scripted })}?run=${encodeURIComponent(entry.runId)}`;
             const outcome = bookOutcome(state.status);
             return (
               <li key={entry.runId} data-editorial-run={entry.runId} data-status={state.status} className="space-y-2 rounded-xl border border-layer bg-background/60 p-3 text-sm">
@@ -306,12 +326,17 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
                     </div>
                     {driving === entry.runId && <p className="flex items-center gap-1.5 text-xs font-medium"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t("editorialRuns.run.driving")}</p>}
                     {/* Approved by the Director or proposed is never «applied»: the book changes only when a version is applied. */}
-                    {(outcome === "approved" || outcome === "proposed") && <p data-editorial-not-applied="" className="text-xs font-medium">{drafts ? t("editorialRuns.run.notApplied") : t("editorialRuns.run.notAppliedKept")}</p>}
+                    {(outcome === "approved" || outcome === "proposed") && <p data-editorial-not-applied="" className="text-xs font-medium">{drafts || scriptingHref ? t("editorialRuns.run.notApplied") : t("editorialRuns.run.notAppliedKept")}</p>}
                   </div>
                   <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
                     {drafts && (
                       <Button asChild size="sm" variant="outline">
                         <a href="#studio-drafts" data-editorial-drafts="" aria-label={named(t("editorialRuns.run.compareDrafts"), entry)}><Columns2 className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.compareDrafts")}</a>
+                      </Button>
+                    )}
+                    {scriptingHref && (
+                      <Button asChild size="sm" variant="outline">
+                        <Link to={scriptingHref} data-editorial-scripting="" aria-label={named(t("editorialRuns.run.compareScripts"), entry)}><Columns2 className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.compareScripts")}</Link>
                       </Button>
                     )}
                     <Button type="button" size="sm" variant="ghost" aria-expanded={expanded === entry.runId} aria-controls={detailId} aria-label={named(expanded === entry.runId ? t("editorialRuns.run.hideDetails") : t("editorialRuns.run.details"), entry)} onClick={() => setExpanded((now) => (now === entry.runId ? null : entry.runId))}>
@@ -356,7 +381,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
                 )}
                 {expanded === entry.runId && (
                   <div id={detailId}>
-                    <EditorialRunView book={book} branch={branch} state={state} {...(names ? { names } : {})} id={`${detailId}-view`} />
+                    <EditorialRunView book={book} branch={branch} state={state} {...(names ? { names } : {})} id={`${detailId}-view`} onResearchAnswer={(requestId, answer) => answerResearch(entry, requestId, answer)} />
                   </div>
                 )}
               </li>

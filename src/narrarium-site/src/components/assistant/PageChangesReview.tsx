@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { AssistantAction, PageChangeRow, PageChangesReview as Review } from "@/assistant/store";
 import { cn } from "@/lib/utils";
+import "@/i18n/readerPersonas";
 
 type PageChangesAction = Extract<AssistantAction, { kind: "apply-file-updates" | "undo-file-updates" }> & { review: Review };
 

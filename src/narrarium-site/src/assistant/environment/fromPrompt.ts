@@ -73,7 +73,7 @@ function instructionArgs(prompt: string, chapters: number[]): Record<string, unk
 function runArgs(prompt: string, chapters: number[], level: "design" | "scripting" | "writing"): Record<string, unknown> {
   const preset = /\bbrainstorm/i.test(prompt) ? "brainstorm"
     : /\b(revisione del libro|book review|rivedi il libro|review the book)\b/i.test(prompt) ? "book-review"
-      : /\b(scene)\b/i.test(prompt) && level === "design" ? "scene-design"
+      : /\b(scenes?)\b/i.test(prompt) && level === "design" ? "scene-design"
         : level === "writing" ? (chapters.length ? "chapter-writing" : "book-review")
           : chapters.length ? "chapter-design" : "synopsis";
   const mode = /\b(rifinisci|affina|refine)\b/i.test(prompt) ? "refine"

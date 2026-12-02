@@ -178,8 +178,10 @@ test("a research of the author and one the Director asks in an editorial run lan
   await page.getByLabel("Who asked", { exact: true }).selectOption("director");
   await expect(page.getByRole("button", { name: /Roman roads/ })).toBeHidden();
   await page.getByRole("button", { name: /Roman aqueducts/ }).click();
-  await expect(page.getByText("Asked by the Director", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("link", { name: run.config.runId, exact: true }).click();
+  // The report's provenance (not the filter's option with the same words): who asked it, and the link to its run.
+  const provenance = page.getByRole("region", { name: "Where it comes from", exact: true });
+  await expect(provenance.getByText("Asked by the Director", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await provenance.getByRole("link", { name: run.config.runId, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/planning/studio`), { timeout: 30_000 });
   const detail = page.locator(`[data-editorial-run='${run.config.runId}']`).getByRole("region", { name: "Details of the run" });
   await expect(detail).toBeVisible({ timeout: 30_000 });

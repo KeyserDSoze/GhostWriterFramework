@@ -16,6 +16,9 @@ import { researchServerRouteOf, type ResearchServerRoute } from "@/research/serv
 import { useSettingsStore } from "@/store/settingsStore";
 import type { AppSettings, BookEntry, PersonalServerSettings } from "@/types/settings";
 import { assertProvidersClean, createFakeProvider, textReply, toolReply, type ProviderCall } from "./helpers/fakeProvider";
+import { resetCosts } from "./helpers/costs";
+import { ledgerRows } from "@/costs/ledger";
+import { useCostsStore } from "@/costs/costsStore";
 import { chatModel, compatible, endpointsOf, settingsOf, type Fixture } from "./helpers/aiFixtures";
 
 // B43: a deep research of a book that is on the personal server is made there (Brave with the owner's key, the pages of the results), through the server's
@@ -41,6 +44,7 @@ function answerOf(request: ServerResearchRequest, patch: Partial<ServerResearchA
 
 function modelReply(call: ProviderCall): Response {
   const tool = call.body?.tools?.[0]?.function?.name;
+  if (tool === "research_queries") return toolReply({ queries: ["Roman aqueduct"] });
   if (tool === "research_ai_only") return toolReply({ title: "Meals in Judea", answer: "The main meal was probably in the evening.", claims: [{ text: "Evening meal.", kind: "hypothesis" }], uncertainties: [], to_verify: [] });
   return textReply("# A report\n\nText.\n");
 }
@@ -149,3 +153,23 @@ describe("the Director's research of a run this browser drives (B43, B44)", () =
     expect(server.requests.length).toBe(before);
   });
 });
+
+describe("whose the research's calls are, in the costs", () => {
+  it("costs the Director's research under the run's book and as its run's, whatever book is open; the author's own under the book, and the order of her providers is kept", async () => {
+    const plain = compatible("plain", [chatModel("gpt-4.1")]);
+    const base = settingsOf([plain]);
+    const settings = { ...base, deepSearch: { ...base.deepSearch, routes: { ...base.deepSearch.routes, encyclopedia: { primary: "wikidata" as const, fallbacks: ["wikipedia" as const] } } } };
+    useSettingsStore.setState({ settings });
+    const { research } = network([plain]);
+    resetCosts({ bookId: "another-book", bookName: "Another book" });
+    const port = browserResearchPort({ book: BOOK, branch: "main", settings: () => settings, host: { archive: bookStoreResearchArchive(store), researchers: builtinResearchers("en"), server: null } });
+    await port.run({ id: "rq-run12345-1-9", query: "Roman aqueducts", questions: [], context: "", reason: "r", depth: "low", language: "en", mode: "deep", intents: ["encyclopedia"], origin: { kind: "director", runId: "run-0123456789ab", round: 1, refs: [] } }, {});
+    await vi.waitFor(() => expect(ledgerRows(useCostsStore.getState().file.ledger).some((row) => row.capability === "researchers")).toBe(true));
+    const rows = ledgerRows(useCostsStore.getState().file.ledger).filter((row) => row.capability === "researchers");
+    expect(rows.map((row) => [row.bookId, row.source])).toEqual(rows.map(() => ["b1", "autopilot"]));
+    // Her order of the providers (Settings › Deep Search): Wikidata first for the encyclopedia.
+    expect(research[0]).toBe("www.wikidata.org");
+    resetCosts();
+  });
+});
+

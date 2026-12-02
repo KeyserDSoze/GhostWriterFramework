@@ -18,6 +18,7 @@ import { GoogleFullAccessNotice } from "@/components/auth/GoogleFullAccessNotice
 import type { GoogleScopeGrant } from "@/account/googleScopeConsent";
 import { GoogleDriveFolderDialog } from "@/components/book/GoogleDriveFolderDialog";
 import { OneDriveFolderDialog } from "@/components/book/OneDriveFolderDialog";
+import "@/i18n/bookExport";
 
 const FORMATS: Array<{ value: BookExportFormat; labelKey: string }> = [
   { value: "docx", labelKey: "export.docx" },

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
+import "@/i18n/ghostwriters";
 import type { ServerAddressProblem } from "@/autopilot/serverAddress";
 import type { ServerIdentityFailure } from "@/autopilot/serverIdentity";
 

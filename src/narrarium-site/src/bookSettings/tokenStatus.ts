@@ -1,6 +1,7 @@
 import type { LocalGitHubConnection } from "@/account/types";
 import type { GitHubCredentialSource } from "@/github/githubCredentialRuntime";
 import { tokenExpirationWarning, type TokenHealth } from "@/repository/tokenHealth";
+import "@/i18n/repoStatus";
 
 /** What the settings say about the token a book uses: a key of the texts and its parameters. */
 export interface TokenStatusText { key: string; params?: Record<string, unknown> }

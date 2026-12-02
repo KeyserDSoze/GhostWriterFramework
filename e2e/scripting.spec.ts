@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { autopilotFacts, engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
 
 // Mandate 2 §6 (B08, B11, B15, B17, B18) — the Scripting area of a book kept on this device, with a stub provider. The hub of Scripting lists every chapter
 // (a planned one too) and opens the page of a chapter: the whole chapter, its scenes in order, each with its Script. «Generate scene scripts» makes a
@@ -38,6 +38,22 @@ async function scriptingBook(): Promise<SeedBook> {
 /** The texts of the book's files under a folder, by path. */
 async function textsUnder(page: Page, prefix: string): Promise<Record<string, string>> {
   return Object.fromEntries((await filesUnder(page, BOOK.repo, prefix)).map((file) => [file.path, file.text]));
+}
+
+const ENDED = ["cancelled", "failed", "budget_exhausted", "incomplete", "needs_human", "completed_proposed", "approved", "applied", "verified", "superseded"];
+
+/** The editorial run of the book (its `run.json`) once it ended; fails with what its file and the autopilot say when it does not. */
+async function runEnded(page: Page, timeout = 120_000): Promise<{ status: string; stop?: unknown; config: { runId: string; preset: string; scope: { kind: string; chapter?: number } } }> {
+  const started = Date.now();
+  let run: { status: string; stop?: unknown; config: { runId: string; preset: string; scope: { kind: string; chapter?: number } } } | undefined;
+  while (Date.now() - started < timeout) {
+    run = (await filesUnder(page, BOOK.repo, "editorial/runs/")).filter((file) => /^editorial\/runs\/[^/]+\/run\.json$/.test(file.path)).map((file) => JSON.parse(file.text))[0];
+    if (run && ENDED.includes(run.status)) return run;
+    const facts = await autopilotFacts(page, BOOK.repo);
+    if (facts?.status === "error" || facts?.status === "waiting-author") throw new Error(`The autopilot stopped (${facts.status}) before the run ended: ${JSON.stringify({ facts, run })}`);
+    await page.waitForTimeout(500);
+  }
+  throw new Error(`The editorial run did not end: ${JSON.stringify(run ?? null)}`);
 }
 
 /** The two columns of the first pair of blocks of a scene in the comparison: the current block and the proposed one. */
@@ -148,4 +164,44 @@ test("the Scripting area: a chapter's Scripts proposed, compared, used, consolid
   await expect(compare.getByText(/^The current Scripts are kept/)).toBeVisible({ timeout: 30_000 });
   expect(await textsUnder(page, "scripts/")).toEqual(judged);
   expect(await textsUnder(page, "chapters/"), "the Scripting never writes prose").toEqual(prose);
+});
+
+test("a Scripting run started from the Studio's launcher leaves a proposal of the chapter's Scripts, which the runs list opens in Scripting, compared", async ({ page }) => {
+  const book = await scriptingBook();
+  await seed(page, settingsOf(ai.url, [book]), [book]);
+  await openApp(page);
+  await page.goto("app/books", { waitUntil: "domcontentloaded" });
+  await waitForAiSettings(page, ai.url);
+  const scripts = await textsUnder(page, "scripts/");
+  const prose = await textsUnder(page, "chapters/");
+
+  // The launcher of the Studio offers the Scripts of a chapter: one exact round on chapter 1, the result left to the author.
+  await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
+  const runs = page.locator("[data-editorial-runs]");
+  await expect(runs.getByRole("heading", { name: "Editorial runs" })).toBeVisible({ timeout: 30_000 });
+  await page.locator("[data-editorial-new]").click();
+  const dialog = page.getByRole("dialog", { name: "New editorial run" });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole("radio", { name: "Scripts of a chapter", exact: true }).check();
+  await dialog.getByLabel("Chapter", { exact: true }).selectOption("1");
+  await dialog.getByLabel("Number of rounds", { exact: true }).fill("1");
+  await dialog.getByRole("radio", { name: "Exactly this many", exact: true }).check();
+  await dialog.locator("[data-editorial-start]").click();
+  await expect(dialog, "the run started: the launcher closed").toBeHidden({ timeout: 30_000 });
+  const run = await runEnded(page);
+  expect(["completed_proposed", "approved"], JSON.stringify(run.stop)).toContain(run.status);
+  expect([run.config.preset, run.config.scope.kind, run.config.scope.chapter]).toEqual(["chapter-scripting", "chapter", 1]);
+  expect(await textsUnder(page, "scripts/"), "a run of the Scripting overwrites no Script").toEqual(scripts);
+  expect(await textsUnder(page, "chapters/"), "and writes no prose").toEqual(prose);
+
+  // The runs list links its proposal to the chapter's page in Scripting, which compares it.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const link = runs.locator(`[data-editorial-run='${run.config.runId}'] [data-editorial-scripting]`);
+  await expect(link).toHaveAttribute("href", `/app/books/${BOOK.id}/scripting/${CHAPTER}?run=${run.config.runId}`, { timeout: 30_000 });
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/scripting/${CHAPTER}\\?run=${run.config.runId}$`));
+  const compare = page.locator("[data-script-compare]");
+  await expect(compare.locator("[data-compare-scene]").first()).toBeVisible({ timeout: 30_000 });
+  const proposal = await compare.getAttribute("data-script-compare");
+  expect(Object.entries(await textsUnder(page, "editorial/candidates/script/")).some(([path, text]) => path === `editorial/candidates/script/${proposal}/candidate.md` && text.includes(`run: ${run.config.runId}`)), "the proposal compared is the run's").toBe(true);
 });

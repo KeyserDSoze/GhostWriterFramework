@@ -59,6 +59,8 @@ const mcpBookToolsEn = {
     version_merge: "Merges two versions with a prompt: the Director instructs, the Ghostwriter writes a third, the Director checks it.",
     version_regenerate: "Makes a proposal again with a prompt, from the current version; the previous proposal is kept, replaced.",
     version_ask_readers: "Asks the readers to judge two versions blind, on the rubric of the level; nothing of the book changes.",
+    version_continue: "Continues a merge, a regeneration or a readers' comparison that stopped, from its next step: nothing saved is asked again.",
+    version_brainstorm_choose: "Adopts an alternative of a Brainstorming run into the editorial memory, or sets aside a proposal made from it; no AI.",
     consolidation_status: "Where the units of Design, Scripting or Writing stand, with the persistent instructions of each.",
     read_instructions: "The author's persistent instructions, or the ones that apply to a work, as every agent receives them.",
     consolidate_units: "Consolidates chapters or scenes of an environment; a unit changed since it was read is left as it is.",
@@ -68,6 +70,9 @@ const mcpBookToolsEn = {
     scripting_proposal: "One proposal of a chapter's Scripts beside the current ones: scenes paired, moved, added, block by block.",
     scripting_choose: "Relays the author's choice on a proposal of Scripts: keep the current ones (no AI), use it (with the ledger) or discard it.",
     scripting_generate: "Generate scene scripts: the Ghostwriter writes a proposal per chapter; no Script overwritten, no prose written.",
+    synopsis_drafts: "The drafts of the Synopsis waiting for a choice, each beside its entry, with its state and the locks it would contradict.",
+    synopsis_request: "Makes one entry of the Synopsis (or the description) again from a prompt: one Brainstormer call, a proposal beside the entry.",
+    synopsis_choose: "Relays the author's choice on a draft of the Synopsis: keep the current entry (no AI) or use it, with the app's checks.",
   },
 };
 

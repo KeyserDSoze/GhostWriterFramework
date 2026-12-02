@@ -176,7 +176,8 @@ test("account data an earlier version wrote on GitHub is read and taken, and the
   const copied = (await heading.innerText()).trim();
   await heading.evaluate((element) => { const range = document.createRange(); range.selectNodeContents(element); const selection = getSelection()!; selection.removeAllRanges(); selection.addRange(range); });
   await heading.click({ button: "right" });
-  await page.getByRole("button", { name: /^(Copy|Copia)$/ }).click();
+  // The context menu is a real menu: its entries are menu items (keyboard and touch reach them too).
+  await page.getByRole("menuitem", { name: /^(Copy|Copia)$/ }).click();
   await expect.poll(() => repository.writes(), { timeout: 30_000 }).toBe(1);
   await expect.poll(async () => (await localAccount(page)).github.status, { timeout: 30_000 }).toBe("idle");
 

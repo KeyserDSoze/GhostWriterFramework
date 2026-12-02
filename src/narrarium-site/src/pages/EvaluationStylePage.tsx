@@ -33,6 +33,7 @@ import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
 import { ProfileListButton } from "@/components/book/ProfileListButton";
 import { resolveUnsavedChanges } from "@/hooks/resolveUnsavedChanges";
 import { setBookProfileSelection } from "@/narrarium/profileSelection";
+import "@/i18n/evaluationStyle";
 
 interface Criterion {
   key: string;

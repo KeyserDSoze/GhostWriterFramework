@@ -4,6 +4,7 @@ import { BookExportSettingsFields } from "@/components/book/BookExportSettingsFi
 import type { BookEntry } from "@/types/settings";
 import type { ExportDraft } from "@/bookSettings/exportDraft";
 import type { BookPresentation } from "@/bookSettings/draft";
+import "@/i18n/bookExport";
 
 interface Props {
   book: BookEntry;

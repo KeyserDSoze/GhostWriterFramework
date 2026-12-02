@@ -35,6 +35,7 @@ import "@/i18n/saga";
 import { NewSagaForm } from "@/components/saga/NewSagaForm";
 import { SagaJoinNotice, SagaJoinStatus, useSagaJoin } from "@/components/saga/SagaJoin";
 import { sagaPageHref } from "@/saga/sagaCatalog";
+import "@/i18n/addBook";
 
 export function AddBookPage() {
   const { t } = useTranslation();

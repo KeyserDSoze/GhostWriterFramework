@@ -27,6 +27,7 @@ import { captureImmediateMutation, commitImmediateMutation, commitImmediateMutat
 import { BookPageHeader } from "@/components/book/BookPageHeader";
 import { MasterDetailWorkspace } from "@/components/book/MasterDetailWorkspace";
 import { ProfileListButton } from "@/components/book/ProfileListButton";
+import "@/i18n/ghostwriters";
 
 export function GhostwritersPage() {
   const { bookId } = useParams<{ bookId: string }>();

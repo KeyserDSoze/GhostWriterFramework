@@ -210,3 +210,11 @@ describe("every document, with its own text", () => {
     }
   });
 });
+
+describe("a guide that was renamed", () => {
+  it("is still found at its old address (the wildcards guide is now the Provocateurs and Guardians guide)", () => {
+    expect(getDocBySlug("wildcards", DOCS)?.slug).toBe("provocateurs-guardians");
+    expect(getDocBySlug("provocateurs-guardians", DOCS)?.slug).toBe("provocateurs-guardians");
+    expect(getDocBySlug("no-such-guide", DOCS)).toBeUndefined();
+  });
+});

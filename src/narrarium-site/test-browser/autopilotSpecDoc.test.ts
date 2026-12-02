@@ -22,7 +22,8 @@ describe("the doc of the autopilot says what the page does with what the engine 
 
   it("says how the Copilot rides over a passing error, and what it never repeats, in the section of the slow models", () => {
     const slow = section("Slow models");
-    for (const word of ["quietRetryWait", "runCopilotAttempt", "retryAfterMs", "maxTotalDurationMs", "retryNotice", "timedOut", "never added to"]) expect(slow, word).toContain(word);
+    for (const word of ["restartableStream", "aiRetryPolicy", "runCopilotAttempt", "retryAfterMs", "maxTotalDurationMs", "retryNotice", "timedOut", "never added to"]) expect(slow, word).toContain(word);
+    expect(slow, "the Copilot's own retry is gone").not.toContain("quietRetry");
   });
 
   it("says how the app settles the conflicts with GitHub: where it is told, the window, what is held and sent, every refusal, and that it never resumes by itself", () => {
@@ -68,7 +69,7 @@ describe("the doc of the autopilot says what the page does with what the engine 
 
   it("says how the room of the wildcards takes on a plateau (which books, what it may write), what turns it on, and where the author chooses it", () => {
     const round = section("The book-level round of a review");
-    for (const word of ["registerWildcardsPlateauBreaker", "applies", "plateauBreakersFor", "`changes`", "ReviewPolicy.wildcards.plateau", "wildcards.rounds", "bible/ideas.yml", "wildcards-spec.md"]) expect(round, word).toContain(word);
+    for (const word of ["registerWildcardsPlateauBreaker", "applies", "plateauBreakersFor", "`changes`", "ReviewPolicy.wildcards.plateau", "wildcards.rounds", "bible/ideas.yml", "team.md#in-the-autopilot"]) expect(round, word).toContain(word);
     for (const word of ["review/WildcardsField.tsx", "autopilot/wildcardsEstimate.ts"]) expect(doc, word).toContain(word);
   });
 

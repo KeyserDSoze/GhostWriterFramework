@@ -123,6 +123,7 @@ const scriptingIt = {
     proposals: {
       title: "Proposte",
       none: "Nessuna proposta per questi Script.",
+      noneOfRun: "Il giro {{run}} non ha lasciato proposte di questi Script.",
       compare: "Confronta",
       hideCompare: "Chiudi il confronto",
       scenes_one: "{{count}} scena",

@@ -237,6 +237,22 @@ export function ScriptingChapterPage() {
     requestAnimationFrame(() => document.getElementById(`scripting-scene-${slot}`)?.scrollIntoView?.({ block: "start" }));
   }, [location.hash, view]);
 
+  // A run asked by the address (`?run=<runId>`, the link of the Studio's runs): its proposal of these Scripts is compared and brought into view.
+  const askedRun = new URLSearchParams(location.search).get("run");
+  const shownRun = useRef<string | null>(null);
+  const [runWithout, setRunWithout] = useState<string | null>(null);
+  useEffect(() => {
+    if (!askedRun || !view || shownRun.current === askedRun) return;
+    shownRun.current = askedRun;
+    const made = view.candidates.find(({ candidate }) => candidate.run === askedRun);
+    if (!made) {
+      setRunWithout(askedRun);
+      return;
+    }
+    setComparing(made.candidate.id);
+    requestAnimationFrame(() => document.getElementById(`script-proposal-${made.candidate.id}`)?.scrollIntoView?.({ block: "start" }));
+  }, [askedRun, view]);
+
   if (error && !structure) return <BookStructureErrorAlert error={error} reload={reloadStructure} />;
   if (!book) return <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
   if (failed) return <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3"><span>{t("scripting.page.loadFailed")}</span><Button size="sm" variant="outline" onClick={refresh}>{t("scripting.page.retry")}</Button></AlertDescription></Alert>;
@@ -384,10 +400,11 @@ export function ScriptingChapterPage() {
 
       <section aria-labelledby="scripting-proposals-title" className="space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm" data-scripting-proposals="">
         <h2 id="scripting-proposals-title" className="text-base font-semibold">{t("scripting.proposals.title")}</h2>
+        {runWithout && <p className="text-sm text-muted-foreground" data-scripting-run-without={runWithout}>{t("scripting.proposals.noneOfRun", { run: runWithout })}</p>}
         {view.candidates.length === 0 ? <p className="text-sm text-muted-foreground">{t("scripting.proposals.none")}</p> : (
           <ul className="space-y-2">
             {view.candidates.map(({ candidate, state }) => (
-              <li key={candidate.id} data-script-proposal={candidate.id} data-proposal-state={state} className="space-y-2 rounded-xl border p-3">
+              <li key={candidate.id} id={`script-proposal-${candidate.id}`} data-script-proposal={candidate.id} data-proposal-state={state} className="scroll-mt-20 space-y-2 rounded-xl border p-3">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{t(`scripting.proposals.origin.${candidate.origin}`)}</span>
                   <span className="text-xs text-muted-foreground">{t("scripting.proposals.created", { date: new Date(candidate.created_at).toLocaleString(i18n.language) })}</span>

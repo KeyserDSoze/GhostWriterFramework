@@ -7,6 +7,10 @@ import localFirstEn from "../src/i18n/locales/localFirst.en.ts";
 import localFirstIt from "../src/i18n/locales/localFirst.it.ts";
 import localFirstStatusEn from "../src/i18n/locales/localFirstStatus.en.ts";
 import localFirstStatusIt from "../src/i18n/locales/localFirstStatus.it.ts";
+import assistantEn from "../src/i18n/locales/assistant.en.ts";
+import assistantIt from "../src/i18n/locales/assistant.it.ts";
+import bookSettingsEn from "../src/i18n/locales/bookSettings.en.ts";
+import bookSettingsIt from "../src/i18n/locales/bookSettings.it.ts";
 
 function leaves(tree, prefix = "") {
   return Object.entries(tree).flatMap(([key, value]) => (value && typeof value === "object" ? leaves(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]]));
@@ -73,9 +77,12 @@ test("without a credential the texts offer to connect GitHub, and never say that
     assert.equal("noTokenConfigured" in tree.bookPage, false);
     assert.equal("toastNoBookToken" in tree.assistant, false);
   }
+  // Nor do the texts of the Copilot's panel, which travel with it.
+  for (const tree of [assistantEn, assistantIt]) assert.equal("toastNoBookToken" in tree.assistant, false);
 });
 
 test("the stale warning about a missing token no longer says the book will not load: it loads from this device", () => {
-  assert.doesNotMatch(en.bookSettings.noTokenWarning, /will not load/);
-  assert.doesNotMatch(it.bookSettings.noTokenWarning, /non verrà caricato/);
+  // The texts of a book's settings travel with its page (`@/i18n/bookSettings`).
+  assert.doesNotMatch(bookSettingsEn.bookSettings.noTokenWarning, /will not load/);
+  assert.doesNotMatch(bookSettingsIt.bookSettings.noTokenWarning, /non verrà caricato/);
 });

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/components/ui/use-toast";
 import { createMicrosoftDriveFolder, listMicrosoftDriveFolders, type DriveFolderEntry } from "@/drive/exportDriveClient";
+import "@/i18n/bookExport";
 
 interface OneDriveFolderDialogProps {
   open: boolean;

@@ -44,6 +44,7 @@ import "@/i18n/memory";
 import { MemoryView, type MemoryViewProps } from "@/components/memory/MemoryView";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
+import { accessibilityProblems } from "./helpers/a11y";
 
 // The editorial memory of a book (the planning view «Memory»): every idea and finding the agents gave, with where it came from, what was decided of
 // it and why; the author decides, reopens, forgets and exports, and every write expects the file as it was read.
@@ -174,6 +175,8 @@ describe.each(["en", "it"] as const)("the editorial memory (%s)", (language) => 
     // No objective of a run is offered when nobody can start one.
     expect(within(director).queryByRole("button", { name: named("promote", "Cut the prologue") })).toBeNull();
     expect(mocks.commits).toEqual([]);
+    // What a screen reader and a keyboard need of this screen: every action and field named, no dangling reference, no skipped heading (A75).
+    expect(accessibilityProblems()).toEqual([]);
   });
 
   it("filters by status, by agent, by kind, by run, by what it is about and by words", async () => {

@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { EditorialResearchRequest } from "narrarium-engine";
 import "@/i18n/researchRuns";
 
@@ -7,8 +10,18 @@ import "@/i18n/researchRuns";
  * (period, place, constraints, the output asked), whether its report was adopted when the run came back to it, the cause of a failure, and what it spent
  * (model calls, counted in the run's own, and requests to the providers). Nothing is shown that the run did not record.
  */
-export function ResearchRequestFacts({ request }: { request: EditorialResearchRequest }) {
+export function ResearchRequestFacts({ request, onAnswer }: { request: EditorialResearchRequest; onAnswer?: (answer: "approve" | "refuse") => Promise<void> }) {
   const { t } = useTranslation();
+  const [answering, setAnswering] = useState<"approve" | "refuse" | null>(null);
+  const answer = async (choice: "approve" | "refuse") => {
+    if (!onAnswer || answering) return;
+    setAnswering(choice);
+    try {
+      await onAnswer(choice);
+    } finally {
+      setAnswering(null);
+    }
+  };
   const researcher = request.researcherName ?? (request.researcher ? request.researcher.replace(/^researcher:(?:custom:)?/, "") : t("researchRuns.generalResearcher"));
   const lines = [
     request.mode ? t("researchRuns.who", { researcher, mode: t(`researchRuns.mode.${request.mode}`, { defaultValue: request.mode }) }) : researcher,
@@ -24,6 +37,21 @@ export function ResearchRequestFacts({ request }: { request: EditorialResearchRe
       {lines.map((line) => <p key={line}>{line}</p>)}
       {request.adopted ? <p data-research-adopted>{t("researchRuns.adopted")}</p> : null}
       {request.status === "running" ? <p role="status">{t("researchRuns.waiting")}</p> : null}
+      {request.status === "needs_approval" ? (
+        <div data-research-approval className="space-y-2 rounded-md border border-layer p-2 text-foreground">
+          <p>{t("researchRuns.approval.note")}</p>
+          {onAnswer ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" disabled={answering !== null} onClick={() => void answer("approve")}>
+                {answering === "approve" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" /> : null}{t("researchRuns.approval.approve")}
+              </Button>
+              <Button type="button" size="sm" variant="outline" disabled={answering !== null} onClick={() => void answer("refuse")}>
+                {answering === "refuse" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" /> : null}{t("researchRuns.approval.refuse")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
