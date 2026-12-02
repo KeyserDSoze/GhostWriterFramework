@@ -536,6 +536,9 @@ export const scriptSchema = z
     timeline_refs: z.array(z.string()).default([]),
     reveal_policy: z.record(z.string(), z.string()).default({}),
     tags: z.array(z.string()).default([]),
+    /** The stable uid of the scene and of its chapter (`sc-…`, `ch-…`): the script follows its scene by uid, by its path otherwise. */
+    scene_uid: z.string().min(1).optional(),
+    chapter_uid: z.string().min(1).optional(),
   })
   .passthrough();
 

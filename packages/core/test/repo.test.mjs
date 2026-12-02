@@ -607,10 +607,12 @@ test("script ledger tracks script secrets, variables, continuity, and prose leak
     const synced = await syncScriptLedger(rootPath);
     const ledgerFile = await readFile(synced.filePath, "utf8");
     const readLedger = await readScriptLedger(rootPath);
-    const checkCodes = synced.ledger.checks.map((check) => check.code);
+    // The checks of the prose are read live: sync reports them (and counts them), the ledger file does not hold them (schema 2).
+    const checkCodes = synced.checks.map((check) => check.code);
     const doctor = await doctorBook(rootPath);
     const doctorCodes = doctor.issues.map((issue) => issue.code);
 
+    assert.equal(synced.ledger.schema_version, 2);
     assert.equal(synced.ledger.scripts.length, 1);
     assert.equal(synced.ledger.secrets.length, 1);
     assert.equal(synced.ledger.secrets[0].canonical_secret.exists, true);
@@ -621,8 +623,19 @@ test("script ledger tracks script secrets, variables, continuity, and prose leak
     assert.match(ledgerFile, /secret:the-child-belongs-to-the-hidden-queen/);
     assert.ok(readLedger?.ledger, "expected readScriptLedger to parse ledger JSON");
     assert.ok(checkCodes.includes("forbidden-term-in-prose"));
+    assert.ok(synced.proseChecks.some((check) => check.code === "forbidden-term-in-prose"));
+    assert.ok(!synced.ledger.checks.some((check) => check.code === "forbidden-term-in-prose"), "the ledger does not depend on the prose");
+    assert.equal(synced.errorCount, synced.checks.filter((check) => check.severity === "error").length);
     assert.ok(doctorCodes.includes("forbidden-term-in-prose"));
     assert.ok(!doctorCodes.includes("stale-script-ledger"));
+
+    // F-S5: an edit of the prose alone never makes the ledger out of date, and a sync with nothing new does not rewrite it.
+    await writeFile(path.join(rootPath, "chapters", "001-hidden-child", "001-cave.md"), (await readFile(path.join(rootPath, "chapters", "001-hidden-child", "001-cave.md"), "utf8")).replace("Mariamne remained too visible", "A nameless woman remained"), "utf8");
+    const afterProse = await doctorBook(rootPath);
+    assert.ok(!afterProse.issues.some((issue) => issue.code === "stale-script-ledger"));
+    assert.ok(!afterProse.issues.some((issue) => issue.code === "forbidden-term-in-prose"), "the live check follows the prose");
+    const again = await syncScriptLedger(rootPath);
+    assert.equal(again.content, ledgerFile, "the same ledger keeps its generated_at");
   } finally {
     await rm(rootPath, { recursive: true, force: true });
   }

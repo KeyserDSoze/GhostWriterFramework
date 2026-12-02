@@ -20,6 +20,10 @@
       "types": "./dist/script-ledger.d.ts",
       "import": "./dist/script-ledger.js"
     },
+    "./script": {
+      "types": "./dist/script/index.d.ts",
+      "import": "./dist/script/index.js"
+    },
     "./slug": {
       "types": "./dist/slug.d.ts",
       "import": "./dist/slug.js"

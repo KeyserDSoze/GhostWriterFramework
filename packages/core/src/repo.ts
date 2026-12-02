@@ -1,5 +1,5 @@
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import fg from "fast-glob";
@@ -37,6 +37,7 @@ import {
   TIMELINE_MAIN_FILE,
   TOTAL_EVALUATION_FILE,
   TOTAL_RESUME_FILE,
+  outlineChapterPath,
   parseOutlineChapterPath,
 } from "./constants.js";
 import { parseRewriteOperationPath, rewriteOperationManifestPath, REWRITE_FROM_READER_FEEDBACK_ROOT } from "./rewrite-operations.js";
@@ -89,7 +90,8 @@ import {
 } from "./schemas.js";
 import { skillTemplate } from "./skill-template.js";
 import { defaultBodyForType, renderEpubMarkdownHtml, renderMarkdown } from "./templates.js";
-import { buildScriptLedgerDocument as buildScriptLedgerDocumentFromFiles } from "./script-ledger.js";
+import { buildScriptLedgerDocument as buildScriptLedgerDocumentFromFiles, parseScriptLedgerData, type ScriptLedger, type ScriptLedgerSourceFile } from "./script-ledger.js";
+import { parseScriptBody, scriptProseChecks, SCRIPT_LEGEND, type ParsedScriptBody, type ParsedScriptSecretOccurrence, type ScriptContinuityOccurrence, type ScriptLedgerCheck, type ScriptSecretMode, type ScriptVariableOccurrence } from "./script/index.js";
 import {
   CLAUDE_WEB_SEARCH_AGENT,
   DEEP_RESEARCH_SKILL_ADD_FIELDS,
@@ -1703,6 +1705,62 @@ export async function createTimelineEventProfile(
   };
 }
 
+const STABLE_CHAPTER_UID = /^ch-[0-9a-z]{6,32}$/;
+
+/**
+ * A new stable uid (D16), as the engine makes them (`newUid`): the prefix of its kind and twelve base-36 characters of a random UUID
+ * (`ch-k3v9q2a7m1x0`, `sc-…`). Chapters and scenes get one when they are created, and keep it through renames and renumbering.
+ */
+function newStableUid(kind: "chapter" | "scene"): string {
+  const hex = randomUUID().replace(/-/g, "");
+  const value = BigInt(`0x${hex.slice(0, 16)}`).toString(36).padStart(12, "0").slice(-12);
+  return `${kind === "chapter" ? "ch" : "sc"}-${value}`;
+}
+
+/** The uids the written chapters of the book already have. */
+async function chapterUids(root: string): Promise<Set<string>> {
+  const files = await fg("chapters/*/chapter.md", { cwd: root, onlyFiles: true });
+  const uids = new Set<string>();
+  for (const file of files) {
+    try {
+      const uid = matter(await readFile(path.join(root, file), "utf8")).data.uid;
+      if (typeof uid === "string" && uid.trim()) uids.add(uid.trim());
+    } catch {
+      // A chapter whose frontmatter cannot be read claims no uid.
+    }
+  }
+  return uids;
+}
+
+/**
+ * The uid a new chapter takes: the one of its Synopsis entry (`outline/chapters/<NNN>.md`) when the entry has one that no written chapter claims —
+ * one identity for the chapter in Design, Scripting and Writing — else a new one.
+ */
+async function newChapterUid(root: string, number: number): Promise<string> {
+  const entryPath = path.join(root, outlineChapterPath(number));
+  if (await pathExists(entryPath)) {
+    try {
+      const uid = matter(await readFile(entryPath, "utf8")).data.uid;
+      const value = typeof uid === "string" ? uid.trim() : "";
+      if (STABLE_CHAPTER_UID.test(value) && !(await chapterUids(root)).has(value)) return value;
+    } catch {
+      // An entry that cannot be read gives no uid.
+    }
+  }
+  return newStableUid("chapter");
+}
+
+/** The uid a file already has (a chapter or a scene written over keeps its identity). */
+async function existingUid(filePath: string): Promise<string | undefined> {
+  if (!(await pathExists(filePath))) return undefined;
+  try {
+    const uid = matter(await readFile(filePath, "utf8")).data.uid;
+    return typeof uid === "string" && uid.trim() ? uid.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function createChapter(
   rootPath: string,
   options: {
@@ -1730,6 +1788,7 @@ export async function createChapter(
   const frontmatter = chapterSchema.parse({
     canon: DEFAULT_CANON,
     ...options.frontmatter,
+    uid: typeof options.frontmatter?.uid === "string" && options.frontmatter.uid.trim() ? options.frontmatter.uid.trim() : (await existingUid(chapterFilePath)) ?? (await newChapterUid(root, options.number)),
     type: "chapter",
     id: `chapter:${slug}`,
     number: options.number,
@@ -1854,6 +1913,7 @@ export async function createParagraph(
   const frontmatter = paragraphSchema.parse({
     canon: DEFAULT_CANON,
     ...options.frontmatter,
+    uid: typeof options.frontmatter?.uid === "string" && options.frontmatter.uid.trim() ? options.frontmatter.uid.trim() : (await existingUid(filePath)) ?? newStableUid("scene"),
     type: "paragraph",
     id: `paragraph:${chapter}:${slug}`,
     chapter: `chapter:${chapter}`,
@@ -7595,11 +7655,13 @@ export async function doctorBook(rootPath: string): Promise<{
       severity: "warning",
       code: "stale-script-ledger",
       path: SCRIPT_LEDGER_FILE,
-      message: "state/script-ledger.md does not match the current scripts and prose checks. Run sync_script_ledger.",
+      message: "state/script-ledger.md does not match the current scripts. Save a script or run sync_script_ledger to regenerate it.",
     });
   }
 
-  for (const check of expectedScriptLedger?.ledger.checks ?? []) {
+  // The ledger's checks, and the checks of the prose against the scripts, which are read live (the ledger does not depend on the prose).
+  const scriptProseIssues = expectedScriptLedger ? await scriptProseCheckList(root, expectedScriptLedger.ledger).catch(() => []) : [];
+  for (const check of [...(expectedScriptLedger?.ledger.checks ?? []), ...scriptProseIssues]) {
     addDoctorIssue(issues, seen, {
       severity: check.severity,
       code: check.code,
@@ -14123,98 +14185,13 @@ function ratingBar(score: number): string {
   return "█".repeat(filled) + "░".repeat(10 - filled);
 }
 
-// ─── Script meta-language ─────────────────────────────────────────────────────
+// ─── Scripts ──────────────────────────────────────────────────────────────────
 //
-// A script is a lightweight scene blueprint stored in scripts/<chapter>/<paragraph>.md.
-// Renderable beats stay simple, while @command{...} directives are parsed into
-// state/script-ledger.md so secrets, variables, and continuity exits remain auditable.
+// A script is the direction of one scene, stored in scripts/<chapter>/<scene>.md and written in the Narrarium Script format (`./script/`: one
+// lossless parser and printer of every generation, v1 to 4). state/script-ledger.md is generated from the scripts (`./script-ledger.ts`) in the same
+// commit as every change; the checks of the prose against a script are read live, never stored in the ledger.
 
-const SCRIPT_LEDGER_SCHEMA_VERSION = 1 as const;
-const SCRIPT_COMMAND_PATTERN = /^@([a-z][a-z0-9_]*)\{(.*)\}$/;
-const SCRIPT_DIRECTIVE_LEAK_PATTERN = /^@[a-z][a-z0-9_]*\{.*\}$/;
-const SCRIPT_VARIABLE_NAME_PATTERN = /^[a-z][a-z0-9_.-]*$/i;
-const SCRIPT_SECRET_MODES = ["protect", "seed", "partial", "misdirect", "reveal"] as const;
-const SCRIPT_KNOWN_COMMANDS = new Set([
-  "allowed_clue",
-  "allowed_clues",
-  "assert",
-  "blind_spot",
-  "condition_change",
-  "continuity_in",
-  "continuity_out",
-  "cost",
-  "dialogue_constraint",
-  "dialogue_hidden",
-  "dialogue_surface",
-  "distance",
-  "dramatic_question",
-  "end_secret",
-  "false_history",
-  "focus",
-  "forbidden",
-  "forbidden_on_page",
-  "inventory_change",
-  "knowledge_change",
-  "lens",
-  "location",
-  "location_change",
-  "misdirect",
-  "narration",
-  "open_loop",
-  "pace",
-  "payoff_later",
-  "payoff_now",
-  "pov",
-  "reader_belief",
-  "reader_surface",
-  "relationship_change",
-  "reveal",
-  "reveal_limit",
-  "scene_goal",
-  "secret",
-  "set",
-  "stakes",
-  "state_change",
-  "subtext",
-  "tone",
-  "track",
-  "transition_in",
-  "transition_out",
-  "turning_point",
-  "unset",
-  "var",
-  "voice",
-  "writer_truth",
-]);
-const SCRIPT_SECRET_FIELD_COMMANDS = new Set([
-  "allowed_clue",
-  "allowed_clues",
-  "dialogue_hidden",
-  "dialogue_surface",
-  "forbidden",
-  "forbidden_on_page",
-  "misdirect",
-  "reader_belief",
-  "reader_surface",
-  "reveal",
-  "reveal_limit",
-  "writer_truth",
-]);
-const SCRIPT_VARIABLE_COMMANDS = new Set(["assert", "set", "track", "unset", "var"]);
-const SCRIPT_CONTINUITY_COMMANDS = new Set([
-  "condition_change",
-  "false_history",
-  "inventory_change",
-  "knowledge_change",
-  "location_change",
-  "open_loop",
-  "payoff_later",
-  "payoff_now",
-  "relationship_change",
-  "state_change",
-]);
-
-export type ScriptSecretMode = (typeof SCRIPT_SECRET_MODES)[number];
+export type { ScriptLedger, ScriptLedgerContinuityOccurrence, ScriptLedgerSecretOccurrence, ScriptLedgerVariableOccurrence } from "./script-ledger.js";
 
 export type CreateScriptInput = {
   chapter: string;
@@ -14231,6 +14208,9 @@ export type CreateScriptInput = {
   factionRefs?: string[];
   timelineRefs?: string[];
   revealPolicy?: Record<string, ScriptSecretMode | string>;
+  /** The stable uid of the scene and of its chapter (D16): read from their files when they are not given. */
+  sceneUid?: string;
+  chapterUid?: string;
   overwrite?: boolean;
 };
 
@@ -14246,131 +14226,6 @@ export type ScriptFile = {
   filePath: string;
   frontmatter: ScriptFrontmatter;
   body: string;
-};
-
-export type ScriptCommand = {
-  command: string;
-  content: string;
-  line: number;
-  raw: string;
-};
-
-export type ScriptLedgerCheck = {
-  severity: "error" | "warning";
-  code: string;
-  path: string;
-  line?: number;
-  message: string;
-};
-
-export type ParsedScriptSecretOccurrence = {
-  ref: string;
-  mode: ScriptSecretMode;
-  line: number;
-  raw: string;
-  writer_truth: string[];
-  reader_surface: string[];
-  reader_belief: string[];
-  allowed_clues: string[];
-  forbidden: string[];
-  forbidden_on_page: string[];
-  misdirect: string[];
-  reveal_limit: string[];
-  reveal: string[];
-  dialogue_surface: string[];
-  dialogue_hidden: string[];
-};
-
-export type ScriptVariableOccurrence = {
-  name: string;
-  operation: "assert" | "set" | "track" | "unset" | "var";
-  value?: string;
-  line: number;
-  raw: string;
-};
-
-export type ScriptContinuityOccurrence = {
-  kind: string;
-  target?: string;
-  fields: Record<string, string>;
-  text: string;
-  line: number;
-  raw: string;
-};
-
-export type ParsedScriptBody = {
-  commands: ScriptCommand[];
-  sceneDirectives: ScriptCommand[];
-  secrets: ParsedScriptSecretOccurrence[];
-  variables: ScriptVariableOccurrence[];
-  continuity: ScriptContinuityOccurrence[];
-  checks: ScriptLedgerCheck[];
-};
-
-export type ScriptLedgerSecretOccurrence = ParsedScriptSecretOccurrence & {
-  script_path: string;
-  chapter: string;
-  chapter_number: number | null;
-  paragraph: string;
-  paragraph_number: number;
-  title: string;
-  canonical_secret: {
-    exists: boolean;
-    path?: string;
-    title?: string;
-    known_from?: string;
-    reveal_in?: string;
-    false_beliefs?: string[];
-    reveal_strategy?: string;
-  };
-};
-
-export type ScriptLedgerVariableOccurrence = ScriptVariableOccurrence & {
-  script_path: string;
-  chapter: string;
-  chapter_number: number | null;
-  paragraph: string;
-  paragraph_number: number;
-};
-
-export type ScriptLedgerContinuityOccurrence = ScriptContinuityOccurrence & {
-  script_path: string;
-  chapter: string;
-  chapter_number: number | null;
-  paragraph: string;
-  paragraph_number: number;
-};
-
-export type ScriptLedger = {
-  schema_version: typeof SCRIPT_LEDGER_SCHEMA_VERSION;
-  generated_at: string;
-  scripts: Array<{
-    path: string;
-    chapter: string;
-    chapter_number: number | null;
-    paragraph: string;
-    paragraph_number: number;
-    title: string;
-    location?: string;
-    pov?: string;
-    scene_goal?: string;
-    commands: ScriptCommand[];
-    directives: ScriptCommand[];
-  }>;
-  secrets: ScriptLedgerSecretOccurrence[];
-  variables: {
-    timeline: ScriptLedgerVariableOccurrence[];
-    latest_by_name: Record<string, { value?: string; script_path: string; line: number }>;
-  };
-  continuity: {
-    state_changes: ScriptLedgerContinuityOccurrence[];
-    open_loops: ScriptLedgerContinuityOccurrence[];
-    payoffs_later: ScriptLedgerContinuityOccurrence[];
-    payoffs_now: ScriptLedgerContinuityOccurrence[];
-    false_history: ScriptLedgerContinuityOccurrence[];
-    other: ScriptLedgerContinuityOccurrence[];
-  };
-  checks: ScriptLedgerCheck[];
 };
 
 type CanonicalSecretInfo = {
@@ -14390,7 +14245,18 @@ function scriptFilePath(rootPath: string, chapter: string, paragraphSlug: string
   return resolveContainedPath(rootPath, path.join(SCRIPTS_DIRECTORY, safeChapter, `${safeParagraph}.md`), "Script file path");
 }
 
-/** Create a new script file in scripts/<chapter>/<paragraph>.md */
+/** The `uid:` of a file of the book, when it has one that can be read. */
+async function readFileUid(filePath: string): Promise<string | undefined> {
+  if (!(await pathExists(filePath))) return undefined;
+  try {
+    const uid = matter(await readFile(filePath, "utf8")).data.uid;
+    return typeof uid === "string" && uid.trim() ? uid.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Create a new script file in scripts/<chapter>/<paragraph>.md, with the uids of its scene and chapter when they have one. */
 export async function createScript(
   rootPath: string,
   input: CreateScriptInput,
@@ -14406,6 +14272,8 @@ export async function createScript(
   }
 
   await mkdir(path.dirname(filePath), { recursive: true });
+  const sceneUid = input.sceneUid ?? (await readFileUid(resolveContainedPath(root, path.join("chapters", chapter, fileName), "Scene file path")));
+  const chapterUid = input.chapterUid ?? (await readFileUid(resolveContainedPath(root, path.join("chapters", chapter, "chapter.md"), "Chapter file path")));
 
   const frontmatter = scriptSchema.parse({
     type: "script",
@@ -14414,6 +14282,8 @@ export async function createScript(
     paragraph: `paragraph:${chapter}:${slug}`,
     number: input.number,
     title: input.title,
+    ...(sceneUid ? { scene_uid: sceneUid } : {}),
+    ...(chapterUid ? { chapter_uid: chapterUid } : {}),
     location: input.location,
     ghostwriter: input.ghostwriter,
     secret_refs: uniqueValues(input.secretRefs ?? []),
@@ -14486,329 +14356,18 @@ export async function readScript(
   return { filePath, frontmatter, body: String(parsed.content ?? "").trim() };
 }
 
-export function parseScriptBody(body: string, options: { path?: string } = {}): ParsedScriptBody {
-  if (looksLikeNestedScript(body)) {
-    try {
-      return parseNestedScriptBody(body, options);
-    } catch {
-      // fall through to legacy on any nested-parse failure
-    }
-  }
-  return parseScriptBodyLegacy(body, options);
-}
-
-function looksLikeNestedScript(body: string): boolean {
-  return /^\s*\{(?:section|dialogue|secret|location|character|item|faction|timeline)\b/m.test(body)
-    || /^\s*\[(?:tell|action|emotion|line|surface|reveal|truth)\b/m.test(body);
-}
-
-function parseScriptBodyLegacy(body: string, options: { path?: string } = {}): ParsedScriptBody {
-  const sourcePath = options.path ?? "script";
-  const commands: ScriptCommand[] = [];
-  const sceneDirectives: ScriptCommand[] = [];
-  const secrets: ParsedScriptSecretOccurrence[] = [];
-  const variables: ScriptVariableOccurrence[] = [];
-  const continuity: ScriptContinuityOccurrence[] = [];
-  const checks: ScriptLedgerCheck[] = [];
-  let currentSecret: ParsedScriptSecretOccurrence | null = null;
-
-  for (const [index, line] of body.split(/\r?\n/).entries()) {
-    const lineNumber = index + 1;
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-
-    if (/^#\s*@/.test(trimmed)) {
-      addScriptCheck(checks, "error", "commented-directive", sourcePath, `Commands must use @command{...} as real lines, not comments: ${trimmed}`, lineNumber);
-      continue;
-    }
-
-    if (!trimmed.startsWith("@")) continue;
-
-    const match = trimmed.match(SCRIPT_COMMAND_PATTERN);
-    if (!match) {
-      addScriptCheck(checks, "error", "invalid-command-syntax", sourcePath, `Invalid script command syntax: ${trimmed}`, lineNumber);
-      continue;
-    }
-
-    const command = match[1].toLowerCase();
-    const content = match[2].trim();
-    const parsedCommand: ScriptCommand = { command, content, line: lineNumber, raw: trimmed };
-    commands.push(parsedCommand);
-
-    if (!SCRIPT_KNOWN_COMMANDS.has(command)) {
-      addScriptCheck(checks, "warning", "unknown-command", sourcePath, `Unknown script command @${command}.`, lineNumber);
-      sceneDirectives.push(parsedCommand);
-      continue;
-    }
-
-    if (command === "secret") {
-      const { target, fields } = parseScriptTargetFields(content);
-      const ref = normalizeOptionalString(fields.ref) ?? normalizeOptionalString(target) ?? "";
-      const modeValue = normalizeOptionalString(fields.mode);
-      let mode: ScriptSecretMode = "protect";
-
-      if (!ref) {
-        addScriptCheck(checks, "error", "missing-secret-ref", sourcePath, "@secret requires a secret:id reference.", lineNumber);
-      } else if (!/^secret:[a-z0-9-]+$/i.test(ref)) {
-        addScriptCheck(checks, "error", "invalid-secret-ref", sourcePath, `@secret reference must look like secret:slug, got ${ref}.`, lineNumber);
-      }
-
-      if (!modeValue) {
-        addScriptCheck(checks, "warning", "missing-secret-mode", sourcePath, "@secret has no mode; using protect.", lineNumber);
-      } else if (isScriptSecretMode(modeValue)) {
-        mode = modeValue;
-      } else {
-        addScriptCheck(checks, "error", "unknown-secret-mode", sourcePath, `Unknown secret mode ${modeValue}. Use protect, seed, partial, misdirect, or reveal.`, lineNumber);
-      }
-
-      currentSecret = {
-        ref,
-        mode,
-        line: lineNumber,
-        raw: trimmed,
-        writer_truth: [],
-        reader_surface: [],
-        reader_belief: [],
-        allowed_clues: [],
-        forbidden: [],
-        forbidden_on_page: [],
-        misdirect: [],
-        reveal_limit: [],
-        reveal: [],
-        dialogue_surface: [],
-        dialogue_hidden: [],
-      };
-      secrets.push(currentSecret);
-      continue;
-    }
-
-    if (command === "end_secret") {
-      if (!currentSecret) {
-        addScriptCheck(checks, "warning", "end-secret-without-secret", sourcePath, "@end_secret was used without an open @secret block.", lineNumber);
-      }
-      currentSecret = null;
-      continue;
-    }
-
-    if (SCRIPT_SECRET_FIELD_COMMANDS.has(command)) {
-      if (!currentSecret) {
-        addScriptCheck(checks, "warning", "secret-field-without-secret", sourcePath, `@${command} must follow an @secret block.`, lineNumber);
-      } else {
-        appendScriptSecretField(currentSecret, command, content);
-      }
-      continue;
-    }
-
-    if (SCRIPT_VARIABLE_COMMANDS.has(command)) {
-      const variable = parseScriptVariableCommand(command, content, parsedCommand, checks, sourcePath);
-      if (variable) variables.push(variable);
-      continue;
-    }
-
-    if (SCRIPT_CONTINUITY_COMMANDS.has(command)) {
-      const { target, fields } = parseScriptTargetFields(content);
-      continuity.push({
-        kind: command,
-        target,
-        fields,
-        text: content,
-        line: lineNumber,
-        raw: trimmed,
-      });
-      continue;
-    }
-
-    sceneDirectives.push(parsedCommand);
-  }
-
-  for (const secret of secrets) {
-    addSecretCompletenessChecks(secret, checks, sourcePath);
-  }
-
-  return { commands, sceneDirectives, secrets, variables, continuity, checks };
-}
-
-type NestedScriptNode = {
-  kind: string;
-  attrs: Record<string, string>;
-  text?: string;
-  line: number;
-  children: NestedScriptNode[];
-};
-
-function parseNestedScriptAttrs(raw: string): Record<string, string> {
-  const attrs: Record<string, string> = {};
-  const re = /([a-zA-Z_][\w.-]*)=(?:"([^"]*)"|'([^']*)'|([^\s]+))/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(raw))) {
-    attrs[match[1]] = (match[2] ?? match[3] ?? match[4] ?? "").trim();
-  }
-  return attrs;
-}
-
-function parseNestedScriptTree(body: string): NestedScriptNode[] {
-  const root: NestedScriptNode = { kind: "root", attrs: {}, line: 0, children: [] };
-  const stack: NestedScriptNode[] = [root];
-  for (const [index, rawLine] of body.split(/\r?\n/).entries()) {
-    const lineNumber = index + 1;
-    const line = rawLine.trim();
-    if (!line) continue;
-    if (line === "}" || /^\{\/[a-z]+\}$/i.test(line)) {
-      if (stack.length > 1) stack.pop();
-      continue;
-    }
-    if (line.startsWith("{")) {
-      const inner = line.replace(/^\{/, "").replace(/\}\s*$/, "").trim();
-      const kind = (inner.split(/\s+/)[0] ?? "section").toLowerCase();
-      const attrs = parseNestedScriptAttrs(inner.slice((inner.split(/\s+/)[0] ?? "").length));
-      const node: NestedScriptNode = { kind, attrs, line: lineNumber, children: [] };
-      stack[stack.length - 1].children.push(node);
-      if (!/\}\s*$/.test(line)) stack.push(node);
-      continue;
-    }
-    const primitive = line.match(/^\[([a-zA-Z_][\w-]*)([^\]]*)\]\s*(.*)$/);
-    if (primitive) {
-      const kind = primitive[1].toLowerCase();
-      const attrs = parseNestedScriptAttrs(primitive[2] ?? "");
-      const text = (primitive[3] ?? "").trim();
-      stack[stack.length - 1].children.push({ kind, attrs, text, line: lineNumber, children: [] });
-      continue;
-    }
-    stack[stack.length - 1].children.push({ kind: "tell", attrs: {}, text: line, line: lineNumber, children: [] });
-  }
-  return root.children;
-}
-
-function parseNestedScriptBody(body: string, options: { path?: string } = {}): ParsedScriptBody {
-  const sourcePath = options.path ?? "script";
-  const commands: ScriptCommand[] = [];
-  const sceneDirectives: ScriptCommand[] = [];
-  const secrets: ParsedScriptSecretOccurrence[] = [];
-  const variables: ScriptVariableOccurrence[] = [];
-  const continuity: ScriptContinuityOccurrence[] = [];
-  const checks: ScriptLedgerCheck[] = [];
-
-  const pushDirective = (command: string, content: string, line: number) => {
-    const entry: ScriptCommand = { command, content, line, raw: `${command}=${content}` };
-    commands.push(entry);
-    sceneDirectives.push(entry);
-  };
-
-  const walk = (nodes: NestedScriptNode[]) => {
-    for (const node of nodes) {
-      switch (node.kind) {
-        case "section": {
-          if (node.attrs.goal) pushDirective("scene_goal", node.attrs.goal, node.line);
-          if (node.attrs.pov) pushDirective("pov", node.attrs.pov, node.line);
-          if (node.attrs.location) pushDirective("location", node.attrs.location, node.line);
-          walk(node.children);
-          break;
-        }
-        case "dialogue": {
-          if (node.attrs.speaker) pushDirective("pov", node.attrs.speaker, node.line);
-          walk(node.children);
-          break;
-        }
-        case "location":
-          if (node.attrs.ref) pushDirective("location", node.attrs.ref, node.line);
-          walk(node.children);
-          break;
-        case "character":
-          if (node.attrs.ref) pushDirective("pov", node.attrs.ref, node.line);
-          walk(node.children);
-          break;
-        case "timeline":
-          pushDirective("track", [node.attrs.ref, node.attrs.date].filter(Boolean).join(" | "), node.line);
-          walk(node.children);
-          break;
-        case "item":
-        case "faction":
-          if (node.attrs.ref) pushDirective(node.kind, node.attrs.ref, node.line);
-          walk(node.children);
-          break;
-        case "secret": {
-          const ref = node.attrs.ref ?? "";
-          const modeValue = (node.attrs.mode ?? "").toLowerCase();
-          const mode: ScriptSecretMode = isScriptSecretMode(modeValue) ? modeValue : "protect";
-          if (!ref) {
-            addScriptCheck(checks, "error", "missing-secret-ref", sourcePath, "{secret} requires a ref=secret:slug attribute.", node.line);
-          } else if (!/^secret:[a-z0-9-]+$/i.test(ref)) {
-            addScriptCheck(checks, "error", "invalid-secret-ref", sourcePath, `{secret} ref must look like secret:slug, got ${ref}.`, node.line);
-          }
-          if (!node.attrs.mode) {
-            addScriptCheck(checks, "warning", "missing-secret-mode", sourcePath, "{secret} has no mode; using protect.", node.line);
-          } else if (!isScriptSecretMode(modeValue)) {
-            addScriptCheck(checks, "error", "unknown-secret-mode", sourcePath, `Unknown secret mode ${modeValue}. Use protect, seed, partial, misdirect, or reveal.`, node.line);
-          }
-          const occurrence: ParsedScriptSecretOccurrence = {
-            ref,
-            mode,
-            line: node.line,
-            raw: `{secret ref=${ref} mode=${mode}}`,
-            writer_truth: [],
-            reader_surface: [],
-            reader_belief: [],
-            allowed_clues: [],
-            forbidden: [],
-            forbidden_on_page: [],
-            misdirect: [],
-            reveal_limit: [],
-            reveal: [],
-            dialogue_surface: [],
-            dialogue_hidden: [],
-          };
-          for (const child of node.children) {
-            const value = (child.text ?? "").trim();
-            if (!value) continue;
-            switch (child.kind) {
-              case "surface":
-              case "reader_surface":
-                occurrence.reader_surface.push(value);
-                break;
-              case "reveal":
-                occurrence.reveal.push(value);
-                break;
-              case "truth":
-              case "writer_truth":
-                occurrence.writer_truth.push(value);
-                break;
-              case "belief":
-              case "reader_belief":
-                occurrence.reader_belief.push(value);
-                break;
-              case "clue":
-              case "allowed_clue":
-                occurrence.allowed_clues.push(...value.split(";").map((part) => part.trim()).filter(Boolean));
-                break;
-              case "forbidden":
-                occurrence.forbidden_on_page.push(...value.split(";").map((part) => part.trim()).filter(Boolean));
-                break;
-              case "misdirect":
-                occurrence.misdirect.push(value);
-                break;
-              default:
-                break;
-            }
-          }
-          const secretEntry: ScriptCommand = { command: "secret", content: `${ref} mode=${mode}`, line: node.line, raw: occurrence.raw };
-          commands.push(secretEntry);
-          secrets.push(occurrence);
-          break;
-        }
-        default:
-          walk(node.children);
-          break;
-      }
-    }
-  };
-
-  walk(parseNestedScriptTree(body));
-
-  for (const secret of secrets) {
-    addSecretCompletenessChecks(secret, checks, sourcePath);
-  }
-
-  return { commands, sceneDirectives, secrets, variables, continuity, checks };
+/** The files the ledger is built from: the scripts, the `chapter.md` of each chapter and the secrets (never the prose). */
+async function readScriptLedgerSources(root: string): Promise<ScriptLedgerSourceFile[]> {
+  const sourcePaths = await fg([`${SCRIPTS_DIRECTORY}/**/*.md`, "chapters/*/chapter.md", "secrets/*.md"], {
+    cwd: root,
+    absolute: false,
+    onlyFiles: true,
+    ignore: ["**/node_modules/**", "**/dist/**", "**/.astro/**"],
+  });
+  return Promise.all(sourcePaths.sort().map(async (sourcePath) => ({
+    path: toPosixPath(sourcePath),
+    content: await readFile(await assertContainedPath(root, sourcePath, "Script source path"), "utf8"),
+  })));
 }
 
 export async function buildScriptLedger(
@@ -14816,203 +14375,53 @@ export async function buildScriptLedger(
   options: { generatedAt?: string } = {},
 ): Promise<ScriptLedger> {
   const root = path.resolve(rootPath);
-  const sourcePaths = await fg([`${SCRIPTS_DIRECTORY}/**/*.md`, "chapters/**/*.md", "secrets/*.md"], {
-    cwd: root,
-    absolute: false,
-    onlyFiles: true,
-    ignore: ["**/node_modules/**", "**/dist/**", "**/.astro/**"],
-  });
-  const sources = await Promise.all(sourcePaths.map(async (sourcePath) => ({
-    path: toPosixPath(sourcePath),
-    content: await readFile(await assertContainedPath(root, sourcePath, "Script source path"), "utf8"),
-  })));
-  if (sourcePaths.length >= 0) return buildScriptLedgerDocumentFromFiles(sources, options).ledger;
-
-  /* c8 ignore start -- retained parser adapter code below is removed in a follow-up extraction */
-  const generatedAt = options.generatedAt ?? new Date().toISOString();
-  const checks: ScriptLedgerCheck[] = [];
-  const scripts: ScriptLedger["scripts"] = [];
-  const secrets: ScriptLedgerSecretOccurrence[] = [];
-  const variableTimeline: ScriptLedgerVariableOccurrence[] = [];
-  const continuity: ScriptLedger["continuity"] = {
-    state_changes: [],
-    open_loops: [],
-    payoffs_later: [],
-    payoffs_now: [],
-    false_history: [],
-    other: [],
-  };
-  const chapters = await listChapters(root).catch(() => []);
-  const chapterLookup = new Map(chapters.map((chapter) => [`chapter:${chapter.slug}`, chapter]));
-  const chapterOrder = new Map(chapters.map((chapter) => [chapter.slug, chapter.metadata.number]));
-  const canonicalSecrets = await buildCanonicalSecretLookup(root);
-  const scriptFiles = (await fg(`${SCRIPTS_DIRECTORY}/**/*.md`, {
-    cwd: root,
-    absolute: true,
-    onlyFiles: true,
-    ignore: ["**/node_modules/**", "**/dist/**", "**/.astro/**"],
-  })).sort((left, right) => left.localeCompare(right));
-
-  for (const filePath of scriptFiles) {
-    const relativePath = toPosixPath(path.relative(root, filePath));
-    const raw = await readFile(filePath, "utf8");
-    const parsed = matter(raw);
-    let frontmatter: ScriptFrontmatter;
-
-    try {
-      frontmatter = scriptSchema.parse(parsed.data);
-    } catch (error) {
-      addScriptCheck(checks, "error", "invalid-script-frontmatter", relativePath, error instanceof Error ? error.message : String(error));
-      continue;
-    }
-
-    const body = String(parsed.content ?? "").trim();
-    const parsedBody = parseScriptBody(body, { path: relativePath });
-    checks.push(...parsedBody.checks);
-
-    const chapterRef = frontmatter.chapter;
-    const chapterSlugValue = normalizeChapterReference(chapterRef);
-    const chapterData = chapterLookup.get(`chapter:${chapterSlugValue}`);
-    const chapterNumber = chapterData?.metadata.number ?? null;
-    const paragraphRef = frontmatter.paragraph;
-    const paragraphNumber = frontmatter.number;
-    const paragraphSlug = paragraphRef.replace(/^paragraph:[^:]+:/, "").replace(/\.md$/i, "").trim();
-    const paragraphBody = await readParagraphBodyIfExists(root, chapterSlugValue, paragraphSlug);
-    const povCommand = parsedBody.sceneDirectives.find((entry) => entry.command === "pov");
-    const sceneGoalCommand = parsedBody.sceneDirectives.find((entry) => entry.command === "scene_goal");
-
-    if (!povCommand) {
-      addScriptCheck(checks, "warning", "missing-pov", relativePath, "Script has no @pov directive.");
-    }
-    if (!sceneGoalCommand) {
-      addScriptCheck(checks, "warning", "missing-scene-goal", relativePath, "Script has no @scene_goal directive.");
-    }
-
-    scripts.push({
-      path: relativePath,
-      chapter: `chapter:${chapterSlugValue}`,
-      chapter_number: chapterNumber,
-      paragraph: paragraphRef,
-      paragraph_number: paragraphNumber,
-      title: frontmatter.title,
-      location: frontmatter.location,
-      pov: povCommand?.content,
-      scene_goal: sceneGoalCommand?.content,
-      commands: parsedBody.commands,
-      directives: parsedBody.sceneDirectives,
-    });
-
-    for (const parsedSecret of parsedBody.secrets) {
-      const canonical = canonicalSecrets.get(parsedSecret.ref.toLowerCase());
-      const occurrence: ScriptLedgerSecretOccurrence = {
-        ...parsedSecret,
-        script_path: relativePath,
-        chapter: `chapter:${chapterSlugValue}`,
-        chapter_number: chapterNumber,
-        paragraph: paragraphRef,
-        paragraph_number: paragraphNumber,
-        title: frontmatter.title,
-        canonical_secret: canonical
-          ? {
-              exists: true,
-              path: canonical.path,
-              title: canonical.title,
-              known_from: canonical.known_from,
-              reveal_in: canonical.reveal_in,
-              false_beliefs: canonical.false_beliefs,
-              reveal_strategy: canonical.reveal_strategy,
-            }
-          : { exists: false, path: parsedSecret.ref ? `secrets/${parsedSecret.ref.replace(/^secret:/, "")}.md` : undefined },
-      };
-      secrets.push(occurrence);
-
-      if (parsedSecret.ref && !canonical) {
-        addScriptCheck(checks, "warning", "missing-secret-ref", relativePath, `Script references missing secret: ${parsedSecret.ref}.`, parsedSecret.line);
-      }
-      if (canonical?.reveal_in && chapterNumber !== null) {
-        const revealInNumber = resolveChapterNumberFromReference(canonical.reveal_in, chapterOrder);
-        if (parsedSecret.mode === "reveal" && revealInNumber !== null && chapterNumber < revealInNumber) {
-          addScriptCheck(checks, "error", "reveal-before-reveal-in", relativePath, `${parsedSecret.ref} is revealed in chapter ${chapterNumber}, before reveal_in ${canonical.reveal_in}.`, parsedSecret.line);
-        }
-        if (parsedSecret.mode === "protect" && revealInNumber !== null && chapterNumber > revealInNumber) {
-          addScriptCheck(checks, "warning", "protect-after-reveal", relativePath, `${parsedSecret.ref} is still protected after reveal_in ${canonical.reveal_in}.`, parsedSecret.line);
-        }
-      }
-
-      if (paragraphBody) {
-        addProseLeakChecks(checks, occurrence, paragraphBody.body, paragraphBody.path);
-      }
-    }
-
-    if (paragraphBody) {
-      addDirectiveLeakChecks(checks, paragraphBody.body, paragraphBody.path);
-    }
-
-    for (const variable of parsedBody.variables) {
-      variableTimeline.push({
-        ...variable,
-        script_path: relativePath,
-        chapter: `chapter:${chapterSlugValue}`,
-        chapter_number: chapterNumber,
-        paragraph: paragraphRef,
-        paragraph_number: paragraphNumber,
-      });
-    }
-
-    for (const entry of parsedBody.continuity) {
-      const occurrence: ScriptLedgerContinuityOccurrence = {
-        ...entry,
-        script_path: relativePath,
-        chapter: `chapter:${chapterSlugValue}`,
-        chapter_number: chapterNumber,
-        paragraph: paragraphRef,
-        paragraph_number: paragraphNumber,
-      };
-      if (entry.kind === "state_change") continuity.state_changes.push(occurrence);
-      else if (entry.kind === "open_loop") continuity.open_loops.push(occurrence);
-      else if (entry.kind === "payoff_later") continuity.payoffs_later.push(occurrence);
-      else if (entry.kind === "payoff_now") continuity.payoffs_now.push(occurrence);
-      else if (entry.kind === "false_history") continuity.false_history.push(occurrence);
-      else continuity.other.push(occurrence);
-    }
-  }
-
-  scripts.sort(compareScriptLedgerScripts);
-  secrets.sort(compareScriptLedgerPosition);
-  variableTimeline.sort(compareScriptLedgerPosition);
-  for (const entries of Object.values(continuity)) {
-    entries.sort(compareScriptLedgerPosition);
-  }
-
-  addDuplicateRevealChecks(checks, secrets);
-  const latestByName = buildVariableLatestState(variableTimeline, checks);
-
-  return {
-    schema_version: SCRIPT_LEDGER_SCHEMA_VERSION,
-    generated_at: generatedAt,
-    scripts,
-    secrets,
-    variables: {
-      timeline: variableTimeline,
-      latest_by_name: latestByName,
-    },
-    continuity,
-    checks: checks.sort(compareScriptLedgerChecks),
-  };
-  /* c8 ignore stop */
+  return buildScriptLedgerDocumentFromFiles(await readScriptLedgerSources(root), options).ledger;
 }
 
+/** The checks of the prose of each scripted scene against its script, read now (the ledger does not hold them). */
+async function scriptProseCheckList(root: string, ledger: ScriptLedger): Promise<ScriptLedgerCheck[]> {
+  const checks: ScriptLedgerCheck[] = [];
+  for (const script of ledger.scripts) {
+    const chapterSlugValue = script.chapter.replace(/^chapter:/, "");
+    const sceneSlug = script.paragraph.replace(/^paragraph:[^:]+:/, "").replace(/\.md$/i, "").trim();
+    const prose = await readParagraphBodyIfExists(root, chapterSlugValue, sceneSlug).catch(() => null);
+    if (!prose) continue;
+    checks.push(...scriptProseChecks({ secrets: ledger.secrets.filter((secret) => secret.script_path === script.path) }, prose.body, { prosePath: prose.path }));
+  }
+  return checks;
+}
+
+/** The checks of the prose of the book's scenes against their scripts: forbidden terms, writer truths, directives copied into the prose. */
+export async function checkScriptProse(rootPath: string): Promise<ScriptLedgerCheck[]> {
+  const root = path.resolve(rootPath);
+  return scriptProseCheckList(root, await buildScriptLedger(root));
+}
+
+/**
+ * Regenerate state/script-ledger.md from the scripts (a ledger that says the same keeps its `generated_at` and is not rewritten). `checks` are the
+ * ledger's and the live checks of the prose (`proseChecks`); the counts are over both.
+ */
 export async function syncScriptLedger(
   rootPath: string,
-): Promise<{ filePath: string; content: string; ledger: ScriptLedger; errorCount: number; warningCount: number }> {
+): Promise<{ filePath: string; content: string; ledger: ScriptLedger; proseChecks: ScriptLedgerCheck[]; checks: ScriptLedgerCheck[]; errorCount: number; warningCount: number }> {
   const root = path.resolve(rootPath);
-  const result = await buildScriptLedgerDocument(root, { generatedAt: new Date().toISOString() });
-  await mkdir(path.dirname(result.filePath), { recursive: true });
-  await writeFile(result.filePath, result.content, "utf8");
+  const filePath = await assertContainedPath(root, SCRIPT_LEDGER_FILE, "Script ledger path");
+  const previous = (await pathExists(filePath)) ? await readFile(filePath, "utf8") : null;
+  const result = buildScriptLedgerDocumentFromFiles(await readScriptLedgerSources(root), { generatedAt: new Date().toISOString(), previousContent: previous });
+  if (result.content !== previous) {
+    await mkdir(path.dirname(filePath), { recursive: true });
+    await writeFile(filePath, result.content, "utf8");
+  }
+  const proseChecks = await scriptProseCheckList(root, result.ledger);
+  const checks = [...result.ledger.checks, ...proseChecks];
   return {
-    ...result,
-    errorCount: result.ledger.checks.filter((check) => check.severity === "error").length,
-    warningCount: result.ledger.checks.filter((check) => check.severity === "warning").length,
+    filePath,
+    content: result.content,
+    ledger: result.ledger,
+    proseChecks,
+    checks,
+    errorCount: checks.filter((check) => check.severity === "error").length,
+    warningCount: checks.filter((check) => check.severity === "warning").length,
   };
 }
 
@@ -15023,8 +14432,7 @@ export async function readScriptLedger(
   const filePath = await assertContainedPath(root, SCRIPT_LEDGER_FILE, "Script ledger path");
   if (!(await pathExists(filePath))) return null;
   const content = await readFile(filePath, "utf8");
-  const ledger = parseScriptLedgerJson(content);
-  return { filePath, content, ledger };
+  return { filePath, content, ledger: parseScriptLedgerData(content) };
 }
 
 /**
@@ -15121,80 +14529,14 @@ export function paragraphToScriptBody(paragraphBody: string): string {
   ].join("\n");
 }
 
-export const SCRIPT_LEGEND = `## Script nested block format
-
-Scripts are a nested tree. \`{ ... }\` blocks are CONTAINERS that can nest other blocks; \`[ ... ]\` blocks are PRIMITIVES (leaves).
-
-A container opens with \`{<kind> attr=value attr="quoted value"\` on its own line and closes with a \`}\` on its own line.
-A primitive is \`[<kind> attr=value]\` optionally followed by free text on the same line.
-
-### Containers
-
-| Syntax | Meaning |
-| --- | --- |
-| \`{section title="..." goal="..." pov=character:id location=location:id ... }\` | Scene wrapper. \`goal\` becomes the scene goal, \`pov\` the viewpoint. |
-| \`{dialogue speaker=character:id ... }\` | A spoken exchange; put \`[line]\`/\`[action]\`/\`[emotion]\` inside. |
-| \`{secret ref=secret:id mode=protect|seed|partial|misdirect|reveal ... }\` | Secret in play; put \`[surface]\`, \`[reveal]\`, \`[truth]\` inside. |
-| \`{location ref=location:id ... }\`, \`{character ref=character:id ... }\`, \`{item ref=item:id ... }\`, \`{faction ref=faction:id ... }\` | Canon reference blocks. |
-| \`{timeline ref=timeline-event:id date="..." ... }\` | Anchor a timeline beat. |
-
-### Primitives
-
-| Syntax | Meaning |
-| --- | --- |
-| \`[tell] ...\` | Telling beat to render as prose |
-| \`[action] ...\` | Physical action |
-| \`[emotion] ...\` | Emotion, body state, or internal state |
-| \`[line speaker=character:id subtext="..." delivery="..."] «spoken line»\` | A spoken line with optional writer-only notes |
-| \`[surface] ...\`, \`[reveal] ...\`, \`[truth] ...\` | Inside a \`{secret}\`: reader surface, what is revealed, writer truth |
-
-### Example
-
-\`\`\`text
-{section title="Cave" goal="Save the child without naming the queen" pov=character:malachia location=location:salt-cave
-  [tell] A nameless woman has died.
-  {dialogue speaker=character:malachia
-    [line subtext="afraid" delivery="whisper"] We have to move.
-    [action] He lifts the child.
-    [emotion] exhaustion
-  }
-  {secret ref=secret:the-hidden-queen mode=protect
-    [surface] A nameless child survives.
-    [truth] The woman was Mariamne.
-  }
-}
-\`\`\`
-
-Rules:
-- One block per line; containers must be closed with \`}\`.
-- Attribute values with spaces must be quoted: \`title="The Arrival"\`.
-- \`# ...\` lines are free author comments and are never parsed.
-- The deterministic ledger in \`state/script-ledger.md\` reads pov, scene goal, and secrets from this tree.
-- Legacy line-oriented scripts (\`@scene_goal{...}\`, \`@pov{...}\`, \`@secret{...}\`, beats with \`[]\`/\`{}\`/\`()\`/\`«»\`) are still parsed for backward compatibility.`;
-
 async function buildScriptLedgerDocument(
   rootPath: string,
   options: { generatedAt: string },
 ): Promise<{ filePath: string; content: string; ledger: ScriptLedger }> {
   const root = path.resolve(rootPath);
-  const ledger = await buildScriptLedger(root, { generatedAt: options.generatedAt });
+  const result = buildScriptLedgerDocumentFromFiles(await readScriptLedgerSources(root), { generatedAt: options.generatedAt });
   const filePath = await assertContainedPath(root, SCRIPT_LEDGER_FILE, "Script ledger path");
-  const content = renderMarkdown(
-    {
-      type: "script-ledger",
-      id: "state:script-ledger",
-      title: "Script Ledger",
-      generated_at: ledger.generated_at,
-      source: SCRIPTS_DIRECTORY,
-      schema_version: SCRIPT_LEDGER_SCHEMA_VERSION,
-      script_count: ledger.scripts.length,
-      secret_occurrence_count: ledger.secrets.length,
-      variable_occurrence_count: ledger.variables.timeline.length,
-      check_count: ledger.checks.length,
-    },
-    buildScriptLedgerBody(ledger),
-  );
-  return { filePath, content, ledger };
+  return { filePath, content: result.content, ledger: result.ledger };
 }
 
 function buildDefaultScriptBody(location?: string): string {
@@ -15209,140 +14551,6 @@ function buildDefaultScriptBody(location?: string): string {
     `  }`,
     `}`,
   ].join("\n");
-}
-
-function isScriptSecretMode(value: string): value is ScriptSecretMode {
-  return (SCRIPT_SECRET_MODES as readonly string[]).includes(value);
-}
-
-function addScriptCheck(
-  checks: ScriptLedgerCheck[],
-  severity: ScriptLedgerCheck["severity"],
-  code: string,
-  pathValue: string,
-  message: string,
-  line?: number,
-): void {
-  checks.push({ severity, code, path: pathValue, message, ...(line ? { line } : {}) });
-}
-
-function parseScriptTargetFields(content: string): { target?: string; fields: Record<string, string> } {
-  const fields: Record<string, string> = {};
-  let target: string | undefined;
-
-  for (const token of content.split(/\s+/).filter(Boolean)) {
-    const equalsIndex = token.indexOf("=");
-    if (equalsIndex > 0) {
-      fields[token.slice(0, equalsIndex).trim()] = token.slice(equalsIndex + 1).trim();
-    } else if (!target) {
-      target = token.trim();
-    }
-  }
-
-  return { target, fields };
-}
-
-function parseScriptVariableCommand(
-  command: string,
-  content: string,
-  parsedCommand: ScriptCommand,
-  checks: ScriptLedgerCheck[],
-  sourcePath: string,
-): ScriptVariableOccurrence | null {
-  if (command === "unset" || command === "track") {
-    const name = content.trim();
-    if (!SCRIPT_VARIABLE_NAME_PATTERN.test(name)) {
-      addScriptCheck(checks, "error", "invalid-variable-name", sourcePath, `Invalid variable name: ${name}`, parsedCommand.line);
-      return null;
-    }
-    return { name, operation: command, line: parsedCommand.line, raw: parsedCommand.raw };
-  }
-
-  const equalsIndex = content.indexOf("=");
-  if (equalsIndex <= 0) {
-    addScriptCheck(checks, "error", "invalid-variable-assignment", sourcePath, `@${command} requires name=value.`, parsedCommand.line);
-    return null;
-  }
-
-  const name = content.slice(0, equalsIndex).trim();
-  const value = content.slice(equalsIndex + 1).trim();
-  if (!SCRIPT_VARIABLE_NAME_PATTERN.test(name)) {
-    addScriptCheck(checks, "error", "invalid-variable-name", sourcePath, `Invalid variable name: ${name}`, parsedCommand.line);
-    return null;
-  }
-  if (!value) {
-    addScriptCheck(checks, "error", "invalid-variable-assignment", sourcePath, `@${command} requires a non-empty value.`, parsedCommand.line);
-    return null;
-  }
-
-  return { name, operation: command as ScriptVariableOccurrence["operation"], value, line: parsedCommand.line, raw: parsedCommand.raw };
-}
-
-function appendScriptSecretField(secret: ParsedScriptSecretOccurrence, command: string, content: string): void {
-  switch (command) {
-    case "allowed_clue":
-    case "allowed_clues":
-      secret.allowed_clues.push(...splitScriptList(content));
-      return;
-    case "dialogue_hidden":
-      secret.dialogue_hidden.push(content);
-      return;
-    case "dialogue_surface":
-      secret.dialogue_surface.push(content);
-      return;
-    case "forbidden":
-      secret.forbidden.push(...splitScriptList(content));
-      return;
-    case "forbidden_on_page":
-      secret.forbidden_on_page.push(...splitScriptList(content));
-      return;
-    case "misdirect":
-      secret.misdirect.push(content);
-      return;
-    case "reader_belief":
-      secret.reader_belief.push(content);
-      return;
-    case "reader_surface":
-      secret.reader_surface.push(content);
-      return;
-    case "reveal":
-      secret.reveal.push(content);
-      return;
-    case "reveal_limit":
-      secret.reveal_limit.push(content);
-      return;
-    case "writer_truth":
-      secret.writer_truth.push(content);
-      return;
-  }
-}
-
-function splitScriptList(content: string): string[] {
-  return content.split(";").map((value) => value.trim()).filter(Boolean);
-}
-
-function addSecretCompletenessChecks(secret: ParsedScriptSecretOccurrence, checks: ScriptLedgerCheck[], sourcePath: string): void {
-  if (!secret.writer_truth.length) {
-    addScriptCheck(checks, "warning", "secret-block-missing-writer-truth", sourcePath, `${secret.ref || "@secret"} has no @writer_truth.`, secret.line);
-  }
-  if (!secret.reader_surface.length) {
-    addScriptCheck(checks, "warning", "secret-block-missing-reader-surface", sourcePath, `${secret.ref || "@secret"} has no @reader_surface.`, secret.line);
-  }
-  if (["protect", "seed", "misdirect"].includes(secret.mode) && secret.forbidden_on_page.length === 0 && secret.forbidden.length === 0) {
-    addScriptCheck(checks, "warning", "secret-block-missing-forbidden", sourcePath, `${secret.ref || "@secret"} has no @forbidden_on_page.`, secret.line);
-  }
-  if (secret.mode === "seed" && secret.allowed_clues.length === 0) {
-    addScriptCheck(checks, "warning", "seed-secret-missing-allowed-clue", sourcePath, `${secret.ref || "@secret"} is mode=seed but has no @allowed_clue.`, secret.line);
-  }
-  if (secret.mode === "misdirect" && secret.misdirect.length === 0) {
-    addScriptCheck(checks, "warning", "misdirect-secret-missing-misdirect", sourcePath, `${secret.ref || "@secret"} is mode=misdirect but has no @misdirect.`, secret.line);
-  }
-  if (secret.mode === "partial" && secret.reveal_limit.length === 0) {
-    addScriptCheck(checks, "warning", "partial-secret-missing-reveal-limit", sourcePath, `${secret.ref || "@secret"} is mode=partial but has no @reveal_limit.`, secret.line);
-  }
-  if (secret.mode === "reveal" && secret.reveal.length === 0) {
-    addScriptCheck(checks, "warning", "reveal-secret-missing-reveal", sourcePath, `${secret.ref || "@secret"} is mode=reveal but has no @reveal.`, secret.line);
-  }
 }
 
 async function buildCanonicalSecretLookup(root: string): Promise<Map<string, CanonicalSecretInfo>> {
@@ -15374,223 +14582,6 @@ async function readParagraphBodyIfExists(
   const raw = await readFile(filePath, "utf8");
   const parsed = matter(raw);
   return { path: toPosixPath(path.relative(root, filePath)), body: String(parsed.content ?? "").trim() };
-}
-
-function addProseLeakChecks(
-  checks: ScriptLedgerCheck[],
-  secret: ScriptLedgerSecretOccurrence,
-  paragraphBody: string,
-  paragraphPath: string,
-): void {
-  for (const term of uniqueValues([...secret.forbidden_on_page, ...secret.forbidden].map((value) => value.trim()).filter(Boolean))) {
-    const match = findTermInText(paragraphBody, term);
-    if (match) {
-      addScriptCheck(checks, "error", "forbidden-term-in-prose", paragraphPath, `Forbidden term "${term}" from ${secret.ref} appears in prose: ${match.snippet}`, match.line);
-    }
-  }
-
-  for (const truth of secret.writer_truth.flatMap(splitScriptList)) {
-    if (truth.length < 12) continue;
-    const match = findTermInText(paragraphBody, truth);
-    if (match) {
-      addScriptCheck(checks, "warning", "writer-truth-leaked-into-prose", paragraphPath, `Writer truth from ${secret.ref} appears almost verbatim in prose: ${match.snippet}`, match.line);
-    }
-  }
-}
-
-function addDirectiveLeakChecks(checks: ScriptLedgerCheck[], paragraphBody: string, paragraphPath: string): void {
-  for (const [index, line] of paragraphBody.split(/\r?\n/).entries()) {
-    if (SCRIPT_DIRECTIVE_LEAK_PATTERN.test(line.trim())) {
-      addScriptCheck(checks, "error", "directive-leaked-into-prose", paragraphPath, `Script directive leaked into prose: ${line.trim()}`, index + 1);
-    }
-  }
-}
-
-function findTermInText(text: string, term: string): { line: number; snippet: string } | null {
-  const normalizedTerm = term.toLowerCase();
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    if (line.toLowerCase().includes(normalizedTerm)) {
-      return { line: index + 1, snippet: summarizeText(line.trim(), 160) };
-    }
-  }
-  return null;
-}
-
-function addDuplicateRevealChecks(checks: ScriptLedgerCheck[], secrets: ScriptLedgerSecretOccurrence[]): void {
-  const byRef = new Map<string, ScriptLedgerSecretOccurrence[]>();
-  for (const secret of secrets) {
-    if (secret.mode !== "reveal" || !secret.ref) continue;
-    byRef.set(secret.ref, [...(byRef.get(secret.ref) ?? []), secret]);
-  }
-
-  for (const [ref, occurrences] of byRef.entries()) {
-    if (occurrences.length <= 1) continue;
-    for (const occurrence of occurrences.slice(1)) {
-      addScriptCheck(checks, "warning", "duplicate-reveal", occurrence.script_path, `${ref} has more than one mode=reveal occurrence.`, occurrence.line);
-    }
-  }
-}
-
-function buildVariableLatestState(
-  timeline: ScriptLedgerVariableOccurrence[],
-  checks: ScriptLedgerCheck[],
-): Record<string, { value?: string; script_path: string; line: number }> {
-  const latest: Record<string, { value?: string; script_path: string; line: number }> = {};
-  const initialized = new Set<string>();
-
-  for (const entry of timeline) {
-    if (entry.operation === "var") {
-      if (initialized.has(entry.name)) {
-        addScriptCheck(checks, "warning", "variable-conflict", entry.script_path, `Variable ${entry.name} is declared more than once.`, entry.line);
-      }
-      initialized.add(entry.name);
-      latest[entry.name] = { value: entry.value, script_path: entry.script_path, line: entry.line };
-      continue;
-    }
-
-    if (entry.operation === "set") {
-      if (!initialized.has(entry.name)) {
-        addScriptCheck(checks, "warning", "set-before-var", entry.script_path, `Variable ${entry.name} is set before @var declared it.`, entry.line);
-      }
-      latest[entry.name] = { value: entry.value, script_path: entry.script_path, line: entry.line };
-      continue;
-    }
-
-    if (entry.operation === "unset") {
-      if (!(entry.name in latest)) {
-        addScriptCheck(checks, "warning", "unset-before-var", entry.script_path, `Variable ${entry.name} is unset before it has a value.`, entry.line);
-      }
-      delete latest[entry.name];
-      continue;
-    }
-
-    if (entry.operation === "assert") {
-      const current = latest[entry.name];
-      if (!current || current.value !== entry.value) {
-        addScriptCheck(checks, "error", "assertion-failed", entry.script_path, `Assertion failed for ${entry.name}: expected ${entry.value}, current ${current?.value ?? "unset"}.`, entry.line);
-      }
-    }
-  }
-
-  return Object.fromEntries(Object.entries(latest).sort(([left], [right]) => left.localeCompare(right)));
-}
-
-function compareScriptLedgerScripts(left: ScriptLedger["scripts"][number], right: ScriptLedger["scripts"][number]): number {
-  return compareNullableNumber(left.chapter_number, right.chapter_number) || left.chapter.localeCompare(right.chapter) || left.paragraph_number - right.paragraph_number || left.path.localeCompare(right.path);
-}
-
-function compareScriptLedgerPosition(
-  left: { chapter_number: number | null; paragraph_number: number; line: number; script_path: string },
-  right: { chapter_number: number | null; paragraph_number: number; line: number; script_path: string },
-): number {
-  return compareNullableNumber(left.chapter_number, right.chapter_number) || left.paragraph_number - right.paragraph_number || left.line - right.line || left.script_path.localeCompare(right.script_path);
-}
-
-function compareNullableNumber(left: number | null, right: number | null): number {
-  return (left ?? Number.MAX_SAFE_INTEGER) - (right ?? Number.MAX_SAFE_INTEGER);
-}
-
-function compareScriptLedgerChecks(left: ScriptLedgerCheck, right: ScriptLedgerCheck): number {
-  const severityOrder = left.severity.localeCompare(right.severity);
-  return left.path.localeCompare(right.path) || (left.line ?? 0) - (right.line ?? 0) || severityOrder || left.code.localeCompare(right.code);
-}
-
-function buildScriptLedgerBody(ledger: ScriptLedger): string {
-  return [
-    "# Script Ledger",
-    "",
-    "Generated from `scripts/<chapter>/<paragraph>.md`. Do not edit this file by hand. Run `sync_script_ledger`.",
-    "",
-    "<!-- narrarium:script-ledger:data -->",
-    "```json",
-    JSON.stringify(ledger, null, 2),
-    "```",
-    "<!-- narrarium:script-ledger:data-end -->",
-    "",
-    "# Secret Map",
-    "",
-    ...renderScriptLedgerSecretTable(ledger.secrets),
-    "",
-    "# Variable Map",
-    "",
-    ...renderScriptLedgerVariableTable(ledger.variables.latest_by_name),
-    "",
-    "# Continuity Map",
-    "",
-    ...renderScriptLedgerContinuityTable(ledger.continuity),
-    "",
-    "# Checks",
-    "",
-    ...renderScriptLedgerCheckTable(ledger.checks),
-  ].join("\n");
-}
-
-function renderScriptLedgerSecretTable(secrets: ScriptLedgerSecretOccurrence[]): string[] {
-  if (secrets.length === 0) return ["No script secrets tracked."];
-  return [
-    "| Position | Secret | Mode | Explanation |",
-    "| --- | --- | --- | --- |",
-    ...secrets.map((secret) => {
-      const position = formatScriptLedgerPosition(secret);
-      const explanation = secret.writer_truth[0] ?? secret.canonical_secret.title ?? "No writer truth recorded.";
-      return `| ${escapeMarkdownTableCell(position)} | \`${escapeMarkdownTableCell(secret.ref)}\` | \`${secret.mode}\` | ${escapeMarkdownTableCell(summarizeText(explanation, 180))} |`;
-    }),
-  ];
-}
-
-function renderScriptLedgerVariableTable(latest: ScriptLedger["variables"]["latest_by_name"]): string[] {
-  const entries = Object.entries(latest);
-  if (entries.length === 0) return ["No script variables tracked."];
-  return [
-    "| Variable | Latest Value | Last Position |",
-    "| --- | --- | --- |",
-    ...entries.map(([name, value]) => `| \`${escapeMarkdownTableCell(name)}\` | \`${escapeMarkdownTableCell(value.value ?? "unset")}\` | ${escapeMarkdownTableCell(`${value.script_path}:${value.line}`)} |`),
-  ];
-}
-
-function renderScriptLedgerContinuityTable(continuity: ScriptLedger["continuity"]): string[] {
-  const entries = [
-    ...continuity.state_changes,
-    ...continuity.open_loops,
-    ...continuity.payoffs_later,
-    ...continuity.payoffs_now,
-    ...continuity.false_history,
-    ...continuity.other,
-  ].sort(compareScriptLedgerPosition);
-  if (entries.length === 0) return ["No script continuity directives tracked."];
-  return [
-    "| Position | Kind | Value |",
-    "| --- | --- | --- |",
-    ...entries.map((entry) => `| ${escapeMarkdownTableCell(formatScriptLedgerPosition(entry))} | \`${entry.kind}\` | ${escapeMarkdownTableCell(entry.text)} |`),
-  ];
-}
-
-function renderScriptLedgerCheckTable(checks: ScriptLedgerCheck[]): string[] {
-  if (checks.length === 0) return ["No script ledger checks reported."];
-  return [
-    "| Severity | Code | Location | Message |",
-    "| --- | --- | --- | --- |",
-    ...checks.map((check) => `| ${check.severity} | \`${escapeMarkdownTableCell(check.code)}\` | ${escapeMarkdownTableCell(`${check.path}${check.line ? `:${check.line}` : ""}`)} | ${escapeMarkdownTableCell(check.message)} |`),
-  ];
-}
-
-function formatScriptLedgerPosition(value: { chapter_number: number | null; paragraph_number: number; script_path: string; line?: number }): string {
-  const chapterLabel = value.chapter_number === null ? "Chapter ?" : `Chapter ${formatOrdinal(value.chapter_number)}`;
-  return `${chapterLabel}, paragraph ${formatOrdinal(value.paragraph_number)} (${value.script_path}${value.line ? `:${value.line}` : ""})`;
-}
-
-function escapeMarkdownTableCell(value: string): string {
-  return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
-}
-
-function parseScriptLedgerJson(content: string): ScriptLedger | null {
-  const match = content.match(/<!-- narrarium:script-ledger:data -->\s*```json\s*([\s\S]*?)\s*```\s*<!-- narrarium:script-ledger:data-end -->/m);
-  if (!match) return null;
-  try {
-    return JSON.parse(match[1]) as ScriptLedger;
-  } catch {
-    return null;
-  }
 }
 
 function formatScriptDirectiveSummary(parsed: ParsedScriptBody): string {
