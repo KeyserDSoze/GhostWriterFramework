@@ -761,6 +761,14 @@ A token with only `write`, `run` or `update` is refused with `403`: reading come
 | `autopilot_retry_now` | run | End the wait before the next attempt of a failed step, so that it starts at once (as the app's Retry now); `skipped` says whether it was waiting. |
 | `autopilot_resume` | run | Resume an autopilot that was set up in the app (never starts a book from nothing); the owner's switch, caps and limit of runs apply. |
 | `autopilot_note`, `autopilot_answer` | run | Steer it (a note, a permanent rule) and answer its question, also while it runs. |
+| `editorial_runs`, `editorial_run` | read | The book's editorial runs and one run whole: every round, the ideas and findings with their authors, the Director's decisions, the research, how it stopped, the version it proposes. |
+| `editorial_start` | run | Start an editorial run (a preset, a chapter, the rounds, the participants and auditors, the author's notes and real readers' feedback, the drafts it assumes): the result is a proposal unless `apply` says otherwise (`replace` only with `confirmReplace`). |
+| `read_network`, `check_network`, `network_impact` | read | The narrative network (threads, arcs, knowledge, causes, contracts) projected for the client — by default as an agent at the last written chapter, nothing of a secret before its reveal; the whole of it only when asked with `secrets: "author"` —, its checks, and what a change would touch. |
+| `read_memory` | read | The editorial memory for a target: ideas and decisions with who gave them and their history (the archive included). |
+| `list_auditors`, `read_findings` | read | The book's auditors, and the findings of the audit reports with their status. |
+| `edit_network` | write | A change of the network, validated and committed at once, expecting the files as read; a locked decision or a version-1 threads file to migrate is said. |
+| `propose_idea` | write | Record a proposal in the memory, always as `proposed` (an idea rejected before needs new `evidence`). |
+| `decide_finding` | write | Change a finding's status with a reason: a fix the client declares only reaches `fixed_pending_verification`. |
 
 Every tool has a complete JSON schema, a description for a model and the MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint: false`). The book is the address: no tool takes a book or a folder.
 

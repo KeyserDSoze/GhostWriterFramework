@@ -366,7 +366,7 @@
       "name": "editorial_run",
       "permission": "read",
       "title": "Read an editorial run",
-      "description": "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped and the version it proposes.",
+      "description": "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped, the version it proposes, and what it was given to work from (the author's notes and feedback, the drafts it assumes).",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -376,6 +376,248 @@
         {
           "name": "runId",
           "required": true
+        }
+      ]
+    },
+    {
+      "name": "read_network",
+      "permission": "read",
+      "title": "Read the narrative network",
+      "description": "Reads the narrative network of the book (its threads with their setups, clues, payoffs and reveals, its arcs, who knows what, what causes what), built by the engine from bible/threads.md, bible/arcs.md, bible/knowledge.md, bible/causality.md, the secrets, the timeline and the Synopsis. By default it is the network as a reader at `position` knows it (the last written chapter unless you say another): nothing ahead of it, no secret before its reveal, no solution of a mystery. With `focus` it gives the edges around a reference (`depth` steps), with `chapter` what leads to the chapter, what it plants or pays off and what depends on it, with `chapter` and `scene` what the scene must do; otherwise the whole network as a text, in pages. It also gives the hash of each file of the network, which edit_network takes.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "parameters": [
+        {
+          "name": "secrets",
+          "required": false
+        },
+        {
+          "name": "position",
+          "required": false
+        },
+        {
+          "name": "focus",
+          "required": false
+        },
+        {
+          "name": "depth",
+          "required": false
+        },
+        {
+          "name": "chapter",
+          "required": false
+        },
+        {
+          "name": "scene",
+          "required": false
+        },
+        {
+          "name": "offset",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "required": false
+        },
+        {
+          "name": "textOffset",
+          "required": false
+        },
+        {
+          "name": "textLimit",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "check_network",
+      "permission": "read",
+      "title": "Check the narrative network",
+      "description": "Runs the engine's deterministic checks of the narrative network, the same as the app's: references that name nothing (or a chapter by a number a renumbering breaks), points recorded twice, payoffs before their setups, threads planted and never paid (not the promises meant for a later book, nor what is left open on purpose), statuses that contradict each other, cycles of causes, knowledge used before it is learned, reveals before the secret's threshold. Each finding has its code, its severity, its refs and its text in English; errors first, in pages. The checks read the files, not the prose. By default only the findings that tell nothing beyond `position` are shown (the others are counted); secrets: \"author\" shows them all.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "parameters": [
+        {
+          "name": "secrets",
+          "required": false
+        },
+        {
+          "name": "position",
+          "required": false
+        },
+        {
+          "name": "severity",
+          "required": false
+        },
+        {
+          "name": "code",
+          "required": false
+        },
+        {
+          "name": "offset",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "network_impact",
+      "permission": "read",
+      "title": "What a change touches in the network",
+      "description": "Says what removing something (a character, a place, a secret, an event, a thread, a point of a thread, a chapter) or rewriting the text of a chapter or a scene would touch in the narrative network, before anyone does it: each item with what it is, why (in English), how much it matters (blocking: the change breaks it; warning; info) and whether the relation is in the files or only likely, and the chapters to look at in reading order. It changes nothing. By default it shows only what tells nothing beyond `position` (the rest is counted); secrets: \"author\" shows everything.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "parameters": [
+        {
+          "name": "ref",
+          "required": true
+        },
+        {
+          "name": "change",
+          "required": false
+        },
+        {
+          "name": "secrets",
+          "required": false
+        },
+        {
+          "name": "position",
+          "required": false
+        },
+        {
+          "name": "offset",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "read_memory",
+      "permission": "read",
+      "title": "Read the editorial memory",
+      "description": "Reads the editorial memory of the book: every idea and finding the agents (and the clients) proposed, with what was decided of it (accepted, adapted, rejected, implemented, verified…) and why, from the journal of the room (bible/ideas.yml), its archive and the decisions of the Bible. The records are ranked for what you work on (`refs`, then `chapter`, then the book; what was accepted and is not yet in the text, a rejection with its reason and a locked decision first), each with who gave it, its consultation and the history of its status. `query` keeps the records whose title and text have all its words. Read it before proposing: an idea that was rejected is not proposed again without new evidence.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "parameters": [
+        {
+          "name": "chapter",
+          "required": false
+        },
+        {
+          "name": "refs",
+          "required": false
+        },
+        {
+          "name": "roles",
+          "required": false
+        },
+        {
+          "name": "statuses",
+          "required": false
+        },
+        {
+          "name": "query",
+          "required": false
+        },
+        {
+          "name": "archive",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "list_auditors",
+      "permission": "read",
+      "title": "List the auditors",
+      "description": "Lists the auditors of the book, as the engine loads them for an Audit or an editorial run: the built-in ones (the Custodians among them), the book's own (auditors/<slug>.md) and the built-in ones the book changes, and its evaluation style. Each with its id, where it comes from (builtin, book, evaluation-style), its version, whether it is on, the scopes and contents it applies to, where it runs (standalone Audit, editorial loops), what it knows of the secrets and the warnings of its file (an auditor with warnings never runs). `auditor` gives one whole, with its mandate, criteria and method.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "parameters": [
+        {
+          "name": "auditor",
+          "required": false
+        },
+        {
+          "name": "scope",
+          "required": false
+        },
+        {
+          "name": "contentType",
+          "required": false
+        },
+        {
+          "name": "enabledOnly",
+          "required": false
+        },
+        {
+          "name": "offset",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "read_findings",
+      "permission": "read",
+      "title": "Read the findings of the Audit",
+      "description": "Reads the findings of the book's Audit (the reports under audit/, of the standalone Audit and of the editorial loops): for each, its status in the engine's lifecycle (open, accepted, dismissed, false_positive, intentional, deferred, in_resolution, proposed_fix, fixed_pending_verification, verified, stale, reopened, resolved), severity, certainty, kind, what is wrong and the evidence, the auditor that found it, where it is, its history, and the report it is in with the report's hash (what decide_finding takes). The gravest first, in pages; filter by chapter, auditor, status and severity. Findings may speak of secrets: never reveal one in prose before its threshold.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "parameters": [
+        {
+          "name": "chapter",
+          "required": false
+        },
+        {
+          "name": "auditor",
+          "required": false
+        },
+        {
+          "name": "status",
+          "required": false
+        },
+        {
+          "name": "severity",
+          "required": false
+        },
+        {
+          "name": "offset",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "required": false
         }
       ]
     },
@@ -705,6 +947,145 @@
       ]
     },
     {
+      "name": "edit_network",
+      "permission": "write",
+      "title": "Edit the narrative network",
+      "description": "Changes the narrative network as ONE commit: adds threads and points, changes or removes points, changes threads, adds arcs, causal links and propositions (who knows what). The change is the engine's delta: validated against the book (ids that exist, references that name something of it) and written into bible/threads.md, bible/arcs.md, bible/causality.md and bible/knowledge.md, each expecting the file as it was read, keeping every key the engine does not know. A point or a stage you add is `proposed` (it waits for the author) unless you say `approved`, which you do only when the author asked for it; to change or remove what is there, pass the hashes read_network gave (`expectedHashes`). It is refused, and nothing is written, when the engine finds the delta wrong, when a locked decision of the author covers what it changes, or when bible/threads.md is still of version 1 (say `migrate: true` to migrate it in the same commit, keeping every id, note and key). Read the network first (read_network, secrets: \"author\") so as not to repeat it.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "parameters": [
+        {
+          "name": "addThreads",
+          "required": false
+        },
+        {
+          "name": "updateThreads",
+          "required": false
+        },
+        {
+          "name": "addPoints",
+          "required": false
+        },
+        {
+          "name": "updatePoints",
+          "required": false
+        },
+        {
+          "name": "removePoints",
+          "required": false
+        },
+        {
+          "name": "addArcs",
+          "required": false
+        },
+        {
+          "name": "addLinks",
+          "required": false
+        },
+        {
+          "name": "addPropositions",
+          "required": false
+        },
+        {
+          "name": "expectedHashes",
+          "required": false
+        },
+        {
+          "name": "migrate",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "propose_idea",
+      "permission": "write",
+      "title": "Propose an idea",
+      "description": "Records an idea (or a finding) of yours in the editorial memory of the book, as a PROPOSAL: its status is `proposed`, with who gave it (this client, by the name the owner gave it, in the role you say) and what it is about. It is never accepted by being recorded: the Director or the author decides it, in a run or in the app, and nothing in the book changes. An idea that was already rejected is refused unless you bring new `evidence`. Read the memory first (read_memory) so as not to propose what is there.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "parameters": [
+        {
+          "name": "idea",
+          "required": true
+        },
+        {
+          "name": "title",
+          "required": false
+        },
+        {
+          "name": "why",
+          "required": false
+        },
+        {
+          "name": "kind",
+          "required": false
+        },
+        {
+          "name": "severity",
+          "required": false
+        },
+        {
+          "name": "evidence",
+          "required": false
+        },
+        {
+          "name": "chapter",
+          "required": false
+        },
+        {
+          "name": "chapters",
+          "required": false
+        },
+        {
+          "name": "refs",
+          "required": false
+        },
+        {
+          "name": "role",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "decide_finding",
+      "permission": "write",
+      "title": "Change the status of a finding",
+      "description": "Changes the status of one finding of the Audit, through the engine's lifecycle, in one commit that rewrites its report (expecting the report as read_findings gave it). What you do on it: in_resolution (you are working on it), proposed_fix, fixed_pending_verification — and `verified`, which you can only ask: a finding is verified by a check of the text, never by saying so, so a fix you declare stays fixed_pending_verification. What the author decides, which you relay only when the author asked: accepted, dismissed, false_positive, intentional, deferred, and reopened (the only way back for a closed finding). Every change has its reason, which the finding's history keeps.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "parameters": [
+        {
+          "name": "report",
+          "required": true
+        },
+        {
+          "name": "finding",
+          "required": true
+        },
+        {
+          "name": "status",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "required": true
+        },
+        {
+          "name": "expectedHash",
+          "required": false
+        }
+      ]
+    },
+    {
       "name": "autopilot_pause",
       "permission": "run",
       "title": "Pause the autopilot",
@@ -820,7 +1201,7 @@
       "name": "editorial_start",
       "permission": "run",
       "title": "Start an editorial run",
-      "description": "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review.",
+      "description": "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -869,6 +1250,22 @@
         },
         {
           "name": "weaver",
+          "required": false
+        },
+        {
+          "name": "auditors",
+          "required": false
+        },
+        {
+          "name": "annotations",
+          "required": false
+        },
+        {
+          "name": "feedback",
+          "required": false
+        },
+        {
+          "name": "assumes",
           "required": false
         },
         {

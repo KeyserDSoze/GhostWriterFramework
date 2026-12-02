@@ -1,4 +1,17 @@
-import { EDITORIAL_FINAL_STATUSES, EDITORIAL_PRESETS, editorialRunIds, prepareEditorialRun, readEditorialRunFromStore, type EditorialPresetId, type EditorialRunRequest, type EditorialRunState } from "narrarium-engine";
+import {
+  EDITORIAL_ASSUMES_MAX,
+  EDITORIAL_FEEDBACK_MAX,
+  EDITORIAL_FEEDBACK_MAX_CHARS,
+  EDITORIAL_FEEDBACK_QUOTE_MAX_CHARS,
+  EDITORIAL_FINAL_STATUSES,
+  EDITORIAL_PRESETS,
+  editorialRunIds,
+  prepareEditorialRun,
+  readEditorialRunFromStore,
+  type EditorialPresetId,
+  type EditorialRunRequest,
+  type EditorialRunState,
+} from "narrarium-engine";
 import { boolean, choice, integer, list, shape, string } from "./mcp-schema.js";
 import { asInteger, asString, json, ToolError, type McpTool } from "./mcp-kit.js";
 
@@ -57,7 +70,7 @@ const editorialRuns: McpTool = {
 const editorialRun: McpTool = {
   name: "editorial_run",
   title: "Read an editorial run",
-  description: "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped and the version it proposes.",
+  description: "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped, the version it proposes, and what it was given to work from (the author's notes and feedback, the drafts it assumes).",
   scope: "read",
   annotations: READ,
   inputSchema: shape({ runId: string("The id of the run (run-…), as editorial_runs lists it.") }, ["runId"]),
@@ -89,14 +102,30 @@ const editorialRun: McpTool = {
       research: state.research,
       skipped: state.steps.filter((step) => step.status !== "done").map((step) => ({ step: step.key, status: step.status, reason: step.reason })),
       open: state.open,
+      ...(state.config.inputs ? { inputs: state.config.inputs } : {}),
+      ...(state.config.assumes?.length ? { assumes: state.config.assumes } : {}),
     });
   },
 };
 
+/** Auditors a run started through the MCP may name. */
+export const EDITORIAL_START_MAX_AUDITORS = 12;
+
+type FeedbackItem = NonNullable<NonNullable<EditorialRunRequest["inputs"]>["feedback"]>[number];
+
+const feedbackShape = shape({
+  text: string("What was said, in the words of whoever said it.", { minLength: 1, maxLength: EDITORIAL_FEEDBACK_MAX_CHARS }),
+  source: choice("author: the author's own note; real-reader: what a real reader said (not a simulated one).", ["author", "real-reader"]),
+  name: string("How the author names the source («Anna, beta reader»).", { maxLength: 120 }),
+  quote: string("The passage it is about, verbatim, when it is about one.", { maxLength: EDITORIAL_FEEDBACK_QUOTE_MAX_CHARS }),
+  ref: string("Where the passage is: the reference of a chapter or a scene.", { maxLength: 200 }),
+  protect: boolean("The quoted passage must stay as it is: a version that loses it is refused (it needs `quote`)."),
+}, ["text", "source"]);
+
 const editorialStart: McpTool = {
   name: "editorial_start",
   title: "Start an editorial run",
-  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review.",
+  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons.",
   scope: "run",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: shape({
@@ -111,6 +140,10 @@ const editorialStart: McpTool = {
     sentinels: list("Slugs of the wildcard sentinels.", string("A slug."), 8),
     readers: list("Slugs of the simulated readers.", string("A slug."), 12),
     weaver: boolean("The weaving of the narrative network (links, setups, payoffs)."),
+    auditors: list("The auditors that take part, by id (`auditor:show-dont-tell`, `auditor:custom:<slug>`, `auditor:evaluation-style:<slug>`): each checks the versions with its own mandate.", string("The id of an auditor.", { minLength: 1, maxLength: 120 }), EDITORIAL_START_MAX_AUDITORS),
+    annotations: boolean("Work from the author's open notes on the chapter (the notes made reading it)."),
+    feedback: list(`What the author or real readers said, to work from (at most ${EDITORIAL_FEEDBACK_MAX}).`, feedbackShape, EDITORIAL_FEEDBACK_MAX),
+    assumes: list("Drafts of the Synopsis, by id, that the run takes as a hypothesis: what it makes depends on them.", string("The id of a draft of the Synopsis.", { minLength: 1, maxLength: 100 }), EDITORIAL_ASSUMES_MAX),
     apply: choice("What happens to the result: never (default: a proposal for the author), ask, delegate (the Director chooses within the mandate), replace (only with confirmReplace).", ["never", "ask", "delegate", "replace"]),
     confirmReplace: boolean("Required with apply: replace — the author authorised the final valid version to replace the active one (the original is archived)."),
     maxCalls: integer("The most model calls the run may make (default 200).", 1, 5000),
@@ -125,6 +158,17 @@ const editorialStart: McpTool = {
     const scope = chapter !== undefined
       ? { kind: "chapter" as const, ref: `chapter:${chapter}`, chapter, label: `Chapter ${chapter}` }
       : { kind: (preset.startsWith("saga-") ? "saga" : "book") as "saga" | "book", ref: preset.startsWith("saga-") ? "saga:self" : "book:self", label: preset.startsWith("saga-") ? "The saga" : "The book" };
+    // The feedback as the engine's request takes it: the engine checks it (a protected passage needs its quote, the lengths, the ids).
+    const feedback: FeedbackItem[] | undefined = Array.isArray(args.feedback)
+      ? (args.feedback as Array<Record<string, unknown>>).map((item) => ({
+        text: asString(item.text) ?? "",
+        source: item.source === "real-reader" ? "real-reader" as const : "author" as const,
+        ...(asString(item.name) ? { name: asString(item.name) } : {}),
+        ...(asString(item.quote) ? { quote: asString(item.quote) } : {}),
+        ...(asString(item.ref) ? { ref: asString(item.ref) } : {}),
+        ...(item.protect === true ? { protect: true } : {}),
+      }))
+      : undefined;
     const request: EditorialRunRequest = {
       preset,
       scope,
@@ -136,7 +180,10 @@ const editorialStart: McpTool = {
         ...(Array.isArray(args.sentinels) ? { sentinels: args.sentinels.map(String) } : {}),
         ...(Array.isArray(args.readers) ? { readers: args.readers.map(String) } : {}),
         ...(typeof args.weaver === "boolean" ? { weaver: args.weaver } : {}),
+        ...(Array.isArray(args.auditors) ? { auditors: args.auditors.map(String) } : {}),
       },
+      ...(typeof args.annotations === "boolean" || feedback ? { inputs: { ...(typeof args.annotations === "boolean" ? { annotations: args.annotations } : {}), ...(feedback ? { feedback } : {}) } } : {}),
+      ...(Array.isArray(args.assumes) ? { assumes: args.assumes.map(String) } : {}),
       ...(apply ? { apply } : {}),
       ...(typeof args.maxCalls === "number" ? { limits: { maxCalls: args.maxCalls } } : {}),
     };

@@ -1,7 +1,10 @@
 import { RUN_TOOLS } from "./mcp-autopilot.js";
 import { BIBLE_READ_TOOLS, BIBLE_WRITE_TOOLS } from "./mcp-bible.js";
+import { GRAPH_READ_TOOLS, GRAPH_WRITE_TOOLS } from "./mcp-graph.js";
 import type { McpTool } from "./mcp-kit.js";
+import { MEMORY_READ_TOOLS, MEMORY_WRITE_TOOLS } from "./mcp-memory.js";
 import { OUTLINE_READ_TOOLS, OUTLINE_WRITE_TOOLS } from "./mcp-outline.js";
+import { QUALITY_READ_TOOLS, QUALITY_WRITE_TOOLS } from "./mcp-quality.js";
 import { READ_TOOLS } from "./mcp-read.js";
 import { WRITE_TOOLS } from "./mcp-write.js";
 import { EDITORIAL_READ_TOOLS, EDITORIAL_RUN_TOOLS } from "./mcp-editorial.js";
@@ -15,7 +18,15 @@ import { EDITORIAL_READ_TOOLS, EDITORIAL_RUN_TOOLS } from "./mcp-editorial.js";
  *
  * The tools of the Bible (`read_bible`, `read_design`, and `edit_bible`, the only tool that writes `bible/`) are `mcp-bible.ts`'s. The tools of the outline (the Scaletta, the `outline/` folder) are `mcp-outline.ts`'s, and each comes after the tools of its permission: `read_outline` and
  * `read_outline_entry` read it, `edit_outline` is the only tool that writes it (`write_file` refuses the folder: see `mcp-policy.ts`).
+ *
+ * The narrative network (`mcp-graph.ts`: `read_network`, `check_network`, `network_impact`, and `edit_network`, the only tool that writes it), the editorial memory
+ * (`mcp-memory.ts`: `read_memory`, and `propose_idea`, which records a proposal and never decides one) and the quality engine (`mcp-quality.ts`: `list_auditors`,
+ * `read_findings`, and `decide_finding`) come after the tools of their permission too.
  */
-export const TOOLS: readonly McpTool[] = [...READ_TOOLS, ...OUTLINE_READ_TOOLS, ...BIBLE_READ_TOOLS, ...EDITORIAL_READ_TOOLS, ...WRITE_TOOLS, ...OUTLINE_WRITE_TOOLS, ...BIBLE_WRITE_TOOLS, ...RUN_TOOLS, ...EDITORIAL_RUN_TOOLS];
+export const TOOLS: readonly McpTool[] = [
+  ...READ_TOOLS, ...OUTLINE_READ_TOOLS, ...BIBLE_READ_TOOLS, ...EDITORIAL_READ_TOOLS, ...GRAPH_READ_TOOLS, ...MEMORY_READ_TOOLS, ...QUALITY_READ_TOOLS,
+  ...WRITE_TOOLS, ...OUTLINE_WRITE_TOOLS, ...BIBLE_WRITE_TOOLS, ...GRAPH_WRITE_TOOLS, ...MEMORY_WRITE_TOOLS, ...QUALITY_WRITE_TOOLS,
+  ...RUN_TOOLS, ...EDITORIAL_RUN_TOOLS,
+];
 
 export const toolNamed = (name: string): McpTool | undefined => TOOLS.find((tool) => tool.name === name);

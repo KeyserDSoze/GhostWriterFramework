@@ -112,6 +112,7 @@ function instructionsFor(title: string, scopes: readonly McpScope[]): string {
     parts.push("Change the book with the create_* and update_* tools and write_file, and the synopsis only with edit_outline (never write_file: edit_outline writes its files as the author's, with the numbering the engine owns). To replace a whole text, pass the hash you read as expectedHash, so that a change made meanwhile is never overwritten; to change a passage, use update_paragraph with replace. Every call is one git commit that the author can revert. Secrets are the author's private plot: never reveal one in prose before its known_from / reveal_in chapter.");
   }
   if (scopes.includes("run")) parts.push("The autopilot writes the book on its own. Look at autopilot_status first; steer it with autopilot_pause, autopilot_note, autopilot_answer, autopilot_retry_now and autopilot_resume only as the author asks.");
+  parts.push("Editorial work: editorial_runs, editorial_run, read_network, check_network, network_impact, read_memory, list_auditors, read_findings. propose_idea records a proposal, never an accepted one.");
   return parts.join("\n\n");
 }
 
