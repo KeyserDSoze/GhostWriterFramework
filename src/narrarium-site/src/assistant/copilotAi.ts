@@ -12,7 +12,6 @@ import type { BrowserAiRoute } from "@/autopilot/browserAi";
 import { chatDelta } from "@/costs/costsStore";
 import type { ForcedToolDefinition, LlmMessage, LlmRunMetadata, LlmUsageReport } from "@/assistant/llm";
 import { resolveModelTokenBudgets, textTokenUpperBound } from "@/assistant/promptBudget";
-import { pause, QUIET_RETRY_ATTEMPTS, quietRetryWait } from "@/assistant/quietRetry";
 import type { RetryNotice } from "@/assistant/retryNotice";
 import type { TaskCandidate } from "@/assistant/router";
 import { DEFAULT_SETTINGS, type AIIntegration, type AppSettings, type ChatCapability } from "@/types/settings";
@@ -35,12 +34,14 @@ const NO_SCHEMA_FIELDS: AiJsonSchema = { name: "result", description: "", parame
 
 /**
  * The engine's configuration for one call to one candidate: the author's, with a route that holds only that candidate (its thinking being the one the Copilot resolved, which
- * the engine would otherwise take from the target and then from the integration) and without the limits of a route, which the Copilot applied itself to the whole of it.
+ * the engine would otherwise take from the target and then from the integration) and without the limits of a route, which the Copilot applied itself to the whole of it, but
+ * for the routing time that is left (`routingMs`): the engine asks the candidate again after a failure of the moment, as its retry policy says, only while that time allows.
  */
-function singleCandidateConfig(base: AiRuntimeConfig, candidate: ChatCandidate, capability: ChatCapability): AiRuntimeConfig {
+function singleCandidateConfig(base: AiRuntimeConfig, candidate: ChatCandidate, capability: ChatCapability, routingMs?: number): AiRuntimeConfig {
   const { routingExecution: _limits, ...rest } = base;
   return {
     ...rest,
+    ...(routingMs !== undefined ? { routingExecution: { maxTotalDurationMs: routingMs } } : {}),
     taskRouting: { ...rest.taskRouting, [capability]: { primary: { integrationId: candidate.integration.id, model: candidate.model, ...(candidate.thinking ? { thinking: candidate.thinking } : {}) }, fallbacks: [] } },
   };
 }
@@ -95,8 +96,6 @@ export interface RoutingClock {
   begin(): number | undefined;
   /** Why no more attempts are made, once the routing time is used up (never before the first attempt). */
   usedUp(): string | undefined;
-  /** Whether a wait of `milliseconds` still leaves routing time for the attempt after it. */
-  allows(milliseconds: number): boolean;
   /** The author took this long to decide on a fallback in another account: it is not the call's time. */
   excuse(milliseconds: number): void;
   /** The total, in milliseconds, when there is one. */
@@ -120,9 +119,6 @@ export function startRoutingClock(settings: AppSettings): RoutingClock {
     usedUp() {
       const value = remaining();
       return value !== undefined && value <= 0 && totalMs !== undefined ? `Fallbacks were not tried: the total routing time (maxTotalDurationMs, ${Math.round(totalMs / 1000)} s) was used up.` : undefined;
-    },
-    allows(milliseconds) {
-      return totalMs === undefined || began === 0 || totalMs - (Date.now() - startedAt) - milliseconds > 0;
     },
     excuse(milliseconds) {
       startedAt += Math.max(0, milliseconds);
@@ -190,9 +186,9 @@ export interface CopilotAttempt {
   onEnd?: (end: FetchAiAttemptEnd, debugId: string | undefined) => void;
   /** The routing time of the call: it counts every attempt, those that ask the same candidate again included, and every wait between them. */
   clock: RoutingClock;
-  /** The candidate is about to be asked again, after a wait: what the Copilot kept of the attempt that failed (the text that had streamed) is dropped, so the reply starts over. */
+  /** The candidate is about to be asked again, after a wait (the engine's retry policy): what the Copilot kept of the attempt that failed (the text that had streamed) is dropped, so the reply starts over. */
   onRestart?: () => void;
-  /** A wait begins before the next attempt of the same candidate: what the chat says about it. */
+  /** A wait begins before the next attempt of the same candidate (the engine's retry policy): what the chat says about it. */
   onRetry?: (notice: RetryNotice) => void;
   /** The task the call is part of for the costs: the turn of the Copilot that made it (`usageTaskOf` of the caller's signal); absent, the call is a task of its own. */
   usageTask?: UsageTask;
@@ -200,15 +196,19 @@ export interface CopilotAttempt {
 
 type BrowserAiFactory = typeof import("@/autopilot/browserAi").createBrowserAi;
 
-/** One request to the candidate, on the routing time that is left for it when it is not the first of the call. */
+/**
+ * The requests to the candidate, on the routing time that is left for it when it is not the first of the call: the engine's client asks it, and asks it again after a failure of
+ * the moment as the retry policy of its integration says (the waits end at once when the author stops), within the routing time.
+ */
 async function once(createBrowserAi: BrowserAiFactory, attempt: CopilotAttempt): Promise<AiResponse> {
   const { candidate, capability } = attempt;
-  const limited = limitedSignal(attempt.signal, candidate, attempt.clock.begin());
+  const left = attempt.clock.begin();
+  const limited = limitedSignal(attempt.signal, candidate, left);
   try {
     return await createBrowserAi({
       settings: attempt.settings,
       accountScope: attempt.accountScope,
-      configure: (config) => singleCandidateConfig(config, candidate, capability),
+      configure: (config) => singleCandidateConfig(config, candidate, capability, left ?? attempt.clock.totalMs),
       route: attempt.route,
       // The turns of the Copilot about one book share the start of their prompt (the book and the conversation come first): the port names their scope, for a provider that takes a key for its cache.
       cacheScope: "book",
@@ -225,6 +225,12 @@ async function once(createBrowserAi: BrowserAiFactory, attempt: CopilotAttempt):
       signal: limited.signal,
       ...(attempt.onText ? { onText: attempt.onText } : {}),
       ...(attempt.onStructuredText ? { onStructuredText: attempt.onStructuredText } : {}),
+      // What the chat shows of a reply starts over when the engine asks again: it is never applied before the reply is whole, so a reply that stopped may be asked again.
+      restartableStream: true,
+      onRetry: (notice) => {
+        attempt.onRestart?.();
+        attempt.onRetry?.({ attempt: notice.retry + 1, of: notice.of + 1, waitMs: notice.waitMs });
+      },
     });
   } finally {
     limited.dispose();
@@ -232,9 +238,9 @@ async function once(createBrowserAi: BrowserAiFactory, attempt: CopilotAttempt):
 }
 
 /**
- * One call to one candidate: the request, the streaming, the deadlines and the reading of the reply are the engine's. Throws what the engine throws. When the provider answers with a
- * passing error (a 503, a 500, a 429, a connection that dropped: see `quietRetryWait`) the same candidate is asked again, up to two more times, after a wait that the author's Stop ends
- * at once and that the routing time must leave room for; the chat is told, once for each retry. After the last attempt the error goes on as it is, to the next candidate or to the author.
+ * One call to one candidate: the request, the streaming, the deadlines, the reading of the reply and the retries are the engine's (its one retry policy, `effectiveAiRetryPolicy`:
+ * a failure of the moment is asked again of the same candidate after a wait that the author's Stop ends at once and that the routing time must leave room for; the chat is told,
+ * once for each retry). Throws what the engine throws, after the last retry: the error goes on as it is, to the next candidate or to the author. The Copilot repeats nothing itself.
  */
 export async function runCopilotAttempt(attempt: CopilotAttempt): Promise<AiResponse> {
   const { candidate } = attempt;
@@ -243,18 +249,12 @@ export async function runCopilotAttempt(attempt: CopilotAttempt): Promise<AiResp
   }
   // The engine's client is loaded with the first call, as it is for the autopilot: the pages that never ask a model do not carry it.
   const { createBrowserAi } = await import("@/autopilot/browserAi");
-  for (let made = 1; ; made += 1) {
-    try {
-      return await once(createBrowserAi, attempt);
-    } catch (error) {
-      // The author's Stop wins over everything, even over an error that came in the same moment.
-      if (attempt.signal.aborted) throw attempt.signal.reason instanceof Error ? attempt.signal.reason : error;
-      const wait = quietRetryWait(error, made);
-      if (wait === null || !attempt.clock.allows(wait)) throw error;
-      attempt.onRestart?.();
-      attempt.onRetry?.({ attempt: made + 1, of: QUIET_RETRY_ATTEMPTS, waitMs: wait });
-      await pause(wait, attempt.signal);
-    }
+  try {
+    return await once(createBrowserAi, attempt);
+  } catch (error) {
+    // The author's Stop wins over everything, even over an error that came in the same moment.
+    if (attempt.signal.aborted) throw attempt.signal.reason instanceof Error ? attempt.signal.reason : error;
+    throw error;
   }
 }
 

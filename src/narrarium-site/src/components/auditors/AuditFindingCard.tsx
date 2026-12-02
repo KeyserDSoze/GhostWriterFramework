@@ -141,7 +141,7 @@ export function AuditFindingsBulkBar({ count, busy, onResolve, onVerify, onActio
   const { t } = useTranslation();
   if (!count) return null;
   return (
-    <div role="group" aria-label={t("auditors.audit.bulk.label")} className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/40 bg-card p-3 shadow-sm">
+    <div role="group" aria-label={t("auditors.audit.bulk.label")} className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-layer bg-card p-3 shadow-sm">
       <span className="text-sm font-medium" aria-live="polite">{t("auditors.audit.bulk.selected", { count })}</span>
       <Button size="sm" disabled={busy} onClick={onResolve}><Wrench className="mr-1.5 h-4 w-4" aria-hidden />{t("auditors.audit.actions.resolve")}</Button>
       <Button size="sm" variant="outline" disabled={busy} onClick={onVerify}><ShieldCheck className="mr-1.5 h-4 w-4" aria-hidden />{t("auditors.audit.actions.verifySelected")}</Button>

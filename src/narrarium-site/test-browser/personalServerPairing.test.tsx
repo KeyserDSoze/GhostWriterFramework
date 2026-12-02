@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ toast: vi.fn(), reconnectServer: vi.fn(), onSa
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }), toast: mocks.toast }));
 vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => ({ reconnectServer: mocks.reconnectServer }) }));
 
-import { NarrariumServerClient, ServerRequestError, type ServerInfo } from "narrarium-engine";
+import { MIN_SERVER_VERSION, NarrariumServerClient, ServerRequestError, type ServerInfo } from "narrarium-engine";
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { PersonalServerSettingsBody } from "@/components/settings/PersonalServerSettingsBody";
@@ -169,20 +169,42 @@ describe("pairing: the code that tells the owner this request is yours", () => {
 });
 
 describe("the version of the personal server", () => {
-  it("is never judged: no notice tells the author to update the server or the app, and nothing is blocked", async () => {
+  it("is judged once, against the version this release of Narrarium needs: an older server gets one notice with the way to update it, nothing in these settings is blocked, and the API version says nothing by itself", async () => {
     network();
     for (const apiVersion of [0, 1, 2]) {
       open(connection(), serverState({ apiVersion, serverVersion: "0.0.1" }));
       const view = render(<Harness />);
+      const notice = document.querySelector("[data-server-update-required]") as HTMLElement;
+      expect(notice, `API version ${apiVersion}`).toHaveTextContent(t("personalServer.updateRequired.text", { version: "0.0.1", required: MIN_SERVER_VERSION }));
       expect(screen.queryByRole("alert"), `API version ${apiVersion}`).not.toBeInTheDocument();
       for (const key of ["personalServer.test", "personalServer.sendAi", "personalServer.disconnect"]) expect(button(key)).toBeEnabled();
       view.unmount();
     }
 
     await i18n.changeLanguage("it");
-    open(connection(), serverState({ apiVersion: 2 }));
+    open(connection(), serverState({ apiVersion: 2, serverVersion: MIN_SERVER_VERSION }));
     render(<Harness />);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-server-update-required]")).toBeNull();
+  });
+
+  it.each(["en", "it"] as const)("offers the server's own updater in the notice when this device may use it, and only there (%s)", async (language) => {
+    await i18n.changeLanguage(language);
+    network({ updates: { installedVersion: "0.0.1", latestVersion: MIN_SERVER_VERSION, available: true, canRequest: true, supervised: true, hasUpdateScope: true, reason: undefined } });
+    open(connection(), serverState({ serverVersion: "0.0.1" }));
+    render(<Harness />);
+    const update = t("personalServer.updates.update", { version: MIN_SERVER_VERSION });
+    const notice = document.querySelector("[data-server-update-required]") as HTMLElement;
+    expect(await within(notice).findByRole("button", { name: update })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: update })).toHaveLength(1);
+  });
+
+  it("says where to update a server this device may not update", async () => {
+    network();
+    open(connection(), serverState({ serverVersion: "0.0.1" }));
+    render(<Harness />);
+    const notice = document.querySelector("[data-server-update-required]") as HTMLElement;
+    expect(notice).toHaveTextContent(t("personalServer.updateRequired.below"));
   });
 
   it("is not judged while pairing either", async () => {

@@ -17,13 +17,15 @@ function integration(id: string, model: string, timeout = 5): AIIntegration {
   return { id, name: id, provider: "openai", apiKey: "key", requestTimeoutMs: timeout, modelImageGeneration: model, chatModels: [] };
 }
 
-function settings(): AppSettings {
+/** The route of the images, each candidate asked once unless the test gives a policy of its own: the deadline of one request and the fallback are the subject here. */
+function settings(retryPolicy: AppSettings["aiRetryPolicy"] = { retries: 0 }): AppSettings {
   const primary = integration("private-primary", "primary-image");
   const fallback = integration("fallback", "fallback-image");
   return {
     ...DEFAULT_SETTINGS,
     aiIntegrations: [primary, fallback],
     taskRouting: { image: { primary: { integrationId: primary.id, model: primary.modelImageGeneration! }, fallbacks: [{ integrationId: fallback.id, model: fallback.modelImageGeneration! }] } },
+    aiRetryPolicy: retryPolicy,
   };
 }
 
@@ -60,6 +62,17 @@ describe("image provider timeouts", () => {
     const result = await generateAssetImage({ settings: settings(), prompt: "prompt", orientation: "portrait", accountScope: null });
     expect(result.model).toBe("fallback-image");
     expect(useLlmDebugStore.getState().entries.find((entry) => entry.routeCandidateIndex === 0)).toMatchObject({ failureKind: "timeout", timeoutMs: 5 });
+  });
+
+  it("asks the same integration again after a timeout, as the retry policy of the AI settings says, before the fallback (the SDK itself never retries)", async () => {
+    imageGenerate.mockImplementationOnce((_request, options) => new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () => reject(new DOMException("timed out", "AbortError")), { once: true });
+    })).mockResolvedValueOnce({ data: [{ b64_json: btoa("png") }] });
+
+    const result = await generateAssetImage({ settings: settings({ retries: 1, waitMs: 0 }), prompt: "prompt", orientation: "square", accountScope: null });
+    expect(result.model, "the retry of the primary answered: the fallback was not asked").toBe("primary-image");
+    expect(imageGenerate).toHaveBeenCalledTimes(2);
+    expect(useLlmDebugStore.getState().entries.map((entry) => [entry.routeCandidateIndex, entry.status])).toEqual([[0, "done"], [0, "error"]]);
   });
 
   it("does not advance fallback after operation cancellation", async () => {

@@ -191,6 +191,23 @@ describe("Brainstorming and the locked decisions of the book", () => {
     expect((mocks.store as MemoryBookStore).files.get(BIBLE_THREADS_FILE)).toBe(THREADS);
   });
 
+  it("adds no thread to a threads file of the old format: it refuses with the engine's problem, which says how to convert it, and proposes nothing", async () => {
+    seed({ [BIBLE_THREADS_FILE]: THREADS });
+    const ready = await env();
+    // The file changed after the conversation began (another tab, a sync): the tool reads it again and finds the old format.
+    const old = "---\ntype: bible\nthreads:\n  - { id: t-001, title: The keeper's lamp, setup: { chapter: 2 }, status: open }\n---\n";
+    (mocks.store as MemoryBookStore).write(BIBLE_THREADS_FILE, old);
+    const outcome = await runBrainstormTool({ tool: "propose_bible_edits", args: { themes: ["glass"], addThreads: [{ title: "The drowned choir" }] } }, ready);
+    expect(outcome.kind).toBe("refused");
+    expect(outcome.text).toMatch(/^Nothing was proposed: /);
+    expect(outcome.text).toMatch(/propose the threads again once the file is converted/);
+    expect(outcome.text).toContain(readNarrativeThreads(old).problems[0]);
+    expect(outcome.text).toMatch(/Convert to the multi-point format/);
+    expect(outcome.text).toMatch(/migrate: true/);
+    expect((mocks.store as MemoryBookStore).files.get(BIBLE_THREADS_FILE)).toBe(old);
+    expect((mocks.store as MemoryBookStore).files.has(BIBLE_THEMES_FILE)).toBe(false);
+  });
+
   it("captures into a book that has no log yet, and refuses a call with nothing in it or when the author turned the edits of the Synopsis off", async () => {
     seed();
     const first = await runBrainstormTool({ tool: "propose_bible_decisions", args: { decisions: [{ decision: "The sea is never named." }] } }, await env());

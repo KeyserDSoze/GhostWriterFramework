@@ -48,6 +48,8 @@ async function begin(page: Page, options: Setup = {}): Promise<Run> {
     { ...FIRST, url: a.url, thinking: options.thinkingA, modelEntry: { pricing: PRICE, ...modelA }, ...(options.integrationA ? { integrationEntry: options.integrationA } : {}) },
     { ...SECOND, url: b.url },
     books,
+    // Each candidate is asked once: the Responses API and the trail of the route are the subject here, not the retries of the client (ai-retry-policy.test.mjs).
+    { extra: { aiRetryPolicy: { retries: 0 } } },
   );
   const { openAi } = await seed(page.context(), settings, books);
   page.on("dialog", (dialog) => { void dialog.accept(); });

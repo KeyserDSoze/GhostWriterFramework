@@ -71,8 +71,8 @@ describe("the four sections and the groups of the text table", () => {
     expect([...all].sort()).toEqual([...ROUTING_TASKS].sort());
   });
 
-  it("lists the 16 chat tasks in the text section, the default route first, with no media task among them", () => {
-    expect(TEXT).toHaveLength(16);
+  it("lists the 24 chat tasks in the text section, the default route first, with no media task among them", () => {
+    expect(TEXT).toHaveLength(24);
     expect(TEXT[0]).toBe("default");
     expect([...TEXT].sort()).toEqual([...CHAT_CAPABILITIES].sort());
     expect(TEXT).toEqual(TEXT_TASK_ORDER);
@@ -80,15 +80,17 @@ describe("the four sections and the groups of the text table", () => {
 
   // The assignment, written out: each task sits where it is used (the engine's AI_CAPABILITIES, the Copilot, the editor, the review pages, research).
   it("documents where every chat task is used", () => {
-    expect(TEXT_GROUP_IDS).toEqual(["autopilot", "copilot", "review", "research"]);
+    expect(TEXT_GROUP_IDS).toEqual(["autopilot", "team", "copilot", "review", "research"]);
     expect(TEXT_GROUPS).toEqual({
       // What the autopilot asks the router for: the writer, the director, the simulated readers and their summary, the specialists (review) and the summaries (simple-tasks).
       autopilot: ["autopilot", "director", "reader-evaluation", "reader-evaluation-summary", "review", "simple-tasks"],
-      // The interactive side: the Copilot, Brainstorming (its mode on the Synopsis page), what it writes with the default model, the editor actions, quick decisions and the resume of chats.
-      copilot: ["default", "copilot", "brainstorming", "editor-actions", "simple-tasks", "chat-resume"],
+      // The families of the editorial team, each following the task it used before while it has no route of its own.
+      team: ["brainstormer", "ghostwriter", "provocateurs", "guardians", "auditors", "researchers"],
+      // The interactive side: the Copilot, Brainstorming (its mode on the Synopsis page), what it writes with the default model, the editor actions, the Ghostwriter in Scripting and the merge (which follow the Default route), quick decisions and the resume of chats.
+      copilot: ["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "simple-tasks", "chat-resume"],
       // The judging side: chapter and paragraph evaluations, the wildcards' room (which follows the review), the readers, the audit and the rewrite from the readers' feedback.
       review: ["review", "wildcards", "reader-evaluation", "reader-evaluation-summary", "audit", "rewrite-from-reader-feedback"],
-      research: ["deep-research", "create-from-research"],
+      research: ["deep-research", "researchers", "create-from-research"],
     });
   });
 
@@ -105,8 +107,8 @@ describe("the four sections and the groups of the text table", () => {
 
   it("shows every task for \"all\", in the order of the table, and a group in its own order", () => {
     expect(tasksInGroup("all")).toEqual(TEXT_TASK_ORDER);
-    expect(tasksInGroup("research")).toEqual(["deep-research", "create-from-research"]);
-    expect(tasksInGroup("copilot")).toEqual(["default", "copilot", "brainstorming", "editor-actions", "simple-tasks", "chat-resume"]);
+    expect(tasksInGroup("research")).toEqual(["deep-research", "researchers", "create-from-research"]);
+    expect(tasksInGroup("copilot")).toEqual(["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "simple-tasks", "chat-resume"]);
   });
 });
 
@@ -370,7 +372,7 @@ describe("filters, and the count under them", () => {
   });
 
   it("keeps only the tasks of a group", () => {
-    expect(shown(0, { ...none, group: "research" })).toEqual(["deep-research", "create-from-research"]);
+    expect(shown(0, { ...none, group: "research" })).toEqual(["deep-research", "researchers", "create-from-research"]);
     expect(shown(0, { ...none, group: "review" })).toEqual(TEXT_GROUPS.review);
   });
 
@@ -433,7 +435,7 @@ describe("changing the target of rows, all together", () => {
     // every row changed: even the one that already pointed at gh/mini gains the thinking
     expect(outcome.changed).toEqual([...TEXT]);
     expect(outcome.created).toEqual(TEXT.filter((task) => !rows[task]));
-    expect(outcome.created).toHaveLength(12);
+    expect(outcome.created).toHaveLength(20);
     expect(outcome.skipped).toEqual([]);
   });
 

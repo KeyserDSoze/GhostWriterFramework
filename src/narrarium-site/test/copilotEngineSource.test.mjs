@@ -21,10 +21,19 @@ test("the Copilot's path does not use the openai SDK: it asks the engine's clien
   assert.doesNotMatch(read("src/assistant/llm.ts"), /completeText|completeToolWith|classifyConfirmationWith/);
 });
 
-test("the openai SDK stays a dependency of the site because the media, the speech and the Azure helpers still import it", () => {
-  assert.deepEqual(importing(/from "openai"/), ["src/assets/assetImages.ts", "src/assistant/speech.ts", "src/azure-openai/openaiClient.ts"]);
+test("the openai SDK stays a dependency of the site because the media and the speech still import it, with its own retries off", () => {
+  assert.deepEqual(importing(/from "openai"/), ["src/assets/assetImages.ts", "src/assistant/speech.ts"]);
   const manifest = JSON.parse(read("package.json"));
-  assert.ok(manifest.dependencies.openai, "the dependency is still listed: three modules import it");
+  assert.ok(manifest.dependencies.openai, "the dependency is still listed: two modules import it");
+  // The SDK would repeat a request twice by itself, unseen and unrecorded: every client is made with maxRetries 0, and the retries are the engine's policy (retryWithPolicy).
+  for (const path of ["src/assets/assetImages.ts", "src/assistant/speech.ts"]) {
+    const source = read(path);
+    const clients = source.match(/new (?:Azure)?OpenAI\(\{[^}]*\}\)/g) ?? [];
+    assert.ok(clients.length >= 2, path);
+    for (const client of clients) assert.match(client, /maxRetries: 0/, `${path}: ${client}`);
+  }
+  assert.match(read("src/assistant/mediaRetry.ts"), /retryWithPolicy/);
+  for (const path of ["src/assets/assetImages.ts", "src/assistant/speech.ts"]) assert.match(read(path), /retry: mediaRetry\(/, path);
 });
 
 test("the Copilot has no absolute timer and does not read the provider timeout of an integration as a ceiling", () => {
@@ -37,10 +46,9 @@ test("the Copilot has no absolute timer and does not read the provider timeout o
   assert.doesNotMatch(bridge, /requestTimeoutMs|idleTimeoutMs|DEFAULT_PROVIDER_TIMEOUT_MS|executionLimits/);
   assert.equal(bridge.match(/setTimeout\(/g)?.length, 1, "the only timer of the bridge is the routing time (maxTotalDurationMs) that is left for a fallback");
   assert.match(bridge, /maxTotalDurationMs/);
-  // The other timer of the Copilot's path is the wait before a quiet retry, which the author's Stop ends and which never decides how long a request may take.
-  const retry = read("src/assistant/quietRetry.ts");
-  assert.equal(retry.match(/setTimeout\(/g)?.length, 1, "the wait of a quiet retry is the only other timer");
-  assert.doesNotMatch(retry, /requestTimeoutMs|idleTimeoutMs|DEFAULT_PROVIDER_TIMEOUT_MS|executionLimits/);
+  // The Copilot has no retry of its own: the engine's client asks a candidate again, as the retry policy of the AI settings says, and waits itself.
+  assert.equal(sources.includes("src/assistant/quietRetry.ts"), false);
+  for (const path of COPILOT_PATH) assert.doesNotMatch(read(path), /quietRetry|QUIET_RETRY/, path);
 });
 
 test("executionLimits stays for the media, which have deadlines of their own, and for the constant that the settings show", () => {

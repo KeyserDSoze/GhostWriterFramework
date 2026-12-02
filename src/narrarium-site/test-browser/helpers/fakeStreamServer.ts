@@ -1,4 +1,4 @@
-import { ServerRequestError, createAutopilotState, type AutopilotLive, type AutopilotSnapshot, type NarrariumServerClient, type ServerBookSummary, type ServerInfo, type ServerStreamMessage } from "narrarium-engine";
+import { MIN_SERVER_VERSION, ServerRequestError, createAutopilotState, type AutopilotLive, type AutopilotSnapshot, type NarrariumServerClient, type ServerBookSummary, type ServerInfo, type ServerStreamMessage } from "narrarium-engine";
 
 export interface OpenStream {
   tab: string;
@@ -11,7 +11,7 @@ export interface OpenStream {
   fail: (error: unknown) => void;
 }
 
-const INFO: ServerInfo = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.0", engineVersion: "0.1.2", serverId: "server-1", label: "Home server", git: true, features: [] };
+const INFO: ServerInfo = { name: "narrarium-server", apiVersion: 1, serverVersion: MIN_SERVER_VERSION, engineVersion: "0.1.2", serverId: "server-1", label: "Home server", git: true, features: [] };
 
 /**
  * A personal server as the live connection sees it: it lists books, answers snapshots and holds streams open,

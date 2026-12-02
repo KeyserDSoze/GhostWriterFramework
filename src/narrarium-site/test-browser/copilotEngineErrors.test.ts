@@ -136,18 +136,18 @@ describe("«Tools only», which the Copilot obeys as the run does", () => {
 });
 
 describe("what the author is told when a call fails", () => {
-  it("is the sentence of the engine, naming the provider and the model, when the connection cannot be made, once the Copilot has tried again", async () => {
+  it("is the sentence of the engine, naming the provider and the model, when the connection cannot be made, once the client has asked again as its policy says", async () => {
     vi.useFakeTimers();
     const a = compatible("a", [chatModel("muse-glimmer-30b")], { name: "LlmProxy" });
     const fake = provide([a], () => Promise.reject(new TypeError("Failed to fetch")));
 
     const toolRun = failure(completeToolRouted(routeOf("copilot", [a]), MESSAGES, "copilot", SCHEMA, { accountScope: null }));
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(15_000);
     const tool = await toolRun;
     const textRun = failure(completeTextRouted(routeOf("copilot", [a]), MESSAGES, "copilot", { accountScope: null }));
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(15_000);
     const text = await textRun;
-    expect(fake.calls, "three attempts for each call: the first and two more").toHaveLength(6);
+    expect(fake.calls, "four attempts for each call: the first and the three retries of the default policy").toHaveLength(8);
 
     expect(tool).toBeInstanceOf(AiProviderError);
     expect(tool).toMatchObject({ transient: true });
@@ -191,8 +191,8 @@ describe("what the author is told when a call fails", () => {
     provide([a, b], (call) => failReply(call.url.includes("a.example.test") ? 429 : 500, call.url.includes("a.example.test") ? "Rate limit reached" : "Internal error"));
 
     const run = failure(completeTextRouted(routeOf("copilot", [a, b]), MESSAGES, "copilot", { accountScope: null }));
-    // Each of the two candidates was asked three times, with a wait in between: the reason that is kept is the one of its last attempt.
-    await vi.advanceTimersByTimeAsync(10_000);
+    // Each of the two candidates was asked four times (the default policy), five seconds apart: the reason that is kept is the one of its last attempt.
+    await vi.advanceTimersByTimeAsync(30_000);
     const error = await run;
 
     expect(error.message).toMatch(/^All configured completion candidates failed: openai model-a: .*Rate limit reached.*; openai model-b: .*Internal error/s);
@@ -207,7 +207,8 @@ describe("what the author is told when a call fails", () => {
       const name = `LlmProxy of the tunnel ${"behind the studio ".repeat(8)}`.trim();
       const a = compatible("llm", [chatModel("muse-glimmer-30b")], { name, requestTimeoutMs: 6_000 });
       provide([a], (call) => new Promise((_resolve, reject) => call.signal?.addEventListener("abort", () => reject(call.signal?.reason), { once: true })));
-      const pending = failure(completeTextRouted(routeOf("copilot", [a]), MESSAGES, "copilot", { accountScope: null }));
+      // One request: the sentence of its timeout is the subject (a timeout is asked again as the retry policy says: copilotRetryPolicy.test.ts).
+      const pending = failure(completeTextRouted(routeOf("copilot", [a], { aiRetryPolicy: { retries: 0 } }), MESSAGES, "copilot", { accountScope: null }));
 
       await vi.advanceTimersByTimeAsync(30_000);
       const error = await pending;
@@ -248,9 +249,9 @@ describe("a reply that ends in the middle of a stream or without its end", () =>
 
     const run = completeTextRouted(routeOf("copilot", [a, b]), MESSAGES, "copilot", { accountScope: null });
     const settled = run.then((value) => ({ value }), (error) => ({ error }));
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(15_000);
 
     expect(await settled).toEqual({ value: "A whole line." });
-    expect(hostsOf(fake)).toEqual(["a", "a", "a", "b"]);
+    expect(hostsOf(fake), "the first and the three retries of the default policy, then the next candidate").toEqual(["a", "a", "a", "a", "b"]);
   });
 });

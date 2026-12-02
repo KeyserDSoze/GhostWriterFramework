@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ServerGitHubConnection, ServerInfo } from "narrarium-engine";
+import { MIN_SERVER_VERSION, type ServerGitHubConnection, type ServerInfo } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({
   moveToServer: vi.fn(async (..._args: unknown[]): Promise<void> => undefined),
@@ -29,7 +29,8 @@ import { DEFAULT_SETTINGS, type BookEntry, type PersonalServerSettings } from "@
 
 const PIN = "a".repeat(64);
 const CONNECTION: PersonalServerSettings = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
-const INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.23", engineVersion: "0.1.28", serverId: "s", label: "Home", git: true, features: ["github", "server-github-connection"] } as ServerInfo;
+const INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: MIN_SERVER_VERSION, engineVersion: "0.1.28", serverId: "s", label: "Home", git: true, features: ["github", "server-github-connection"] } as ServerInfo;
+/** A server of this release whose computer announces fewer capabilities: it is asked as any other (no feature is negotiated, only the version is checked). */
 const OLD_INFO = { ...INFO, features: ["github"] } as ServerInfo;
 const BOOK: BookEntry = { id: "book-1", owner: "acme", repo: "glass-harbor", name: "The Glass Harbor", tokenIndex: null, storageMode: "github", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
 const LOCAL_BOOK: BookEntry = { ...BOOK, id: "book-2", owner: "local", repo: "book-2", storageMode: "local-only" };
@@ -153,14 +154,27 @@ describe("«Where it runs», when the connection cannot be chosen", () => {
     expect(screen.queryByRole("group", { name: t("autopilot.where.githubAccess") })).not.toBeInTheDocument();
   });
 
-  it("asks an older server nothing and shows nothing new: the page is as it was", async () => {
-    open({ status: CONNECTED, server: { info: OLD_INFO } });
-    await screen.findByRole("checkbox", { name: t("autopilot.where.consentGithub") });
+  it("closes the way to a server older than this release with the notice that asks to update it: nothing is asked of it, nothing is offered to send, and nothing moves", async () => {
+    open({ status: CONNECTED, server: { info: { ...INFO, serverVersion: "0.1.48" } as ServerInfo } });
+    const button = move();
+    expect(button).toBeDisabled();
+    const why = document.getElementById(button.getAttribute("aria-describedby") ?? "") as HTMLElement;
+    expect(why).toHaveTextContent(t("personalServer.updateRequired.text", { version: "0.1.48", required: MIN_SERVER_VERSION }));
+    expect(within(why).getByRole("link", { name: t("personalServer.updateRequired.open") })).toHaveAttribute("href", "/app/settings/server");
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(mocks.read).not.toHaveBeenCalled();
     expect(screen.queryByRole("group", { name: t("autopilot.where.githubAccess") })).not.toBeInTheDocument();
-    expect(screen.queryByText(t("autopilot.where.githubConnectHint"), { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: t("autopilot.where.consentGithub") })).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(mocks.moveToServer).not.toHaveBeenCalled();
+  });
+
+  it("asks a server of this release normally, whatever capabilities of its computer it announces, and moves the book as before", async () => {
+    open({ status: CONNECTED, server: { info: OLD_INFO } });
+    await screen.findByRole("group", { name: t("autopilot.where.githubAccess") });
+    expect(mocks.read).toHaveBeenCalled();
     fireEvent.click(move());
-    await waitFor(() => expect(mocks.moveToServer).toHaveBeenCalledWith(BOOK.id, { sendAiConfiguration: true, sendGitHubToken: true }));
+    await waitFor(() => expect(mocks.moveToServer).toHaveBeenCalledWith(BOOK.id, { sendAiConfiguration: true, sendGitHubToken: false, githubAuth: "connection" }));
   });
 
   it("shows nothing about the connection for a local book, and does not ask the server", async () => {

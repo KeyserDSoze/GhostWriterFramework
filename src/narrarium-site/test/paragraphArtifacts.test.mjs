@@ -110,3 +110,12 @@ test("paragraph saves preserve legacy paths until the title actually changes", (
     { slug: "001-don-t-stop", path: "chapters/001-arrival/001-don-t-stop.md" },
   );
 });
+
+test("D16: a script follows its scene by the scene's uid before its path: a renamed scene keeps its script, and a script at the path of another scene is not taken", () => {
+  const renamed = { ...target("chapters/001-arrival/002-the-gate-again.md", "The Gate Again"), uid: "sc-gate00000001" };
+  const other = { ...target("chapters/001-arrival/001-at-the-gate.md", "At the Gate"), uid: "sc-other0000001" };
+  const script = "scripts/001-arrival/001-at-the-gate.md";
+  const result = resolveParagraphArtifactPaths("script", [script], [other, renamed], { [script]: { title: "At the Gate", paragraph: "paragraph:001-arrival:001-at-the-gate", sceneUid: "sc-gate00000001" } });
+  assert.equal(result.get(renamed.path), script);
+  assert.equal(result.has(other.path), false);
+});

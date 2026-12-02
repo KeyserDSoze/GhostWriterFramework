@@ -1,117 +1,51 @@
-// ─── Deep Research – shared types ────────────────────────────────────────────
+// ─── Deep Research – the types the pages of the app use ──────────────────────
+// The research itself (providers, router, modes, archive) is the engine's (`narrarium-engine`): these are its names, and the frontmatter the page
+// reads of a report (the keys of before and the v2 ones).
+
+import type { ResearchIntent, ResearchMode, ResearchProviderUsage, ResearchSourceRecord } from "narrarium-engine";
+
+export type { ResearchIntent, ResearchMode, ResearchProviderId, ResearchRoutableIntent } from "narrarium-engine";
 
 // Legacy source mode kept for backward compatibility with saved research files.
 export type ResearchSourceMode = "wikipedia" | "internet";
 export type ResearchDepth = "low" | "medium" | "high";
 
-export type ResearchIntent = "auto" | "news" | "encyclopedia" | "internet";
-export type ResearchRoutableIntent = Exclude<ResearchIntent, "auto">;
-export type ResearchProviderId = "gdelt" | "wikipedia" | "wikidata" | "brave" | "duckduckgo_instant" | "tavily";
-
-export interface ResearchSearchInput {
-  query: string;
-  depth: ResearchDepth;
-  language: string;
-  intents: ResearchIntent[];
-  signal?: AbortSignal;
-}
-
-/** Single normalised result from any provider. */
-export interface ResearchResult {
-  id: string;
-  title: string;
-  url: string;
-  snippet?: string;
-  source: string;
-  provider: string;
-  intent: ResearchIntent;
-  publishedAt?: string;
-  language?: string;
-  score?: number;
-  raw?: unknown;
-  /** Full page text when the provider or fetcher resolved it. */
-  body?: string;
-}
-
-export interface ResearchProviderResult {
-  provider: ResearchProviderId;
-  intent: ResearchRoutableIntent;
-  results: ResearchResult[];
-  error?: string;
-}
-
-export interface FetchedContent {
-  url: string;
-  finalUrl?: string;
-  title?: string;
-  text?: string;
-  status: "ok" | "cors_failed" | "proxy_failed" | "blocked" | "error";
-  source: "direct" | "cloudflare_proxy";
-  error?: string;
-}
-
-/** Options passed to every provider search call. */
-export interface SearchOptions {
-  depth: ResearchDepth;
-  /** Preferred language for results (e.g. "en", "it"). */
-  language: string;
-  intent: ResearchRoutableIntent;
-  signal?: AbortSignal;
-}
-
-/** Abstract interface every ResearchProvider must implement. */
-export interface ResearchProvider {
-  readonly id: ResearchProviderId;
-  readonly label: string;
-  readonly intent: ResearchRoutableIntent;
-  readonly requiresApiKey: boolean;
-  /** Whether this provider is usable from the browser (no CORS issues). */
-  readonly browserCompatible: boolean;
-  isConfigured(config: { apiKey?: string }): boolean;
-  search(query: string, options: SearchOptions & { apiKey?: string }): Promise<ResearchProviderResult>;
-}
-
-/** Depth → max results per query and max queries to generate. */
-export const DEPTH_CONFIG: Record<ResearchDepth, { maxQueries: number; maxResultsPerQuery: number; fetchTop: number; providerFanout: number }> = {
-  low: { maxQueries: 2, maxResultsPerQuery: 3, fetchTop: 2, providerFanout: 1 },
-  medium: { maxQueries: 4, maxResultsPerQuery: 5, fetchTop: 4, providerFanout: 2 },
-  high: { maxQueries: 6, maxResultsPerQuery: 8, fetchTop: 6, providerFanout: 3 },
-};
-
-export interface ResearchProviderUsage {
-  provider: ResearchProviderId;
-  intent: ResearchRoutableIntent;
-  ok: boolean;
-  resultCount: number;
-  error?: string;
-}
-
-/** Front Matter stored in every research/*.md file. */
+/** The frontmatter of a report of `research/` as the page shows it: the keys of the reports of before, and those of the engine's schema 2. */
 export interface ResearchFrontmatter {
-  id: string;
+  id?: string;
   title: string;
   createdAt: string;
-  updatedAt: string;
+  updatedAt?: string;
   query: string;
-  sourceMode: ResearchSourceMode;
-  depth: ResearchDepth;
-  language: string;
-  providers: string[];
+  sourceMode?: ResearchSourceMode;
+  depth?: ResearchDepth;
+  language?: string;
+  providers?: string[];
   intents?: ResearchIntent[];
   providerUsage?: ResearchProviderUsage[];
   relatedEntityId?: string;
   relatedEntityType?: string;
+  /** The cost of the research's model calls, in the currency of the settings (whatever the name of the key says). */
   costEur?: number;
-  /** The sources the synthesis was made from (title, address, provider): what the report's claims can be checked against. */
-  sources?: Array<{ title: string; url: string; provider: string }>;
-  /** The id that ties the calls of the research to it (its cost counts only them). */
+  currency?: string;
+  sources?: ResearchSourceRecord[];
   correlationId?: string;
-  /** Who asked: the author on the page (absent), the Copilot, or the Director in an editorial run (`origin: director`, with `request_id`, `run_id`, `round`, `scope_refs`). */
-  origin?: "author" | "copilot" | "director";
+  schema?: number;
+  mode?: ResearchMode;
+  status?: "done" | "insufficient" | "failed";
+  verified?: boolean;
+  researcher?: string;
+  researcher_version?: number;
+  researcher_name?: string;
+  origin?: string;
   request_id?: string;
   run_id?: string;
   round?: number;
   scope_refs?: string[];
   reason?: string;
   questions?: string[];
+  queries?: string[];
+  providers_allowed?: string[];
+  deepened_from?: string;
+  calls?: number;
 }

@@ -103,7 +103,7 @@ function threadsV2(): string {
   }, "The threads of the book.");
 }
 
-// The threads file as an older Narrarium wrote it: one setup and one payoff per thread, no `schema_version`. It is in no format the engine reads.
+// The threads file as an older Narrarium wrote it: one setup and one payoff per thread, no `schema_version`. The engine reads it only once converted.
 const V1 = `---
 type: bible
 id: bible:threads
@@ -282,11 +282,12 @@ describe("a threads file that is not in the multi-point format", () => {
     mocks.store = store;
   });
 
-  it("is refused with the engine's problem: none of its threads is read, nothing converts it, and nothing writes over it", async () => {
+  it("is said with the engine's problem, which says how to convert it: none of its threads is read, and nothing writes over it until the author converts it", async () => {
     const commit = vi.spyOn(store, "commit");
     show();
     await ready();
     const [problem] = readNarrativeThreads(V1).problems;
+    expect(problem).toMatch(/can be converted/);
     const note = screen.getByText(t("network.filesProblems")).closest("[role='note']") as HTMLElement;
     expect(within(note).getByText(THREADS)).toBeInTheDocument();
     expect(note).toHaveTextContent(problem);
@@ -294,9 +295,86 @@ describe("a threads file that is not in the multi-point format", () => {
     expect(screen.queryByRole("columnheader", { name: /The letter nobody opens/ })).toBeNull();
     // The rest of the network is still read: the arc of the book is in the matrix.
     expect(cell("arc:arc-elena00001", 8)).toHaveTextContent(t("network.stageKinds.test"));
-    expect(document.querySelector("[data-network-upgrade]")).toBeNull();
+    const upgrade = document.querySelector("[data-network-upgrade]") as HTMLElement;
+    expect(within(upgrade).getByRole("heading", { name: t("network.upgrade.title") })).toBeInTheDocument();
+    expect(within(upgrade).getByRole("button", { name: t("network.upgrade.preview") })).toBeInTheDocument();
     expect(commit).not.toHaveBeenCalled();
     expect(store.files.get(THREADS)).toBe(V1);
+  });
+
+  it.each(["en", "it"] as const)("converts it on request (%s): a preview of what it does, then one commit that expects the file as it was read, and the threads are in the network", async (language) => {
+    await act(async () => { await i18n.changeLanguage(language); });
+    const onWritten = vi.fn();
+    const commit = vi.spyOn(store, "commit");
+    const read = await store.read(THREADS);
+    show({ onWritten, language });
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.preview") }));
+    const preview = document.querySelector("[data-network-upgrade-preview]") as HTMLElement;
+    expect(preview).toHaveTextContent(t("network.upgrade.report", { threads: 2, points: 3 }));
+    expect(preview).toHaveTextContent(t("network.upgrade.converted", { list: "t-001, t-002" }));
+    expect(preview).toHaveTextContent(t("network.upgrade.resolved", { list: "t-001" }));
+    expect(commit).not.toHaveBeenCalled();
+    fireEvent.click(within(preview).getByRole("button", { name: t("network.upgrade.confirm") }));
+    expect(await screen.findByText(t("network.upgrade.done"))).toBeInTheDocument();
+    expect(commit).toHaveBeenCalledTimes(1);
+    const [changes] = commit.mock.calls[0];
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({ path: THREADS, expectedHash: read?.hash });
+    // Ids, titles, notes, statuses, unknown keys and the notes of the file are kept; the chapters are named by their stable ids.
+    const written = store.files.get(THREADS) ?? "";
+    const reading = readNarrativeThreads(written);
+    expect(reading.problems).toEqual([]);
+    expect(reading.value.notes).toBe("Notes the author keeps.");
+    expect(parseMarkdown(written).frontmatter.custom_file_key).toBe("keep me");
+    const [watch, letter] = reading.value.threads;
+    expect([watch.id, watch.title, watch.status, watch.extra]).toEqual(["t-001", "The keeper's watch", "resolved", { color: "blue" }]);
+    expect(watch.points.map((point) => [point.id, point.role, point.target, point.proseStatus, point.instruction])).toEqual([
+      ["p-t001setup", "setup", chapterAt(3), "to_verify", "The watch stops at midnight."],
+      ["p-t001payoff", "payoff", chapterAt(9), "to_verify", "The watch is found on the wreck."],
+    ]);
+    expect(letter.points.map((point) => [point.id, point.target])).toEqual([["p-t002setup", chapterAt(4)]]);
+    expect(onWritten).toHaveBeenCalled();
+    // Read again, the threads are in the matrix and nothing is offered to convert.
+    expect(await screen.findByRole("columnheader", { name: /The keeper's watch/ })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector("[data-network-upgrade]")).toBeNull());
+  });
+
+  it("converts nothing when the file changed since it was read, and reads the book again on request", async () => {
+    show();
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.preview") }));
+    const changed = V1.replace("Notes the author keeps.", "Notes changed meanwhile.");
+    store.write(THREADS, changed);
+    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.confirm") }));
+    const upgrade = document.querySelector("[data-network-upgrade]") as HTMLElement;
+    expect(await within(upgrade).findByText(t("network.conflict"))).toBeInTheDocument();
+    expect(store.files.get(THREADS)).toBe(changed);
+    fireEvent.click(within(upgrade).getByRole("button", { name: t("network.reload") }));
+    await waitFor(() => expect(within(document.querySelector("[data-network-upgrade]") as HTMLElement).queryByText(t("network.conflict"))).toBeNull());
+  });
+
+  it("says why a file cannot be converted, and writes nothing", async () => {
+    const broken = V1.replace("  - id: t-002\n    title: The letter nobody opens\n", "  - id: t-002\n");
+    store = new MemoryBookStore(bookFiles({ [THREADS]: broken }));
+    mocks.store = store;
+    const commit = vi.spyOn(store, "commit");
+    show();
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.preview") }));
+    const upgrade = document.querySelector("[data-network-upgrade]") as HTMLElement;
+    const alert = within(upgrade).getByRole("alert");
+    expect(alert).toHaveTextContent(t("network.upgrade.refused"));
+    expect(alert).toHaveTextContent("the thread t-002 has no title");
+    expect(within(upgrade).queryByRole("button", { name: t("network.upgrade.confirm") })).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+    expect(store.files.get(THREADS)).toBe(broken);
+  });
+
+  it("offers no conversion to a viewer who may not change the book", async () => {
+    show({ canEdit: false });
+    await ready();
+    expect(document.querySelector("[data-network-upgrade]")).toBeNull();
   });
 });
 
@@ -759,11 +837,12 @@ describe.each(["en", "it"] as const)("the threads, point by point, for the Bible
     await waitFor(() => expect(screen.queryByText(t("network.conflict"))).toBeNull());
   });
 
-  it("refuses a version 1 file with the engine's problem: no thread of it is listed, and nothing adds to it or edits it", async () => {
+  it("says a file of the old format with the engine's problem, lists none of its threads, adds nothing to it, and offers its conversion: once converted, its threads are listed", async () => {
     store = new MemoryBookStore(bookFiles({ [THREADS]: V1 }));
     mocks.store = store;
     const commit = vi.spyOn(store, "commit");
-    showSection();
+    const onWritten = vi.fn();
+    showSection({ onWritten });
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(t("network.threads.unreadable"));
     expect(alert).toHaveTextContent(readNarrativeThreads(V1).problems[0]);
@@ -772,6 +851,16 @@ describe.each(["en", "it"] as const)("the threads, point by point, for the Bible
     expect(screen.queryByText(t("network.threads.empty"))).toBeNull();
     expect(commit).not.toHaveBeenCalled();
     expect(store.files.get(THREADS)).toBe(V1);
+    const upgrade = document.querySelector("[data-network-upgrade]") as HTMLElement;
+    fireEvent.click(within(upgrade).getByRole("button", { name: t("network.upgrade.preview") }));
+    expect(within(upgrade).getByText(t("network.upgrade.report", { threads: 2, points: 3 }))).toBeInTheDocument();
+    fireEvent.click(within(upgrade).getByRole("button", { name: t("network.upgrade.confirm") }));
+    expect(await screen.findByRole("button", { name: /The keeper's watch/ })).toBeInTheDocument();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(readNarrativeThreads(store.files.get(THREADS)).problems).toEqual([]);
+    expect(onWritten).toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: t("network.threads.add.legend") })).toBeInTheDocument();
+    expect(document.querySelector("[data-network-upgrade]")).toBeNull();
   });
 
   it("is read-only for a viewer who may not change the book", async () => {

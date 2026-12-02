@@ -98,10 +98,11 @@ describe("API keys and tokens in the autopilot's calls", () => {
   const chain = [a, azure, github];
   const secrets = [...chain.map((fixture) => fixture.endpoint.apiKey), GITHUB_TOKEN];
 
+  /** Each candidate is asked once (no retry policy of the test's own): where each key goes, attempt by attempt, is the subject. */
   function useProvider(fixtures: Fixture[], settings: AppSettings, reply: ProviderReply) {
     const fake = createFakeProvider(endpointsOf(fixtures), reply, [GITHUB_TOKEN]);
     vi.stubGlobal("fetch", fake.fetch);
-    useSettingsStore.setState({ settings });
+    useSettingsStore.setState({ settings: settings.aiRetryPolicy ? settings : { ...settings, aiRetryPolicy: { retries: 0 } } });
     return fake;
   }
 

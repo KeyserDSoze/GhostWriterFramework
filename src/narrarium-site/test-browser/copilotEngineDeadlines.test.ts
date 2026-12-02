@@ -3,7 +3,13 @@ import { createFetchAi, pickAiRuntimeConfig } from "narrarium-engine";
 import { classifyConfirmationRouted, completeTextRouted, completeToolRouted } from "@/assistant/router";
 import { assertProvidersClean, failReply, hang, textReply, toolReply } from "./helpers/fakeProvider";
 import { chatModel, compatible, SCHEMA } from "./helpers/aiFixtures";
-import { MESSAGES, after, drip, entries, failAfter, goesSilent, hostsOf, provide, resetStores, routeOf, DEFAULT_SETTINGS } from "./helpers/copilotHarness";
+import { MESSAGES, after, drip, entries, failAfter, goesSilent, hostsOf, provide, resetStores, routeOf as routeWithRetries, DEFAULT_SETTINGS } from "./helpers/copilotHarness";
+
+/**
+ * The route of these tests asks each candidate once: the deadlines of one request are the subject here; how a candidate is asked again after a timeout (the retry policy of the
+ * AI settings) is copilotRetryPolicy.test.ts's.
+ */
+const routeOf: typeof routeWithRetries = (capability, fixtures, extra = {}) => routeWithRetries(capability, fixtures, { aiRetryPolicy: { retries: 0 }, ...extra });
 
 /** What a reply of `pieces` pieces of text says, as the fake sends it. */
 const spoken = (pieces: number) => Array.from({ length: pieces }, (_, index) => `piece ${index + 1}. `).join("");

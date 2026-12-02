@@ -18,8 +18,8 @@ const lastError = (patch: Record<string, unknown> = {}) => ({ message: "Connecti
 const DETAIL: AutopilotErrorDetail = { endpoint: "https://api.openai.com", model: "gpt-4.1", provider: "openai", integration: "ai-1", status: 429, attempt: 3, retries: 3 };
 
 describe("the kinds of error", () => {
-  it("are the fifteen the engine tells, in the order it lists them: the configuration and a lack of progress are among them", () => {
-    expect([...ERROR_KINDS]).toEqual(["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"]);
+  it("are the sixteen the engine tells, in the order it lists them: the configuration, a lack of progress and a storage that did not save are among them", () => {
+    expect([...ERROR_KINDS]).toEqual(["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "persistence", "unknown"]);
   });
 
   it("is the kind the engine said, whatever the words of the message are", () => {

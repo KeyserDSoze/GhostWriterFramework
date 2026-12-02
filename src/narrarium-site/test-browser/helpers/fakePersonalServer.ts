@@ -1,4 +1,4 @@
-import { SERVER_API_VERSION, serverIdentityMessage, type ServerInfo } from "narrarium-engine";
+import { MIN_SERVER_VERSION, SERVER_API_VERSION, serverIdentityMessage, type ServerInfo } from "narrarium-engine";
 
 function base64(bytes: Uint8Array): string {
   let binary = "";
@@ -65,6 +65,10 @@ export interface FakeServer {
   books?: unknown[];
   aiConfig?: unknown;
   registered?: Array<{ bookId: string; body: unknown }>;
+  /** What `GET /api/v1/updates` says besides the defaults (an up-to-date server that this device may not update). */
+  updates?: Record<string, unknown>;
+  /** The version `GET /info` says: the one this release of Narrarium needs, unless a test makes the server older. */
+  serverVersion?: string;
 }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -101,7 +105,7 @@ export function createFakeNetwork(servers: Record<string, FakeServer>) {
       const info: ServerInfo = {
         name: "narrarium-server",
         apiVersion: SERVER_API_VERSION,
-        serverVersion: "0.1.0",
+        serverVersion: server.serverVersion ?? MIN_SERVER_VERSION,
         engineVersion: "0.1.1",
         serverId: server.identity.serverId,
         label: server.label ?? "Test server",
@@ -142,7 +146,7 @@ export function createFakeNetwork(servers: Record<string, FakeServer>) {
       server.aiConfig = (body as { config?: unknown } | undefined)?.config;
       return json(200, { configured: true, integrations: [], routedTasks: [], updatedAt: "2026-11-21T10:00:00.000Z" });
     }
-    if (route === "GET /api/v1/updates") return json(200, { packageName: "narrarium-server", installedVersion: "0.1.0", available: false, canRequest: false, signed: true, supervised: false, hasUpdateScope: false, reason: "up_to_date", message: "Up to date." });
+    if (route === "GET /api/v1/updates") return json(200, { packageName: "narrarium-server", installedVersion: "0.1.0", available: false, canRequest: false, signed: true, supervised: false, hasUpdateScope: false, reason: "up_to_date", message: "Up to date.", ...server.updates });
     if (route === "GET /api/v1/books") return json(200, { books: server.books ?? [] });
     if (route === "GET /api/v1/events") {
       const signal = init?.signal;

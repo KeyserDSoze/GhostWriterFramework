@@ -38,7 +38,7 @@ import { seedRun } from "./helpers/autopilotBand";
 import { LOCAL_BOOK, t } from "./helpers/quickCommands";
 import { SERVER_INFO } from "./helpers/fakeBookServer";
 
-const SERVER_INFO_OF = (features: string[]) => ({ ...SERVER_INFO, serverVersion: "0.1.18", features });
+const SERVER_INFO_OF = (features: string[]) => ({ ...SERVER_INFO, features });
 
 const REVIEW: AutopilotFinalReview = { verdict: "revise", score: 6.5, text: "The middle drags.", at: "2026-11-21T10:30:00.000Z" };
 const chapterFile = (slug: string) => `chapters/${slug}/chapter.md`;

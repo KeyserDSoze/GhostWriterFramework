@@ -1,13 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { parse as parseYaml } from "yaml";
 import {
+  DEFAULT_RESEARCHER_ID,
+  RESEARCH_MODES,
+  RESEARCH_ORIGIN_KINDS,
+  builtinResearchers,
+  effectiveResearchPolicy,
+  filterResearchArchive,
+  mergeResearchers,
+  readResearchArchiveEntry,
+  researchStaleness,
+  type ResearchArchiveEntry,
+  type ResearchArchiveFilter,
+  type ResearchMode,
+  type ResearcherProfile,
+} from "narrarium-engine";
+import {
   AlertCircle, BookOpen, ChevronRight, FlaskConical,
-  Loader2, Plus, Save, Search, Trash2, Users, MapPin, Shield, Package, Clock, EyeOff, FileEdit, X, GitFork, Cpu,
+  Loader2, Plus, Save, Search, Trash2, Users, MapPin, Shield, Package, Clock, EyeOff, FileEdit, X, GitFork, Cpu, Telescope,
 } from "lucide-react";
+import "@/i18n/researchers";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,9 +40,11 @@ import { useBookStructure } from "@/hooks/useBookStructure";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
 import { resolveWorkingCopyToken } from "@/types/settings";
 import { deleteFile, loadFileContent, readFileWithSha, updateFile } from "@/github/githubClient";
-import { runDeepResearch } from "@/research/engine";
-import { matchesOrigin, researchOriginOf, type ResearchOriginKind } from "@/research/origin";
-import { ResearchOriginBadge, ResearchProvenance } from "@/components/research/ResearchProvenance";
+import { browserResearchHost, runDeepResearch } from "@/research/engine";
+import { browserResearchArchive } from "@/research/archive";
+import { researcherById, researchersForBook } from "@/research/researchers";
+import { researchOriginOf, type ResearchOriginKind } from "@/research/origin";
+import { ResearchModeBadge, ResearchOriginBadge, ResearchProvenance } from "@/components/research/ResearchProvenance";
 import { createEntityFromResearch, DEFAULT_CREATE_PROMPTS } from "@/research/createFromResearch";
 import { useRegisterPageActions } from "@/store/pageActionsStore";
 import { useRegisterPageSave } from "@/store/saveStore";
@@ -118,6 +135,27 @@ function useMarkdownHtml(markdown: string): string {
   return useMemo(() => renderRepositoryMarkdownHtml(markdown), [markdown]);
 }
 
+/** What a deepening starts from: the report it deepens (a new report says it, the old one stays as it is), its researcher and its mode. */
+interface DeepenFrom {
+  path: string;
+  researcherId?: string;
+  mode?: ResearchMode;
+}
+
+/** The researchers of the book (from its working copy), or the built-in ones when it has none here (`bookLayer` false: the page says so). */
+function useResearchers(book: import("@/types/settings").BookEntry | null | undefined, branch: string, language: string) {
+  const [state, setState] = useState<{ researchers: ResearcherProfile[]; bookLayer: boolean } | null>(null);
+  useEffect(() => {
+    if (!book) return;
+    let active = true;
+    researchersForBook(book, branch, language)
+      .then((next) => { if (active) setState(next); })
+      .catch(() => { if (active) setState({ researchers: mergeResearchers({ builtins: builtinResearchers(language) }), bookLayer: false }); });
+    return () => { active = false; };
+  }, [book?.id, branch, language]);
+  return state;
+}
+
 /** Selector for an LLM integration + model override. Returns "" when no override. */
 function LlmOverrideSelector({
   value,
@@ -164,6 +202,7 @@ function ResearchDetail({
   onDelete,
   onEntityCreated,
   onDeepen,
+  supersededBy,
 }: {
   file: ResearchFile;
   book: import("@/types/settings").BookEntry;
@@ -172,7 +211,9 @@ function ResearchDetail({
   bookLanguage?: string;
   onDelete: () => void;
   onEntityCreated: () => void;
-  onDeepen: (query: string, depth: ResearchDepth) => void;
+  onDeepen: (query: string, depth: ResearchDepth, from: DeepenFrom) => void;
+  /** A newer report that deepens this one. */
+  supersededBy?: string;
 }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
@@ -277,7 +318,8 @@ function ResearchDetail({
   function handleDeepen() {
     const nextDepth: Record<ResearchDepth, ResearchDepth> = { low: "medium", medium: "high", high: "high" };
     const currentDepth = frontmatter?.depth ?? "medium";
-    onDeepen(frontmatter?.query ?? draftTitle, nextDepth[currentDepth]);
+    const mode = RESEARCH_MODES.find((entry) => entry === frontmatter?.mode);
+    onDeepen(frontmatter?.query ?? draftTitle, nextDepth[currentDepth], { path: file.path, ...(frontmatter?.researcher ? { researcherId: frontmatter.researcher } : {}), ...(mode ? { mode } : {}) });
   }
 
   async function handleCreateEntity() {
@@ -314,6 +356,8 @@ function ResearchDetail({
   if (loadBusy) return <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
 
   const costValue = frontmatter?.costEur;
+  const entry = markdown ? readResearchArchiveEntry(file.path, markdown) : null;
+  const staleness = entry ? researchStaleness(entry, new Date(), supersededBy ? [{ path: supersededBy, deepenedFrom: file.path }] : []) : null;
 
   return (
     <div className="space-y-6">
@@ -333,21 +377,27 @@ function ResearchDetail({
             <>
               <p className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
                 <span>{t("research.date")}: {frontmatter.createdAt && <LocalTime value={frontmatter.createdAt} />}</span>
-                <span>{t("research.depth")}: {frontmatter.depth}</span>
-                <span>{t("research.sourceMode")}: {frontmatter.sourceMode}</span>
+                {frontmatter.depth ? <span>{t("research.depth")}: {frontmatter.depth}</span> : null}
+                {frontmatter.sourceMode ? <span>{t("research.sourceMode")}: {frontmatter.sourceMode}</span> : null}
                 {frontmatter.intents?.length ? <span>{t("research.intentLabel")}: {frontmatter.intents.join(", ")}</span> : null}
                 {frontmatter.relatedEntityId && <span>{t("research.relatedEntity")}: {frontmatter.relatedEntityId}</span>}
                 <span className="font-medium text-foreground">
-                  {t("research.cost")}: {money.amount(costValue ?? 0, currency)}
+                  {t("research.cost")}: {money.amount(costValue ?? 0, frontmatter.currency || currency)}
                 </span>
               </p>
+              {staleness?.stale ? (
+                <p className="mt-2 flex flex-wrap gap-2 text-xs">
+                  <Badge variant="outline">{staleness.supersededBy ? t("researchRun.superseded") : t("researchRun.stale", { count: staleness.ageDays })}</Badge>
+                  {staleness.supersededBy ? <Link className="underline underline-offset-2" to={`/app/books/${book.id}/research/${encodeURIComponent(staleness.supersededBy.replace(/^research\//, "").replace(/\.md$/, ""))}`}>{staleness.supersededBy}</Link> : null}
+                </p>
+              ) : null}
               <div className="mt-3 rounded-lg border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
                 <p className="font-medium text-foreground">{t("research.providersUsed")}: {frontmatter.providers?.length ? frontmatter.providers.join(", ") : t("research.noProviderUsed")}</p>
                 {frontmatter.providerUsage?.length ? (
                   <div className="mt-1 space-y-1">
                     {frontmatter.providerUsage.map((usage, index) => (
                       <p key={`${usage.provider}-${index}`}>
-                        {usage.intent} · {usage.provider}: {usage.ok ? t("research.providerOk", { count: usage.resultCount }) : t("research.providerFailed", { error: usage.error ?? "unknown" })}
+                        {usage.intent} · {usage.provider}: {usage.ok ? t("research.providerOk", { count: usage.resultCount }) : t("research.providerFailed", { error: usage.error ?? usage.status ?? "unknown" })}
                       </p>
                     ))}
                   </div>
@@ -371,7 +421,7 @@ function ResearchDetail({
               <FileEdit className="mr-1 h-4 w-4" />{t("research.edit")}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={handleDeepen} title={t("research.deepenHint")}>
+          <Button variant="outline" size="sm" onClick={handleDeepen} title={`${t("research.deepenHint")} ${t("researchRun.deepenNote")}`}>
             <GitFork className="mr-1 h-4 w-4" />{t("research.deepen")}
           </Button>
           <Button variant="ghost" size="sm" disabled={deleteBusy} onClick={() => void handleDelete()}>
@@ -426,7 +476,7 @@ function ResearchDetail({
         </Card>
       )}
 
-      {markdown ? <ResearchProvenance origin={researchOriginOf(markdown)} bookId={book.id} /> : null}
+      {markdown ? <ResearchProvenance origin={researchOriginOf(markdown, file.path)} bookId={book.id} /> : null}
       <Separator />
       {editMode ? (
         <div className="grid gap-2">
@@ -451,6 +501,9 @@ function NewResearchForm({
   onDone,
   initialQuery,
   initialDepth,
+  researchers,
+  bookLayer,
+  deepenFrom,
 }: {
   book: import("@/types/settings").BookEntry;
   token: string;
@@ -460,6 +513,11 @@ function NewResearchForm({
   onDone: (slug: string, cost: number) => void;
   initialQuery?: string;
   initialDepth?: ResearchDepth;
+  researchers: readonly ResearcherProfile[];
+  /** The researchers were read from the book (false: the built-in ones only, the book has no working copy here). */
+  bookLayer: boolean;
+  /** The report this research deepens: it starts from its researcher and its mode, and the new report says what it deepens. */
+  deepenFrom?: DeepenFrom;
 }) {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
@@ -471,15 +529,21 @@ function NewResearchForm({
   const [relatedEntityKey, setRelatedEntityKey] = useState("");
   const [relatedEntityType, setRelatedEntityType] = useState("");
   const [llmOverride, setLlmOverride] = useState("");
+  const [researcherId, setResearcherId] = useState(deepenFrom?.researcherId ?? DEFAULT_RESEARCHER_ID);
+  const [mode, setMode] = useState<ResearchMode | "">(deepenFrom?.mode ?? "");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
-  const [intentConfirmOpen, setIntentConfirmOpen] = useState(false);
-  const [intentConfirmSelection, setIntentConfirmSelection] = useState<ResearchIntent[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
   const money = useMoney();
   const currency = money.display;
-  const internetConfigured = Boolean(settings.deepSearch.braveApiKey.trim() || settings.deepSearch.tavilyApiKey.trim());
+  const researcher = researcherById(researchers, researcherId);
+  // What this researcher can use in this browser, and why the rest cannot be used: the same rules the research applies.
+  const policy = useMemo(() => effectiveResearchPolicy(researcher, browserResearchHost(settings, { internal: bookLayer })), [researcher, settings, bookLayer]);
+  const allowedModes = policy.modes.filter((entry) => entry.allowed).map((entry) => entry.mode);
+  const effectiveMode: ResearchMode | undefined = mode && allowedModes.includes(mode) ? mode : allowedModes.includes(researcher.defaultMode) ? researcher.defaultMode : allowedModes[0];
+  const providersOff = policy.providers.filter((entry) => !entry.allowed && entry.reason !== "profile");
+  const reasonText = (reason: string | undefined, hostKey: string) => (reason === "host" ? t(hostKey) : t(`researchers.policy.reason.${reason ?? "host"}`));
 
   useEffect(() => { if (initialQuery) setQuery(initialQuery); }, [initialQuery]);
   useEffect(() => { if (initialDepth) setDepth(initialDepth); }, [initialDepth]);
@@ -510,9 +574,10 @@ function NewResearchForm({
     });
   }
 
-  async function startRun(intents: ResearchIntent[]) {
+  async function handleRun() {
     const q = query.trim();
-    if (!q) return;
+    if (!q || !effectiveMode) return;
+    if (busy) { abortRef.current?.abort(); return; }
     abortRef.current = new AbortController();
     setBusy(true);
     setProgress("");
@@ -528,21 +593,34 @@ function NewResearchForm({
         query: q,
         depth,
         language: lang,
-        intents,
+        intents: selectedIntents.length ? selectedIntents : ["auto"],
+        mode: effectiveMode,
+        researcher,
         relatedEntityId: relatedEntityId || undefined,
         relatedEntityType: relatedEntityType || undefined,
         overrideIntegrationId,
         overrideModelName,
+        origin: { kind: "author" },
+        ...(deepenFrom ? { deepenedFrom: deepenFrom.path } : {}),
         signal: abortRef.current.signal,
         onProgress: setProgress,
       });
-      const providerLine = result.providers.length ? result.providers.join(", ") : t("research.noProviderUsed");
-      const unavailableLine = result.unavailableSummary.length ? ` · ${t("research.unavailableIntents", { intents: result.unavailableSummary.join(", ") })}` : "";
-      toast({
-        title: result.title,
-        description: `${t("research.cost")}: ${money.amount(result.cost, currency)} · ${t("research.providersUsedShort", { providers: providerLine })}${unavailableLine}`,
-      });
-      onDone(result.slug, result.cost);
+      if (result.status === "done") {
+        const providerLine = result.providers.length ? result.providers.join(", ") : t("research.noProviderUsed");
+        const unavailableLine = result.unavailableSummary.length ? ` · ${t("researchRun.providersOff")} ${result.unavailableSummary.map((line) => t(`researchers.providers.${line.split(":")[0]}`, { defaultValue: line.split(":")[0] })).join(", ")}` : "";
+        toast({
+          title: result.title,
+          description: `${t("research.cost")}: ${money.amount(result.cost, currency)} · ${t("research.providersUsedShort", { providers: providerLine })}${unavailableLine}`,
+        });
+      } else {
+        // An honest status: nothing found, a failure with its cause, a research that could not run or was refused — never «no results» for an error.
+        toast({
+          title: t(`researchRun.status.${result.status}`, { problem: result.problem ?? result.status }),
+          ...(result.path ? { description: t("researchRun.recorded", { path: result.path }) } : {}),
+          variant: "destructive",
+        });
+      }
+      if (result.path) onDone(result.slug, result.cost);
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
         toast({ title: t("research.saveFailed"), description: String(err), variant: "destructive" });
@@ -553,116 +631,122 @@ function NewResearchForm({
     }
   }
 
-  async function handleRun() {
-    const q = query.trim();
-    if (!q) return;
-    if (busy) { abortRef.current?.abort(); return; }
-    const chosen: ResearchIntent[] = selectedIntents.length ? selectedIntents : ["auto"];
-    if (!chosen.includes("auto") && chosen.includes("internet") && !internetConfigured) {
-      const fallback: ResearchIntent[] = chosen.filter((intent): intent is ResearchIntent => intent !== "internet");
-      if (!fallback.length) {
-        toast({ title: t("research.internetUnavailableTitle"), description: t("research.internetUnavailableDescription"), variant: "destructive" });
-        return;
-      }
-      setIntentConfirmSelection(fallback);
-      setIntentConfirmOpen(true);
-      return;
-    }
-    await startRun(chosen);
-  }
-
-  const intentButtons: Array<{ intent: ResearchIntent; label: string; disabled?: boolean }> = [
+  const intentButtons: Array<{ intent: ResearchIntent; label: string }> = [
     { intent: "auto", label: t("research.intentAuto") },
     { intent: "news", label: t("research.intentNews") },
     { intent: "encyclopedia", label: t("research.intentEncyclopedia") },
-    { intent: "internet", label: t("research.intentInternet"), disabled: !internetConfigured },
+    { intent: "internet", label: t("research.intentInternet") },
   ];
 
   return (
-    <div className="space-y-5">
+    <section aria-label={t("research.newTitle")} className="space-y-5">
       <h2 className="font-serif text-xl font-semibold">{t("research.newTitle")}</h2>
+      {deepenFrom ? <p className="text-sm text-muted-foreground">{t("researchRun.deepenNote")} <span className="font-mono text-xs">{deepenFrom.path}</span></p> : null}
 
       <div className="grid gap-2">
-        <Label>{t("research.queryLabel")}</Label>
-        <AutoTextarea autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("research.queryPlaceholder")} className="min-h-[80px]" disabled={busy} />
+        <Label htmlFor="research-query">{t("research.queryLabel")}</Label>
+        <AutoTextarea id="research-query" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("research.queryPlaceholder")} className="min-h-[80px]" disabled={busy} />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="grid gap-2 lg:col-span-2">
-          <Label>{t("research.intentLabel")}</Label>
-          <div className="flex flex-wrap gap-2">
-            {intentButtons.map((button) => {
-              const active = selectedIntents.includes(button.intent);
-              return (
-                <Button
-                  key={button.intent}
-                  type="button"
-                  size="sm"
-                  variant={active ? "default" : "outline"}
-                  disabled={busy || button.disabled}
-                  title={button.disabled ? t("research.internetDisabledTooltip") : undefined}
-                  className={button.disabled ? "opacity-60" : undefined}
-                  onClick={() => toggleIntent(button.intent)}
-                >
-                  {button.label}
-                </Button>
-              );
-            })}
-          </div>
-          {!internetConfigured && <p className="text-xs text-muted-foreground">{t("research.internetDisabledTooltip")}</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2">
+          <Label htmlFor="research-researcher">{t("researchRun.researcher")}</Label>
+          <select id="research-researcher" className="h-10 w-full min-w-0 rounded-md border border-field bg-background px-3 text-sm" value={researcher.id} disabled={busy} onChange={(event) => { setResearcherId(event.target.value); setMode(""); }}>
+            {researchers.map((entry) => (
+              <option key={entry.id} value={entry.id} disabled={!entry.enabled || Boolean(entry.warnings?.length)}>
+                {entry.enabled && !entry.warnings?.length ? entry.name : t("researchRun.researcherOff", { name: entry.name })}
+              </option>
+            ))}
+          </select>
+          <Link to={`/app/books/${book.id}/researchers`} className="inline-flex min-h-9 items-center gap-1 text-sm underline underline-offset-4"><Telescope className="h-3.5 w-3.5" aria-hidden />{t("researchRun.manageResearchers")}</Link>
+          {!bookLayer ? <p className="text-xs text-muted-foreground">{t("researchRun.builtinOnly")}</p> : null}
         </div>
-        <div className="grid gap-2">
-          <Label>{t("research.depthLabel")}</Label>
-          <Select value={depth} onValueChange={(v) => setDepth(v as ResearchDepth)} disabled={busy}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="low">{t("research.depthLow")}</SelectItem>
-              <SelectItem value="medium">{t("research.depthMedium")}</SelectItem>
-              <SelectItem value="high">{t("research.depthHigh")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label>{t("research.relatedEntityLabel")}</Label>
-          <Select value={relatedEntityKey || "__none__"} onValueChange={(v) => {
-            if (v === "__none__") { setRelatedEntityKey(""); setRelatedEntityId(""); setRelatedEntityType(""); return; }
-            const found = allEntities.find((e) => e.key === v);
-            setRelatedEntityKey(found?.key ?? "");
-            setRelatedEntityId(found?.id ?? "");
-            setRelatedEntityType(found?.kind ?? "");
-          }} disabled={busy}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__none__">{t("research.relatedEntityNone")}</SelectItem>
-              {allEntities.map((e) => <SelectItem key={e.key} value={e.key}>{e.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
+        <div className="grid min-w-0 gap-2">
+          <Label htmlFor="research-mode">{t("researchRun.mode")}</Label>
+          <select id="research-mode" className="h-10 w-full min-w-0 rounded-md border border-field bg-background px-3 text-sm" value={effectiveMode ?? ""} disabled={busy || !allowedModes.length} onChange={(event) => setMode(event.target.value as ResearchMode)}>
+            {policy.modes.map((entry) => (
+              <option key={entry.mode} value={entry.mode} disabled={!entry.allowed}>
+                {entry.allowed ? t(`researchers.modes.${entry.mode}`) : t("researchRun.modeUnavailable", { mode: t(`researchers.modes.${entry.mode}`), reason: reasonText(entry.reason, entry.mode === "ai-only" ? "researchers.policy.hostReason.aiOnly" : entry.mode === "internal" ? "researchers.policy.hostReason.internal" : "researchers.policy.hostReason.deep") })}
+              </option>
+            ))}
+          </select>
+          {effectiveMode ? <p className="text-xs text-muted-foreground">{t(`researchers.modeHelp.${effectiveMode}`)}</p> : null}
         </div>
       </div>
+
+      {effectiveMode === "ai-only" ? <Alert role="note" className="border-destructive/50"><AlertCircle className="h-4 w-4" /><AlertDescription>{t("researchRun.aiOnlyNote")}</AlertDescription></Alert> : null}
+      {effectiveMode === "internal" ? <p role="note" className="rounded-lg border bg-muted/20 p-3 text-sm">{t("researchRun.internalNote")}</p> : null}
+
+      {effectiveMode === "deep" ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-2 lg:col-span-2">
+              <Label>{t("research.intentLabel")}</Label>
+              <div className="flex flex-wrap gap-2">
+                {intentButtons.map((button) => {
+                  const active = selectedIntents.includes(button.intent);
+                  return (
+                    <Button key={button.intent} type="button" size="sm" variant={active ? "default" : "outline"} aria-pressed={active} disabled={busy} onClick={() => toggleIntent(button.intent)}>
+                      {button.label}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>{t("research.depthLabel")}</Label>
+              <Select value={depth} onValueChange={(v) => setDepth(v as ResearchDepth)} disabled={busy}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="low">{t("research.depthLow")}</SelectItem>
+                  <SelectItem value="medium">{t("research.depthMedium")}</SelectItem>
+                  <SelectItem value="high">{t("research.depthHigh")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label>{t("research.relatedEntityLabel")}</Label>
+              <Select value={relatedEntityKey || "__none__"} onValueChange={(v) => {
+                if (v === "__none__") { setRelatedEntityKey(""); setRelatedEntityId(""); setRelatedEntityType(""); return; }
+                const found = allEntities.find((e) => e.key === v);
+                setRelatedEntityKey(found?.key ?? "");
+                setRelatedEntityId(found?.id ?? "");
+                setRelatedEntityType(found?.kind ?? "");
+              }} disabled={busy}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">{t("research.relatedEntityNone")}</SelectItem>
+                  {allEntities.map((e) => <SelectItem key={e.key} value={e.key}>{e.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground">
+            <p>{t("researchRun.pagesNotRead")}</p>
+            {providersOff.length ? (
+              <>
+                <p className="mt-1 font-medium text-foreground">{t("researchRun.providersOff")}</p>
+                <ul className="mt-1 space-y-0.5">
+                  {providersOff.map((entry) => <li key={entry.id}>{t(`researchers.providers.${entry.id}`)}: {reasonText(entry.reason, entry.id === "brave" ? "researchers.policy.hostReason.brave" : "researchers.policy.hostReason.provider")}</li>)}
+                </ul>
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : null}
 
       <LlmOverrideSelector value={llmOverride} onChange={setLlmOverride} disabled={busy} />
 
-      {busy && progress && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{progress}</p>}
+      {busy && progress && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{progress}</p>}
 
       <div className="flex gap-2">
-        <Button onClick={() => void handleRun()} disabled={!query.trim()}>
+        <Button onClick={() => void handleRun()} disabled={!query.trim() || !effectiveMode}>
           {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Search className="mr-1 h-4 w-4" />}
           {busy ? t("research.running") : t("research.runResearch")}
         </Button>
         {busy && <Button variant="outline" onClick={() => abortRef.current?.abort()}>{t("common.cancel")}</Button>}
       </div>
-
-      <Dialog open={intentConfirmOpen} onOpenChange={setIntentConfirmOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{t("research.internetUnavailableTitle")}</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">{t("research.internetUnavailableConfirm")}</p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIntentConfirmOpen(false)}>{t("common.cancel")}</Button>
-            <Button onClick={() => { setIntentConfirmOpen(false); void startRun(intentConfirmSelection); }}>{t("research.continueWithOtherIntents")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </section>
   );
 }
 
@@ -679,25 +763,36 @@ export function DeepResearchPage() {
   const { book, structure, loading, error, reload } = useBookStructure(bookId);
   const token = book ? resolveWorkingCopyToken(book, settings) : "";
   const bookLanguage = structure?.language;
+  const researcherState = useResearchers(book, branch, bookLanguage || settings.ui.language || "en");
 
   const [selected, setSelected] = useState<string | null>(researchSlug ?? null);
   const [showNew, setShowNew] = useState(false);
   const [prefillQuery, setPrefillQuery] = useState("");
   const [prefillDepth, setPrefillDepth] = useState<ResearchDepth>("medium");
+  const [deepenFrom, setDeepenFrom] = useState<DeepenFrom | undefined>(undefined);
   const [filter, setFilter] = useState("");
-  const [originFilter, setOriginFilter] = useState<ResearchOriginKind | "all">("all");
+  const [archiveFilter, setArchiveFilter] = useState<Omit<ResearchArchiveFilter, "text">>({});
   const [searchIndex, setSearchIndex] = useState<Record<string, string>>({});
+  const [snapshots, setSnapshots] = useState<ResearchFile[]>([]);
   const [lastRunCosts, setLastRunCosts] = useState<Record<string, number>>({});
 
-  const list: ResearchFile[] = useMemo(() => structure?.researchFiles ?? [], [structure]);
-  const origins = useMemo(() => Object.fromEntries(list.map((entry) => [entry.slug, researchOriginOf(searchIndex[entry.slug])])), [list, searchIndex]);
+  // The archive is one: the reports of `research/` and the snapshots the MCP writes in `research/wikipedia/` (listed from the working copy).
+  const list: ResearchFile[] = useMemo(() => [...(structure?.researchFiles ?? []), ...snapshots], [structure, snapshots]);
+  const entries = useMemo(() => Object.fromEntries(list.map((file) => [file.slug, searchIndex[file.slug] ? readResearchArchiveEntry(file.path, searchIndex[file.slug]) : null])) as Record<string, ResearchArchiveEntry | null>, [list, searchIndex]);
+  const origins = useMemo(() => Object.fromEntries(list.map((entry) => [entry.slug, researchOriginOf(searchIndex[entry.slug], entry.path)])), [list, searchIndex]);
+  const filtering = Object.values(archiveFilter).some(Boolean);
   const filteredList = useMemo(() => {
     const needle = filter.trim().toLowerCase();
-    const byOrigin = list.filter((entry) => matchesOrigin(origins[entry.slug] ?? researchOriginOf(undefined), originFilter));
-    if (!needle) return byOrigin;
-    return byOrigin.filter((entry) => `${entry.title} ${entry.slug} ${searchIndex[entry.slug] ?? ""}`.toLowerCase().includes(needle));
-  }, [filter, list, origins, originFilter, searchIndex]);
+    const known = Object.values(entries).filter((entry): entry is ResearchArchiveEntry => Boolean(entry));
+    const kept = new Set(filterResearchArchive(known, archiveFilter).map((entry) => entry.path));
+    const byFilters = list.filter((file) => (entries[file.slug] ? kept.has(file.path) : !filtering));
+    if (!needle) return byFilters;
+    return byFilters.filter((entry) => `${entry.title} ${entry.slug} ${searchIndex[entry.slug] ?? ""}`.toLowerCase().includes(needle));
+  }, [filter, list, entries, archiveFilter, filtering, searchIndex]);
   const selectedFile = useMemo(() => list.find((f) => f.slug === selected) ?? null, [list, selected]);
+  const supersededBy = useMemo(() => (selectedFile ? Object.values(entries).find((entry) => entry?.deepenedFrom === selectedFile.path)?.path : undefined), [entries, selectedFile]);
+  const runs = useMemo(() => [...new Set(Object.values(entries).map((entry) => entry?.origin.runId).filter((run): run is string => Boolean(run)))].sort(), [entries]);
+  const sagas = useMemo(() => [...new Set(Object.values(entries).map((entry) => entry?.origin.saga).filter((saga): saga is string => Boolean(saga)))].sort(), [entries]);
 
   useEffect(() => {
     if (researchSlug) setSelected(researchSlug);
@@ -707,6 +802,7 @@ export function DeepResearchPage() {
     const state = location.state as { newResearchQuery?: unknown; researchFilter?: unknown } | null;
     if (typeof state?.newResearchQuery === "string" && state.newResearchQuery.trim()) {
       setPrefillQuery(state.newResearchQuery.trim());
+      setDeepenFrom(undefined);
       setShowNew(true);
       setSelected(null);
     }
@@ -715,6 +811,21 @@ export function DeepResearchPage() {
       setShowNew(false);
     }
   }, [location.state]);
+
+  useEffect(() => {
+    if (!book) return;
+    let active = true;
+    browserResearchArchive({ book, branch, token }).list()
+      .then((paths) => {
+        if (!active) return;
+        setSnapshots(paths.filter((path) => path.startsWith("research/wikipedia/")).map((path) => {
+          const slug = path.replace(/^research\//, "").replace(/\.md$/i, "");
+          return { path, sha: "", slug, title: slug.split("/").pop() ?? slug };
+        }));
+      })
+      .catch(() => { if (active) setSnapshots([]); });
+    return () => { active = false; };
+  }, [book, branch, token, structure]);
 
   useEffect(() => {
     if (!book || !token || list.length === 0) return;
@@ -734,13 +845,16 @@ export function DeepResearchPage() {
     if (!researchSlug && !selected && filteredList.length > 0 && !showNew) setSelected(filteredList[0].slug);
   }, [filteredList, researchSlug, selected, showNew]);
 
+  const open = (slug: string) => navigate(`/app/books/${bookId}/research/${encodeURIComponent(slug)}`);
+
   function handleNewDone(slug: string, cost: number) {
     setShowNew(false);
+    setDeepenFrom(undefined);
     setLastRunCosts((prev) => ({ ...prev, [slug]: cost }));
     void reload();
     setTimeout(() => {
       setSelected(slug);
-      navigate(`/app/books/${bookId}/research/${slug}`);
+      open(slug);
     }, 300);
   }
 
@@ -750,12 +864,16 @@ export function DeepResearchPage() {
     if (researchSlug) navigate(`/app/books/${bookId}/research`);
   }
 
-  function handleDeepen(query: string, depth: ResearchDepth) {
+  function handleDeepen(query: string, depth: ResearchDepth, from: DeepenFrom) {
     setPrefillQuery(query);
     setPrefillDepth(depth);
+    setDeepenFrom(from);
     setShowNew(true);
     setSelected(null);
   }
+
+  const patchFilter = (patch: Partial<Omit<ResearchArchiveFilter, "text">>) => setArchiveFilter((current) => Object.fromEntries(Object.entries({ ...current, ...patch }).filter(([, value]) => Boolean(value))) as Omit<ResearchArchiveFilter, "text">);
+  const selectClass = "h-9 w-full min-w-0 rounded-md border border-field bg-background px-2 text-sm";
 
   if (error && !structure) return <BookStructureErrorAlert error={error} reload={reload} />;
   if (!book) return <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
@@ -763,12 +881,12 @@ export function DeepResearchPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
       {/* ── Left column: list + new button ── */}
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         <div className="flex items-center justify-between">
           <h1 className="flex items-center gap-2 font-serif text-2xl font-semibold">
             <Search className="h-5 w-5" />{t("research.title")}
           </h1>
-          <Button size="sm" variant="outline" onClick={() => { setShowNew(true); setSelected(null); setPrefillQuery(""); setPrefillDepth("medium"); }}>
+          <Button size="sm" variant="outline" onClick={() => { setShowNew(true); setSelected(null); setPrefillQuery(""); setPrefillDepth("medium"); setDeepenFrom(undefined); }}>
             <Plus className="mr-1 h-4 w-4" />{t("research.new")}
           </Button>
         </div>
@@ -779,65 +897,121 @@ export function DeepResearchPage() {
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
             placeholder={t("research.searchPlaceholder")}
+            aria-label={t("research.searchPlaceholder")}
             className="h-9 w-full rounded-md border border-field bg-background py-2 pl-8 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">{t("researchOrigin.filter")}</span>
-          <select
-            value={originFilter}
-            onChange={(event) => setOriginFilter(event.target.value as ResearchOriginKind | "all")}
-            className="h-9 rounded-md border border-field bg-background px-2 text-sm"
-          >
-            <option value="all">{t("researchOrigin.filterAll")}</option>
-            <option value="author">{t("researchOrigin.kind.author")}</option>
-            <option value="copilot">{t("researchOrigin.kind.copilot")}</option>
-            <option value="director">{t("researchOrigin.kind.director")}</option>
-          </select>
-        </label>
+        <details className="rounded-lg border p-2 text-sm" open={filtering}>
+          <summary className="cursor-pointer select-none font-medium">{t("researchRun.filters.title")}</summary>
+          <div className="mt-2 grid gap-2">
+            <label className="grid gap-1">
+              <span className="text-muted-foreground">{t("researchRun.filters.researcher")}</span>
+              <select className={selectClass} value={archiveFilter.researcher ?? ""} onChange={(event) => patchFilter({ researcher: event.target.value || undefined })}>
+                <option value="">{t("researchRun.filters.allResearchers")}</option>
+                {(researcherState?.researchers ?? []).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-muted-foreground">{t("researchRun.filters.mode")}</span>
+              <select className={selectClass} value={archiveFilter.mode ?? ""} onChange={(event) => patchFilter({ mode: (event.target.value || undefined) as ResearchMode | undefined })}>
+                <option value="">{t("researchRun.filters.allModes")}</option>
+                {RESEARCH_MODES.map((mode) => <option key={mode} value={mode}>{t(`researchOrigin.mode.${mode}`)}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-muted-foreground">{t("researchOrigin.filter")}</span>
+              <select className={selectClass} value={archiveFilter.origin ?? ""} onChange={(event) => patchFilter({ origin: (event.target.value || undefined) as ResearchOriginKind | undefined })}>
+                <option value="">{t("researchOrigin.filterAll")}</option>
+                {RESEARCH_ORIGIN_KINDS.map((kind) => <option key={kind} value={kind}>{t(`researchOrigin.kind.${kind}`)}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-muted-foreground">{t("researchRun.filters.status")}</span>
+              <select className={selectClass} value={archiveFilter.status ?? ""} onChange={(event) => patchFilter({ status: (event.target.value || undefined) as ResearchArchiveFilter["status"] })}>
+                <option value="">{t("researchRun.filters.allStatuses")}</option>
+                {(["done", "insufficient", "failed"] as const).map((status) => <option key={status} value={status}>{t(`researchOrigin.status.${status}`)}</option>)}
+              </select>
+            </label>
+            {runs.length ? (
+              <label className="grid gap-1">
+                <span className="text-muted-foreground">{t("researchRun.filters.run")}</span>
+                <select className={selectClass} value={archiveFilter.run ?? ""} onChange={(event) => patchFilter({ run: event.target.value || undefined })}>
+                  <option value="">{t("researchOrigin.filterAll")}</option>
+                  {runs.map((run) => <option key={run} value={run}>{run}</option>)}
+                </select>
+              </label>
+            ) : null}
+            {sagas.length ? (
+              <label className="grid gap-1">
+                <span className="text-muted-foreground">{t("researchRun.filters.saga")}</span>
+                <select className={selectClass} value={archiveFilter.saga ?? ""} onChange={(event) => patchFilter({ saga: event.target.value || undefined })}>
+                  <option value="">{t("researchOrigin.filterAll")}</option>
+                  {sagas.map((saga) => <option key={saga} value={saga}>{saga}</option>)}
+                </select>
+              </label>
+            ) : null}
+            <label className="grid gap-1">
+              <span className="text-muted-foreground">{t("researchRun.filters.ref")}</span>
+              <input className={selectClass} value={archiveFilter.ref ?? ""} placeholder={t("researchRun.filters.refPlaceholder")} onChange={(event) => patchFilter({ ref: event.target.value.trim() || undefined })} />
+            </label>
+            {filtering ? <Button size="sm" variant="ghost" onClick={() => setArchiveFilter({})}>{t("researchRun.filters.clear")}</Button> : null}
+          </div>
+        </details>
         {loading && !structure ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
         {filteredList.length === 0 && !showNew && (
           <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("research.noResearch")}</p>
         )}
         <div className="space-y-1">
-          {filteredList.map((f) => (
-            <button
-              key={f.slug}
-              type="button"
-              onClick={() => { setSelected(f.slug); setShowNew(false); navigate(`/app/books/${bookId}/research/${f.slug}`); }}
-              className={
-                selected === f.slug && !showNew
-                  ? "flex w-full items-center gap-2 rounded-lg border bg-primary/5 px-3 py-2 text-left text-sm"
-                  : "flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted/40"
-              }
-            >
-              <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{researchListTitle(f, searchIndex[f.slug])}</span>
-              {origins[f.slug] && origins[f.slug].kind !== "author" ? <ResearchOriginBadge kind={origins[f.slug].kind} /> : null}
-              {lastRunCosts[f.slug] !== undefined && (
-                <Badge variant="outline" className="shrink-0 font-mono">
-                  {money.amount(lastRunCosts[f.slug], money.display)}
-                </Badge>
-              )}
-              <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
-            </button>
-          ))}
+          {filteredList.map((f) => {
+            const origin = origins[f.slug];
+            return (
+              <button
+                key={f.slug}
+                type="button"
+                onClick={() => { setSelected(f.slug); setShowNew(false); open(f.slug); }}
+                className={
+                  selected === f.slug && !showNew
+                    ? "flex w-full flex-wrap items-center gap-2 rounded-lg border bg-primary/5 px-3 py-2 text-left text-sm"
+                    : "flex w-full flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted/40"
+                }
+              >
+                <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{researchListTitle(f, searchIndex[f.slug])}</span>
+                {origin && origin.kind !== "author" ? <ResearchOriginBadge kind={origin.kind} /> : null}
+                {origin && origin.mode !== "deep" ? <ResearchModeBadge mode={origin.mode} /> : null}
+                {origin && origin.status !== "done" ? <Badge variant="outline">{t(`researchOrigin.status.${origin.status}`)}</Badge> : null}
+                {origin?.snapshot ? <Badge variant="outline">{t("researchRun.snapshot")}</Badge> : null}
+                {lastRunCosts[f.slug] !== undefined && (
+                  <Badge variant="outline" className="shrink-0 font-mono">
+                    {money.amount(lastRunCosts[f.slug], money.display)}
+                  </Badge>
+                )}
+                <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* ── Right column: detail / new form ── */}
-      <div>
+      <div className="min-w-0">
         {showNew ? (
-          <NewResearchForm
-            book={book}
-            token={token}
-            branch={branch}
-            bookLanguage={bookLanguage}
-            structure={structure}
-            onDone={handleNewDone}
-            initialQuery={prefillQuery}
-            initialDepth={prefillDepth}
-          />
+          researcherState ? (
+            <NewResearchForm
+              key={deepenFrom?.path ?? "new"}
+              book={book}
+              token={token}
+              branch={branch}
+              bookLanguage={bookLanguage}
+              structure={structure}
+              onDone={handleNewDone}
+              initialQuery={prefillQuery}
+              initialDepth={prefillDepth}
+              researchers={researcherState.researchers}
+              bookLayer={researcherState.bookLayer}
+              deepenFrom={deepenFrom}
+            />
+          ) : <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
         ) : selectedFile && token ? (
           <ResearchDetail
             key={selectedFile.slug}
@@ -849,6 +1023,7 @@ export function DeepResearchPage() {
             onDelete={handleDeleted}
             onEntityCreated={() => { void reload(); }}
             onDeepen={handleDeepen}
+            supersededBy={supersededBy}
           />
         ) : (
           <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">

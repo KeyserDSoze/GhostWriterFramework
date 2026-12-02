@@ -36,7 +36,7 @@ import { seedRun } from "./helpers/autopilotBand";
 import { LOCAL_BOOK, t } from "./helpers/quickCommands";
 import { SERVER_INFO } from "./helpers/fakeBookServer";
 
-const SERVER_INFO_OF = (features: string[]) => ({ ...SERVER_INFO, serverVersion: "0.1.22", features });
+const SERVER_INFO_OF = (features: string[]) => ({ ...SERVER_INFO, features });
 const chapterFile = (slug: string) => `chapters/${slug}/chapter.md`;
 const frozenBy = (by: "author" | "autopilot") => `---\ntype: chapter\nid: chapter:x\nnumber: 1\ntitle: X\nfrozen:\n  at: 2026-11-21T10:00:00.000Z\n  by: ${by}\n  digest: 0123456789abcdef\n  files: {}\n---\n# X\n`;
 

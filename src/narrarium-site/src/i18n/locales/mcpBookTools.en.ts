@@ -45,6 +45,9 @@ const mcpBookToolsEn = {
     list_auditors: "The auditors of the book, built-in and its own: what each checks, where it runs and whether it is on.",
     read_findings: "The findings of the Audit with their status, severity, auditor and evidence, filtered and in pages.",
     editorial_start: "Starts an editorial run on a part of the book; its versions are proposals, never written over the book unless authorised.",
+    research_list: "The Deep Research archive: every research of every mode and origin, and the Wikipedia snapshots, with filters.",
+    research_read: "One research report: what it is, who asked it, whether it is verified, its sources, then its text in pages.",
+    research_run: "Makes a research now with one of the book's researchers (deep, AI-only or on the book's sources) and saves its report.",
   },
 };
 

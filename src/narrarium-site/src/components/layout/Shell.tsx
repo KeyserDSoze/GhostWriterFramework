@@ -1,4 +1,5 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { EnvironmentSwitcher } from "@/components/environment/EnvironmentSwitcher";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Search } from "lucide-react";
@@ -223,6 +224,8 @@ export function Shell() {
             document, which would otherwise grow taller than the window and lift the whole app when <main> is scrolled to its end or to an anchor. */}
         <main className="relative flex-1 scroll-pb-[calc(5.5rem+var(--bottom-reserve,0px)+var(--dock-reserve,0px))] scroll-pt-[var(--top-reserve,0px)] overflow-y-auto px-4 pb-[calc(5.5rem+var(--bottom-reserve,0px)+var(--dock-reserve,0px))] pt-4 sm:px-6 sm:pt-6 lg:scroll-pb-[calc(4.5rem+var(--bottom-reserve,0px))] lg:pb-[calc(6rem+var(--bottom-reserve,0px))]">
           {follow && <LazyPartBoundary onError={() => useAutopilotStore.getState().setFollow(null)}><Suspense fallback={null}><FollowAlong key={follow.bookId} bookId={follow.bookId} /></Suspense></LazyPartBoundary>}
+          {/* The three environments of the book (Design, Scripting, Writing), on every page of one of them, keeping the chapter. */}
+          <EnvironmentSwitcher />
           <Outlet />
         </main>
       </div>

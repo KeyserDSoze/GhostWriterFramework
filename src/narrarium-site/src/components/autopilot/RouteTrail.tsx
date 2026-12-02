@@ -15,7 +15,8 @@ function outcomeWords(t: ReturnType<typeof useTranslation>["t"], step: Autopilot
 
 /**
  * Every candidate of the route of the call that failed, in the order the author wrote it: the integration and the model, how each attempt ended and how long it took (the provider's own words under it), and
- * each candidate that was left out with why. The primary that failed at once is the first line, and the fallback that ran out of time the second: the failure is never the last candidate's alone.
+ * each candidate that was left out with why. The primary that failed at once is the first line, and the fallback that ran out of time the second: the failure is never the last candidate's alone. An
+ * attempt that the client's retry policy asked again says which retry it was and after which wait, and the last attempt of a candidate says why it was not asked again.
  */
 export function RouteTrail({ route, integrationName }: { route: readonly AutopilotRouteStep[]; integrationName: (id: string) => string | undefined }) {
   const { t, i18n } = useTranslation();
@@ -35,6 +36,8 @@ export function RouteTrail({ route, integrationName }: { route: readonly Autopil
                 {" — "}
                 {left ? t("autopilot.route.leftOut", { reason: leftOutReason(t, { reason: step.leftOut, why: step.why, promptTokens: step.promptTokens, windowTokens: step.windowTokens, windowDefault: step.windowDefault }) }) : outcomeWords(t, step, language)}
                 {showDuration && <span className="text-muted-foreground"> · {t("autopilot.route.took", { time: formatLimit(step.durationMs as number, language) })}</span>}
+                {!left && typeof step.retry === "number" && typeof step.waitedMs === "number" && <span data-route-retry className="text-muted-foreground"> · {t("autopilot.route.retry", { number: step.retry, time: formatLimit(step.waitedMs, language) })}</span>}
+                {!left && step.noRetry && <span data-route-no-retry className="text-muted-foreground"> · {t(`autopilot.route.noRetry.${step.noRetry}`)}</span>}
               </p>
               {!left && (step.endpoint || step.apiVersion || step.protocol) && (
                 <p className="break-all text-muted-foreground">

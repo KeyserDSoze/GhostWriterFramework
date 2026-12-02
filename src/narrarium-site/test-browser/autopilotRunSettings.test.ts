@@ -172,7 +172,8 @@ describe("the browser's AI port for a run", () => {
       if (calls.length === 1) throw new TypeError("Failed to fetch");
       return new Response(JSON.stringify({ choices: [{ message: { content: "A scene." }, finish_reason: "stop" }] }), { status: 200, headers: { "content-type": "application/json" } });
     }));
-    const response = await createBrowserAi({ settings: routed([a, b]) }).complete(ASK);
+    // Without retries in the policy the next request is the fallback's (with them, the primary is asked again first: ai-retry-policy.test.mjs).
+    const response = await createBrowserAi({ settings: routed([a, b], { aiRetryPolicy: { retries: 0 } }) }).complete(ASK);
     expect(response.text).toBe("A scene.");
     expect(calls).toEqual(["a", "b"]);
   });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFetchAi, pickAiRuntimeConfig, type AiPort, type AutopilotEvent } from "narrarium-engine";
+import { createFetchAi, pickAiRuntimeConfig, type AiPort, type AutopilotEvent, type FetchAiAttemptEnd } from "narrarium-engine";
 import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { setFallbackAcknowledgementAccountScope } from "@/assistant/fallbackDisclosure";
@@ -17,7 +17,9 @@ import { resetCosts } from "./helpers/costs";
 
 const USAGE = { prompt_tokens: 100, completion_tokens: 50 };
 const fixture = compatible("a", [chatModel("gpt-4o", { maxInputTokens: 128_000, maxOutputTokens: 16_384 })]);
-const settings = settingsOf([fixture], { fallbackDisclosure: { sameBoundaryOnly: true, requireAcknowledgement: true } });
+/** The client's retry policy in these runs: three retries, at once unless the provider asks for a wait (`Retry-After`), so that no test waits the five seconds of the default. */
+const QUICK_RETRIES = { retries: 3, waitMs: 0 } as const;
+const settings = settingsOf([fixture], { fallbackDisclosure: { sameBoundaryOnly: true, requireAcknowledgement: true }, aiRetryPolicy: QUICK_RETRIES });
 
 /** A provider whose model is the engine's deterministic fake, and which rate limits the very first request for the concept. */
 function rateLimitedModel(retryAfter: string): ProviderReply {
@@ -56,12 +58,15 @@ async function runBook(host: "browser" | "server", retryAfter: string, setup: Se
   const used = setup.settings ?? settings;
   const fake = createFakeProvider(endpointsOf(setup.fixtures ?? [fixture]), rateLimitedModel(retryAfter), [GITHUB_TOKEN]);
   vi.stubGlobal("fetch", fake.fetch);
+  // The waits the client planned before asking the same candidate again (its retry policy), in both hosts.
+  const waits: number[] = [];
+  const waited = (end: FetchAiAttemptEnd) => { if (end.retryWaitMs !== undefined) waits.push(end.retryWaitMs); };
   let ai: AiPort;
   if (host === "browser") {
     useSettingsStore.setState({ settings: used });
-    ai = createBrowserAi();
+    ai = createBrowserAi({ onEnd: waited });
   } else {
-    ai = createFetchAi(pickAiRuntimeConfig(JSON.parse(JSON.stringify(pickAiRuntimeConfig(used)))), { fetch: fake.fetch });
+    ai = createFetchAi(pickAiRuntimeConfig(JSON.parse(JSON.stringify(pickAiRuntimeConfig(used)))), { fetch: fake.fetch, onAttemptEnd: waited });
   }
   const events: AutopilotEvent[] = [];
   const session = new TestingAutopilotSession({ bookId: "book-1", store: new MemoryBookStore(seedBookFiles({ chapters: 1 })), ai, host: "browser", hostLabel: `test ${host}`, retryDelayMs: 40, random: () => 0.5 });
@@ -69,7 +74,7 @@ async function runBook(host: "browser" | "server", retryAfter: string, setup: Se
   await session.start({ brief: { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, ...setup.options } });
   await session.waitForIdle();
   const state = (await session.snapshot()).state!;
-  return { calls: fake.calls, events, state, retries: events.filter((event) => event.type === "insight" && event.code === "failureRetry") };
+  return { calls: fake.calls, events, state, waits, retries: events.filter((event) => event.type === "insight" && event.code === "failureRetry") };
 }
 
 beforeEach(() => {
@@ -87,19 +92,20 @@ afterEach(() => {
 
 describe("a whole book written through the browser's AI port", () => {
   it("makes the same requests, rides out a rate limit the same way and costs what the autopilot says, as on the personal server", async () => {
-    const browser = await runBook("browser", "20");
-    const server = await runBook("server", "20");
+    const browser = await runBook("browser", "0.2");
+    const server = await runBook("server", "0.2");
 
     expect(browser.state.status).toBe("completed");
     expect(server.state.status).toBe("completed");
     expect(shapeOf(browser.calls)).toEqual(shapeOf(server.calls));
     expect(browser.calls.length).toBeGreaterThan(8);
 
-    // The rate limit was one request, answered once; the runner waited what Retry-After asked (20 s, scaled by retryDelayMs) and went on.
+    // The rate limit was one request: the client waited what Retry-After asked (0.2 s) and asked the same model again, as its retry policy says (D12), so the step had nothing to retry.
     const concepts = browser.calls.filter((call) => call.body.tools?.[0]?.function.name === "book_concept");
     expect(concepts).toHaveLength(2);
     for (const run of [browser, server]) {
-      expect(run.retries.map((event) => event.type === "insight" && [event.attempt, event.retries, event.waitMs])).toEqual([[1, 3, 200]]);
+      expect(run.waits, "one wait of the client, the one Retry-After asked").toEqual([200]);
+      expect(run.retries, "no retry of the step: the client rode the rate limit out").toEqual([]);
       expect(run.state.stats.failures, "the rate limit did not fail the run").toBe(0);
     }
     // The two hosts count the same calls, tokens and cost. The time the steps took is the clock's and differs from one run to the next.
@@ -137,11 +143,12 @@ describe("a whole book written through the browser's AI port", () => {
 });
 
 describe("the same run with a longer wait asked by the provider", () => {
-  it("waits for Retry-After when it is longer than the backoff, and not when it is shorter", async () => {
-    const long = await runBook("browser", "20");
-    const short = await runBook("browser", "1");
-    expect(long.retries.map((event) => event.type === "insight" && event.waitMs)).toEqual([200]);
-    expect(short.retries.map((event) => event.type === "insight" && event.waitMs), "a short Retry-After does not shorten the backoff").toEqual([40]);
+  it("waits for Retry-After when it is longer than the wait of the retry policy, and not when it is shorter", async () => {
+    const policy: AppSettings = { ...settings, aiRetryPolicy: { retries: 3, waitMs: 100 } };
+    const long = await runBook("browser", "0.3", { settings: policy });
+    const short = await runBook("browser", "0.05", { settings: policy });
+    expect(long.waits).toEqual([300]);
+    expect(short.waits, "a short Retry-After does not shorten the policy's wait").toEqual([100]);
   });
 });
 
@@ -150,7 +157,7 @@ describe("a money budget with a model that has no price", () => {
     await loadAutopilotTranslations();
     const unpriced = compatible("a", [chatModel("gpt-4o", { pricing: undefined })]);
 
-    const run = await runBook("browser", "1", { fixtures: [unpriced], settings: settingsOf([unpriced]), options: { budgetLimit: 1 } });
+    const run = await runBook("browser", "1", { fixtures: [unpriced], settings: settingsOf([unpriced], { aiRetryPolicy: QUICK_RETRIES }), options: { budgetLimit: 1 } });
 
     expect(run.state.status).toBe("completed");
     const notices = run.events.filter((event) => event.type === "insight" && event.code === "budgetNotApplicable");

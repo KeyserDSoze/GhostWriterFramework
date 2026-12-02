@@ -247,6 +247,11 @@ export const useAutopilotStore = create<AutopilotStoreState>()((set) => ({
       return next === current ? {} : { live: { ...state.live, [event.bookId]: next } };
     }
     if (event.type === "state") return { summaries: { ...state.summaries, [event.bookId]: event.state } };
+    // A reply saved as it completed is what the summary says as the last checkpoint (D13): not an entry of the feed.
+    if (event.type === "checkpoint") {
+      const summary = state.summaries[event.bookId];
+      return summary ? { summaries: { ...state.summaries, [event.bookId]: { ...summary, checkpoint: event.checkpoint } } } : {};
+    }
     let live = state.live;
     if (event.type === "task-started") live = { ...live, [event.bookId]: startLive(event.activity) };
     else if (event.type === "task-finished" || event.type === "run-ended") live = { ...live, [event.bookId]: null };

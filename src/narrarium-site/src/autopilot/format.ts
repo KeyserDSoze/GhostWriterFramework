@@ -296,6 +296,7 @@ function noticeText(t: TFunction, event: Notice): string {
   if (event.type === "insight" && event.code === "callsStoreFailed") return callsStoreText(t, event);
   if (event.type === "insight" && event.code === "modelLearned") return modelLearnedText(t, event);
   if (event.type === "insight" && (event.code === "longRetryWait" || event.code === "longRetryExhausted")) return retryLaterText(t, event);
+  if (event.type === "insight" && event.code === "repliesReused" && typeof event.figures?.used === "number") return t("autopilot.insight.repliesReused", { count: event.figures.used, defaultValue: event.title });
   if (CHAPTER_CODES.has(event.code)) return event.type === "insight" ? chapterText(t, event) : event.title;
   return t(`autopilot.insight.${event.code}`, { defaultValue: event.title });
 }

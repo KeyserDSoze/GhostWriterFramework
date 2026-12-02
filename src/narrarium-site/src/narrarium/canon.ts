@@ -1,5 +1,5 @@
 import { stringify } from "yaml";
-import { createFile, mutateTextFilesAtomically } from "@/github/githubClient";
+import { createFile, loadFileContent, mutateTextFilesAtomically } from "@/github/githubClient";
 import { validateCanonExtraFrontmatter } from "@/narrarium/canonFrontmatter";
 import {
   chapterSlug as coreChapterSlug,
@@ -8,6 +8,7 @@ import {
   slugify as coreSlugify,
   slugifyAny as coreSlugifyAny,
 } from "narrarium/slug";
+import { isUid, newUid, outlineChapterPath, parseMarkdown } from "narrarium-engine";
 
 export function slugify(value: string): string {
   return coreSlugify(value);
@@ -146,6 +147,8 @@ export interface CreateChapterInput {
   summary?: string;
   pov?: string[];
   body?: string;
+  /** Its stable uid (D16): the one of its Synopsis entry when the caller knows it; absent, a new one. */
+  uid?: string;
 }
 
 export interface CreatedChapter {
@@ -169,7 +172,7 @@ export function buildChapterDocuments(input: CreateChapterInput): CreatedChapter
   const slug = chapterSlug(input.number, input.title);
   const id = `chapter:${slug}`;
   const [chapterFilePath, resumePath, evaluationPath] = chapterCreationPaths(slug);
-  const frontmatter = clean({ type: "chapter", id, number: input.number, title: input.title, canon: "draft", summary: input.summary, pov: input.pov });
+  const frontmatter = clean({ type: "chapter", id, number: input.number, title: input.title, uid: input.uid ?? newUid("chapter"), canon: "draft", summary: input.summary, pov: input.pov });
   const body = input.body?.trim() ? `${input.body.trim()}\n` : `# ${input.title}\n\nStart the chapter here.\n`;
   return {
     slug,
@@ -184,6 +187,13 @@ export function buildChapterDocuments(input: CreateChapterInput): CreatedChapter
   };
 }
 
+/** The uid of the Synopsis entry of a chapter number, when it has one: the chapter written from it takes it (one identity in Design and Writing, D16). */
+async function synopsisEntryUid(token: string, owner: string, repo: string, branch: string, number: number): Promise<string | undefined> {
+  const raw = await loadFileContent(token, owner, repo, outlineChapterPath(number), branch).catch(() => "");
+  const uid = raw ? parseMarkdown(raw).frontmatter.uid : undefined;
+  return typeof uid === "string" && isUid(uid.trim(), "chapter") ? uid.trim() : undefined;
+}
+
 export async function createChapter(
   token: string,
   owner: string,
@@ -191,7 +201,8 @@ export async function createChapter(
   branch: string,
   input: CreateChapterInput,
 ): Promise<CreatedChapter> {
-  const generated = buildChapterDocuments(input);
+  const uid = input.uid ?? (await synopsisEntryUid(token, owner, repo, branch, input.number));
+  const generated = buildChapterDocuments({ ...input, ...(uid ? { uid } : {}) });
   await mutateTextFilesAtomically(token, owner, repo, branch, generated.documents.map((document) => ({ path: document.path, content: document.content, expectedCurrentHash: null })), `Add chapter ${formatOrdinal(input.number)}: ${input.title}`);
   return { slug: generated.slug, id: generated.id, chapterFilePath: generated.chapterFilePath, changedPaths: generated.changedPaths };
 }
@@ -202,6 +213,8 @@ export interface CreateParagraphInput {
   title: string;
   body?: string;
   summary?: string;
+  /** Its stable uid (D16); absent, a new one. */
+  uid?: string;
 }
 
 export interface CreatedParagraph {
@@ -214,7 +227,7 @@ export function buildParagraphDocument(input: CreateParagraphInput): CreatedPara
   const slug = paragraphSlug(input.number, input.title);
   const id = `paragraph:${input.chapterSlug}:${slug}`;
   const paragraphFilePath = `chapters/${input.chapterSlug}/${slug}.md`;
-  const frontmatter = clean({ type: "paragraph", id, chapter: `chapter:${input.chapterSlug}`, number: input.number, title: input.title, canon: "draft", summary: input.summary });
+  const frontmatter = clean({ type: "paragraph", id, chapter: `chapter:${input.chapterSlug}`, number: input.number, title: input.title, uid: input.uid ?? newUid("scene"), canon: "draft", summary: input.summary });
   const body = input.body?.trim() ? `${input.body.trim()}\n` : `# ${input.title}\n\nStart the paragraph here.\n`;
   return { slug, id, paragraphFilePath, content: renderMarkdown(frontmatter, body) };
 }

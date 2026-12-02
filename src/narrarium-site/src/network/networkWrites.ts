@@ -2,7 +2,9 @@ import {
   NARRATIVE_THREADS_FILE,
   applyGraphDelta,
   isBookConflictError,
+  migrateLegacyThreadsFile,
   narrativeThreadProblems,
+  needsThreadsMigration,
   newNarrativeThread,
   readNarrativeThreads,
   readRef,
@@ -14,20 +16,23 @@ import {
   type EditorialPresetId,
   type GraphCheckFinding,
   type GraphDelta,
+  type GraphSources,
   type NarrativeThread,
   type NarrativeThreadKind,
   type NarrativeThreadPoint,
   type NarrativeThreadPriority,
   type NarrativeThreadStatus,
   type NarrativeThreads,
+  type ThreadsMigrationReport,
 } from "narrarium-engine";
 import { chapterPlace, placeOf, type NetworkData, type NetworkFile, type Translate } from "@/network/networkModel";
 
 /**
  * What the Network writes, always through the engine and always expecting the file as it was read: a new thread (`applyGraphDelta`), a thread with its
- * points (`serializeNarrativeThreads`), an intentional exception (`applyGraphDelta`). `bible/threads.md` is written only in the multi-point format, and a
- * file the engine cannot read whole (one in another format included) is never written over. A file changed since it was read is a conflict: nothing is
- * written, and the author reads the book again.
+ * points (`serializeNarrativeThreads`), an intentional exception (`applyGraphDelta`), and the conversion of a threads file of the old format
+ * (`migrateLegacyThreadsFile`, only when the author confirms it). `bible/threads.md` is written only in the multi-point format, and a file the engine
+ * cannot read whole (one in another format included) is never written over. A file changed since it was read is a conflict: nothing is written, and the
+ * author reads the book again.
  */
 
 export type NetworkWriteOutcome =
@@ -48,6 +53,32 @@ function outcomeOf(error: unknown): NetworkWriteFailure {
   }
   if (error instanceof Error && (error.name === "FrontmatterError" || error instanceof RangeError)) return { kind: "refused", problems: [error.message] };
   return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
+}
+
+// ─── The conversion of the old format ───────────────────────────────────────
+
+/** Whether the threads file is in the old format (one setup and one payoff for each thread): its conversion is offered. */
+export function threadsNeedUpgrade(data: Pick<NetworkData, "threadsFile">): boolean {
+  return needsThreadsMigration(data.threadsFile?.content);
+}
+
+export type ThreadsUpgradePreview = { kind: "ready"; content: string; report: ThreadsMigrationReport } | { kind: "refused"; report: ThreadsMigrationReport };
+
+/** What the conversion would write, and its report, naming the chapters by their stable ids where the book has them: nothing is written yet. */
+export function previewThreadsUpgrade(file: NetworkFile, sources?: GraphSources): ThreadsUpgradePreview {
+  const { content, report } = migrateLegacyThreadsFile(file.content, sources ? { sources } : {});
+  return content !== undefined && report.outcome === "migrated" ? { kind: "ready", content, report } : { kind: "refused", report };
+}
+
+/** Writes the converted file in one commit, expecting the file the preview was made from. */
+export async function commitThreadsUpgrade(store: BookStore, file: NetworkFile, preview: Extract<ThreadsUpgradePreview, { kind: "ready" }>): Promise<NetworkWriteOutcome> {
+  if (preview.content === file.content) return { kind: "unchanged" };
+  try {
+    await store.commit([{ path: NARRATIVE_THREADS_FILE, content: preview.content, expectedHash: file.hash }], "Network: convert the threads to the multi-point format");
+    return { kind: "done" };
+  } catch (error) {
+    return outcomeOf(error);
+  }
 }
 
 // ─── The threads ────────────────────────────────────────────────────────────

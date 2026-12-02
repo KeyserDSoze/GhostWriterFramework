@@ -13,3 +13,5 @@ A paragraph or scene contains frontmatter plus the final prose body. The paragra
 ## Companion files
 
 Paragraphs can have scripts, drafts, evaluations, reader evaluations and image assets. Reorder and deletion operations update managed companion paths.
+
+Drafts live in `drafts/<chapter>/`. A book that still keeps some in an older place inside its chapter folders (`chapters/<chapter>/drafts/`, or `chapters/<chapter>/draft.md`) is told so above its chapters, with how many and where each goes: **Move them** moves them all in one commit, keeping their names (a name already taken gets `-from-chapter-folder` beside the draft that is there, which is never overwritten).

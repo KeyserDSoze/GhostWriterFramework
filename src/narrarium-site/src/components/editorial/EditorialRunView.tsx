@@ -1,12 +1,13 @@
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BookOpenCheck, ExternalLink, Eye, EyeOff, Gavel, Lightbulb, Loader2, MessageSquareQuote, ShieldAlert, Telescope, TrendingDown, TrendingUp, Users } from "lucide-react";
+import { BookOpenCheck, Eye, EyeOff, Gavel, Lightbulb, Loader2, MessageSquareQuote, ShieldAlert, Telescope, TrendingDown, TrendingUp, Users } from "lucide-react";
 import { renderPayload, type EditorialCandidate, type EditorialDirectorDecision, type EditorialIdea, type EditorialReaderJudgement, type EditorialRunState } from "narrarium-engine";
 import "@/i18n/editorial";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EditorialStatusBadge } from "@/components/editorial/EditorialStatusBadge";
+import { SourceLink } from "@/components/research/SourceLink";
 import { formatDateTime, formatDuration, formatWhole, voteText } from "@/autopilot/format";
 import { useMoney } from "@/costs/useMoney";
 import { loadRunVersions, type EditorialVersionFile } from "@/editorial/runs";
@@ -395,7 +396,7 @@ export function EditorialRunView({ book, branch, state, names, id }: EditorialRu
                               <p className="font-medium">{t("editorialRuns.view.researchSources")}</p>
                               <ul className="list-disc pl-5">
                                 {list(request.sources).map((source, index) => (
-                                  <li key={index}>{source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="break-words underline underline-offset-4">{source.title}<ExternalLink className="ml-1 inline h-3.5 w-3.5" aria-hidden="true" /></a> : source.title}</li>
+                                  <li key={index}><SourceLink url={source.url} title={source.title} className="break-words underline underline-offset-4" /></li>
                                 ))}
                               </ul>
                             </div>

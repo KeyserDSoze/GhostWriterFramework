@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  MIN_SERVER_VERSION,
   candidatePayloadPath,
   newEditorialRunState,
   recordStep,
@@ -144,7 +145,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup();
-  useAutopilotStore.setState({ views: {} });
+  useAutopilotStore.setState({ views: {}, server: { status: "disabled", info: null, message: null, books: [], updates: null, connection: null } });
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   await act(async () => { await i18n.changeLanguage("en"); });
 });
@@ -251,6 +252,31 @@ describe.each(["en", "it"] as const)("the editorial runs of the Studio (%s)", (l
 });
 
 describe("what the author does with a run", () => {
+  it("says once, above the runs of a book hosted on a personal server older than this release, that the server must be updated: a start it refuses keeps the run, with the same words", async () => {
+    const book = await createLocalOnlyBook("The Glass Harbor");
+    const hosted = { ...book, book: { ...book.book, autopilotHost: "server" as const } };
+    const connection = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: "f".repeat(64) };
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [hosted.book], personalServer: connection } });
+    useAutopilotStore.setState({ server: { status: "online", info: { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.48", engineVersion: "0.1.48", serverId: "s", label: "Home", git: true, features: [] }, message: null, books: [], updates: null, connection } });
+    const said = t("personalServer.updateRequired.text", { version: "0.1.48", required: MIN_SERVER_VERSION });
+    mocks.runtime.start.mockRejectedValueOnce(new Error(said));
+    show(hosted);
+    await screen.findByText(t("editorialRuns.section.empty"));
+    const notice = document.querySelector("[data-server-update-required]") as HTMLElement;
+    expect(notice).toHaveTextContent(said);
+    expect(within(notice).getByRole("link", { name: t("personalServer.updateRequired.open") })).toHaveAttribute("href", "/app/settings/server");
+    fireEvent.click(screen.getByRole("button", { name: t("editorialRuns.section.new") }));
+    const dialog = await screen.findByRole("dialog", { name: t("editorialRuns.dialog.title") });
+    fireEvent.click(within(dialog).getByRole("radio", { name: t("editorialRuns.preset.book-review.label") }));
+    fireEvent.click(within(dialog).getByRole("button", { name: t("editorialRuns.dialog.start") }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(t("editorialRuns.dialog.createdNotStarted", { error: said }));
+    // A book that runs in this browser is told nothing of the server (the run that was kept is listed).
+    cleanup();
+    show(book);
+    await waitFor(() => expect(runItems()).toHaveLength(1));
+    expect(document.querySelector("[data-server-update-required]")).toBeNull();
+  });
+
   it("says that a refused start kept the run, which the list offers to continue later", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor");
     mocks.runtime.start.mockRejectedValueOnce(new Error("The autopilot is busy in another tab."));

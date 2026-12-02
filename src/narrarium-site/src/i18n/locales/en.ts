@@ -21,6 +21,7 @@ const en = {
     bookOverview: "Overview",
     saga: "Saga",
     auditors: "Auditors",
+    researchers: "Researchers",
     network: "Narrative network",
     memory: "Editorial memory",
     groupBook: "Book",
@@ -46,6 +47,16 @@ const en = {
     app: "Narrarium",
     draftsIndex: "Drafts",
     scriptsIndex: "Scripts",
+    groupDesign: "Design",
+    groupScripting: "Scripting",
+    groupWriting: "Writing",
+    scriptingHub: "Scripts by chapter",
+    writingHub: "Manuscript",
+    environments: "Environments",
+    environmentChapter: "Chapter {{number}}",
+    environmentDesign: "Design",
+    environmentScripting: "Scripting",
+    environmentWriting: "Writing",
   },
   repoStatus: {
     forceReclone: "Force re-clone from GitHub",
@@ -386,7 +397,15 @@ const en = {
       director: "Director",
       "editor-actions": "Editor actions",
       "deep-research": "Deep Research",
-      "create-from-research": "Create from Research"
+      "create-from-research": "Create from Research",
+      provocateurs: "Provocateurs",
+      guardians: "Guardians",
+      brainstormer: "Brainstormer",
+      ghostwriter: "Ghostwriter",
+      researchers: "Researchers",
+      auditors: "Auditors",
+      script: "Scripting",
+      merge: "Merge"
     },
     apiVersion: "API version",
     defaults: "Defaults",
@@ -487,6 +506,14 @@ const en = {
       audit: "Audit",
       autopilot: "Autopilot",
       director: "Director",
+      provocateurs: "Provocateurs",
+      guardians: "Guardians",
+      brainstormer: "Brainstormer",
+      ghostwriter: "Ghostwriter",
+      researchers: "Researchers",
+      auditors: "Auditors (editorial runs)",
+      script: "Scripting (Ghostwriter)",
+      merge: "Merge of two versions",
       tts: "Text-to-speech (TTS)",
       stt: "Speech-to-text (STT)",
       image: "Images",
@@ -971,7 +998,24 @@ const en = {
     chaptersReordered: "Chapters reordered",
     reorderChaptersFailed: "Chapter reorder failed",
     reorderChaptersConfirmTitle: "Confirm new chapter order?",
-    reorderChaptersConfirmDescription: "Chapter folders will be renumbered and references updated. Review the order before applying."
+    reorderChaptersConfirmDescription: "Chapter folders will be renumbered and references updated. Review the order before applying.",
+    legacyDrafts: {
+      title: "Drafts in an old folder",
+      text_one: "{{count}} draft is in an old folder inside its chapter (chapters/<chapter>/drafts/, or chapters/<chapter>/draft.md): Narrarium reads drafts only from drafts/<chapter>/, so it is not shown or used. Move it there: nothing is lost.",
+      text_other: "{{count}} drafts are in an old folder inside their chapters (chapters/<chapter>/drafts/, or chapters/<chapter>/draft.md): Narrarium reads drafts only from drafts/<chapter>/, so they are not shown or used. Move them there: nothing is lost.",
+      renamed_one: "{{count}} of them has its name already taken in drafts/<chapter>/: it goes beside it, with «-from-chapter-folder» in its name, and the draft that is there stays as it is.",
+      renamed_other: "{{count}} of them have their names already taken in drafts/<chapter>/: they go beside them, with «-from-chapter-folder» in their names, and the drafts that are there stay as they are.",
+      list: "Where each one goes",
+      more_one: "And one more.",
+      more_other: "And {{count}} more.",
+      move_one: "Move it",
+      move_other: "Move them",
+      moving: "Moving…",
+      done_one: "{{count}} draft moved to drafts/<chapter>/.",
+      done_other: "{{count}} drafts moved to drafts/<chapter>/.",
+      changed: "The book changed since its drafts were listed: nothing was moved. Read the book again, then try again.",
+      failed: "The drafts could not be moved, and nothing was moved: {{error}}",
+    },
   },
   dashboard: {
     title: "Dashboard",
@@ -1648,7 +1692,8 @@ const en = {
     noHistory: "No recent copies.",
     back: "Back",
     save: "Save",
-    bookActions: "Book actions…"
+    bookActions: "Book actions…",
+    menuLabel: "Actions"
   },
   debug: {
     failureKind: "Failure",
@@ -1696,7 +1741,9 @@ const en = {
     appliedToDraft: "Merge applied to the draft.",
     appliedToFinal: "Merge applied to the final.",
     bothEmpty: "Both the draft and the final are empty.",
-    failed: "Merge failed"
+    failed: "Merge failed",
+    changedSince: "{{path}} changed since the merge was asked: nothing was written. Merge again from the text as it is now.",
+    unreadable: "The frontmatter of {{path}} cannot be read: nothing was written, so that none of its keys is lost. Correct it first."
   },
   evaluationStyle: {
     title: "Evaluation style",
@@ -2325,17 +2372,11 @@ const en = {
     intentNews: "News",
     intentEncyclopedia: "Encyclopedia",
     intentInternet: "Internet",
-    internetDisabledTooltip: "To use Internet research configure a provider in Settings.",
-    internetUnavailableTitle: "Internet is unavailable",
-    internetUnavailableDescription: "Internet is unavailable because no web provider is configured.",
-    internetUnavailableConfirm: "Internet is unavailable because no web provider is configured. Do you want to continue with the other selected intents?",
-    continueWithOtherIntents: "Continue with other intents",
     providersUsed: "Providers used",
     providersUsedShort: "Providers: {{providers}}",
     noProviderUsed: "none",
     providerOk: "{{count}} result(s)",
-    providerFailed: "failed ({{error}})",
-    unavailableIntents: "Unavailable intent(s): {{intents}}"
+    providerFailed: "failed ({{error}})"
   },
   quickSwitch: {
     title: "Quick switch",
@@ -2368,6 +2409,7 @@ const en = {
       quickSwitch: "Open quick switch",
       previousDocument: "Return to the previous document",
       copy: "Copy and add selected prose to clipboard history",
+      contextMenu: "Open the context menu of the focused field (arrows to move, Escape to close)",
       readerPrevious: "Previous reader page",
       readerNext: "Next reader page",
     },
@@ -2644,6 +2686,12 @@ const en = {
   personalServer: {
     title: "Personal server",
     description: "Run the autopilot and the director on your computer, even with the browser closed.",
+    updateRequired: {
+      text: "Your personal server is {{version}}: Narrarium needs {{required}} or later — update it. Until then nothing starts on it (the autopilot, the editorial runs); this browser can still run them.",
+      textUnknown: "Your personal server does not say which version it is: Narrarium needs {{required}} or later — update it. Until then nothing starts on it (the autopilot, the editorial runs); this browser can still run them.",
+      open: "Update it in Settings › Personal server",
+      below: "Update it from «Version and updates» below, or restart it with npx narrarium-server.",
+    },
   }
 };
 

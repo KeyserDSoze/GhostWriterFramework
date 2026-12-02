@@ -82,12 +82,18 @@ export function integrationChatModels(integration: AIIntegration): ChatModel[] {
 }
 
 /**
- * The task, then the task it follows (`CAPABILITY_FOLLOWS`): the order in which a task takes a route and a tag, as in the engine. Brainstorming takes its own route,
- * else the Copilot's; a model tagged for it, else one tagged for the Copilot.
+ * The task, then the task it follows, and so on (`CAPABILITY_FOLLOWS`): the order in which a task takes a route and a tag, as in the engine (`aiCapabilityChain`). Brainstorming
+ * takes its own route, else the Copilot's; a model tagged for it, else one tagged for the Copilot. The Provocateurs take theirs, else the wildcards', else the review's.
  */
 export function followOrder(capability: ChatCapability): ChatCapability[] {
-  const follows = Object.prototype.hasOwnProperty.call(CAPABILITY_FOLLOWS, capability) ? CAPABILITY_FOLLOWS[capability] : undefined;
-  return follows ? [capability, follows] : [capability];
+  const chain: ChatCapability[] = [capability];
+  for (let current = capability; Object.prototype.hasOwnProperty.call(CAPABILITY_FOLLOWS, current);) {
+    const next = CAPABILITY_FOLLOWS[current];
+    if (!next || chain.includes(next)) break;
+    chain.push(next);
+    current = next;
+  }
+  return chain;
 }
 
 /** The model of a list for a task: the first tagged for it, else for the task it follows, else the first `default` one. */

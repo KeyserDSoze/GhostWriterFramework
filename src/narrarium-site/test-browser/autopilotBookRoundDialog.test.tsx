@@ -34,7 +34,7 @@ import { seedRun } from "./helpers/autopilotBand";
 import { LOCAL_BOOK, t } from "./helpers/quickCommands";
 import { SERVER_INFO } from "./helpers/fakeBookServer";
 
-const SERVER_INFO_OF = (features: string[]) => ({ ...SERVER_INFO, serverVersion: "0.1.22", features });
+const SERVER_INFO_OF = (features: string[]) => ({ ...SERVER_INFO, features });
 
 /** The book of the owner's case: every chapter at 9, the director's vote of the book 7.4. */
 const REVIEW: AutopilotFinalReview = { verdict: "revise", score: 7.4, text: "The ending is not earned.", at: "2026-11-21T10:30:00.000Z" };

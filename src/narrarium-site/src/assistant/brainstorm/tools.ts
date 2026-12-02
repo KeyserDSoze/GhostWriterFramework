@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, NARRATIVE_THREAD_KINDS, NARRATIVE_THREAD_PRIORITIES, NARRATIVE_THREAD_STATUSES, OUTLINE_BRAINSTORM_FILE, OutlineReader, decisionConflicts, newNarrativeThread, newThreadPoint, requireBibleThemes, requireNarrativeThreads, requireBibleWorld, serializeBibleThemes, serializeNarrativeThreads, serializeBibleWorld, sha256Hex, type DecisionConflict, type NarrativeThread, changeOfWritten, chapterFilePath, clipMiddle, designFindingText, designText, outlineDesignGaps, outlinePlanStatus, unescapePromptDataDeep, type BookStore, type OutlineChangeOutcome, type OutlineChapterEntry } from "narrarium-engine";
+import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, NARRATIVE_THREAD_KINDS, NARRATIVE_THREAD_PRIORITIES, NARRATIVE_THREAD_STATUSES, OUTLINE_BRAINSTORM_FILE, OutlineReader, decisionConflicts, needsThreadsMigration, newNarrativeThread, newThreadPoint, readNarrativeThreads, requireBibleThemes, requireNarrativeThreads, requireBibleWorld, serializeBibleThemes, serializeNarrativeThreads, serializeBibleWorld, sha256Hex, type DecisionConflict, type NarrativeThread, changeOfWritten, chapterFilePath, clipMiddle, designFindingText, designText, outlineDesignGaps, outlinePlanStatus, unescapePromptDataDeep, type BookStore, type OutlineChangeOutcome, type OutlineChapterEntry } from "narrarium-engine";
 import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { composeOutlineProposal, modelOutlineEditSchema, outlineProposalMessage, toOutlineEdits } from "@/assistant/outlineProposal";
 import type { AssistantMessage } from "@/assistant/store";
@@ -365,6 +365,11 @@ const proposeBibleEdits: BrainstormTool<{ themes?: string[]; tone?: string; audi
     if (!brainstormEditsEnabled(settings)) return disabledEdits("propose_bible_edits");
     const files = await context.source.readFiles([BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, BIBLE_THREADS_FILE]);
     const byPath = new Map(files.map((file) => [file.path, file]));
+    // Threads of the old format are never added to: the author converts the file first, and the engine's problem says how.
+    const threadsFile = byPath.get(BIBLE_THREADS_FILE);
+    if (args.addThreads?.length && needsThreadsMigration(threadsFile?.content)) {
+      return refused("propose_bible_edits", `Nothing was proposed: ${readNarrativeThreads(threadsFile?.content).problems.join("; ")}. Tell the author, and propose the threads again once the file is converted.`);
+    }
     const updates: Array<{ path: string; content: string; reason: string }> = [];
     const revisions: Record<string, string | null> = {};
     const add = (path: string, content: string, reason: string) => {

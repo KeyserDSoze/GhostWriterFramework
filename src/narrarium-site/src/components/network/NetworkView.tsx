@@ -12,9 +12,10 @@ import { NetworkIssues } from "@/components/network/NetworkIssues";
 import { NetworkMatrix } from "@/components/network/NetworkMatrix";
 import { NetworkTimelines } from "@/components/network/NetworkTimelines";
 import { ThreadPointsEditor } from "@/components/network/ThreadPointsEditor";
+import { ThreadsUpgrade } from "@/components/network/ThreadsUpgrade";
 import { StableIdsAction } from "@/components/network/StableIdsAction";
 import { useNarrativeNetwork } from "@/network/useNarrativeNetwork";
-import { editableThreads, type NetworkLoopTarget } from "@/network/networkWrites";
+import { editableThreads, threadsNeedUpgrade, type NetworkLoopTarget } from "@/network/networkWrites";
 import type { BookEntry } from "@/types/settings";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,7 @@ export interface NetworkViewProps {
   onOpenChapter?: (number: number) => void;
   /** Starts an editorial run on an issue («Start a loop», «Propose a solution»): the buttons are shown only when it is given. */
   onStartLoop?: (target: NetworkLoopTarget) => void;
-  /** Whether the viewer may change the book (the author): the editor of a thread and its points, and «Mark intentional». Default true. */
+  /** Whether the viewer may change the book (the author): the conversion of the old threads, the editor of a thread and its points, and «Mark intentional». Default true. */
   canEdit?: boolean;
   /** The view shown first. */
   initialTab?: NetworkTabKey;
@@ -50,8 +51,8 @@ export interface NetworkViewProps {
 /**
  * The planning view «Network» of a book: one structure, the engine's narrative graph, read from the files, feeds six views — the matrix of threads and
  * arcs by chapter, the explorer of the graph, the timelines of knowledge and causes, the issues of the deterministic checks, the indicative curve and the
- * preview of the impact of a change. A book without threads shows what it has; a threads file the engine cannot read (one in another format included) is
- * said with its problems, and nothing writes over it.
+ * preview of the impact of a change. A book without threads shows what it has; a threads file the engine cannot read is said with its problems, and
+ * nothing writes over it; one in the old format is offered its conversion to the multi-point format, which the author confirms.
  */
 export function NetworkView({ book, branch, refreshKey, language: languageProp, onOpenChapter, onStartLoop, canEdit = true, initialTab = "matrix", volumes = NO_VOLUMES, perceived = NO_PERCEPTIONS, onWritten }: NetworkViewProps) {
   const { t, i18n } = useTranslation();
@@ -99,6 +100,9 @@ export function NetworkView({ book, branch, refreshKey, language: languageProp, 
         <>
           {network.refreshing && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t("network.refreshing")}</p>}
           <FileProblems problems={data.sources.problems} graphProblems={data.graph.problems} />
+          {canEdit && store && data.threadsFile && threadsNeedUpgrade(data) && (
+            <ThreadsUpgrade key={data.threadsFile.hash} store={store} file={data.threadsFile} sources={data.sources} onDone={written} onReload={reload} />
+          )}
           {canEdit && store && <StableIdsAction store={store} refreshKey={refreshKey} onDone={() => { network.reload(); onWritten?.(); }} />}
           <NetworkTabs id={tabsId} selected={tab} onSelect={setTab} />
           <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${tab}`} tabIndex={0} className="min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">

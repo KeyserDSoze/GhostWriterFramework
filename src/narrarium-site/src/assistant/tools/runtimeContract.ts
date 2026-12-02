@@ -29,7 +29,7 @@ const LLM_TASKS: Readonly<Record<string, ChatCapability>> = {
   "create-from-research": "create-from-research",
   "create-note": "default",
   "create-paragraph": "default",
-  "create-script": "default",
+  "create-script": "script",
   "create-simulated-reader": "default",
   "deep-research": "deep-research",
   "evaluate-chapter-paragraphs": "review",

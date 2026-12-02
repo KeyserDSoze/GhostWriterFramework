@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { BookOpen, BookOpenText, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, Images, LayoutDashboard, Library, ListTree, Network, Plane, Search, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { BookOpen, BookOpenText, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, FileText, Images, LayoutDashboard, Library, ListTree, Network, PenLine, Plane, Search, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Telescope, Users } from "lucide-react";
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 
 /**
@@ -8,7 +8,8 @@ import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
  */
 export const OUTLINE_PAGE_READY = true;
 
-export type BookMenuGroupId = "book" | "planning" | "autopilot" | "profiles" | "evaluation" | "tools";
+/** `planning` is the group of Design (its id is kept, so that the groups an author collapsed stay collapsed). */
+export type BookMenuGroupId = "book" | "planning" | "scripting" | "writing" | "autopilot" | "profiles" | "evaluation" | "tools";
 
 export interface BookMenuItem {
   /** The key of its label in the always-loaded texts: the menu is drawn before any page loads its own. */
@@ -20,6 +21,8 @@ export interface BookMenuItem {
   icon: ComponentType<{ className?: string }>;
   /** The pages under this address belong to the entry too (one research is a page of Research): its group opens on them. */
   ownsSubpages?: boolean;
+  /** Other addresses whose pages belong to the group of the entry (every page of a chapter is Writing): its group opens on them. */
+  ownsPrefixes?: string[];
 }
 
 export interface BookMenuGroup {
@@ -29,9 +32,10 @@ export interface BookMenuGroup {
 }
 
 /**
- * The menu of a book, as the owner chose it: Book (overview, dashboard, outline, reader, annotations, export), Autopilot (live, configuration), Profiles
- * (director, Brainstormer, ghostwriters, evaluation style, simulated readers, wildcards) and Tools (audit, research, assets). The canon and the settings of the book
- * are drawn apart by the sidebar.
+ * The menu of a book, as the owner chose it: Book (overview, dashboard), the three environments of the book (mandate 2 §2) — Design (the Synopsis, its Bible,
+ * Studio, network and memory), Scripting (the Scripts of every chapter) and Writing (the prose of every chapter; every page of a chapter is Writing) — then
+ * Autopilot (live, configuration), Profiles (director, Brainstormer, ghostwriters), Evaluation and Tools (reader, notes, export, audit, research, assets). The
+ * canon and the settings of the book are drawn apart by the sidebar.
  */
 export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_READY, sagaHref }: { outlineReady?: boolean; sagaHref?: string } = {}): BookMenuGroup[] {
   const root = `/app/books/${bookId}`;
@@ -48,7 +52,7 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
     },
     ...(outlineReady ? [{
       id: "planning" as const,
-      titleKey: "nav.groupPlanning",
+      titleKey: "nav.groupDesign",
       items: [
         { labelKey: "nav.outline", href: `${root}/planning`, icon: ListTree },
         { labelKey: "nav.bible", href: `${root}/planning/bible`, icon: BookOpenText },
@@ -57,6 +61,16 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
         { labelKey: "nav.memory", href: `${root}/planning/memory`, icon: BrainCircuit },
       ],
     }] : []),
+    {
+      id: "scripting",
+      titleKey: "nav.groupScripting",
+      items: [{ labelKey: "nav.scriptingHub", href: `${root}/scripting`, icon: FileText, ownsSubpages: true }],
+    },
+    {
+      id: "writing",
+      titleKey: "nav.groupWriting",
+      items: [{ labelKey: "nav.writingHub", href: `${root}/writing`, icon: PenLine, ownsSubpages: true, ownsPrefixes: [`${root}/chapters/`] }],
+    },
     {
       id: "autopilot",
       titleKey: "autopilot.title",
@@ -72,6 +86,7 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
         { labelKey: "director.title", href: `${root}/director`, icon: Clapperboard },
         { labelKey: "nav.brainstormer", href: `${root}/brainstormer`, icon: Sparkles },
         { labelKey: "ghostwriters.title", href: `${root}/ghostwriters`, icon: Feather },
+        { labelKey: "nav.researchers", href: `${root}/researchers`, icon: Telescope },
       ],
     },
     {
@@ -103,7 +118,7 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
 export function bookMenuGroupOf(groups: readonly BookMenuGroup[], pathname: string): BookMenuGroupId | null {
   const path = pathname.replace(/\/+$/, "") || "/";
   for (const group of groups) {
-    if (group.items.some((item) => item.href === path || item.aliases?.includes(path) || (item.ownsSubpages && path.startsWith(`${item.href}/`)))) return group.id;
+    if (group.items.some((item) => item.href === path || item.aliases?.includes(path) || (item.ownsSubpages && path.startsWith(`${item.href}/`)) || item.ownsPrefixes?.some((prefix) => path.startsWith(prefix)))) return group.id;
   }
   return null;
 }

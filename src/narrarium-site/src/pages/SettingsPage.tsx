@@ -45,6 +45,8 @@ import { useNavigationHistoryStore } from "@/store/navigationHistoryStore";
 import { clearFallbackAcknowledgements } from "@/assistant/fallbackDisclosure";
 import { RouterRunNote } from "@/components/settings/router/RouterRunNote";
 import { RouterSections } from "@/components/settings/router/RouterSections";
+import { RetryPolicySettings } from "@/components/settings/router/RetryPolicySettings";
+import { IntegrationRetryFields } from "@/components/settings/IntegrationRetryFields";
 import { ToolsOnlyField } from "@/components/settings/router/ToolsOnlyField";
 import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { CostCurrencyField } from "@/components/settings/CostCurrencyField";
@@ -607,6 +609,10 @@ function IntegrationEditor({ integration, onChange, onRemove, credentialsDisable
   const usesEndpoint = integration.provider !== "m365_copilot" && !isGithub;
   const usesMedia = integration.provider !== "m365_copilot" && !isGithub;
   const unit = usePriceUnit();
+  // The retry policy of the AI Router, which the integration inherits unless it has its own.
+  const aiRetryPolicy = useSettingsStore((store) => store.settings.aiRetryPolicy);
+  const routingExecution = useSettingsStore((store) => store.settings.routingExecution);
+  const retrySettings = useMemo(() => ({ aiRetryPolicy, routingExecution }), [aiRetryPolicy, routingExecution]);
 
   return (
     <div className="rounded-2xl border bg-card p-4">
@@ -656,6 +662,9 @@ function IntegrationEditor({ integration, onChange, onRemove, credentialsDisable
         {integration.provider === "openai" && <EndpointTools integration={integration} onChange={onChange} disabled={credentialsDisabled} />}
         {integration.provider !== "m365_copilot" && (
           <IntegrationRequestFields integration={integration} onChange={onChange} />
+        )}
+        {integration.provider !== "m365_copilot" && (
+          <IntegrationRetryFields integration={integration} settings={retrySettings} onChange={onChange} />
         )}
         {usesMedia && (
           <>
@@ -1120,6 +1129,7 @@ function TaskRoutingBody({ settings, patchSettings }: { settings: AppSettings; p
               </p>
             ))}
           </div>
+          <RetryPolicySettings settings={settings} patchSettings={patchSettings} />
         </div>
       </details>
       <RouterSections settings={settings} patchSettings={patchSettings} />

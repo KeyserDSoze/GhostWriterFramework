@@ -272,8 +272,9 @@ function routerCandidates(settings: AppSettings, task: RoutingTaskKind): TaskCan
   const route = settings.taskRouting?.[routedTask(settings, task)] ?? (inheritedDefault ? settings.taskRouting?.default : undefined);
   if (!route) return [];
   const targets: RoutingTarget[] = [...(route.primary ? [route.primary] : []), ...(route.fallbacks ?? [])];
-  // The Default route only chooses where the tasks without a route go, whether they inherit it or it is asked for itself: its level of thinking is not used, the integration's is.
-  const ownThinking = task !== "default" && !inheritedDefault;
+  // The Default route only chooses where the tasks without a route go, whether they inherit it or it is asked for itself (or followed, as Scripting and the merge
+  // follow it): its level of thinking is not used, the integration's is.
+  const ownThinking = task !== "default" && !inheritedDefault && routedTask(settings, task) !== "default";
   const mapped = targets.map((target) => isChatTask(task)
     ? chatCandidateFromTarget(settings, target, inheritedDefault ? "default" : task, ownThinking)
     : mediaCandidateFromTarget(settings, target, task));

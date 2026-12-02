@@ -3,6 +3,7 @@ import {
   FrozenChapterError,
   GITHUB_CONFLICTS_PAGE_LIMIT,
   GITHUB_CONFLICT_CODE,
+  MIN_SERVER_VERSION,
   NarrariumServerClient,
   SERVER_FEATURE_GITHUB,
   SERVER_FEATURE_GITHUB_CONFLICTS,
@@ -37,10 +38,11 @@ import {
 import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi } from "narrarium-engine/testing";
 
 /**
- * The personal server of these tests as `GET /info` answers it: a current one, which announces only the capabilities of its computer — `github` and
- * `github-conflicts` when a test gives it the conflicts with GitHub (`FakeBookServer.githubConflicts`), none otherwise.
+ * The personal server of these tests as `GET /info` answers it: a current one (the version this release of Narrarium needs), which announces only the
+ * capabilities of its computer — `github` and `github-conflicts` when a test gives it the conflicts with GitHub (`FakeBookServer.githubConflicts`), none
+ * otherwise. A test of an older server sets `FakeBookServer.serverVersion`.
  */
-export const SERVER_INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.5", engineVersion: "0.1.5", serverId: "server-1", label: "Home server", git: true, features: [] } as ServerInfo;
+export const SERVER_INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: MIN_SERVER_VERSION, engineVersion: "0.1.5", serverId: "server-1", label: "Home server", git: true, features: [] } as ServerInfo;
 export const PIN = "f".repeat(64);
 /** What the server says of an MCP address while it has no public address (the words of narrarium-server). */
 export const MCP_LOCAL_MESSAGE = "This server has no public address yet, so this address works only from this computer. Set the public address of the server in the admin panel (Approved network), then connect from anywhere.";
@@ -61,6 +63,8 @@ export class FakeBookServer {
   readonly registered: Array<{ bookId: string; input: unknown }> = [];
   /** The state the book's autopilot is in on the server. */
   running = false;
+  /** The version the server says it is (`GET /info`): a current one unless a test makes it older. */
+  serverVersion: string = SERVER_INFO.serverVersion;
   bookMissing = false;
   /** The wait the run is in, as the summary says it (`summary.retry`), while it runs. */
   waiting: AutopilotRetryInfo | null = null;
@@ -180,9 +184,10 @@ export class FakeBookServer {
     return this.calls.filter((call) => call === name).length;
   }
 
-  /** The server's own `GET /info`: the capabilities of its computer (`github` and `github-conflicts` with `githubConflicts`). */
+  /** The server's own `GET /info`: its version (`serverVersion`) and the capabilities of its computer (`github` and `github-conflicts` with `githubConflicts`). */
   info(): ServerInfo {
-    return this.githubConflicts ? { ...SERVER_INFO, features: [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] } : SERVER_INFO;
+    const info = this.githubConflicts ? { ...SERVER_INFO, features: [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] } : SERVER_INFO;
+    return this.serverVersion === SERVER_INFO.serverVersion ? info : { ...info, serverVersion: this.serverVersion };
   }
 
   /** «Retry later» from a request: a policy is kept, `null` turns it off, and a run that waits for it then stops with the failure, as the engine does. */

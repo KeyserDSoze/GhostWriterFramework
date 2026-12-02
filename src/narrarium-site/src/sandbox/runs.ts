@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import {
+  EditorialRunBusyError,
   createEditorialRun,
   driveEditorialRun,
   editorialRunIds,
@@ -12,6 +13,7 @@ import {
   type EditorialStep,
   type OutlineChapterEntry,
 } from "narrarium-engine";
+import { localDeviceId } from "@/account/deviceIdentity";
 import { createBrowserAi } from "@/autopilot/browserAi";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
 import { loadEditorialRoom, type EditorialRoom, type EditorialRunEntry } from "@/editorial/runs";
@@ -90,6 +92,8 @@ export interface AlternativeDrive {
 
 /** The steps a progress keeps (the latest). */
 const LINES_KEPT = 80;
+/** The Web Lock a tab holds while it drives a run of an alternative, followed by the book and the run. */
+const RUN_LOCK_PREFIX = "narrarium:sandbox-run:";
 const drives = new Map<string, AlternativeDrive>();
 const controllers = new Map<string, AbortController>();
 const listeners = new Set<() => void>();
@@ -124,6 +128,28 @@ function withEvent(lines: readonly DriveLine[], event: EditorialEvent): DriveLin
   }
 }
 
+/**
+ * Runs `drive` while this tab holds the Web Lock of the run, so that two tabs of this browser never drive one run (B63): a tab that finds the lock
+ * held is refused at once (`EditorialRunBusyError`), not queued. The lock goes with the tab that holds it, so a reloaded page drives the run again
+ * at once. A browser without Web Locks drives without it: the run's lease (another device) and the expected hashes still keep two drivers apart.
+ */
+async function whileDrivenHere<T>(bookId: string, runId: string, drive: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === "undefined" ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
+  if (!locks || typeof locks.request !== "function") return drive();
+  let granted = false;
+  try {
+    return await locks.request(`${RUN_LOCK_PREFIX}${bookId}:${runId}`, { ifAvailable: true }, async (lock) => {
+      granted = true;
+      if (!lock) throw new EditorialRunBusyError(runId, "another tab of this browser");
+      return drive();
+    });
+  } catch (error) {
+    // A lock manager that refused to lock (an opaque origin, say) is not a failure of the drive.
+    if (granted) throw error;
+    return drive();
+  }
+}
+
 /** The key of the drive of an alternative: one run at a time in each. */
 export function driveKey(book: Pick<BookEntry, "id">, branch: string, sandboxId: string): string {
   return `${book.id}\n${branch}\n${sandboxId}`;
@@ -145,14 +171,18 @@ export function startAlternativeDrive(input: { book: BookEntry; branch: string; 
   const now = () => new Date();
   void (async () => {
     try {
-      if (input.resume) await resumeEditorialRun(store, input.runId, now());
-      const state = await driveEditorialRun({
-        store,
-        ai: (request) => ai.complete({ ...request, signal: controller.signal }),
-        now,
-        signal: controller.signal,
-        onEvent: (event) => update(key, (drive) => ({ ...drive, lines: withEvent(drive.lines, event), ...(event.type === "run-stopped" || event.type === "run-created" ? { state: event.state } : {}) })),
-      }, input.runId);
+      const state = await whileDrivenHere(input.book.id, input.runId, async () => {
+        if (input.resume) await resumeEditorialRun(store, input.runId, now());
+        // The run's lease names this device, as the autopilot's runner does: a drive of another device is refused while it is fresh.
+        return driveEditorialRun({
+          store,
+          ai: (request) => ai.complete({ ...request, signal: controller.signal }),
+          now,
+          signal: controller.signal,
+          owner: localDeviceId(),
+          onEvent: (event) => update(key, (drive) => ({ ...drive, lines: withEvent(drive.lines, event), ...(event.type === "run-stopped" || event.type === "run-created" ? { state: event.state } : {}) })),
+        }, input.runId);
+      });
       update(key, (drive) => ({ ...drive, phase: "ended", state }));
     } catch (error) {
       update(key, (drive) => ({ ...drive, phase: "failed", error: sandboxActionError(error) }));

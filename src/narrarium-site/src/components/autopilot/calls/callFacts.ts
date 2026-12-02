@@ -18,7 +18,8 @@ export function useOf(record: Pick<AiCallRecord, "attempts">): CallUse {
       tokens ??= { input: 0, output: 0, cached: 0 };
       tokens.input += attempt.usage.inputTokens;
       tokens.output += attempt.usage.outputTokens;
-      tokens.cached += attempt.usage.cachedInputTokens;
+      // A provider that did not say what it served from its cache left the count unknown (null): it adds nothing to what is known.
+      tokens.cached += attempt.usage.cachedInputTokens ?? 0;
     }
     if (typeof attempt.cost === "number") cost = (cost ?? 0) + attempt.cost;
     currency ??= attempt.currency ?? undefined;

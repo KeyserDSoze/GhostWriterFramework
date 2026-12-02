@@ -1,8 +1,8 @@
 import { memo, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowDown, ArrowUp, BetweenHorizontalEnd, BetweenHorizontalStart, BookOpen, Bot, CheckCircle2, History, Info, Loader2, Lock, PenLine, RefreshCcw, Repeat, Save, Trash2, TriangleAlert, Undo2 } from "lucide-react";
-import type { OutlineChapterEntry } from "narrarium-engine";
+import { ArrowDown, ArrowUp, BetweenHorizontalEnd, BetweenHorizontalStart, BookOpen, Bot, CheckCircle2, History, Info, Loader2, Lock, PenLine, RefreshCcw, Repeat, RotateCcw, Save, ScanSearch, Sparkles, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import type { OutlineChapterEntry, UnitConsolidationState } from "narrarium-engine";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { EntryStatus } from "@/outline/outlineModel";
 import type { EntryDraft } from "@/components/outline/useOutlineEditor";
 import { DesignSection } from "@/components/outline/DesignSection";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { UnitFlagChips, UnitPhaseChip } from "@/components/environment/UnitPhaseChip";
 import type { Ghostwriter } from "@/types/book";
 import { cn } from "@/lib/utils";
 import { formatCount } from "@/autopilot/format";
@@ -27,6 +29,12 @@ export interface OutlineEntryHandlers {
   onMove: (number: number, direction: "up" | "down") => void;
   onRemove: (number: number) => void;
   onFocusEntry: (number: number) => void;
+  /** Consolidation in Design (§5.2): select the entry for a batch, consolidate it as it is saved, reopen it. */
+  onSelect?: (number: number, selected: boolean) => void;
+  onConsolidate?: (number: number) => void;
+  onReopen?: (number: number) => void;
+  /** The AI actions of the entry, in a menu of their own (B02): never run by saving, reached without selecting text. */
+  onAssist?: (kind: "develop" | "check", number: number) => void;
 }
 
 export interface OutlineEntryCardProps extends OutlineEntryHandlers {
@@ -43,6 +51,12 @@ export interface OutlineEntryCardProps extends OutlineEntryHandlers {
   change?: string;
   /** What the page adds to the text of the entry (the assistant of the context menu registers it). */
   renderBody?: (props: { number: number; textareaRef: React.RefObject<HTMLTextAreaElement | null>; value: string; onChange: (value: string) => void }) => ReactNode;
+  /** The consolidation of the entry in Design (absent: the page does not show it). A consolidated entry is read-only until it is reopened. */
+  consolidation?: UnitConsolidationState;
+  /** The entry is in the selection of a batch. */
+  selected?: boolean;
+  /** What the page draws under the fields of the entry: the persistent instructions of the chapter. */
+  renderInstructions?: (number: number) => ReactNode;
 }
 
 function StatusItem({ icon, children, className }: { icon: ReactNode; children: ReactNode; className?: string }) {
@@ -65,6 +79,9 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
   const missing = ghostwriter && !ghostwriters.some((candidate) => candidate.slug === ghostwriter) ? ghostwriter : null;
   const headingId = `outline-chapter-${number}-title`;
   const savedTitle = entry.title.trim();
+  const consolidation = props.consolidation;
+  // A consolidated design is what the Script and the prose build on: it changes only once it is reopened.
+  const locked = consolidation?.phase === "consolidated";
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (!event.altKey || busy) return;
@@ -92,6 +109,16 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
       className={cn("space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring", dirty && "border-primary/60")}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
+        {props.onSelect && (
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 shrink-0 accent-primary [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6"
+            checked={props.selected === true}
+            aria-label={t("environments.consolidation.select", { number })}
+            data-outline-select={number}
+            onChange={(event) => props.onSelect?.(number, event.target.checked)}
+          />
+        )}
         <h3 id={headingId} className="min-w-0 flex-1 font-serif text-lg font-semibold leading-tight">
           {t("outline.entry.heading", { number })}
           <span className="font-sans text-base font-normal text-muted-foreground"> — {savedTitle || t("outline.entry.untitled")}</span>
@@ -105,10 +132,38 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
           <Button asChild variant="ghost" size="icon" className="h-8 w-8">
             <Link to={editorialRunHref(bookId, { preset: "chapter-design", chapter: number, mode: "refine" })} aria-label={t("outline.entry.editorialRun", { number })} title={t("outline.entry.editorialRun", { number })} data-outline-action="editorial-run"><Repeat className="h-4 w-4" aria-hidden="true" /></Link>
           </Button>
+          {props.onAssist && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t("outline.entry.aiActions", { number })} title={t("outline.entry.aiActions", { number })} disabled={busy || locked} data-outline-action="ai"><Sparkles className="h-4 w-4" aria-hidden="true" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => props.onAssist?.("develop", number)}><Sparkles className="h-4 w-4" aria-hidden="true" />{t("outline.assist.develop")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => props.onAssist?.("check", number)}><ScanSearch className="h-4 w-4" aria-hidden="true" />{t("outline.assist.check")}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {consolidation && consolidation.phase !== "consolidated" && props.onConsolidate && (
+            <Button type="button" variant="outline" size="sm" className="h-8" aria-label={t("environments.consolidation.consolidateEntry", { number })} onClick={() => props.onConsolidate?.(number)} disabled={busy || consolidation.phase === "todo"} data-outline-action="consolidate">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />{t(consolidation.phase === "reopened" ? "environments.consolidation.reconsolidate" : "environments.consolidation.consolidate")}
+            </Button>
+          )}
+          {locked && consolidation.flags.modified && props.onConsolidate && (
+            <Button type="button" variant="outline" size="sm" className="h-8" aria-label={t("environments.consolidation.reconsolidateEntry", { number })} onClick={() => props.onConsolidate?.(number)} disabled={busy} data-outline-action="reconsolidate">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.reconsolidate")}
+            </Button>
+          )}
+          {locked && props.onReopen && (
+            <Button type="button" variant="outline" size="sm" className="h-8" aria-label={t("environments.consolidation.reopenEntry", { number })} onClick={() => props.onReopen?.(number)} disabled={busy} data-outline-action="reopen">
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.reopen")}
+            </Button>
+          )}
         </div>
       </div>
 
       <ul aria-label={t("outline.status.label")} className="flex flex-wrap gap-1.5">
+        {consolidation && <UnitPhaseChip level="design" phase={consolidation.phase} />}
+        {consolidation && <UnitFlagChips flags={consolidation.flags} />}
         {status.origin === "autopilot"
           ? <StatusItem icon={<Bot className="h-3.5 w-3.5" aria-hidden="true" />} className="text-muted-foreground">{t("outline.status.autopilot")}</StatusItem>
           : <StatusItem icon={<PenLine className="h-3.5 w-3.5" aria-hidden="true" />} className="border-primary/40 text-foreground">{t("outline.status.author")}</StatusItem>}
@@ -126,11 +181,11 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)]">
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-title`} className="text-xs text-muted-foreground">{t("outline.entry.titleLabel")}</Label>
-          <Input id={`${id}-title`} data-outline-field="title" aria-label={t("outline.entry.title", { number })} value={title} maxLength={400} onChange={(event) => props.onEdit(number, { title: event.target.value })} className="h-9" />
+          <Input id={`${id}-title`} data-outline-field="title" aria-label={t("outline.entry.title", { number })} value={title} maxLength={400} readOnly={locked} onChange={(event) => props.onEdit(number, { title: event.target.value })} className="h-9" />
         </div>
         <div className="space-y-1.5">
           <Label id={`${id}-ghostwriter-label`} className="text-xs text-muted-foreground">{t("outline.entry.ghostwriterLabel")}</Label>
-          <Select value={ghostwriter ?? BOOK_GHOSTWRITER} onValueChange={(value) => props.onEdit(number, { ghostwriter: value === BOOK_GHOSTWRITER ? null : value })}>
+          <Select value={ghostwriter ?? BOOK_GHOSTWRITER} disabled={locked} onValueChange={(value) => props.onEdit(number, { ghostwriter: value === BOOK_GHOSTWRITER ? null : value })}>
             <SelectTrigger className="h-9" aria-label={t("outline.entry.ghostwriter", { number })}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={BOOK_GHOSTWRITER}>{t("outline.entry.ghostwriterDefault")}</SelectItem>
@@ -150,6 +205,7 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
           data-outline-field="body"
           aria-label={t("outline.entry.body", { number })}
           value={body}
+          readOnly={locked}
           minRows={3}
           maxHeight={480}
           onChange={(event) => props.onEdit(number, { body: event.target.value })}
@@ -158,7 +214,11 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
         />
       </div>
 
-      <DesignSection number={number} design={entry.design} draft={draft?.design} busy={busy} onChange={(design) => props.onEdit(number, { design })} />
+      <DesignSection number={number} design={entry.design} draft={draft?.design} busy={busy || locked} onChange={(design) => props.onEdit(number, { design })} />
+
+      {locked && <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{t("environments.consolidation.readOnly")}</p>}
+
+      {props.renderInstructions?.(number)}
 
       {(missing || status.warnings.length > 0) && (
         <ul className="space-y-1 text-xs text-amber-800 dark:text-amber-300">

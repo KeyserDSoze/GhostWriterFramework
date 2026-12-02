@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EditorialRunDialog } from "@/components/editorial/EditorialRunDialog";
 import { EditorialRunView } from "@/components/editorial/EditorialRunView";
 import { EditorialStatusBadge } from "@/components/editorial/EditorialStatusBadge";
+import { ServerUpdateNotice } from "@/components/autopilot/ServerUpdateNotice";
 import { useBookAutopilotView } from "@/autopilot/hooks";
 import { LocalWorkingCopyMissingError } from "@/autopilot/browserStore";
 import { formatDate } from "@/autopilot/format";
@@ -228,6 +229,8 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
       </div>
 
       {running && <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.autopilotBusy")}</p>}
+      {/* The runs of a book hosted on the personal server start there: an older server says so once, and starts nothing until it is updated. */}
+      {book.autopilotHost === "server" && <ServerUpdateNotice className="max-w-3xl" />}
       {room && room.problems.length > 0 && <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.participantsFailed", { detail: room.problems.join("; ") })}</p>}
 
       <div ref={outcomeRef} tabIndex={-1} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

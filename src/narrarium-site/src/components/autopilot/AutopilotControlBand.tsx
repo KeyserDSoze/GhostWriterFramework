@@ -4,6 +4,7 @@ import type { AutopilotActivity, AutopilotState, AutopilotStateSummary, Autopilo
 import { chapterCycle, stepSpendOf, type ChapterCycle } from "@/autopilot/bandModel";
 import { planReviewMode } from "@/autopilot/planApprovalModel";
 import { useBookAutopilotView } from "@/autopilot/hooks";
+import { pausedOnFailure } from "@/autopilot/errorModel";
 import { retryWaitOf, type RetryWait } from "@/autopilot/retry";
 import { useAutopilotStore } from "@/autopilot/store";
 import { isProfileProblemStop } from "@/autopilot/stopReason";
@@ -12,6 +13,7 @@ import { useTextDetail } from "@/autopilot/useLiveText";
 import { AttemptNow } from "@/components/autopilot/band/Attempt";
 import { CampaignChip, CycleList, FrozenChangesChip, HostChip, PhaseList, PreviewLine, ProgressBars, SignalAge, StatusMessage, StatusPill, StepElapsed, StepNow } from "@/components/autopilot/band/parts";
 import { CostLine } from "@/components/autopilot/costs/CostLine";
+import { CheckpointLine } from "@/components/autopilot/live/CheckpointLine";
 import { LastDone } from "@/components/autopilot/live/LastDone";
 import { LiveAnnouncer, TextDetailToggle } from "@/components/autopilot/live/LiveControls";
 import { StreamLines } from "@/components/autopilot/live/StreamLines";
@@ -66,7 +68,7 @@ export function useBandModel(bookId: string): BandModel | null {
   const awaitingPlan = planReviewMode(state, control.running) !== null;
   // The message is said once, and where it is the one that tells it: a step that runs says itself, the plan that waits has its notice, a question has its card,
   // the profile files and the error have theirs, the corrections of the book that wait for the author have their panel, and a book that is complete says so in its status and its result.
-  const quiet = control.running || awaitingPlan || Boolean(summary.question) || isProfileProblemStop(summary) || status === "error" || status === "completed" || summary.campaign?.review?.bookRound?.status === "proposed";
+  const quiet = control.running || awaitingPlan || Boolean(summary.question) || isProfileProblemStop(summary) || status === "error" || pausedOnFailure(summary) || status === "completed" || summary.campaign?.review?.bookRound?.status === "proposed";
   return {
     bookId,
     bookName: book?.name ?? bookId,
@@ -167,6 +169,8 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
               {/* Which model the step asks now, beside what it costs: the two lines that say where the money goes. */}
               {full && running && !model.wait && <AttemptNow bookId={bookId} className="-mb-1.5" />}
               {full && !completed && <CostLine model={model} />}
+              {/* What the run saved last and where it is (on this device, on GitHub, on the server), and the requests that may have been billed twice. */}
+              {full && <CheckpointLine bookId={bookId} />}
               {!commands && lastDone}
             </div>
             {commands && <div className={cn("min-w-0", full ? "max-w-[22rem] space-y-3" : "border-t pt-3")}>{commands}{lastDone}</div>}
@@ -201,6 +205,7 @@ export function AutopilotBandDetails({ bookId, variant }: { bookId: string; vari
       {summary.progress.chapters > 0 && <PhaseList summary={summary} />}
       {model.cycle && <CycleList cycle={model.cycle} />}
       {!completed && <CostLine model={model} />}
+      <CheckpointLine bookId={bookId} />
     </div>
   );
 }

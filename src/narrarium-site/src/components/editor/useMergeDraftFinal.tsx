@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, FileEdit, Loader2, Sparkles, Wand2 } from "lucide-react";
+import { isMap, parseDocument } from "yaml";
+import { renderMarkdown, replaceMarkdownBody, slugToTitle, splitFrontmatter } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/use-toast";
@@ -33,14 +35,33 @@ export interface MergeContext {
 }
 
 function joinDoc(frontmatter: string, body: string): string {
-  if (!frontmatter) return `${body.trim()}\n`;
   return `${frontmatter.trimEnd()}\n\n${body.trim()}\n`;
 }
 
+/** The keys of a frontmatter block (`---…---`), or `null` when it cannot be read as a mapping of keys and values. */
+function frontmatterKeys(block: string | undefined): Record<string, unknown> | null {
+  const split = block ? splitFrontmatter(block) : null;
+  if (!split) return null;
+  const document = parseDocument(split.yaml);
+  if (document.errors.length || (document.contents !== null && !isMap(document.contents))) return null;
+  return (document.toJSON() ?? {}) as Record<string, unknown>;
+}
+
+/** The canonical keys of a scene's file that does not exist yet: a final (`chapters/…`) or a working draft (`drafts/…`). */
+function canonicalFrontmatter(path: string, title: string): Record<string, unknown> {
+  const match = /^(chapters|drafts)\/([^/]+)\/((\d{3})(?:-[^/]*)?)\.md$/.exec(path);
+  if (!match) return { title };
+  const [, folder, chapter, slot, number] = match;
+  return folder === "drafts"
+    ? { type: "paragraph-draft", id: `draft:paragraph:${chapter}:${slot}`, paragraph: `paragraph:${chapter}:${slot}`, chapter: `chapter:${chapter}`, number: Number(number), title, canon: "draft" }
+    : { type: "paragraph", id: `paragraph:${chapter}:${slot}`, chapter: `chapter:${chapter}`, number: Number(number), title };
+}
+
 /**
- * Reusable "merge draft + final" flow: runs the AI merge, shows a review dialog
- * with a diff and the model's explanation, and lets the user apply the merged
- * text to either the draft or the final file.
+ * Reusable "merge draft + final" flow: runs the AI merge, shows a review dialog with a diff and the model's explanation, and lets the user apply the
+ * merged text to either the draft or the final file. The file applied to keeps a valid frontmatter (F-W1): the page's own frontmatter for its side when
+ * it gives one that can be read, else the file's as it is written (its uid, its summary, the author's keys and comments), else — for a file that does not
+ * exist yet — the canonical keys of its kind. A file that changed since the merge was asked, or whose frontmatter cannot be read, is never written.
  */
 export function useMergeDraftFinal(ctx: MergeContext) {
   const { t } = useTranslation();
@@ -53,15 +74,22 @@ export function useMergeDraftFinal(ctx: MergeContext) {
   const [draftSnapshot, setDraftSnapshot] = useState("");
   const [finalSnapshot, setFinalSnapshot] = useState("");
   const [compareSide, setCompareSide] = useState<MergeSide>("final");
-  const targetHashesRef = useRef<Record<MergeSide, string | null>>({ draft: null, final: null });
+  const targetsRef = useRef<Record<MergeSide, { hash: string | null; title?: string }>>({ draft: { hash: null }, final: { hash: null } });
 
-  async function targetHash(src: PipelineSource, path: string): Promise<string | null> {
+  async function readTarget(src: PipelineSource, path: string): Promise<{ content: string; hash: string } | null> {
     try {
-      return await sha256Text((await readFileWithSha(src.token, src.owner, src.repo, src.branch, path)).content);
+      const { content } = await readFileWithSha(src.token, src.owner, src.repo, src.branch, path);
+      return { content, hash: await sha256Text(content) };
     } catch (error) {
       if (isGitHubFileNotFoundError(error)) return null;
       throw error;
     }
+  }
+
+  async function targetState(src: PipelineSource, path: string): Promise<{ hash: string | null; title?: string }> {
+    const file = await readTarget(src, path);
+    const title = file ? frontmatterKeys(file.content)?.title : undefined;
+    return { hash: file?.hash ?? null, ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}) };
   }
 
   async function run() {
@@ -80,8 +108,8 @@ export function useMergeDraftFinal(ctx: MergeContext) {
     setOpen(true);
     setLoading(true);
     try {
-      const [draftHash, finalHash] = await Promise.all([targetHash(src, ctx.draftPath), targetHash(src, ctx.finalPath)]);
-      targetHashesRef.current = { draft: draftHash, final: finalHash };
+      const [draft, final] = await Promise.all([targetState(src, ctx.draftPath), targetState(src, ctx.finalPath)]);
+      targetsRef.current = { draft, final };
       const result = await mergeDraftAndFinal(src, draftBody, finalBody, ctx.ghostwriterSlug);
       setMerged(result.text);
       setExplanation(result.explanation);
@@ -93,22 +121,40 @@ export function useMergeDraftFinal(ctx: MergeContext) {
     }
   }
 
+  /** The text of the file applied to (see the hook): never without a frontmatter, never losing a key it has. */
+  function contentFor(side: MergeSide, path: string, current: { content: string; hash: string } | null): string {
+    const own = side === "draft" ? ctx.getDraftFrontmatter?.() : ctx.getFinalFrontmatter?.();
+    const ownKeys = frontmatterKeys(own);
+    if (own && ownKeys && typeof ownKeys.type === "string") return joinDoc(own, merged);
+    if (current) {
+      if (splitFrontmatter(current.content)) {
+        if (!frontmatterKeys(current.content)) throw new Error(t("merge.unreadable", { path }));
+        return replaceMarkdownBody(current.content, merged);
+      }
+    }
+    const fallback = side === "draft" ? ctx.defaultDraftFrontmatter?.() : ctx.defaultFinalFrontmatter?.();
+    if (fallback && frontmatterKeys(fallback)) return joinDoc(fallback, merged);
+    const other = targetsRef.current[side === "draft" ? "final" : "draft"].title ?? targetsRef.current[side].title;
+    const slot = (path.split("/").pop() ?? "").replace(/\.md$/i, "");
+    return renderMarkdown(canonicalFrontmatter(path, other ?? slugToTitle(slot)), merged);
+  }
+
   async function apply(side: MergeSide) {
     const src = ctx.buildSource();
     if (!src || !merged.trim()) return;
     const path = side === "draft" ? ctx.draftPath : ctx.finalPath;
     if (!path) return;
-    const existingFm = side === "draft" ? ctx.getDraftFrontmatter?.() : ctx.getFinalFrontmatter?.();
-    const fallbackFm = side === "draft" ? ctx.defaultDraftFrontmatter?.() : ctx.defaultFinalFrontmatter?.();
-    const frontmatter = existingFm || fallbackFm || "";
     setApplying(true);
     try {
-      await mutateTextFilesAtomically(src.token, src.owner, src.repo, src.branch, [{ path, content: joinDoc(frontmatter, merged), expectedCurrentHash: targetHashesRef.current[side] }], `Merge draft and final into ${side} ${path}`);
+      const expected = targetsRef.current[side].hash;
+      const current = await readTarget(src, path);
+      if ((current?.hash ?? null) !== expected) throw new Error(t("merge.changedSince", { path }));
+      await mutateTextFilesAtomically(src.token, src.owner, src.repo, src.branch, [{ path, content: contentFor(side, path, current), expectedCurrentHash: expected }], `Merge draft and final into ${side} ${path}`);
       toast({ title: side === "draft" ? t("merge.appliedToDraft") : t("merge.appliedToFinal") });
       ctx.onApplied?.(side, merged);
       setOpen(false);
     } catch (err) {
-      toast({ title: t("common.saveFailed"), description: String(err), variant: "destructive" });
+      toast({ title: t("common.saveFailed"), description: err instanceof Error ? err.message : String(err), variant: "destructive" });
     } finally {
       setApplying(false);
     }

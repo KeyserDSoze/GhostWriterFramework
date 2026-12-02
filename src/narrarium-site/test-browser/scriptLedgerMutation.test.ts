@@ -93,4 +93,27 @@ describe("canonical script mutation planning", () => {
       checks: [expect.objectContaining({ severity: "error", code: "assertion-failed", path: artifact.path })],
     });
   });
+
+  it("F-S3: an error in another script never blocks saving this one, and a script keeps the problems it already had while another block is edited", async () => {
+    const broken = script("001-one", 2, "Broken", "@assert{door=open}\n@scene_goal{Wait}\n@pov{character:a}");
+    const artifact = script("001-one", 1, "Opening");
+    const files = [chapter("001-one", 1), { path: broken.path, content: broken.content }, { path: artifact.path, content: artifact.content }];
+    const saved = await planCanonicalScriptMutation(files, [{ path: artifact.path, content: artifact.content.replace("Plan the scene beats here", "Mira opens the door") }]);
+    expect(saved.result.changedPaths).toEqual([artifact.path, "state/script-ledger.md"]);
+    expect(saved.result.errorCount).toBe(1);
+
+    const edited = await planCanonicalScriptMutation(files, [{ path: broken.path, content: broken.content.replace("@scene_goal{Wait}", "@scene_goal{Wait for the door}") }]);
+    expect(edited.result.changedPaths).toContain(broken.path);
+    const fixed = await planCanonicalScriptMutation(files, [{ path: broken.path, content: broken.content.replace("@assert{door=open}\n", "") }]);
+    expect(fixed.result.errorCount).toBe(0);
+  });
+
+  it("F-S3: a new problem is refused with its file line, the old ones are not", async () => {
+    const artifact = script("001-one", 1, "Opening");
+    const files = [chapter("001-one", 1), { path: artifact.path, content: artifact.content }];
+    await expect(planCanonicalScriptMutation(files, [{ path: artifact.path, content: artifact.content.replace("[Plan the scene beats here]", "@pov character:b") }])).rejects.toMatchObject({
+      name: "ScriptLedgerValidationError",
+      checks: [expect.objectContaining({ code: "invalid-command-syntax", path: artifact.path, line: expect.any(Number) })],
+    });
+  });
 });

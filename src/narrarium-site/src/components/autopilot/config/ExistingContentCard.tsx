@@ -82,21 +82,21 @@ export function ExistingContentCard({ value, onChange, disabled, chapters = [] }
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
             <label className="space-y-1 text-xs">
               <span className="block font-medium">{t("existingContent.chapters.chapter")}</span>
-              <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={chapter} onChange={(event) => setChapter(event.target.value)}>
+              <select className="h-9 w-full rounded-md border border-field bg-background px-2 text-sm" value={chapter} onChange={(event) => setChapter(event.target.value)}>
                 <option value="">—</option>
                 {chapters.map((entry) => <option key={entry.number} value={entry.number}>{t("existingContent.chapters.item", { number: entry.number, title: entry.title })}</option>)}
               </select>
             </label>
             <label className="space-y-1 text-xs">
               <span className="block font-medium">{t("existingContent.chapters.synopsis")}</span>
-              <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={synopsisOverride} onChange={(event) => setSynopsisOverride(event.target.value)}>
+              <select className="h-9 w-full rounded-md border border-field bg-background px-2 text-sm" value={synopsisOverride} onChange={(event) => setSynopsisOverride(event.target.value)}>
                 <option value="">{t("existingContent.chapters.asBook")}</option>
                 {EXISTING_CONTENT_POLICIES.map((policy) => <option key={policy} value={policy}>{t(`existingContent.policy.${policy}`)}</option>)}
               </select>
             </label>
             <label className="space-y-1 text-xs">
               <span className="block font-medium">{t("existingContent.chapters.prose")}</span>
-              <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={proseOverride} onChange={(event) => setProseOverride(event.target.value)}>
+              <select className="h-9 w-full rounded-md border border-field bg-background px-2 text-sm" value={proseOverride} onChange={(event) => setProseOverride(event.target.value)}>
                 <option value="">{t("existingContent.chapters.asBook")}</option>
                 {EXISTING_CONTENT_POLICIES.map((policy) => <option key={policy} value={policy}>{t(`existingContent.policy.${policy}`)}</option>)}
               </select>

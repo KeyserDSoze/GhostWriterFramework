@@ -138,7 +138,7 @@ export function SandboxRuns({ book, branch, sandboxId, active, language, runs, o
   ] : []), [room]);
 
   const continueRun = (run: SandboxRunUsage) => {
-    startAlternativeDrive({ book, branch, sandboxId, runId: run.runId, language: ui, resume: run.status === "paused" });
+    startAlternativeDrive({ book, branch, sandboxId, runId: run.runId, language: ui, resume: run.status === "paused" || run.status === "awaiting_agent" });
   };
 
   return (
@@ -180,8 +180,8 @@ export function SandboxRuns({ book, branch, sandboxId, active, language, runs, o
                     {run.problem && <p className="break-words text-xs text-destructive">{t("sandbox.runs.unreadable", { detail: run.problem })}</p>}
                   </div>
                   {!ended && !here && active && (
-                    <Button type="button" size="sm" variant="outline" className={`${WRAP} sm:shrink-0`} disabled={driving} aria-label={t("sandbox.item.named", { action: run.status === "paused" ? t("sandbox.runs.resume") : t("sandbox.runs.continue"), title: run.runId })} onClick={() => continueRun(run)}>
-                      <Play aria-hidden="true" />{run.status === "paused" ? t("sandbox.runs.resume") : t("sandbox.runs.continue")}
+                    <Button type="button" size="sm" variant="outline" className={`${WRAP} sm:shrink-0`} disabled={driving} aria-label={t("sandbox.item.named", { action: run.status === "paused" || run.status === "awaiting_agent" ? t("sandbox.runs.resume") : t("sandbox.runs.continue"), title: run.runId })} onClick={() => continueRun(run)}>
+                      <Play aria-hidden="true" />{run.status === "paused" || run.status === "awaiting_agent" ? t("sandbox.runs.resume") : t("sandbox.runs.continue")}
                     </Button>
                   )}
                 </li>

@@ -21,6 +21,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { ServerAddressError, validateServerAddress } from "@/autopilot/serverAddress";
 import { useServerConnection } from "@/autopilot/serverConnection";
+import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
+import { ServerUpdateNotice } from "@/components/autopilot/ServerUpdateNotice";
 import { ServerIdentityError, probeServerIdentity, shortFingerprint, verifiedServer } from "@/autopilot/serverIdentity";
 import type { ServerConnectionStatus } from "@/autopilot/store";
 import { formatDateTime } from "@/autopilot/format";
@@ -331,6 +333,13 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
   // Secrets go only to a server that proved the pinned identity: the live connection is online.
   const identityVerified = online && !addressProblem && Boolean(connection.fingerprint);
   const sendBlocked = configured && !identityVerified;
+  // A server older than this release: its notice holds the updater, and the card of the updates does not offer it twice.
+  const updateRequired = online && serverNeedsUpdate(server.info);
+  const updateButton = updates?.latestVersion && (updates.canRequest || updating) ? (
+    <Button className="self-start" disabled={Boolean(updating)} onClick={() => void runUpdate()}>
+      {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CircleArrowUp className="h-4 w-4" />}{t("personalServer.updates.update", { version: updates.latestVersion })}
+    </Button>
+  ) : null;
 
   return (
     <div className="space-y-6">
@@ -437,6 +446,7 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
           {server.info && <span className="text-xs text-muted-foreground">{server.info.label} · {server.info.serverVersion}</span>}
         </div>
         {server.message && server.status !== "online" && <p className="text-xs text-muted-foreground">{server.message}</p>}
+        {configured && <ServerUpdateNotice action={updateButton ?? <p className="text-xs">{t("personalServer.updateRequired.below")}</p>} />}
         {configured && (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Fingerprint className="h-3.5 w-3.5 shrink-0" />
@@ -484,11 +494,7 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
                   {t("personalServer.updates.last", { from: updates.lastUpdate.fromVersion, to: updates.lastUpdate.version, outcome: t(`personalServer.updates.outcome.${updates.lastUpdate.outcome}`), time: formatDateTime(updates.lastUpdate.at) })}
                 </p>
               )}
-              {(updates.canRequest || updating) && updates.latestVersion && (
-                <Button disabled={Boolean(updating)} onClick={() => void runUpdate()}>
-                  {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CircleArrowUp className="h-4 w-4" />}{t("personalServer.updates.update", { version: updates.latestVersion })}
-                </Button>
-              )}
+              {!updateRequired && updateButton}
             </>
           )}
         </div>

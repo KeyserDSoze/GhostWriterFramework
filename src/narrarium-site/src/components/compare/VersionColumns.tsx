@@ -19,6 +19,8 @@ const ORIGIN: Record<string, string> = {
   director: "compare.origin.director",
   author: "compare.origin.author",
   merge: "compare.origin.merge",
+  ghostwriter: "compare.origin.ghostwriter",
+  feedback: "compare.origin.feedback",
 };
 
 /** The words of who proposed a draft (of the Synopsis or of the prose). */

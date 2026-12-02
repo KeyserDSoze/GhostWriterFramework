@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, useMemo } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { renderRepositoryMarkdownHtml } from "@/markdown/safeMarkdown";
@@ -42,6 +42,12 @@ import { presentMetadata } from "@/export/metadataPresentation";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { paragraphRenameTarget } from "@/narrarium/paragraphSave";
 import { scrollBehavior } from "@/lib/motion";
+import "@/i18n/writing";
+
+/** The proposals for this scene (D11: kept apart, never over the scene or its draft), compared and chosen on the page of the scene (B26). */
+const ProseDraftsCompare = lazy(() => import("@/components/compare/ProseDraftsCompare"));
+/** The Ghostwriter's request (it carries the AI client): loaded when the author opens it. */
+const GhostwriterProposalDialog = lazy(() => import("@/components/writing/GhostwriterProposalDialog").then((module) => ({ default: module.GhostwriterProposalDialog })));
 
 // ─── Frontmatter parsing ──────────────────────────────────────────────────────
 
@@ -188,6 +194,7 @@ export function ParagraphPage() {
   const [readerHtml, setReaderHtml] = useState("");
   const [readerLoading, setReaderLoading] = useState(false);
   const [switchConfirmOpen, setSwitchConfirmOpen] = useState(false);
+  const [ghostwriterOpen, setGhostwriterOpen] = useState(false);
   const loadedTargetRef = useRef<string | null>(null);
   const auditNavigationHandledRef = useRef("");
 
@@ -272,6 +279,7 @@ export function ParagraphPage() {
   useRegisterPageActions([
     { id: "improve-paragraph", label: t("paragraph.improveAll"), icon: <Wand2 className="h-4 w-4" />, run: () => proseAssist.improve(null) },
     { id: "merge-draft-final", label: t("merge.button"), icon: <Wand2 className="h-4 w-4" />, run: () => void runMerge(), disabled: merge.busy },
+    { id: "generate-consolidated", label: t("writing.drafts.generateScene"), icon: <Wand2 className="h-4 w-4" />, run: () => setGhostwriterOpen(true), disabled: !paragraph?.draftPath },
     { id: paragraph?.auditPath ? "open-audit" : "run-audit", label: t(paragraph?.auditPath ? "audit.actions.open" : "audit.actions.run"), icon: <ShieldAlert className="h-4 w-4" />, run: () => navigate(auditActionHref) },
   ], Boolean(paragraph && book && token));
 
@@ -663,6 +671,12 @@ export function ParagraphPage() {
             <Wand2 className="mr-1 h-4 w-4" />
             {t("merge.button")}
           </Button>
+          {paragraph.draftPath && (
+            <Button className="hidden sm:inline-flex" size="sm" variant="outline" data-generate-consolidated="" onClick={() => setGhostwriterOpen(true)} disabled={saving || loading}>
+              <Wand2 className="mr-1 h-4 w-4" />
+              {t("writing.drafts.generateScene")}
+            </Button>
+          )}
           <Button asChild className="hidden sm:inline-flex" size="sm" variant="outline">
             <Link to={auditActionHref}><ShieldAlert className="mr-1 h-4 w-4" />{t(paragraph.auditPath ? "audit.actions.open" : "audit.actions.run")}</Link>
           </Button>
@@ -698,6 +712,12 @@ export function ParagraphPage() {
                 <Wand2 className="mr-2 h-4 w-4" />
                 {t("merge.button")}
               </DropdownMenuItem>
+              {paragraph.draftPath && (
+                <DropdownMenuItem onSelect={() => setGhostwriterOpen(true)} disabled={saving || loading}>
+                  <Wand2 className="mr-2 h-4 w-4" />
+                  {t("writing.drafts.generateScene")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem asChild>
                 <Link to={auditActionHref}><ShieldAlert className="mr-2 h-4 w-4" />{t(paragraph.auditPath ? "audit.actions.open" : "audit.actions.run")}</Link>
               </DropdownMenuItem>
@@ -881,6 +901,19 @@ export function ParagraphPage() {
 
       <p className="text-xs text-muted-foreground truncate">{paragraph.path}</p>
 
+      {book && (
+        <Suspense fallback={null}>
+          <ProseDraftsCompare
+            book={book}
+            branch={branch}
+            chapter={{ slug: chapter.slug, number: Number.parseInt(chapter.slug, 10) || undefined, title: chapter.title }}
+            scene={sceneSlugOfPath(paragraph.path)}
+            {...(structure?.language ? { language: structure.language } : {})}
+            onChanged={() => { loadedTargetRef.current = null; void reload(); }}
+          />
+        </Suspense>
+      )}
+
       {proseAssist.dialogs}
 
       <Dialog open={synonymOpen} onOpenChange={(next) => { if (!next) setSynonymOpen(false); }}>
@@ -922,6 +955,22 @@ export function ParagraphPage() {
         </DialogContent>
       </Dialog>
       {merge.dialog}
+      {book && ghostwriterOpen && (
+        <Suspense fallback={null}>
+        <GhostwriterProposalDialog
+          open={ghostwriterOpen}
+          onOpenChange={setGhostwriterOpen}
+          book={book}
+          branch={branch}
+          chapter={{ slug: chapter.slug, number: Number.parseInt(chapter.slug, 10) || undefined, title: chapter.title }}
+          scenes={[{ slot: sceneSlugOfPath(paragraph.path), title: paragraph.title }]}
+          source="draft"
+          ghostwriters={structure?.ghostwriters ?? []}
+          {...(structure?.language ? { language: structure.language } : {})}
+          onChanged={() => { loadedTargetRef.current = null; void reload(); }}
+        />
+        </Suspense>
+      )}
     </div>
   );
 }

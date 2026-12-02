@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { GitHubServerTokenNotice } from "@/components/book/GitHubServerTokenNotice";
 import { isHandoverCancellable, type HandoverPlan } from "@/autopilot/handover";
 import { handoverText } from "@/autopilot/handoverText";
-import type { WhereBlocker, WhereMode } from "@/autopilot/whereModel";
+import { useServerConnection } from "@/autopilot/serverConnection";
+import { serverUpdateText } from "@/autopilot/serverUpdate";
+import type { WhereBlocker, WhereMode, WhereServer } from "@/autopilot/whereModel";
 import type { BookEntry } from "@/types/settings";
 import { cn } from "@/lib/utils";
 
@@ -42,9 +44,10 @@ export const PlanLine = forwardRef<HTMLDivElement, { plan: HandoverPlan; busy: b
   );
 });
 
-/** What a blocker says, in words and, when there is one, with its action: the settings of the server for a server that is not there or not verified, the box to tick for the token. */
+/** What a blocker says, in words and, when there is one, with its action: the settings of the server for a server that is not there, not verified or too old, the box to tick for the token. */
 export function BlockedWhy({ id, blocker, onAllowGithub }: { id: string; blocker: WhereBlocker; onAllowGithub?: () => void }) {
   const { t } = useTranslation();
+  const server = useServerConnection();
   return (
     <Why id={id}>
       {blocker === "busy" ? t("autopilot.quick.where.busy")
@@ -54,6 +57,7 @@ export function BlockedWhy({ id, blocker, onAllowGithub }: { id: string; blocker
             <Button type="button" size="sm" variant="outline" className="ml-1 h-7" onClick={onAllowGithub}>{t("autopilot.where.githubConsentAllow")}</Button>
           </>
         )
+        : blocker === "outdated" ? <>{serverUpdateText(server.info?.serverVersion, t)} <Link className="underline" to="/app/settings/server">{t("personalServer.updateRequired.open")}</Link></>
         : <>{t(blocker === "no-server" ? "autopilot.where.noServer" : "autopilot.where.serverUnverified")} <Link className="underline" to="/app/settings/server">{t("personalServer.title")}</Link></>}
     </Why>
   );
@@ -102,7 +106,7 @@ function PassButtons({ book, mode, blocker, acting, running, onPass, primaryRef,
 /** The way to the server: what to send with the book, the notice about the token, and the button that moves it (stopped) or plans it (running). */
 export function ToServerPanel(props: PassProps & {
   github: boolean;
-  server: "ready" | "disabled" | "unverified";
+  server: WhereServer;
   consent: { ai: boolean; github: boolean };
   onConsent: (change: { ai?: boolean; github?: boolean }) => void;
   problem: ConsentProblem;

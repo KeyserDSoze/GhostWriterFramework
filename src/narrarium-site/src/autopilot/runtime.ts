@@ -40,8 +40,11 @@ import {
   type ServerBookStorage,
   type ServerBookSummary,
   type ServerGitHubConnection,
+  type ServerInfo,
   type ServerStreamMessage,
   type StartOptions,
+  cancelEditorialRun as cancelStoredEditorialRun,
+  type EditorialRunState,
 } from "narrarium-engine";
 import i18n from "@/i18n";
 import { localDeviceId } from "@/account/deviceIdentity";
@@ -68,6 +71,7 @@ import { AutopilotCampaignRefusedError, campaignRefusal } from "@/autopilot/camp
 import { assertGithubConflicts, githubConflictFiles, isGithubConflict, noteGithubConflict } from "@/autopilot/githubConflictsServer";
 import { RefreshCoordinator } from "@/autopilot/refreshCoordinator";
 import { ServerAddressError, validateServerAddress } from "@/autopilot/serverAddress";
+import { assertServerCurrent, serverNeedsUpdate } from "@/autopilot/serverUpdate";
 import { serverGitHubSite } from "@/autopilot/serverGitHub";
 import { ServerIdentityError, verifiedServer, type VerifiedServer, type VerifiedServerOptions } from "@/autopilot/serverIdentity";
 import {
@@ -853,8 +857,8 @@ export class BrowserAutopilotRuntime {
     if (budgetsApply(bookId)) await this.refresh(bookId, { join: true }).catch(() => null);
     const startOptions = startWithBudgets(book, requested, overrun);
     if (autopilotHostOf(book) === "server") {
-      // Check the server before the book's changes are handed to it.
-      await this.requireServer();
+      // Check the server before the book's changes are handed to it: one older than this release is updated first, and nothing is started on it.
+      assertServerCurrent((await this.requireServer()).info);
       const { afterRestart: _local, ...options } = startOptions;
       const { limits, ...unlimited } = options;
       const limited = hasRunLimit(limits);
@@ -977,6 +981,18 @@ export class BrowserAutopilotRuntime {
     const scope = currentRepositoryScopeIdentity();
     if (mode === "cancel") rememberRun({ bookId, scope, since: new Date().toISOString() });
     else forgetRun(scope, bookId);
+  }
+
+  /**
+   * Cancel an editorial run (the Studio's «Cancel», D13/B63). When this tab's autopilot carries the run out now, the step is stopped at once: the calls on their way
+   * are aborted and nothing of them is saved or applied. Otherwise the cancellation is written in the book (with what the run's saved replies cost), and an
+   * autopilot that carries the run out elsewhere sees it at its next step. `null` when the book has no such run.
+   */
+  async cancelEditorialRun(bookId: string, runId: string): Promise<EditorialRunState | null> {
+    const book = findBook(bookId);
+    const session = this.sessions.get(book.id)?.session;
+    if (autopilotHostOf(book) === "browser" && session?.running) return session.cancelEditorialRun(runId);
+    return cancelStoredEditorialRun(createBrowserBookStore(book, resolveBookBranch(book)), runId, new Date());
   }
 
   /**
@@ -1381,8 +1397,9 @@ export class BrowserAutopilotRuntime {
   private async moveToServerNow(bookId: string, consent: { sendAiConfiguration: boolean; sendGitHubToken: boolean; githubAuth?: "connection" }): Promise<void> {
     const book = findBook(bookId);
     if (!hasServer(this.currentConnection())) throw new AutopilotSetupError("no-server");
-    // The AI keys and the GitHub token are sent only to a server that proved the identity this device paired with.
-    const { client: aiClient } = await this.requireServer();
+    // The AI keys and the GitHub token are sent only to a server that proved the identity this device paired with, and a book goes only to a server recent enough to run it.
+    const { client: aiClient, info } = await this.requireServer();
+    assertServerCurrent(info);
     const branch = resolveBookBranch(book);
     if (consent.sendAiConfiguration) await aiClient.putAiConfig(pickAiRuntimeConfig(settings()));
     let storage: ServerBookStorage = { kind: "local" };
@@ -1832,9 +1849,11 @@ export class BrowserAutopilotRuntime {
   /**
    * The finished tasks of the books that run on the personal server are copied to this device (it keeps the messages of every book, whoever ran it): once the server is
    * attached, to catch up with what ran while this browser was away, and when a run ends. Only the tab that follows the server does it. A copy that
-   * fails is the next one's to finish; a book whose recording is off on this device is left alone.
+   * fails is the next one's to finish; a book whose recording is off on this device is left alone; a server older than this release is asked nothing until it is
+   * updated (`serverNeedsUpdate`), and the first connection after the update catches up.
    */
-  private copyHostedCalls(api: NarrariumServerClient, reason: "open" | "run-ended", only?: string): void {
+  private copyHostedCalls(api: NarrariumServerClient, info: Pick<ServerInfo, "serverVersion">, reason: "open" | "run-ended", only?: string): void {
+    if (serverNeedsUpdate(info)) return;
     const hosted = settings().books.filter((book) => autopilotHostOf(book) === "server" && (only === undefined || book.id === only));
     for (const book of hosted) void copyServerCalls(book.id, api, reason).catch(() => undefined);
   }
@@ -1842,8 +1861,8 @@ export class BrowserAutopilotRuntime {
   /** A run of a book on the server ended: its tasks are copied once the server has saved them. */
   private async copyCallsAfterRun(bookId: string): Promise<void> {
     try {
-      const { client } = await this.connect({});
-      this.copyHostedCalls(client, "run-ended", bookId);
+      const { client, info } = await this.connect({});
+      this.copyHostedCalls(client, info, "run-ended", bookId);
     } catch {
       // The next time the server is attached it catches up.
     }
@@ -1899,7 +1918,7 @@ export class BrowserAutopilotRuntime {
           if (!signal.aborted) this.publish(stream, { updates });
         }).catch(() => undefined);
         this.applyServerBooks(books);
-        this.copyHostedCalls(client, "open");
+        this.copyHostedCalls(client, info, "open");
         if (connectedBefore) this.afterReconnect(stream, heardBefore, books);
         connectedBefore = true;
         lost = true;
@@ -2040,8 +2059,10 @@ export class BrowserAutopilotRuntime {
    */
   private async prepareHandoverMove(bookId: string, to: HandoverSide, consent?: HandoverConsent): Promise<void> {
     const book = findBook(bookId);
-    const { client } = await this.requireServer();
+    const { client, info } = await this.requireServer();
     if (to !== "server") return;
+    // A server older than this release takes no run: refused before anything is paused.
+    assertServerCurrent(info);
     if (consent?.sendAiConfiguration !== true && (await client.aiStatus()).configured !== true) throw new HandoverConsentError("ai");
     if (bookStorageMode(book) === "github") {
       const store = useAutopilotStore.getState();

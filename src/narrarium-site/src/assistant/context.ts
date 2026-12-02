@@ -15,6 +15,9 @@ export type AppRouteContext =
   | { kind: "book-auditors"; bookId: string }
   | { kind: "book-annotations"; bookId: string }
   | { kind: "book-outline"; bookId: string; view?: "bible" | "studio" | "network" | "memory" }
+  /** The hubs of the Scripting and of the Writing environments (the Scripts and the prose of every chapter). */
+  | { kind: "book-scripting"; bookId: string }
+  | { kind: "book-writing"; bookId: string }
   | { kind: "book-autopilot"; bookId: string }
   | { kind: "book-autopilot-settings"; bookId: string }
   | { kind: "book-director"; bookId: string }
@@ -92,6 +95,13 @@ export function parseAppRoute(pathname: string): AppRouteContext {
 
   match = /^\/app\/books\/([^/]+)\/planning(?:\/(bible|studio|network|memory))?$/.exec(clean);
   if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]), ...(match[2] ? { view: match[2] as "bible" | "studio" | "network" | "memory" } : {}) };
+
+  match = /^\/app\/books\/([^/]+)\/(scripting|writing)$/.exec(clean);
+  if (match) return { kind: match[2] === "scripting" ? "book-scripting" : "book-writing", bookId: decodeURIComponent(match[1]) };
+
+  // The Scripts of a chapter, in Scripting, are a page of that chapter.
+  match = /^\/app\/books\/([^/]+)\/scripting\/([^/]+)$/.exec(clean);
+  if (match) return { kind: "chapter", bookId: decodeURIComponent(match[1]), chapterId: decodeURIComponent(match[2]) };
 
   match = /^\/app\/books\/([^/]+)\/autopilot$/.exec(clean);
   if (match) return { kind: "book-autopilot", bookId: decodeURIComponent(match[1]) };
@@ -443,6 +453,8 @@ export function buildContextTitle(
     case "book-auditors": return "Auditors";
     case "book-annotations": return "Annotations of the book";
     case "book-outline": return route.view === "bible" ? "Story Bible" : route.view === "studio" ? "Planning Studio" : route.view === "network" ? "Narrative network" : route.view === "memory" ? "Editorial memory" : "Synopsis";
+    case "book-scripting": return "Scripting";
+    case "book-writing": return "Writing";
     case "book-autopilot": return "Autopilot";
     case "book-autopilot-settings": return "Autopilot configuration";
     case "book-director": return "Director";
@@ -497,6 +509,8 @@ export function buildContextSummary(
   switch (route.kind) {
     case "book": return `Book context for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-dashboard": return `Dashboard for ${structure?.title ?? book?.name ?? "book"}.`;
+    case "book-scripting": return `The Scripting environment of ${structure?.title ?? book?.name ?? "book"}: every chapter with the state of its Scripts.`;
+    case "book-writing": return `The Writing environment of ${structure?.title ?? book?.name ?? "book"}: every chapter with the state of its drafts and its prose.`;
     case "book-auditors": return `The auditors of ${structure?.title ?? book?.name ?? "book"}: the editorial checks (the Custodians included) with their mandate, scope and evidence, the book's changes of them (auditors/<slug>.md) and the evaluation style as the editorial evaluation.`;
     case "book-saga": return `The saga ${structure?.title ?? book?.name ?? ""}: its volumes in reading order (saga.md), its shared canon and decisions, which every volume inherits.`;
     case "book-annotations": return `The annotations of ${structure?.title ?? book?.name ?? "book"}: the passages the author marked while reading, with their tags, notes and status (open, later, handled, dismissed), by chapter. Nothing is changed without the author.`;
@@ -560,7 +574,7 @@ function buildNoteTargetPath(route: AppRouteContext, chapter: Chapter | null): s
   if (route.kind === "chapter" || route.kind === "paragraph" || route.kind === "chapter-workspace" || route.kind === "paragraph-workspace" || route.kind === "chapter-audit" || route.kind === "paragraph-audit") {
     return chapter ? `drafts/${chapter.slug}/notes.md` : null;
   }
-  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-auditors" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-wildcards" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
+  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-auditors" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-scripting" || route.kind === "book-writing" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-wildcards" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
     return "notes.md";
   }
   return null;

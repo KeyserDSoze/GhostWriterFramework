@@ -51,6 +51,8 @@ import { PendingReviews } from "@/components/autopilot/PendingReviews";
 import { BookRoundSlot } from "@/components/autopilot/BookRoundSlot";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { BlockedWhy, ToBrowserPanel, ToServerPanel, Why, type ConsentProblem, type GithubVia } from "@/components/autopilot/WherePanels";
+import { ServerUpdateNotice } from "@/components/autopilot/ServerUpdateNotice";
+import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
 import { isHandoverConsentError, type HandoverRequest } from "@/autopilot/handover";
 import { activePlan, radiosBlocker, syncBlocker, whereMove, type WhereMode } from "@/autopilot/whereModel";
 import { ErrorPanel } from "@/components/autopilot/ErrorPanel";
@@ -519,15 +521,17 @@ export function WhereCard({ book, running, quiet = false }: { book: BookEntry; r
   const [consentAi, setConsentAi] = useState(true);
   const [consentGithub, setConsentGithub] = useState(true);
   const github = bookStorageMode(book) === "github";
-  // Online means the server proved the identity pinned in the settings: only then does a book (with its keys and tokens) move there.
+  // Online means the server proved the identity pinned in the settings: only then does a book (with its keys and tokens) move there. A server older than this release
+  // takes no book: the way to it is closed with the notice that asks to update it (`outdated`), and it is asked nothing for the move.
   const serverReady = server.status === "online";
+  const outdated = serverReady && serverNeedsUpdate(server.info);
   const serverBook = view.server;
   useEffect(() => setChoice(host), [host]);
   // How a GitHub book signs in to GitHub on the server. The server's own GitHub connection is read when the author is looking at the way to the server for this book (or at a book that already
   // runs there on it), never when the page mounts, and chosen by default once it is connected: the owner connected it explicitly, and no copy of the token is sent.
   const [via, setVia] = useState<"connection" | "token" | null>(null);
   const onConnectionHere = host === "server" && serverBook?.githubAuth === "connection";
-  const gh = useServerGitHub({ active: github && serverReady && ((choice === "server" && host === "browser") || onConnectionHere) });
+  const gh = useServerGitHub({ active: github && serverReady && !outdated && ((choice === "server" && host === "browser") || onConnectionHere) });
   const ghConnected = isServerGitHubConnected(gh.connection);
   const useConnection = github && ghConnected && (via ?? "connection") === "connection";
   const githubVia: GithubVia = { connected: ghConnected, chosen: useConnection, ...(gh.connection?.login ? { login: gh.connection.login } : {}), hint: gh.offer !== "ready" ? null : gh.connection?.state === "disconnected" ? "connect" : gh.connection?.state === "needs-reconnect" ? "lost" : null };
@@ -564,7 +568,7 @@ export function WhereCard({ book, running, quiet = false }: { book: BookEntry; r
     target.scrollIntoView?.({ block: "center" });
     target.focus({ preventScroll: true });
   });
-  const where = whereMove({ choice, host, running, busy: busy !== null, plan, server: serverReady ? "ready" : server.status === "disabled" ? "disabled" : "unverified", github, consentGithub, serverHasGithubToken: Boolean(serverBook?.hasGithubToken), githubConnection: useConnection, intent });
+  const where = whereMove({ choice, host, running, busy: busy !== null, plan, server: serverReady ? (outdated ? "outdated" : "ready") : server.status === "disabled" ? "disabled" : "unverified", github, consentGithub, serverHasGithubToken: Boolean(serverBook?.hasGithubToken), githubConnection: useConnection, intent });
   const radiosOff = radiosBlocker({ busy: busy !== null });
   const syncOff = syncBlocker({ busy: busy !== null, server: serverReady ? "ready" : server.status === "disabled" ? "disabled" : "unverified" });
   const acting = busy === "move" || busy === "handover";
@@ -657,10 +661,12 @@ export function WhereCard({ book, running, quiet = false }: { book: BookEntry; r
       </div>
       {radiosOff && <Why id={`where-radios-${book.id}`}>{t("autopilot.quick.where.busy")}</Why>}
       {choice === "server" && host === "browser" && (
-        <ToServerPanel {...panelProps} github={github} server={serverReady ? "ready" : server.status === "disabled" ? "disabled" : "unverified"} consent={{ ai: consentAi, github: consentGithub }} onConsent={(change) => { if (change.ai !== undefined) setConsentAi(change.ai); if (change.github !== undefined) setConsentGithub(change.github); setProblem(null); }} problem={problem} githubVia={githubVia} onVia={(next) => { setVia(next); if (next === "token") setConsentGithub(true); setProblem(null); }} />
+        <ToServerPanel {...panelProps} github={github} server={serverReady ? (outdated ? "outdated" : "ready") : server.status === "disabled" ? "disabled" : "unverified"} consent={{ ai: consentAi, github: consentGithub }} onConsent={(change) => { if (change.ai !== undefined) setConsentAi(change.ai); if (change.github !== undefined) setConsentGithub(change.github); setProblem(null); }} problem={problem} githubVia={githubVia} onVia={(next) => { setVia(next); if (next === "token") setConsentGithub(true); setProblem(null); }} />
       )}
       {host === "server" && (
         <div className="space-y-2">
+          {/* A server older than this release: nothing starts on it until it is updated; the way back to this browser stays open. */}
+          <ServerUpdateNotice />
           {serverBook ? (
             <p className="text-xs text-muted-foreground">{t("autopilot.where.serverBook", { status: serverBook.autopilot ? t(`autopilot.status.${serverBook.autopilot.status}`) : t("autopilot.notStarted") })}{serverBook.lastSync ? ` · ${serverBook.lastSync.message}` : ""}</p>
           ) : serverReady ? (

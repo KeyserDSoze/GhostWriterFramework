@@ -172,6 +172,34 @@ describe("the line that says which candidate the step asks now", () => {
     expect((lineOf()?.querySelector("[data-attempt-badge]") as HTMLElement).className).not.toMatch(/amber/);
   });
 
+  it("says a retry of the same candidate apart, as its policy counts it: «retry 2/3» beside the candidate, which is still the attempt it was, so that the two numbers never mix", async () => {
+    seedRun(withTrying({ ...PRIMARY, retry: { number: 2, of: 3 } }));
+    render(<AttemptNow bookId={BOOK} />);
+    const line = lineOf() as HTMLElement;
+    expect(line.querySelector("[data-attempt-badge]")).toHaveTextContent("Primary");
+    expect(line.querySelector("[data-attempt-retry]")).toHaveTextContent(t("autopilot.band.attempt.retry", { retry: 2, retries: 3 }));
+    expect(line.querySelector("[data-attempt-retry]")).toHaveTextContent("retry 2/3");
+    expect(line.querySelector("[data-attempt-count]"), "the first candidate: no attempt number").toBeNull();
+    // A fallback asked again: its place in the route and its retry, each with its own number.
+    cleanup();
+    seedRun(withTrying({ ...FALLBACK, retry: { number: 1, of: 2 } }));
+    render(<AttemptNow bookId={BOOK} />);
+    expect(lineOf()?.querySelector("[data-attempt-count]")).toHaveTextContent("attempt 2/3");
+    expect(lineOf()?.querySelector("[data-attempt-retry]")).toHaveTextContent("retry 1/2");
+    // A request that is not a retry says none.
+    cleanup();
+    seedRun(withTrying(FALLBACK));
+    render(<AttemptNow bookId={BOOK} />);
+    expect(lineOf()?.querySelector("[data-attempt-retry]")).toBeNull();
+    // In Italian.
+    await act(async () => { await i18n.changeLanguage("it"); });
+    cleanup();
+    seedRun(withTrying({ ...PRIMARY, retry: { number: 2, of: 3 } }));
+    render(<AttemptNow bookId={BOOK} />);
+    expect(lineOf()?.querySelector("[data-attempt-retry]")).toHaveTextContent(t("autopilot.band.attempt.retry", { retry: 2, retries: 3 }));
+    expect(t("autopilot.band.attempt.retry", { retry: 2, retries: 3 })).not.toBe("retry 2/3");
+  });
+
   it.each([
     ["low", "Thinking: Low"],
     ["medium", "Thinking: Medium"],

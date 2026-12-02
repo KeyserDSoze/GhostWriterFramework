@@ -76,6 +76,12 @@ export function GlobalContextMenu() {
   const [imageOpen, setImageOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const openAtRef = useRef<(x: number, y: number, target: EventTarget | null) => boolean>(() => false);
+  /** Where the focus was when the menu opened: it goes back there when the menu is closed with Escape. */
+  const invokerRef = useRef<HTMLElement | null>(null);
+  /** The menu was just opened from the keyboard: the browser's own context menu event that may follow the key is not a second opening. */
+  const keyboardOpenedAt = useRef(0);
+  /** The focus goes to the first item once the menu is drawn. */
+  const focusFirst = useRef(false);
 
   // Book context for the "Open dossier" action.
   const { toast } = useToast();
@@ -160,6 +166,9 @@ export function GlobalContextMenu() {
     const width = 234;
     const left = Math.min(x, window.innerWidth - width - pad);
     const top = Math.min(y, window.innerHeight - 320 - pad);
+    const active = document.activeElement;
+    invokerRef.current = active instanceof HTMLElement && active !== document.body && !menuRef.current?.contains(active) ? active : editable;
+    focusFirst.current = true;
     setMenu({ open: true, x: Math.max(pad, left), y: Math.max(pad, top), editable, prose: editable ? forElement(editable) : undefined, selection: sel, extensions });
     setShowHistory(false);
     setCustomSubmenuOpen(false);
@@ -178,12 +187,35 @@ export function GlobalContextMenu() {
   useEffect(() => {
     const onContextMenu = (e: MouseEvent) => {
       if ((e.target as HTMLElement)?.closest?.("[data-no-context-menu]")) return;
+      if (Date.now() - keyboardOpenedAt.current < 600) {
+        e.preventDefault();
+        return;
+      }
       const opened = openAtRef.current(e.clientX, e.clientY, e.target);
       if (opened) { e.preventDefault(); e.stopPropagation(); }
     };
     document.addEventListener("contextmenu", onContextMenu, true);
     return () => document.removeEventListener("contextmenu", onContextMenu, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Keyboard: Shift+F10 or the Menu key open the menu on the focused element (the browser's own menu does not) ─────────
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu")) return;
+      const target = document.activeElement;
+      if (target instanceof HTMLElement && target.closest("[data-no-context-menu]")) return;
+      const rect = target instanceof HTMLElement && target !== document.body ? target.getBoundingClientRect() : null;
+      const x = rect ? rect.left + Math.min(24, rect.width / 2) : 16;
+      const y = rect ? rect.top + Math.min(rect.height, 28) : 16;
+      if (openAtRef.current(x, y, target)) {
+        keyboardOpenedAt.current = Date.now();
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   // ── Mobile/touch: floating action button on text selection ─────────────────
@@ -196,8 +228,9 @@ export function GlobalContextMenu() {
       const active = document.activeElement;
       const editable = isEditable(active) ? active : null;
 
-      // Editable field with a selected range
-      if (editable && (editable.selectionEnd ?? 0) > (editable.selectionStart ?? 0)) {
+      // Editable field with a selected range, or a field with actions of its own (an entry of the Synopsis, a text of prose): on a touch screen the
+      // menu of such a field is reached without selecting text.
+      if (editable && ((editable.selectionEnd ?? 0) > (editable.selectionStart ?? 0) || forElement(editable))) {
         const rect = editable.getBoundingClientRect();
         setFab({ x: Math.min(rect.right - 24, window.innerWidth - 60), y: Math.max(56, rect.top - 8), editable });
         return;
@@ -220,9 +253,13 @@ export function GlobalContextMenu() {
     const onSelectionChange = () => window.setTimeout(update, 0);
     const onScroll = () => setFab(null);
     document.addEventListener("selectionchange", onSelectionChange);
+    document.addEventListener("focusin", onSelectionChange);
+    document.addEventListener("focusout", onSelectionChange);
     window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("selectionchange", onSelectionChange);
+      document.removeEventListener("focusin", onSelectionChange);
+      document.removeEventListener("focusout", onSelectionChange);
       window.removeEventListener("scroll", onScroll, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -246,6 +283,13 @@ export function GlobalContextMenu() {
     };
   }, [menu.open]);
 
+  // Once the menu is drawn, the focus goes to its first item: the keyboard moves from there (`onMenuKeyDown`).
+  useLayoutEffect(() => {
+    if (!menu.open || !focusFirst.current) return;
+    focusFirst.current = false;
+    menuItems(menuRef.current)[0]?.focus({ preventScroll: true });
+  }, [menu.open]);
+
   // After the menu renders, nudge it up/left if it overflows the viewport.
   useLayoutEffect(() => {
     if (!menu.open || !menuRef.current) return;
@@ -262,6 +306,34 @@ export function GlobalContextMenu() {
   const close = () => {
     setCustomSubmenuOpen(false);
     setMenu(CLOSED);
+  };
+
+  /** Closes the menu and gives the focus back to where it was when the menu opened. */
+  const closeAndReturn = () => {
+    const invoker = invokerRef.current;
+    close();
+    if (invoker?.isConnected) invoker.focus({ preventScroll: true });
+  };
+
+  /** The keys of a menu (WAI-ARIA): the arrows move between the items and go round, Home and End go to the first and the last, Escape closes it. */
+  const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeAndReturn();
+      return;
+    }
+    const items = menuItems(menuRef.current);
+    if (!items.length) return;
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === "ArrowDown" ? items[(index + 1) % items.length]
+      : event.key === "ArrowUp" ? items[index <= 0 ? items.length - 1 : index - 1]
+        : event.key === "Home" ? items[0]
+          : event.key === "End" ? items[items.length - 1]
+            : undefined;
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
   };
 
   const replaceSelection = (text: string) => {
@@ -373,21 +445,27 @@ export function GlobalContextMenu() {
       {menu.open && (
         <div
           ref={menuRef}
+          role="menu"
+          aria-label={t("ctx.menuLabel")}
+          aria-orientation="vertical"
           data-no-context-menu
           // Not overflow-hidden: the submenus (custom actions, Annotate) open beside the menu and would be cut off.
           className="fixed z-[70] w-[234px] rounded-xl border border-layer bg-popover p-1 text-popover-foreground shadow-2xl"
           style={{ left: menu.x, top: menu.y }}
           onContextMenu={(e) => e.preventDefault()}
+          onKeyDown={onMenuKeyDown}
         >
           {showHistory ? (
             <div className="max-h-72 overflow-auto">
-              <button className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent" onClick={() => setShowHistory(false)}>← {t("ctx.back")}</button>
+              <button role="menuitem" tabIndex={-1} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-none" onClick={() => setShowHistory(false)}>← {t("ctx.back")}</button>
               {items.length === 0 ? (
                 <p className="px-3 py-3 text-xs text-muted-foreground">{t("ctx.noHistory")}</p>
               ) : items.map((entry) => (
                 <button
                   key={entry.id}
-                  className="block w-full truncate rounded-lg px-2.5 py-2 text-left text-sm hover:bg-accent disabled:opacity-40"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className="block w-full truncate rounded-lg px-2.5 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-40"
                   disabled={!menu.editable}
                   onClick={() => { replaceSelection(entry.text); close(); }}
                   title={entry.text}
@@ -518,13 +596,20 @@ export function GlobalContextMenu() {
   );
 }
 
+/** The items the keyboard moves between: every enabled button of the menu (its items, and the ones a page adds to it). */
+function menuItems(menu: HTMLElement | null): HTMLElement[] {
+  return menu ? Array.from(menu.querySelectorAll<HTMLButtonElement>("button")).filter((button) => !button.disabled) : [];
+}
+
 function MenuItem({ icon, label, shortcut, trailing, onClick, disabled }: { icon: React.ReactNode; label: string; shortcut?: string; trailing?: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
+      role="menuitem"
+      tabIndex={-1}
       disabled={disabled}
       onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
     >
       <span className="shrink-0">{icon}</span>
       <span className="line-clamp-2 min-w-0 flex-1 break-words" title={label}>{label}</span>

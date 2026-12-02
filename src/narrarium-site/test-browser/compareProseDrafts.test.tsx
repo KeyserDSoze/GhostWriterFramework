@@ -4,8 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 import { chapterFreezeRecord, createEditorialRun, driveEditorialRun, keepCurrentChanges, parseMarkdown, readSynopsisCandidate, renderMarkdown, writeProseCandidate, type EditorialRunRequest } from "narrarium-engine";
 import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 
-// A draft of a chapter's prose (an editorial run's version, in the core's drafts/) next to the chapter: scene by scene, the final on the left and the draft
-// on the right. The author keeps the final, uses the draft for the whole chapter (one atomic commit, refused over a changed final or a frozen chapter) or for
+// A proposal for a chapter's prose (an editorial run's version, in its own folder: D11, never in the drafts) next to the chapter: scene by scene, the final on
+// the left and the proposal on the right. The author keeps the final, uses the draft for the whole chapter (one atomic commit, refused over a changed final or a frozen chapter) or for
 // one scene, or lets the Director choose.
 
 const mocks = vi.hoisted(() => ({
@@ -48,7 +48,7 @@ function chapterFiles(chapter: Record<string, unknown> = {}): Record<string, str
   };
 }
 
-/** A book whose chapter has a candidate in its drafts, as the end of an editorial run writes it. */
+/** A book whose chapter has a proposal of its prose, as the end of an editorial run writes it (in editorial/candidates/prose/, D11). */
 async function bookWithDraft(chapter: Record<string, unknown> = {}): Promise<MemoryBookStore> {
   const store = new MemoryBookStore(chapterFiles(chapter));
   const written = await writeProseCandidate({
@@ -59,7 +59,7 @@ async function bookWithDraft(chapter: Record<string, unknown> = {}): Promise<Mem
       { slug: "002-the-key", number: 2, title: "The key", body: DRAFT_TWO, uid: "sc-key-02" },
       { number: 3, title: "The door", body: NEW_SCENE },
     ],
-    candidateId: "cand-prose-1",
+    id: "cand-prose-1",
     run: "run-9",
     origin: "editorial",
     now: NOW,
@@ -127,7 +127,7 @@ describe.each(["en", "it"])("the draft of a chapter next to the chapter (%s)", (
     expect(left).toHaveTextContent(t("compare.prose.final"));
     expect(right).toHaveAttribute("data-version", "draft");
     expect(right).toHaveTextContent(DRAFT_ONE);
-    expect(right).toHaveTextContent(t("compare.prose.draft"));
+    expect(right).toHaveTextContent(t("compare.prose.proposal"));
     for (const column of [left, right]) expect(column.className.split(/\s+/)).toContain("min-w-0");
     expect(row("003-the-door")).toHaveAttribute("data-prose-kind", "added");
     expect(row("003-the-door")).toHaveTextContent(t("compare.prose.added"));
@@ -150,9 +150,10 @@ describe.each(["en", "it"])("the draft of a chapter next to the chapter (%s)", (
     const outcome = await present(() => document.querySelector<HTMLElement>("[data-prose-outcome='kept']"));
     expect(outcome).toHaveTextContent(t("compare.prose.outcome.kept"));
     expect(Object.fromEntries([...store.files].filter(([path]) => path.startsWith("chapters/")))).toEqual(finals);
-    const draft = parseMarkdown(store.files.get(`drafts/${SLUG}/chapter.md`)!);
-    expect(draft.frontmatter).toMatchObject({ candidate: "cand-prose-1", choice: { action: "keep_current", by: "author" } });
-    expect(store.files.get(`drafts/${SLUG}/001-arrival.md`)).toContain(DRAFT_ONE);
+    const manifest = parseMarkdown(store.files.get("editorial/candidates/prose/cand-prose-1/candidate.md")!);
+    expect(manifest.frontmatter).toMatchObject({ id: "cand-prose-1", status: "kept_current", choice: { action: "keep_current", by: "author" } });
+    expect(store.files.get("editorial/candidates/prose/cand-prose-1/001-arrival.md")).toContain(DRAFT_ONE);
+    expect([...store.files.keys()].some((path) => path.startsWith("drafts/")), "nothing goes to the working drafts").toBe(false);
     expect(mocks.complete).not.toHaveBeenCalled();
   });
 });
@@ -179,8 +180,8 @@ describe("using the draft", () => {
     expect(body(store, `chapters/${SLUG}/004-the-well.md`)).toBe("Mira looks into the well.");
     const archive = [...store.files.keys()].find((path) => path.startsWith(`history/prose/${SLUG}/001-arrival/`))!;
     expect(store.files.get(archive)).toBe(old);
-    // The draft's slot now holds the text it replaced: nothing is lost.
-    expect(body(store, `drafts/${SLUG}/001-arrival.md`)).toBe(FINAL_ONE);
+    // The previous text is archived (recoverable); the working drafts are never written by a proposal (D11).
+    expect([...store.files.keys()].some((path) => path.startsWith("drafts/"))).toBe(false);
     expect(mocks.complete).not.toHaveBeenCalled();
     expect(onChanged).toHaveBeenCalled();
   });
@@ -290,7 +291,7 @@ describe("a draft written from drafts of the Synopsis not adopted yet", () => {
     const path = [...store.files.keys()].find((entry) => entry.startsWith("editorial/candidates/synopsis/"))!;
     const upstream = readSynopsisCandidate(store.files.get(path), path).value!;
     await driveRun(store, { preset: "chapter-writing", mode: "rewrite", assumes: [upstream.id] });
-    expect(store.files.has(`drafts/${ONE}/chapter.md`)).toBe(true);
+    expect([...store.files.keys()].some((path) => /^editorial\/candidates\/prose\/[^/]+\/candidate\.md$/.test(path))).toBe(true);
     return { store, upstream };
   }
 

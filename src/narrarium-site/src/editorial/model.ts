@@ -12,13 +12,14 @@ export function roundsDone(state: EditorialRunState): number {
   return (Array.isArray(state.rounds) ? state.rounds : []).filter((round) => round.decision || round.final).length;
 }
 
-/** A run not ended and not paused: the autopilot may go on with it. */
+/** A run not ended and not waiting for the author to resume it: the autopilot may go on with it. */
 export function canContinue(state: Pick<EditorialRunState, "status">): boolean {
-  return !isEditorialRunEnded(state) && state.status !== "paused";
+  return !isEditorialRunEnded(state) && !canResume(state);
 }
 
+/** A run paused, or waiting for an agent that could not be reached (D12): «Resume» goes on from the participant that was missing, with what the others did. */
 export function canResume(state: Pick<EditorialRunState, "status">): boolean {
-  return state.status === "paused";
+  return state.status === "paused" || state.status === "awaiting_agent";
 }
 
 export function canCancel(state: Pick<EditorialRunState, "status">): boolean {

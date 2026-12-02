@@ -67,7 +67,9 @@ function serverAi(settings: AppSettings, fetchImpl: typeof fetch): AiPort {
 
 const settled = (promise: Promise<AiResponse>): Promise<Outcome> => promise.then((response) => ({ response }), (error) => ({ error }));
 
-function startHost(host: "browser" | "server", fixtures: Fixture[], settings: AppSettings, request: AiRequest, reply: ProviderReply = answer): HostRun {
+/** One call on a host. Each candidate is asked once unless the test gives a retry policy: the transport and the deadlines of one request are the subject here, not the retries. */
+function startHost(host: "browser" | "server", fixtures: Fixture[], given: AppSettings, request: AiRequest, reply: ProviderReply = answer): HostRun {
+  const settings: AppSettings = given.aiRetryPolicy ? given : { ...given, aiRetryPolicy: { retries: 0 } };
   const fake = createFakeProvider(endpointsOf(fixtures), reply, [GITHUB_TOKEN]);
   vi.stubGlobal("fetch", fake.fetch);
   const progress: string[] = [];

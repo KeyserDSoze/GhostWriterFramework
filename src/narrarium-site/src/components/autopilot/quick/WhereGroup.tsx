@@ -4,6 +4,7 @@ import { ChevronDown, Laptop, Loader2, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { isHandoverConsentError, isHandoverOver, type HandoverRequest } from "@/autopilot/handover";
+import { serverUpdateText } from "@/autopilot/serverUpdate";
 import type { QuickModel } from "@/components/autopilot/quick/model";
 import { MENU_CONTENT, MENU_ITEM, MenuText, Reason } from "@/components/autopilot/quick/parts";
 import { useToast } from "@/components/ui/use-toast";
@@ -23,6 +24,8 @@ export function WhereGroup({ model }: { model: QuickModel }) {
     if (unreachable) return { id: ids.remote, text: null };
     if (!model.serverConfigured) return { id: ids.where, text: t("autopilot.where.noServer") };
     if (!model.serverUsable) return { id: ids.where, text: t("autopilot.where.serverUnverified") };
+    // A server older than this release takes no book: the way back to this browser stays open.
+    if (to === "server" && model.serverOutdated) return { id: ids.where, text: serverUpdateText(model.serverVersion, t) };
     if (planned) return { id: ids.where, text: t("autopilot.quick.where.planned") };
     // Another operation holds the book: say so. An action of this bar that is on its way is said by the line that tells what it does.
     if (model.operation) return { id: ids.where, text: t("autopilot.quick.where.busy") };
@@ -79,6 +82,7 @@ export function WhereGroup({ model }: { model: QuickModel }) {
         <Reason id={reason.id}>
           {reason.text}{" "}
           {!model.serverConfigured || !model.serverUsable ? <Link className="underline" to="/app/settings/server">{t("personalServer.title")}</Link> : null}
+          {model.serverConfigured && model.serverUsable && to === "server" && model.serverOutdated ? <Link className="underline" to="/app/settings/server">{t("personalServer.updateRequired.open")}</Link> : null}
         </Reason>
       )}
     </div>

@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Loader2, Waypoints } from "lucide-react";
 import "@/i18n/network";
 import { RoleTag, StatusPair, useCapped } from "@/components/network/networkParts";
+import { ThreadsUpgrade } from "@/components/network/ThreadsUpgrade";
 import { useNarrativeNetwork } from "@/network/useNarrativeNetwork";
 import { holderLabel, placeLabel, refLabel, scenePlace, type NetworkChapterRow, type NetworkData } from "@/network/networkModel";
 import { chapterNetwork, chapterNetworkEmpty, type ChapterPointLine } from "@/network/networkInsights";
+import { threadsNeedUpgrade } from "@/network/networkWrites";
 import type { BookEntry } from "@/types/settings";
 
 /** How many lines a part of the panel shows before «Show all». */
@@ -23,6 +25,10 @@ export interface ChapterNetworkPanelProps {
   defaultOpen?: boolean;
   /** The volumes of the saga in reading order, when the book belongs to one. */
   volumes?: ReadonlyArray<{ uid: string; title: string }>;
+  /** Whether the viewer may change the book (the author): the conversion of the threads of the old format. Default true. */
+  canEdit?: boolean;
+  /** Called after the panel wrote to the book (the conversion of the threads). */
+  onWritten?: () => void;
 }
 
 function rowOf(data: NetworkData, chapter: ChapterNetworkPanelProps["chapter"]): NetworkChapterRow | undefined {
@@ -34,23 +40,27 @@ function rowOf(data: NetworkData, chapter: ChapterNetworkPanelProps["chapter"]):
 /**
  * The network of one chapter, next to its text: what leads to it, what it must plant, recall and pay off, what depends on it later, the stages of the
  * arcs in it, what it must not reveal yet, its obligations and what its characters (and the reader) do not know yet, its scenes, and how much of what is
- * designed here is written (`chapterThreads`, `sceneObligations`). Compact and collapsible; a chapter nothing reaches says so.
+ * designed here is written (`chapterThreads`, `sceneObligations`). Compact and collapsible; a chapter nothing reaches says so. Threads of the old format
+ * are not read: the panel says so, and offers their conversion to the author.
  */
-export function ChapterNetworkPanel({ book, branch, chapter, refreshKey, defaultOpen = true, volumes = [] }: ChapterNetworkPanelProps) {
+export function ChapterNetworkPanel({ book, branch, chapter, refreshKey, defaultOpen = true, volumes = [], canEdit = true, onWritten }: ChapterNetworkPanelProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const bodyId = useId();
   const [open, setOpen] = useState(defaultOpen);
+  const [notice, setNotice] = useState("");
   const network = useNarrativeNetwork(book, branch, refreshKey, volumes);
   const data = network.data;
   const row = data ? rowOf(data, chapter) : undefined;
   const view = useMemo(() => (data && row ? chapterNetwork(data, row) : null), [data, row]);
+  const legacy = data?.threadsFile && threadsNeedUpgrade(data) ? data.threadsFile : null;
 
   let body: ReactNode;
   if (network.state === "loading") body = <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("network.loading")}</p>;
   else if (!data) body = <p role="alert" className="text-sm text-destructive">{t(network.error === "missing" ? "network.missingCopy" : "network.failed")}</p>;
   else if (!row || !view) body = <p className="text-sm text-muted-foreground">{t("network.chapter.notFound")}</p>;
-  else if (chapterNetworkEmpty(view)) body = <p className="text-sm text-muted-foreground">{t("network.chapter.none")}</p>;
+  // With the threads unread, «nothing reaches this chapter» would not be true: the conversion above says why.
+  else if (chapterNetworkEmpty(view)) body = legacy ? null : <p className="text-sm text-muted-foreground">{t("network.chapter.none")}</p>;
   else {
     const obligations = view.obligations;
     const contract = obligations.chapterContract;
@@ -131,7 +141,15 @@ export function ChapterNetworkPanel({ book, branch, chapter, refreshKey, default
           {t("network.chapter.title")}
         </button>
       </h3>
-      {open && <div id={bodyId} className="mt-2 min-w-0">{body}</div>}
+      {open && (
+        <div id={bodyId} className="mt-2 flex min-w-0 flex-col gap-3">
+          {legacy && data && (canEdit && network.store
+            ? <ThreadsUpgrade key={legacy.hash} level={4} store={network.store} file={legacy} sources={data.sources} onDone={(text) => { setNotice(text); network.reload(); onWritten?.(); }} onReload={() => { setNotice(""); network.reload(); }} />
+            : <p role="note" className="text-sm text-muted-foreground">{t("network.upgrade.title")}</p>)}
+          {body}
+        </div>
+      )}
+      <p role="status" className={notice ? "mt-2 text-sm font-medium" : "sr-only"}>{notice}</p>
     </section>
   );
 }

@@ -162,7 +162,8 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
     ? [
         { label: t("nav.chapterOverview"), href: `/app/books/${bookId}/chapters/${chapterId}`, icon: <FileText className="h-4 w-4" /> },
         { label: t("nav.draftsIndex"), href: `/app/books/${bookId}/chapters/${chapterId}/drafts`, icon: <FileEdit className="h-4 w-4" /> },
-        { label: t("nav.scriptsIndex"), href: `/app/books/${bookId}/chapters/${chapterId}/scripts`, icon: <Network className="h-4 w-4" /> },
+        // The Scripts of a chapter are a page of Scripting (mandate 2 §6.1), not a tab of its prose.
+        { label: t("nav.scriptsIndex"), href: `/app/books/${bookId}/scripting/${chapterId}`, icon: <Network className="h-4 w-4" /> },
         { label: t("chapter.resume"), href: `/app/books/${bookId}/chapters/${chapterId}/workspace/resume`, icon: <NotebookText className="h-4 w-4" /> },
         { label: t("chapter.evaluation"), href: `/app/books/${bookId}/chapters/${chapterId}/workspace/evaluation`, icon: <ClipboardCheck className="h-4 w-4" /> },
         { label: t("readerEvaluations.title"), href: `/app/books/${bookId}/chapters/${chapterId}/reader-evaluations`, icon: <Users className="h-4 w-4" /> },

@@ -94,16 +94,19 @@ test("paragraph reorder works in a local repository without scripts", async () =
   expect(await getLocalFile(repoId, "chapters/001-one/001-second.md")).not.toBeNull();
 });
 
-test("a malformed moved script aborts the complete structural transaction", async () => {
+test("F-S3: a moved script with a problem it already had does not block the rename: it moves with the scene and the ledger keeps reporting the problem", async () => {
   const oldSlug = "001-opening";
   const malformed = { path: `scripts/001-one/${oldSlug}.md`, content: "---\ntype: script\ntitle: Missing required identity\n---\n\n@scene_goal{Open}" };
   await repository([chapter("001-one", 1), paragraph("001-one", oldSlug, 1), malformed]);
 
-  await expect(renameParagraphWithCompanions("token", "owner", "repo", "main", "chapters/001-one", { number: "001", title: "Opening", path: `chapters/001-one/${oldSlug}.md`, scriptPath: malformed.path }, "chapters/001-one/001-renamed.md", paragraph("001-one", "001-renamed", 1).content, "Rename paragraph")).rejects.toMatchObject({ name: "ScriptLedgerValidationError" });
+  const outcome = await renameParagraphWithCompanions("token", "owner", "repo", "main", "chapters/001-one", { number: "001", title: "Opening", path: `chapters/001-one/${oldSlug}.md`, scriptPath: malformed.path }, "chapters/001-one/001-renamed.md", paragraph("001-one", "001-renamed", 1).content, "Rename paragraph");
 
-  expect((await getLocalFile(repoId, malformed.path))?.text).toBe(malformed.content);
-  expect(await getLocalFile(repoId, "scripts/001-one/001-renamed.md")).toBeNull();
-  expect(await getLocalFile(repoId, "state/script-ledger.md")).toBeNull();
+  expect(outcome.paragraph.scriptPath).toBe("scripts/001-one/001-renamed.md");
+  expect(await getLocalFile(repoId, malformed.path)).toBeNull();
+  expect((await getLocalFile(repoId, "scripts/001-one/001-renamed.md"))?.text).toBe(malformed.content);
+  const ledger = (await getLocalFile(repoId, "state/script-ledger.md"))?.text ?? "";
+  expect(ledger).toContain("invalid-script-frontmatter");
+  expect(ledger).toContain("scripts/001-one/001-renamed.md");
 });
 
 test("paragraph deletion rejects a stale user-loaded revision without changing companions", async () => {

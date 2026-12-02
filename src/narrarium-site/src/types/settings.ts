@@ -1,5 +1,5 @@
 import { resolveGitHubCredentialValue, type ResolvedGitHubCredential } from "@/github/githubCredentialRuntime";
-import type { AiApiProtocol, AutopilotPresetId } from "narrarium-engine";
+import type { AiApiProtocol, AiRetryPolicyOverride, AutopilotPresetId } from "narrarium-engine";
 import type { AnnotationAccountSettings } from "@/annotations/accountTags";
 import type { WildcardAccountSettings } from "@/wildcards/accountWildcards";
 
@@ -23,10 +23,13 @@ export type AIProviderType = "azure_openai" | "openai" | "m365_copilot" | "githu
  * - simple-tasks: cheap micro-decisions (yes/no confirmation, tiny classifications)
  * - review: evaluations and editorial scoring
  * - wildcards: the room of the wildcards («Fuori dal coro»), who propose and check (it follows the review while it has no route of its own)
+ * - provocateurs, guardians, brainstormer, ghostwriter, researchers, auditors: the families of the editorial team, each with a route of its own; while it has none, each
+ *   follows the task it used before (`CAPABILITY_FOLLOWS`)
+ * - script, merge: the Ghostwriter in Scripting and the merge of two versions; while they have no route of their own they follow the Default route, which they used
  */
-export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainstorming" | "simple-tasks" | "review" | "wildcards" | "chat-resume" | "reader-evaluation" | "reader-evaluation-summary" | "rewrite-from-reader-feedback" | "deep-research" | "create-from-research" | "audit" | "autopilot" | "director";
+export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainstorming" | "simple-tasks" | "review" | "wildcards" | "chat-resume" | "reader-evaluation" | "reader-evaluation-summary" | "rewrite-from-reader-feedback" | "deep-research" | "create-from-research" | "audit" | "autopilot" | "director" | "provocateurs" | "guardians" | "brainstormer" | "ghostwriter" | "researchers" | "auditors" | "script" | "merge";
 
-export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director"];
+export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge"];
 
 /**
  * The router's task of Brainstorming: the engine's `BRAINSTORMING_CAPABILITY` (a test compares the two). Its name is stable, for whatever classifies a call by its
@@ -40,14 +43,26 @@ export const WILDCARDS_CAPABILITY: ChatCapability & "wildcards" = "wildcards";
 /**
  * The task a task follows while it has no route of its own: the engine's `AI_CAPABILITY_FOLLOWS` (a test compares the two). Brainstorming follows the Copilot's route;
  * without that it goes where the Copilot goes (the models tagged for it, then those tagged for the Copilot, then the Default route's endpoint); and a model allowed the
- * Copilot is allowed Brainstorming too, not the other way round. The wildcards follow the review in the same way.
+ * Copilot is allowed Brainstorming too, not the other way round. The wildcards follow the review in the same way. The families of the editorial team follow the task they
+ * used before they had their own, in a chain (the Provocateurs follow the wildcards, which follow the review), and Scripting and the merge follow the Default route.
  */
-export const CAPABILITY_FOLLOWS: Readonly<Partial<Record<ChatCapability, ChatCapability>>> = { brainstorming: "copilot", wildcards: "review" };
+export const CAPABILITY_FOLLOWS: Readonly<Partial<Record<ChatCapability, ChatCapability>>> = {
+  brainstorming: "copilot",
+  wildcards: "review",
+  provocateurs: "wildcards",
+  guardians: "wildcards",
+  brainstormer: "autopilot",
+  ghostwriter: "autopilot",
+  researchers: "deep-research",
+  auditors: "review",
+  script: "default",
+  merge: "default",
+};
 
 /** Task kinds the configurable router can target: the 4 chat capabilities plus media tasks. */
 export type RoutingTaskKind = ChatCapability | "tts" | "stt" | "image";
 
-export const ROUTING_TASKS: RoutingTaskKind[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "tts", "stt", "image"];
+export const ROUTING_TASKS: RoutingTaskKind[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "tts", "stt", "image"];
 
 /**
  * How much a chat model is asked to think before it answers (by default the provider's `reasoning_effort`; see `ReasoningParameter`).
@@ -267,6 +282,12 @@ export interface AIIntegration {
   pricing?: AIPricing;
   /** The thinking level of this integration's chat models, unless a routing target names its own. */
   thinking?: ThinkingLevel;
+  /**
+   * How this integration is asked again after a failure of the moment (the network, a timeout, 408, 429, a 5xx), as far as it differs from the global policy
+   * (`AppSettings.aiRetryPolicy`): only the values it says override the global ones, whether the integration is a primary or a fallback. Absent: it inherits.
+   * The engine's `effectiveAiRetryPolicy` says which values are used.
+   */
+  retryPolicy?: AiRetryPolicyOverride;
 }
 
 // ─── GitHub token entry ───────────────────────────────────────────────────────
@@ -794,6 +815,12 @@ export interface AppSettings {
    * and a reply in text instead of the call is refused. Absent means on; it is stored as a flag when the author switches it, and anything else is dropped.
    */
   aiToolsOnly?: boolean;
+  /**
+   * The retry policy of the AI client (the engine reads it as `retryPolicy`): how many times, and how long apart, a failure of the moment is asked again of the same integration before
+   * the next one of the route is. Only the values it says override the engine's defaults (3 retries, 5 s apart, fixed); an integration may override it in turn
+   * (`AIIntegration.retryPolicy`). Absent: the defaults. An older client keeps the field as it is.
+   */
+  aiRetryPolicy?: AiRetryPolicyOverride;
   /**
    * The currency of the prices and of every display of costs (e.g. "USD", "EUR", "GBP"). Default: "USD". Prices are entered in it, so a call is priced in the currency it
    * had when the call was made: changing it changes the unit of the prices from then on and how costs are shown at once, never what was recorded (see `costs/money.ts`).

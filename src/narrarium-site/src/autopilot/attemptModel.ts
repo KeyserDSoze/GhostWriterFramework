@@ -29,9 +29,14 @@ export function thinkingWords(t: Say, thinking: AutopilotAttemptInfo["thinking"]
   return t("autopilot.band.attempt.thinking", { level: t(`autopilot.band.attempt.level.${thinking}`, { defaultValue: thinking }) });
 }
 
-/** «attempt 2/3», for a call that went on to another request; nothing for the first. */
+/** «attempt 2/3», for a call that went on to another candidate of the route; nothing for the first. */
 export function attemptWords(t: Say, trying: Pick<AutopilotAttemptInfo, "attempt" | "attempts">): string | null {
   return trying.attempt > 1 ? t("autopilot.band.attempt.count", { attempt: trying.attempt, attempts: trying.attempts }) : null;
+}
+
+/** «retry 2/3», for a request that asks the same candidate again after a failure of the moment, as its policy counts the retries; nothing for any other request. */
+export function retryWords(t: Say, trying: Pick<AutopilotAttemptInfo, "retry">): string | null {
+  return trying.retry ? t("autopilot.band.attempt.retry", { retry: trying.retry.number, retries: trying.retry.of }) : null;
 }
 
 /** The candidate as a key: the same candidate twice is the same words. */

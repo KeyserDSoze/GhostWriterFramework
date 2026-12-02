@@ -15,6 +15,7 @@ const SHORTCUTS = [
   ["quickSwitch", "Ctrl/Cmd + L"],
   ["previousDocument", "Ctrl/Cmd + `"],
   ["copy", "Ctrl/Cmd + C"],
+  ["contextMenu", "Shift + F10"],
   ["readerPrevious", "←"],
   ["readerNext", "→"],
   // Not Cmd+Option+M on a Mac, where it minimizes every window (src/annotations/shortcut.ts).

@@ -76,7 +76,7 @@ describe("a call of the Copilot says once for each retry that it is waiting", ()
     assertProvidersClean();
   });
 
-  it("tells the listener of its signal the number of the attempt that comes, how many there are, and the wait: two notices for three attempts", async () => {
+  it("tells the listener of its signal the number of the attempt that comes, how many there are (the first and the retries of the policy), and the wait: two notices for three attempts", async () => {
     const a = compatible("a");
     let count = 0;
     provide([a], (call) => (++count <= 2 ? failReply(503, "The engine is overloaded") : speak("A whole line.")(call)));
@@ -85,14 +85,12 @@ describe("a call of the Copilot says once for each retry that it is waiting", ()
     listenToRetries(controller.signal, (notice) => notices.push(notice));
 
     const run = outcome(completeTextRouted(routeOf("copilot", [a]), MESSAGES, "copilot", { accountScope: null, signal: controller.signal }));
-    await vi.advanceTimersByTimeAsync(1_250 + 3_750);
+    await vi.advanceTimersByTimeAsync(2 * 5_000);
     await run;
 
-    expect(notices.map((notice) => [notice.attempt, notice.of])).toEqual([[2, 3], [3, 3]]);
-    expect(notices[0].waitMs).toBeGreaterThanOrEqual(750);
-    expect(notices[0].waitMs).toBeLessThanOrEqual(1_250);
-    expect(notices[1].waitMs).toBeGreaterThanOrEqual(2_250);
-    expect(notices[1].waitMs).toBeLessThanOrEqual(3_750);
+    // The default policy of the AI settings: three retries, five seconds apart (the engine's DEFAULT_AI_RETRY_POLICY), so four attempts in all.
+    expect(notices.map((notice) => [notice.attempt, notice.of])).toEqual([[2, 4], [3, 4]]);
+    expect(notices.map((notice) => notice.waitMs)).toEqual([5_000, 5_000]);
   });
 
   it("tells it for a forced call too, and says nothing when the first attempt succeeds, or when the error is not a passing one", async () => {
@@ -112,9 +110,9 @@ describe("a call of the Copilot says once for each retry that it is waiting", ()
     let count = 0;
     provide([a], (call) => (++count === 1 ? failReply(503, "Busy") : speakCall({ ok: true })(call)));
     const run = outcome(completeToolRouted(routeOf("copilot", [a]), MESSAGES, "copilot", SCHEMA, { accountScope: null, signal: controller.signal }));
-    await vi.advanceTimersByTimeAsync(1_250);
+    await vi.advanceTimersByTimeAsync(5_000);
     await run;
-    expect(notices.map((notice) => [notice.attempt, notice.of])).toEqual([[2, 3]]);
+    expect(notices.map((notice) => [notice.attempt, notice.of])).toEqual([[2, 4]]);
   });
 
   it("says nothing to a listener of another call: the notices of a request do not appear in the chat of another", async () => {
@@ -127,7 +125,7 @@ describe("a call of the Copilot says once for each retry that it is waiting", ()
     listenToRetries(other.signal, (notice) => heard.push(notice));
 
     const run = outcome(completeTextRouted(routeOf("copilot", [a]), MESSAGES, "copilot", { accountScope: null, signal: mine.signal }));
-    await vi.advanceTimersByTimeAsync(1_250);
+    await vi.advanceTimersByTimeAsync(5_000);
     await run;
 
     expect(heard).toEqual([]);

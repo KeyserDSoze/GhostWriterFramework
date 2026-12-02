@@ -67,7 +67,7 @@ describe("the items a page adds to the menu of a selection", () => {
     const item = screen.getByRole("button", { name: "Annotate «the color of old steel»" });
     const menu = item.closest("[data-no-context-menu]")!;
     expect(menu.querySelector("button")).toBe(item);
-    expect(screen.getByRole("button", { name: i18n.t("ctx.copy") as string })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: i18n.t("ctx.copy") as string })).toBeInTheDocument();
     // The selection is gone (the focus moved into the menu): the item still has what was captured.
     window.getSelection()!.removeAllRanges();
     fireEvent.click(item);

@@ -265,14 +265,16 @@ test("the texts of the result of a book and of the error panel are in the bundle
 });
 
 test("every kind of error the engine tells has a title, an explanation and a short word, in both languages, and the Italian titles are the ones of the design", () => {
-  const kinds = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"];
+  const kinds = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "persistence", "unknown"];
   for (const locale of [autopilotEn, autopilotIt]) {
     assert.deepEqual(Object.keys(get(locale, "autopilot.failure.kind")).sort(), [...kinds].sort());
     for (const kind of kinds) for (const part of ["title", "explain", "short"]) assert.ok(get(locale, `autopilot.failure.kind.${kind}.${part}`)?.trim(), `${kind}.${part}`);
   }
   assert.deepEqual(kinds.map((kind) => get(autopilotIt, `autopilot.failure.kind.${kind}.title`)), [
     "Problema di connessione", "Accesso rifiutato dal provider", "Troppe richieste", "Risposta troppo lenta", "Risposta troncata dal limite di output", "Il provider ha rifiutato la richiesta",
-    "Il libro è cambiato altrove", "Limite di instradamento raggiunto", "Limite raggiunto", "Un file del profilo ha problemi", "Una decisione bloccata è stata contraddetta", "Configurazione dell'AI da correggere", "Errore del provider", "L'autopilot non ha fatto progressi", "Errore",
+    "Il libro è cambiato altrove", "Limite di instradamento raggiunto", "Limite raggiunto", "Un file del profilo ha problemi", "Una decisione bloccata è stata contraddetta", "Configurazione dell'AI da correggere", "Errore del provider", "L'autopilot non ha fatto progressi",
+    // The storage of the book did not take a step or a saved reply (D13): the run paused, and what it received is kept.
+    "Il libro non si è potuto salvare", "Errore",
   ]);
   // A title says what happened; the explanation says what it means and what to do, and is a sentence of its own.
   for (const kind of kinds) assert.notEqual(get(autopilotEn, `autopilot.failure.kind.${kind}.title`), get(autopilotEn, `autopilot.failure.kind.${kind}.explain`));

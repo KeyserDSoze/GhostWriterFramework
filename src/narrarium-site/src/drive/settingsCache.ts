@@ -8,7 +8,7 @@ const LEGACY_UNSAFE_CACHE_PREFIX = "narrarium-settings-cache-v1:";
 
 export const SAFE_SETTINGS_KEYS = [
   "azureOpenAI", "aiIntegrations", "defaultWritingIntegrationId", "defaultReviewIntegrationId", "taskRouting", "fallbackDisclosure",
-  "routingExecution", "aiToolsOnly", "costCurrency", "costRates", "costRelabels", "costBudgets", "ui", "speech", "repository", "deepSearch", "copilotTools", "contextCompaction", "reader", "customActionsSchemaVersion",
+  "routingExecution", "aiToolsOnly", "aiRetryPolicy", "costCurrency", "costRates", "costRelabels", "costBudgets", "ui", "speech", "repository", "deepSearch", "copilotTools", "contextCompaction", "reader", "customActionsSchemaVersion",
   "customActions", "books", "branchMemory", "annotations", "wildcards",
 ] as const;
 

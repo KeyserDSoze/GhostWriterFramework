@@ -286,7 +286,8 @@ describe("what the page does when a model is learned", () => {
 
   it("learns it from a fallback: the primary that is down is not the model that refused, and only the fallback gets the setting", async () => {
     const fixture = gateway();
-    const settings = settingsOf([fixture], { taskRouting: { autopilot: { primary: { integrationId: "gw", model: "gpt-6-luna" }, fallbacks: [{ integrationId: "gw", model: "gpt-5.6-sol" }] } } });
+    // The primary is asked once (no retries): what is learned, and of which model, is the subject.
+    const settings = settingsOf([fixture], { taskRouting: { autopilot: { primary: { integrationId: "gw", model: "gpt-6-luna" }, fallbacks: [{ integrationId: "gw", model: "gpt-5.6-sol" }] } }, aiRetryPolicy: { retries: 0 } });
     const fake = useProvider(fixture, settings, (call) => (call.body.model === "gpt-6-luna" ? failReply(500, "The primary is down.") : refusing()(call)));
     const result = await createBrowserAi().complete(STRUCTURED);
     expect(result.json).toEqual({ ok: true });

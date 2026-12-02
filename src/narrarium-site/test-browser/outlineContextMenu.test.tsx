@@ -59,7 +59,7 @@ async function open() {
 }
 
 const body = (number: number) => screen.getByLabelText(t("outline.entry.body", { number })) as HTMLTextAreaElement;
-const menuItem = (name: string) => screen.getByRole("button", { name });
+const menuItem = (name: string) => screen.getByRole("menuitem", { name });
 
 beforeAll(async () => {
   polyfillRadix();
@@ -83,7 +83,7 @@ describe("the context menu on a text area of the outline", () => {
     await open();
     fireEvent.contextMenu(body(2), { clientX: 20, clientY: 20 });
     for (const name of [t("outline.assist.improveEntry"), t("outline.assist.summarizeEntry"), t("outline.assist.develop"), t("outline.assist.check")]) expect(menuItem(name)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: t("ctx.improveAll") }), "an entry is not a paragraph").toBeNull();
+    expect(screen.queryByRole("menuitem", { name: t("ctx.improveAll") }), "an entry is not a paragraph").toBeNull();
   });
 
   it("develops a chapter from the description, the nearby chapters and the canon, and applies it only when asked, without saving", async () => {
@@ -142,9 +142,9 @@ describe("the context menu on a text area of the outline", () => {
     await open();
     fireEvent.contextMenu(body(2), { clientX: 20, clientY: 20 });
     // A touch screen lists the actions in the menu itself; a pointer opens them in a submenu.
-    const submenu = screen.queryByRole("button", { name: t("customActions.menu") });
+    const submenu = screen.queryByRole("menuitem", { name: t("customActions.menu") });
     if (submenu) fireEvent.mouseEnter(submenu.parentElement!);
-    expect(await screen.findByRole("button", { name: "Tighten the plan" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "Tighten the plan" })).toBeInTheDocument();
   });
 });
 

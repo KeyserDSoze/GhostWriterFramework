@@ -7,6 +7,7 @@ import { recordUsage } from "@/costs/recordUsage";
 import { useLlmDebugStore, type LlmDebugProviderError } from "@/debug/llmDebugStore";
 import { providerErrorOf } from "@/debug/providerError";
 import { BrowserSpeechFallbackRequired, executeMediaFallback } from "@/assistant/mediaFallback";
+import { mediaRetry } from "@/assistant/mediaRetry";
 import { CandidateTimeoutError } from "@/assistant/executionLimits";
 import { acknowledgeCrossBoundaryFallback, applySameBoundaryPolicy } from "@/assistant/fallbackDisclosure";
 import { beginAccountScopedAiOperation } from "@/assistant/accountScopedOperation";
@@ -139,7 +140,7 @@ export async function transcribeAudio(blob: Blob, settings: AppSettings, signal:
   const candidates = routeCandidates.slice(startCandidateIndex);
   if (!candidates.length) throw new Error("No AI speech-to-text model is configured.");
   const sizeKb = Math.round(blob.size / 1024);
-  return await executeMediaFallback<string, TaskCandidate>({ candidates, signal: budget.signal, beforeCandidate: (candidate, index) => { const previous = routeCandidates[startCandidateIndex + index - 1]; if (previous) acknowledgeCrossBoundaryFallback({ settings, kind: "audio", from: previous, to: candidate, accountScope: operation.accountScope }); }, runBrowser: async (index) => { throw new BrowserSpeechFallbackRequired(startCandidateIndex + index + 1); }, runAi: async (candidate, attemptSignal, candidateIndex) => {
+  return await executeMediaFallback<string, TaskCandidate>({ candidates, signal: budget.signal, retry: mediaRetry(settings, budget.signal), beforeCandidate: (candidate, index) => { const previous = routeCandidates[startCandidateIndex + index - 1]; if (previous) acknowledgeCrossBoundaryFallback({ settings, kind: "audio", from: previous, to: candidate, accountScope: operation.accountScope }); }, runBrowser: async (index) => { throw new BrowserSpeechFallbackRequired(startCandidateIndex + index + 1); }, runAi: async (candidate, attemptSignal, candidateIndex) => {
     budget.reserve(estimateSttAttempt(blob, candidate), { first: candidateIndex === 0 });
     const integration = candidate.integration as AIIntegration;
     const model = candidate.model!;
@@ -192,10 +193,11 @@ export async function speakText(text: string, settings: AppSettings, options: Sp
   }
 }
 
+/** The SDK's client of an integration. It never retries by itself (`maxRetries: 0`): a request is asked again by the engine's retry policy (`mediaRetry`), once, seen and recorded. */
 function createAudioClient(integration: AIIntegration): AzureOpenAI | OpenAI {
   return integration.provider === "azure_openai"
-    ? new AzureOpenAI({ endpoint: integration.endpoint ?? "", apiKey: integration.apiKey, apiVersion: integration.apiVersion || "2024-10-21", dangerouslyAllowBrowser: true })
-    : new OpenAI({ apiKey: integration.apiKey, baseURL: integration.endpoint || "https://api.openai.com/v1", dangerouslyAllowBrowser: true });
+    ? new AzureOpenAI({ endpoint: integration.endpoint ?? "", apiKey: integration.apiKey, apiVersion: integration.apiVersion || "2024-10-21", dangerouslyAllowBrowser: true, maxRetries: 0 })
+    : new OpenAI({ apiKey: integration.apiKey, baseURL: integration.endpoint || "https://api.openai.com/v1", dangerouslyAllowBrowser: true, maxRetries: 0 });
 }
 
 function detectSpeechLang(text: string, uiLanguage: string): string {
@@ -353,7 +355,7 @@ async function speakWithOpenAICompatible(text: string, settings: AppSettings, ca
   options.signal?.throwIfAborted();
   const synthesize = async (segment: string, allowFallback = true): Promise<string> => {
     const attempts = allowFallback ? candidates.slice(candidateIndex) : [candidates[candidateIndex]];
-    return executeMediaFallback<string, TaskCandidate>({ candidates: attempts, signal: synthesisController.signal, beforeCandidate: (candidate, index) => { if (index > 0) acknowledgeCrossBoundaryFallback({ settings, kind: "text", from: attempts[index - 1], to: candidate, accountScope: options.accountScope }); }, runBrowser: async () => BROWSER_TTS_FALLBACK, runAi: async (candidate, attemptSignal, relativeIndex) => {
+    return executeMediaFallback<string, TaskCandidate>({ candidates: attempts, signal: synthesisController.signal, retry: mediaRetry(settings, synthesisController.signal), beforeCandidate: (candidate, index) => { if (index > 0) acknowledgeCrossBoundaryFallback({ settings, kind: "text", from: attempts[index - 1], to: candidate, accountScope: options.accountScope }); }, runBrowser: async () => BROWSER_TTS_FALLBACK, runAi: async (candidate, attemptSignal, relativeIndex) => {
       budget.reserve(estimateTtsAttempt(segment, candidate), { first: relativeIndex === 0 });
       const integration = candidate.integration as AIIntegration;
       const model = candidate.model!;

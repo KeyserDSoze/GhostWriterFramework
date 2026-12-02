@@ -1,16 +1,16 @@
 import { Octokit } from "@octokit/rest";
 import { parseDocument, stringify } from "yaml";
-import { SCRIPT_LEDGER_PATH, type ScriptLedgerSourceFile } from "narrarium/script-ledger";
+import type { ScriptLedgerSourceFile } from "narrarium/script-ledger";
 import { loadRemoteFileContentAtRef } from "@/github/githubClient";
 import { getLocalRepository, listLocalFiles } from "@/repository/localRepository";
 import { assertRemoteBranchReachable, commitAndPushTextFileMutation, preflightRepositoryOperation, RepositoryConflictError, sha256Text } from "@/repository/safeRepositoryMutation";
 import type { BookEntry } from "@/types/settings";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 
-import { CanonicalScriptConflictError, planCanonicalScriptMutation, type CanonicalScriptMutation, type CanonicalScriptMutationResult } from "@/narrarium/canonicalScriptMutationPlan";
+import { CanonicalScriptConflictError, isScriptLedgerSourcePath, planCanonicalScriptMutation, type CanonicalScriptMutation, type CanonicalScriptMutationResult } from "@/narrarium/canonicalScriptMutationPlan";
 
-const SCRIPT_PATH = /^scripts\/.*\.md$/;
-const isLedgerSource = (path: string) => path === SCRIPT_LEDGER_PATH || SCRIPT_PATH.test(path) || /^chapters\/.*\.md$/.test(path) || /^secrets\/[^/]+\.md$/.test(path);
+// The ledger is built from the scripts, the chapters' chapter.md and the secrets: the prose is not read (schema 2), so a save fetches no scene.
+const isLedgerSource = isScriptLedgerSourcePath;
 
 export { planCanonicalScriptMutation, ScriptLedgerValidationError, formatScriptLedgerCheck } from "@/narrarium/canonicalScriptMutationPlan";
 export type { CanonicalScriptMutation, CanonicalScriptMutationResult } from "@/narrarium/canonicalScriptMutationPlan";
@@ -76,6 +76,23 @@ export async function commitCanonicalScriptMutation(input: {
     push: false,
   });
   return { ...planned.result, ...committed };
+}
+
+/**
+ * The ledger that goes with a write of what it is built from that is not a script (a secret, a chapter's chapter.md), in the same commit (B20): `null`
+ * when the ledger stays as it is or the book has no scripts. The engine decides (`scriptLedgerRefreshPlan`); this reads the files the app's way.
+ */
+export async function scriptLedgerRefreshMutation(input: {
+  token: string;
+  book: BookEntry;
+  branch: string;
+  signal?: AbortSignal;
+  changes: Array<{ path: string; content: string | null }>;
+}): Promise<CanonicalScriptMutation | null> {
+  const snapshot = await collectSources(input, input.changes.map((change) => change.path));
+  const { scriptLedgerRefreshPlan } = await import("narrarium-engine/script");
+  const ledger = await scriptLedgerRefreshPlan(snapshot.files, input.changes);
+  return ledger ? { path: ledger.path, content: ledger.content, expectedCurrentHash: ledger.expectedHash ?? null } : null;
 }
 
 export async function commitScriptWithCanonicalLedger(input: {

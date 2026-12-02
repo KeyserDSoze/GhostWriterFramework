@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CornerDownRight } from "lucide-react";
-import { attemptWords, candidateHint, candidateWords, thinkingWords } from "@/autopilot/attemptModel";
+import { attemptWords, candidateHint, candidateWords, retryWords, thinkingWords } from "@/autopilot/attemptModel";
 import { useAutopilotStore } from "@/autopilot/store";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +10,8 @@ const Dot = () => <span aria-hidden="true" className="px-1 text-muted-foreground
 
 /**
  * Which candidate of the AI Router the call of the step that runs asks now, in one line: the badge («Primary», or «Fallback 1» in amber, with an arrow, so that it is never the colour
- * alone), the model, the integration, how it thinks («Thinking: High») and, for a call that went on to another request, «attempt 2/3». The engine says it as each request is sent
+ * alone), the model, the integration, how it thinks («Thinking: High»), for a call that went on to another candidate «attempt 2/3», and for a request that asks the same candidate
+ * again after a failure of the moment «retry 1/3» (the retries its policy allows, said apart so that the two numbers never mix). The engine says it as each request is sent
  * (`AutopilotLive.trying`), so it is the one being asked, not the one that was meant to be: a primary that failed at once is already the fallback here. It follows the store by itself, and
  * the numbers of the text that streams never draw it again. Not a live region: the one status of the surface says a fallback, once (`useStreamAnnouncements`). Nothing from a host that does
  * not say it (a personal server older than the engine that does): no placeholder, no error. Once the line has been shown it keeps its place while a step ends and the next one has not asked
@@ -23,6 +24,7 @@ export const AttemptNow = memo(function AttemptNow({ bookId, compact = false, cl
   if (trying && !kept) setKept(true);
   if (!trying && !kept) return null;
   const count = trying ? attemptWords(t, trying) : null;
+  const retry = trying ? retryWords(t, trying) : null;
   return (
     <p data-band-attempt data-attempt-fallback={trying?.fallback ? "" : undefined} className={cn("min-w-0 break-words text-xs leading-5", compact ? "line-clamp-2" : "min-h-5", className)}>
       {trying && (
@@ -45,6 +47,12 @@ export const AttemptNow = memo(function AttemptNow({ bookId, compact = false, cl
             <>
               <Dot />
               <span data-attempt-count className="tabular-nums text-muted-foreground">{count}</span>
+            </>
+          )}
+          {retry && (
+            <>
+              <Dot />
+              <span data-attempt-retry className="tabular-nums text-muted-foreground">{retry}</span>
             </>
           )}
         </>

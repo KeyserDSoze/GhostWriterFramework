@@ -23,9 +23,10 @@ test("ghostwriter writing and punctuation rules survive serialization and enter 
   expect(ghostwriterPrompt(parsed)).toContain(`Binding punctuation style: ${profile.punctuationStyle}`);
 });
 
-test("ghostwriter precedence is explicit, paragraph, chapter, then book", () => {
+test("ghostwriter precedence is explicit, paragraph, chapter, then book — the engine's shared order, which skips a profile the book does not have (B24)", () => {
+  const profiles = ["explicit", "paragraph", "chapter", "book", "default"].map((slug) => ({ slug, path: `ghostwriters/${slug}.md`, name: slug }));
   const source = {
-    structure: { ghostwriter: "book" },
+    structure: { ghostwriter: "book", ghostwriters: profiles },
     chapter: { ghostwriter: "chapter" },
     paragraph: { ghostwriter: "paragraph" },
   } as any;
@@ -33,6 +34,8 @@ test("ghostwriter precedence is explicit, paragraph, chapter, then book", () => 
   expect(resolveGhostwriterSlug(source)).toBe("paragraph");
   expect(resolveGhostwriterSlug({ ...source, paragraph: {} })).toBe("chapter");
   expect(resolveGhostwriterSlug({ ...source, paragraph: {}, chapter: {} })).toBe("book");
+  expect(resolveGhostwriterSlug(source, "nobody"), "a pick the book does not have falls to the next level").toBe("paragraph");
+  expect(resolveGhostwriterSlug({ ...source, paragraph: {}, chapter: {}, structure: { ghostwriters: profiles } }), "then the default profile").toBe("default");
 });
 
 test("only the selected ghostwriter defines prose and punctuation style", () => {

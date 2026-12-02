@@ -37,7 +37,7 @@ async function book(): Promise<MemoryBookStore> {
     const change = writeSynopsisCandidate({ id, target: { kind: "entry", number }, op: "update", active: { hash: entry.hash, contentDigest: entry.contentDigest }, origin: "editorial", now: NOW, title: entry.title, body: `${entry.body} And more, in ${id}.` });
     store.write(change.path, change.content!.replace("status: proposed", `status: ${status}`));
   }
-  const prose = await writeProseCandidate({ read: (path) => store.read(path), chapter: { slug: SLUG, title: "The Key" }, scenes: [{ slug: "001-the-stone", number: 1, title: "The stone", body: "Under the salt." }], candidateId: "cand-prose", origin: "editorial", now: NOW });
+  const prose = await writeProseCandidate({ read: (path) => store.read(path), chapter: { slug: SLUG, title: "The Key" }, scenes: [{ slug: "001-the-stone", number: 1, title: "The stone", body: "Under the salt." }], id: "cand-prose", origin: "editorial", now: NOW });
   await store.commit(prose.changes, "draft");
   return store;
 }

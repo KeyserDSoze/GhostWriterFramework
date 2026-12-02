@@ -6,8 +6,8 @@ import type { AppSettings } from "@/types/settings";
  * tab last loaded the settings from the device or saved them to it (see `settingsForRun`). Small and free of the rest of the app: the settings load and save read it.
  */
 
-/** The fields of the settings that `pickAiRuntimeConfig` reads: the integrations, how the tasks are routed, the limits and the privacy of the fallbacks, «Tools only». */
-export const AI_FIELDS = ["aiIntegrations", "taskRouting", "routingExecution", "fallbackDisclosure", "aiToolsOnly", "defaultWritingIntegrationId", "defaultReviewIntegrationId", "costCurrency"] as const;
+/** The fields of the settings that `pickAiRuntimeConfig` reads: the integrations, how the tasks are routed, the limits and the privacy of the fallbacks, «Tools only», the retries before the fallback. */
+export const AI_FIELDS = ["aiIntegrations", "taskRouting", "routingExecution", "fallbackDisclosure", "aiToolsOnly", "aiRetryPolicy", "defaultWritingIntegrationId", "defaultReviewIntegrationId", "costCurrency"] as const;
 export type AiFields = Pick<AppSettings, (typeof AI_FIELDS)[number]>;
 
 export function aiFieldsOf(settings: AppSettings): AiFields {

@@ -8,6 +8,7 @@ import type { HandoverPlan, HandoverRequest, HandoverSide } from "@/autopilot/ha
 import type { BookOperation } from "@/autopilot/operations";
 import { retryWaitOf, type RetryWait } from "@/autopilot/retry";
 import { useServerConnection } from "@/autopilot/serverConnection";
+import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
 import { useAutopilotStore } from "@/autopilot/store";
 import { isProfileProblemStop } from "@/autopilot/stopReason";
 import { useAutopilotActions, type AutopilotActionName, type AutopilotCommands, type RetryOutcome } from "@/autopilot/useAutopilotActions";
@@ -54,6 +55,10 @@ export interface QuickModel {
   publish: AutopilotPublishMode;
   serverUsable: boolean;
   serverConfigured: boolean;
+  /** The server that answered is older than this release (`serverNeedsUpdate`): no book is passed there, and nothing starts on it. */
+  serverOutdated: boolean;
+  /** The version the server said, for the sentence that asks to update it. */
+  serverVersion?: string;
   /** The wait before the next attempt of the step that failed, while the run waits. */
   wait: RetryWait | null;
   /** What the last «Retry now» of this bar came to, for as long as it is said. */
@@ -117,6 +122,8 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
     publish: summary.publish ?? effectivePublish(state?.options, host === "server" ? "step" : undefined),
     serverUsable: server.status === "online",
     serverConfigured: server.status !== "disabled",
+    serverOutdated: server.status === "online" && serverNeedsUpdate(server.info),
+    ...(server.info?.serverVersion ? { serverVersion: server.info.serverVersion } : {}),
     wait,
     // The outcome belongs to the wait it skipped: a later wait has its button again, and says nothing of the one before.
     retried: retried && (!wait || wait.at === retried.waitAt) ? retried : null,

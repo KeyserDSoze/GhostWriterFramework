@@ -4,6 +4,7 @@ import {
   OUTLINE_BRIEF_FILE,
   OUTLINE_CHANGES_FILE,
   changeOfWritten,
+  newUid,
   outlineIndex,
   parseChapterFreeze,
   parseMarkdown,
@@ -130,7 +131,8 @@ export function composerSource(snapshot: OutlineSnapshot): ComposerSource {
  * a chapter that has no entry is the engine's own answer, not a refusal of the series: it changes nothing and a warning says so.
  */
 export function composeOptions(ghostwriters?: readonly string[]): OutlineComposeOptions {
-  return { ghostwriters, maxEdits: Number.POSITIVE_INFINITY, maxFiles: Number.POSITIVE_INFINITY, missing: "warn" };
+  // Every entry the page or the Copilot adds is made with its stable uid (D16): consolidation and instructions follow it through renumbering.
+  return { ghostwriters, maxEdits: Number.POSITIVE_INFINITY, maxFiles: Number.POSITIVE_INFINITY, missing: "warn", uidFor: () => newUid("chapter") };
 }
 
 /** The changes that put back the files an action changed, each expecting the version the action left. */

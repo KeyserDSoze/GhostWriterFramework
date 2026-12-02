@@ -152,3 +152,42 @@ describe("a chapter nothing reaches", () => {
     expect(await screen.findByText(t("network.chapter.notFound"))).toBeInTheDocument();
   });
 });
+
+describe("a chapter of a book whose threads are in the old format", () => {
+  const OLD = "---\ntype: bible\nid: bible:threads\ntitle: Setups and payoffs\nthreads:\n  - id: t-001\n    title: The letter\n    setup: { chapter: 8, note: A letter in the drawer. }\n    payoff: { chapter: 21, note: Who wrote it. }\n    status: open\n---\n";
+
+  beforeEach(() => {
+    mocks.store = new MemoryBookStore({ ...bookFiles(), "bible/threads.md": OLD });
+  });
+
+  it.each(["en", "it"] as const)("does not say that nothing reaches it: it offers the conversion, and once converted the chapter has its points (%s)", async (language) => {
+    await act(async () => { await i18n.changeLanguage(language); });
+    const store = mocks.store as MemoryBookStore;
+    const onWritten = vi.fn();
+    render(<MemoryRouter><ChapterNetworkPanel book={BOOK} branch="main" chapter={{ number: 8, slug: "008-the-letter", uid: ch(8), title: "The letter" }} refreshKey="r1" language={language} onWritten={onWritten} /></MemoryRouter>);
+    const upgrade = await screen.findByRole("region", { name: t("network.upgrade.title") });
+    expect(within(upgrade).getByRole("heading", { level: 4, name: t("network.upgrade.title") })).toBeInTheDocument();
+    expect(screen.queryByText(t("network.chapter.none"))).toBeNull();
+    expect(screen.queryByText("A letter in the drawer.")).toBeNull();
+    fireEvent.click(within(upgrade).getByRole("button", { name: t("network.upgrade.preview") }));
+    fireEvent.click(within(upgrade).getByRole("button", { name: t("network.upgrade.confirm") }));
+    expect(await within(await screen.findByRole("region", { name: t("network.chapter.plant") })).findByText("A letter in the drawer.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(t("network.upgrade.done"));
+    expect(store.files.get("bible/threads.md")).toMatch(/schema_version: 2/);
+    expect(onWritten).toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: t("network.upgrade.title") })).toBeNull();
+  });
+
+  it("only says it to a viewer who may not change the book", async () => {
+    render(<MemoryRouter><ChapterNetworkPanel book={BOOK} branch="main" chapter={{ number: 8, slug: "008-the-letter", uid: ch(8), title: "The letter" }} refreshKey="r1" canEdit={false} /></MemoryRouter>);
+    expect(await screen.findByText(t("network.upgrade.title"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("network.upgrade.preview") })).toBeNull();
+  });
+
+  it("never says that nothing reaches a chapter whose threads are not read yet", async () => {
+    mocks.store = new MemoryBookStore({ ...seedBookFiles({ chapters: 3 }), "bible/threads.md": OLD.replace("chapter: 8", "chapter: 2") });
+    show({ number: 2, slug: "002-the-road", title: "The road" });
+    expect(await screen.findByRole("region", { name: t("network.upgrade.title") })).toBeInTheDocument();
+    expect(screen.queryByText(t("network.chapter.none"))).toBeNull();
+  });
+});

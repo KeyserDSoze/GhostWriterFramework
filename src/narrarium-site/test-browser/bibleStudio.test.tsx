@@ -198,7 +198,7 @@ describe("the decisions and the open questions", () => {
 describe("the threads of the Bible", () => {
   const V1 = "---\ntype: bible\nthreads:\n  - id: t-001\n    title: The lamp\n    setup: { chapter: 2 }\n    status: open\n---\n";
 
-  it("refuses a threads file in another format than the multi-point one: the Bible says why at the top and in its threads, lists none of them, and offers nothing that writes over it", async () => {
+  it("says a threads file of the old format at the top and in its threads, lists none of them, adds nothing to it, and offers its conversion, which writes nothing until it is confirmed", async () => {
     const root = await bible({ "bible/threads.md": V1 });
     const [problem] = readNarrativeThreads(V1).problems;
     const top = within(root).getByText(t("design.bible.unreadableTitle")).closest("[role='alert']") as HTMLElement;
@@ -209,6 +209,9 @@ describe("the threads of the Bible", () => {
     expect(said.closest("[role='alert']")).toHaveTextContent(problem);
     expect(within(section).queryByRole("button", { name: /The lamp/ })).toBeNull();
     expect(within(section).queryByRole("group", { name: t("network.threads.add.legend") })).toBeNull();
+    const upgrade = within(section).getByRole("region", { name: t("network.upgrade.title") });
+    fireEvent.click(within(upgrade).getByRole("button", { name: t("network.upgrade.preview") }));
+    expect(within(upgrade).getByText(t("network.upgrade.report", { threads: 1, points: 1 }))).toBeInTheDocument();
     expect(mocks.store.files.get("bible/threads.md")).toBe(V1);
   });
 

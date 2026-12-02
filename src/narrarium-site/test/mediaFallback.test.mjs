@@ -62,3 +62,50 @@ test("provider timeout aborts one media attempt and advances fallback", async ()
   assert.equal(result, "ok");
   assert.deepEqual(calls, ["one", "two"]);
 });
+
+test("asks a candidate again through the retry it is given (the engine's policy), and the next candidate only when that gives up; a browser candidate is never retried", async () => {
+  const calls = [];
+  const retried = [];
+  let failures = 1;
+  const retry = async (ask, candidate) => {
+    retried.push(candidate.model ?? "browser");
+    try {
+      return await ask();
+    } catch {
+      return ask();
+    }
+  };
+  const value = await executeMediaFallback({
+    candidates: [ai("one")],
+    retry,
+    runAi: async (candidate) => {
+      calls.push(candidate.model);
+      if (failures-- > 0) throw Object.assign(new Error("busy"), { status: 503 });
+      return "second";
+    },
+  });
+  assert.equal(value, "second");
+  assert.deepEqual(calls, ["one", "one"]);
+  assert.deepEqual(retried, ["one"]);
+
+  const order = [];
+  const fallback = await executeMediaFallback({
+    candidates: [ai("one"), browser, ai("two")],
+    retry: async (ask, candidate) => {
+      order.push(`retry:${candidate.model}`);
+      return ask();
+    },
+    runAi: async (candidate) => {
+      order.push(candidate.model);
+      if (candidate.model === "one") throw new Error("down");
+      return "two";
+    },
+    runBrowser: async () => {
+      order.push("browser");
+      if (order.length > 0) throw new Error("no voice");
+      return "browser";
+    },
+  });
+  assert.equal(fallback, "two");
+  assert.deepEqual(order, ["retry:one", "one", "browser", "retry:two", "two"]);
+});

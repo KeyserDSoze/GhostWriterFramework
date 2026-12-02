@@ -56,7 +56,7 @@ const panel = () => document.querySelector<HTMLElement>("[data-autopilot-error]"
 const alerts = () => screen.queryAllByRole("alert");
 const title = (kind: AutopilotErrorKind) => t(`autopilot.failure.kind.${kind}.title`);
 const fact = (label: string) => within(panel() as HTMLElement).getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
-const KINDS: AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"];
+const KINDS: AutopilotErrorKind[] = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "persistence", "unknown"];
 
 function show() {
   return render(<MemoryRouter><ErrorPanel bookId="book-1" /></MemoryRouter>);

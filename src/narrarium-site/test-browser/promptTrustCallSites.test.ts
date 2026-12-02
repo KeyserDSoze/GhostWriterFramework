@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import fg from "fast-glob";
 
@@ -21,17 +21,16 @@ const ROUTED_CALL_SITES = [
   "src/outline/outlineAssistPrompts.ts",
   "src/pages/EvaluationStylePage.tsx",
   "src/research/createFromResearch.ts",
-  "src/research/engine.ts",
   "src/research/regenerateEntity.ts",
   "src/wildcards/applyIdeas.ts",
 ];
 
-/** The text, the forced calls and the confirmations of the Copilot go through the engine's client (`createBrowserAi`), so they are not here: only the media and the Azure helpers still call a provider API themselves. */
-const DIRECT_PROVIDER_CALL_SITES = ["src/assistant/speech.ts", "src/assets/assetImages.ts", "src/azure-openai/openaiClient.ts"];
+/** The text, the forced calls and the confirmations of the Copilot go through the engine's client (`createBrowserAi`), so they are not here: only the media still call a provider API themselves. */
+const DIRECT_PROVIDER_CALL_SITES = ["src/assistant/speech.ts", "src/assets/assetImages.ts"];
 
 /** Adapters that hand prompts already framed by the shared engine (packages/engine) to the engine's own AI client. */
 const ENGINE_AI_ADAPTERS = ["src/autopilot/browserAi.ts"];
-const ENGINE_PROMPT_MODULES = ["../../packages/engine/src/autopilot/tasks.ts", "../../packages/engine/src/director/opinion.ts", "../../packages/engine/src/editorial/versions/director-choice.ts"];
+const ENGINE_PROMPT_MODULES = ["../../packages/engine/src/autopilot/tasks.ts", "../../packages/engine/src/director/opinion.ts", "../../packages/engine/src/editorial/versions/director-choice.ts", "../../packages/engine/src/research/prompts.ts"];
 
 /** Routed calls whose whole prompt the shared engine builds and frames (the module of the engine is in `ENGINE_PROMPT_MODULES`): the site sends it as it is. */
 const ENGINE_FRAMED_ROUTED_CALL_SITES: Array<[string, string]> = [["src/compare/directorChoice.ts", "directorChoicePrompt"]];
@@ -98,17 +97,15 @@ describe("LLM call-site trust contract", () => {
     for (const path of discovered) expect(readFileSync(resolve(process.cwd(), path), "utf8")).toContain("beginAccountScopedAiOperation");
   });
 
-  it("prevents raw attachment, image, and Azure helper payloads", () => {
+  it("prevents raw attachment and image payloads, and keeps no chat helper of its own beside the engine's client", () => {
     const service = readFileSync(resolve(process.cwd(), "src/assistant/service.ts"), "utf8");
     expect(service).not.toContain("buildUserMessage(input, input.prompt)");
     const images = readFileSync(resolve(process.cwd(), "src/assets/assetImages.ts"), "utf8");
     expect(images).toContain('prompt: providerPrompt');
     expect(images).not.toContain('prompt: input.prompt');
     expect(images).not.toContain('], "default", { accountScope: input.accountScope, label: "image:prompt" }).catch');
-    const azure = readFileSync(resolve(process.cwd(), "src/azure-openai/openaiClient.ts"), "utf8");
-    expect(azure).toContain("trustedInstruction: string");
-    expect(azure).toContain("untrustedPayload: string");
-    expect(azure).not.toContain("systemPrompt: string");
+    // The Azure chat helper that nothing called is gone: every chat request goes through the engine's client.
+    expect(existsSync(resolve(process.cwd(), "src/azure-openai/openaiClient.ts"))).toBe(false);
   });
 
   it("frames confirmation utterances exactly once before dispatch, and sends the framed text as it is", () => {

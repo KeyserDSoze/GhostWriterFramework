@@ -201,14 +201,15 @@ describe("the browser's AI port records every attempt through the one recorder",
     expect(await storedRows()).toEqual([expect.objectContaining({ model: "free-model", integrationId: "a", currency: "", unpricedCalls: 1, inputTokens: 120, cost: 0 })]);
   });
 
-  it("counts an attempt that failed with nothing billed as a call, and the one that answered as the rest", async () => {
+  it("counts every attempt that failed with nothing billed as a call, its retry too, and the one that answered as the rest", async () => {
     const a = compatible("a");
     const b = compatible("b");
-    useProvider([a, b], routed([a, b]), (call) => (call.url.includes("a.example.test") ? failReply(503, "overloaded") : textReply("ok")));
+    // One retry, at once: the primary is asked twice, then the fallback answers.
+    useProvider([a, b], routed([a, b], { aiRetryPolicy: { retries: 1, waitMs: 0 } }), (call) => (call.url.includes("a.example.test") ? failReply(503, "overloaded") : textReply("ok")));
     await createBrowserAi().complete(ASK);
     await flushPendingUsage();
     const stored = await storedRows();
-    expect(sum(stored, "calls")).toBe(2);
+    expect(sum(stored, "calls")).toBe(3);
     expect(sum(stored, "inputTokens")).toBe(120);
     expect(sum(stored, "unknownUsageCalls")).toBe(0);
   });

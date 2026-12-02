@@ -13,11 +13,11 @@ import { resetCosts } from "./helpers/costs";
 
 const ASK: AiRequest = { capability: "autopilot", label: "autopilot:scene", system: "The system prompt", user: "The user prompt" };
 
-/** The browser's AI port against a fake provider, with the settings the author would have. */
+/** The browser's AI port against a fake provider, with the settings the author would have; each candidate asked once unless the test gives a retry policy (the retries are ai-retry-policy.test.mjs's). */
 function useProvider(fixtures: Fixture[], settings: AppSettings, reply: ProviderReply) {
   const fake = createFakeProvider(endpointsOf(fixtures), reply, [GITHUB_TOKEN]);
   vi.stubGlobal("fetch", fake.fetch);
-  useSettingsStore.setState({ settings });
+  useSettingsStore.setState({ settings: settings.aiRetryPolicy ? settings : { ...settings, aiRetryPolicy: { retries: 0 } } });
   return fake;
 }
 

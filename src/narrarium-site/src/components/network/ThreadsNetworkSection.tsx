@@ -9,9 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RoleTag, SelectField, StatusPair, useCapped } from "@/components/network/networkParts";
 import { ThreadPointsEditor } from "@/components/network/ThreadPointsEditor";
+import { ThreadsUpgrade } from "@/components/network/ThreadsUpgrade";
 import { useNarrativeNetwork } from "@/network/useNarrativeNetwork";
 import { matrixModel, placeLabel, type MatrixModel, type NetworkColumn, type NetworkData, type NetworkFile, type NetworkPoint } from "@/network/networkModel";
-import { addThread, editableThreads, type NetworkWriteFailure, type ThreadFields } from "@/network/networkWrites";
+import { addThread, editableThreads, threadsNeedUpgrade, type NetworkWriteFailure, type ThreadFields } from "@/network/networkWrites";
 import type { BookEntry } from "@/types/settings";
 
 /** How many threads are listed before «Show all». */
@@ -23,11 +24,11 @@ export interface ThreadsNetworkSectionProps {
   refreshKey: string;
   /** Accepted as `NetworkView` accepts it; the texts follow the interface. */
   language?: string;
-  /** Whether the viewer may change the book (the author): a new thread, and the editor of a thread and its points. Default true. */
+  /** Whether the viewer may change the book (the author): a new thread, the editor of a thread and its points, and the conversion of the old threads. Default true. */
   canEdit?: boolean;
   /** Opens the planning view «Network» (the matrix, the graph, the checks). */
   onOpenNetwork?: () => void;
-  /** Called after a write (a new thread, a thread and its points): the Bible may read its files again. */
+  /** Called after a write (a new thread, a thread and its points, the conversion): the Bible may read its files again. */
   onWritten?: () => void;
 }
 
@@ -52,8 +53,9 @@ function pointsInOrder(data: NetworkData, model: MatrixModel, column: NetworkCol
 
 /**
  * The threads of the book point by point, for the Bible: every thread of `bible/threads.md` with all its points in reading order, the design of each apart
- * from its prose, the points it shares with other threads, the editor of a thread and its points, and a new thread. A file the engine cannot read (one in
- * another format included) is said with its problems, and nothing writes over it; the matrix, the graph and the checks are in the planning view «Network».
+ * from its prose, the points it shares with other threads, the editor of a thread and its points, and a new thread. A file the engine cannot read is said
+ * with its problems, and nothing writes over it; one in the old format is offered its conversion to the multi-point format, which the author confirms. The
+ * matrix, the graph and the checks are in the planning view «Network».
  */
 export function ThreadsNetworkSection({ book, branch, refreshKey, canEdit = true, onOpenNetwork, onWritten }: ThreadsNetworkSectionProps) {
   const { t } = useTranslation();
@@ -101,6 +103,9 @@ export function ThreadsNetworkSection({ book, branch, refreshKey, canEdit = true
             <ul className="list-disc space-y-0.5 pl-5 text-sm" lang="en">{threads.problems.slice(0, 5).map((problem) => <li key={problem} className="break-words">{problem}</li>)}</ul>
           </AlertDescription>
         </Alert>
+      )}
+      {canEdit && store && data.threadsFile && threadsNeedUpgrade(data) && (
+        <ThreadsUpgrade key={data.threadsFile.hash} store={store} file={data.threadsFile} sources={data.sources} onDone={written} onReload={() => { setNotice(""); network.reload(); }} />
       )}
       {editable && threadColumns.length === 0 && <p className="text-sm text-muted-foreground">{t("network.threads.empty")}</p>}
       <ul className="flex min-w-0 flex-col gap-2">

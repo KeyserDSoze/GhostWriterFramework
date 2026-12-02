@@ -79,6 +79,24 @@ describe("the route of a step that failed", () => {
     expect(steps().map((step) => step.getAttribute("data-route-step"))).toEqual(["failed", "timeout"]);
   });
 
+  it.each(["en", "it"])("says which attempt of a candidate was a retry and after which wait, and why the candidate was not asked again (%s)", async (language) => {
+    await i18n.changeLanguage(language);
+    failing({ ...DETAIL, route: [
+      ASKED(0, "Alpha", "alpha-model", { status: 503, durationMs: 40 }),
+      ASKED(0, "Alpha", "alpha-model", { status: 503, durationMs: 40, retry: 1, waitedMs: 5_000, noRetry: "exhausted" }),
+      ASKED(1, "Beta", "beta-model", { status: 503, durationMs: 40, noRetry: "out-of-time" }),
+    ] });
+    show();
+    expect(steps()).toHaveLength(3);
+    const retry = t("autopilot.route.retry", { number: 1, time: "5 s" });
+    expect(steps()[0]).not.toHaveTextContent(retry);
+    expect(steps()[0]).not.toHaveTextContent(t("autopilot.route.noRetry.exhausted"));
+    expect(steps()[1]).toHaveTextContent(retry);
+    expect(steps()[1]).toHaveTextContent(t("autopilot.route.noRetry.exhausted"));
+    expect(steps()[2]).toHaveTextContent(t("autopilot.route.noRetry.out-of-time"));
+    for (const reason of ["exhausted", "streamed", "out-of-time", "retry-after-beyond-deadline"]) expect(i18n.exists(`autopilot.route.noRetry.${reason}`, { lng: language }), reason).toBe(true);
+  });
+
   it("names an integration this browser does not have by the name the engine kept, and says no model or integration as the one that failed (the list is where they are)", () => {
     failing();
     show();

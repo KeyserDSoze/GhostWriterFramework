@@ -2,8 +2,9 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, CircleHelp, Compass, FileInput, ListTree, Loader2, Plus, Rocket, Save, Search, Undo2, X } from "lucide-react";
-import { OUTLINE_CHANGES_FILE, changeOfWritten, chapterFilePath, groupOutlineChanges, parseOutlineJournal, type AutopilotState, type OutlineChangeGroup, type OutlineEdit } from "narrarium-engine";
+import { OUTLINE_CHANGES_FILE, changeOfWritten, chapterFilePath, designEntryUnit, designUnitRef, groupOutlineChanges, isBookConflictError, parseOutlineJournal, unitConsolidationState, type AutopilotState, type ConsolidationOutcome, type OutlineChangeGroup, type OutlineChapterEntry, type OutlineEdit, type UnitConsolidationState } from "narrarium-engine";
 import "@/i18n/outline";
+import "@/i18n/environments";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,8 @@ import { triggerCurrentSave, useRegisterPageSave, useSaveStore } from "@/store/s
 import { useBooksStore } from "@/store/booksStore";
 import { BrainstormPageButton, useBrainstormLauncher } from "@/components/assistant/brainstorm/BrainstormLauncher";
 import { withAutopilotTranslations } from "@/i18n/autopilot";
+import { UnitInstructionsPanel } from "@/components/environment/UnitInstructionsPanel";
+import { useBookUnits } from "@/environment/useBookUnits";
 
 // The Bible and the Studio load only on their own Planning page; the Synopsis opens as fast as it always did.
 const BibleTab = lazy(() => import("@/components/outline/bible/BibleTab").then((module) => ({ default: module.BibleTab })));
@@ -49,6 +52,24 @@ export const OUTLINE_PAGE_SIZE = 50;
 const LISTED_GAPS = 8;
 
 type FocusTarget = { number: number; field: "title" | "move-up" | "move-down" | "entry" };
+
+/** The states the entries can be filtered by (§5.2), and changed since they were consolidated. */
+const STATE_FILTERS = ["all", "todo", "working", "consolidated", "reopened", "modified"] as const;
+type StateFilter = (typeof STATE_FILTERS)[number];
+
+function matchesState(state: UnitConsolidationState | undefined, filter: StateFilter): boolean {
+  if (filter === "all" || !state) return filter === "all";
+  if (filter === "modified") return state.flags.modified;
+  if (filter === "working") return state.phase === "working" || state.phase === "review" || state.phase === "decision";
+  return state.phase === filter;
+}
+
+/** What a consolidation did to an entry, as the page lists it. */
+interface ConsolidationResultRow {
+  number?: number;
+  title: string;
+  outcome: ConsolidationOutcome;
+}
 
 const NO_FROZEN: ReadonlySet<string> = new Set();
 const sameSet = (left: ReadonlySet<string>, right: ReadonlySet<string>) => left.size === right.size && [...left].every((item) => right.has(item));
@@ -126,6 +147,13 @@ export function OutlinePage() {
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
 
+  // The consolidation of every entry in Design and the persistent instructions (`editorial/`), read with the outline's source and again when the book changes.
+  const units = useBookUnits(source, { refreshKey: `${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}` });
+  const unitsRef = useRef(units);
+  unitsRef.current = units;
+  const designLedger = units.ledgers.design;
+  const designStates = useMemo(() => new Map(entries.map((entry) => [entry.number, unitConsolidationState(designEntryUnit(entry), designLedger)])), [entries, designLedger]);
+
   useRegisterPageSave({
     dirty: editor.dirty || briefEditor.dirty || bibleSave?.dirty === true,
     enabled: Boolean(editor.snapshot),
@@ -153,7 +181,8 @@ export function OutlinePage() {
 
   // ─── The window of entries ─────────────────────────────────────────────────
   const [query, setQuery] = useState("");
-  const filtered = useMemo(() => filterEntries(entries, query), [entries, query]);
+  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
+  const filtered = useMemo(() => filterEntries(entries, query).filter((entry) => matchesState(designStates.get(entry.number), stateFilter)), [entries, query, designStates, stateFilter]);
   const [start, setStart] = useState(0);
   const first = Math.min(start, Math.max(0, Math.floor((filtered.length - 1) / OUTLINE_PAGE_SIZE) * OUTLINE_PAGE_SIZE));
   const visible = useMemo(() => filtered.slice(first, first + OUTLINE_PAGE_SIZE), [filtered, first]);
@@ -194,14 +223,15 @@ export function OutlinePage() {
 
   const reveal = useCallback((number: number, field: FocusTarget["field"]) => {
     setPendingFocus({ number, field });
-    const index = filterEntries(editor.snapshot?.outline.chapters ?? [], query).findIndex((entry) => entry.number === number);
+    const index = filterEntries(editor.snapshot?.outline.chapters ?? [], query).filter((entry) => matchesState(designStates.get(entry.number), stateFilter)).findIndex((entry) => entry.number === number);
     if (index >= 0) setStart(Math.floor(index / OUTLINE_PAGE_SIZE) * OUTLINE_PAGE_SIZE);
     else {
       setQuery("");
+      setStateFilter("all");
       const all = (editor.snapshot?.outline.chapters ?? []).findIndex((entry) => entry.number === number);
       setStart(Math.max(0, Math.floor(all / OUTLINE_PAGE_SIZE) * OUTLINE_PAGE_SIZE));
     }
-  }, [editor.snapshot, query]);
+  }, [editor.snapshot, query, designStates, stateFilter]);
 
   useLayoutEffect(() => {
     const target = pendingFocus;
@@ -237,6 +267,41 @@ export function OutlinePage() {
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
+  // ─── Consolidation in Design (§5.2) ───────────────────────────────────────
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
+  const [consolidating, setConsolidating] = useState(false);
+  const [consolidationResults, setConsolidationResults] = useState<ConsolidationResultRow[] | null>(null);
+  const [consolidationError, setConsolidationError] = useState<string | null>(null);
+  /** Consolidates (the entries as they are saved: an entry with unsaved changes is held, with the reason) or reopens entries, in one commit, and lists what happened to each. */
+  const runConsolidation = useCallback(async (numbers: readonly number[], action: "consolidate" | "reopen") => {
+    const chosen = numbers.map((number) => editorRef.current.byNumber.get(number)).filter((entry): entry is OutlineChapterEntry => Boolean(entry));
+    if (!chosen.length) return;
+    setConsolidating(true);
+    setConsolidationError(null);
+    try {
+      const byRef = new Map(chosen.map((entry) => [designUnitRef(entry), entry]));
+      const outcomes = action === "consolidate"
+        ? await unitsRef.current.consolidate("design", chosen.map(designEntryUnit), new Map(chosen.filter((entry) => draftChanged(editorRef.current.drafts.get(entry.number), entry)).map((entry) => [designUnitRef(entry), t("environments.consolidation.unsaved", { number: entry.number })])))
+        : await unitsRef.current.reopen("design", chosen.map(designUnitRef));
+      setConsolidationResults(outcomes.map((outcome) => {
+        const entry = byRef.get(outcome.ref);
+        return { ...(entry ? { number: entry.number } : {}), title: entry?.title.trim() || t("outline.entry.untitled"), outcome };
+      }));
+    } catch (error) {
+      setConsolidationResults(null);
+      setConsolidationError(isBookConflictError(error) ? t("environments.consolidation.conflict") : `${t("environments.consolidation.failed")} ${error instanceof Error ? error.message : String(error)}`);
+      void unitsRef.current.reload();
+    } finally {
+      setConsolidating(false);
+    }
+  }, [t]);
+  const assistRef = useRef<{ open: (kind: "develop" | "check", number: number) => void } | null>(null);
+  // The selection names chapters by number: when the entries are renumbered (an insert, a move, a deletion) it no longer names the same ones, and is cleared.
+  const identities = useMemo(() => entries.map((entry) => `${entry.number}:${designUnitRef(entry)}`).join("|"), [entries]);
+  useEffect(() => {
+    setSelected((previous) => (previous.size ? new Set() : previous));
+  }, [identities]);
+
   const lastNumber = entries.length ? entries[entries.length - 1].number : 0;
 
   const addAtEnd = useCallback(async () => {
@@ -250,6 +315,15 @@ export function OutlinePage() {
     onSave: (number) => void editorRef.current.saveEntry(number),
     onDiscard: (number) => editorRef.current.discardEntry(number),
     onFocusEntry: (number) => useOutlineFocusStore.getState().focus(bookId, number),
+    onSelect: (number, chosen) => setSelected((previous) => {
+      const next = new Set(previous);
+      if (chosen) next.add(number);
+      else next.delete(number);
+      return next;
+    }),
+    onConsolidate: (number) => void runConsolidation([number], "consolidate"),
+    onReopen: (number) => void runConsolidation([number], "reopen"),
+    onAssist: (kind, number) => assistRef.current?.open(kind, number),
     onRemove: (number) => setDeleting(number),
     onInsert: (number, where) => {
       const current = editorRef.current.byNumber;
@@ -270,7 +344,7 @@ export function OutlinePage() {
       void editorRef.current.act([{ kind: "move", from: number, to }], { done: t("outline.done.moved", { from: number, to }), undo: t("outline.undo.move", { from: number }), message: `Outline: move chapter ${number} to ${to}` })
         .then((result) => { if (result.ok) reveal(to, direction === "up" ? "move-up" : "move-down"); });
     },
-  }), [bookId, reveal, t]);
+  }), [bookId, reveal, runConsolidation, t]);
 
   const confirmDelete = async (renumber: boolean) => {
     const number = deleting;
@@ -314,6 +388,24 @@ export function OutlinePage() {
   // ─── The assistant of the context menu ─────────────────────────────────────
   const description = editor.bookDraft?.body ?? editor.snapshot?.outline.book?.body ?? "";
   const assist = useOutlineAssist({ structure, source, entries, drafts, description, editEntry: editor.editEntry, announce: editor.announce });
+  assistRef.current = assist;
+  // The persistent instructions of a chapter, under its fields (§10): drawn again only when the instructions change.
+  const { instructions: instructionSet, instructionsProblem, loaded: unitsLoaded } = units;
+  const renderInstructions = useCallback((number: number) => {
+    const entry = editorRef.current.byNumber.get(number);
+    if (!entry) return null;
+    const ref = designUnitRef(entry);
+    const uid = /^chapter:(ch-[0-9a-z]+)$/.exec(ref)?.[1];
+    return (
+      <UnitInstructionsPanel
+        units={unitsRef.current}
+        label={`${t("outline.entry.heading", { number })} — ${entry.title.trim() || t("outline.entry.untitled")}`}
+        target={{ level: "design", chapter: { ...(uid ? { uid } : {}), number } }}
+        own={{ scopes: ["chapter"], target: ref, chapterNumber: number }}
+      />
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instructionSet, instructionsProblem, unitsLoaded, t]);
   const renderBody = useCallback((props: { number: number; textareaRef: React.RefObject<HTMLTextAreaElement | null>; value: string; onChange: (value: string) => void }) => (
     <OutlineBodyAssist key={props.number} {...props} controller={assist} />
   ), [assist]);
@@ -423,6 +515,8 @@ export function OutlinePage() {
                 onSave={() => void saveBook()}
               />
 
+              <UnitInstructionsPanel units={units} label={t("environments.instructions.bookTitle")} target={{ level: "design" }} own={{ scopes: ["book", "synopsis"] }} />
+
               {entries.length === 0 ? (
                 <section aria-labelledby="outline-empty-title" className="space-y-3 rounded-2xl border border-dashed border-layer p-5 sm:p-6">
                   <h2 id="outline-empty-title" className="text-lg font-semibold">{t("outline.empty.title")}</h2>
@@ -458,6 +552,22 @@ export function OutlinePage() {
                       </p>
                     )}
                   </div>
+                  <ConsolidationBar
+                    filter={stateFilter}
+                    onFilter={(value) => { setStateFilter(value); setStart(0); }}
+                    consolidated={[...designStates.values()].filter((state) => state.phase === "consolidated").length}
+                    total={entries.length}
+                    selected={selected.size}
+                    busy={busy || consolidating}
+                    onSelectShown={() => setSelected(new Set(visible.map((entry) => entry.number)))}
+                    onClear={() => setSelected(new Set())}
+                    onConsolidate={() => void runConsolidation([...selected].sort((left, right) => left - right), "consolidate")}
+                    onReopen={() => void runConsolidation([...selected].sort((left, right) => left - right), "reopen")}
+                  />
+                  {units.unreadableLedgers.design && <Alert variant="destructive"><AlertDescription>{t("environments.consolidation.unreadable", { level: "design", problem: units.unreadableLedgers.design })}</AlertDescription></Alert>}
+                  {consolidationError && <Alert variant="destructive"><AlertDescription>{consolidationError}</AlertDescription></Alert>}
+                  {consolidationResults && <ConsolidationResults rows={consolidationResults} />}
+                  {stateFilter !== "all" && filtered.length === 0 && <p className="text-sm text-muted-foreground">{t("environments.consolidation.filterNone")}</p>}
                   {gaps.length > 0 && !query && <p className="text-xs text-muted-foreground">{t("outline.gaps", { ranges: gapText })}</p>}
                   {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
                   <ol className="space-y-3">
@@ -475,8 +585,11 @@ export function OutlinePage() {
                             ghostwriters={ghostwriters}
                             first={entries[0]?.number === entry.number}
                             last={entries[entries.length - 1]?.number === entry.number}
-                            busy={busy}
+                            busy={busy || consolidating}
                             renderBody={renderBody}
+                            consolidation={designStates.get(entry.number)}
+                            selected={selected.has(entry.number)}
+                            renderInstructions={renderInstructions}
                             {...handlers}
                           />
                         </li>
@@ -579,6 +692,63 @@ export function OutlinePage() {
       )}
       {descriptionDialogs}
     </div>
+  );
+}
+
+/**
+ * The consolidation of the Synopsis in batches (§5.2): the entries filtered by their state, a selection (the chapters shown, or one by one with their
+ * boxes), consolidated or reopened in one commit; what happened to each chapter is listed after.
+ */
+function ConsolidationBar({ filter, onFilter, consolidated, total, selected, busy, onSelectShown, onClear, onConsolidate, onReopen }: {
+  filter: StateFilter;
+  onFilter: (filter: StateFilter) => void;
+  consolidated: number;
+  total: number;
+  selected: number;
+  busy: boolean;
+  onSelectShown: () => void;
+  onClear: () => void;
+  onConsolidate: () => void;
+  onReopen: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div role="group" aria-label={t("environments.consolidation.barLabel")} className="flex flex-wrap items-end gap-2 rounded-2xl border border-layer bg-card p-3 shadow-sm">
+      <div className="space-y-1">
+        <Label htmlFor="outline-state-filter" className="text-xs">{t("environments.consolidation.filterLabel")}</Label>
+        <select id="outline-state-filter" value={filter} onChange={(event) => onFilter(event.target.value as StateFilter)} className="h-9 rounded-md border border-field bg-background px-2 text-sm">
+          {STATE_FILTERS.map((value) => <option key={value} value={value}>{t(`environments.consolidation.filter.${value}`)}</option>)}
+        </select>
+      </div>
+      <p className="min-w-[10rem] flex-1 self-center text-xs text-muted-foreground">{t("environments.consolidation.summary", { consolidated, total })}</p>
+      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <Button type="button" size="sm" variant="ghost" onClick={onSelectShown} disabled={busy}>{t("environments.consolidation.selectShown")}</Button>
+        {selected > 0 && <span className="text-xs font-medium">{t("environments.consolidation.selection", { count: selected })}</span>}
+        {selected > 0 && <Button type="button" size="sm" variant="ghost" onClick={onClear} disabled={busy}>{t("environments.consolidation.clear")}</Button>}
+        <Button type="button" size="sm" variant="outline" onClick={onConsolidate} disabled={busy || selected === 0}>{t("environments.consolidation.consolidateSelected")}</Button>
+        <Button type="button" size="sm" variant="outline" onClick={onReopen} disabled={busy || selected === 0}>{t("environments.consolidation.reopenSelected")}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** What a batch of consolidation did to each chapter, in the words of the page (the engine's detail, in English, beside it). */
+function ConsolidationResults({ rows }: { rows: readonly ConsolidationResultRow[] }) {
+  const { t } = useTranslation();
+  return (
+    <section data-consolidation-results aria-labelledby="outline-consolidation-results" aria-live="polite" className="space-y-1 rounded-2xl border border-layer bg-card p-3 text-sm shadow-sm">
+      <h3 id="outline-consolidation-results" className="text-sm font-semibold">{t("environments.consolidation.resultsTitle")}</h3>
+      <ul className="space-y-0.5">
+        {rows.map((row) => (
+          <li key={row.outcome.ref} data-consolidation-outcome={row.outcome.outcome}>
+            <span>{row.number !== undefined ? `${t("environments.hub.chapter", { number: row.number })} — ${row.title}` : row.outcome.label ?? row.outcome.ref}</span>
+            {": "}
+            {row.outcome.outcome === "skipped" ? t(`environments.consolidation.outcome.skipped.${row.outcome.reason ?? "already"}`) : t(`environments.consolidation.outcome.${row.outcome.outcome}`)}
+            {row.outcome.outcome === "skipped" && row.outcome.reason === "held" && row.outcome.detail ? <span className="text-muted-foreground"> ({row.outcome.detail})</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

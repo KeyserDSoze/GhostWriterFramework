@@ -1,4 +1,4 @@
-import { CircleAlert, FileWarning, Gauge, GitMerge, KeyRound, LockKeyhole, Ruler, Scissors, ServerCrash, ShieldBan, SlidersHorizontal, Timer, Wallet, WifiOff, type LucideIcon } from "lucide-react";
+import { CircleAlert, DatabaseZap, FileWarning, Gauge, GitMerge, KeyRound, LockKeyhole, Ruler, Scissors, ServerCrash, ShieldBan, SlidersHorizontal, Timer, Wallet, WifiOff, type LucideIcon } from "lucide-react";
 import type { AutopilotErrorKind } from "narrarium-engine";
 
 /** A shape for each kind of failure, so that what went wrong is never told by colour alone. */
@@ -17,6 +17,7 @@ const KIND_ICON: Record<AutopilotErrorKind, LucideIcon> = {
   config: SlidersHorizontal,
   provider: ServerCrash,
   progress: Gauge,
+  persistence: DatabaseZap,
   unknown: CircleAlert,
 };
 

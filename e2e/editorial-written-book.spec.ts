@@ -137,24 +137,25 @@ test("a written chapter worked on again: an alternative in the drafts, the final
   await plan.getByRole("button", { name: "Start 1 runs", exact: true }).click();
   await expect(existing.getByText("1 editorial runs started: follow them in the Studio and in the autopilot.")).toBeVisible({ timeout: 30_000 });
 
-  // The run ends with an alternative in the drafts: the finals of both chapters are untouched.
+  // The run ends with an alternative of its own (a proposal, D11): the finals of both chapters and the working drafts are untouched.
   const run = await runEnded(page);
   expect(["completed_proposed", "approved"], JSON.stringify(run.stop)).toContain(run.status);
   expect([run.config.preset, run.config.mode, run.config.scope.chapter, run.config.apply]).toEqual(["chapter-writing", "rewrite", 1, "ask"]);
   await waitForAutopilot(page, BOOK.repo, ["paused"], 60_000);
   expect(await textsUnder(page, "chapters/"), "the finals are untouched").toEqual({ ...finalsOf(FIRST), ...finalsOf(SECOND) });
-  const drafts = await textsUnder(page, "drafts/");
-  expect(Object.keys(drafts).sort(), "the alternative of chapter 1 is in its drafts, and chapter 2 has none").toEqual([`drafts/${FIRST.slug}/${FIRST.scene}.md`, `drafts/${FIRST.slug}/chapter.md`]);
-  const candidate = /^candidate: (\S+)$/m.exec(drafts[`drafts/${FIRST.slug}/chapter.md`])?.[1];
-  expect(candidate, "the draft of the chapter names its candidate").toBeTruthy();
-  expect(drafts[`drafts/${FIRST.slug}/chapter.md`]).toContain(`run: ${run.config.runId}`);
-  expect(drafts[`drafts/${FIRST.slug}/${FIRST.scene}.md`]).toContain(`candidate: ${candidate}`);
-  expect(drafts[`drafts/${FIRST.slug}/${FIRST.scene}.md`]).toContain(DRAFT);
+  expect(await textsUnder(page, "drafts/"), "nothing goes to the working drafts").toEqual({});
+  const proposal = await textsUnder(page, "editorial/candidates/prose/");
+  const manifest = Object.entries(proposal).find(([path]) => path.endsWith("/candidate.md"));
+  const candidate = /^id: (\S+)$/m.exec(manifest?.[1] ?? "")?.[1];
+  expect(candidate, "the proposal of chapter 1 has its own folder, and chapter 2 has none").toBeTruthy();
+  expect(manifest?.[1]).toContain(`slug: ${FIRST.slug}`);
+  expect(manifest?.[1]).toContain(`run: ${run.config.runId}`);
+  expect(proposal[`editorial/candidates/prose/${candidate}/${FIRST.scene}.md`]).toContain(DRAFT);
 
-  // 2. The chapter's page: the draft beside the final.
+  // 2. The chapter's page: the proposal beside the final.
   await page.goto(`app/books/${BOOK.id}/chapters/${FIRST.slug}`, { waitUntil: "domcontentloaded" });
   const panel = page.locator("[data-prose-drafts]");
-  await expect(panel.getByRole("heading", { name: "A draft of this chapter waits for your choice" })).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByRole("heading", { name: "Proposals for this chapter wait for your choice" })).toBeVisible({ timeout: 30_000 });
   await expect(panel.locator("[data-prose-badge]")).toHaveAttribute("data-prose-badge", "pending");
   await expect(panel.locator("[data-prose-meta]")).toContainText("Proposed by an editorial run");
   const row = panel.locator(`[data-prose-scene='${FIRST.scene}']`);
@@ -175,9 +176,9 @@ test("a written chapter worked on again: an alternative in the drafts, the final
   expect(await textsUnder(page, `chapters/${FIRST.slug}/`), "nothing is applied before the author applies the choice").toEqual(finalsOf(FIRST));
   expect(await textsUnder(page, "history/prose/")).toEqual({});
 
-  // Applied: the final is the draft's text, with all its frontmatter; the old final is archived as it was, and stays in the drafts.
+  // Applied: the final is the proposal's text, with all its frontmatter; the old final is archived as it was; the working drafts stay as they were.
   await recommendation.getByRole("button", { name: "Apply the Director's choice", exact: true }).click();
-  await expect(panel.locator("[data-prose-outcome='directorUsed']")).toHaveText("The Director's choice is applied: the chapter now has the draft's text, and the previous texts are archived.", { timeout: 30_000 });
+  await expect(panel.locator("[data-prose-outcome='directorUsed']")).toContainText("The Director's choice is applied: the chapter now has the proposal's text, and the previous texts are archived.", { timeout: 30_000 });
   expect(choices(), "applying the choice asks nothing more").toBe(1);
   const finalPath = `chapters/${FIRST.slug}/${FIRST.scene}.md`;
   const final = (await textsUnder(page, finalPath))[finalPath];
@@ -186,10 +187,8 @@ test("a written chapter worked on again: an alternative in the drafts, the final
   expect(final, "with every key of its frontmatter").toMatch(new RegExp(`^---\\ntype: paragraph\\nid: paragraph:${FIRST.slug}:${FIRST.scene}\\nchapter: chapter:${FIRST.slug}\\nnumber: 1\\ntitle: ${FIRST.sceneTitle}\\n---\\n`));
   const archive = await textsUnder(page, `history/prose/${FIRST.slug}/${FIRST.scene}/`);
   expect(Object.values(archive), "the old final is archived as it was").toEqual([sceneFile(FIRST)]);
-  const slot = (await textsUnder(page, `drafts/${FIRST.slug}/${FIRST.scene}.md`))[`drafts/${FIRST.slug}/${FIRST.scene}.md`];
-  expect(slot, "and it stays in the drafts").toContain(FIRST.text);
-  expect(slot).toContain("origin: previous-final");
-  expect(slot).toContain(`replaced_by: ${candidate}`);
+  expect(await textsUnder(page, "drafts/"), "the working drafts are never written by a proposal").toEqual({});
+  expect(proposal[`editorial/candidates/prose/${candidate}/candidate.md`]).toBeTruthy();
   expect(await textsUnder(page, `chapters/${SECOND.slug}/`), "chapter 2 is untouched").toEqual(finalsOf(SECOND));
 
   expect(github, "no request went to GitHub").toEqual([]);

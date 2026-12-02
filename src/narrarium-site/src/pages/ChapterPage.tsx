@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { newUid } from "narrarium-engine";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -332,6 +333,8 @@ export function ChapterPage() {
         chapter: `chapter:${chapter.slug}`,
         number: nextNumber,
         title: newTitle.trim(),
+        // D16: a new scene has its stable uid from the start.
+        uid: newUid("scene"),
         canon: "draft",
       };
       const content = `${stringifyFrontmatter(frontmatter)}\n\n`;
@@ -557,26 +560,24 @@ export function ChapterPage() {
         </Suspense>
       )}
 
-      {/* A draft of the chapter's prose that waits for the author's choice (an editorial run's version, in drafts/) */}
-      {chapter.draftPath === `drafts/${chapter.slug}/chapter.md` && (
-        <Suspense fallback={null}>
-          <ProseDraftsCompare
-            book={book}
-            branch={branch}
-            chapter={{ slug: chapter.slug, number: Number.parseInt(chapter.slug, 10) || undefined, title: chapter.title }}
-            language={structure?.language}
-            onChanged={() => void reload()}
-            onRemake={(target) => {
-              // A stale draft is made again by a new editorial run from the active entry: the Studio follows it.
-              const number = target.number ?? Number.parseInt(target.slug, 10);
-              if (!Number.isSafeInteger(number) || number < 1) return;
-              void import("@/editorial/runs").then(({ startEditorialRun }) => startEditorialRun({ book, branch, request: { preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: `chapter:${number}`, chapter: number, label: target.title } } })).then((started) => {
-                if (started.runId) navigate(`${planningHref(book.id, "studio")}#studio-drafts`);
-              });
-            }}
-          />
-        </Suspense>
-      )}
+      {/* The proposals for the chapter's prose that wait for the author's choice (D11: kept apart, never in the drafts): the panel shows itself when there is one */}
+      <Suspense fallback={null}>
+        <ProseDraftsCompare
+          book={book}
+          branch={branch}
+          chapter={{ slug: chapter.slug, number: Number.parseInt(chapter.slug, 10) || undefined, title: chapter.title }}
+          language={structure?.language}
+          onChanged={() => void reload()}
+          onRemake={(target) => {
+            // A stale draft is made again by a new editorial run from the active entry: the Studio follows it.
+            const number = target.number ?? Number.parseInt(target.slug, 10);
+            if (!Number.isSafeInteger(number) || number < 1) return;
+            void import("@/editorial/runs").then(({ startEditorialRun }) => startEditorialRun({ book, branch, request: { preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: `chapter:${number}`, chapter: number, label: target.title } } })).then((started) => {
+              if (started.runId) navigate(`${planningHref(book.id, "studio")}#studio-drafts`);
+            });
+          }}
+        />
+      </Suspense>
 
       {/* Paragraph list */}
       <div className="space-y-1">

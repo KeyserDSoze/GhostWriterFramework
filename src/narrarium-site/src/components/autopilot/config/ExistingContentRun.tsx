@@ -121,7 +121,7 @@ export function ExistingContentRun({ book, branch, structure, policy, language, 
             {prepared.invasive && (
               <label className="flex items-start gap-2 text-xs">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={authorised} onChange={(event) => setAuthorised(event.target.checked)} />
-                <span><ShieldAlert className="mr-1 inline h-3.5 w-3.5 text-amber-600" aria-hidden="true" />{t("existingContent.run.authorise")}</span>
+                <span><ShieldAlert className="mr-1 inline h-3.5 w-3.5 text-amber-700 dark:text-amber-300" aria-hidden="true" />{t("existingContent.run.authorise")}</span>
               </label>
             )}
             {prepared.runs.length > 0 && (

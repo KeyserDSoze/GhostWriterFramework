@@ -412,6 +412,11 @@ export function migrateSettingsWithDiagnostics(raw: unknown): { settings: AppSet
   };
   // «Tools only» is a flag, and anything else is no value (the engine ignores it too): it is never turned off by accident, and it is not made up.
   if (typeof settings.aiToolsOnly !== "boolean") delete settings.aiToolsOnly;
+  // The retries before the fallback: an object, or nothing (the defaults). Its values are read by the engine, which keeps only the valid ones (`normalizeAiRetryPolicy`).
+  if (settings.aiRetryPolicy !== undefined && !isPlainObject(settings.aiRetryPolicy)) {
+    diagnostics.push("The retries before the fallback were not readable and use the defaults again.");
+    delete settings.aiRetryPolicy;
+  }
   if (typeof settings.githubPreferConnection !== "boolean") delete settings.githubPreferConnection;
   // The exchange rates for the display of costs: the valid ones, and no key at all without them (settings that never had any read as they were).
   const costRates = normalizeRates(source.costRates);
@@ -593,10 +598,16 @@ function normalizeTaskRouting(
 
 /** The thinking level of an integration is one of the five values, or it is not there. */
 function sanitizeIntegrationThinking(integration: AIIntegration): AIIntegration {
-  if (!("thinking" in integration)) return integration;
-  const { thinking, ...rest } = integration;
+  // An integration's own retries are an object, or nothing (it inherits the AI Router's).
+  const retried = "retryPolicy" in integration && !isPlainObject(integration.retryPolicy) ? (({ retryPolicy: _dropped, ...rest }) => rest)(integration) : integration;
+  if (!("thinking" in retried)) return retried;
+  const { thinking, ...rest } = retried;
   const level = normalizeThinking(thinking);
   return level ? { ...rest, thinking: level } : rest;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 /**

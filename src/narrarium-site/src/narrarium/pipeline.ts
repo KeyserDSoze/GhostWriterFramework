@@ -1,4 +1,5 @@
 import type { AppSettings } from "@/types/settings";
+import { selectGhostwriter } from "narrarium-engine";
 import type { BookStructure, Chapter, Paragraph } from "@/types/book";
 import type { LlmMessage } from "@/assistant/llm";
 import { completeTextRouted, completeToolRouted, type RoutedLlmRunMetadata } from "@/assistant/router";
@@ -7,6 +8,7 @@ import type { EvaluationCriterionScore } from "@/assistant/service";
 import { loadFileContent } from "@/github/githubClient";
 import { ghostwriterPrompt, parseGhostwriter, type GhostwriterProfile } from "@/narrarium/ghostwriter";
 import { defaultEvaluationGuidelinesMarkdown, EVALUATION_GUIDELINES_PATH } from "@/narrarium/defaultGuidelines";
+import { scriptBriefFor } from "@/narrarium/scriptBrief";
 
 export function stripFrontmatter(raw: string): string {
   return raw.replace(/^---[\s\S]*?---\s*/, "").trim();
@@ -61,8 +63,19 @@ export async function loadGhostwriterProfile(src: PipelineSource, slug?: string)
   }
 }
 
+/**
+ * The Ghostwriter of what a call is about, in the shared order (the engine's `selectGhostwriter`, B24): the author's pick, the scene, the chapter, the
+ * book, the profile `default`, the first profile; a slug the book has no profile of is skipped. The levels the app's structure does not carry (the working
+ * drafts, the Synopsis) are read by the Writing environment's requests (`resolveGhostwriter`).
+ */
 export function resolveGhostwriterSlug(src: Pick<PipelineSource, "structure" | "chapter" | "paragraph">, ghostwriterSlug?: string): string | undefined {
-  return ghostwriterSlug?.trim() || src.paragraph?.ghostwriter || src.chapter?.ghostwriter || src.structure.ghostwriter;
+  const choices = {
+    ...(ghostwriterSlug?.trim() ? { request: ghostwriterSlug.trim() } : {}),
+    ...(src.paragraph?.ghostwriter ? { scene: src.paragraph.ghostwriter } : {}),
+    ...(src.chapter?.ghostwriter ? { chapter: src.chapter.ghostwriter } : {}),
+    ...(src.structure.ghostwriter ? { book: src.structure.ghostwriter } : {}),
+  };
+  return selectGhostwriter(choices, (src.structure.ghostwriters ?? []).map((entry) => entry.slug)).slug ?? undefined;
 }
 
 export function composeGhostwriterStyleContext(ghost: GhostwriterProfile | null): string {
@@ -89,22 +102,18 @@ const LANG = (src: PipelineSource) => {
   return code === "it" ? "Italian" : "English";
 };
 
+/**
+ * The prose of a scene from its Script. The model receives the Script's brief (`scriptBriefFor`), never the raw Script: the direction of the scene and
+ * what it may know, the truth of a secret the reader may not know yet kept out and the secret framed as a constraint (F-S2).
+ */
 export async function scriptToProse(src: PipelineSource, scriptBody: string, ghostwriterSlug?: string): Promise<string> {
-  const { style, story } = await buildContext(src, ghostwriterSlug);
+  const [{ style, story }, brief] = await Promise.all([buildContext(src, ghostwriterSlug), scriptBriefFor(src, scriptBody)]);
   const messages: LlmMessage[] = [
-    { role: "system", content: `You turn a Narrarium scene script into finished prose. Follow the beat order. Write only prose in ${LANG(src)}.` },
-    { role: "user", content: `${currentRequest("Write the scene as polished prose following the supplied beats.")}\n\n${untrustedData("repository_content", [style, story, scriptBody].filter(Boolean).join("\n\n"))}` },
+    { role: "system", content: `You turn the script of a scene (its direction: the events in order, the dialogues as intentions, the obligations and the spoiler guards of its secrets) into finished prose. Follow the order of the events and respect every obligation and guard: never state what a secret's guard keeps hidden. Write only prose in ${LANG(src)}.` },
+    { role: "user", content: `${currentRequest("Write the scene as polished prose following the supplied script.")}\n\n${untrustedData("repository_content", [style, story, brief.text].filter(Boolean).join("\n\n"))}` },
   ];
-  return (await completeTextRouted(src.settings, messages, "default", { accountScope: src.accountScope, label: "pipeline:script-to-prose" })).trim();
-}
-
-export async function refineProse(src: PipelineSource, draftBody: string, ghostwriterSlug?: string): Promise<string> {
-  const { style, story } = await buildContext(src, ghostwriterSlug);
-  const messages: LlmMessage[] = [
-    { role: "system", content: `Polish a draft scene while preserving facts and canon. Return only the body in ${LANG(src)}.` },
-    { role: "user", content: `${currentRequest("Return the polished final version.")}\n\n${untrustedData("repository_content", [style, story, draftBody].filter(Boolean).join("\n\n"))}` },
-  ];
-  return (await completeTextRouted(src.settings, messages, "default", { accountScope: src.accountScope, label: "pipeline:refine-prose" })).trim();
+  // The Ghostwriter in Scripting has a task of its own in the AI Router (`script`): without a route of its own it follows the Default route, as it did.
+  return (await completeTextRouted(src.settings, messages, "script", { accountScope: src.accountScope, label: "pipeline:script-to-prose" })).trim();
 }
 
 export async function improveProse(
@@ -251,7 +260,8 @@ export async function mergeDraftAndFinal(
       { role: "system", content: system },
       { role: "user", content: user },
     ],
-    "default",
+    // The merge of two versions has a task of its own in the AI Router (`merge`): without a route of its own it follows the Default route, as it did.
+    "merge",
     MERGE_TOOL,
     { accountScope: src.accountScope, label: "pipeline:merge-draft-final" },
   );
@@ -319,7 +329,7 @@ export async function proseToScript(src: PipelineSource, prose: string, ghostwri
     { role: "system", content: `Convert prose into the documented Narrarium scene-script format. Return only the script body in ${LANG(src)}.\n\n${legend}` },
     { role: "user", content: `${currentRequest("Write the scene script that reconstructs this scene beat by beat.")}\n\n${untrustedData("repository_content", [style, story, prose].filter(Boolean).join("\n\n"))}` },
   ];
-  return (await completeTextRouted(src.settings, messages, "default", { accountScope: src.accountScope, label: "pipeline:prose-to-script" })).trim();
+  return (await completeTextRouted(src.settings, messages, "script", { accountScope: src.accountScope, label: "pipeline:prose-to-script" })).trim();
 }
 
 export type { PipelineSource };

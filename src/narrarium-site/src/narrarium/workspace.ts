@@ -1,5 +1,5 @@
 import { stringify } from "yaml";
-import { createFileIfAbsent, createOrUpdateTextFile, mutateTextFilesAtomically } from "@/github/githubClient";
+import { createFileIfAbsent, createOrUpdateTextFile, loadFileContent, mutateTextFilesAtomically } from "@/github/githubClient";
 import { chapterSlug, paragraphSlug } from "@/narrarium/canon";
 import { commitCanonicalScriptMutation, type CanonicalScriptMutationResult } from "@/narrarium/scriptLedger";
 import type { BookEntry } from "@/types/settings";
@@ -191,13 +191,28 @@ export function buildParagraphDraftArtifact(input: { chapterSlug: string; number
   return { slug, path, content };
 }
 
+/** The stable uid in a file's frontmatter (`uid: sc-…`), when it has one. */
+function frontmatterUid(raw: string): string | undefined {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)?.[1] ?? "";
+  return /^uid:\s*["']?([a-z]{2,4}-[0-9a-z]{6,32})["']?\s*$/m.exec(frontmatter)?.[1];
+}
+
+/** The uids of a scene and of its chapter (D16), read from their files; a file that cannot be read gives none. */
+async function sceneIdentity(token: string, book: BookEntry, branch: string, chapterSlugValue: string, sceneSlug: string): Promise<{ sceneUid?: string; chapterUid?: string }> {
+  const read = (path: string) => loadFileContent(token, book.owner, book.repo, path, branch).then(frontmatterUid, () => undefined);
+  const [sceneUid, chapterUid] = await Promise.all([read(`chapters/${chapterSlugValue}/${sceneSlug}.md`), read(`chapters/${chapterSlugValue}/chapter.md`)]);
+  return { ...(sceneUid ? { sceneUid } : {}), ...(chapterUid ? { chapterUid } : {}) };
+}
+
 export async function createParagraphScriptArtifact(
   token: string,
   book: BookEntry,
   branch: string,
   input: { chapterSlug: string; number: number; title: string; paragraphSlug?: string; location?: string; body?: string; replace?: boolean },
 ): Promise<CanonicalScriptMutationResult> {
-  const artifact = buildParagraphScriptArtifact(input);
+  // The script follows its scene by uid when the scene has one (D16), by its path otherwise.
+  const identity = await sceneIdentity(token, book, branch, input.chapterSlug, input.paragraphSlug ?? paragraphSlug(input.number, input.title));
+  const artifact = buildParagraphScriptArtifact({ ...input, ...identity });
   return commitCanonicalScriptMutation({
     token,
     book,
@@ -208,7 +223,7 @@ export async function createParagraphScriptArtifact(
 }
 
 export function buildParagraphScriptArtifact(
-  input: { chapterSlug: string; number: number; title: string; paragraphSlug?: string; location?: string; body?: string },
+  input: { chapterSlug: string; number: number; title: string; paragraphSlug?: string; location?: string; body?: string; sceneUid?: string; chapterUid?: string },
 ) {
   const slug = input.paragraphSlug ?? paragraphSlug(input.number, input.title);
   const path = `scripts/${input.chapterSlug}/${slug}.md`;
@@ -220,6 +235,8 @@ export function buildParagraphScriptArtifact(
         paragraph: `paragraph:${input.chapterSlug}:${slug}`,
         number: input.number,
         title: input.title,
+        ...(input.sceneUid ? { scene_uid: input.sceneUid } : {}),
+        ...(input.chapterUid ? { chapter_uid: input.chapterUid } : {}),
         location: input.location,
         tags: [],
         secret_refs: [],

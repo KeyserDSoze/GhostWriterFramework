@@ -1,13 +1,14 @@
 import { isHandoverOver, type HandoverPlan, type HandoverRequest, type HandoverSide } from "@/autopilot/handover";
 
-/** What the card of "Where it runs" knows of the places: whether this device has a server that proved who it is. */
-export type WhereServer = "ready" | "disabled" | "unverified";
+/** What the card of "Where it runs" knows of the places: whether this device has a server that proved who it is, and whether it is recent enough to run a book. */
+export type WhereServer = "ready" | "disabled" | "unverified" | "outdated";
 
 /**
  * Why a way of passing the book to the other side is not open now. Each reason is said in words next to the button it disables, and the one that has an action
- * says which (`github-consent`: tick the consent; the others are cleared by waiting, or by a link to the settings of the server).
+ * says which (`github-consent`: tick the consent; `outdated`: the server is older than this release, and its notice links to its updater; the others are cleared by
+ * waiting, or by a link to the settings of the server).
  */
-export type WhereBlocker = "busy" | "no-server" | "unverified" | "github-consent";
+export type WhereBlocker = "busy" | "no-server" | "unverified" | "github-consent" | "outdated";
 
 /** What the primary button does: it moves the book at once (nothing runs), or makes the plan that passes it when the step ends, now, or for one step. */
 export type WhereMode = "move" | "after-step" | "now" | "step";
@@ -75,6 +76,8 @@ function blockerOf(input: WhereMoveInput, toServer: boolean, mode: WhereMode): W
     if (input.server === "disabled") return "no-server";
     if (input.server === "unverified") return "unverified";
   }
+  // A server older than this release takes no book and no run; the way back to the browser stays open.
+  if (toServer && input.server === "outdated") return "outdated";
   if (toServer && input.github && !input.githubConnection && !input.consentGithub && !input.serverHasGithubToken) return "github-consent";
   return null;
 }

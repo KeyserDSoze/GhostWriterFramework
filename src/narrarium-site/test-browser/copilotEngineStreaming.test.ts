@@ -272,7 +272,7 @@ describe("a reply that the caller does not accept goes to the next candidate, as
     }
   });
 
-  it("goes on to the next candidate when a provider keeps answering 503: the same one is asked three times, quietly, and then the next", async () => {
+  it("goes on to the next candidate when a provider keeps answering 503: the same one is asked four times (the retry policy), and then the next", async () => {
     vi.useFakeTimers();
     try {
       const a = compatible("a");
@@ -281,11 +281,11 @@ describe("a reply that the caller does not accept goes to the next candidate, as
 
       const run = completeTextRouted(routeOf("copilot", [a, b]), MESSAGES, "copilot", { accountScope: null });
       const settled = run.then((value) => ({ value }), (error) => ({ error }));
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(15_000);
 
       expect(await settled).toEqual({ value: "From b." });
-      expect(hostsOf(fake)).toEqual(["a", "a", "a", "b"]);
-      expect(entries().map((entry) => [entry.routeCandidateIndex, entry.status])).toEqual([[1, "done"], [0, "error"], [0, "error"], [0, "error"]]);
+      expect(hostsOf(fake)).toEqual(["a", "a", "a", "a", "b"]);
+      expect(entries().map((entry) => [entry.routeCandidateIndex, entry.status])).toEqual([[1, "done"], [0, "error"], [0, "error"], [0, "error"], [0, "error"]]);
     } finally {
       vi.useRealTimers();
     }

@@ -41,6 +41,9 @@ const mcpBookToolsIt = {
     list_auditors: "Gli auditor del libro, predefiniti e suoi: cosa controlla ciascuno, dove agisce e se è attivo.",
     read_findings: "I finding dell'Audit con stato, gravità, auditor ed evidenze, filtrati e a pagine.",
     editorial_start: "Avvia un giro editoriale su una parte del libro; le versioni sono proposte, mai scritte sopra il libro senza autorizzazione.",
+    research_list: "L'archivio Deep Research: ogni ricerca di ogni modalità e origine, e le istantanee di Wikipedia, con i filtri.",
+    research_read: "Un report di ricerca: cos'è, chi l'ha chiesto, se è verificato, le sue fonti, poi il testo a pagine.",
+    research_run: "Fa subito una ricerca con uno dei ricercatori del libro (approfondita, solo AI o sulle fonti del libro) e ne salva il report.",
   },
 };
 

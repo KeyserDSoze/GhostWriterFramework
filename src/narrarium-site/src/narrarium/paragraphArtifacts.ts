@@ -5,11 +5,15 @@ export interface ParagraphArtifactTarget {
   chapterSlug: string;
   paragraphSlug: string;
   title: string;
+  /** The stable uid of the scene (D16), when it has one. */
+  uid?: string;
 }
 
 export interface ParagraphArtifactMetadata {
   title?: string;
   paragraph?: string;
+  /** The uid of the scene a script records (`scene_uid`, D16): it binds the script to that scene before any path. */
+  sceneUid?: string;
 }
 
 type ParagraphArtifactKind = "draft" | "script";
@@ -41,9 +45,21 @@ export function resolveParagraphArtifactPaths(
   const resolved = new Map<string, string>();
   const used = new Set<string>();
 
+  // A companion that records the uid of its scene belongs to that scene, wherever the scene's file is now (a rename, a renumbering): D16.
   for (const target of targets) {
+    if (!target.uid) continue;
+    const owned = candidates.find((candidate) => !used.has(candidate) && metadataByPath[candidate]?.sceneUid === target.uid);
+    if (!owned) continue;
+    resolved.set(target.path, owned);
+    used.add(owned);
+  }
+
+  for (const target of targets) {
+    if (resolved.has(target.path)) continue;
     const exact = `${ARTIFACT_FOLDERS[kind]}/${target.chapterSlug}/${target.paragraphSlug}.md`;
-    if (pathSet.has(exact)) {
+    // A companion that records another scene's uid is that scene's, even at this scene's path.
+    const owner = metadataByPath[exact]?.sceneUid;
+    if (pathSet.has(exact) && !used.has(exact) && !(owner && target.uid && owner !== target.uid)) {
       resolved.set(target.path, exact);
       used.add(exact);
     }

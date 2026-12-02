@@ -92,13 +92,21 @@ function stepOfRetry(activities: readonly AutopilotActivity[]): { step: Autopilo
   return { step: activities[index], repeats: repeatsAt(activities, index) };
 }
 
+/** The codes of a run that paused by itself on a failure, recoverable, with what it received kept (D12, D13): it is told as a failure that ended the run. */
+const PAUSED_ON_FAILURE: ReadonlySet<string> = new Set(["aiExhausted", "persistenceFailed"]);
+
+/** Whether a summary is of a run that paused by itself on a failure (`aiExhausted`, `persistenceFailed`): the author resumes it once the cause is gone. */
+export function pausedOnFailure(summary: Pick<AutopilotStateSummary, "status" | "lastError"> | null | undefined): boolean {
+  return summary?.status === "paused" && typeof summary.lastError?.code === "string" && PAUSED_ON_FAILURE.has(summary.lastError.code);
+}
+
 /**
- * What went wrong now, or `null` when nothing did: the last error of a run that ended with an error, or the failure that a run waits to try again (it is a retry only
- * while the run runs). `activities` is the log of the steps, oldest first, with the steps the page heard of that the log does not have yet.
+ * What went wrong now, or `null` when nothing did: the last error of a run that ended with an error, or paused by itself on a failure, or the failure that a run waits to
+ * try again (it is a retry only while the run runs). `activities` is the log of the steps, oldest first, with the steps the page heard of that the log does not have yet.
  */
 export function failureSource(summary: SummaryLike | null | undefined, activities: readonly AutopilotActivity[]): FailureSource | null {
   if (!summary) return null;
-  if (summary.status === "error") {
+  if (summary.status === "error" || pausedOnFailure(summary)) {
     const error = summary.lastError;
     if (!error) return null;
     const told = error.kind ?? error.errorKind;
@@ -238,6 +246,8 @@ function routeLine(step: AutopilotRouteStep): string {
     step.outcome === "timeout" ? `timed out${step.timeoutPhase ? ` (${step.timeoutPhase}${step.routing ? ", the routing time that was left" : ""}${step.timeoutMs !== undefined ? `, ${step.timeoutMs} ms` : ""})` : ""}` : step.outcome,
     step.status !== undefined ? `HTTP ${step.status}` : "",
     step.durationMs !== undefined ? `${step.durationMs} ms` : "",
+    step.retry !== undefined ? `retry ${step.retry}${step.waitedMs !== undefined ? ` after ${step.waitedMs} ms` : ""}` : "",
+    step.noRetry ? `not asked again: ${step.noRetry}` : "",
   ].filter(Boolean).join(", ");
   const words = step.body ? scrub(describeErrorBody(step.body), PROVIDER_CHARACTERS) : step.message ? scrub(step.message) : "";
   return `${step.position + 1}. ${who}: ${how}${words ? ` - ${words}` : ""}`;

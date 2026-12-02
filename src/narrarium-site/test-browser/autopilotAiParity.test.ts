@@ -5,6 +5,7 @@ import {
   AiRoutingBudgetError,
   classifyAutopilotError,
   createFetchAi,
+  isAiChainExhausted,
   pickAiRuntimeConfig,
   redactAiRuntimeConfig,
   type AiPort,
@@ -70,8 +71,12 @@ function serverAi(settings: AppSettings, fetchImpl: typeof fetch): AiPort {
 
 const settled = (promise: Promise<AiResponse>): Promise<Outcome> => promise.then((response) => ({ response }), (error) => ({ error }));
 
-/** Starts one call on a host against a fake provider: the browser's adapter reads the settings store and the global fetch. */
-function startHost(host: "browser" | "server", fixtures: Fixture[], settings: AppSettings, request: AiRequest, reply: ProviderReply = answer): HostRun {
+/**
+ * Starts one call on a host against a fake provider: the browser's adapter reads the settings store and the global fetch. Each candidate is asked once unless the test gives a retry
+ * policy of its own: what is sent, and that both hosts send the same, is the subject here; the retries themselves are tested where they are (ai-retry-policy.test.mjs).
+ */
+function startHost(host: "browser" | "server", fixtures: Fixture[], given: AppSettings, request: AiRequest, reply: ProviderReply = answer): HostRun {
+  const settings: AppSettings = given.aiRetryPolicy ? given : { ...given, aiRetryPolicy: { retries: 0 } };
   const fake = createFakeProvider(endpointsOf(fixtures), reply, [GITHUB_TOKEN]);
   vi.stubGlobal("fetch", fake.fetch);
   const progress: string[] = [];
@@ -454,18 +459,20 @@ describe("autopilot calls end as they do on the personal server", () => {
     expect(Object.keys(browser.calls[0].body).filter((name) => name === "max_tokens" || name === "max_completion_tokens")).toEqual([key]);
   });
 
-  it("asks once per candidate: no hidden retries before the runner decides", async () => {
+  it("asks each candidate as the retry policy says, the same in both hosts: the first request and its retries, then the next candidate, and the error says the chain is exhausted", async () => {
     const a = compatible("a");
     const b = compatible("b");
-    const { browser, server } = await runBoth([a, b], routed([a, b]), ASK, () => failReply(500, "the model is down"));
+    const { browser, server } = await runBoth([a, b], { ...routed([a, b]), aiRetryPolicy: { retries: 1, waitMs: 0 } }, ASK, () => failReply(500, "the model is down"));
     expectSameRun(browser, server);
-    expect(hostsOf(browser)).toEqual(["a", "b"]);
+    expect(hostsOf(browser)).toEqual(["a", "a", "b", "b"]);
     expect(errorOf(browser.outcome)).toBeInstanceOf(AiProviderError);
     expect(errorOf(browser.outcome).retryable).toBe(true);
     expect(errorOf(browser.outcome).message).toMatch(/HTTP 500/);
+    expect(isAiChainExhausted(errorOf(browser.outcome))).toBe(true);
+    expect(isAiChainExhausted(errorOf(server.outcome))).toBe(true);
   });
 
-  it("hands the runner the provider's Retry-After on a rate limit or an overload, and asks only once", async () => {
+  it("hands the caller the provider's Retry-After on a rate limit or an overload, and asks only once when the policy has no retry", async () => {
     const fixture = compatible("a");
     for (const [status, header, expected] of [[429, "7", 7_000], [503, "120", 120_000], [429, "3600", 300_000]] as const) {
       const { browser, server } = await runBoth([fixture], settingsOf([fixture]), ASK, () => failReply(status, "slow down", { "retry-after": header }));
@@ -752,7 +759,8 @@ describe("moving a book to the personal server sends the router configuration wi
   });
 
   it("the server applies the same rules as the browser: a fallback in another account is not used", async () => {
-    const settings = routed([local, cloud], { fallbackDisclosure: DISCLOSURE, routingExecution: EXECUTION });
+    // Each candidate is asked once (the retry policy goes to the server with the rest): the rules of the accounts are the subject.
+    const settings = routed([local, cloud], { fallbackDisclosure: DISCLOSURE, routingExecution: EXECUTION, aiRetryPolicy: { retries: 0 } });
     const { server } = await move(settings, { sendAiConfiguration: true });
     const reply: ProviderReply = (call) => (call.url.includes("local.example.test") ? failReply(500, "local model crashed") : textReply("the manuscript was sent here"));
 

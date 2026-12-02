@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { MobileSidebar, Sidebar } from "@/components/layout/Sidebar";
-import { OUTLINE_PAGE_READY, bookMenuGroups } from "@/components/layout/bookMenu";
+import { OUTLINE_PAGE_READY, bookMenuGroupOf, bookMenuGroups } from "@/components/layout/bookMenu";
 import { useNavGroupsStore } from "@/store/navGroupsStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useUiStore } from "@/store/uiStore";
@@ -14,12 +14,17 @@ const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "T
 const ROOT = "/app/books/book-1";
 const t = (key: string) => i18n.t(key) as string;
 
-/** The groups the owner chose, in his order, with the address of every entry (the Outline after the Dashboard, the notes of the book after the reader). */
+/**
+ * The groups the owner chose, in his order, with the address of every entry (the Outline after the Dashboard, the notes of the book after the reader); the three
+ * environments of the book (mandate 2 §2: Design, Scripting, Writing) come right after the book itself.
+ */
 const GROUPS: Array<[string, string[]]> = [
   ["nav.groupBook", [ROOT, `${ROOT}/dashboard`]],
-  ["nav.groupPlanning", [`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/network`, `${ROOT}/planning/memory`]],
+  ["nav.groupDesign", [`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/network`, `${ROOT}/planning/memory`]],
+  ["nav.groupScripting", [`${ROOT}/scripting`]],
+  ["nav.groupWriting", [`${ROOT}/writing`]],
   ["autopilot.title", [`${ROOT}/autopilot`, `${ROOT}/autopilot/settings`]],
-  ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`]],
+  ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`, `${ROOT}/researchers`]],
   ["nav.groupEvaluation", [`${ROOT}/auditors`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`, `${ROOT}/wildcards`]],
   ["nav.groupTools", [`${ROOT}/reader`, `${ROOT}/annotations`, `${ROOT}/export`, `${ROOT}/audit`, `${ROOT}/research`, `${ROOT}/assets`]],
 ];
@@ -84,9 +89,9 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
     expect(t("nav.autopilotSettings")).toBe("Configuration");
   });
 
-  it("puts the Synopsis, Bible and Studio directly in Planning navigation", () => {
+  it("puts the Synopsis, Bible and Studio directly in Design navigation", () => {
     open(menu, `${ROOT}/planning/bible`);
-    const planning = group("nav.groupPlanning");
+    const planning = group("nav.groupDesign");
     expect(within(planning).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("href", `${ROOT}/planning`);
     expect(within(planning).getByRole("link", { name: t("nav.bible") })).toHaveAttribute("href", `${ROOT}/planning/bible`);
     expect(within(planning).getByRole("link", { name: t("nav.studio") })).toHaveAttribute("href", `${ROOT}/planning/studio`);
@@ -164,12 +169,14 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
   it("says it in Italian with the names the owner confirmed", async () => {
     await i18n.changeLanguage("it");
     open(menu, ROOT, "it");
-    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual(["Libro", "Pianificazione", "Autopilot", "Profili", "Valutazione", "Strumenti"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual(["Libro", "Progettazione", "Scripting", "Scrittura", "Autopilot", "Profili", "Valutazione", "Strumenti"]);
     const names = (key: string) => within(group(key)).getAllByRole("link").map((link) => link.textContent?.trim());
     expect(names("nav.groupBook")).toEqual(["Panoramica", "Dashboard"]);
-    expect(names("nav.groupPlanning")).toEqual(["Sinossi", "Bibbia", "Studio", "Rete narrativa", "Memoria editoriale"]);
+    expect(names("nav.groupDesign")).toEqual(["Sinossi", "Bibbia", "Studio", "Rete narrativa", "Memoria editoriale"]);
+    expect(names("nav.groupScripting")).toEqual(["Script per capitolo"]);
+    expect(names("nav.groupWriting")).toEqual(["Manoscritto"]);
     expect(names("autopilot.title")).toEqual(["In diretta", "Configurazione"]);
-    expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter"]);
+    expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter", "Ricercatori"]);
     expect(names("nav.groupEvaluation")).toEqual(["Auditor", "Stile di valutazione", "Lettori simulati", "Fuori dal coro"]);
     expect(names("nav.groupTools")).toEqual(["Reader", "Appunti", "Esporta", "Audit", "Ricerche", "Asset"]);
     expect(screen.getByRole("link", { name: "Impostazioni libro" })).toHaveAttribute("href", `${ROOT}/settings`);
@@ -189,20 +196,50 @@ describe("the Planning workspace", () => {
 
   it("opens its group, and marks the Synopsis as current, on its page", () => {
     open("desktop", `${ROOT}/planning`);
-    expect(within(group("nav.groupPlanning")).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("aria-current", "page");
+    expect(within(group("nav.groupDesign")).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("aria-current", "page");
   });
 
   it("leaves the groups as they were without it", () => {
     const groups = bookMenuGroups("book-1", { outlineReady: false });
-    expect(groups.map((entry) => entry.id)).toEqual(["book", "autopilot", "profiles", "evaluation", "tools"]);
+    expect(groups.map((entry) => entry.id)).toEqual(["book", "scripting", "writing", "autopilot", "profiles", "evaluation", "tools"]);
     const planningHrefs = new Set([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/network`, `${ROOT}/planning/memory`]);
     expect(groups.flatMap((entry) => entry.items.map((item) => item.href))).toEqual(GROUPS.flatMap(([, entries]) => entries).filter((href) => !planningHrefs.has(href)));
   });
 });
 
+describe("the three environments (B01)", () => {
+  it("are three groups of the menu of every book, each with a page of its own, in English and in Italian", () => {
+    const groups = bookMenuGroups("book-1");
+    expect(groups.slice(1, 4).map((entry) => [entry.id, entry.titleKey])).toEqual([["planning", "nav.groupDesign"], ["scripting", "nav.groupScripting"], ["writing", "nav.groupWriting"]]);
+    expect([i18n.getFixedT("en")("nav.groupDesign"), i18n.getFixedT("it")("nav.groupDesign")]).toEqual(["Design", "Progettazione"]);
+    expect([i18n.getFixedT("en")("nav.groupScripting"), i18n.getFixedT("it")("nav.groupScripting")]).toEqual(["Scripting", "Scripting"]);
+    expect([i18n.getFixedT("en")("nav.groupWriting"), i18n.getFixedT("it")("nav.groupWriting")]).toEqual(["Writing", "Scrittura"]);
+    open("desktop", `${ROOT}/scripting`);
+    expect(within(group("nav.groupScripting")).getByRole("link", { name: t("nav.scriptingHub") })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("open Writing on every page of a chapter, and Scripting on the Scripts of a chapter, even when they were collapsed", () => {
+    const groups = bookMenuGroups("book-1");
+    expect(bookMenuGroupOf(groups, `${ROOT}/chapters/001-start`)).toBe("writing");
+    expect(bookMenuGroupOf(groups, `${ROOT}/chapters/001-start/paragraphs/1/workspace/draft`)).toBe("writing");
+    expect(bookMenuGroupOf(groups, `${ROOT}/writing`)).toBe("writing");
+    expect(bookMenuGroupOf(groups, `${ROOT}/scripting/001-start`)).toBe("scripting");
+    expect(bookMenuGroupOf(groups, `${ROOT}/planning/studio`)).toBe("planning");
+    act(() => useNavGroupsStore.setState({ collapsed: ["writing", "scripting"] }));
+    open("desktop", `${ROOT}/chapters/001-start`);
+    expect(toggleOf("nav.groupWriting")).toHaveAttribute("aria-expanded", "true");
+    expect(toggleOf("nav.groupScripting")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("lead from the menu of a chapter to its Scripts in Scripting, not to a tab of the prose", () => {
+    open("desktop", `${ROOT}/chapters/001-start`);
+    expect(screen.getByRole("link", { name: t("nav.scriptsIndex") })).toHaveAttribute("href", `${ROOT}/scripting/001-start`);
+  });
+});
+
 describe("the Brainstormer", () => {
   it("is in the Profiles group, after the director, and the menu of the book stays around its page with its entry marked as the current one", () => {
-    expect(bookMenuGroups("book-1").find((entry) => entry.id === "profiles")?.items.map((item) => item.labelKey)).toEqual(["director.title", "nav.brainstormer", "ghostwriters.title"]);
+    expect(bookMenuGroups("book-1").find((entry) => entry.id === "profiles")?.items.map((item) => item.labelKey)).toEqual(["director.title", "nav.brainstormer", "ghostwriters.title", "nav.researchers"]);
     open("desktop", `${ROOT}/brainstormer`);
     expect(within(group("nav.groupProfiles")).getByRole("link", { name: t("nav.brainstormer") })).toHaveAttribute("aria-current", "page");
     for (const [key] of GROUPS) expect(group(key)).toBeInTheDocument();

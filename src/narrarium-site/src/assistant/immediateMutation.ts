@@ -5,7 +5,8 @@ import {
   resolveRepositoryHeadForMutation,
   sha256Text,
 } from "@/repository/safeRepositoryMutation";
-import { commitCanonicalScriptMutation } from "@/narrarium/scriptLedger";
+import { commitCanonicalScriptMutation, scriptLedgerRefreshMutation } from "@/narrarium/scriptLedger";
+import { isScriptLedgerSourcePath, SCRIPT_LEDGER_PATH } from "@/narrarium/canonicalScriptMutationPlan";
 
 export interface ImmediateMutationSnapshot {
   path: string;
@@ -77,6 +78,11 @@ export async function commitImmediateMutations(input: {
     push: false,
   };
   const writesScript = mutations.some((mutation) => mutation.content !== undefined && /^scripts\/.*\.md$/.test(mutation.path));
+  // A secret or a chapter's chapter.md is something the script ledger reads: its write carries the ledger in the same commit (B20).
+  const writes = mutations.filter((mutation): mutation is typeof mutation & { content: string | null } => mutation.content !== undefined);
+  const ledger = !writesScript && writes.some((mutation) => isScriptLedgerSourcePath(mutation.path) && mutation.path !== SCRIPT_LEDGER_PATH)
+    ? await scriptLedgerRefreshMutation({ token: input.token, book: input.book, branch: input.branch, signal: input.signal, changes: writes })
+    : null;
   const result = writesScript
     ? await commitCanonicalScriptMutation({
         ...mutationInput,
@@ -85,7 +91,7 @@ export async function commitImmediateMutations(input: {
           return { ...mutation, content: mutation.content };
         }),
       })
-    : await commitAndPushTextFileMutation(mutationInput);
+    : await commitAndPushTextFileMutation(ledger ? { ...mutationInput, mutations: [...mutations.filter((mutation) => mutation.path !== SCRIPT_LEDGER_PATH), ledger] } : mutationInput);
   return result.commitSha ?? input.snapshots[0].snapshot.remoteHeadSha;
 }
 

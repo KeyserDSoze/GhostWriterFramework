@@ -161,16 +161,22 @@ export async function startEditorialRun(input: { book: BookEntry; branch: string
   return { runId, state: created.state, problems: [], ...(started.error ? { error: started.error } : {}) };
 }
 
-/** Cancels a run that has not ended (the engine writes it, expecting the state it read: a run that moved on meanwhile is a conflict). */
+/**
+ * Cancels a run that has not ended. Through the runtime: when this tab's autopilot carries the run out now its calls on their way are aborted at once and nothing of
+ * them is saved (D13, B63); otherwise the engine writes the cancellation, expecting the state it read (a run that moved on meanwhile is a conflict).
+ */
 export async function cancelRun(book: BookEntry, branch: string, runId: string, now: Date = new Date()): Promise<{ state?: EditorialRunState | null; error?: EditorialActionError }> {
   try {
+    // Only an autopilot of this tab can stop its calls at once: any other run reads the cancellation in the book at its next step.
+    const runtime = await loadAutopilotRuntime().catch(() => null);
+    if (runtime?.isRunningHere?.(book.id)) return { state: await runtime.cancelEditorialRun(book.id, runId) };
     return { state: await cancelEditorialRun(createBrowserBookStore(book, branch), runId, now) };
   } catch (error) {
     return { error: editorialErrorOf(error) };
   }
 }
 
-/** Resumes a paused run in the book, then asks the autopilot to go on with it. A refused start leaves it resumed, to be continued later. */
+/** Resumes a paused run, or one that waits for an agent that could not be reached, then asks the autopilot to go on with it. A refused start leaves it resumed, to be continued later. */
 export async function resumeRun(book: BookEntry, branch: string, runId: string, now: Date = new Date()): Promise<{ state?: EditorialRunState | null; error?: EditorialActionError }> {
   let state: EditorialRunState | null;
   try {

@@ -17,7 +17,7 @@ import { APP_VERSION } from "@/config/version";
 import { transportBadges } from "@/debug/attemptBadges";
 import { githubConflictsOfError, githubConflictsSettled } from "@/autopilot/githubConflicts";
 import { useBookAutopilotView, useNow } from "@/autopilot/hooks";
-import { diagnosticsText, errorActions, errorFacts, failureSource, formatCountdown, formatLimit, offersConnectionCheck, retryAfterSeconds, routeOf, routeTellsMore, secondsLeft, timeoutOf, type ErrorFact, type FailureSource, type TimeoutNote } from "@/autopilot/errorModel";
+import { diagnosticsText, errorActions, errorFacts, failureSource, formatCountdown, formatLimit, offersConnectionCheck, pausedOnFailure, retryAfterSeconds, routeOf, routeTellsMore, secondsLeft, timeoutOf, type ErrorFact, type FailureSource, type TimeoutNote } from "@/autopilot/errorModel";
 import { taskLabel } from "@/autopilot/format";
 import { autopilotSettingsHref } from "@/autopilot/pageRoute";
 import { mayPassWithTime, notBeforeText, retryEndOf, retryWaitOf, type RetryWait } from "@/autopilot/retry";
@@ -250,6 +250,8 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
   const isConfig = source?.kind === "config";
   const configurationBlocks = useMemo(() => isConfig && toolsOnlyReport(settings).blocked.length > 0, [isConfig, settings]);
   const endCode = control.summary?.lastError?.code;
+  // A run that paused by itself on this failure kept what it received: the panel says so, and «Retry» resumes it from the call that failed (D12, D13).
+  const pausedCode = pausedOnFailure(control.summary) ? endCode : undefined;
   const retryEnd = useMemo(() => (source?.ended ? retryEndOf(events, source.at, endCode) : null), [source?.ended, source?.at, events, endCode]);
   if (!source) return null;
 
@@ -318,6 +320,7 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
           {retryEnd.code === "longRetryOff" ? t("autopilot.insight.longRetryOff") : retryEnd.count === null ? t("autopilot.insight.longRetryExhausted") : t("autopilot.insight.longRetryExhausted", { count: retryEnd.count })}
         </p>
       )}
+      {pausedCode && <p data-error-paused={pausedCode} className="text-sm font-medium">{t(`autopilot.insight.${pausedCode}`)}</p>}
       {source.repeats > 1 && <p className="text-sm font-medium">{t("autopilot.failure.repeats", { count: source.repeats })}</p>}
       <Facts source={source} integrationName={integrationName} withRoute={showRoute} />
       {/* What the provider answered, in its own words: the facts name the last candidate, and so does this; a route says each candidate's own. */}

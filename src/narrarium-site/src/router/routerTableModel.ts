@@ -1,7 +1,7 @@
 import { integrationChatModels, modelSupportsCapability } from "@/assistant/llm";
 import { BROWSER_ROUTING_ID, followedRoute, resolveEffectiveTaskCandidates } from "@/assistant/router";
 import { matchKey } from "@/lib/matchText";
-import { AUTOPILOT_TASKS } from "@/router/autopilotTasks";
+import { AUTOPILOT_TASKS, EDITORIAL_TEAM_TASKS } from "@/router/autopilotTasks";
 import { normalizeThinking } from "@/router/thinking";
 import { CHAT_CAPABILITIES, type AIIntegration, type AppSettings, type ChatCapability, type RoutingTarget, type RoutingTaskKind, type TaskRoute, type ThinkingLevel } from "@/types/settings";
 
@@ -19,7 +19,7 @@ export type Routing = NonNullable<AppSettings["taskRouting"]>;
 export const ROUTER_SECTIONS = ["text", "tts", "stt", "image"] as const;
 export type RouterSectionId = (typeof ROUTER_SECTIONS)[number];
 
-export const TEXT_GROUP_IDS = ["autopilot", "copilot", "review", "research"] as const;
+export const TEXT_GROUP_IDS = ["autopilot", "team", "copilot", "review", "research"] as const;
 export type TextGroupId = (typeof TEXT_GROUP_IDS)[number];
 export type GroupFilter = "all" | TextGroupId;
 
@@ -27,17 +27,19 @@ export type GroupFilter = "all" | TextGroupId;
  * Where each chat task is used. A task can belong to two groups when two flows use it:
  * - autopilot: what the engine's autopilot asks the router for (`AI_CAPABILITIES`): the writer, the director, the simulated readers and
  *   their summary, the specialists (review) and the summaries (simple-tasks);
+ * - team: the families of the editorial team (`EDITORIAL_TEAM_TASKS`), each following the task it used before while it has no route of its own;
  * - copilot: the interactive side: the Copilot and Brainstorming (its mode on the Synopsis page, which follows the Copilot's route while it has none), what it writes
- *   with the default model, the editor actions, quick decisions, chat resumes;
+ *   with the default model, the editor actions, the Ghostwriter in Scripting and the merge of two versions (which follow the Default route), quick decisions, chat resumes;
  * - review: the judging side: evaluations of chapters and paragraphs, the readers, the wildcards' room (which follows the review's route while it has none), the
  *   audit, the rewrite from the readers' feedback;
  * - research: deep research and what is created from it.
  */
 export const TEXT_GROUPS: Readonly<Record<TextGroupId, readonly ChatCapability[]>> = {
   autopilot: AUTOPILOT_TASKS,
-  copilot: ["default", "copilot", "brainstorming", "editor-actions", "simple-tasks", "chat-resume"],
+  team: EDITORIAL_TEAM_TASKS,
+  copilot: ["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "simple-tasks", "chat-resume"],
   review: ["review", "wildcards", "reader-evaluation", "reader-evaluation-summary", "audit", "rewrite-from-reader-feedback"],
-  research: ["deep-research", "create-from-research"],
+  research: ["deep-research", "researchers", "create-from-research"],
 };
 
 /** The order of the table with every group on show: the default route first, then each task where its group first lists it. */
@@ -269,7 +271,7 @@ export function buildRow(settings: AppSettings, task: RoutingTaskKind, level: nu
     ...(follows ? { follows } : {}),
     blocked,
     orphan: !route?.primary && (route?.fallbacks?.length ?? 0) > 0,
-    toolWarning: Boolean(target) && (AUTOPILOT_TASKS as readonly RoutingTaskKind[]).includes(task) && settings.aiToolsOnly !== false && usesNoToolCalls(integrations, target!),
+    toolWarning: Boolean(target) && ([...AUTOPILOT_TASKS, ...EDITORIAL_TEAM_TASKS] as readonly RoutingTaskKind[]).includes(task) && settings.aiToolsOnly !== false && usesNoToolCalls(integrations, target!),
     missing: target && !browser
       ? { integration: !integration, model: !modelChoicesFor(integrations, target.integrationId, task).includes(target.model) }
       : { integration: false, model: false },

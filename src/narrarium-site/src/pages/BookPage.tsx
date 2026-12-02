@@ -48,6 +48,7 @@ import {
 import { CreateChapterDialog } from "@/components/canon/CreateChapterDialog";
 import { CreateEntityDialog } from "@/components/canon/CreateEntityDialog";
 import { ChapterReorderList } from "@/components/book/ChapterReorderList";
+import { LegacyDraftsNotice } from "@/components/book/LegacyDraftsNotice";
 import { useAnnotationCounts } from "@/components/annotations/AnnotationCountBadge";
 
 function fileSlug(path: string): string {
@@ -372,6 +373,8 @@ export function BookPage() {
 
           {/* ── Chapters ── */}
           <TabsContent value="chapters" className="mt-4">
+            {/* Drafts an older layout kept inside the chapter folders: nothing reads them until they are moved to drafts/<chapter>/. */}
+            {book && token && <LegacyDraftsNotice book={book} token={token} branch={branch} structure={structure} onMoved={() => void reload()} />}
             <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-muted-foreground">{structure.chapters.length === 1 ? t("bookPage.chapterCountOne", { count: structure.chapters.length }) : t("bookPage.chapterCountMany", { count: structure.chapters.length })}</p>
               <CreateChapterDialog

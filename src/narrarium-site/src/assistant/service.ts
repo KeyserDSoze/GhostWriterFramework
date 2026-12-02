@@ -1529,7 +1529,7 @@ async function createScriptFromPrompt(input: PromptInput & { book: BookEntry; br
   const parsed = await completeStructuredForTask(input.settings, [
     buildSystemMessage(input, 'Return ONLY JSON for a new script scene: {"title":"...","location":"..."}.'),
     buildUserMessage(input, currentRequest(`Create a new scene script in chapter ${chapter.slug}. ${input.prompt}`)),
-  ], "default", scriptOutputSchema, { accountScope: input.accountScope, signal: input.signal, label: "copilot:create-script" });
+  ], "script", scriptOutputSchema, { accountScope: input.accountScope, signal: input.signal, label: "copilot:create-script" });
   const { title, location } = parsed;
   const paragraph = resolveParagraphFromPrompt(input)?.paragraph;
   const nextNumber = paragraph ? Number(paragraph.number) : (chapter.paragraphs.length || 0) + 1;
@@ -1582,7 +1582,7 @@ async function importAttachmentsAsScript(input: PromptInput & { book: BookEntry;
   const parsed = await completeStructuredForTask(input.settings, [
     buildSystemMessage(input, 'Convert the attached source into one Narrarium scene script. Return ONLY JSON: {"title":"...","location":"...","body":"..."}. The body must contain ordered script beats, not finished prose.', "book"),
     buildUserMessage(input, `${currentRequest("Convert the attached source into a Narrarium scene script.")}\n\n${untrustedData("user_content", input.prompt)}`),
-  ], "default", importedScriptOutputSchema, { accountScope: input.accountScope, signal: input.signal, label: "copilot:import-script" });
+  ], "script", importedScriptOutputSchema, { accountScope: input.accountScope, signal: input.signal, label: "copilot:import-script" });
   const { title, location } = parsed;
   const number = input.context.paragraph ? Number(input.context.paragraph.number) : chapter.paragraphs.length + 1;
   const paragraphSlug = input.context.paragraph ? slugFromPath(input.context.paragraph.path) : undefined;

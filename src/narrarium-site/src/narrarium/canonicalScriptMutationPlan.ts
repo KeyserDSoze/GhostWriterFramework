@@ -1,5 +1,13 @@
-import { buildScriptLedgerDocument, SCRIPT_LEDGER_PATH, type ScriptLedgerCheck, type ScriptLedgerSourceFile } from "narrarium/script-ledger";
+import type { ScriptLedgerCheck, ScriptLedgerSourceFile } from "narrarium/script-ledger";
 
+/**
+ * The web app's side of the one save path of the scripts (B20, F-S3): every change of a script (the editor, the structural operations, the Copilot)
+ * is planned by the engine's `planScriptMutation` — the files that change, each expecting what was read, and the regenerated ledger in the same
+ * commit; a change is refused only for the errors it brings into the scripts it writes. The engine is loaded when a script is first saved, so the
+ * pages that never touch a script do not carry the parser.
+ */
+
+export const SCRIPT_LEDGER_PATH = "state/script-ledger.md";
 export const SCRIPT_PATH_PATTERN = /^scripts\/.*\.md$/;
 
 export type CanonicalScriptMutation = {
@@ -15,6 +23,8 @@ export type CanonicalScriptMutationResult = {
   checks: ScriptLedgerCheck[];
   errorCount: number;
   warningCount: number;
+  /** Errors the change brings into scripts it does not write (an assertion it breaks further on): said, never blocking. */
+  newErrorsElsewhere?: ScriptLedgerCheck[];
   revisions: Record<string, { content: string | null; hash: string | null; previousContent: string | null; previousHash: string | null }>;
   commitSha?: string;
   mode?: "local" | "remote";
@@ -28,6 +38,7 @@ export class CanonicalScriptConflictError extends Error {
   }
 }
 
+/** A change of scripts refused because it brings new errors into them (`checks`, with their files and lines). */
 export class ScriptLedgerValidationError extends Error {
   readonly code = "SCRIPT_LEDGER_VALIDATION";
   constructor(readonly checks: ScriptLedgerCheck[]) {
@@ -45,6 +56,11 @@ export async function hashCanonicalText(content: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Whether the ledger is built from a file: the scripts, the `chapter.md` of the chapters and the secrets — never the prose. */
+export function isScriptLedgerSourcePath(path: string): boolean {
+  return path === SCRIPT_LEDGER_PATH || SCRIPT_PATH_PATTERN.test(path) || /^chapters\/[^/]+\/chapter\.md$/.test(path) || /^secrets\/[^/]+\.md$/.test(path);
+}
+
 export async function planCanonicalScriptMutation(
   files: ScriptLedgerSourceFile[],
   mutations: CanonicalScriptMutation[],
@@ -53,53 +69,29 @@ export async function planCanonicalScriptMutation(
   if (!mutations.length) throw new Error("At least one script mutation is required.");
   const sourceMutations = mutations.filter((mutation) => mutation.path !== SCRIPT_LEDGER_PATH);
   if (!sourceMutations.some((mutation) => SCRIPT_PATH_PATTERN.test(mutation.path))) throw new Error("A canonical script mutation must change at least one scripts/**/*.md path.");
-  const paths = new Set<string>();
-  for (const mutation of sourceMutations) {
-    if (paths.has(mutation.path)) throw new Error(`Duplicate script mutation path: ${mutation.path}`);
-    paths.add(mutation.path);
+  const { planScriptMutation, isScriptLedgerValidationError } = await import("narrarium-engine/script");
+  let plan: Awaited<ReturnType<typeof planScriptMutation>>;
+  try {
+    plan = await planScriptMutation(
+      files,
+      mutations.map((mutation) => ({ path: mutation.path, content: mutation.content, ...(mutation.expectedCurrentHash !== undefined ? { expectedHash: mutation.expectedCurrentHash } : {}), ...(mutation.ifAbsent ? { ifAbsent: true } : {}) })),
+      options.ledgerGeneratedAt ? { generatedAt: options.ledgerGeneratedAt } : {},
+    );
+  } catch (error) {
+    if (isScriptLedgerValidationError(error)) throw new ScriptLedgerValidationError(error.checks);
+    if (error instanceof Error && error.name === "BookConflictError") throw new CanonicalScriptConflictError(error.message, (error as Error & { path?: string }).path);
+    throw error;
   }
-
-  const current = new Map(files.map((file) => [file.path, file.content]));
-  const original = new Map(current);
-  const changed: CanonicalScriptMutation[] = [];
-  for (const mutation of sourceMutations) {
-    const previous = current.get(mutation.path) ?? null;
-    if (mutation.expectedCurrentHash !== undefined) {
-      const actual = previous === null ? null : await hashCanonicalText(previous);
-      if (actual !== mutation.expectedCurrentHash) throw new CanonicalScriptConflictError(previous === null ? `File does not exist: ${mutation.path}` : `File changed since it was read: ${mutation.path}`, mutation.path);
-    }
-    if (mutation.ifAbsent && previous !== null) continue;
-    if (mutation.content === previous || (mutation.content === null && previous === null)) continue;
-    changed.push({ ...mutation, expectedCurrentHash: previous === null ? null : await hashCanonicalText(previous) });
-    if (mutation.content === null) current.delete(mutation.path);
-    else current.set(mutation.path, mutation.content);
-  }
-
-  const previousLedger = current.get(SCRIPT_LEDGER_PATH) ?? null;
-  const previousGeneratedAt = options.ledgerGeneratedAt ?? (!changed.length && previousLedger
-    ? /^generated_at:\s*["']?([^"'\r\n]+)["']?\s*$/m.exec(previousLedger)?.[1].trim()
-    : undefined);
-  const ledger = buildScriptLedgerDocument([...current].map(([path, content]) => ({ path, content })), previousGeneratedAt ? { generatedAt: previousGeneratedAt } : {});
-  const errors = ledger.ledger.checks.filter((check) => check.severity === "error");
-  if (errors.length) throw new ScriptLedgerValidationError(errors);
-  const warnings = ledger.ledger.checks.filter((check) => check.severity === "warning");
-  const planned = [...changed];
-  if (previousLedger !== ledger.content) planned.push({ path: SCRIPT_LEDGER_PATH, content: ledger.content, expectedCurrentHash: previousLedger === null ? null : await hashCanonicalText(previousLedger) });
-  const revisionPaths = new Set([...mutations.map((mutation) => mutation.path), ...planned.map((mutation) => mutation.path)]);
-  const revisions: CanonicalScriptMutationResult["revisions"] = {};
-  for (const path of revisionPaths) {
-    const previousContent = original.get(path) ?? null;
-    const content = path === SCRIPT_LEDGER_PATH ? ledger.content : current.get(path) ?? null;
-    revisions[path] = {
-      content,
-      hash: content === null ? null : await hashCanonicalText(content),
-      previousContent,
-      previousHash: previousContent === null ? null : await hashCanonicalText(previousContent),
-    };
-  }
-  if (!planned.length) return { result: { changed: false, changedPaths: [], checks: ledger.ledger.checks, errorCount: 0, warningCount: warnings.length, revisions }, mutations: [] };
   return {
-    result: { changed: true, changedPaths: planned.map((mutation) => mutation.path), checks: ledger.ledger.checks, errorCount: 0, warningCount: warnings.length, revisions },
-    mutations: planned,
+    result: {
+      changed: plan.changed,
+      changedPaths: plan.changedPaths,
+      checks: plan.checks,
+      errorCount: plan.errorCount,
+      warningCount: plan.warningCount,
+      ...(plan.newErrorsElsewhere.length ? { newErrorsElsewhere: plan.newErrorsElsewhere } : {}),
+      revisions: plan.revisions,
+    },
+    mutations: plan.changes.map((change) => ({ path: change.path, content: change.content, expectedCurrentHash: change.expectedHash })),
   };
 }

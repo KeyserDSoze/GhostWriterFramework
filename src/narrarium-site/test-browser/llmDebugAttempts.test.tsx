@@ -145,7 +145,8 @@ describe("what the debug history keeps of how an attempt was asked", () => {
   it("says which deadline ran out, for a request that timed out", async () => {
     vi.useFakeTimers();
     const slow = compatible("a", undefined, { requestTimeoutMs: 30_000 });
-    const { done } = ask([slow], settingsOf([slow]), STRUCTURED, (call) => hang(call.signal));
+    // One request (no retries): what its entry says of the deadline is the subject.
+    const { done } = ask([slow], settingsOf([slow], { aiRetryPolicy: { retries: 0 } }), STRUCTURED, (call) => hang(call.signal));
     const failure = done.then(() => undefined, (error: unknown) => error);
     await vi.advanceTimersByTimeAsync(30_000);
     await failure;

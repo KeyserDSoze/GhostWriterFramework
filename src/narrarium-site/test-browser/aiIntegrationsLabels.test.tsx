@@ -187,7 +187,8 @@ describe("AI Router: every control is found by its label", () => {
       expect(text.getByRole("combobox", { name: t("routing.cell.endpoint", { task, tab: tabName }) }), tabName).toHaveTextContent(integration);
       expect(text.getByRole("combobox", { name: t("routing.cell.model", { task, tab: tabName }) }), tabName).toHaveTextContent(model);
     }
-    expect(text.getByRole("rowheader", { name: new RegExp(t("routing.task.audit")) })).toBeInTheDocument();
+    // «Audit», not «Auditors (editorial runs)» / «Auditor (run editoriali)», the task of the editorial runs' auditors that follows it.
+    expect(text.getByRole("rowheader", { name: new RegExp(`^${t("routing.task.audit")}(?!or)`) })).toBeInTheDocument();
   });
 });
 

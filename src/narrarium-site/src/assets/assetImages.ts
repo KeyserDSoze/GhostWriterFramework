@@ -5,6 +5,7 @@ import { createOrUpdateTextAndBinaryFilesAtomically, createOrUpdateTextFile, loa
 import { completeTextRouted, resolveTaskCandidates } from "@/assistant/router";
 import { CandidateTimeoutError } from "@/assistant/executionLimits";
 import { executeMediaFallback } from "@/assistant/mediaFallback";
+import { mediaRetry } from "@/assistant/mediaRetry";
 import { imageTokenDelta } from "@/costs/costsStore";
 import { recordUsage } from "@/costs/recordUsage";
 import { useLlmDebugStore } from "@/debug/llmDebugStore";
@@ -198,7 +199,7 @@ export async function generateAssetImage(input: {
   try {
   const candidates = applySameBoundaryPolicy(input.settings, resolveTaskCandidates(input.settings, "image").filter((c) => c.integration && c.model && c.integration.apiKey));
   if (!candidates.length) throw new Error("Image generation requires an OpenAI or Azure OpenAI integration.");
-  return await executeMediaFallback({ candidates, signal: budget.signal, beforeCandidate: (candidate, index) => { if (index > 0) acknowledgeCrossBoundaryFallback({ settings: input.settings, kind: "image", from: candidates[index - 1], to: candidate, accountScope: operation.accountScope }); }, runAi: async (candidate, attemptSignal, candidateIndex) => {
+  return await executeMediaFallback({ candidates, signal: budget.signal, retry: mediaRetry(input.settings, budget.signal), beforeCandidate: (candidate, index) => { if (index > 0) acknowledgeCrossBoundaryFallback({ settings: input.settings, kind: "image", from: candidates[index - 1], to: candidate, accountScope: operation.accountScope }); }, runAi: async (candidate, attemptSignal, candidateIndex) => {
     budget.reserve(estimateImageAttempt(providerPrompt, candidate), { first: candidateIndex === 0 });
     const integration = candidate.integration!;
     const model = candidate.model!;
@@ -247,10 +248,11 @@ export async function generateAssetImage(input: {
   }
 }
 
+/** The SDK's client of an integration. It never retries by itself (`maxRetries: 0`): a request is asked again by the engine's retry policy (`mediaRetry`), once, seen and recorded. */
 function createImageClient(integration: AIIntegration): AzureOpenAI | OpenAI {
   return integration.provider === "azure_openai"
-    ? new AzureOpenAI({ endpoint: integration.endpoint ?? "", apiKey: integration.apiKey, apiVersion: integration.apiVersion || "2024-10-21", dangerouslyAllowBrowser: true })
-    : new OpenAI({ apiKey: integration.apiKey, baseURL: integration.endpoint || "https://api.openai.com/v1", dangerouslyAllowBrowser: true });
+    ? new AzureOpenAI({ endpoint: integration.endpoint ?? "", apiKey: integration.apiKey, apiVersion: integration.apiVersion || "2024-10-21", dangerouslyAllowBrowser: true, maxRetries: 0 })
+    : new OpenAI({ apiKey: integration.apiKey, baseURL: integration.endpoint || "https://api.openai.com/v1", dangerouslyAllowBrowser: true, maxRetries: 0 });
 }
 
 const IMAGE_PRICES = ["imageInputTextPerMTok", "imageCachedInputTextPerMTok", "imageInputImagePerMTok", "imageCachedInputImagePerMTok", "imageOutputPerMTok"] as const;

@@ -96,10 +96,11 @@ function served(id: string, models: Array<{ name: string; capabilities: Array<"d
   return compatible(id, models.map((model) => chatModel(model.name, { capabilities: model.capabilities, ...(model.supportsToolCalls !== undefined ? { supportsToolCalls: model.supportsToolCalls } : {}), ...(model.maxInputTokens ? { maxInputTokens: model.maxInputTokens } : {}), ...(model.maxOutputTokens ? { maxOutputTokens: model.maxOutputTokens } : {}) })), extra);
 }
 
+/** A route of these candidates, each asked once: the routing, the limits and the fallbacks are the subject here; the retries before a fallback are copilotRetryPolicy.test.ts's. */
 function routing(fixtures: Fixture[], tasks: string[], extra: Partial<AppSettings> = {}): AppSettings {
   const [primary, ...fallbacks] = fixtures;
   const route = { primary: pick(primary), fallbacks: fallbacks.map((fixture) => pick(fixture)) };
-  return fixtureSettings(fixtures, { taskRouting: Object.fromEntries(tasks.map((task) => [task, route])) as AppSettings["taskRouting"], ...extra });
+  return fixtureSettings(fixtures, { taskRouting: Object.fromEntries(tasks.map((task) => [task, route])) as AppSettings["taskRouting"], aiRetryPolicy: { retries: 0 }, ...extra });
 }
 
 const MESSAGES = [{ role: "user" as const, content: "score" }];
@@ -159,12 +160,12 @@ describe("routed tool execution", () => {
     const ai = served("ai", [{ name: "model", capabilities: ["review"] }]);
     const fallback = served("fallback", [{ name: "fallback", capabilities: ["review"] }]);
     const fake = provide([ai, fallback], (call) => (call.url.includes("ai.example.test") ? Promise.reject(new DOMException("aborted", "AbortError")) : speakCall({ score: 8 })(call)));
-    const run = completeToolRouted(routing([ai, fallback], ["review"]), [], "review", SCORE, { accountScope: null });
+    // A connection that the provider's side aborted is a passing error: with one retry in the policy the model is asked twice before the fallback.
+    const run = completeToolRouted(routing([ai, fallback], ["review"], { aiRetryPolicy: { retries: 1 } }), [], "review", SCORE, { accountScope: null });
     const settled = run.then((value) => ({ value }), (error) => ({ error }));
-    // A connection that the provider's side aborted is a passing error: the model is asked three times before the fallback.
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await settled).toMatchObject({ value: { output: { score: 8 } } });
-    expect(hostsOf(fake)).toEqual(["ai", "ai", "ai", "fallback"]);
+    expect(hostsOf(fake)).toEqual(["ai", "ai", "fallback"]);
 
     const stale = fixtureSettings([ai], { taskRouting: { review: { primary: { integrationId: "ai", model: "removed" }, fallbacks: [] } } });
     await expect(completeToolRouted(stale, [], "review", SCORE, { accountScope: null })).rejects.toBeInstanceOf(StaleRoutingConfigurationError);
