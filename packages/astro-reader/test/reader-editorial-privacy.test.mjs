@@ -20,6 +20,20 @@ async function writeBook(root) {
     "bible/ideas.yml": "entries:\n  - ideas:\n      - title: AN IDEA OF THE ROOM\n",
     "bible/vision.md": "---\ntype: bible\nid: bible:vision\nmessages_primary:\n  - id: v-001\n    text: THE AUTHOR'S PRIVATE INTENT\n    status: locked\n    by: author\n---\n",
     "auditors/show-dont-tell.md": "---\ntype: auditor\nname: A PRIVATE AUDITOR\n---\n",
+    // The three environments (mandate 2): the consolidation ledgers and their baselines, the author's persistent instructions, every candidate (of the
+    // Synopsis, of the Scripts, of the prose, of a brainstorm), the history of what was replaced, the checkpoints of the autopilot and of a run, and the
+    // Researchers' profiles.
+    "editorial/consolidation/design.yml": "type: consolidation\nlevel: design\nrecords:\n  - ref: chapter:1\n    status: consolidated\n    note: A CONSOLIDATION NOTE\n",
+    "editorial/consolidation/baselines/design/chapter-1.md": "---\ntype: outline-chapter\n---\n\nA CONSOLIDATED BASELINE.\n",
+    "editorial/instructions.md": "---\ntype: instructions\ninstructions:\n  - id: in-001\n    scope: book\n    text: A PERSISTENT INSTRUCTION\n---\n",
+    "editorial/candidates/script/cand-dddddddddddd.md": "---\ntype: script-candidate\n---\n\nA CANDIDATE SCRIPT.\n",
+    "editorial/candidates/prose/cand-eeeeeeeeeeee/manifest.json": JSON.stringify({ type: "prose-candidate", note: "A PROSE PROPOSAL" }),
+    "editorial/candidates/prose/cand-eeeeeeeeeeee/001-a.md": "---\ntype: paragraph\n---\n\nA PROPOSED CONSOLIDATED SCENE.\n",
+    "history/design/2026-12-02T10-00-00-000Z-restore.json": JSON.stringify({ note: "A REPLACED VERSION IN THE HISTORY" }),
+    "history/scripts/001-one/001-a.md": "---\ntype: script\n---\n\nAN OLD SCRIPT IN THE HISTORY.\n",
+    "autopilot/checkpoints/step-1/reply-1.json": JSON.stringify({ text: "A CHECKPOINT OF THE AUTOPILOT" }),
+    "editorial/runs/run-aaaaaaaaaaaa/checkpoints/step-1.json": JSON.stringify({ text: "A CHECKPOINT OF A RUN" }),
+    "researchers/archivist.md": "---\ntype: researcher\nname: A PRIVATE RESEARCHER\n---\n",
   };
   for (const [relative, content] of Object.entries(files)) {
     const target = path.join(root, relative);
@@ -41,7 +55,11 @@ test("the reader's data of a book with editorial work holds the final text and t
     const chapter = await loadChapterPageData("001-one");
     const everything = JSON.stringify([home, chapter, ...(await Promise.all(["character", "location", "faction", "item", "secret", "timeline-event"].map((kind) => loadEntityIndexData(kind))))]);
     assert.match(everything, /The final text the reader reads\./);
-    for (const leaked of ["A DRAFT OF AN EDITORIAL RUN", "SECRET OBJECTIVE OF THE RUN", "A CANDIDATE OF THE SYNOPSIS", "AN ALTERNATIVE ENDING IN A SANDBOX", "AN IDEA OF THE ROOM", "THE AUTHOR'S PRIVATE INTENT", "A PRIVATE AUDITOR"]) {
+    for (const leaked of [
+      "A DRAFT OF AN EDITORIAL RUN", "SECRET OBJECTIVE OF THE RUN", "A CANDIDATE OF THE SYNOPSIS", "AN ALTERNATIVE ENDING IN A SANDBOX", "AN IDEA OF THE ROOM", "THE AUTHOR'S PRIVATE INTENT", "A PRIVATE AUDITOR",
+      "A CONSOLIDATION NOTE", "A CONSOLIDATED BASELINE", "A PERSISTENT INSTRUCTION", "A CANDIDATE SCRIPT", "A PROSE PROPOSAL", "A PROPOSED CONSOLIDATED SCENE", "A REPLACED VERSION IN THE HISTORY",
+      "AN OLD SCRIPT IN THE HISTORY", "A CHECKPOINT OF THE AUTOPILOT", "A CHECKPOINT OF A RUN", "A PRIVATE RESEARCHER",
+    ]) {
       assert.doesNotMatch(everything, new RegExp(leaked), leaked);
     }
   } finally {

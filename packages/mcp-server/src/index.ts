@@ -3796,15 +3796,14 @@ Use this to inspect a script before writing prose, or to check what beats are pl
 
 server.tool(
   "script_to_paragraph",
-  `Assemble the full writing context needed to turn a scene script into polished prose.
+  `Assemble the writing context needed to turn a scene script into polished prose.
 
 Returns:
-- The script body with meta-language beats
-- The script meta-language legend
+- The direction of the scene from its script (goal, point of view, events in order, dialogues as intentions, obligations, continuity): only what the scene may know. A secret the reader may not know yet is given as a constraint (hidden until chapter N, what the page may show, the words never to write), never its truth; the author's comments, notes and variables are not sent
 - The selected ghostwriter profile, including its style and punctuation fields
 - The existing paragraph body if one already exists (revision mode)
 
-After calling this tool, write the paragraph prose following the selected ghostwriter and the beat order in the script, then call \`create_paragraph\` or \`update_paragraph\` with the result.`,
+After calling this tool, write the paragraph prose following the selected ghostwriter and the order of the events, then call \`create_paragraph\` or \`update_paragraph\` with the result.`,
   {
     rootPath: z.string().min(1).describe("Absolute path to the book repository root"),
     chapter: z.string().min(1).describe("Chapter slug or id"),
@@ -3812,38 +3811,16 @@ After calling this tool, write the paragraph prose following the selected ghostw
   },
   async ({ rootPath, chapter, paragraph }) => {
     const ctx = await scriptToParagraphContext(rootPath, chapter, paragraph);
+    // F-S6: the safe brief only — the raw script, its secret summaries and its variables are the author's and never reach the agent.
     const lines = [
       `## Script context for paragraph: ${paragraph}`,
-      ctx.location ? `**Location:** ${ctx.location}` : "",
       ``,
-      `### Script beats`,
-      "```",
-      ctx.scriptBody,
-      "```",
-      ``,
-      ctx.legend,
-      ``,
-      `### Script directives`,
-      ctx.directiveSummary,
-      ``,
-      `### Secret context and reveal guard`,
-      ctx.secretSummary,
-      ``,
-      `### Script variables`,
-      ctx.variableSummary,
-      ``,
-      `### Continuity directives`,
-      ctx.continuitySummary,
-      ``,
-      `### Parser checks`,
-      ctx.parserCheckSummary,
+      ctx.brief,
       ``,
       `### Writing instructions`,
       [
-        "- Render only beats, actions, states, and dialogue surfaces into prose.",
-        "- Never render @command{...} lines or # comments into prose.",
-        "- Let writer_truth influence weight, silence, and choices, but write explicit facts from reader_surface, reader_belief, and allowed_clue only.",
-        "- Treat forbidden_on_page and forbidden as hard prose constraints.",
+        "- Write prose from the events in their order; never copy the notation, its references or its labels into the text.",
+        "- Treat every secret marked HIDDEN as a hard constraint: only subtle, deniable hints, and never the words listed under «Never write».",
       ].join("\n"),
       ``,
       `### Selected ghostwriter: ${ctx.ghostwriter.name}\n\n**Source:** ${ctx.ghostwriter.path}\n\n${ctx.ghostwriter.instructions}`,

@@ -670,13 +670,17 @@ test("mcp script tools sync ledger and expose parsed writing context", async () 
 
     assert.match(createScriptText, /Script ledger synced at/);
     assert.match(createScriptText, /Checks: 0 errors, 0 warnings/);
-    assert.match(contextText, /Script directives/);
     assert.match(contextText, /Selected ghostwriter: Default Ghostwriter/);
     assert.match(contextText, /Punctuation style:/);
     assert.match(contextText, /ghostwriters\/default\.md/);
-    assert.match(contextText, /Secret context and reveal guard/);
-    assert.match(contextText, /Script variables/);
-    assert.match(contextText, /secret:the-child-belongs-to-the-hidden-queen/);
+    // F-S6: the agent gets the safe direction of the scene — the secret as a constraint, never its truth, its hidden subtext or the author's variables.
+    assert.match(contextText, /SCENE SCRIPT/);
+    assert.match(contextText, /Malachia shields the child/);
+    assert.match(contextText, /secret:the-child-belongs-to-the-hidden-queen \(protect\): HIDDEN/);
+    assert.match(contextText, /Never write: hidden queen; biological heir/);
+    assert.doesNotMatch(contextText, /The child belongs to the hidden queen\./, "the writer's truth never reaches the agent");
+    assert.doesNotMatch(contextText, /reader\.knows|child_is_important/, "the author's variables are not sent");
+    assert.doesNotMatch(contextText, /@writer_truth|@secret\{/, "the raw script is not sent");
     assert.match(syncText, /Script ledger synced at/);
     assert.match(readText, /# Script Ledger/);
     assert.match(readText, /# Variable Map/);

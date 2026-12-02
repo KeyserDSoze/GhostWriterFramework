@@ -91,7 +91,7 @@ import {
 import { skillTemplate } from "./skill-template.js";
 import { defaultBodyForType, renderEpubMarkdownHtml, renderMarkdown } from "./templates.js";
 import { buildScriptLedgerDocument as buildScriptLedgerDocumentFromFiles, parseScriptLedgerData, type ScriptLedger, type ScriptLedgerSourceFile } from "./script-ledger.js";
-import { parseScriptBody, scriptProseChecks, SCRIPT_LEGEND, type ParsedScriptBody, type ParsedScriptSecretOccurrence, type ScriptContinuityOccurrence, type ScriptLedgerCheck, type ScriptSecretMode, type ScriptVariableOccurrence } from "./script/index.js";
+import { parseScriptBody, scriptGhostwriterBrief, scriptProseChecks, SCRIPT_LEGEND, type ParsedScriptBody, type ParsedScriptSecretOccurrence, type ScriptContinuityOccurrence, type ScriptLedgerCheck, type ScriptSecretMode, type ScriptVariableOccurrence } from "./script/index.js";
 import {
   CLAUDE_WEB_SEARCH_AGENT,
   DEEP_RESEARCH_SKILL_ADD_FIELDS,
@@ -14459,12 +14459,20 @@ export async function scriptToParagraphContext(
   variableSummary: string;
   continuitySummary: string;
   parserCheckSummary: string;
+  /**
+   * What an agent may receive of the script (F-S6): the direction of the scene with the secrets the reader may not know yet as constraints, never their
+   * truth, the author's comments, notes or variables (`scriptGhostwriterBrief`). The other fields are the author's view of the script, never for a model.
+   */
+  brief: string;
+  /** The words of the secrets never to write: the prose is checked against them. */
+  forbidden: string[];
 }> {
   const root = path.resolve(rootPath);
   const script = await readScript(root, chapter, paragraph);
   const relativeScriptPath = toPosixPath(path.relative(root, script.filePath));
   const parsedBody = parseScriptBody(script.body, { path: relativeScriptPath });
   const canonicalSecrets = await buildCanonicalSecretLookup(root);
+  const chapterNumbers = Object.fromEntries((await listChapters(root).catch(() => [])).map((entry) => [entry.slug, entry.metadata.number]));
 
   const chapterSlugNorm = normalizeChapterReference(chapter);
   const paragraphSlug = assertSafePathSegment(paragraph.replace(/^paragraph:[^:]+:/, "").replace(/\.md$/i, "").trim(), "Paragraph slug");
@@ -14496,6 +14504,15 @@ export async function scriptToParagraphContext(
     variableSummary: formatScriptVariableSummary(parsedBody.variables),
     continuitySummary: formatScriptContinuitySummary(parsedBody.continuity),
     parserCheckSummary: formatScriptCheckSummary(parsedBody.checks),
+    ...(() => {
+      const brief = scriptGhostwriterBrief({
+        text: script.body,
+        ...(chapterNumbers[chapterSlugNorm] ? { chapterNumber: chapterNumbers[chapterSlugNorm] } : {}),
+        secrets: [...canonicalSecrets.values()].map((secret) => ({ ref: secret.ref, ...(secret.reveal_in ? { revealIn: secret.reveal_in } : {}), ...(secret.known_from ? { knownFrom: secret.known_from } : {}) })),
+        chapterNumbers,
+      });
+      return { brief: brief.text, forbidden: brief.forbidden };
+    })(),
   };
 }
 
