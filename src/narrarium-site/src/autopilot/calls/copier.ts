@@ -18,14 +18,12 @@ import type { IndexedDbAiCallStore } from "@/autopilot/calls/store";
  */
 
 /**
- * What the copier reads of the server: the methods of the engine's client (`NarrariumServerClient`) that the server's feature `autopilot-calls` adds, with their own
- * names and signatures, so that the client itself is the API. `listCalls` answers a page of task headers `{ tasks, next }`, newest first; `readCallTask` a task with
+ * What the copier reads of the server: the methods of the engine's client (`NarrariumServerClient`) for the records of the AI calls, with their own names and
+ * signatures, so that the client itself is the API. `listCalls` answers a page of task headers `{ tasks, next }`, newest first; `readCallTask` a task with
  * its call records; `readCallText` a piece of a text (`ServerCallText`). The client answers a task or a call the server does not hold with a `ServerRequestError` of
  * status 404 (`call_task_not_found`, `call_not_found`): the copier takes it for «not there», as it does a `null`.
  */
 export interface ServerCallsApi {
-  /** Whether the server announces the records (`autopilot-calls`). Absent: the server is taken to announce them (the client asks, and says no with a 501 `feature_unavailable`). */
-  available?(): boolean | Promise<boolean>;
   listCalls(bookId: string, page: { before?: string; limit?: number }): Promise<AiCallTaskPage>;
   readCallTask(bookId: string, activityId: string): Promise<AiCallTask | null>;
   readCallText(bookId: string, callId: string, options: { field: AiCallField; attempt?: number; from?: number; limit?: number }): Promise<ServerCallText | null>;
@@ -44,8 +42,8 @@ interface TextPiece {
   done: boolean;
 }
 
-/** How a pass ended: `done` (everything the server has is settled), `unsupported` (no such feature), `fenced` (the account changed), `stopped`, or `failed` (the server or the store said no: the next pass starts from what was done). */
-export type CopyState = "done" | "unsupported" | "fenced" | "stopped" | "failed";
+/** How a pass ended: `done` (everything the server has is settled), `fenced` (the account changed), `stopped`, or `failed` (the server or the store said no: the next pass starts from what was done). */
+export type CopyState = "done" | "fenced" | "stopped" | "failed";
 
 export interface CopyReport {
   state: CopyState;
@@ -188,7 +186,6 @@ export class ServerCallsCopier {
     const report: CopyReport = { state: "done", copied: 0, skipped: 0, marker: null };
     try {
       this.checkpoint();
-      if (this.api.available && !(await this.api.available())) return { ...report, state: "unsupported" };
       const marker = await this.store.notes.get(noteKey(bookId));
       report.marker = marker;
       const { perBookBytes } = (await this.store.status()).budgets;

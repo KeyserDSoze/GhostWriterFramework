@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_OPTIONS, type AutopilotPlan } from "narrarium-engine";
+import { DEFAULT_OPTIONS, type AutopilotPlan, type ServerInfo } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({ runtime: null as unknown as ReturnType<typeof import("./helpers/quickCommands").makeRuntime>, toast: vi.fn(), save: vi.fn(async () => true) }));
 
@@ -18,6 +18,10 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { GITHUB_BOOK, LOCAL_BOOK, T0, makeRuntime, openMenu, quickGroupName, quickName, seedBar, t } from "./helpers/quickCommands";
 import { waitingPlanningOf } from "./helpers/autopilotFixtures";
+import { SERVER_INFO } from "./helpers/fakeBookServer";
+
+/** A personal server that announces no feature at all: it is the current one, and the bar asks nothing of what it announces. */
+const PLAIN_SERVER_INFO = { ...SERVER_INFO, features: [] } as ServerInfo;
 
 const QUESTION = { id: "q-1", kind: "plan-approval" as const, question: "Approve this plan?", context: "", options: ["Yes", "No"], askedAt: T0 };
 const awaitingPlan = { chapters: [], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true } as AutopilotPlan;
@@ -315,45 +319,31 @@ describe("where the book is published", () => {
 });
 
 
-describe("a server that predates the quick controls", () => {
-  beforeEach(() => seedBar({ book: { ...GITHUB_BOOK, autopilotHost: "server" }, status: "running", running: true, server: "old", publish: "step" }));
+describe("a book that a personal server runs, whatever the server announces", () => {
+  beforeEach(() => seedBar({ book: { ...GITHUB_BOOK, autopilotHost: "server" }, status: "running", running: true, server: "online", serverInfo: PLAIN_SERVER_INFO, publish: "step" }));
 
-  it("disables the pause at the end of the chapter, and says to update the server, in the menu where it is", () => {
-    renderBar();
-    openMenu(button("autopilot.quick.run.pauseMore"));
-    const entry = item("autopilot.quick.run.pauseChapter");
-    expect(entry).toHaveAttribute("aria-disabled", "true");
-    expect(within(entry).getByText(t("autopilot.quick.serverTooOld", { version: "0.1.5" }))).toBeVisible();
-    // The pause the old server knows is there.
-    expect(item("autopilot.quick.run.pauseStep")).not.toHaveAttribute("aria-disabled", "true");
-  });
-
-  it("does not offer a run of one step or one chapter: it would not stop", () => {
-    seedBar({ book: { ...GITHUB_BOOK, autopilotHost: "server" }, status: "paused", server: "old" });
-    renderBar();
-    openMenu(button("autopilot.quick.run.menu"));
-    expect(item("autopilot.quick.run.step")).toHaveAttribute("aria-disabled", "true");
-    expect(item("autopilot.quick.run.chapter")).toHaveAttribute("aria-disabled", "true");
-    expect(item("autopilot.quick.run.untilStopped")).not.toHaveAttribute("aria-disabled", "true");
-    expect(within(item("autopilot.quick.run.step")).getByText(t("autopilot.quick.serverTooOld", { version: "0.1.5" }))).toBeVisible();
-  });
-
-  it("does not offer to change how the book is published, but still publishes now", () => {
-    renderBar();
-    openMenu(screen.getByRole("button", { name: /GitHub:/ }));
-    for (const radio of screen.getAllByRole("menuitemradio")) expect(radio).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("menuitem", { name: t("autopilot.quick.publish.now") })).not.toHaveAttribute("aria-disabled", "true");
-  });
-
-  it("does not take for old a server that has not said yet what it can do: the connection is only being made", () => {
-    seedBar({ book: { ...GITHUB_BOOK, autopilotHost: "server" }, status: "running", running: true, server: "connecting", publish: "step" });
+  it("offers the pause at the end of the step and at the end of the chapter", () => {
     renderBar();
     openMenu(button("autopilot.quick.run.pauseMore"));
     expect(item("autopilot.quick.run.pauseChapter")).not.toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByText(t("autopilot.quick.serverTooOld", { version: "0.1.5" }))).not.toBeInTheDocument();
+    expect(item("autopilot.quick.run.pauseStep")).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  it("still lets the book come back to this browser", () => {
+  it("offers a run of one step or one chapter", () => {
+    seedBar({ book: { ...GITHUB_BOOK, autopilotHost: "server" }, status: "paused", server: "online", serverInfo: PLAIN_SERVER_INFO });
+    renderBar();
+    openMenu(button("autopilot.quick.run.menu"));
+    for (const key of ["step", "chapter", "untilStopped"]) expect(item(`autopilot.quick.run.${key}`), key).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("offers to change how the book is published, and to publish now", () => {
+    renderBar();
+    openMenu(screen.getByRole("button", { name: /GitHub:/ }));
+    for (const radio of screen.getAllByRole("menuitemradio")) expect(radio).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: t("autopilot.quick.publish.now") })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("lets the book come back to this browser", () => {
     renderBar();
     expect(screen.getByRole("button", { name: quickName(t("autopilot.quick.where.label", { host: t("autopilot.quick.where.hostServer") }), "page", { ...GITHUB_BOOK }) })).toBeEnabled();
   });
@@ -392,13 +382,11 @@ describe("where the autopilot runs", () => {
     await waitFor(() => expect(mocks.runtime.armHandover).toHaveBeenCalledWith("book-1", { to: "server" }, { saveSettings: mocks.save }));
   });
 
-  it("does not offer one step on a server that would not stop at it, though it still takes the book", () => {
-    seedBar({ status: "running", running: true, server: "old" });
+  it("offers one step on the server whatever it announces", () => {
+    seedBar({ status: "running", running: true, server: "online", serverInfo: PLAIN_SERVER_INFO });
     renderBar();
     openMenu(trigger("browser"));
-    const step = item("autopilot.quick.where.stepOnServer");
-    expect(step).toHaveAttribute("aria-disabled", "true");
-    expect(within(step).getByText(t("autopilot.quick.serverTooOld", { version: "0.1.5" }))).toBeVisible();
+    expect(item("autopilot.quick.where.stepOnServer")).not.toHaveAttribute("aria-disabled", "true");
     expect(item("autopilot.quick.where.toServerAfterStep")).not.toHaveAttribute("aria-disabled", "true");
   });
 

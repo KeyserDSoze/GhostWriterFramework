@@ -9,13 +9,31 @@ const target = (path, title) => {
   return { path, chapterSlug, paragraphSlug: filename.replace(/\.md$/, ""), title };
 };
 
-test("prefers the canonical draft over the legacy path", () => {
+test("finds the draft of a paragraph in drafts/<chapter>/", () => {
   const paragraph = target("chapters/001-arrival/001-at-the-gate.md", "At the Gate");
-  const canonical = "drafts/001-arrival/001-at-the-gate.md";
-  const legacy = "chapters/001-arrival/drafts/001-at-the-gate.md";
-  const result = resolveParagraphArtifactPaths("draft", [canonical, legacy], [paragraph], {});
+  const draft = "drafts/001-arrival/001-at-the-gate.md";
+  const result = resolveParagraphArtifactPaths("draft", [draft], [paragraph], {});
 
-  assert.equal(result.get(paragraph.path), canonical);
+  assert.equal(result.get(paragraph.path), draft);
+});
+
+test("a file in the old chapters/<chapter>/drafts/ folder is not a draft, even with the paragraph's name or identity", () => {
+  const paragraph = target("chapters/001-arrival/001-at-the-gate.md", "At the Gate");
+  const old = "chapters/001-arrival/drafts/001-at-the-gate.md";
+  const result = resolveParagraphArtifactPaths("draft", [paragraph.path, old], [paragraph], {
+    [old]: { title: "At the Gate", paragraph: "paragraph:001-arrival:001-at-the-gate" },
+  });
+
+  assert.equal(result.has(paragraph.path), false);
+});
+
+test("the chapter's own files in drafts/<chapter>/ (its draft, notes, ideas) are never the draft of a paragraph", () => {
+  const paragraph = target("chapters/001-arrival/001-at-the-gate.md", "At the Gate");
+  const own = ["drafts/001-arrival/chapter.md", "drafts/001-arrival/notes.md"];
+  for (const path of own) {
+    const result = resolveParagraphArtifactPaths("draft", [paragraph.path, path], [paragraph], { [path]: { title: "At the Gate" } });
+    assert.equal(result.has(paragraph.path), false, path);
+  }
 });
 
 test("finds a title-derived artifact for a paragraph with a bare ordinal filename", () => {

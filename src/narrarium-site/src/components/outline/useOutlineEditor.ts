@@ -3,7 +3,7 @@ import { BookConflictError, OUTLINE_CHANGES_FILE, composeOutlineEdits, markOutli
 import { applyToSnapshot, composeOptions, composerSource, restoreChanges, snapshotOf, type OutlineFile, type OutlineSnapshot } from "@/outline/outlineModel";
 import { withJournal } from "@/outline/outlineJournal";
 import type { OutlineSource } from "@/outline/outlineSource";
-import { designPatchOf, sameDesign, type DesignDraft } from "@/outline/designModel";
+import { designPatchOf, sameDesign, type DesignDraft } from "@/outline/designDraft";
 
 /** What the author typed in an entry and has not saved: the version of the file it started from is `baseHash` (none for a new entry). */
 export interface EntryDraft {

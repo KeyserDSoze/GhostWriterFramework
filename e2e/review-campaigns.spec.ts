@@ -10,7 +10,7 @@ test.use({ serviceWorkers: "block" });
 test.setTimeout(240_000);
 
 const BOOK = { id: "book-review", repo: "e2e-local-review", name: "The Glass Harbor" };
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 
 type Vote = ["approve" | "revise", number];
 

@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Ban, Loader2, Plus, Quote, RotateCcw } from "lucide-react";
-import { NARRATIVE_DESIGN_STATUSES, NARRATIVE_PROSE_STATUSES, THREAD_POINT_ROLES, newThreadPoint, type BookStore, type NarrativeEvidence, type NarrativeThreadPoint, type ThreadPointRole } from "narrarium-engine";
+import { NARRATIVE_DESIGN_STATUSES, NARRATIVE_PROSE_STATUSES, NARRATIVE_THREAD_KINDS, NARRATIVE_THREAD_PRIORITIES, NARRATIVE_THREAD_STATUSES, THREAD_POINT_ROLES, newThreadPoint, type BookStore, type NarrativeEvidence, type NarrativeThreadPoint, type ThreadPointRole } from "narrarium-engine";
 import "@/i18n/network";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,14 +11,14 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectField, useRoleText } from "@/components/network/networkParts";
 import { isExternalRef, placeLabel, placeOf, type NetworkChapterRow, type NetworkData } from "@/network/networkModel";
-import { editableThreads, saveThreadPoints } from "@/network/networkWrites";
+import { editableThreads, saveThread, type ThreadFields } from "@/network/networkWrites";
 
 export interface ThreadPointsEditorProps {
   data: NetworkData;
   store: BookStore;
   threadId: string;
   onClose: () => void;
-  /** The points are written: the notice to show, and the network is read again. */
+  /** The thread is written: the notice to show, and the network is read again. */
   onSaved: (notice: string) => void;
   /** The file changed since it was read: read the book again (the editor closes). */
   onReload: () => void;
@@ -31,9 +31,10 @@ interface PlaceDraft {
 }
 
 /**
- * The points of one thread, edited and written as version 2 of `bible/threads.md` (`serializeNarrativeThreads`), expecting the file as it was read when
- * the editor opened: a role, a place (move), what the prose must do, the design and the prose apart, the evidence (a quote of the text), a point removed
- * by marking it abandoned, a new point. The points other threads share with this one are listed, to edit in their own thread.
+ * One thread of `bible/threads.md`, edited and written in the multi-point format (`saveThread`), expecting the file as it was read when the editor opened:
+ * the thread itself (its title, kind, priority, status and what it is about) and its points — a role, a place (move), what the prose must do, the design
+ * and the prose apart, the evidence (a quote of the text), a point removed by marking it abandoned, a new point. The points other threads share with this
+ * one are listed, to edit in their own thread.
  */
 export function ThreadPointsEditor({ data, store, threadId, onClose, onSaved, onReload }: ThreadPointsEditorProps) {
   const { t } = useTranslation();
@@ -42,6 +43,7 @@ export function ThreadPointsEditor({ data, store, threadId, onClose, onSaved, on
   // What the editor writes over: the file as it was when the editor opened. A change of the file since then is a conflict, never a write over it.
   const [base] = useState(() => ({ file: data.threadsFile, editable: editableThreads(data.threadsFile) }));
   const thread = base.editable.kind === "ok" ? base.editable.value.threads.find((entry) => entry.id === threadId) : undefined;
+  const [fields, setFields] = useState<ThreadFields>(() => ({ title: thread?.title ?? "", kind: thread?.kind ?? "setup", priority: thread?.priority ?? "important", status: thread?.status ?? "open", description: thread?.description ?? "" }));
   const [points, setPoints] = useState<NarrativeThreadPoint[]>(() => (thread ? thread.points.map((point) => ({ ...point })) : []));
   const placeDraftOf = (target: string): PlaceDraft => {
     const place = placeOf(data, target);
@@ -88,14 +90,15 @@ export function ThreadPointsEditor({ data, store, threadId, onClose, onSaved, on
     return Boolean(draft && draft.chapterText.trim() && !rowOf(draft.chapterText));
   };
   const blocked = points.some((point) => invalidPlace(point.id));
+  const untitled = !fields.title.trim();
 
   const save = async () => {
-    if (!base.file || blocked) return;
+    if (!base.file || blocked || untitled) return;
     setPhase({ kind: "saving" });
-    const outcome = await saveThreadPoints(store, base.file, data.sources, threadId, points.map((point) => (point.evidence && !point.evidence.quote.trim() ? { ...point, evidence: undefined } : point)));
+    const outcome = await saveThread(store, base.file, threadId, fields, points.map((point) => (point.evidence && !point.evidence.quote.trim() ? { ...point, evidence: undefined } : point)));
     switch (outcome.kind) {
       case "done":
-        onSaved(t("network.editor.saved", { thread: thread?.title ?? threadId }));
+        onSaved(t("network.editor.saved", { thread: fields.title.trim() }));
         return;
       case "unchanged":
         onClose();
@@ -131,11 +134,33 @@ export function ThreadPointsEditor({ data, store, threadId, onClose, onSaved, on
           <DialogTitle>{t("network.editor.title", { thread: title })}</DialogTitle>
           <DialogDescription>{t("network.editor.description")}</DialogDescription>
         </DialogHeader>
-        {base.editable.kind === "old-format" && <Alert><AlertDescription>{t("network.editor.mustUpgrade")}</AlertDescription></Alert>}
         {base.editable.kind === "problems" && <Alert variant="destructive"><AlertDescription>{t("network.editor.unreadable", { problems: base.editable.problems.slice(0, 5).join("; ") })}</AlertDescription></Alert>}
         {base.editable.kind === "ok" && !thread && <Alert><AlertDescription>{t("network.editor.missingThread")}</AlertDescription></Alert>}
         {thread && (
           <div className="flex min-w-0 flex-col gap-4">
+            <fieldset data-network-edit-thread className="min-w-0 rounded-lg border p-3">
+              <legend className="px-1 text-sm font-medium">{t("network.editor.thread.legend")}</legend>
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+                  <Label htmlFor={`${id}-thread-title`} className="text-xs font-medium">{t("network.editor.thread.title")}</Label>
+                  <Input id={`${id}-thread-title`} value={fields.title} aria-invalid={untitled ? true : undefined} aria-describedby={untitled ? `${id}-thread-title-missing` : undefined} className="h-11 sm:h-9" onChange={(event) => setFields({ ...fields, title: event.target.value })} />
+                  {untitled && <p id={`${id}-thread-title-missing`} className="text-xs font-medium text-destructive">{t("network.editor.thread.titleMissing")}</p>}
+                </div>
+                <SelectField id={`${id}-thread-kind`} label={t("network.editor.thread.kind")} value={fields.kind} onChange={(value) => setFields({ ...fields, kind: value as ThreadFields["kind"] })}>
+                  {NARRATIVE_THREAD_KINDS.map((kind) => <option key={kind} value={kind}>{t(`network.threadKinds.${kind}`)}</option>)}
+                </SelectField>
+                <SelectField id={`${id}-thread-priority`} label={t("network.editor.thread.priority")} value={fields.priority} onChange={(value) => setFields({ ...fields, priority: value as ThreadFields["priority"] })}>
+                  {NARRATIVE_THREAD_PRIORITIES.map((priority) => <option key={priority} value={priority}>{t(`network.priorities.${priority}`)}</option>)}
+                </SelectField>
+                <SelectField id={`${id}-thread-status`} label={t("network.editor.thread.status")} value={fields.status} onChange={(value) => setFields({ ...fields, status: value as ThreadFields["status"] })}>
+                  {NARRATIVE_THREAD_STATUSES.map((status) => <option key={status} value={status}>{t(`network.threadStatuses.${status}`)}</option>)}
+                </SelectField>
+                <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+                  <Label htmlFor={`${id}-thread-description`} className="text-xs font-medium">{t("network.editor.thread.description")}</Label>
+                  <Textarea id={`${id}-thread-description`} value={fields.description} rows={2} onChange={(event) => setFields({ ...fields, description: event.target.value })} />
+                </div>
+              </div>
+            </fieldset>
             {points.length === 0 && <p className="text-sm text-muted-foreground">{t("network.editor.noPoints")}</p>}
             {points.map((point, index) => {
               const prefix = `${id}-${index}`;
@@ -243,7 +268,7 @@ export function ThreadPointsEditor({ data, store, threadId, onClose, onSaved, on
         {phase.kind === "failed" && <Alert variant="destructive"><AlertDescription>{t("network.writeFailed", { error: phase.message })}</AlertDescription></Alert>}
         <DialogFooter className="gap-2">
           <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>{t("network.editor.cancel")}</Button>
-          <Button type="button" disabled={!thread || blocked || saving} onClick={() => void save()}>
+          <Button type="button" disabled={!thread || blocked || untitled || saving} onClick={() => void save()}>
             {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             {saving ? t("network.editor.saving") : t("network.editor.save")}
           </Button>

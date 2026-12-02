@@ -195,13 +195,13 @@ describe("Apply to the book", () => {
     expect(mocks.runtime.start).not.toHaveBeenCalled();
   });
 
-  it("says that a personal server too old for it cannot apply the Synopsis, and sends nothing", async () => {
+  it("applies the Synopsis to a book that a personal server runs, whatever the server announces", async () => {
     mocks.book = { ...BOOK, autopilotHost: "server" };
-    useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { serverId: "s", name: "Home", version: "0.1.18", protocol: 1, features: ["autopilot", "autopilot-frozen"] } as never } }));
+    useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { serverId: "s", name: "Home", version: "0.1.18", protocol: 1, features: [] } as never } }));
     await open();
     await openPanel();
-    expect(within(dialog()).getByText(t("outline.apply.oldServer"))).toBeInTheDocument();
-    expect(within(dialog()).getByRole("button", { name: t("outline.apply.applyStart") })).toBeDisabled();
+    expect(within(dialog()).queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: t("outline.apply.applyStart") })).toBeEnabled());
   });
 
   it("shows the chapters being rewritten, in place of the panel, and cancels the ones that wait", async () => {

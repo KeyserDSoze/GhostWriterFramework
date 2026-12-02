@@ -4,8 +4,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { boxOf, expectNoOverlap, expectOnScreen, type Box } from "./helpers/layout";
 import { engineModule, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
 
-// #136: the phone in portrait. The pages the owner photographed (the autopilot's page with its bar of actions, the live panel, the findings of the Synopsis' Studio) at 390x844 and 360x740, in the
-// light and in the dark: what is fixed to the screen never covers a control or the last line of the page, and nothing needs a second look to be found.
+// #136: the phone in portrait. The pages the owner photographed (the autopilot's page with its bar of actions, the live panel) at 390x844 and 360x740, in the light and in the
+// dark: what is fixed to the screen never covers a control or the last line of the page, and nothing needs a second look to be found.
 
 test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 test.setTimeout(240_000);
@@ -18,16 +18,7 @@ const SHOTS = process.env.MOBILE_SHOTS_DIR;
 const SCREENS = [{ width: 390, height: 844 }, { width: 360, height: 740 }] as const;
 const SCHEMES = ["light", "dark"] as const;
 
-const FINDINGS = [
-  ["critical", "contradiction", [2, 3], "Orrin knows about the wall in chapter 2 but asks Mira about it in chapter 3, so the reveal that the book builds toward lands on a question he already has the answer to."],
-  ["major", "plot-hole", [4], "Nobody explains how the glass reaches the harbor in winter, when the road is closed and the boats do not sail."],
-  ["major", "timeline", [5, 6], "The tide table of chapter 5 says high water at dawn, and chapter 6 begins at the same dawn with the water already low."],
-  ["minor", "repetition", [1, 7], "The sea wall is described with the same image in the first and the last chapter."],
-  ["minor", "character", [3], "Mira's reaction to the council changes from fear to contempt between two scenes with no beat to carry it."],
-  ["major", "secret", [2], "The secret of the wall is guessed by a reader in chapter 1, before it is hinted at."],
-] as const;
-
-/** A book with a paused autopilot, a design whose analysis has six findings, and the cost of a call that nothing measured. */
+/** A book with a paused autopilot, a Synopsis of seven chapters, and the cost of a call that nothing measured. */
 async function mobileBook(): Promise<SeedBook> {
   const engine = await engineModule("index.js");
   const { MemoryBookStore, seedBookFiles } = await engineModule("testing/index.js");
@@ -38,14 +29,6 @@ async function mobileBook(): Promise<SeedBook> {
   const state = engine.createAutopilotState(new Date(at), { idea: IDEA });
   state.concept = { done: true, generated: true, secrets: [] };
   state.plan = { chapters: [1, 2, 3].map((number) => ({ number, title: `The Tide ${number}`, slug: `00${number}-the-tide-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: number === 1 ? "done" : "planned", scenes: [] })), approved: true, rounds: 1, revision: 1 };
-  state.design = {
-    startedAt: at, chapters: 7, endedAt: at, outcome: "target", review: { targetScore: 8 }, rounds: [{ round: 1, score: 6.5, verdict: "revise", readers: 7, critical: 1, findings: FINDINGS.length, at, texts: { summary: "The reveal costs Mira nothing." } }],
-    workflow: { coherence: true },
-    coherence: {
-      sig: "1a2b3c4d", round: 1, at, summary: "The structure mostly holds, with a few places that do not.",
-      findings: FINDINGS.map(([severity, kind, chapters, text], index) => ({ id: `a-0000000${index + 1}`, source: "ai", kind, severity, chapters, requires: chapters, text, proposal: "Move the question of chapter 3 to chapter 2, or let Orrin pretend.", owner: "autopilot", status: "open", round: 1, seen: 1 })),
-    },
-  };
   state.status = "paused";
   state.stats = { ...state.stats, aiCalls: 14, costUnknownCalls: 1, usageUnknownCalls: 0 };
   await store.commit([...files.map((file) => ({ ...file, expectedHash: null })), { path: "autopilot/state.json", content: engine.serializeAutopilotState(state), expectedHash: null }], "The book");
@@ -153,26 +136,6 @@ for (const screen of SCREENS) {
       await scrollToEnd(page);
       expect(await lastContentBottom(page), "an opened explanation at the end of the page scrolls above the bar").toBeLessThanOrEqual(barBox.top + 0.5);
       expect(await lastContentBottom(page), "and above the tools button").toBeLessThanOrEqual((await boxOf(tools(page))).top + 0.5);
-    });
-
-    test("the findings of the Synopsis: the tools are one button, and the last finding scrolls clear of it", async ({ page }) => {
-      await open(page, `app/books/${BOOK.id}/planning/studio`);
-      const findings = page.locator("[data-design-findings]");
-      await expect(findings).toBeVisible({ timeout: 30_000 });
-      await page.evaluate(() => document.querySelector("[data-design-findings] li:nth-of-type(3)")?.scrollIntoView({ block: "center" }));
-      await shoot(page, `findings-${screen.width}`);
-      expect(await page.locator("[data-floating-layers] button:visible").count(), "closed, the floating tools are ONE button on the screen").toBe(1);
-      await tools(page).click();
-      await shoot(page, `findings-tools-${screen.width}`);
-      const stack: Array<[string, Box]> = [["the tools button", await boxOf(tools(page))]];
-      for (const control of await stackControls(page).all()) stack.push([(await control.innerText()).trim() || (await control.getAttribute("aria-label")) || "control", await boxOf(control)]);
-      expectOnScreen(page, stack);
-      expectNoOverlap(stack);
-      await page.keyboard.press("Escape");
-      await scrollToEnd(page);
-      const cards = await findings.locator("li").all();
-      const lastCard = await boxOf(cards[cards.length - 1]);
-      expect(lastCard.bottom, "the last card scrolls above the tools button").toBeLessThanOrEqual((await boxOf(tools(page))).top + 0.5);
     });
 
     test("the live panel: its actions are a grid of two equal columns, and nothing leaves the sheet", async ({ page }) => {

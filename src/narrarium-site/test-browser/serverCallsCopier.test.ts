@@ -164,14 +164,6 @@ describe("the copy of a server's records", () => {
     expect(turns.mock.calls.length).toBeGreaterThanOrEqual(4 * 2 + 4 + 1);
   });
 
-  it("is told by the server, before anything is read, that the records are not there: unsupported, and nothing is asked", async () => {
-    const server = new FakeServer();
-    server.supported = false;
-    const { open, copier } = browser();
-    expect(await (await copier(server, await open())).catchUp(BOOK)).toMatchObject({ state: "unsupported", copied: 0 });
-    expect(server.counts).toEqual({ list: 0, task: 0, text: 0 });
-  });
-
   it("stops when the account changes, copies nothing for the account that came, and leaves what it had written for the one that went", async () => {
     const server = new FakeServer();
     for (let n = 1; n <= 3; n += 1) await server.addTask(`activity_${n}`, day(n));

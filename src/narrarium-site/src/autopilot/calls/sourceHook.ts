@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import type { AiCallStore, ServerInfo } from "narrarium-engine";
+import type { AiCallStore } from "narrarium-engine";
 import { callsStoreFacade, callsStoreState, getAiCallStore, subscribeCallsStore } from "@/autopilot/calls/wire";
 import { useRecording } from "@/autopilot/calls/recording";
-import { serverKeepsCalls, unavailableCallsSource, type CallsSource } from "@/autopilot/calls/source";
+import { unavailableCallsSource, type CallsSource } from "@/autopilot/calls/source";
 import { localCallsSource } from "@/autopilot/calls/sourceLocal";
 import { serverCallsSource, type CallsClient } from "@/autopilot/calls/sourceServer";
 import { useServerConnection } from "@/autopilot/serverConnection";
@@ -32,10 +32,9 @@ export function provideCallsSources(factory: CallsSourceFactory | null): void {
   for (const listener of listeners) listener();
 }
 
-/** What the source of a host needs to know of the personal server: whether it is connected, and what it announces. */
+/** What the source of a host needs to know of the personal server: whether it is connected. */
 export interface ServerState {
   online: boolean;
-  info: Pick<ServerInfo, "features"> | null;
 }
 
 /** What the source of a book needs of this browser besides where the book runs. */
@@ -72,15 +71,14 @@ async function deleteHere(bookId: string): Promise<void> {
 }
 
 /**
- * The source of the records of a book by where it runs. A book on a personal server that is older than the records says so (`server-outdated`), one whose server is not
- * connected waits for it (`server-offline`), and one whose server answers is read through the engine's client of it. A book that runs in this browser is read from this
+ * The source of the records of a book by where it runs. A book on a personal server whose server is not connected waits for it (`server-offline`), and one whose
+ * server answers is read through the engine's client of it. A book that runs in this browser is read from this
  * browser's store, or says that there is none (`no-store`: no IndexedDB, as in some private windows). When the recording of the book is turned off on this device the records
  * that were kept are read all the same, and the source says that nothing more is kept (`notRecording`): the messages are the author's to see and to delete.
  */
 export function hostCallsSource(host: CallsHost, server: ServerState, context: HostCallsContext = {}): CallsSource {
   if (host === "server") {
     if (!server.online) return unavailableCallsSource("server-offline");
-    if (!serverKeepsCalls(server.info)) return unavailableCallsSource("server-outdated");
     return serverCallsSource(context.client ?? connectedServerClient(), { alsoDelete: deleteHere });
   }
   if (context.store === null) return unavailableCallsSource("no-store");
@@ -112,9 +110,8 @@ export function useCallsSource(bookId: string): CallsSource {
   const factory = useSyncExternalStore(subscribe, current, current);
   const connection = useServerConnection();
   const online = connection.status === "online";
-  const info = connection.info;
   const recording = useRecording(bookId);
   const identity = useScopeIdentity();
   const store = useBrowserCallsStore(host === "browser" && !factory, identity);
-  return useMemo(() => factory?.(bookId, host) ?? hostCallsSource(host, { online, info }, { store, recording, identity }), [factory, bookId, host, online, info, store, recording, identity]);
+  return useMemo(() => factory?.(bookId, host) ?? hostCallsSource(host, { online }, { store, recording, identity }), [factory, bookId, host, online, store, recording, identity]);
 }

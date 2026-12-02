@@ -1,14 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { AutopilotSession, summarizeAutopilotState, writeOutlineBrief, type AutopilotEvent, type AutopilotStateSummary } from "narrarium-engine";
+import { summarizeAutopilotState, type AutopilotEvent, type AutopilotStateSummary } from "narrarium-engine";
 import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { presentFeedEvent } from "@/autopilot/format";
 import { isProblemLine, isProfileProblemStop, problemLines, profilePageRoute, profilePagesFor } from "@/autopilot/stopReason";
-import { isPitchChoiceStop, studioHref } from "@/autopilot/pitchChoice";
 
 const AT = "2026-11-21T10:00:00.000Z";
-const START = { brief: { idea: "x", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } };
+const START = { brief: { idea: "x", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } };
 
 /** What the engine itself says when a profile cannot be read: a run started over a book whose files are damaged. */
 async function stoppedBy(files: Record<string, string>, language = "en", options: Record<string, unknown> = {}): Promise<{ summary: AutopilotStateSummary; events: AutopilotEvent[] }> {
@@ -122,33 +121,13 @@ describe("the message of that stop, as readable lines", () => {
   });
 });
 
-describe("a design that waits for the author's choice of a pitch", () => {
-  it("is a wait without a question that is not a profile to correct, and leads to the Studio", async () => {
-    const store = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
-    await writeOutlineBrief(store, { idea: "A harbor town built on glass hides a lie that the tide will tell.", wordsPerScene: 200 });
-    const session = new AutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0 });
-    await session.start({ design: { chapters: 2, workflow: { alternatives: 3, pitchChoice: "author" } }, options: { readersOnPlan: false, pauseAfterPlan: false } });
-    await session.waitForIdle();
-    const waiting = summarizeAutopilotState((await session.snapshot()).state!);
-    expect(waiting).toMatchObject({ status: "waiting-author", question: null, design: { active: true, choosePitch: true } });
-    expect(isPitchChoiceStop(waiting)).toBe(true);
-    expect(isProfileProblemStop(waiting)).toBe(false);
-    expect(studioHref("book 1")).toBe("/app/books/book%201/planning/studio");
-    // Once she has chosen, nothing is waited for.
-    const state = (await session.snapshot()).state!;
-    await session.chooseDesignPitch({ id: state.design!.alternatives!.pitches[0].id });
-    const chosen = summarizeAutopilotState((await session.snapshot()).state!);
-    expect(isPitchChoiceStop(chosen)).toBe(false);
-  });
-
-  it("is told apart by the summary alone: any other stop without a question is still a profile problem", () => {
+describe("a wait without a question", () => {
+  it("is a profile problem, unless a review waits for the author's decision", () => {
     const base = { status: "waiting-author" as const, question: null };
     expect(isProfileProblemStop(base)).toBe(true);
-    expect(isProfileProblemStop({ ...base, design: { active: true, chapters: 2, rounds: 0, maxRounds: 3 } })).toBe(true);
-    expect(isProfileProblemStop({ ...base, design: { active: true, chapters: 2, rounds: 0, maxRounds: 3, choosePitch: true } })).toBe(false);
     expect(isProfileProblemStop({ ...base, reviewRequest: { kind: "chapter-quality" } } as never)).toBe(false);
-    expect(isPitchChoiceStop({ status: "paused", design: { active: true, chapters: 2, rounds: 0, maxRounds: 3, choosePitch: true } })).toBe(false);
-    expect(isPitchChoiceStop(null)).toBe(false);
+    expect(isProfileProblemStop({ status: "paused", question: null })).toBe(false);
+    expect(isProfileProblemStop(null)).toBe(false);
   });
 });
 
@@ -175,18 +154,6 @@ describe("which pages correct the files a message names", () => {
     expect(profilePageRoute("book-1", "brainstormer")).toBe("/app/books/book-1/brainstormer");
     expect(isProblemLine("brainstormer.md: boldness «x» is not a number from 1 to 10")).toBe(true);
     expect(problemLines("Correct this profile before resuming: brainstormer.md: boldness «x» is not a number · director.md: strictness is not a number")).toEqual(["brainstormer.md: boldness «x» is not a number", "director.md: strictness is not a number"]);
-  });
-
-  it("finds the Brainstormer's file in what a design run really says when it cannot read it", async () => {
-    const store = new MemoryBookStore({ ...seedBookFiles({ chapters: 0 }), "brainstormer.md": "---\nboldness: very bold\n---\n\nNotes" });
-    await writeOutlineBrief(store, { idea: "A harbor town built on glass hides a lie that the tide will tell.", wordsPerScene: 200 });
-    const session = new AutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0 });
-    await session.start({ design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false } });
-    await session.waitForIdle();
-    const summary = summarizeAutopilotState((await session.snapshot()).state!);
-    expect(isProfileProblemStop(summary)).toBe(true);
-    expect(problemLines(summary.message).some((line) => isProblemLine(line) && line.startsWith("brainstormer.md: boldness"))).toBe(true);
-    expect(profilePagesFor(problemLines(summary.message))).toEqual(["brainstormer"]);
   });
 
   it("finds the files in what the engine really says", async () => {

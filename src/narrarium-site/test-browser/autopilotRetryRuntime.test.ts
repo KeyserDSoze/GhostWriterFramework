@@ -37,7 +37,7 @@ const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "T
 const SERVER_BOOK: BookEntry = { ...BOOK, autopilotHost: "server" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, review: { quality: TEST_REVIEW_QUALITY } };
 const LATER: AutopilotLongRetry = { everyMinutes: 60, cycles: 3 };
 /** A quick wait of a minute at least, and a long one of hours: nothing ends them but «Retry now», a pause, or turning «Retry later» off. */
 const SLOW = 60_000;
@@ -60,7 +60,6 @@ function overloaded(times: number): AiPort {
   } };
 }
 
-const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const last = <T,>(items: readonly T[]): T | undefined => items[items.length - 1];
 const summary = (bookId = BOOK.id) => useAutopilotStore.getState().summaries[bookId];
 const feed = () => useAutopilotStore.getState().feed.map((entry) => entry.event);
@@ -200,8 +199,7 @@ describe("«Retry now» and «Retry later» on the personal server", () => {
     server.running = true;
   });
 
-  it("asks a server that has them, and follows the snapshot it answers", async () => {
-    server.retry = true;
+  it("asks the server, and follows the snapshot it answers", async () => {
     server.waiting = { at: new Date(Date.now() + 36_000).toISOString(), attempt: 1, retries: 3 };
     await expect(runtime.retryNow(BOOK.id)).resolves.toBe(true);
     expect(server.count("retryNow")).toBe(1);
@@ -209,16 +207,7 @@ describe("«Retry now» and «Retry later» on the personal server", () => {
     await expect(runtime.retryNow(BOOK.id), "the server says nothing waited: no error").resolves.toBe(false);
   });
 
-  it("sends nothing to a server that does not have them, and says to update it", async () => {
-    server.waiting = { at: new Date(Date.now() + 36_000).toISOString(), attempt: 1, retries: 3 };
-    await expect(runtime.retryNow(BOOK.id)).rejects.toThrow(t("autopilot.retry.oldServer", { version: "0.1.10" }));
-    expect(server.count("retryNow")).toBe(0);
-    await expect(runtime.updateOptions(BOOK.id, { longRetry: { everyMinutes: 10, cycles: 6 } })).rejects.toThrow(t("autopilot.retry.oldServer", { version: "0.1.10" }));
-    expect(server.optionsUpdated).toEqual([]);
-  });
-
-  it("changes «Retry later» during a run on a server that has it, and turning it off stops a run that waits for it", async () => {
-    server.retry = true;
+  it("changes «Retry later» during a run on the server, and turning it off stops a run that waits for it", async () => {
     await runtime.updateOptions(BOOK.id, { longRetry: { everyMinutes: 10, cycles: 6 } });
     expect(server.optionsUpdated).toEqual([{ longRetry: { everyMinutes: 10, cycles: 6 } }]);
     server.waiting = { at: new Date(Date.now() + 600_000).toISOString(), attempt: 3, retries: 3, longTerm: { cycle: 1, cycles: 6 } };
@@ -228,7 +217,7 @@ describe("«Retry now» and «Retry later» on the personal server", () => {
     expect(summary()?.retry).toBeUndefined();
   });
 
-  it("saves the other settings on a server without it, as long as the author did not set «Retry later»", async () => {
+  it("saves the other settings on the server", async () => {
     server.running = false;
     await runtime.configure(BOOK.id, { brief: BRIEF, options: OPTIONS });
     expect(server.configured).toHaveLength(1);

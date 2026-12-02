@@ -4,7 +4,6 @@ export default {
     title: "GitHub connection of the server",
     intro: "Lets your personal server reach your GitHub books by itself, even when every browser is closed. It connects once with Narrarium's GitHub App: you type a short code on github.com. The server keeps its own sign-in, not a copy of the one in this browser, and renews it by itself.",
     tradeoff: "The server then keeps a GitHub App token on your computer for as long as you leave it connected. It reaches only the repositories the app is installed on, and you can disconnect it here, in the server's admin panel, or on GitHub (Settings → Applications).",
-    oldServer: "This server is too old to connect to GitHub on its own: update it to use this.",
     noSite: "This version of Narrarium has no GitHub App set up, so the server cannot be connected to GitHub from here.",
     reading: "Reading the connection from your server…",
     state: {

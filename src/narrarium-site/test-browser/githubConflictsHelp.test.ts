@@ -111,10 +111,11 @@ describe.each(["en", "it"] as const)("the help to the autopilot explains the con
     }
   });
 
-  it("says what to do with a personal server that is too old", () => {
+  it("says what to do with a personal server whose computer has no git", () => {
     const body = conflicts();
-    expect(body).toContain(label("githubConflicts.oldServer.link", language));
-    expect(body).toContain(language === "en" ? "Version and updates" : "Versione e aggiornamenti");
+    expect(body).toContain(`**${label("githubConflicts.noGit.link", language)}**`);
+    expect(body).toMatch(language === "en" ? /no git/ : /non ha git/);
+    expect(body).not.toMatch(language === "en" ? /too old/ : /troppo vecchio/);
   });
 
   it("says what the refusals of the window mean: GitHub moved again, nothing to resolve, not on GitHub, no common history, a name the server cannot write", () => {

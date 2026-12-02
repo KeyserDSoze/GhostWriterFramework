@@ -46,7 +46,7 @@ export default function ServerGitHubCard() {
   const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Nothing to say while the server is not online: the status above says why. An older server, or a build without the app, gets one calm line.
+  // Nothing to say while the server is not online: the status above says why. A build without the app gets one calm line.
   if (offer === "unavailable") return null;
   const state = connection?.state;
   const address = safeVerificationAddress(connection?.pending?.verificationUri);
@@ -73,11 +73,11 @@ export default function ServerGitHubCard() {
 
   // A build without the app cannot start a connection, but one that exists (made from another site) is the server's, and is shown with its way out.
   const canStart = offer === "ready";
-  if (offer === "old-server" || (offer === "no-site" && (state === undefined || state === "disconnected"))) {
+  if (offer === "no-site" && (state === undefined || state === "disconnected")) {
     return (
       <section className="space-y-2 rounded-xl border p-4" aria-labelledby={headingId} data-testid="server-github-card" data-offer={offer}>
         {header}
-        <p className="text-sm text-muted-foreground">{t(offer === "old-server" ? "serverGitHub.oldServer" : "serverGitHub.noSite")}</p>
+        <p className="text-sm text-muted-foreground">{t("serverGitHub.noSite")}</p>
       </section>
     );
   }

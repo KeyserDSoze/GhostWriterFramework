@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
  * Each choice says in words what will happen: kept, an alternative in drafts the author chooses (or asks the Director to choose), chosen by the Director
  * within the mandate, or replaced with the author's authorisation (the original archived). Never what is missing: the autopilot makes it as always.
  */
-export function ExistingContentCard({ value, onChange, disabled, unsupported, chapters = [] }: { value: ExistingContentOptions | undefined; onChange: (next: ExistingContentOptions) => void; disabled: boolean; unsupported: boolean; chapters?: ReadonlyArray<{ number: number; title: string }> }) {
+export function ExistingContentCard({ value, onChange, disabled, chapters = [] }: { value: ExistingContentOptions | undefined; onChange: (next: ExistingContentOptions) => void; disabled: boolean; chapters?: ReadonlyArray<{ number: number; title: string }> }) {
   const { t } = useTranslation();
   const current = normalizeExistingContentPolicy(value);
   const set = (kind: "synopsis" | "prose", policy: ExistingContentPolicy) => onChange({ ...current, [kind]: policy });
@@ -38,13 +38,12 @@ export function ExistingContentCard({ value, onChange, disabled, unsupported, ch
     delete next[number];
     onChange(withChapters(next));
   };
-  const closed = disabled || unsupported;
   return (
     <section className="space-y-3 rounded-xl border p-3" aria-labelledby="autopilot-existing-title" aria-describedby="autopilot-existing-hint">
       <h3 id="autopilot-existing-title" className="text-sm font-semibold">{t("existingContent.title")}</h3>
-      <p id="autopilot-existing-hint" className="text-xs text-muted-foreground">{unsupported ? t("existingContent.oldServer") : t("existingContent.hint")}</p>
+      <p id="autopilot-existing-hint" className="text-xs text-muted-foreground">{t("existingContent.hint")}</p>
       {(["synopsis", "prose"] as const).map((kind) => (
-        <fieldset key={kind} className="space-y-2" disabled={disabled || unsupported}>
+        <fieldset key={kind} className="space-y-2" disabled={disabled}>
           <legend className="text-sm font-medium">{t(`existingContent.${kind}`)}</legend>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {EXISTING_CONTENT_POLICIES.map((policy) => {
@@ -52,7 +51,7 @@ export function ExistingContentCard({ value, onChange, disabled, unsupported, ch
               return (
                 <div key={policy} className={cn("rounded-lg border p-2 transition", current[kind] === policy ? "border-primary/60 bg-primary/5" : "hover:bg-muted/40")}>
                   <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                    <input type="radio" name={`autopilot-existing-${kind}`} className="h-4 w-4 accent-primary" value={policy} checked={current[kind] === policy} disabled={disabled || unsupported} aria-describedby={`${id}-help`} onChange={() => set(kind, policy)} />
+                    <input type="radio" name={`autopilot-existing-${kind}`} className="h-4 w-4 accent-primary" value={policy} checked={current[kind] === policy} disabled={disabled} aria-describedby={`${id}-help`} onChange={() => set(kind, policy)} />
                     {t(`existingContent.policy.${policy}`)}
                   </label>
                   <p id={`${id}-help`} className="mt-1 text-xs text-muted-foreground">{t(`existingContent.help.${policy}`)}</p>
@@ -63,7 +62,7 @@ export function ExistingContentCard({ value, onChange, disabled, unsupported, ch
         </fieldset>
       ))}
       {chapters.length > 0 && (
-        <fieldset className="space-y-2" disabled={closed} data-existing-chapters>
+        <fieldset className="space-y-2" disabled={disabled} data-existing-chapters>
           <legend className="text-sm font-medium">{t("existingContent.chapters.title")}</legend>
           <p className="text-xs text-muted-foreground">{t("existingContent.chapters.hint")}</p>
           {overrides.length > 0 && (
@@ -102,7 +101,7 @@ export function ExistingContentCard({ value, onChange, disabled, unsupported, ch
                 {EXISTING_CONTENT_POLICIES.map((policy) => <option key={policy} value={policy}>{t(`existingContent.policy.${policy}`)}</option>)}
               </select>
             </label>
-            <Button type="button" size="sm" variant="outline" disabled={closed || !chapter || (!synopsisOverride && !proseOverride)} onClick={addOverride}>{t("existingContent.chapters.add")}</Button>
+            <Button type="button" size="sm" variant="outline" disabled={disabled || !chapter || (!synopsisOverride && !proseOverride)} onClick={addOverride}>{t("existingContent.chapters.add")}</Button>
           </div>
         </fieldset>
       )}

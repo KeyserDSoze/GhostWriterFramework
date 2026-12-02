@@ -116,14 +116,14 @@ describe("«Have the autopilot answer your notes»", () => {
     expect(within(shown).queryByRole("button", { name: /^Answer/ })).toBeNull();
   });
 
-  it("says that an older personal server cannot do it, and sends nothing", async () => {
+  it("is offered for a book that a personal server runs, whatever the server announces", async () => {
     const server = { ...LOCAL_BOOK, autopilotHost: "server" as const };
     finished(server);
-    useAutopilotStore.setState((store) => ({ server: { ...store.server, info: SERVER_INFO_OF(["autopilot", "autopilot-outline-apply", "autopilot-review-book"]) } }));
+    useAutopilotStore.setState((store) => ({ server: { ...store.server, info: SERVER_INFO_OF([]) } }));
     show(NOTES, server);
     const shown = await dialog();
-    expect(within(shown).getByText(t("autopilot.annotations.oldServer"))).toBeInTheDocument();
-    expect(within(shown).getByRole("button", { name: /^Answer/ })).toBeDisabled();
+    expect(within(shown).queryByRole("alert")).toBeNull();
+    expect(within(shown).getByRole("button", { name: /^Answer/ })).toBeEnabled();
   });
 
   it("says it in Italian", async () => {

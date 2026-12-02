@@ -38,10 +38,9 @@ export function copyOutboxOf(store: IndexedDbAiCallStore, scope: () => string = 
 
 const bookOf = (bookId: string) => useSettingsStore.getState().settings.books.find((entry) => entry.id === bookId);
 
-/** An answer of the personal server that says there is nothing there to delete: a server older than the records (501), or one that does not know the book (404). */
+/** An answer of the personal server that says there is nothing there to delete: it does not know the book (404). */
 function nothingOnServer(error: unknown): boolean {
-  const status = error instanceof Error ? (error as { status?: unknown }).status : undefined;
-  return status === 501 || status === 404;
+  return error instanceof Error && (error as { status?: unknown }).status === 404;
 }
 
 /**
@@ -124,7 +123,7 @@ const copiers = new Map<string, Promise<ServerCallsCopier | null>>();
 
 /**
  * Copies the finished tasks that the personal server holds for a book into this browser's store (always local, whoever ran the book): call it when the server is attached
- * and when a run of the book ends, with the engine's client of the server, when the server announces `autopilot-calls`. The tasks that come are copied on to the place the author
+ * and when a run of the book ends, with the engine's client of the server. The tasks that come are copied on to the place the author
  * chose, as the ones this browser ran. It does nothing for a book whose recording is turned off on this device. Resolves with how it went, and never rejects; `null` when
  * nothing was done.
  */

@@ -93,10 +93,6 @@ test("the wait, the outcome of «Retry now» and the restarts use the words of t
   assert.equal(it_.config.retryLater.cycles.legend, "Numero massimo di ripartenze");
   assert.equal(it_.config.retryLater.recommended, "Usa i valori consigliati");
   assert.equal(en_.config.retryLater.recommended, "Use recommended values");
-  for (const locale of [en_, it_]) {
-    assert.ok(placeholders(locale.retry.oldServer).includes("version"), "the server to update to is named");
-    assert.ok(placeholders(locale.config.retryLater.oldServer).includes("version"));
-  }
 });
 
 test("the consent says what «Retry later» does and costs before it is turned on, in each language", () => {

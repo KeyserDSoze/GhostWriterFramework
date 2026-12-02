@@ -14,15 +14,15 @@ export interface ParagraphArtifactMetadata {
 
 type ParagraphArtifactKind = "draft" | "script";
 
+/**
+ * Where the companions of the paragraphs live: `drafts/<chapter>/<NNN-slug>.md` and `scripts/<chapter>/<NNN-slug>.md`, and nowhere else. The other files
+ * of those folders (the chapter's own draft `chapter.md`, its notes, its ideas) belong to no paragraph.
+ */
+const ARTIFACT_FOLDERS: Record<ParagraphArtifactKind, string> = { draft: "drafts", script: "scripts" };
+
 function artifactInfo(path: string, kind: ParagraphArtifactKind): { chapterSlug: string; paragraphSlug: string } | undefined {
-  const pattern = kind === "draft"
-    ? /^(?:drafts\/([^/]+)|chapters\/([^/]+)\/drafts)\/([^/]+)\.md$/
-    : /^scripts\/([^/]+)\/([^/]+)\.md$/;
-  const match = pattern.exec(path);
-  if (!match) return undefined;
-  return kind === "draft"
-    ? { chapterSlug: match[1] ?? match[2] ?? "", paragraphSlug: match[3] ?? "" }
-    : { chapterSlug: match[1] ?? "", paragraphSlug: match[2] ?? "" };
+  const match = new RegExp(`^${ARTIFACT_FOLDERS[kind]}/([^/]+)/(\\d{3}(?:-[^/]+)?)\\.md$`).exec(path);
+  return match ? { chapterSlug: match[1], paragraphSlug: match[2] } : undefined;
 }
 
 function normalizedTitle(value: string): string {
@@ -42,17 +42,10 @@ export function resolveParagraphArtifactPaths(
   const used = new Set<string>();
 
   for (const target of targets) {
-    const canonical = kind === "draft"
-      ? `drafts/${target.chapterSlug}/${target.paragraphSlug}.md`
-      : `scripts/${target.chapterSlug}/${target.paragraphSlug}.md`;
-    const legacy = kind === "draft"
-      ? `chapters/${target.chapterSlug}/drafts/${target.paragraphSlug}.md`
-      : undefined;
-    const exact = pathSet.has(canonical) ? canonical : legacy && pathSet.has(legacy) ? legacy : undefined;
-    if (exact) {
+    const exact = `${ARTIFACT_FOLDERS[kind]}/${target.chapterSlug}/${target.paragraphSlug}.md`;
+    if (pathSet.has(exact)) {
       resolved.set(target.path, exact);
       used.add(exact);
-      if (legacy && pathSet.has(legacy)) used.add(legacy);
     }
   }
 

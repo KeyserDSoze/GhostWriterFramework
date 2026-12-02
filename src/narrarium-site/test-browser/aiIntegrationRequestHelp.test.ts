@@ -68,9 +68,9 @@ describe.each(LANGUAGES)("the in-app help names the new settings as the page doe
     expect(help).toContain("400");
   });
 
-  it("warns that a personal server older than 0.1.7 does not know the two new settings", () => {
+  it("names the idle timeout, and asks no version of the personal server for the two settings", () => {
     const help = guide("ai-router", language);
-    expect(help).toContain("0.1.7");
+    expect(help).not.toContain("0.1.7");
     expect(help).toContain(`**${text(language, "settings.idleTimeoutMs")}**`);
   });
 

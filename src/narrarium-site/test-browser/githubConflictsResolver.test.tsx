@@ -755,12 +755,12 @@ describe("what the server refuses, in words, with what can be done", () => {
     expect(await inside().findByRole("alert")).toHaveTextContent(t("githubConflicts.failure.noRemote"));
   });
 
-  it("tells the author to update a server that does not have the feature, before anything is asked of it, with the way to its settings", async () => {
+  it("says that a server without git cannot resolve them, before anything is asked of it, with the way to its settings", async () => {
     server.githubConflicts = false;
     await open({}, { ready: false });
 
     const alert = await inside().findByRole("alert");
-    expect(alert).toHaveTextContent(t("githubConflicts.failure.oldServer"));
+    expect(alert).toHaveTextContent(t("githubConflicts.failure.noGit"));
     expect(within(alert).getByRole("link", { name: t("githubConflicts.failure.settings") })).toHaveAttribute("href", "/app/settings/server");
     expect(server.calls).toEqual([]);
   });

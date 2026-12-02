@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { OUTLINE_BOOK_FILE, createAutopilotState, designSnapshotChange, outlineChapterPath, readDesignSnapshot, serializeOutlineBook, serializeOutlineChapter, type AutopilotState, type PlannedChapter } from "narrarium-engine";
+import { OUTLINE_BOOK_FILE, designSnapshotChange, outlineChapterPath, readDesignSnapshot, serializeOutlineBook, serializeOutlineChapter } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 import { polyfillRadix } from "./helpers/radix";
 
-// Phase 4 of #108 in the Studio: the versions of the Synopsis and the Bible, kept when the author approves a design or asks, compared with the files as they are, and
+// Phase 4 of #108 in the Studio: the versions of the Synopsis and the Bible, kept when the author asks (and before a restore), compared with the files as they are, and
 // restored only once confirmed.
 
 const mocks = vi.hoisted(() => ({
@@ -36,12 +36,10 @@ import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { useAutopilotStore } from "@/autopilot/store";
 import { OutlinePage } from "@/pages/OutlinePage";
 import type { BookEntry } from "@/types/settings";
-import { waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
 const IDEA = "A harbor town built on glass hides a lie that the tide will tell.";
-const at = "2026-11-26T09:00:00.000Z";
 
 function Page() {
   return (
@@ -57,23 +55,6 @@ async function open(files: Record<string, string>) {
   render(<Page />);
   await screen.findByRole("heading", { level: 1, name: t("outline.title") });
   await waitFor(() => expect(screen.queryByText(t("outline.loading"))).not.toBeInTheDocument());
-}
-
-/** A design the director approved at its second review, with what the reviewers said in each. */
-function readyState(): AutopilotState {
-  const state = createAutopilotState(new Date(at), { idea: IDEA });
-  state.concept = { done: true, generated: true, secrets: [] };
-  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, slug: `00${number}-chapter-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }) as PlannedChapter), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true };
-  state.planning = waitingPlanningOf();
-  state.design = {
-    startedAt: at, chapters: 2, endedAt: at, outcome: "target", review: { targetScore: 8 },
-    rounds: [
-      { round: 1, score: 6.5, verdict: "revise", readers: 7, critical: 1, findings: 0, at, texts: { summary: "The reveal costs Mira nothing.", counterProposal: "Reveal the wall in chapter 3, through Orrin.", changes: ["Chapter 2: make the reveal cost Mira her trust."], critical: ["Critical — Chapter 1: Orrin cannot know yet."], readers: [{ slug: "tess", name: "Tess", score: 7, text: "I would read it.", counterProposal: "Open on the flood." }] } },
-      { round: 2, score: 8.5, verdict: "approve", readers: 7.5, critical: 0, findings: 0, at, texts: { summary: "Now the reveal hurts." } },
-    ],
-  };
-  state.status = "paused";
-  return state;
 }
 
 const entry = (number: number, body: string) => serializeOutlineChapter({ number, title: `Chapter ${number}`, body, origin: "author" });
@@ -104,22 +85,17 @@ const history = () => waitFor(() => {
 const versionsIn = (store: MemoryBookStore) => [...store.files.keys()].filter((path) => path.startsWith("history/design/")).sort();
 
 describe("the versions of the Synopsis and the Bible", () => {
-  it("are kept when the author approves the design and when the author asks, the newest first", async () => {
-    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), [outlineChapterPath(1)]: entry(1, "One."), "bible/world.md": BIBLE_WORLD, "autopilot/state.json": JSON.stringify(readyState()) });
+  it("are kept when the author asks, with the files of the Synopsis and the Bible, the newest first", async () => {
+    const older = designSnapshotChange([{ path: OUTLINE_BOOK_FILE, content: serializeOutlineBook({ body: `${IDEA} Before.`, origin: "author" }) }], { at: "2026-11-01T12:00:00.000Z", reason: "restore" })!;
+    await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), [outlineChapterPath(1)]: entry(1, "One."), "bible/world.md": BIBLE_WORLD, [older.path]: older.content! });
     const section = await history();
-    await waitFor(() => expect(section).toHaveTextContent(t("design.history.none")));
-    const ready = document.querySelector<HTMLElement>("[data-design-ready]")!;
-    fireEvent.click(within(ready).getByRole("button", { name: t("design.studio.ready.approve") }));
-    await waitFor(() => expect(versionsIn(mocks.store)).toHaveLength(1));
-    const approved = readDesignSnapshot(mocks.store.files.get(versionsIn(mocks.store)[0]))!;
-    expect(approved.reason).toBe("approved");
-    expect(approved.run).toBe(at);
-    expect(Object.keys(approved.files)).toEqual(["bible/world.md", "outline/book.md", "outline/chapters/001.md"]);
-    expect(approved.files["outline/book.md"], "the version is of the design as it was approved").toContain("design_approved");
+    await waitFor(() => expect(section.querySelectorAll("[data-history-version]")).toHaveLength(1));
     fireEvent.click(within(section).getByRole("button", { name: t("design.history.save") }));
     await waitFor(() => expect(section.querySelector("[data-history-outcome='saved']")).not.toBeNull());
     await waitFor(() => expect(section.querySelectorAll("[data-history-version]")).toHaveLength(2));
-    expect([...section.querySelectorAll("[data-history-version]")].map((item) => item.getAttribute("data-history-version"))).toEqual(["request", "approved"]);
+    expect([...section.querySelectorAll("[data-history-version]")].map((item) => item.getAttribute("data-history-version"))).toEqual(["request", "restore"]);
+    const saved = versionsIn(mocks.store).map((path) => readDesignSnapshot(mocks.store.files.get(path))!).find((snapshot) => snapshot.reason === "request")!;
+    expect(Object.keys(saved.files)).toEqual(["bible/world.md", "outline/book.md", "outline/chapters/001.md"]);
   });
 
   it("are compared with the files as they are now, file by file, and restored only once the author confirms, keeping the files as they were in a version first", async () => {

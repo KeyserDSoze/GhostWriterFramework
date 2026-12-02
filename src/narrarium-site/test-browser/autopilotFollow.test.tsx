@@ -200,7 +200,7 @@ describe("«Follow along»", () => {
     expect(log.map((entry) => entry.path)).toEqual([SCENE_1]);
     await follow(`/app/books/${BOOK}/planning`, runningStep("plan", "Planning", { id: "live-plan" }));
     cleanup();
-    await follow(`/app/books/${BOOK}/planning`, runningStep("design-chapter-review", "Reviewing the entry", { id: "live-entry", chapterNumber: 1 }));
+    await follow(`/app/books/${BOOK}/planning`, runningStep("summarize-imported", "Summarizing the chapter", { id: "live-entry", chapterNumber: 1 }));
     expect(log.map((entry) => entry.path)).toEqual([`/app/books/${BOOK}/planning`]);
   });
 

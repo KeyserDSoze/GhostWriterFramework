@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Cable, Check, Copy, Loader2, RefreshCw, TriangleAlert, Unplug } from "lucide-react";
-import { ServerRequestError, serverSupportsMcp, serverSupportsMcpOAuth, type NarrariumServerClient, type ServerMcpClient, type ServerMcpClientScope, type ServerMcpStatus } from "narrarium-engine";
+import { ServerRequestError, type NarrariumServerClient, type ServerMcpClient, type ServerMcpClientScope, type ServerMcpStatus } from "narrarium-engine";
 import "@/i18n/mcp";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +35,6 @@ function describe(error: unknown, t: Translate): string {
     if (error.code === "scope") return t("mcp.errors.scope");
     if (error.code === "book_not_found") return t("mcp.errors.bookMissing");
     if (error.code === "maintenance") return t("mcp.errors.maintenance");
-    if (error.code === "not_found") return t("mcp.errors.unsupported");
   }
   return error instanceof Error ? error.message : String(error);
 }
@@ -63,7 +62,7 @@ function Line({ children, link = false }: { children: ReactNode; link?: boolean 
 
 /**
  * The MCP server of a book, in the settings page of the book: its own address on the personal server (`/mcp/<slug>`), where an assistant reads and edits
- * the book. Only for a book on the personal server, and from a server that has it; everything goes through the server that the runtime verified and follows.
+ * the book, and the apps connected to it. Only for a book on the personal server; everything goes through the server that the runtime verified and follows.
  */
 export function McpServerSection({ book }: { book: BookEntry }) {
   const { t } = useTranslation();
@@ -72,9 +71,7 @@ export function McpServerSection({ book }: { book: BookEntry }) {
   const onServer = book.autopilotHost === "server" || server.books.some((entry) => entry.bookId === book.id);
   let content: ReactNode;
   if (followed && onServer) {
-    content = serverSupportsMcp(server.info)
-      ? <McpServerSettings key={`${book.id}:${followed.url}:${followed.fingerprint ?? ""}`} book={book} connection={followed} oauth={serverSupportsMcpOAuth(server.info)} />
-      : <Line link>{t("mcp.olderServer")}</Line>;
+    content = <McpServerSettings key={`${book.id}:${followed.url}:${followed.fingerprint ?? ""}`} book={book} connection={followed} />;
   } else if (onServer && (server.status === "connecting" || server.status === "reconnecting")) {
     content = <Line>{t("mcp.waiting")}</Line>;
   } else if (onServer && (server.status === "offline" || server.status === "error")) {
@@ -95,7 +92,7 @@ export function McpServerSection({ book }: { book: BookEntry }) {
 
 type Loaded = { state: "loading" } | { state: "failed"; reason: string } | { state: "ready"; status: ServerMcpStatus };
 
-function McpServerSettings({ book, connection, oauth }: { book: BookEntry; connection: PersonalServerSettings; oauth: boolean }) {
+function McpServerSettings({ book, connection }: { book: BookEntry; connection: PersonalServerSettings }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const id = useId();
@@ -152,13 +149,13 @@ function McpServerSettings({ book, connection, oauth }: { book: BookEntry; conne
         if (signal.aborted) return;
         setLoaded({ state: "ready", status });
         setSlug(status.slug);
-        if (oauth && status.enabled) await readApps(signal);
+        if (status.enabled) await readApps(signal);
       } catch (error) {
         if (!signal.aborted) setLoaded({ state: "failed", reason: describe(error, t) });
       }
     })();
     return () => controller.abort();
-  }, [book.id, connection, oauth, attempt]);
+  }, [book.id, connection, attempt]);
 
   // A refused address name moves the focus back to its field, which then says why.
   useEffect(() => {
@@ -178,7 +175,7 @@ function McpServerSettings({ book, connection, oauth }: { book: BookEntry; conne
   }
 
   const status = loaded.status;
-  /** How many apps are connected when the server can say it: the list read here, or the count of the status (none from a server without OAuth apps). */
+  /** How many apps are connected: the list read here, else the count of the status. */
   const connected = apps ? apps.length : status.connections;
   const ask = (question: string) => (connected ? `${question} ${t("mcp.confirm.connected", { count: connected })}` : question);
 
@@ -191,7 +188,7 @@ function McpServerSettings({ book, connection, oauth }: { book: BookEntry; conne
     setApps(null);
     setAppsProblem(null);
     setReadingApps(false);
-    if (oauth && next.enabled) void readApps();
+    if (next.enabled) void readApps();
   }
 
   async function toggle(enabled: boolean) {
@@ -359,53 +356,51 @@ function McpServerSettings({ book, connection, oauth }: { book: BookEntry; conne
 
           <section aria-labelledby={ids.oauth} className="space-y-2">
             <h4 id={ids.oauth} className="text-sm font-semibold">{t("mcp.connect.oauth.title")}</h4>
-            <p className="text-sm text-muted-foreground">{t(oauth ? "mcp.connect.oauth.body" : "mcp.connect.oauth.older")}</p>
+            <p className="text-sm text-muted-foreground">{t("mcp.connect.oauth.body")}</p>
           </section>
 
-          {oauth && (
-            <section aria-labelledby={ids.apps} className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 id={ids.apps} className="text-sm font-semibold">{t("mcp.apps.title")}</h4>
-                <Button type="button" variant="ghost" size="sm" disabled={readingApps} onClick={() => void readApps()}>
-                  <RefreshCw className={cn("h-4 w-4", readingApps && "animate-spin")} aria-hidden />{t("mcp.apps.refresh")}
-                </Button>
-              </div>
-              {appsProblem ? (
-                <p className="text-sm text-destructive">{t("mcp.apps.failed", { reason: appsProblem })}</p>
-              ) : apps === null ? (
-                <p className="text-sm text-muted-foreground">{t("mcp.apps.loading")}</p>
-              ) : apps.length === 0 ? (
-                <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{t("mcp.apps.none")}</p>
-              ) : (
-                <ul aria-labelledby={ids.apps} className="space-y-2">
-                  {apps.map((app) => {
-                    const allowed = words(app.scopes);
-                    const created = formatDateTime(app.createdAt);
-                    const used = formatDateTime(app.lastUsedAt);
-                    return (
-                      <li key={app.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0 space-y-1">
-                          <p className="break-words text-sm font-medium">{app.name}</p>
-                          {allowed && <p className="text-sm">{t("mcp.apps.permissions", { list: allowed })}</p>}
-                          {app.redirectHost && <p className="break-all text-xs text-muted-foreground">{t("mcp.apps.returnsTo", { host: app.redirectHost })}</p>}
-                          {(created || used) && (
-                            <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                              {created && <span>{t("mcp.apps.created", { date: created })}</span>}
-                              {used && <span>{t("mcp.apps.lastUsed", { date: used })}</span>}
-                            </p>
-                          )}
-                        </div>
-                        <Button type="button" variant="outline" size="sm" className="shrink-0 self-start" aria-label={t("mcp.apps.revokeNamed", { name: app.name })} disabled={revoking !== null} onClick={() => void revoke(app)}>
-                          {revoking === app.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Unplug className="h-4 w-4" aria-hidden />}{t("mcp.apps.revoke")}
-                        </Button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <p className="text-xs text-muted-foreground">{t("mcp.admin")}</p>
-            </section>
-          )}
+          <section aria-labelledby={ids.apps} className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 id={ids.apps} className="text-sm font-semibold">{t("mcp.apps.title")}</h4>
+              <Button type="button" variant="ghost" size="sm" disabled={readingApps} onClick={() => void readApps()}>
+                <RefreshCw className={cn("h-4 w-4", readingApps && "animate-spin")} aria-hidden />{t("mcp.apps.refresh")}
+              </Button>
+            </div>
+            {appsProblem ? (
+              <p className="text-sm text-destructive">{t("mcp.apps.failed", { reason: appsProblem })}</p>
+            ) : apps === null ? (
+              <p className="text-sm text-muted-foreground">{t("mcp.apps.loading")}</p>
+            ) : apps.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{t("mcp.apps.none")}</p>
+            ) : (
+              <ul aria-labelledby={ids.apps} className="space-y-2">
+                {apps.map((app) => {
+                  const allowed = words(app.scopes);
+                  const created = formatDateTime(app.createdAt);
+                  const used = formatDateTime(app.lastUsedAt);
+                  return (
+                    <li key={app.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 space-y-1">
+                        <p className="break-words text-sm font-medium">{app.name}</p>
+                        {allowed && <p className="text-sm">{t("mcp.apps.permissions", { list: allowed })}</p>}
+                        {app.redirectHost && <p className="break-all text-xs text-muted-foreground">{t("mcp.apps.returnsTo", { host: app.redirectHost })}</p>}
+                        {(created || used) && (
+                          <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                            {created && <span>{t("mcp.apps.created", { date: created })}</span>}
+                            {used && <span>{t("mcp.apps.lastUsed", { date: used })}</span>}
+                          </p>
+                        )}
+                      </div>
+                      <Button type="button" variant="outline" size="sm" className="shrink-0 self-start" aria-label={t("mcp.apps.revokeNamed", { name: app.name })} disabled={revoking !== null} onClick={() => void revoke(app)}>
+                        {revoking === app.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Unplug className="h-4 w-4" aria-hidden />}{t("mcp.apps.revoke")}
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="text-xs text-muted-foreground">{t("mcp.admin")}</p>
+          </section>
         </>
       )}
     </div>

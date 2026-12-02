@@ -336,22 +336,21 @@ describe("deleting the messages of the book", () => {
 
 describe("when there is nothing to show", () => {
   it("says why the messages cannot be read here, in the author's words", async () => {
-    for (const reason of ["server-outdated", "server-offline", "no-store", "recording-off"] as const) {
+    for (const reason of ["server-offline", "no-store", "recording-off"] as const) {
       provideCallsSources(() => unavailableCallsSource(reason));
       const { unmount } = render(<View />);
       expect(document.querySelector(`[data-calls-unavailable="${reason}"]`)).toHaveTextContent(t(`autopilot.calls.unavailable.${reason}`));
       expect(screen.queryByRole("button", { name: "Raw" })).not.toBeInTheDocument();
       unmount();
     }
-    expect(t("autopilot.calls.unavailable.server-outdated")).toBe("This run's messages are not being recorded on this server: update it.");
     expect(t("autopilot.calls.unavailable.no-store")).toBe("This run's messages are not recorded in this browser (private window?).");
   });
 
   it("says it in Italian", async () => {
     await i18n.changeLanguage("it");
-    provideCallsSources(() => unavailableCallsSource("server-outdated"));
+    provideCallsSources(() => unavailableCallsSource("server-offline"));
     render(<View />);
-    expect(screen.getByText("I messaggi di questa esecuzione non vengono registrati su questo server: aggiornalo.")).toBeInTheDocument();
+    expect(screen.getByText("Il tuo server personale non è connesso: i suoi messaggi si potranno leggere quando lo sarà.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Messaggi all'IA" })).toBeInTheDocument();
   });
 

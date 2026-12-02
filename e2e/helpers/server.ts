@@ -53,7 +53,7 @@ export async function startServer(books: StubServerBook[]): Promise<StubServer> 
     if (url.pathname === "/api/v1/info") {
       const nonce = url.searchParams.get("nonce") ?? undefined;
       const signature = nonce ? sign(null, Buffer.from(engine.serverIdentityMessage(nonce, serverId, publicKeyText)), signer).toString("base64") : undefined;
-      json(200, { name: "narrarium-server", apiVersion: engine.MAX_SUPPORTED_SERVER_API, serverVersion: "0.1.24", engineVersion: "0.1.29", serverId, label: "Home server", git: false, features: [], publicKey: publicKeyText, fingerprint, ...(nonce ? { nonce, signature } : {}) });
+      json(200, { name: "narrarium-server", apiVersion: engine.SERVER_API_VERSION, serverVersion: "0.1.24", engineVersion: "0.1.29", serverId, label: "Home server", git: false, features: [], publicKey: publicKeyText, fingerprint, ...(nonce ? { nonce, signature } : {}) });
       return;
     }
     if (request.headers.authorization !== `Bearer ${TOKEN}`) { json(401, { code: "unauthorized", message: "Not signed in." }); return; }

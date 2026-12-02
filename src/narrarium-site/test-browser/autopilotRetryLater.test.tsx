@@ -114,6 +114,7 @@ describe("«Retry later» in the configuration", () => {
     expect(tabs.slice(0, 4)).toEqual([t("autopilot.config.tabs.overview"), t("autopilot.config.tabs.review"), t("autopilot.config.tabs.retries"), t("autopilot.config.tabs.publishing")]);
     await waitFor(() => expect(screen.getByRole("tab", { name: t("autopilot.config.tabs.retries") })).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(within(document.getElementById("autopilot-panel-retries") as HTMLElement).getByRole("switch", { name: t(key("label")) })).toBeInTheDocument());
+    expect(within(document.getElementById("autopilot-panel-retries") as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent("Retries");
   });
 
   it("is off for a book that never turned it on, and shows nothing to fill in until it is on", async () => {
@@ -297,21 +298,11 @@ describe("«Retry later» in the configuration", () => {
   });
 
   describe("on a personal server", () => {
-    it("that does not have it is off and cannot change, and the page says to update it", async () => {
+    it("can change it, whatever the server announces", async () => {
       mocks.book = SERVER_BOOK;
       seedRun({ book: SERVER_BOOK, status: "paused", server: "online" });
       await renderWithScaletta(<Page />);
-      expect(toggle()).toBeDisabled();
-      expect(described(toggle())).toContain(t(key("oldServer"), { version: "0.1.10" }));
-      expect(card().getByText(t(key("oldServer"), { version: "0.1.10" }))).toBeInTheDocument();
-    });
-
-    it("that has it can change it", async () => {
-      mocks.book = SERVER_BOOK;
-      seedRun({ book: SERVER_BOOK, status: "paused", server: "retry" });
-      await renderWithScaletta(<Page />);
       expect(toggle()).toBeEnabled();
-      expect(card().queryByText(t(key("oldServer"), { version: "0.1.10" }))).toBeNull();
       fireEvent.click(toggle());
       fireEvent.click(saveButton());
       await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ longRetry: POLICY }) }));

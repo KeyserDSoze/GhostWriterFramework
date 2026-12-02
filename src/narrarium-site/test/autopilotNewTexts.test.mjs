@@ -54,8 +54,6 @@ const LAZY = [
   "personalServer.pair.verification",
   "personalServer.pair.verificationWarning",
   "personalServer.pair.doneCode",
-  "personalServer.compat.older",
-  "personalServer.compat.newer",
 ];
 
 test("the texts the app shell and the profile pages read are in the always-loaded bundle, in both languages", () => {
@@ -161,13 +159,6 @@ test("every text that names a count has a form for one and for many, in both lan
       assert.equal(typeof get(locale, `autopilot.quick.handover.runningThere.${side}_one`), "string", `${side}_one`);
       assert.ok(placeholders(get(locale, `autopilot.quick.handover.runningThere.${side}_other`)).includes("count"), `${side}_other`);
     }
-  }
-});
-
-test("the texts that name a version of the server say which one, so they can be kept right when it changes", () => {
-  for (const locale of [autopilotEn, autopilotIt]) {
-    assert.ok(placeholders(get(locale, "autopilot.errors.controlsUnsupported")).includes("version"));
-    assert.ok(placeholders(get(locale, "autopilot.quick.serverTooOld")).includes("version"));
   }
 });
 

@@ -57,13 +57,9 @@ describe("what this build says to the server when the connection starts", () => 
 });
 
 describe("whether the server's connection can be offered", () => {
-  it("needs the feature on the server and an app and a broker in the build", () => {
-    const features = ["github", "server-github-connection"];
-    expect(serverGitHubOffer({ features }, SITE)).toBe("ready");
-    expect(serverGitHubOffer({ features }, null)).toBe("no-site");
-    expect(serverGitHubOffer({ features: ["github"] }, SITE)).toBe("old-server");
-    expect(serverGitHubOffer(null, SITE)).toBe("old-server");
-    expect(serverGitHubOffer({ features: "server-github-connection" as never }, SITE)).toBe("old-server");
+  it("needs an app and a broker in the build: every personal server has the connection", () => {
+    expect(serverGitHubOffer(SITE)).toBe("ready");
+    expect(serverGitHubOffer(null)).toBe("no-site");
   });
 });
 

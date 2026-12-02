@@ -11,11 +11,13 @@ import {
   clipMiddle,
   decisionsBlock,
   emptyBibleDecisions,
+  narrativeThreadLine,
   parseBrainstormer,
   parseMarkdown,
+  readRef,
   requireBibleDecisions,
   requireBibleThemes,
-  requireThreadsView,
+  requireNarrativeThreads,
   requireBibleWorld,
   type AutopilotState,
   type BibleDecisions,
@@ -82,7 +84,8 @@ export interface BrainstormContext {
     tone: string;
     audience: string;
     rules: string[];
-    threads: Array<{ title: string; setup?: number; payoff?: number; status: string }>;
+    /** The threads of `bible/threads.md` (in the multi-point format), each in one line with its points by the number of their chapter. */
+    threads: string[];
     guidelines: Array<{ path: string; text: string }>;
   };
   source: OutlineSource;
@@ -107,7 +110,7 @@ export async function loadBrainstormContext(input: { book: BookEntry; branch: st
   if (brainstormer.warnings?.length) throw new Error(brainstormer.warnings.join("\n"));
   const themes = requireBibleThemes(shared.get(BIBLE_THEMES_FILE), language);
   const world = requireBibleWorld(shared.get(BIBLE_WORLD_FILE), language);
-  const threads = requireThreadsView(shared.get(BIBLE_THREADS_FILE), language);
+  const threads = requireNarrativeThreads(shared.get(BIBLE_THREADS_FILE), language);
   const storyDesign = parseMarkdown(shared.get(STORY_DESIGN_FILE) ?? "");
   const worldContext = parseMarkdown(shared.get(CONTEXT_FILE) ?? "");
   if (storyDesign.error || worldContext.error) {
@@ -124,6 +127,7 @@ export async function loadBrainstormContext(input: { book: BookEntry; branch: st
   const byPath = new Map<string, string>(chapterFiles.map((file): [string, string] => [file.path, file.content]));
   const frozen = frozenChapterSlugs(chapterFiles);
   const planned = new Map<number, PlannedChapter>((state?.plan?.chapters ?? []).map((chapter): [number, PlannedChapter] => [chapter.number, chapter]));
+  const chapterNumber = chapterNumberByUid(synopsis, written.map(([number, chapter]) => [number, byPath.get(chapterFilePath(chapter.slug))]));
   const outlineBrief = briefOf(synopsis);
   const audience = themes.audience || outlineBrief?.audience || "";
   return {
@@ -155,10 +159,27 @@ export async function loadBrainstormContext(input: { book: BookEntry; branch: st
       tone: themes.tone,
       audience,
       rules: world.rules,
-      threads: threads.threads.map((thread) => ({ title: thread.title, ...(thread.setup ? { setup: thread.setup.chapter } : {}), ...(thread.payoff ? { payoff: thread.payoff.chapter } : {}), status: thread.status })),
+      threads: threads.threads.map((thread) => narrativeThreadLine(thread, chapterNumber)),
       guidelines,
     },
     source,
+  };
+}
+
+/**
+ * The number of the chapter a point's target names by its stable id: the uid of an entry of the Synopsis or of a written chapter. A target that names
+ * the chapter by its number or its folder needs nothing here (`narrativeThreadLine` reads it).
+ */
+function chapterNumberByUid(synopsis: OutlineSnapshot, written: ReadonlyArray<readonly [number, string | undefined]>): (target: string) => number | undefined {
+  const byUid = new Map<string, number>();
+  for (const entry of synopsis.outline.chapters) if (typeof entry.frontmatter.uid === "string") byUid.set(entry.frontmatter.uid, entry.number);
+  for (const [number, content] of written) {
+    const uid = content ? parseMarkdown(content).frontmatter.uid : undefined;
+    if (typeof uid === "string") byUid.set(uid, number);
+  }
+  return (target) => {
+    const id = readRef(target).ref?.segments.find((segment) => segment.kind === "chapter")?.id;
+    return id ? byUid.get(id) : undefined;
   };
 }
 
@@ -273,7 +294,7 @@ function bibleLines(context: BrainstormContext): string {
     bible.worldContext.trim() ? `World context:\n${clipMiddle(bible.worldContext.trim(), 3000)}` : "",
     bible.themes.length || bible.tone || bible.audience ? `Themes: ${bible.themes.join("; ") || "(none)"}\nTone: ${bible.tone || "(none)"}\nAudience: ${bible.audience || "(none)"}` : "",
     bible.rules.length ? `Rules of the world:\n${bible.rules.map((rule) => `- ${rule}`).join("\n")}` : "",
-    bible.threads.length ? `Setups and payoffs:\n${bible.threads.map((thread) => `- ${thread.title}: ${thread.setup ? `setup in chapter ${thread.setup}` : "no setup"}; ${thread.payoff ? `payoff in chapter ${thread.payoff}` : thread.status}`).join("\n")}` : "",
+    bible.threads.length ? `Narrative threads (bible/threads.md), each with its points by chapter:\n${clipMiddle(bible.threads.map((line) => `- ${line}`).join("\n"), 8000)}` : "",
     bible.guidelines.length ? `Writing guidelines:\n${bible.guidelines.slice(0, 12).map((file) => `- ${file.path}: ${clipMiddle(file.text, 500)}`).join("\n")}` : "",
   ].filter(Boolean);
   return lines.length ? `THE STORY BIBLE (shared constraints of the design, the writing and this conversation):\n${lines.join("\n\n")}` : "";

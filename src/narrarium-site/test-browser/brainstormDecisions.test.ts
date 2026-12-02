@@ -58,7 +58,7 @@ async function env(settings: AppSettings = DEFAULT_SETTINGS): Promise<Brainstorm
 }
 
 
-import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, captureDecision, parseMarkdown, readBibleDecisions, readBibleThemes, readBibleThreads, readBibleWorld, setDecisionStatus } from "narrarium-engine";
+import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, captureDecision, parseMarkdown, readBibleDecisions, readBibleThemes, readBibleWorld, readNarrativeThreads, setDecisionStatus } from "narrarium-engine";
 import { brainstormContextText } from "@/assistant/brainstorm/context";
 
 // What Brainstorming does with the decisions of a book: it reads the locked ones (they are in its data and its instructions), it flags a proposal of the Synopsis that goes
@@ -66,6 +66,24 @@ import { brainstormContextText } from "@/assistant/brainstorm/context";
 
 const NOW = new Date("2026-11-28T08:00:00.000Z");
 const locked = () => setDecisionStatus((captureDecision(null, { decision: "The vault is never opened before chapter 5.", reason: "The reveal depends on it.", chapters: [3], avoid: ["the vault is empty"] }, NOW) as { content: string }).content, "d-001", "locked")!;
+/** The threads of the book in the multi-point format: one thread planted in chapter 2, with a clue in the chapter of the Synopsis that has a stable id, paid in chapter 8. */
+const THREADS = [
+  "---",
+  "type: bible",
+  "id: bible:threads",
+  "schema_version: 2",
+  "threads:",
+  "  - id: t-001",
+  "    title: The keeper's lamp",
+  "    kind: mystery",
+  "    status: open",
+  "    points:",
+  "      - { id: p-lamp000002, role: setup, target: \"chapter:2\" }",
+  "      - { id: p-lamp000003, role: clue, target: \"chapter:ch-c000003\" }",
+  "      - { id: p-lamp000008, role: payoff, target: \"chapter:8\" }",
+  "---",
+  "",
+].join("\n");
 
 beforeEach(() => {
   mocks.complete.mockReset();
@@ -77,7 +95,8 @@ describe("Brainstorming and the locked decisions of the book", () => {
       [BIBLE_DECISIONS_FILE]: locked().replace("\n---\n", "\nquestions:\n  - { id: q-001, question: Who sent the letter? }\n---\n"),
       [BIBLE_THEMES_FILE]: "---\ntype: bible\nthemes: [memory]\ntone: Tense\naudience: adults\n---\n",
       [BIBLE_WORLD_FILE]: "---\ntype: bible\nrules: [Glass remembers every crack.]\n---\n",
-      [BIBLE_THREADS_FILE]: "---\ntype: bible\nthreads:\n  - { id: t-001, title: The keeper's lamp, setup: { chapter: 2 }, payoff: { chapter: 8 }, status: open }\n---\n",
+      [BIBLE_THREADS_FILE]: THREADS,
+      "outline/chapters/003.md": serializeOutlineChapter({ number: 3, title: "The vault", body: "Mira opens the vault.", ghostwriter: "ghost-x", origin: "author", frontmatter: { uid: "ch-c000003" } }),
       "brainstormer.md": "---\nname: Ada\nboldness: 8\npriorities: [causal stakes]\navoid: [easy coincidences]\n---\nQuestion every easy answer.\n",
     });
     const text = brainstormContextText((await env()).context);
@@ -85,13 +104,19 @@ describe("Brainstorming and the locked decisions of the book", () => {
     expect(text).toMatch(/OPEN QUESTIONS[\s\S]*q-001: Who sent the letter\?/);
     expect(text).toMatch(/BRAINSTORMER[\s\S]*Ada[\s\S]*causal stakes/);
     expect(text).toMatch(/THE STORY BIBLE[\s\S]*Glass remembers every crack/);
-    expect(text).toMatch(/THE STORY BIBLE[\s\S]*The keeper's lamp/);
+    // The threads with all their points, each by the number of its chapter (the one named by its stable id too).
+    expect(text).toMatch(/THE STORY BIBLE[\s\S]*- «The keeper's lamp» \(mystery, important, open\): setup in chapter 2; clue in chapter 3; payoff in chapter 8/);
     expect(text).toMatch(/THE STORY BIBLE[\s\S]*Audience: adults/);
     const prompt = brainstormSystemPrompt("en");
     expect(prompt).toMatch(/LOCKED DECISIONS in the data are the author's and bind you/);
     expect(prompt).toMatch(/propose_bible_decisions/);
     seed();
     expect(brainstormContextText((await env()).context)).not.toMatch(/LOCKED DECISIONS|OPEN QUESTIONS/);
+  });
+
+  it("does not start on a threads file in another format than the multi-point one: the engine's problem says why", async () => {
+    seed({ [BIBLE_THREADS_FILE]: "---\ntype: bible\nthreads:\n  - { id: t-001, title: The keeper's lamp, setup: { chapter: 2 }, status: open }\n---\n" });
+    await expect(env()).rejects.toThrow(/bible\/threads\.md is not in the multi-point format/);
   });
 
   it("flags a proposal that touches what a locked decision covers, for the model and for the author, and proposes it all the same: the author is asked before it is applied", async () => {
@@ -129,15 +154,41 @@ describe("Brainstorming and the locked decisions of the book", () => {
       tone: "Intimate suspense",
       audience: "adult mystery readers",
       rules: ["Glass remembers every crack."],
-      addThreads: [{ title: "The missing bell", setup: 2, payoff: 7 }],
+      addThreads: [{ title: "The missing bell", kind: "mystery", setup: 2, payoff: 7 }],
     } }, await env());
     expect(outcome.kind).toBe("proposal");
     const message = (outcome as { message: { action: { updates: Array<{ path: string; content: string }> } } }).message;
     expect(message.action.updates.map((update) => update.path)).toEqual([BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, BIBLE_THREADS_FILE]);
     expect(readBibleThemes(message.action.updates.find((update) => update.path === BIBLE_THEMES_FILE)?.content)).toMatchObject({ tone: "Intimate suspense", audience: "adult mystery readers" });
     expect(readBibleWorld(message.action.updates.find((update) => update.path === BIBLE_WORLD_FILE)?.content).rules).toEqual(["Glass remembers every crack."]);
-    expect(readBibleThreads(message.action.updates.find((update) => update.path === BIBLE_THREADS_FILE)?.content).value.threads[0]).toMatchObject({ id: "t-001", title: "The missing bell", setup: { chapter: 2 }, payoff: { chapter: 7 } });
+    const threads = message.action.updates.find((update) => update.path === BIBLE_THREADS_FILE)!.content;
+    expect(parseMarkdown(threads).frontmatter.schema_version).toBe(2);
+    expect(readNarrativeThreads(threads).problems).toEqual([]);
+    expect(readNarrativeThreads(threads).value.threads).toEqual([expect.objectContaining({
+      id: "t-001",
+      title: "The missing bell",
+      kind: "mystery",
+      status: "open",
+      points: [expect.objectContaining({ role: "setup", target: "chapter:2" }), expect.objectContaining({ role: "payoff", target: "chapter:7" })],
+    })]);
     expect((mocks.store as MemoryBookStore).files.has(BIBLE_THEMES_FILE), "nothing is written before confirmation").toBe(false);
+  });
+
+  it("adds threads after the ones the file has, keeping them as they are, and takes only the statuses of the multi-point format", async () => {
+    seed({ [BIBLE_THREADS_FILE]: THREADS });
+    const outcome = await runBrainstormTool({ tool: "propose_bible_edits", args: { addThreads: [{ title: "The drowned choir", status: "active", priority: "essential", description: "Who still sings under the harbor." }] } }, await env());
+    expect(outcome.kind).toBe("proposal");
+    const update = (outcome as { message: { action: { updates: Array<{ path: string; content: string }>; sourceRevisions: Record<string, string | null> } } }).message.action;
+    expect(update.updates.map((entry) => entry.path)).toEqual([BIBLE_THREADS_FILE]);
+    expect(update.sourceRevisions[BIBLE_THREADS_FILE]).toMatch(/^[0-9a-f]{64}$/);
+    const reading = readNarrativeThreads(update.updates[0].content);
+    expect(reading.problems).toEqual([]);
+    expect(reading.value.threads.map((thread) => thread.id)).toEqual(["t-001", "t-002"]);
+    expect(reading.value.threads[0]).toEqual(readNarrativeThreads(THREADS).value.threads[0]);
+    expect(reading.value.threads[1]).toMatchObject({ title: "The drowned choir", status: "active", priority: "essential", description: "Who still sings under the harbor.", points: [] });
+    const paid = await runBrainstormTool({ tool: "propose_bible_edits", args: { addThreads: [{ title: "The bell", status: "paid" }] } }, await env());
+    expect(paid.kind).toBe("refused");
+    expect((mocks.store as MemoryBookStore).files.get(BIBLE_THREADS_FILE)).toBe(THREADS);
   });
 
   it("captures into a book that has no log yet, and refuses a call with nothing in it or when the author turned the edits of the Synopsis off", async () => {

@@ -37,7 +37,6 @@ const autopilotCallsEn = {
       deleteFailed: "The messages could not be deleted: {{message}}",
       cancel: "Cancel",
       unavailable: {
-        "server-outdated": "This run's messages are not being recorded on this server: update it.",
         "server-offline": "Your personal server is not connected: its messages can be read once it is.",
         "no-store": "This run's messages are not recorded in this browser (private window?).",
         "recording-off": "This run's messages are not recorded: the recording is turned off.",

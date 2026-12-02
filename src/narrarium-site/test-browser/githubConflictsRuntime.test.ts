@@ -95,7 +95,7 @@ describe("reading the conflicts with GitHub from the server", () => {
     await reading;
   });
 
-  it("refuses a server that does not have the feature before it sends anything: it would answer 404", async () => {
+  it("refuses a server without git (it does not announce github-conflicts) before it sends anything", async () => {
     server.githubConflicts = false;
 
     const refused = await autopilotRuntime.githubConflicts(BOOK.id, { limit: 50 }).catch((error: unknown) => error);

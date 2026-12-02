@@ -5,7 +5,7 @@ import { OUTLINE_DESIGN_FIELDS, type OutlineChapterDesign, type OutlineDesignKey
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { designDraftOf, designOfDraft, filledDesignFields, type DesignDraft } from "@/outline/designModel";
+import { designDraftOf, designOfDraft, filledDesignFields, type DesignDraft } from "@/outline/designDraft";
 import { cn } from "@/lib/utils";
 
 /** The fields written on one line; the others are texts of several lines (a list: one item per line). */

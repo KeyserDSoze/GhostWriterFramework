@@ -329,7 +329,6 @@ export default {
       runErrors: {
         conflict: "il libro è cambiato nel frattempo",
         "working-copy": "la copia di lavoro del libro non è pronta",
-        "server-without": "il server personale non sa eseguire i giri editoriali",
       },
       proposals: {
         title: "Proposte degli auditor",

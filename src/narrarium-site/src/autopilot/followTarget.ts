@@ -1,14 +1,14 @@
 import type { AutopilotActivity, AutopilotTaskKind } from "narrarium-engine";
 import { taskHref } from "@/autopilot/liveText";
-import { autopilotLiveHref, planningHref, scalettaHref } from "@/autopilot/pageRoute";
+import { autopilotLiveHref, scalettaHref } from "@/autopilot/pageRoute";
 
 /**
  * The page a step of the autopilot concerns, for «Follow» (the action of the live panel and of every row of «Last done») and for «Follow along» (the mode that
  * keeps the page in step with the run). Pure: it reads the step and the chapters the book has now, and says where to go.
  */
 
-/** What the page is, in the words of the label: a scene, a chapter, its readers' evaluations, the Synopsis, the Studio of the design, the Autopilot page. */
-export type FollowKind = "scene" | "chapter" | "readers" | "synopsis" | "studio" | "autopilot";
+/** What the page is, in the words of the label: a scene, a chapter, its readers' evaluations, the Synopsis, the Autopilot page. */
+export type FollowKind = "scene" | "chapter" | "readers" | "synopsis" | "autopilot";
 
 /** A chapter the book has, as the page can open it: its folder name, and the numbers of its paragraphs. */
 export interface FollowChapter {
@@ -30,10 +30,8 @@ const WRITING: ReadonlySet<AutopilotTaskKind> = new Set(["scenes", "write"]);
 const READING: ReadonlySet<AutopilotTaskKind> = new Set(["reader", "readers-summary", "specialists"]);
 /** The steps that judge or rework a chapter that is written: the chapter. */
 const REWORK: ReadonlySet<AutopilotTaskKind> = new Set(["director-review", "repair", "consolidate", "impact", "revise"]);
-/** The steps of the design that live in the Studio of the Synopsis: the pitches, the coherence, the room of the wildcards, «Review and complete». */
-const STUDIO: ReadonlySet<AutopilotTaskKind> = new Set(["design-pitches", "design-pitch-review", "design-coherence", "wildcards", "design-complete", "design-complete-reader", "design-complete-review", "design-review-rewrite"]);
-/** The steps of the plan and of the design of a chapter's entry: the Synopsis (the entry of the chapter when the step has one). */
-const SYNOPSIS: ReadonlySet<AutopilotTaskKind> = new Set(["concept", "plan", "plan-reader", "plan-review", "replan", "design-chapter-review", "synopsis-merge", "summarize-imported"]);
+/** The steps of the plan: the Synopsis (the entry of the chapter when the step has one). */
+const SYNOPSIS: ReadonlySet<AutopilotTaskKind> = new Set(["concept", "plan", "plan-reader", "plan-review", "replan", "summarize-imported"]);
 
 /** The number a chapter's folder name starts with (`003-the-gate`), or 0. */
 function numberOf(slug: string): number {
@@ -47,8 +45,8 @@ const padded = (value: number) => String(value).padStart(3, "0");
 
 /**
  * Where a step leads. A step of a chapter leads to the chapter's page (to the scene's when it is one and the book has it, to the chapter's evaluations
- * for the readers), and to the chapter's entry in the Synopsis while the chapter is not in the book yet; a step of the plan or the design leads to the Synopsis
- * (to the Studio when it is about the pitches, the coherence or the room); the last judgement and the rest lead to the step on the Autopilot page.
+ * for the readers), and to the chapter's entry in the Synopsis while the chapter is not in the book yet; a step of the plan leads to the Synopsis; the last judgement
+ * and the rest lead to the step on the Autopilot page.
  */
 export function followTargetOf(activity: Pick<AutopilotActivity, "id" | "task" | "chapterNumber" | "sceneNumber">, context: { bookId: string; chapters: readonly FollowChapter[] }): FollowTarget {
   const { bookId, chapters } = context;
@@ -65,7 +63,6 @@ export function followTargetOf(activity: Pick<AutopilotActivity, "id" | "task" |
     if (READING.has(activity.task)) return { href: `${chapterPath(bookId, chapter.slug)}/reader-evaluations`, kind: "readers", chapter: number };
     return { href: chapterPath(bookId, chapter.slug), kind: "chapter", chapter: number };
   }
-  if (STUDIO.has(activity.task)) return { href: planningHref(bookId, "studio"), kind: "studio" };
   if (SYNOPSIS.has(activity.task)) return entry ?? { href: scalettaHref(bookId), kind: "synopsis" };
   return { href: taskHref(bookId, activity.id), kind: "autopilot" };
 }

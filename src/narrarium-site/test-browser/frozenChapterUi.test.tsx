@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
-import { SERVER_FEATURE_AUTOPILOT_CONTROLS, freezeChapterChanges, loadBookSnapshot, type FrozenAction, type FrozenStatus, type ServerInfo } from "narrarium-engine";
+import { freezeChapterChanges, loadBookSnapshot, type FrozenAction, type FrozenStatus } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({
   folder: null as unknown,
@@ -200,20 +200,6 @@ describe("a decision about a change", () => {
     const region = await notice();
     await waitFor(() => expect(region).toHaveTextContent(t("frozen.change.inHands")));
     expect(within(region).queryAllByRole("button")).toEqual([]);
-  });
-});
-
-describe("a book that runs on a personal server that predates the frozen chapters", () => {
-  it("explains why nothing can be decided from here, asks nothing of the server, and does not freeze", async () => {
-    const book = { ...BOOK, autopilotHost: "server" as const };
-    useAutopilotStore.setState({ server: { status: "online", info: { serverVersion: "0.1.8", features: [SERVER_FEATURE_AUTOPILOT_CONTROLS] } as ServerInfo, message: null, books: [], updates: null, connection: null } });
-    mocks.folder = await folder({ frozenBy: "autopilot", changed: true, autopilot: true });
-    render(<Probe book={book} />);
-    const region = await notice();
-    expect(region).toHaveTextContent(t("frozen.server.unsupported", { version: "0.1.9" }));
-    expect(within(region).queryAllByRole("button")).toEqual([]);
-    expect(screen.getByRole("button", { name: t("frozen.toggle.unfreeze") })).toBeDisabled();
-    expect(mocks.runtime.frozenStatus).not.toHaveBeenCalled();
   });
 });
 

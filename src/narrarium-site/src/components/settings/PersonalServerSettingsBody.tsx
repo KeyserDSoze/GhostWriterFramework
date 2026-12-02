@@ -7,9 +7,7 @@ import {
   ServerRequestError,
   pairWithServerDetailed,
   pickAiRuntimeConfig,
-  serverCompatibility,
   type ServerAiStatus,
-  type ServerCompatibility,
   type ServerSession,
   type ServerUpdateInfo,
   type ServerUpdateResult,
@@ -67,24 +65,6 @@ function devicePlatform(): string {
 
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
-/**
- * The server and this app do not speak the same version of the API: the engine says which is the older, and what to update. A
- * notice for as long as it is true, never a block: the author decides. The engine's own sentence is English, and is marked as such.
- */
-function ServerCompatibilityNotice({ compatibility }: { compatibility: ServerCompatibility | null | undefined }) {
-  const { t } = useTranslation();
-  if (!compatibility || compatibility.status === "ok") return null;
-  return (
-    <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-100">
-      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-      <p>
-        {t(compatibility.status === "server-older" ? "personalServer.compat.older" : "personalServer.compat.newer")}{" "}
-        <span lang="en" className="block text-xs">{compatibility.message}</span>
-      </p>
-    </div>
-  );
-}
-
 /** The four digits of a verification code, read one at a time: a screen reader would otherwise say a number. */
 function VerificationCode({ code }: { code: string }) {
   return (
@@ -111,7 +91,7 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
   const [session, setSession] = useState<ServerSession | null>(null);
   const [pairCode, setPairCode] = useState("");
   const [deviceName, setDeviceName] = useState(() => t("personalServer.pair.deviceDefault", { platform: devicePlatform() }));
-  const [pairing, setPairing] = useState<{ stage: "checking" | "sending" | "waiting"; fingerprint?: string; verification?: string; compatibility?: ServerCompatibility } | null>(null);
+  const [pairing, setPairing] = useState<{ stage: "checking" | "sending" | "waiting"; fingerprint?: string; verification?: string } | null>(null);
   const [showManual, setShowManual] = useState(false);
   const [updates, setUpdates] = useState<ServerUpdateInfo | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
@@ -207,13 +187,13 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
       const { info, fingerprint } = await probeServerIdentity(target.url, undefined, { signal: controller.signal });
       setPairing({ stage: "sending", fingerprint });
       // While the owner approves, the four digits of the request are shown: the owner sees the same ones next to it, so a request made by someone else is told apart.
-      const paired = await pairWithServerDetailed({ baseUrl: target.url, code: pairCode, label, signal: controller.signal, onWaitingApproval: ({ verification, compatibility }) => setPairing({ stage: "waiting", fingerprint, verification, compatibility }) });
+      const paired = await pairWithServerDetailed({ baseUrl: target.url, code: pairCode, label, signal: controller.signal, onWaitingApproval: ({ verification }) => setPairing({ stage: "waiting", fingerprint, verification }) });
       const token = paired.token;
       // The server must still be the one whose identity was checked before the code was sent.
       await probeServerIdentity(target.url, fingerprint, { signal: controller.signal });
       patchSettings({ personalServer: { url, token, serverId: info.serverId, fingerprint, clientLabel: label } });
       setPairCode("");
-      toast({ title: t("personalServer.pair.done", { label: info.label }), ...(paired.verification ? { description: t("personalServer.pair.doneCode", { code: paired.verification }) } : {}) });
+      toast({ title: t("personalServer.pair.done", { label: info.label }), description: t("personalServer.pair.doneCode", { code: paired.verification }) });
       await onSave?.();
       await reconnect();
     } catch (error) {
@@ -413,7 +393,6 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
               )}
             </div>
           )}
-          <ServerCompatibilityNotice compatibility={pairing?.compatibility} />
           <button type="button" className="min-h-6 text-xs font-medium text-primary underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11" onClick={() => setShowManual((value) => !value)} aria-expanded={showManual}>
             {t("personalServer.pair.manual")}
           </button>
@@ -458,7 +437,6 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
           {server.info && <span className="text-xs text-muted-foreground">{server.info.label} · {server.info.serverVersion}</span>}
         </div>
         {server.message && server.status !== "online" && <p className="text-xs text-muted-foreground">{server.message}</p>}
-        {configured && server.info && <ServerCompatibilityNotice compatibility={serverCompatibility(server.info)} />}
         {configured && (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Fingerprint className="h-3.5 w-3.5 shrink-0" />

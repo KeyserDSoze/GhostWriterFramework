@@ -3,15 +3,16 @@ import { useAutopilotStore } from "@/autopilot/store";
 
 /**
  * What the runtime knows of the conflicts of a book on the personal server with GitHub, apart from the two calls that list and resolve them: whether the server can do it at
- * all, and the answer of a sync that stopped on one, which the server keeps in the summary of the book (`lastSync.conflicts`) and the app keeps as the server does.
+ * all (a capability of the computer it runs on: `git` installed), and the answer of a sync that stopped on one, which the server keeps in the summary of the book
+ * (`lastSync.conflicts`) and the app keeps as the server does.
  */
 
-/** The words of the refusal of a server that does not announce the feature (the engine's own client says the same, after it has asked the server's info). */
-const OLD_SERVER = "This personal server cannot resolve the conflicts with GitHub (it does not announce the feature github-conflicts): update the server.";
+/** The words of the refusal of a server that does not announce the capability `github-conflicts`. */
+const NO_CAPABILITY = "This personal server cannot resolve the conflicts with GitHub (it does not announce the capability github-conflicts: git is not installed on its computer).";
 
-/** A server that predates the conflicts with GitHub answers 404 to their routes: it is refused here, before anything is sent, as the engine's client refuses it. */
+/** A server without `git` does not announce `github-conflicts`: it is refused here, before anything is sent. */
 export function assertGithubConflicts(info: Pick<ServerInfo, "features"> | null | undefined): void {
-  if (!serverSupportsGithubConflicts(info)) throw new ServerRequestError(OLD_SERVER, 501, "feature_unavailable");
+  if (!serverSupportsGithubConflicts(info)) throw new ServerRequestError(NO_CAPABILITY, 501, "feature_unavailable");
 }
 
 /** Whether a failure is the server's answer to a sync that met a conflict with GitHub (`409 github_conflict`). */

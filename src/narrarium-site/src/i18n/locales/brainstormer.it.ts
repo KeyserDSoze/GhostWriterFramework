@@ -2,7 +2,7 @@
 const brainstormerIt = {
   brainstormerPage: {
     title: "Brainstormer",
-    description: "Il co-autore del progetto: propone pitch alternativi dalla tua idea, sviluppa la struttura del libro e riscrive le parti deboli del progetto con la sua voce. La progettazione legge questa scheda; il file è brainstormer.md.",
+    description: "Il co-autore del piano: nei giri editoriali propone idee e alternative, sviluppa la struttura del libro e riscrive le parti deboli con la sua voce. I giri editoriali leggono questa scheda; il file è brainstormer.md.",
     profiles: "Profili Brainstormer",
     defaultProfile: "Brainstormer predefinito",
     defaultProfileHint: "Profilo radice predefinito, usato se non ne scegli uno personalizzato.",
@@ -40,7 +40,7 @@ const brainstormerIt = {
     methodHint: "Regole libere in Markdown: come lavora, cosa fa sempre per prima cosa.",
     bar: { label: "Salva il Brainstormer", saved: "Il Brainstormer è salvato", unsaved: "Il Brainstormer ha modifiche", defaults: "Il Brainstormer predefinito: non è ancora nel libro", saving: "Salvataggio del Brainstormer…", failed: "Non è stato possibile salvare il Brainstormer: {{reason}}", conflict: "Il file è cambiato altrove e non è stato sovrascritto.", discard: "Scarta le modifiche" },
     save: "Salva il Brainstormer",
-    open: "Apri il progetto",
+    open: "Apri lo Studio",
   },
 };
 

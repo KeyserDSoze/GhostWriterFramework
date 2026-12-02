@@ -34,7 +34,7 @@ useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writ
 
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false };
 
 let runtime: BrowserAutopilotRuntime;
 

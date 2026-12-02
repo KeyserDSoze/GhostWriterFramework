@@ -230,7 +230,7 @@ export function ParagraphPage() {
     ghostwriterInherited: !currentGhostwriter,
   });
   const draftBodyRef = useRef("");
-  // A scene without a draft gets one where the core keeps drafts: drafts/<chapter>/<NNN-slug>.md (never the legacy chapters/<chapter>/drafts/).
+  // A scene without a draft gets one where the drafts are kept: drafts/<chapter>/<NNN-slug>.md.
   const draftPath = paragraph?.draftPath ?? (chapter && paragraph ? `drafts/${chapter.slug}/${(paragraph.path.split("/").pop() ?? "").replace(/\.md$/i, "")}.md` : "");
   const merge = useMergeDraftFinal({
     buildSource: () => (book && structure && chapter ? { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),

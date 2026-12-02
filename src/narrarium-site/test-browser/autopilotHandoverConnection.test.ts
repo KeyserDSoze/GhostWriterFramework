@@ -60,7 +60,6 @@ beforeEach(async () => {
   await dropSyncBaseDatabase();
   localStorage.clear();
   server = new FakeBookServer();
-  server.githubConnectionFeature = true;
   server.githubConnection = CONNECTED;
   server.hasGithubToken = false;
   local = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
@@ -146,14 +145,6 @@ describe("a plan that moves the book (the flow of «Where it runs», and the qui
     expect(server.registered).toEqual([]);
     expect(plan()).toBeNull();
     expect(useAutopilotStore.getState().server.githubConnection).toEqual({ state: "disconnected" });
-  });
-
-  it("is refused the same way when the server does not announce the feature at all (an older server)", async () => {
-    server.githubConnectionFeature = false;
-    const refused = await runtime.armHandover(BOOK.id, { to: "server", consent: { sendAiConfiguration: true, sendGitHubToken: false, githubAuth: "connection" } }).catch((error: unknown) => error);
-    expect((refused as HandoverConsentError).missing).toBe("github-connection");
-    expect(server.count("githubConnection")).toBe(0);
-    expect(server.registered).toEqual([]);
   });
 
   it("still needs a GitHub credential on this device: the book is published from here before it moves", async () => {

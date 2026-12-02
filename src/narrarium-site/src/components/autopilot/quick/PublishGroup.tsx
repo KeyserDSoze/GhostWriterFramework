@@ -4,7 +4,7 @@ import { ChevronDown, Github, Loader2 } from "lucide-react";
 import type { AutopilotPublishMode } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { PUBLISH_CHOICES, QUICK_CONTROLS_SERVER_VERSION } from "@/autopilot/quickControls";
+import { PUBLISH_CHOICES } from "@/autopilot/quickControls";
 import type { QuickModel } from "@/components/autopilot/quick/model";
 import { MENU_CONTENT, MENU_ITEM, MenuText, Reason } from "@/components/autopilot/quick/parts";
 
@@ -19,8 +19,6 @@ export function PublishGroup({ model }: { model: QuickModel }) {
   if (!model.github) return null;
   const blocked = !model.token || unreachable || acting;
   const label = t("autopilot.quick.publish.label", { mode: t(`autopilot.quick.publish.mode.${publish}`) });
-  // The server that runs the book keeps the choice, and an old one does not know how: it can still be told to publish now.
-  const cannotChoose = !model.serverControls;
   const serverOffline = model.host === "server" && !model.serverUsable;
   const described = !model.token ? ids.publish : unreachable ? ids.remote : undefined;
   return (
@@ -35,11 +33,11 @@ export function PublishGroup({ model }: { model: QuickModel }) {
         <DropdownMenuContent align="start" className={MENU_CONTENT}>
           <DropdownMenuLabel>{t("autopilot.quick.publish.heading")}</DropdownMenuLabel>
           <DropdownMenuLabel className="pt-0 text-xs font-normal text-muted-foreground">
-            {cannotChoose ? t("autopilot.quick.serverTooOld", { version: QUICK_CONTROLS_SERVER_VERSION }) : t("autopilot.quick.publish.applies")}
+            {t("autopilot.quick.publish.applies")}
           </DropdownMenuLabel>
           <DropdownMenuRadioGroup value={publish} onValueChange={(value) => void commands.setPublish(value as AutopilotPublishMode)}>
             {PUBLISH_CHOICES.map((choice) => (
-              <DropdownMenuRadioItem key={choice} value={choice} disabled={cannotChoose || serverOffline}>{t(`autopilot.quick.publish.choice.${choice}`)}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem key={choice} value={choice} disabled={serverOffline}>{t(`autopilot.quick.publish.choice.${choice}`)}</DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />

@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { SERVER_FEATURE_AUTOPILOT_FROZEN, type ServerInfo } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 
 const mocks = vi.hoisted(() => ({
@@ -124,24 +123,14 @@ describe("the choice about frozen chapters", () => {
     expect(mocks.runtime.configure).not.toHaveBeenCalled();
   });
 
-  it("cannot be changed for a book on a personal server that predates the frozen chapters, and says to update it", async () => {
+  it("can be changed for a book on a personal server, whatever the server announces", async () => {
     const book = { ...LOCAL_BOOK, autopilotHost: "server" as const };
     mocks.book = book;
     seedRun({ book, status: "paused", server: "online" });
-    await renderWithScaletta(<Page />);
-    panelOf("review");
-    for (const mode of MODES) expect(choice(mode)).toBeDisabled();
-    expect(group()).toHaveAccessibleDescription(t("autopilot.config.frozenEdits.oldServer", { version: "0.1.9" }));
-  });
-
-  it("can be changed on a personal server that has them", async () => {
-    const book = { ...LOCAL_BOOK, autopilotHost: "server" as const };
-    mocks.book = book;
-    seedRun({ book, status: "paused", server: "online" });
-    useAutopilotStore.setState((store) => ({ server: { ...store.server, info: { ...store.server.info!, features: [...(store.server.info!.features ?? []), SERVER_FEATURE_AUTOPILOT_FROZEN] } as ServerInfo } }));
     await renderWithScaletta(<Page />);
     panelOf("review");
     for (const mode of MODES) expect(choice(mode)).toBeEnabled();
+    expect(group()).toHaveAccessibleDescription(t("autopilot.config.frozenEdits.hint"));
   });
 });
 

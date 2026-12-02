@@ -65,8 +65,6 @@ export interface RewriteModifiedFile {
   existedBefore: boolean;
   beforeHash: string | null;
   beforeContent: string | null;
-  sourceDraftPath?: string;
-  sourceDraftHash?: string | null;
   finalSourcePath?: string;
   finalSourceHash?: string;
   generatedContent?: string | null;
@@ -181,7 +179,6 @@ export interface ParagraphFeedbackProposal {
   chapterSlug: string;
   paragraphSlug: string;
   draftPath: string;
-  legacyDraftPath: string;
   generatedBody: string;
   generatedDraftContent: string;
   feedbackApplied: string[];
@@ -197,11 +194,8 @@ export interface ParagraphFeedbackProposal {
   feedbackFileHash: string;
   finalSourcePath: string;
   finalSourceHash: string;
-  beforeDraftContent: string | null;
   currentDraftContent: string | null;
   beforeDraftHash: string | null;
-  canonicalDraftExisted: boolean;
-  legacyDraftHash: string | null;
 }
 
 export interface ReaderFeedbackSummaryState {
@@ -306,26 +300,9 @@ async function loadParagraphSource(context: RewriteWorkspaceContext, paragraph: 
   return { raw, body: splitMarkdown(raw).body, hash: await sha256Text(raw) };
 }
 
-async function loadCurrentDraft(context: RewriteWorkspaceContext, chapter: Chapter, paragraph: Paragraph): Promise<{
-  canonicalPath: string;
-  legacyPath: string;
-  canonicalContent: string | null;
-  sourceContent: string | null;
-  canonicalHash: string | null;
-  legacyHash: string | null;
-}> {
-  const slug = paragraphSlug(paragraph);
-  const canonicalPath = `drafts/${chapter.slug}/${slug}.md`;
-  const legacyPath = `${chapter.path}/drafts/${slug}.md`;
-  const [canonical, legacy] = await Promise.all([readWorkingCopyText(context, canonicalPath), readWorkingCopyText(context, legacyPath)]);
-  return {
-    canonicalPath,
-    legacyPath,
-    canonicalContent: canonical.content,
-    sourceContent: canonical.content ?? legacy.content,
-    canonicalHash: canonical.hash,
-    legacyHash: legacy.hash,
-  };
+async function loadCurrentDraft(context: RewriteWorkspaceContext, chapter: Chapter, paragraph: Paragraph): Promise<{ path: string; content: string | null; hash: string | null }> {
+  const path = `drafts/${chapter.slug}/${paragraphSlug(paragraph)}.md`;
+  return { path, ...(await readWorkingCopyText(context, path)) };
 }
 
 async function chapterReaderTarget(context: RewriteWorkspaceContext, chapter: Chapter, frozenSources?: Array<{ raw: string; body: string; hash: string }>): Promise<ReaderEvaluationTarget> {
@@ -578,7 +555,7 @@ export async function prepareParagraphFeedbackProposal(input: RewriteRepositoryC
     context,
     chapter,
     paragraph: paragraph!,
-    draftBody: splitMarkdown(draft.sourceContent ?? "").body,
+    draftBody: splitMarkdown(draft.content ?? "").body,
     finalBody: final.body,
     feedbackMode: feedback.mode,
     primaryFeedback: feedback.primary,
@@ -587,15 +564,14 @@ export async function prepareParagraphFeedbackProposal(input: RewriteRepositoryC
     writingContext,
     signal: input.signal,
   });
-  const generatedDraftContent = draft.sourceContent
-    ? replaceMarkdownBody(draft.sourceContent, generated.output.body)
+  const generatedDraftContent = draft.content
+    ? replaceMarkdownBody(draft.content, generated.output.body)
     : canonicalDraftContent(chapter, paragraph!, final.raw, generated.output.body);
   return {
     operationId: input.operationId ?? crypto.randomUUID(),
     chapterSlug: chapter.slug,
     paragraphSlug: paragraphSlug(paragraph!),
-    draftPath: draft.canonicalPath,
-    legacyDraftPath: draft.legacyPath,
+    draftPath: draft.path,
     generatedBody: generated.output.body,
     generatedDraftContent,
     feedbackApplied: generated.output.feedbackApplied,
@@ -611,11 +587,8 @@ export async function prepareParagraphFeedbackProposal(input: RewriteRepositoryC
     feedbackFileHash: feedback.fileHash,
     finalSourcePath: paragraph!.path,
     finalSourceHash: final.hash,
-    beforeDraftContent: draft.canonicalContent,
-    currentDraftContent: draft.sourceContent,
-    beforeDraftHash: draft.canonicalHash,
-    canonicalDraftExisted: draft.canonicalContent !== null,
-    legacyDraftHash: draft.legacyHash,
+    currentDraftContent: draft.content,
+    beforeDraftHash: draft.hash,
   };
 }
 
@@ -721,11 +694,9 @@ export async function applyParagraphFeedbackProposal(input: RewriteRepositoryCon
   const modifiedFile: RewriteModifiedFile = {
     path: proposal.draftPath,
     paragraphSlug: proposal.paragraphSlug,
-    existedBefore: proposal.canonicalDraftExisted,
+    existedBefore: proposal.currentDraftContent !== null,
     beforeHash: proposal.beforeDraftHash,
-    beforeContent: proposal.beforeDraftContent,
-    sourceDraftPath: proposal.canonicalDraftExisted ? proposal.draftPath : proposal.legacyDraftPath,
-    sourceDraftHash: proposal.canonicalDraftExisted ? proposal.beforeDraftHash : proposal.legacyDraftHash,
+    beforeContent: proposal.currentDraftContent,
     finalSourcePath: proposal.finalSourcePath,
     finalSourceHash: proposal.finalSourceHash,
     status: "pending",
@@ -759,7 +730,6 @@ export async function applyParagraphFeedbackProposal(input: RewriteRepositoryCon
       { path: proposal.draftPath, content: proposal.generatedDraftContent, expectedCurrentHash: proposal.beforeDraftHash },
       { path: proposal.feedbackPath, expectedCurrentHash: proposal.feedbackFileHash },
       { path: proposal.finalSourcePath, expectedCurrentHash: proposal.finalSourceHash },
-      ...(!proposal.canonicalDraftExisted ? [{ path: proposal.legacyDraftPath, expectedCurrentHash: proposal.legacyDraftHash }] : []),
     ]);
     manifest.status = "saving";
     manifest.updatedAt = new Date().toISOString();
@@ -806,21 +776,16 @@ export async function runChapterFeedbackRewrite(input: RewriteRepositoryContext 
   if (chapterFeedback.primary.stale && !input.confirmStaleFeedback) throw new StaleReaderFeedbackConfirmationError();
   const operationId = input.operationId ?? crypto.randomUUID();
   const drafts = await Promise.all(chapter.paragraphs.map((paragraph) => loadCurrentDraft(context, chapter, paragraph)));
-  const modifiedFiles = chapter.paragraphs.map((paragraph, index): RewriteModifiedFile => {
-    const slug = paragraphSlug(paragraph);
-    return {
-      path: drafts[index].canonicalPath,
-      paragraphSlug: slug,
-      existedBefore: drafts[index].canonicalContent !== null,
-      beforeHash: drafts[index].canonicalHash,
-      beforeContent: drafts[index].canonicalContent,
-      sourceDraftPath: drafts[index].canonicalContent !== null ? drafts[index].canonicalPath : drafts[index].legacyPath,
-      sourceDraftHash: drafts[index].canonicalContent !== null ? drafts[index].canonicalHash : drafts[index].legacyHash,
-      finalSourcePath: paragraph.path,
-      finalSourceHash: finalSources[index].hash,
-      status: "pending",
-    };
-  });
+  const modifiedFiles = chapter.paragraphs.map((paragraph, index): RewriteModifiedFile => ({
+    path: drafts[index].path,
+    paragraphSlug: paragraphSlug(paragraph),
+    existedBefore: drafts[index].content !== null,
+    beforeHash: drafts[index].hash,
+    beforeContent: drafts[index].content,
+    finalSourcePath: paragraph.path,
+    finalSourceHash: finalSources[index].hash,
+    status: "pending",
+  }));
   const manifest = newManifest({
     operationId,
     scope: "chapter",
@@ -878,7 +843,7 @@ export async function runChapterFeedbackRewrite(input: RewriteRepositoryContext 
         context,
         chapter,
         paragraph,
-        draftBody: splitMarkdown(drafts[index].sourceContent ?? "").body,
+        draftBody: splitMarkdown(drafts[index].content ?? "").body,
         finalBody: final.body,
         feedbackMode: chapterFeedback.mode,
         primaryFeedback: chapterFeedback.primary,
@@ -887,15 +852,14 @@ export async function runChapterFeedbackRewrite(input: RewriteRepositoryContext 
         writingContext,
         signal: input.signal,
       });
-      const generatedContent = drafts[index].sourceContent
-        ? replaceMarkdownBody(drafts[index].sourceContent!, generated.output.body)
+      const generatedContent = drafts[index].content
+        ? replaceMarkdownBody(drafts[index].content!, generated.output.body)
         : canonicalDraftContent(chapter, paragraph, final.raw, generated.output.body);
       const generatedHash = await sha256Text(generatedContent);
       await mutateLocalDraftFiles(context.repoId, [
-        { path: drafts[index].canonicalPath, content: generatedContent, expectedCurrentHash: drafts[index].canonicalHash },
+        { path: drafts[index].path, content: generatedContent, expectedCurrentHash: drafts[index].hash },
         { path: paragraph.path, expectedCurrentHash: final.hash },
         { path: chapterFeedback.primary.path, expectedCurrentHash: chapterFeedback.fileHash },
-        ...(drafts[index].canonicalContent === null ? [{ path: drafts[index].legacyPath, expectedCurrentHash: drafts[index].legacyHash }] : []),
         ...(selectedParagraphOpinion ? [{ path: selectedParagraphOpinion.record.path, expectedCurrentHash: selectedParagraphOpinion.fileHash }] : []),
       ]);
       rewritten.push(generated.output.body);
@@ -1014,9 +978,7 @@ export async function resumeChapterFeedbackRewrite(input: RewriteRepositoryConte
 
       const final = finalSources[index];
       const draft = await loadCurrentDraft(context, chapter, paragraph);
-      if (draft.canonicalHash !== file.beforeHash) throw new RepositoryConflictError(`Pending draft changed after this operation started: ${file.path}`, file.path);
-      const sourceHash = file.sourceDraftPath === draft.legacyPath ? draft.legacyHash : draft.canonicalHash;
-      if (file.sourceDraftHash !== undefined && sourceHash !== file.sourceDraftHash) throw new RepositoryConflictError(`Source draft changed after this operation started: ${file.sourceDraftPath}`, file.sourceDraftPath);
+      if (draft.hash !== file.beforeHash) throw new RepositoryConflictError(`Pending draft changed after this operation started: ${file.path}`, file.path);
       const paragraphTarget = paragraphReaderTarget(context, chapter, paragraph, final);
       let paragraphFeedback: Awaited<ReturnType<typeof loadFeedback>> | null = null;
       let paragraphEvaluations: ReaderEvaluationRecord[] = [];
@@ -1041,7 +1003,7 @@ export async function resumeChapterFeedbackRewrite(input: RewriteRepositoryConte
         context,
         chapter,
         paragraph,
-        draftBody: splitMarkdown(draft.sourceContent ?? "").body,
+        draftBody: splitMarkdown(draft.content ?? "").body,
         finalBody: final.body,
         feedbackMode: chapterFeedback.mode,
         primaryFeedback: chapterFeedback.primary,
@@ -1050,13 +1012,12 @@ export async function resumeChapterFeedbackRewrite(input: RewriteRepositoryConte
         writingContext,
         signal: input.signal,
       });
-      const generatedContent = draft.sourceContent ? replaceMarkdownBody(draft.sourceContent, generated.output.body) : canonicalDraftContent(chapter, paragraph, final.raw, generated.output.body);
+      const generatedContent = draft.content ? replaceMarkdownBody(draft.content, generated.output.body) : canonicalDraftContent(chapter, paragraph, final.raw, generated.output.body);
       const generatedHash = await sha256Text(generatedContent);
       await mutateLocalDraftFiles(context.repoId, [
         { path: file.path, content: generatedContent, expectedCurrentHash: file.beforeHash },
         { path: paragraph.path, expectedCurrentHash: final.hash },
         { path: chapterFeedback.primary.path, expectedCurrentHash: chapterFeedback.fileHash },
-        ...(file.sourceDraftPath && file.sourceDraftPath !== file.path ? [{ path: file.sourceDraftPath, expectedCurrentHash: file.sourceDraftHash }] : []),
         ...(selectedParagraphOpinion ? [{ path: selectedParagraphOpinion.record.path, expectedCurrentHash: selectedParagraphOpinion.fileHash }] : []),
       ]);
       manifest.modifiedFiles[index].status = "completed";

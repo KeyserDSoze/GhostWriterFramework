@@ -1,65 +1,10 @@
-import { PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_ROUNDS, WILDCARD_MAX_VOICES, serverSupportsPlanningGates, serverSupportsReviewBook, serverSupportsReviewBookRound, serverSupportsReviewPolicy, serverSupportsReviewTargets, serverSupportsDesignWildcards, serverSupportsWildcards, type AutopilotOptions, type BookRoundMode, type ReviewPolicy, type ReviewPolicyUpdate, type ServerInfo, type WildcardsPolicy } from "narrarium-engine";
+import { PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_ROUNDS, WILDCARD_MAX_VOICES, type AutopilotOptions, type BookRoundMode, type ReviewPolicy, type ReviewPolicyUpdate, type WildcardsPolicy } from "narrarium-engine";
 
 /**
  * The review policy of a run (`options.review`) and the caps of the book (`options.budgetLimit`, `options.budgetTokens`) as the configuration edits them: one form of
  * texts, read as the engine reads them (`normalizeReviewPolicy`, `normalizeOptions`), with what is left blank meaning the default (the director's score and rounds, the
- * readers in the first round only, no cap). Pure, but for the personal server's features.
+ * readers in the first round only, no cap). Pure.
  */
-
-/** The release of the personal server that knows the review policy of a run and reviews a finished book again (`autopilot-review-policy`, `autopilot-review-book`). */
-export const REVIEW_SERVER_VERSION = "0.1.19";
-
-/** Whether the personal server takes the review policy of a run. An older one drops `options.review`, and the engine's client refuses to send it there. */
-export function serverHasReviewPolicy(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
-  return serverSupportsReviewPolicy(info);
-}
-
-export function serverHasPlanningGates(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
-  return serverSupportsPlanningGates(info);
-}
-
-/** The release of the personal server that knows the targets for the readers (`autopilot-review-targets`): the readers' average, each reader, the readers that do not count. */
-export const REVIEW_TARGETS_SERVER_VERSION = "0.1.21";
-
-/** Whether the personal server takes the targets for the readers. An older one drops them without a word, and the engine's client refuses to send them there. */
-export function serverHasReviewTargets(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
-  return serverSupportsReviewTargets(info);
-}
-
-/** The release of the personal server that knows the book-level round of a review (`autopilot-review-book-round`): the director's corrections of the whole book. */
-export const REVIEW_BOOK_ROUND_SERVER_VERSION = "0.1.23";
-
-/** Whether the personal server takes the book-level round. An older one drops it without a word, and the engine's client refuses to send it there. */
-export function serverHasReviewBookRound(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
-  return serverSupportsReviewBookRound(info);
-}
-
-/** The release of the personal server that consults the room of the wildcards in the autopilot (`autopilot-wildcards`): before the review of a design, and at a plateau. */
-export const WILDCARDS_SERVER_VERSION = "0.1.27";
-
-/** Whether the personal server consults the room of the wildcards. An older one drops `review.wildcards` without a word, and the engine's client refuses to send it there. */
-export function serverHasWildcards(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
-  return serverSupportsWildcards(info);
-}
-
-/**
- * The release of the personal server that consults the room at the other points of a design (`autopilot-wildcards-design`): before the pitches, at a stall of the reviews of a
- * design, before a review on request and before «Review and complete».
- */
-export const WILDCARDS_DESIGN_SERVER_VERSION = "0.1.35";
-
-/** Whether the personal server consults the room at the other points of a design. An older one drops those switches without a word, and the engine's client refuses to send them. */
-export function serverHasDesignWildcards(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
-  return serverSupportsDesignWildcards(info);
-}
-
-/** The switches of the room at the other points of a design (`WildcardsPolicy`): what a server without `autopilot-wildcards-design` is never sent. */
-export const DESIGN_ROOM_SWITCHES = ["pitches", "designPlateau", "review", "complete"] as const;
-
-/** Whether the personal server reviews a finished book again. An older one answers 404 to `POST …/autopilot/review`. */
-export function serverHasReviewBook(info: Pick<ServerInfo, "features"> | null | undefined): boolean {
-  return serverSupportsReviewBook(info);
-}
 
 /** The id of the panel of the limit that stopped a run, on the page of the autopilot: a link from the dock brings it into view. */
 export const LIMIT_PANEL_ID = "autopilot-limit";
@@ -91,16 +36,10 @@ export interface ReviewForm {
   /** What the review does when every chapter has its targets and the book does not (absent: `off`). */
   bookRound?: BookRoundMode;
   /**
-   * The room of the wildcards (`ReviewPolicy.wildcards`): consulted before the review of a design, at a plateau of a review of the book, before the pitches, at a stall of the reviews
-   * of a design, before a review on request and before «Review and complete»; the voices of a consultation (blank: 4), the consultations at a stall (blank: 1) and the money cap of
-   * one consultation (blank: none). Off unless a switch is on.
+   * The room of the wildcards (`ReviewPolicy.wildcards`): consulted at a plateau of a review of the book; the voices of a consultation (blank: 4), the consultations at a stall
+   * (blank: 1) and the money cap of one consultation (blank: none). Off unless its switch is on.
    */
-  wildcardsDesign?: boolean;
   wildcardsPlateau?: boolean;
-  wildcardsPitches?: boolean;
-  wildcardsDesignPlateau?: boolean;
-  wildcardsReview?: boolean;
-  wildcardsComplete?: boolean;
   wildcardsVoices?: string;
   wildcardsRounds?: string;
   wildcardsMoney?: string;
@@ -150,12 +89,7 @@ export function reviewFormOf(options: Pick<AutopilotOptions, "review" | "budgetL
     readerTargets: Object.fromEntries(Object.entries(policy.readerTargets ?? {}).map(([slug, vote]) => [slug, String(vote)])),
     readersExcluded: [...(policy.readersExcluded ?? [])],
     bookRound: policy.bookRound ?? "off",
-    wildcardsDesign: policy.wildcards?.design === true,
     wildcardsPlateau: policy.wildcards?.plateau === true,
-    wildcardsPitches: policy.wildcards?.pitches === true,
-    wildcardsDesignPlateau: policy.wildcards?.designPlateau === true,
-    wildcardsReview: policy.wildcards?.review === true,
-    wildcardsComplete: policy.wildcards?.complete === true,
     wildcardsVoices: text(policy.wildcards?.voices),
     wildcardsRounds: text(policy.wildcards?.rounds),
     wildcardsMoney: text(policy.wildcards?.moneyCap),
@@ -218,15 +152,13 @@ export function readReviewForm(form: ReviewForm): ReviewReading {
   const money = read("money", 0, MAX_MONEY_CAP, false);
   const tokens = read("tokens", 0, MAX_TOKEN_CAP, true);
   const readersTarget = readVote("readersTarget");
-  // The room of the wildcards: its numbers are read only when a switch turns it on (with every switch off there is no room, and nothing to be wrong).
-  const switches = { design: form.wildcardsDesign, plateau: form.wildcardsPlateau, pitches: form.wildcardsPitches, designPlateau: form.wildcardsDesignPlateau, review: form.wildcardsReview, complete: form.wildcardsComplete };
-  const room = Object.values(switches).some((on) => on === true);
-  const stalls = form.wildcardsPlateau === true || form.wildcardsDesignPlateau === true;
+  // The room of the wildcards: its numbers are read only when its switch turns it on (with the switch off there is no room, and nothing to be wrong).
+  const room = form.wildcardsPlateau === true;
   const wildcardsVoices = room ? read("wildcardsVoices", 1, WILDCARD_MAX_VOICES, true) : undefined;
-  const wildcardsRounds = room && stalls ? read("wildcardsRounds", 1, PLATEAU_BREAKS_MAX, true) : undefined;
+  const wildcardsRounds = room ? read("wildcardsRounds", 1, PLATEAU_BREAKS_MAX, true) : undefined;
   const wildcardsMoney = room ? read("wildcardsMoney", 0, MAX_MONEY_CAP, false) : undefined;
   const wildcards: WildcardsPolicy | undefined = room ? {
-    ...Object.fromEntries(Object.entries(switches).filter(([, on]) => on === true).map(([key]) => [key, true])),
+    plateau: true,
     ...(wildcardsVoices !== undefined ? { voices: wildcardsVoices } : {}),
     ...(wildcardsRounds !== undefined ? { rounds: wildcardsRounds } : {}),
     ...(wildcardsMoney ? { moneyCap: wildcardsMoney } : {}),
@@ -284,7 +216,7 @@ export function readReviewForm(form: ReviewForm): ReviewReading {
 
 /**
  * The change of the policy to send: every field of the director's policy, with `null` for the ones left to the default (so that a value the book had is taken back); the targets
- * for the readers only when there is one, or the book had one to take back (a server that predates them is never sent a field it has nothing of).
+ * for the readers, the book-level round, the room of the wildcards and the quality targets only when there is one, or the book had one to take back.
  */
 export function policyUpdate(policy: ReviewPolicy, previous?: ReviewPolicy): ReviewPolicyUpdate {
   const had = (key: "readersTarget" | "readerTargets" | "readersExcluded") => previous?.[key] !== undefined;
@@ -296,9 +228,8 @@ export function policyUpdate(policy: ReviewPolicy, previous?: ReviewPolicy): Rev
     ...(policy.readersTarget !== undefined || had("readersTarget") ? { readersTarget: policy.readersTarget ?? null } : {}),
     ...(policy.readerTargets || had("readerTargets") ? { readerTargets: policy.readerTargets ?? null } : {}),
     ...(policy.readersExcluded || had("readersExcluded") ? { readersExcluded: policy.readersExcluded ?? null } : {}),
-    // The book-level round only when there is one, or the book had one to take back (a server that predates it is never sent a field it has nothing of).
     ...(policy.bookRound !== undefined || previous?.bookRound !== undefined ? { bookRound: policy.bookRound ?? null } : {}),
-    // The room of the wildcards, given whole, only when there is one or the book had one to take back.
+    // The room of the wildcards is given whole.
     ...(policy.wildcards !== undefined || previous?.wildcards !== undefined ? { wildcards: policy.wildcards ?? null } : {}),
     ...(policy.quality !== undefined || previous?.quality !== undefined ? {
       quality: policy.quality
@@ -312,63 +243,10 @@ export function policyUpdate(policy: ReviewPolicy, previous?: ReviewPolicy): Rev
   };
 }
 
-/** The policy without the room of the wildcards: what a server that predates it is sent (and what it is compared with). */
-export function policyWithoutWildcards(policy: ReviewPolicy | undefined): ReviewPolicy | undefined {
-  if (!policy) return policy;
-  const { wildcards: _room, ...rest } = policy;
-  return rest;
-}
-
-/** The switches of the room (`WildcardsPolicy`). */
-export type RoomSwitch = "design" | "plateau" | (typeof DESIGN_ROOM_SWITCHES)[number];
-
-/**
- * The room a dialog sends with a start (`ReviewPolicy.wildcards`, given whole): the book's, with the switches the dialog shows as it says them (one turned off is `false`, which the
- * engine reads as off). `undefined`: the dialog changed nothing of it, and nothing is sent; `null`: no switch is left on, and the room is taken back. A server that predates the room
- * at the other points of a design (`designUnsupported`) is never sent those switches.
- */
-export function roomChangeOf(before: WildcardsPolicy | undefined, wanted: Partial<Record<RoomSwitch, boolean>>, designUnsupported = false): WildcardsPolicy | null | undefined {
-  const keys = (Object.keys(wanted) as RoomSwitch[]).filter((key) => Boolean(before?.[key]) !== Boolean(wanted[key]));
-  if (!keys.length) return undefined;
-  const next: WildcardsPolicy = { ...before };
-  for (const key of keys) next[key] = wanted[key] === true;
-  if (designUnsupported) for (const key of DESIGN_ROOM_SWITCHES) delete next[key];
-  return (["design", "plateau", ...DESIGN_ROOM_SWITCHES] as const).some((key) => next[key] === true) ? next : null;
-}
-
-/** The policy without the room at the other points of a design (`DESIGN_ROOM_SWITCHES`): what a server that predates them is sent (and what it is compared with). */
-export function policyWithoutDesignWildcards(policy: ReviewPolicy | undefined): ReviewPolicy | undefined {
-  if (!policy?.wildcards) return policy;
-  const room: WildcardsPolicy = { ...policy.wildcards };
-  for (const key of DESIGN_ROOM_SWITCHES) delete room[key];
-  const { wildcards: _room, ...rest } = policy;
-  return Object.keys(room).length ? { ...rest, wildcards: room } : rest;
-}
-
-/** The room of a policy as one text, to compare: its switches and numbers in a fixed order. */
+/** The room of a policy as one text, to compare: its switch and its numbers in a fixed order. */
 function roomKey(policy: ReviewPolicy | undefined): string {
   const room = policy?.wildcards;
-  return room ? JSON.stringify([room.design === true, room.plateau === true, ...DESIGN_ROOM_SWITCHES.map((key) => room[key] === true), room.voices ?? null, room.rounds ?? null, room.moneyCap ?? null]) : "";
-}
-
-/** The policy without the book-level round: what a server that predates it is sent (and what it is compared with). */
-export function policyWithoutBookRound(policy: ReviewPolicy | undefined): ReviewPolicy | undefined {
-  if (!policy) return policy;
-  const { bookRound: _mode, ...rest } = policy;
-  return rest;
-}
-
-/** The policy without the targets for the readers: what a server that predates them is sent (and what it is compared with). */
-export function policyWithoutReaderTargets(policy: ReviewPolicy | undefined): ReviewPolicy | undefined {
-  if (!policy) return policy;
-  const { readersTarget: _target, readerTargets: _each, readersExcluded: _left, ...rest } = policy;
-  return rest;
-}
-
-export function policyWithoutQuality(policy: ReviewPolicy | undefined): ReviewPolicy | undefined {
-  if (!policy) return policy;
-  const { quality: _quality, ...rest } = policy;
-  return rest;
+  return room ? JSON.stringify([room.plateau === true, room.voices ?? null, room.rounds ?? null, room.moneyCap ?? null]) : "";
 }
 
 /** Whether a policy gives a value to one of the targets for the readers. */

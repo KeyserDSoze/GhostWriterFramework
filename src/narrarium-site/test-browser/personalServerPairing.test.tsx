@@ -140,15 +140,13 @@ describe("pairing: the code that tells the owner this request is yours", () => {
     owner.approve();
   });
 
-  it("shows no code, and does not fail, for a server that sends none", async () => {
-    const owner = approval();
-    network({ pairing: { approval: owner.promise } });
+  it("refuses an answer without the four digits, which is not the personal server's: nothing is saved, and the author is told the pairing failed", async () => {
+    const fake = network({ pairing: { requestVerification: null } });
     await startPairing();
-    const status = await waitFor(() => waiting());
-    expect(status).not.toHaveTextContent(t("personalServer.pair.verification"));
-    owner.approve();
-    await waitFor(() => expect(useSettingsStore.getState().settings.personalServer?.token).toBe(TOKEN));
-    expect(mocks.toast).toHaveBeenCalledWith({ title: t("personalServer.pair.done", { label: "Home server" }) });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: t("personalServer.pair.failed"), variant: "destructive" })));
+    expect(screen.queryByText(t("personalServer.pair.verification"), { exact: false })).not.toBeInTheDocument();
+    expect(useSettingsStore.getState().settings.personalServer?.token ?? "", "nothing was paired").toBe("");
+    expect(fake.requests.filter((request) => request.path.endsWith("/result")), "the token is never asked for").toEqual([]);
   });
 
   it("tells the author which code this device has in the panel once the owner approved", async () => {
@@ -170,63 +168,29 @@ describe("pairing: the code that tells the owner this request is yours", () => {
   });
 });
 
-describe("a server that does not speak the API of this app", () => {
-  const notice = () => screen.getByRole("alert") as HTMLElement;
-
-  it("is announced for good when the server is older than the app, with the words of the engine, and blocks nothing", () => {
+describe("the version of the personal server", () => {
+  it("is never judged: no notice tells the author to update the server or the app, and nothing is blocked", async () => {
     network();
-    open(connection(), serverState({ apiVersion: 0 }));
-    render(<Harness />);
-    const warning = notice();
-    expect(warning).toHaveTextContent(t("personalServer.compat.older"));
-    expect(warning).toHaveTextContent("The personal server speaks API version 0; this app supports 1: update the server.");
-    for (const key of ["personalServer.test", "personalServer.sendAi", "personalServer.disconnect"]) expect(button(key)).toBeEnabled();
-  });
+    for (const apiVersion of [0, 1, 2]) {
+      open(connection(), serverState({ apiVersion, serverVersion: "0.0.1" }));
+      const view = render(<Harness />);
+      expect(screen.queryByRole("alert"), `API version ${apiVersion}`).not.toBeInTheDocument();
+      for (const key of ["personalServer.test", "personalServer.sendAi", "personalServer.disconnect"]) expect(button(key)).toBeEnabled();
+      view.unmount();
+    }
 
-  it("is announced for good when the server is newer than the app", () => {
-    network();
-    open(connection(), serverState({ apiVersion: 2 }));
-    render(<Harness />);
-    expect(notice()).toHaveTextContent(t("personalServer.compat.newer"));
-    expect(notice()).toHaveTextContent("The personal server speaks API version 2; this app supports 1: update Narrarium.");
-    expect(button("personalServer.sendAi")).toBeEnabled();
-  });
-
-  it("takes a server that does not say which API it speaks for an older one", () => {
-    network();
-    open(connection(), serverState({ apiVersion: undefined }));
-    render(<Harness />);
-    expect(notice()).toHaveTextContent(t("personalServer.compat.older"));
-  });
-
-  it("says the same in Italian, and marks the engine's English words as English", async () => {
     await i18n.changeLanguage("it");
-    network();
     open(connection(), serverState({ apiVersion: 2 }));
     render(<Harness />);
-    expect(notice()).toHaveTextContent("Il server è più nuovo di questa app");
-    const english = within(notice()).getByText("The personal server speaks API version 2; this app supports 1: update Narrarium.");
-    expect(english.getAttribute("lang")).toBe("en");
-  });
-
-  it("says nothing when the server speaks the API of the app, or while there is no connection", () => {
-    network();
-    open(connection(), serverState({ apiVersion: 1 }));
-    const view = render(<Harness />);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    view.unmount();
-
-    open(connection(), serverState(null, { status: "connecting" }));
-    render(<Harness />);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("is shown while pairing too, before the token is even asked for", async () => {
+  it("is not judged while pairing either", async () => {
     const owner = approval();
-    network({ apiVersion: 2, pairing: { requestVerification: "4821", approval: owner.promise } });
+    network({ pairing: { requestVerification: "4821", approval: owner.promise } });
     await startPairing();
     await waitFor(() => expect(waiting()).toHaveTextContent("4821"));
-    expect(screen.getByRole("alert")).toHaveTextContent(t("personalServer.compat.newer"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     owner.approve();
     await waitFor(() => expect(useSettingsStore.getState().settings.personalServer?.token).toBe(TOKEN));
   });

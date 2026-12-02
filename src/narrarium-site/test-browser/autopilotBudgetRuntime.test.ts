@@ -43,7 +43,7 @@ const SERVER_BOOK: BookEntry = { ...BOOK, autopilotHost: "server" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const WRITER = ledgerWriterId("device-a", "2026-11-01T00:00:00.000Z");
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, review: { quality: TEST_REVIEW_QUALITY } };
 
 let runtime: BrowserAutopilotRuntime;
 let server: FakeBookServer;

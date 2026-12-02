@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { OptionalNumberField } from "@/components/autopilot/review/ReviewFields";
 import type { ActiveReader } from "@/autopilot/useActiveReaders";
-import { REVIEW_TARGETS_SERVER_VERSION, READER_TARGET_MAX, READER_TARGET_MIN } from "@/autopilot/reviewPolicy";
+import { READER_TARGET_MAX, READER_TARGET_MIN } from "@/autopilot/reviewPolicy";
 import { cn } from "@/lib/utils";
 
 export interface ReaderTargetsFieldsProps {
@@ -15,8 +15,6 @@ export interface ReaderTargetsFieldsProps {
   loading: boolean;
   /** The simulated readers do not read in this book: no target of theirs can be reached. */
   readersOff: boolean;
-  /** The personal server that runs the book predates the targets: it would ignore them. */
-  unsupported: boolean;
   /** Nothing can be edited (a run goes on, or the policy is not the author's to change here). */
   disabled: boolean;
   /** What is typed: the average, the target of each reader by its slug, and the readers that do not count. */
@@ -39,16 +37,15 @@ export interface ReaderTargetsFieldsProps {
  * The targets for the readers, in the Review tab of the configuration and in «Review the book again»: the average of the readers that count, and a table with each active reader
  * of the book: the weight the director gives it (read only: it is its profile's), the vote it must reach and whether it counts in the average and in the targets. Each
  * field says in a line what it does. A reader that does not count keeps its row (it is still read and shown), and its target is not asked of it. Nothing here is
- * edited when the readers do not read, when none is active, or when the personal server would ignore it: the part says why instead.
+ * edited when the readers do not read, or when none is active: the part says why instead.
  */
 export function ReaderTargetsFields(props: ReaderTargetsFieldsProps) {
-  const { id, readers, loading, readersOff, unsupported, disabled, average, targets, excluded, averageProblem, readerProblems, onAverage, onTarget, onCounts, averageRef, headingLevel = 3 } = props;
+  const { id, readers, loading, readersOff, disabled, average, targets, excluded, averageProblem, readerProblems, onAverage, onTarget, onCounts, averageRef, headingLevel = 3 } = props;
   const { t } = useTranslation();
   const Heading = headingLevel === 3 ? "h3" : "h4";
   const headingId = `${id}-readers-title`;
-  const stopped = readersOff || unsupported;
   const empty = !loading && readers.length === 0;
-  const off = disabled || stopped || empty;
+  const off = disabled || readersOff || empty;
   const left = new Set(excluded);
   return (
     <section data-reader-targets="" aria-labelledby={headingId} className="space-y-3 rounded-lg border p-3">
@@ -56,7 +53,6 @@ export function ReaderTargetsFields(props: ReaderTargetsFieldsProps) {
         <Heading id={headingId} className="text-sm font-semibold">{t("autopilot.review.readers.title")}</Heading>
         <p className="text-xs text-muted-foreground">{t("autopilot.review.readers.intro")}</p>
       </div>
-      {unsupported && <p data-review-old-server-targets="" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-xs font-medium">{t("autopilot.review.readers.oldServer", { version: REVIEW_TARGETS_SERVER_VERSION })}</p>}
       {readersOff && <p data-readers-off="" className="text-xs font-medium">{t("autopilot.review.readers.off")}</p>}
       {!readersOff && empty && <p data-readers-none="" className="text-xs font-medium">{t("autopilot.review.readers.none")}</p>}
       <OptionalNumberField

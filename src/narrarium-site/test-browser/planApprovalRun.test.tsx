@@ -41,7 +41,7 @@ const stored = () => JSON.parse(local.files.get(AUTOPILOT_STATE_FILE) ?? "null")
 const approval = () => document.querySelector<HTMLElement>("[data-plan-approval]") as HTMLElement;
 const chapterOf = (number: number) => approval().querySelector<HTMLElement>(`[data-plan-approval-chapter="${number}"]`) as HTMLElement;
 
-/** The run stops by itself: the plan waits for the author, as `pauseAfterPlan` asks. */
+/** The run stops by itself: an approved plan waits at the planning gates for the author. */
 async function untilThePlanWaits(): Promise<void> {
   await vi.waitFor(() => {
     expect(stored().plan?.approved).toBe(true);
@@ -65,7 +65,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear();
-  const state = createAutopilotState(new Date("2026-11-21T10:00:00.000Z"), { idea: "A harbor town built on glass hides a lie.", wordsPerScene: 300 }, { pauseAfterPlan: true, readersOnPlan: true, maxReaders: 2, review: { quality: TEST_REVIEW_QUALITY } });
+  const state = createAutopilotState(new Date("2026-11-21T10:00:00.000Z"), { idea: "A harbor town built on glass hides a lie.", wordsPerScene: 300 }, { readersOnPlan: true, maxReaders: 2, review: { quality: TEST_REVIEW_QUALITY } });
   local = new MemoryBookStore({ ...seedBookFiles({ chapters: 3 }), [AUTOPILOT_STATE_FILE]: JSON.stringify(state) });
   mocks.local = local;
   ai = createFakeAutopilotAi({ chapters: 3 });

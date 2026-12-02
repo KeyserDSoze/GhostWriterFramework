@@ -10,7 +10,7 @@ import {
   designFindings,
   outlineDesignGaps,
   readBibleDecisions,
-  readThreadsView,
+  readNarrativeThreads,
   referencedChapterNumber,
   parseMarkdown,
   readBibleThemes,
@@ -20,7 +20,6 @@ import {
   type AutopilotState,
   type BibleDecisions,
   type BibleThemes,
-  type BibleThreads,
   type BibleWorld,
   type DesignCheckTimelineEvent,
   type DesignFinding,
@@ -32,7 +31,8 @@ import type { OutlineFile } from "@/outline/outlineModel";
 /**
  * The Bible of a book, composed from its own files: the description and the Synopsis (`outline/`), the story design and the world context, the cast, the places,
  * the factions, the items and the secrets with their ledger, and the two files of `bible/` that hold what has no other home (the themes and the tone, the rules of
- * the world). Nothing is copied: the Bible reads, and each part is edited where it lives. The deterministic checks of the design are the engine's (`designChecks`).
+ * the world). Nothing is copied: the Bible reads, and each part is edited where it lives. The deterministic checks of the design are the engine's (`designChecks`);
+ * the threads of `bible/threads.md` are the narrative network's, and the Bible only says what cannot be read of their file.
  */
 
 /** The folders of the canon the Bible reads, in the order it shows them. */
@@ -91,9 +91,6 @@ export interface BibleData {
   decisions: BibleDecisions;
   decisionsFile?: OutlineFile;
   decisionsProblems: string[];
-  /** The threads of setup and payoff (`bible/threads.md`). */
-  threads: BibleThreads;
-  threadsFile?: OutlineFile;
   /** The events of the timeline, in the order of their dates (those without a date last, by title). */
   timeline: BibleTimelineEvent[];
   guidelines: BibleGuideline[];
@@ -168,8 +165,6 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
   const lastEntry = entries.reduce((highest, entry) => Math.max(highest, entry.number), 0);
   const threadsFile = byPath.get(BIBLE_THREADS_FILE);
   const decisionsFile = byPath.get(BIBLE_DECISIONS_FILE);
-  const threadsReading = readThreadsView(threadsFile?.content);
-  const threads = threadsReading.value;
   const decisions = readBibleDecisions(decisionsFile?.content);
   const timeline = timelineOf(input.files);
   const findings = [
@@ -179,7 +174,6 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
       characters: canon.characters.map((entry) => ({ slug: entry.slug, name: entry.name, aliases: aliasesOf(byPath.get(entry.path)) })),
       locations: canon.locations.map((entry) => ({ slug: entry.slug, name: entry.name, aliases: aliasesOf(byPath.get(entry.path)) })),
       timeline,
-      threads: threads.threads,
       lastChapter: Math.max(lastEntry, lastPlanned),
     }),
     ...outlineDesignGaps(entries),
@@ -192,7 +186,7 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
     return problem ? { path: file.path, message: problem } : null;
   };
   const fileProblems = [
-    ...(threadsFile ? threadsReading.problems.map((message) => ({ path: threadsFile.path, message })) : []),
+    ...(threadsFile ? readNarrativeThreads(threadsFile.content).problems.map((message) => ({ path: threadsFile.path, message })) : []),
     ...(themesFile ? bibleThemesProblems(themesFile.content).map((message) => ({ path: themesFile.path, message })) : []),
     ...(worldFile ? bibleWorldProblems(worldFile.content).map((message) => ({ path: worldFile.path, message })) : []),
     ...input.files.filter((file) => file.path !== BIBLE_THREADS_FILE && file.path !== BIBLE_THEMES_FILE && file.path !== BIBLE_WORLD_FILE).map(problemOf),
@@ -207,8 +201,6 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
     decisions: decisions.value,
     ...(decisionsFile ? { decisionsFile } : {}),
     decisionsProblems: decisions.problems,
-    threads,
-    ...(threadsFile ? { threadsFile } : {}),
     timeline,
     guidelines: guidelinesOf(input.files),
     fileProblems,

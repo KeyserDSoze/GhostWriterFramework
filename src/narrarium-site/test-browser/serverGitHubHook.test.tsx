@@ -20,14 +20,14 @@ import { DEFAULT_SETTINGS, type PersonalServerSettings } from "@/types/settings"
 
 const PIN = "a".repeat(64);
 const CONNECTION: PersonalServerSettings = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
-const INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.23", engineVersion: "0.1.28", serverId: "s", label: "Home", git: true, features: ["github", "server-github-connection"] } as ServerInfo;
+const INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.23", engineVersion: "0.1.28", serverId: "s", label: "Home", git: true, features: ["github", "github-conflicts"] } as ServerInfo;
 const PENDING: ServerGitHubConnection = { state: "pending", broker: "https://auth.example.com", pending: { userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device", expiresAt: "2026-11-28T10:15:00.000Z", interval: 5 } };
 
 function server(patch: Partial<ServerConnectionState> = {}) {
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, personalServer: CONNECTION } });
   useAutopilotStore.setState({ server: { status: "online", info: INFO, message: null, books: [], updates: null, connection: CONNECTION, ...patch } });
 }
-const setStatus = (githubConnection: ServerGitHubConnection | null | undefined) => act(() => useAutopilotStore.getState().setServer({ githubConnection }));
+const setStatus = (githubConnection: ServerGitHubConnection | undefined) => act(() => useAutopilotStore.getState().setServer({ githubConnection }));
 const settled = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
 beforeAll(async () => {
@@ -36,7 +36,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: false });
-  mocks.read.mockReset().mockImplementation(async () => useAutopilotStore.getState().server.githubConnection ?? null);
+  mocks.read.mockReset().mockImplementation(async () => useAutopilotStore.getState().server.githubConnection);
   mocks.connect.mockReset().mockImplementation(async () => { useAutopilotStore.getState().setServer({ githubConnection: PENDING }); return PENDING; });
   mocks.disconnect.mockReset().mockImplementation(async () => { const status = { state: "disconnected" } as const; useAutopilotStore.getState().setServer({ githubConnection: status }); return status; });
   mocks.clientId = "Iv1.0123456789abcdef";
@@ -64,17 +64,18 @@ describe("when the server's connection to GitHub is asked for", () => {
     expect(view.result.current.offer).toBe("ready");
   });
 
-  it("asks nothing of a server that is not online or that does not announce the feature", async () => {
+  it("asks nothing of a server that is not online, and asks one whatever it announces", async () => {
     server({ status: "offline" });
     const offline = renderHook(() => useServerGitHub({ active: true }));
     await settled();
     expect(offline.result.current.offer).toBe("unavailable");
-    offline.unmount();
-    server({ info: { ...INFO, features: ["github"] } });
-    const old = renderHook(() => useServerGitHub({ active: true }));
-    await settled();
-    expect(old.result.current.offer).toBe("old-server");
     expect(mocks.read).not.toHaveBeenCalled();
+    offline.unmount();
+    server({ info: { ...INFO, features: [] } });
+    const current = renderHook(() => useServerGitHub({ active: true }));
+    await settled();
+    expect(current.result.current.offer).toBe("ready");
+    expect(mocks.read).toHaveBeenCalledTimes(1);
   });
 
   it("reads a build with no app too (a connection made elsewhere is still the server's, and its books can use it), and says that it cannot start one", async () => {

@@ -2,7 +2,6 @@ import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, BookOpen, CheckCircle2, Loader2, PenLine, Play, RefreshCcw, Wand2 } from "lucide-react";
 import type { AutopilotState, ReviseChaptersInput } from "narrarium-engine";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -31,8 +30,6 @@ export interface ApplyToBookDialogProps {
   state: AutopilotState | null;
   /** The autopilot of the book runs now (here, in another tab or on the server): it takes the choices at its next step, and nothing is started. */
   running: boolean;
-  /** The book runs on a personal server that predates the campaigns: nothing can be applied from here. */
-  unsupported: boolean;
   busy: boolean;
   /** Record the choices, and start the autopilot when `start` and it does not run then. Answers whether it was done. */
   onApply: (input: ReviseChaptersInput, start: boolean) => Promise<boolean>;
@@ -44,7 +41,7 @@ export interface ApplyToBookDialogProps {
  * the chapters that will be rewritten, which are all written and closed. Then the autopilot rewrites them one at a time, in the order of the book, and goes on
  * with its plan. A chapter the author wrote is rewritten only when the author chooses it here.
  */
-export function ApplyToBookDialog({ open, onClose, book, branch, structure, model, state, running, unsupported, busy, onApply }: ApplyToBookDialogProps) {
+export function ApplyToBookDialog({ open, onClose, book, branch, structure, model, state, running, busy, onApply }: ApplyToBookDialogProps) {
   const { t } = useTranslation();
   const say = (key: string, options?: Record<string, unknown>) => t(key, options) as string;
   const id = useId();
@@ -92,7 +89,6 @@ export function ApplyToBookDialog({ open, onClose, book, branch, structure, mode
           <DialogTitle>{t("outline.apply.title")}</DialogTitle>
           <DialogDescription>{t("outline.apply.intro")}</DialogDescription>
         </DialogHeader>
-        {unsupported && <Alert variant="destructive"><AlertDescription>{t("outline.apply.oldServer")}</AlertDescription></Alert>}
 
         {!model ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("outline.apply.reading")}</p>
@@ -193,7 +189,7 @@ export function ApplyToBookDialog({ open, onClose, book, branch, structure, mode
           {confirming ? (
             <>
               <Button type="button" variant="outline" onClick={() => setConfirming(false)} disabled={busy}><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t("outline.apply.confirm.back")}</Button>
-              <Button type="button" onClick={() => void apply()} disabled={busy || unsupported}>
+              <Button type="button" onClick={() => void apply()} disabled={busy}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCcw className="h-4 w-4" aria-hidden="true" />}
                 {t(start ? "outline.apply.confirm.rewriteStart" : "outline.apply.confirm.rewrite", { count: rewriting.length })}
               </Button>
@@ -201,7 +197,7 @@ export function ApplyToBookDialog({ open, onClose, book, branch, structure, mode
           ) : (
             <>
               <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{t("common.cancel")}</Button>
-              <Button type="button" disabled={busy || unsupported || !model || decide.length === 0} onClick={() => (rewriting.length ? setConfirming(true) : void apply())}>
+              <Button type="button" disabled={busy || !model || decide.length === 0} onClick={() => (rewriting.length ? setConfirming(true) : void apply())}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : start ? <Play className="h-4 w-4" aria-hidden="true" /> : rewriting.length ? <Wand2 className="h-4 w-4" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
                 {applyLabel}
               </Button>

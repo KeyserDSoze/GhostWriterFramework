@@ -89,7 +89,7 @@ describe("a stop for an evaluation style that cannot be read", () => {
   it("is what the engine really says when the file is broken", async () => {
     const store = new MemoryBookStore({ ...seedBookFiles({ chapters: 1 }), "evaluation-guidelines.md": "---\ncriteria:\n  voice: [unclosed\n---\n\nBe strict.\n" });
     const session = new AutopilotSession({ bookId: "book-1", store, ai: createFakeAutopilotAi(), host: "browser", hostLabel: "test", retryDelayMs: 0 });
-    await session.start({ brief: { idea: "x", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+    await session.start({ brief: { idea: "x", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
     await session.waitForIdle();
     const summary = summarizeAutopilotState((await session.snapshot()).state!);
     expect(summary.status).toBe("waiting-author");

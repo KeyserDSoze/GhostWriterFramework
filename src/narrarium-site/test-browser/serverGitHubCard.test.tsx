@@ -22,7 +22,7 @@ import { DEFAULT_SETTINGS, type PersonalServerSettings } from "@/types/settings"
 
 const PIN = "a".repeat(64);
 const CONNECTION: PersonalServerSettings = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
-const INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.23", engineVersion: "0.1.28", serverId: "s", label: "Home", git: true, features: ["github", "server-github-connection"] } as ServerInfo;
+const INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.23", engineVersion: "0.1.28", serverId: "s", label: "Home", git: true, features: ["github", "github-conflicts"] } as ServerInfo;
 const PENDING: ServerGitHubConnection = { state: "pending", broker: "https://auth.example.com", pending: { userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device", expiresAt: "2026-11-28T10:15:00.000Z", interval: 5 } };
 const CONNECTED: ServerGitHubConnection = {
   state: "connected", login: "octocat", broker: "https://auth.example.com", connectedAt: "2026-11-28T10:00:00.000Z", renewedAt: "2026-11-28T18:00:00.000Z",
@@ -76,14 +76,11 @@ describe("when there is nothing to offer", () => {
     expect(mocks.read).not.toHaveBeenCalled();
   });
 
-  it("says in one calm line that an older server has to be updated, and asks it nothing", async () => {
-    open({ server: { info: { ...INFO, features: ["github"] } } });
-    await settled();
-    expect(card()).toHaveAttribute("data-offer", "old-server");
-    expect(within(card()).getByRole("heading", { name: t("serverGitHub.title") })).toBeInTheDocument();
-    expect(within(card()).getByText(t("serverGitHub.oldServer"))).toBeInTheDocument();
-    expect(within(card()).queryByRole("button")).not.toBeInTheDocument();
-    expect(mocks.read).not.toHaveBeenCalled();
+  it("offers the connection whatever the server announces: every personal server has its own", async () => {
+    open({ server: { info: { ...INFO, features: [] } } });
+    await waitFor(() => expect(card()).toHaveAttribute("data-state", "disconnected"));
+    expect(within(card()).getByRole("button", { name: t("serverGitHub.connect") })).toBeInTheDocument();
+    expect(mocks.read).toHaveBeenCalledTimes(1);
   });
 
   it("says in one line that this build has no GitHub App, with no button to connect", async () => {

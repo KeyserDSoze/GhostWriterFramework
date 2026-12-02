@@ -22,7 +22,7 @@ import { useBookStructure } from "@/hooks/useBookStructure";
 import { useBooksStore } from "@/store/booksStore";
 import { useGuardedDocumentLoad } from "@/hooks/useGuardedDocumentLoad";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
-import { studioHref } from "@/autopilot/pitchChoice";
+import { planningHref } from "@/autopilot/pageRoute";
 import { loadBrainstormerProfile, renderBrainstormerFile, saveBrainstormerProfile } from "@/narrarium/brainstormer";
 import { useRegisterPageSave } from "@/store/saveStore";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -48,8 +48,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The Brainstormer as a character sheet: who it is (name, language, persona), how bold it is, what it cares about and what it refuses, and its method. The design run of the autopilot
- * reads it (`brainstormer.md`): the pitches it proposes, the foundation and the chapters it designs, and the weak parts it rewrites are written in its voice. A bar at the bottom says
+ * The Brainstormer as a character sheet: who it is (name, language, persona), how bold it is, what it cares about and what it refuses, and its method. The editorial runs of the
+ * Studio read it (`brainstormer.md`): the overview, the Synopsis and the designs of chapters and scenes they propose are written in its voice. A bar at the bottom says
  * whether the sheet is saved, and saves or discards it; leaving the page with changes asks first.
  */
 export function BrainstormerPage() {
@@ -245,7 +245,7 @@ export function BrainstormerPage() {
         title={profile?.name.trim() || t("brainstormerPage.title")}
         description={t("brainstormerPage.description")}
         badges={profile ? <Badge variant="outline">{t("brainstormerPage.boldness.value", { value: profile.boldness, caption })}</Badge> : null}
-        actions={<Button asChild variant="outline" className="min-h-11 sm:min-h-10"><Link to={studioHref(book.id)}><Compass className="h-4 w-4" aria-hidden="true" />{t("brainstormerPage.open")}</Link></Button>}
+        actions={<Button asChild variant="outline" className="min-h-11 sm:min-h-10"><Link to={planningHref(book.id, "studio")}><Compass className="h-4 w-4" aria-hidden="true" />{t("brainstormerPage.open")}</Link></Button>}
       />
 
       <MasterDetailWorkspace asideLabel={t("brainstormerPage.profiles")} aside={

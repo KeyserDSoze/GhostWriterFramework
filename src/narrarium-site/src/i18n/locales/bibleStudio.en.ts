@@ -1,4 +1,4 @@
-/** Texts of the decisions, questions, threads, timeline, guidelines, table of designs, checks and the lock on changes (see `@/i18n/bibleStudio`). */
+/** Texts of the decisions, questions, timeline, guidelines, table of designs, checks and the lock on changes (see `@/i18n/bibleStudio`). */
 const bibleStudioEn = {
   bibleStudio: {
     themes: {
@@ -6,9 +6,8 @@ const bibleStudioEn = {
       audienceHint: "Who the book is for: their age, what they read, what they expect from it.",
     },
     decisions: {
-      intro: "What the author has settled. A locked decision binds the design run, the writing autopilot, Brainstorming and the Copilot: they are told it, and a change that contradicts it is held and asked to you. Only you lock a decision.",
+      intro: "What the author has settled. A locked decision binds the editorial runs, the writing autopilot, Brainstorming and the Copilot: they are told it, and a change that contradicts it is held and asked to you. Only you lock a decision.",
       empty: "No decision yet. Capture what you settle here, and lock what must not change.",
-      serverWithout: "The server that runs this book's autopilot does not know the decisions yet: it writes the book without them. Update the personal server, and a lock will bind it too. The Copilot and Brainstorming already respect it.",
       problems: "Some of the file could not be read: {{problems}}",
       locked: "Locked",
       open: "Open",
@@ -52,19 +51,6 @@ const bibleStudioEn = {
       askSend: "Add the question",
       answeredWith: "Answer: {{answer}}",
       closed: "Question {{id}} is answered.",
-    },
-    threads: {
-      intro: "What the story plants and has to pay off later: an object, a promise, a danger. The checks say when a thread is never paid, or paid before it is planted. A secret has its own clues in its file.",
-      empty: "No thread yet.",
-      setup: "Planted in chapter",
-      payoff: "Paid in chapter",
-      status: "State",
-      state: { open: "Open", paid: "Paid", dropped: "Given up" },
-      add: "Add a thread",
-      title: "What is planted",
-      save: "Save the threads",
-      remove: "Remove",
-      removeFor: "Remove the thread {{title}}",
     },
     timeline: {
       intro: "The events of the timeline in the order of their dates, with the chapter each is anchored to. They are edited in their own pages; the checks compare them with the time the chapters say.",

@@ -36,7 +36,6 @@ export const E2E_SECONDS = {
   "e2e/route-splitting.spec.ts": 5,
   "e2e/review-campaigns.spec.ts": 4,
   "e2e/prompt-caching.spec.ts": 3,
-  "e2e/design-run.spec.ts": 3,
   "e2e/brainstorming.spec.ts": 3,
   "e2e/app-entry.spec.ts": 1,
   "e2e/google-scopes.spec.ts": 1,

@@ -2,7 +2,7 @@
 const brainstormerEn = {
   brainstormerPage: {
     title: "Brainstormer",
-    description: "The co-author of the design: it proposes alternative pitches from your idea, develops the structure of the book and rewrites the weak parts of the design in its own voice. The design run reads this sheet; the file is brainstormer.md.",
+    description: "The co-author of the plan: in the editorial runs it proposes ideas and alternatives, develops the structure of the book and rewrites the weak parts in its own voice. The editorial runs read this sheet; the file is brainstormer.md.",
     profiles: "Brainstormer profiles",
     defaultProfile: "Default Brainstormer",
     defaultProfileHint: "Built-in root profile; used when no custom profile is selected.",
@@ -40,7 +40,7 @@ const brainstormerEn = {
     methodHint: "Free rules in Markdown: how it works, what it always does first.",
     bar: { label: "Save the Brainstormer", saved: "The Brainstormer is saved", unsaved: "The Brainstormer has changes", defaults: "The default Brainstormer: not in the book yet", saving: "Saving the Brainstormer…", failed: "The Brainstormer could not be saved: {{reason}}", conflict: "The file changed elsewhere and was not saved over.", discard: "Discard changes" },
     save: "Save the Brainstormer",
-    open: "Open the design",
+    open: "Open the Studio",
   },
 };
 

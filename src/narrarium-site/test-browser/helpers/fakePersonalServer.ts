@@ -1,4 +1,4 @@
-import { serverIdentityMessage, type ServerInfo } from "narrarium-engine";
+import { SERVER_API_VERSION, serverIdentityMessage, type ServerInfo } from "narrarium-engine";
 
 function base64(bytes: Uint8Array): string {
   let binary = "";
@@ -45,8 +45,6 @@ export interface FakeServer {
   /** Client token the server accepts. */
   token: string;
   label?: string;
-  /** The API version it announces (default 1); `null` announces none, like a server that is older than the field. */
-  apiVersion?: number | null;
   /** Answer `/info` without a signature, like a server that cannot prove who it is. */
   unsigned?: boolean;
   /** Announce `identity` but sign with another key. */
@@ -57,9 +55,9 @@ export interface FakeServer {
   hold?: Promise<void>;
   /** What the server says while a device pairs with it: the digits it shows the owner, and when the owner approves. */
   pairing?: {
-    /** Four digits next to the pending request in the admin panel. Sent with the request's answer. */
-    requestVerification?: string;
-    /** Four digits next to the client once approved. Sent with the token. */
+    /** Four digits next to the pending request in the admin panel, sent with the request's answer (default `1234`); `null` answers without them, which is not a valid reply. */
+    requestVerification?: string | null;
+    /** Four digits next to the client once approved, sent with the token (default `5678`). */
     tokenVerification?: string;
     /** The owner has not approved until this promise is settled: the polls for the result wait for it (and for an abort). */
     approval?: Promise<void>;
@@ -102,7 +100,7 @@ export function createFakeNetwork(servers: Record<string, FakeServer>) {
       const signer = server.forgeWith ?? server.identity;
       const info: ServerInfo = {
         name: "narrarium-server",
-        ...(server.apiVersion === null ? {} : { apiVersion: server.apiVersion ?? 1 }),
+        apiVersion: SERVER_API_VERSION,
         serverVersion: "0.1.0",
         engineVersion: "0.1.1",
         serverId: server.identity.serverId,
@@ -115,10 +113,13 @@ export function createFakeNetwork(servers: Record<string, FakeServer>) {
       } as ServerInfo;
       return json(200, info);
     }
-    if (method === "POST" && url.pathname === "/api/v1/pairings") return json(200, { id: "pairing-1", ...(server.pairing?.requestVerification ? { verification: server.pairing.requestVerification } : {}) });
+    if (method === "POST" && url.pathname === "/api/v1/pairings") {
+      const verification = server.pairing?.requestVerification === undefined ? "1234" : server.pairing.requestVerification;
+      return json(200, { id: "pairing-1", ...(verification === null ? {} : { verification }) });
+    }
     if (method === "POST" && /^\/api\/v1\/pairings\/[^/]+\/result$/.test(url.pathname)) {
       await waitUnlessAborted(server.pairing?.approval, init?.signal);
-      return json(200, { token: server.token, ...(server.pairing?.tokenVerification ? { verification: server.pairing.tokenVerification } : {}) });
+      return json(200, { token: server.token, verification: server.pairing?.tokenVerification ?? "5678" });
     }
 
     if (headers.get("authorization") !== `Bearer ${server.token}`) return json(401, { code: "unauthorized", message: "Unknown client token." });

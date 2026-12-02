@@ -7,18 +7,14 @@ import type { AiCallField, AiCallTask, AiCallTaskPage } from "narrarium-engine";
  * (`serverCallsSource`). `useCallsSource` picks the one of a book, or says why there is none.
  */
 
-/** What a personal server announces in the `features` of `GET /api/v1/info` when it keeps the records of the AI calls and answers their routes. */
-export const CALLS_SERVER_FEATURE = "autopilot-calls";
-
 /**
  * Why the records of a book cannot be read here. Each is said to the author in words, never as an error:
- * - `server-outdated`: the personal server that runs the book does not announce `autopilot-calls` (it is older than the records): update it.
  * - `server-offline`: the personal server is not connected now; its records can be read once it is.
  * - `no-store`: this browser keeps no records (no IndexedDB, as in some private windows).
  * - `recording-off`: the author turned the recording off.
  * - `unwired`: this build does not read the records yet: nothing is shown.
  */
-export type CallsUnavailableReason = "server-outdated" | "server-offline" | "no-store" | "recording-off" | "unwired";
+export type CallsUnavailableReason = "server-offline" | "no-store" | "recording-off" | "unwired";
 
 /** A piece of the kept text of a call: from byte `from` to `next`, the end of what is kept now. `done` once the call has ended (the text is whole). */
 export interface CallTextRead {
@@ -74,10 +70,4 @@ export class CallsUnavailableError extends Error {
 export function unavailableCallsSource(reason: CallsUnavailableReason): CallsSource {
   const refuse = () => Promise.reject(new CallsUnavailableError(reason));
   return { available: false, reason, pollMs: 0, listTasks: refuse, readTask: refuse, readText: refuse, keep: refuse, deleteAll: refuse };
-}
-
-/** Whether a personal server keeps the records of the AI calls (it announces `autopilot-calls`). Never throws: an older server, or an odd answer, says no. */
-export function serverKeepsCalls(info: { features?: unknown } | null | undefined): boolean {
-  const features = info?.features;
-  return Array.isArray(features) && features.includes(CALLS_SERVER_FEATURE);
 }

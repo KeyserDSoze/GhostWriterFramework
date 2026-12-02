@@ -110,10 +110,10 @@ export interface HandoverPorts {
   /** A fresh look at the run. It throws when the run cannot be seen (a server that cannot be reached): it is never taken for stopped. */
   inspect(bookId: string): Promise<RunInspection>;
   /**
-   * Check, before anything is paused, that the book can go to `to`: the server is reachable and verified, it has the AI configuration and
-   * the GitHub token a run needs (a handover never sends a secret by itself), and, when the run there is limited, it keeps the limit.
+   * Check, before anything is paused, that the book can go to `to`: the server is reachable and verified, and it has the AI configuration and
+   * the GitHub token a run needs (a handover never sends a secret by itself).
    */
-  prepareMove(bookId: string, to: HandoverSide, options: { limits: boolean; consent?: HandoverConsent }): Promise<void>;
+  prepareMove(bookId: string, to: HandoverSide, options: { consent?: HandoverConsent }): Promise<void>;
   pause(bookId: string, mode: PauseCommand): Promise<void>;
   /** Resolves when the run of the book has ended, however it ended; `since` is when the plan began asking for it. Rejects when `signal` aborts, or when the run cannot be watched. */
   waitUntilStopped(bookId: string, signal: AbortSignal, since: number): Promise<RunOutcome>;
@@ -199,8 +199,8 @@ export class HandoverCoordinator {
       const inspection = await this.ports.inspect(bookId);
       if (inspection.running && !inspection.controllable) throw new HandoverRefusedError("not-controllable");
       const consent = request.to === "server" ? request.consent : undefined;
-      await this.ports.prepareMove(bookId, request.to, { limits: returnAfterSteps !== undefined, ...(consent ? { consent } : {}) });
-      if (returnAfterSteps !== undefined) await this.ports.prepareMove(bookId, from, { limits: false });
+      await this.ports.prepareMove(bookId, request.to, consent ? { consent } : {});
+      if (returnAfterSteps !== undefined) await this.ports.prepareMove(bookId, from, {});
 
       const since = this.now();
       let askedPause = false;

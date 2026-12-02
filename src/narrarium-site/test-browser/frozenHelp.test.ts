@@ -46,7 +46,7 @@ describe.each<Language>(["en", "it"])("the help of frozen chapters (%s)", (langu
     const help = helpOf("autopilot", language);
     expect(help).toContain(language === "en" ? "## Frozen chapters" : "## Capitoli congelati");
     expect(LABELS.map((key) => t(key)).filter((label) => !help.includes(`**${label}**`))).toEqual([]);
-    expect(help, "a personal server needs the version that knows them").toContain("0.1.9");
+    expect(help, "frozen chapters ask no version of the personal server").not.toContain("0.1.9");
   });
 
   it("is where the Outline sends the author about a written chapter, with the same choices", () => {

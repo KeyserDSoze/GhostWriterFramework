@@ -209,15 +209,15 @@ describe("«Review the book again» on the card of a finished book", () => {
     expect(target).toHaveAccessibleDescription(new RegExp(t("autopilot.review.problems.step").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   });
 
-  it("says that an older personal server cannot do it, and sends nothing", async () => {
+  it("is offered for a book that a personal server runs, whatever the server announces", async () => {
     const server = { ...LOCAL_BOOK, autopilotHost: "server" as const };
     finished({}, server, "online");
-    useAutopilotStore.setState((store) => ({ server: { ...store.server, info: SERVER_INFO_OF(["autopilot", "autopilot-outline-apply"]) } }));
+    useAutopilotStore.setState((store) => ({ server: { ...store.server, info: SERVER_INFO_OF([]) } }));
     show(server);
     const shown = await openDialog();
-    expect(within(shown).getByText(t("autopilot.reviewBook.oldServer", { version: "0.1.19" }))).toBeInTheDocument();
+    expect(within(shown).queryByRole("alert")).toBeNull();
     await waitFor(() => expect(shown.querySelectorAll("[data-review-chapter]").length).toBeGreaterThan(0));
-    expect(within(shown).getByRole("button", { name: /Review \d+ chapters/ })).toBeDisabled();
+    await waitFor(() => expect(within(shown).getByRole("button", { name: /Review \d+ chapters/ })).toBeEnabled());
   });
 
   describe("with targets for the readers", () => {
@@ -278,20 +278,18 @@ describe("«Review the book again» on the card of a finished book", () => {
       await waitFor(() => expect(within(shown).getByRole("button", { name: /^Review \d+ chapters?$/ })).toBeDisabled());
     });
 
-    it("on a personal server that reviews the book but predates the targets: says so, offers none, and sends none", async () => {
+    it("on a personal server, whatever it announces: starts from the targets the run has, and sends them", async () => {
       const server = { ...LOCAL_BOOK, autopilotHost: "server" as const };
       finished({ options: { ...DEFAULT_OPTIONS, review: { readersTarget: 7 } } }, server, "online");
-      useAutopilotStore.setState((store) => ({ server: { ...store.server, info: SERVER_INFO_OF(["autopilot", "autopilot-outline-apply", "autopilot-review-book", "autopilot-review-policy"]) } }));
+      useAutopilotStore.setState((store) => ({ server: { ...store.server, info: SERVER_INFO_OF([]) } }));
       show(server);
       const shown = await openDialog();
-      expect(within(shown).getByText(t("autopilot.reviewBook.oldServerTargets", { version: "0.1.21" }))).toBeInTheDocument();
-      expect(average(shown)).toBeDisabled();
-      expect(average(shown).value, "what the run has of them is not the review's: none is sent").toBe("");
+      expect(average(shown)).toBeEnabled();
+      expect(average(shown).value).toBe("7");
       await waitFor(() => expect(shown.querySelectorAll("[data-review-chapter]").length).toBeGreaterThan(0));
       fireEvent.click(within(shown).getByRole("button", { name: /^Review \d+ chapters?$/ }));
       await waitFor(() => expect(mocks.runtime.reviewBook).toHaveBeenCalledTimes(1));
-      const input = mocks.runtime.reviewBook.mock.calls[0][1] as Record<string, unknown>;
-      expect(Object.keys(input).filter((key) => key.startsWith("readers") || key === "readerTargets")).toEqual([]);
+      expect(mocks.runtime.reviewBook).toHaveBeenCalledWith("book-1", expect.objectContaining({ readersTarget: 7 }));
     });
 
     it("is in Italian when the app is", async () => {

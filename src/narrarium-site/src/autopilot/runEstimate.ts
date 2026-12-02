@@ -1,6 +1,4 @@
 import {
-  DEFAULT_BRIEF,
-  DEFAULT_OPTIONS,
   ESTIMATE_TYPICAL,
   TWO_CALL_TASKS,
   estimateAutopilotRun,
@@ -18,10 +16,8 @@ import {
   type AutopilotBrief,
   type AutopilotOptions,
   type AutopilotState,
-  type DesignWorkflow,
   type EstimateCapability,
   type EstimateContext,
-  type EstimateDesign,
   type EstimateProgress,
   type EstimateResult,
   type EstimateWarning,
@@ -204,7 +200,7 @@ function canonWordsOf(entries: number): number {
  * measured at on it), its director's rounds, its outline, where it is (a book that started counts only what is left, one that grows only the new chapters), the sizes of its files
  * and the readers of its panel. It reads nothing and changes nothing, and it is fast enough to be made at every pause in the typing, for a book of any length.
  */
-export function estimateRun(sources: EstimateSources, form: SetupFormValues, override?: { progress?: EstimateProgress; design?: EstimateDesign }): RunEstimate {
+export function estimateRun(sources: EstimateSources, form: SetupFormValues, override?: { progress?: EstimateProgress }): RunEstimate {
   const speeds = measuredSpeed(sources.activities, { ignoreTasks: TWO_CALL_TASKS });
   const tokens = measuredTokensPerWord(sources.activities);
   const models = estimateModelsFromConfig(sources.ai, speeds, sources.cacheRates);
@@ -226,7 +222,6 @@ export function estimateRun(sources: EstimateSources, form: SetupFormValues, ove
     context,
     readerPanelSize: sources.book.readerPanelSize,
     ...(tokens ? { tokensPerWord: tokens.value } : {}),
-    ...(override?.design ? { design: override.design } : {}),
   });
   const measured = [...new Set(Object.values(models).flatMap((model) => (model && speeds.has(model.model) ? [model.model] : [])))];
   const caching = cachingOf(estimate, models);
@@ -398,21 +393,6 @@ export function withoutReaderTargets(options: AutopilotOptions): AutopilotOption
   if (!options.review) return options;
   const { readersTarget: _target, readerTargets: _each, readersExcluded: _left, ...review } = options.review;
   return { ...options, review: Object.keys(review).length ? review : undefined };
-}
-
-/**
- * What a design run will cost (`StartOptions.design`): the concept when it is not done, the design of every chapter not written in batches, its reviews and the readers' readings
- * for the rounds of its policy, nothing written. `chapters` is the length the design asks for (the Synopsis gets the entries it lacks); with `mode: "complete"` («Review and
- * complete») it is the author's chapters it reviews, with no concept and no plan.
- */
-export function estimateDesign(sources: EstimateSources, state: AutopilotState | null, input: { chapters: number; maxRounds: number; readerRounds: number; readers: boolean; workflow?: DesignWorkflow; mode?: "complete" }): RunEstimate {
-  const entries = sources.book.outline?.entries ?? 0;
-  const lastChapter = input.mode === "complete" ? sources.book.outline?.lastChapter ?? input.chapters : Math.max(sources.book.outline?.lastChapter ?? 0, input.chapters);
-  const book = { ...sources.book, outline: { entries, lastChapter, words: sources.book.outline?.words ?? 0 } };
-  const options = { ...(state?.options ?? {}), readersOnPlan: input.readers };
-  const progress: EstimateProgress = { conceptDone: state?.concept?.done === true || sources.book.designWritten === true };
-  const design = { maxRounds: input.maxRounds, readerRounds: input.readerRounds, ...(input.workflow ? { workflow: input.workflow } : {}), ...(input.mode === "complete" ? { mode: "complete" as const, chapters: input.chapters } : {}) };
-  return estimateRun({ ...sources, book, state, chapters: null }, { brief: state?.brief ?? DEFAULT_BRIEF, options: { ...DEFAULT_OPTIONS, ...options } }, { progress, design });
 }
 
 // ─── What an author reads ────────────────────────────────────────────────────

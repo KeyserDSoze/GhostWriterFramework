@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FROZEN_CHANGE_ACTIONS, SnapshotCache, frozenChanges, loadBookSnapshot, type ChapterFreeze, type FrozenAction, type FrozenChapterChanges, type FrozenStatus } from "narrarium-engine";
-import { AutopilotFrozenUnsupportedError, serverHasFrozenChapters } from "@/autopilot/frozenChapters";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
@@ -26,8 +25,6 @@ export interface FrozenChapterModel {
   inHands: boolean;
   /** What can be decided is being read. */
   checking: boolean;
-  /** The book runs on a personal server that predates the frozen chapters: nothing can be decided or frozen from here. */
-  serverUnsupported: boolean;
   /** The autopilot of the book runs now (here, in another tab or on the server). */
   running: boolean;
   /** The book has an autopilot that a queued review can be started with. */
@@ -79,13 +76,10 @@ export function useFrozenChapter({ book, branch, chapter, version }: { book: Boo
   const bookId = book?.id;
   const slug = chapter?.slug;
   const server = book?.autopilotHost === "server";
-  const serverInfo = useAutopilotStore((state) => state.server.info);
-  const knownUnsupported = server && serverInfo !== null && !serverHasFrozenChapters(serverInfo);
   const running = useAutopilotStore((state) => (bookId ? (state.summaries[bookId]?.status ?? state.views[bookId]?.snapshot?.state?.status) === "running" : false));
   const { run, busy } = useAutopilotActions(bookId);
   const [view, setView] = useState<LocalView | null>(null);
   const [decision, setDecision] = useState<Decision | null>(null);
-  const [unsupported, setUnsupported] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const bookRef = useRef(book);
@@ -120,7 +114,7 @@ export function useFrozenChapter({ book, branch, chapter, version }: { book: Boo
       }
       if (cancelled) return;
       setView(local);
-      if (!local.changed || knownUnsupported) {
+      if (!local.changed) {
         setDecision(null);
         return;
       }
@@ -128,17 +122,16 @@ export function useFrozenChapter({ book, branch, chapter, version }: { book: Boo
         const runtime = await loadAutopilotRuntime();
         const status = await runtime.frozenStatus(current.id);
         if (!cancelled) setDecision(decisionFrom(status, local.number, server));
-      } catch (error) {
+      } catch {
         if (cancelled) return;
-        if (error instanceof AutopilotFrozenUnsupportedError) setUnsupported(true);
         // The runtime could not say (a server that cannot be reached): the choices of a frozen chapter, which the decision checks again.
-        else setDecision({ actions: [...FROZEN_CHANGE_ACTIONS.frozen], pending: null, inHands: false });
+        setDecision({ actions: [...FROZEN_CHANGE_ACTIONS.frozen], pending: null, inHands: false });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [bookId, branch, slug, revisions, version, tick, knownUnsupported, server]);
+  }, [bookId, branch, slug, revisions, version, tick, server]);
 
   // An edit made elsewhere (another tab, the autopilot) is seen when the author comes back to the page.
   useEffect(() => {
@@ -174,7 +167,6 @@ export function useFrozenChapter({ book, branch, chapter, version }: { book: Boo
   }, [run]);
 
   if (!view || !bookId || !slug) return null;
-  const serverUnsupported = knownUnsupported || unsupported;
   return {
     bookId,
     slug,
@@ -185,8 +177,7 @@ export function useFrozenChapter({ book, branch, chapter, version }: { book: Boo
     actions: decision?.actions ?? [],
     pending: decision?.pending ?? null,
     inHands: decision?.inHands ?? false,
-    checking: Boolean(view.changed) && decision === null && !serverUnsupported,
-    serverUnsupported,
+    checking: Boolean(view.changed) && decision === null,
     running,
     hasAutopilot: view.hasAutopilot,
     busy: busy !== null,

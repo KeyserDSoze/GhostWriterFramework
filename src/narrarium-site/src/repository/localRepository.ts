@@ -3166,9 +3166,7 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
   };
   const bookFm = splitFrontmatter(textMap.get("book.md") ?? "");
   const paragraphPaths = allPaths.filter((path) => /^chapters\/[^/]+\/\d{3}(?:-[^/]+)?\.md$/.test(path));
-  const paragraphArtifactPaths = allPaths.filter((path) =>
-    /^(?:drafts\/[^/]+|chapters\/[^/]+\/drafts|scripts\/[^/]+)\/[^/]+\.md$/.test(path),
-  );
+  const paragraphArtifactPaths = allPaths.filter((path) => /^(?:drafts|scripts)\/[^/]+\/\d{3}(?:-[^/]+)?\.md$/.test(path));
   const artifactTargets: ParagraphArtifactTarget[] = paragraphPaths.map((path) => {
     const parts = path.split("/");
     const paragraphSlug = (parts.pop() ?? "").replace(/\.md$/i, "");
@@ -3224,7 +3222,8 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
     const slug = folder.replace("chapters/", "");
     const folderPaths = allPaths.filter((p) => p.startsWith(`${folder}/`));
     const chapterFm = splitFrontmatter(textMap.get(`${folder}/chapter.md`) ?? "");
-    const paragraphFiles = folderPaths.filter((p) => /\/\d{3}(?:-[^/]+)?\.md$/.test(p) && !p.includes("/drafts/")).sort();
+    // The scenes are the chapter's own 001.md or 001-any-name.md (not chapter.md, writing-style.md, nor anything in a subfolder).
+    const paragraphFiles = folderPaths.filter((p) => /^chapters\/[^/]+\/\d{3}(?:-[^/]+)?\.md$/.test(p)).sort();
     const paragraphs: Paragraph[] = paragraphFiles.map((p) => {
       const filename = p.split("/").pop() ?? "";
       const num = filename.match(/^(\d{3})(?:-[^/]+)?\.md$/)?.[1] ?? "";
@@ -3254,9 +3253,7 @@ export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promis
       title: titleName(`${folder}/chapter.md`, generatedNameLabel(slug) ?? chapterTitleFromSlug(slug)),
       ghostwriter: typeof chapterFm.ghostwriter === "string" && chapterFm.ghostwriter ? chapterFm.ghostwriter : undefined,
       paragraphs,
-      draftPath: allPaths.includes(`drafts/${slug}/chapter.md`)
-        ? `drafts/${slug}/chapter.md`
-        : folderPaths.find((p) => p.endsWith("draft.md")),
+      draftPath: allPaths.includes(`drafts/${slug}/chapter.md`) ? `drafts/${slug}/chapter.md` : undefined,
       auditPath: auditPathSet.has(buildChapterAuditPath(slug)) ? buildChapterAuditPath(slug) : undefined,
       imagePromptPath: allPaths.includes(imagePromptPath) ? imagePromptPath : undefined,
       imagePath: firstExistingImage(`assets/chapters/${slug}/primary`),

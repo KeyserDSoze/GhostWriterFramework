@@ -329,7 +329,6 @@ export default {
       runErrors: {
         conflict: "the book changed meanwhile",
         "working-copy": "the working copy of the book is not ready",
-        "server-without": "the personal server cannot carry out editorial runs",
       },
       proposals: {
         title: "Proposals of the auditors",

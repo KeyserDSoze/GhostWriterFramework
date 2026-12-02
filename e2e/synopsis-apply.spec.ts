@@ -11,7 +11,7 @@ test.use({ serviceWorkers: "block" });
 test.setTimeout(240_000);
 
 const BOOK = { id: "book-apply", repo: "e2e-local-apply", name: "The Glass Harbor" };
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const NOTE = "The vault comes first now.";
 
 interface Seeded {

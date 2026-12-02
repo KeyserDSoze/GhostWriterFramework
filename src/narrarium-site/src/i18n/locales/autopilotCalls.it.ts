@@ -37,7 +37,6 @@ const autopilotCallsIt = {
       deleteFailed: "Non è stato possibile eliminare i messaggi: {{message}}",
       cancel: "Annulla",
       unavailable: {
-        "server-outdated": "I messaggi di questa esecuzione non vengono registrati su questo server: aggiornalo.",
         "server-offline": "Il tuo server personale non è connesso: i suoi messaggi si potranno leggere quando lo sarà.",
         "no-store": "I messaggi di questa esecuzione non vengono registrati in questo browser (finestra privata?).",
         "recording-off": "I messaggi di questa esecuzione non vengono registrati: la registrazione è spenta.",

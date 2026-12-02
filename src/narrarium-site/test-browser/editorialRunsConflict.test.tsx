@@ -100,21 +100,35 @@ describe.each(["en", "it"] as const)("when a run cannot be changed or started (%
     expect(within(runItem()!).getByText(t("editorialRuns.status.queued"))).toBeInTheDocument();
   });
 
-  it("says when the personal server cannot carry out editorial runs, keeps the run created, and offers to continue it later", async () => {
+  it("asks nothing of the version of the personal server: a start the server refuses is said in its own words, and the run stays created, to continue later", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor");
     const onServer = { ...book, book: { ...book.book, autopilotHost: "server" as const } };
     useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { ...SERVER_INFO, features: [] } as ServerInfo } }));
-    mocks.runtime.start.mockRejectedValueOnce(Object.assign(new Error("This personal server cannot drive editorial runs."), { name: "ServerRequestError", code: "feature_unavailable" }));
+    const refusal = "The autopilot of this book is busy on the server.";
+    mocks.runtime.start.mockRejectedValueOnce(Object.assign(new Error(refusal), { name: "ServerRequestError", code: "busy" }));
     show(onServer);
-    expect(await screen.findByText(t("editorialRuns.section.serverWithout"))).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: t("editorialRuns.section.new") }));
+    fireEvent.click(await screen.findByRole("button", { name: t("editorialRuns.section.new") }));
+    expect(document.querySelector("[data-editorial-server-without]")).toBeNull();
     const dialog = await screen.findByRole("dialog", { name: t("editorialRuns.dialog.title") });
     fireEvent.click(within(dialog).getByRole("radio", { name: t("editorialRuns.preset.synopsis.label") }));
     fireEvent.click(within(dialog).getByRole("button", { name: t("editorialRuns.dialog.start") }));
     const alert = await within(dialog).findByRole("alert");
-    expect(alert).toHaveTextContent(t("editorialRuns.dialog.createdNotStarted", { error: t("editorialRuns.errors.serverWithout") }));
+    expect(alert).toHaveTextContent(t("editorialRuns.dialog.createdNotStarted", { error: refusal }));
     expect(alert).toHaveTextContent(t("editorialRuns.dialog.continueLater"));
+    expect(mocks.runtime.start).toHaveBeenCalledTimes(1);
     const runId = (mocks.runtime.start.mock.calls[0][1] as { editorial: { runs: string[] } }).editorial.runs[0];
     await waitFor(() => expect(document.querySelector(`[data-editorial-run="${runId}"]`)).not.toBeNull());
+  });
+
+  it("a refusal coded as a missing feature is said in the runtime's words, as any other", async () => {
+    const book = await createLocalOnlyBook("The Glass Harbor");
+    await seedQueued(book);
+    const words = "The server answered 501.";
+    mocks.runtime.start.mockRejectedValueOnce(Object.assign(new Error(words), { name: "ServerRequestError", code: "feature_unavailable" }));
+    show(book);
+    await waitFor(() => expect(runItem()).not.toBeNull());
+    fireEvent.click(within(runItem()!).getByRole("button", { name: new RegExp(`^${t("editorialRuns.run.continue")}`) }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(words);
   });
 });

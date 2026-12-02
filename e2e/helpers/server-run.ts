@@ -21,7 +21,7 @@ export async function slowAi(delayMs: number, chapters = 1) {
 }
 
 /** The options that keep a run to the director's plan and the prose: no readers, no specialists, no stop after the plan. */
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } };
+const FAST = { readers: false, readersOnPlan: false, specialists: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } };
 
 /** Register a book of `chapters` chapter entries on the server and start its autopilot there; resolves once it was started. */
 export async function startRunOnServer(server: TestPersonalServer, bookId: string, title: string, chapters = 1): Promise<void> {

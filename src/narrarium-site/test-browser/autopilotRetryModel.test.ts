@@ -4,7 +4,7 @@ import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { presentFeedEvent } from "@/autopilot/format";
 import { formatCountdown } from "@/autopilot/errorModel";
-import { RECOMMENDED_LONG_RETRY, RETRY_SERVER_VERSION, mayPassWithTime, notBefore, readWhole, retryEndOf, retryWaitOf, serverHasRetry, waitWords } from "@/autopilot/retry";
+import { RECOMMENDED_LONG_RETRY, mayPassWithTime, notBefore, readWhole, retryEndOf, retryWaitOf, waitWords } from "@/autopilot/retry";
 import { buildTimeline } from "@/autopilot/timelineModel";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
@@ -112,12 +112,8 @@ describe("a whole number typed in the form", () => {
     expect(readWhole("1001", 1, 1000)).toEqual({ value: null, problem: "max" });
   });
 
-  it("has recommended values of its own, and the server that brought «Retry later»", () => {
+  it("has recommended values of its own", () => {
     expect(RECOMMENDED_LONG_RETRY).toEqual({ everyMinutes: 10, cycles: 6 });
-    expect(RETRY_SERVER_VERSION).toBe("0.1.10");
-    expect(serverHasRetry({ features: ["autopilot-controls"] })).toBe(false);
-    expect(serverHasRetry({ features: ["autopilot-controls", "autopilot-retry"] })).toBe(true);
-    expect(serverHasRetry(null)).toBe(false);
   });
 });
 

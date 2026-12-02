@@ -71,6 +71,6 @@ test("every auditors key the code asks for exists, with the plural forms it need
   for (const actor of ["author", "director", "auditor", "agent", "system"]) assert.ok(english.has(`auditors.audit.finding.by.${actor}`), actor);
   for (const status of ["dismissed", "false_positive", "intentional", "deferred", "reopened"]) assert.ok(english.has(`auditors.audit.reason.titles.${status}`), status);
   for (const action of ["accept", "dismiss", "falsePositive", "intentional", "defer", "markFixed", "reopen", "verify"]) assert.ok(english.has(`auditors.audit.actions.${action}`), action);
-  for (const kind of ["conflict", "working-copy", "server-without"]) assert.ok(english.has(`auditors.audit.runErrors.${kind}`), kind);
+  for (const kind of ["conflict", "working-copy"]) assert.ok(english.has(`auditors.audit.runErrors.${kind}`), kind);
   for (const key of ["nameRequired", "scopesRequired", "contentTypesRequired", "maxFindings", "weight", "order"]) assert.ok(english.has(`auditors.errors.${key}`), key);
 });

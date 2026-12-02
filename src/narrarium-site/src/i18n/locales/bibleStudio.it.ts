@@ -1,4 +1,4 @@
-/** Testi di decisioni, domande, fili, cronologia, linee guida, tabella dei progetti, controlli e blocco delle modifiche (vedi `@/i18n/bibleStudio`). */
+/** Testi di decisioni, domande, cronologia, linee guida, tabella dei progetti, controlli e blocco delle modifiche (vedi `@/i18n/bibleStudio`). */
 const bibleStudioIt = {
   bibleStudio: {
     themes: {
@@ -6,9 +6,8 @@ const bibleStudioIt = {
       audienceHint: "A chi è rivolto il libro: età, cosa legge, cosa si aspetta.",
     },
     decisions: {
-      intro: "Ciò che l'autore ha stabilito. Una decisione bloccata vincola l'esecuzione del progetto, l'autopilot di scrittura, il Brainstorming e il Copilot: la conoscono, e una modifica che la contraddice viene fermata e chiesta a te. Solo tu blocchi una decisione.",
+      intro: "Ciò che l'autore ha stabilito. Una decisione bloccata vincola i giri editoriali, l'autopilot di scrittura, il Brainstorming e il Copilot: la conoscono, e una modifica che la contraddice viene fermata e chiesta a te. Solo tu blocchi una decisione.",
       empty: "Ancora nessuna decisione. Registra qui ciò che stabilisci e blocca ciò che non deve cambiare.",
-      serverWithout: "Il server che esegue l'autopilot di questo libro non conosce ancora le decisioni: scrive il libro senza. Aggiorna il server personale e un blocco vincolerà anche lui. Il Copilot e il Brainstorming lo rispettano già.",
       problems: "Una parte del file non si è potuta leggere: {{problems}}",
       locked: "Bloccata",
       open: "Aperta",
@@ -52,19 +51,6 @@ const bibleStudioIt = {
       askSend: "Aggiungi la domanda",
       answeredWith: "Risposta: {{answer}}",
       closed: "La domanda {{id}} ha una risposta.",
-    },
-    threads: {
-      intro: "Ciò che la storia prepara e deve chiudere più avanti: un oggetto, una promessa, un pericolo. I controlli dicono quando un filo non viene mai chiuso, o è chiuso prima di essere preparato. Un segreto ha i suoi indizi nel suo file.",
-      empty: "Ancora nessun filo.",
-      setup: "Preparato nel capitolo",
-      payoff: "Chiuso nel capitolo",
-      status: "Stato",
-      state: { open: "Aperto", paid: "Chiuso", dropped: "Abbandonato" },
-      add: "Aggiungi un filo",
-      title: "Cosa viene preparato",
-      save: "Salva i fili",
-      remove: "Togli",
-      removeFor: "Togli il filo {{title}}",
     },
     timeline: {
       intro: "Gli eventi della cronologia nell'ordine delle loro date, con il capitolo a cui ciascuno è ancorato. Si modificano nelle loro pagine; i controlli li confrontano con il tempo dei capitoli.",

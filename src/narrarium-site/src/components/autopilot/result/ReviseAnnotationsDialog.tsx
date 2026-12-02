@@ -2,7 +2,6 @@ import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Wand2 } from "lucide-react";
 import { chapterFilePath, type ReviseAnnotationsInput } from "narrarium-engine";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -14,7 +13,6 @@ import { useAutopilotRefresh, useBookAutopilotView } from "@/autopilot/hooks";
 import { useBookFiles } from "@/autopilot/useBookFiles";
 import { useRunEstimateSources } from "@/autopilot/useRunEstimate";
 import { estimateReview } from "@/autopilot/runEstimate";
-import { serverHasAnnotations } from "@/autopilot/campaign";
 import { chapterFreezes } from "@/outline/outlineModel";
 import { liveAccountTags, storedAccountTags } from "@/annotations/accountTags";
 import { annotationStatus, type Annotation } from "@/annotations/model";
@@ -39,7 +37,7 @@ const NOTE_MAX = 2000;
 /**
  * «Have the autopilot answer these notes»: the open notes (not the ones that ask to keep a passage), the chapters they are in and what the autopilot will do (rewrite each
  * chapter scene by scene as its notes ask, review it again, close the notes as handled by the autopilot), what it costs, and the chapters of the author's that are held back
- * unless the author includes them. Confirmed, the campaign is recorded (`reviseAnnotations`) and the autopilot started. A personal server that predates it is not asked.
+ * unless the author includes them. Confirmed, the campaign is recorded (`reviseAnnotations`) and the autopilot started.
  */
 export default function ReviseAnnotationsDialog({ open, onClose, onStarted, book, branch, structure, notes }: ReviseAnnotationsDialogProps) {
   const { t, i18n } = useTranslation();
@@ -47,8 +45,6 @@ export default function ReviseAnnotationsDialog({ open, onClose, onStarted, book
   useAutopilotRefresh(book.id, open);
   const view = useBookAutopilotView(book.id);
   const state = view.snapshot?.state ?? null;
-  const serverInfo = useAutopilotStore((store) => store.server.info);
-  const unsupported = book.autopilotHost === "server" && serverInfo !== null && !serverHasAnnotations(serverInfo);
   const ready = Boolean(state?.plan?.approved);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -57,17 +53,16 @@ export default function ReviseAnnotationsDialog({ open, onClose, onStarted, book
           <DialogTitle className="flex items-center gap-2"><Wand2 className="h-5 w-5 text-primary" aria-hidden="true" />{t("autopilot.annotations.title")}</DialogTitle>
           <DialogDescription>{t("autopilot.annotations.intro")}</DialogDescription>
         </DialogHeader>
-        {unsupported && <Alert variant="destructive"><AlertDescription>{t("autopilot.annotations.oldServer")}</AlertDescription></Alert>}
         {!ready || !state
           ? <p data-annotations-no-plan="" className="text-sm text-muted-foreground">{t("autopilot.annotations.noPlan")}</p>
-          : <Body id={id} onClose={onClose} onStarted={onStarted} book={book} branch={branch} structure={structure} notes={notes} unsupported={unsupported} state={state} language={i18n.resolvedLanguage ?? i18n.language} />}
+          : <Body id={id} onClose={onClose} onStarted={onStarted} book={book} branch={branch} structure={structure} notes={notes} state={state} language={i18n.resolvedLanguage ?? i18n.language} />}
         {(!ready || !state) && <DialogFooter><Button type="button" variant="outline" onClick={onClose}>{t("autopilot.annotations.cancel")}</Button></DialogFooter>}
       </DialogContent>
     </Dialog>
   );
 }
 
-function Body({ id, onClose, onStarted, book, branch, structure, notes, unsupported, state, language }: Omit<ReviseAnnotationsDialogProps, "open"> & { id: string; unsupported: boolean; state: NonNullable<ReturnType<typeof useBookAutopilotView>["snapshot"]>["state"] & object; language: string }) {
+function Body({ id, onClose, onStarted, book, branch, structure, notes, state, language }: Omit<ReviseAnnotationsDialogProps, "open"> & { id: string; state: NonNullable<ReturnType<typeof useBookAutopilotView>["snapshot"]>["state"] & object; language: string }) {
   const { t } = useTranslation();
   const { run, busy } = useAutopilotActions(book.id);
   const settings = useSettingsStore((store) => store.settings);
@@ -101,7 +96,7 @@ function Body({ id, onClose, onStarted, book, branch, structure, notes, unsuppor
   const inputs = useRunEstimateSources({ book, branch, structure, state, activities: view.snapshot?.activities });
   const estimate = useMemo(() => (worked.length ? estimateReview(inputs.sources, state, { chapters: worked.length, maxRounds: state.options.review?.maxRounds ?? 2, readerRounds: state.options.readers ? 1 : 0 }).estimate : null), [worked.length, inputs.sources, state]);
 
-  const canSubmit = worked.length > 0 && !unsupported && busy === null && !running;
+  const canSubmit = worked.length > 0 && busy === null && !running;
   const submit = async () => {
     if (!canSubmit) return;
     const input: ReviseAnnotationsInput = {

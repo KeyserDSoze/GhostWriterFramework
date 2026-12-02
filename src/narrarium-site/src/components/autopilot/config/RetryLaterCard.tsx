@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Card } from "@/components/autopilot/Card";
-import { RECOMMENDED_LONG_RETRY, RETRY_SERVER_VERSION, readWhole, type WholeProblem } from "@/autopilot/retry";
+import { RECOMMENDED_LONG_RETRY, readWhole, type WholeProblem } from "@/autopilot/retry";
 import { cn } from "@/lib/utils";
 
 /** «Retry later» as the form holds it: whether it is on, and the numbers as they were typed (they are read only when they are saved). */
@@ -62,13 +62,11 @@ export interface RetryLaterCardProps {
   onChange: (form: RetryLaterForm) => void;
   /** Something holds the book, or the run cannot change it now. */
   locked: boolean;
-  /** The personal server that runs the book does not have «Retry later». */
-  unsupported: boolean;
   running: boolean;
   /** The run waits for a restart of «Retry later» now: turning it off would stop it. */
   waitingLong: boolean;
   /**
-   * «Resume after a restart», for a personal server that has it (none: the switch is not shown): whether it is on, and what turning it on or off does.
+   * «Resume after a restart», for a book a personal server runs (none: the switch is not shown): whether it is on, and what turning it on or off does.
    * It is locked when the card is, and it can change while a run goes on.
    */
   autoResume?: { on: boolean; onChange: (on: boolean) => void };
@@ -85,10 +83,10 @@ const ID = "autopilot-retry";
  * «Retry later» in the configuration: a switch, off unless the author turns it on, with the consent in words always next to it (it is the description of the
  * switch); the minutes between two restarts and how many restarts, or the choice in words to go on until it works; and «Use recommended values». The numbers are
  * checked as they are typed and before anything is saved: a problem is said under its field, and nothing is rounded or cut to fit. It can change while a run goes
- * on, and the page says beforehand what turning it off does to a run that waits for it. A personal server that does not have it shows it off, and says why.
- * Last, for a personal server that has it, «Resume after a restart»: a switch, off unless the author turns it on, with what it does in one line next to it.
+ * on, and the page says beforehand what turning it off does to a run that waits for it.
+ * Last, for a book a personal server runs, «Resume after a restart»: a switch, off unless the author turns it on, with what it does in one line next to it.
  */
-export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardProps>(function RetryLaterCard({ form, onChange, locked, unsupported, running, waitingLong, autoResume, browserResume }, ref) {
+export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardProps>(function RetryLaterCard({ form, onChange, locked, running, waitingLong, autoResume, browserResume }, ref) {
   const { t } = useTranslation();
   const minutesRef = useRef<HTMLInputElement>(null);
   const cyclesRef = useRef<HTMLInputElement>(null);
@@ -97,7 +95,6 @@ export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardPro
   const reading = readRetryLater(form);
   const every = touched.every ? reading.problems.every : null;
   const cycles = touched.cycles ? reading.problems.cycles : null;
-  const off = locked || unsupported;
 
   useImperativeHandle(ref, () => ({
     showProblems: () => {
@@ -114,7 +111,7 @@ export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardPro
   }, [focusAsked]);
 
   const change = (patch: Partial<RetryLaterForm>) => onChange({ ...form, ...patch });
-  const note = unsupported ? t("autopilot.config.retryLater.oldServer", { version: RETRY_SERVER_VERSION }) : running ? t("autopilot.config.retryLater.running") : null;
+  const note = running ? t("autopilot.config.retryLater.running") : null;
   const describedBy = (...ids: Array<string | false>) => ids.filter(Boolean).join(" ") || undefined;
 
   return (
@@ -127,20 +124,20 @@ export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardPro
         <Switch
           id={`${ID}-later`}
           className="mt-0.5"
-          checked={form.on && !unsupported}
-          disabled={off}
+          checked={form.on}
+          disabled={locked}
           aria-describedby={describedBy(`${ID}-consent`, note !== null && `${ID}-note`)}
           onCheckedChange={(on) => change({ on })}
         />
       </div>
       {note && <p id={`${ID}-note`} className="text-xs text-muted-foreground">{note}</p>}
-      {waitingLong && !unsupported && (
+      {waitingLong && (
         <p data-retry-waiting-now className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-xs font-medium">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" />
           <span>{t("autopilot.config.retryLater.waitingNow")}</span>
         </p>
       )}
-      {form.on && !unsupported && (
+      {form.on && (
         <div className="space-y-3 border-t pt-3">
           <div className="max-w-xs space-y-1">
             <Label htmlFor={`${ID}-every`} className="text-xs">{t("autopilot.config.retryLater.every")}</Label>
@@ -154,7 +151,7 @@ export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardPro
               step={1}
               className="h-11 sm:h-9"
               value={form.minutes}
-              disabled={off}
+              disabled={locked}
               aria-invalid={every ? true : undefined}
               aria-describedby={describedBy(`${ID}-every-hint`, every !== null && `${ID}-every-error`)}
               onChange={(event) => change({ minutes: event.target.value })}
@@ -163,7 +160,7 @@ export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardPro
             <p id={`${ID}-every-hint`} className="text-xs text-muted-foreground">{t("autopilot.config.retryLater.everyHint")}</p>
             {every && <p id={`${ID}-every-error`} className="text-xs font-medium text-destructive">{t(`autopilot.config.retryLater.errors.every.${every}`)}</p>}
           </div>
-          <fieldset className="space-y-2" disabled={off}>
+          <fieldset className="space-y-2" disabled={locked}>
             <legend className="text-sm font-medium">{t("autopilot.config.retryLater.cycles.legend")}</legend>
             <div className={cn("space-y-2 rounded-lg border p-2", form.limit === "count" && "border-primary/60 bg-primary/5")}>
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium sm:min-h-9">
@@ -182,7 +179,7 @@ export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardPro
                   step={1}
                   className="h-11 sm:h-9"
                   value={form.cycles}
-                  disabled={off || form.limit === "unlimited"}
+                  disabled={locked || form.limit === "unlimited"}
                   aria-invalid={cycles ? true : undefined}
                   aria-describedby={cycles ? `${ID}-cycles-error` : undefined}
                   onChange={(event) => change({ cycles: event.target.value })}
@@ -202,7 +199,7 @@ export const RetryLaterCard = forwardRef<RetryLaterCardHandle, RetryLaterCardPro
               size="sm"
               variant="outline"
               className="min-h-11 sm:min-h-9"
-              disabled={off}
+              disabled={locked}
               aria-describedby={`${ID}-recommended`}
               onClick={() => {
                 setTouched({ every: false, cycles: false });

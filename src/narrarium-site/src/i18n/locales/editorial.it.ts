@@ -12,7 +12,6 @@ const editorialIt = {
       retry: "Riprova",
       empty: "Ancora nessun giro editoriale. Avviane uno perché la stanza lavori sulla descrizione del libro, sulla Sinossi, sul progetto di un capitolo o delle sue scene, o sulla prosa: scegli tu chi partecipa, quanti turni e che cosa succede al risultato, e le versioni ti aspettano qui.",
       list: "Giri editoriali del libro",
-      serverWithout: "Il server personale che fa girare l'autopilota di questo libro non sa ancora portare avanti i giri editoriali: aggiornalo, oppure fai girare l'autopilota nel browser. Un giro che crei resta nel libro e puoi continuarlo più tardi.",
       autopilotBusy: "L'autopilota sta lavorando su questo libro: potrai continuare o riprendere un giro quando si ferma.",
       participantsFailed: "Non riesco a leggere i Fuori dal coro e i lettori del libro, quindi offro solo quelli predefiniti: {{detail}}",
     },
@@ -49,7 +48,6 @@ const editorialIt = {
     errors: {
       conflict: "Il giro è cambiato mentre lo guardavi (forse l'autopilota l'ha fatto avanzare). Rileggilo prima di decidere.",
       workingCopy: "Apri il libro una volta, così la sua copia di lavoro è pronta su questo dispositivo, poi riprova.",
-      serverWithout: "Il server personale di questo libro non sa ancora portare avanti i giri editoriali: aggiornalo, oppure fai girare l'autopilota nel browser.",
       refused: "L'autopilota non è partito: {{detail}}",
       failed: "Qualcosa è andato storto: {{detail}}",
     },

@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * The way to settle the conflicts of a book on the personal server with GitHub, wherever the page says they are (the error panel, «Where it runs»): a button that asks the page for the
- * window that does it (`GithubConflictsWindow`, which the page shows once, so that the window outlives this button). A server that is known not to have the feature (it announced its features and this is not one) cannot do it: the author is told to update it, with the way to the
- * server's settings, and nothing is asked of it. A server whose features are not known yet (it is connecting, or cannot be reached) gets the button: the window finds out.
+ * window that does it (`GithubConflictsWindow`, which the page shows once, so that the window outlives this button). A server whose computer has no `git` cannot do it (it does not
+ * announce `github-conflicts`): the author is told so, with the way to the server's settings, and nothing is asked of it. A server whose capabilities are not known yet (it is
+ * connecting, or cannot be reached) gets the button: the window finds out.
  */
 export function GithubConflictsAction({ bookId, variant = "default", className }: { bookId: string; variant?: "default" | "outline"; className?: string }) {
   const { t } = useTranslation();
@@ -20,10 +21,10 @@ export function GithubConflictsAction({ bookId, variant = "default", className }
 
   if (info && !serverSupportsGithubConflicts(info)) {
     return (
-      <div data-github-conflicts-old-server className={cn("space-y-1.5 text-sm", className)}>
-        <p>{t("githubConflicts.oldServer.text")}</p>
+      <div data-github-conflicts-no-git className={cn("space-y-1.5 text-sm", className)}>
+        <p>{t("githubConflicts.noGit.text")}</p>
         <Button asChild size="sm" variant="outline" className="min-h-11 whitespace-normal">
-          <Link to="/app/settings/server">{t("githubConflicts.oldServer.link")}</Link>
+          <Link to="/app/settings/server">{t("githubConflicts.noGit.link")}</Link>
         </Button>
       </div>
     );

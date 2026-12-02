@@ -6,7 +6,7 @@ import type { HandoverPlan } from "@/autopilot/handover";
 import { emptyView, useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
-import { OLD_SERVER_INFO, PIN, RETRY_SERVER_INFO, SERVER_INFO } from "./fakeBookServer";
+import { PIN, SERVER_INFO } from "./fakeBookServer";
 
 export const T0 = "2026-11-21T10:00:00.000Z";
 export const LOCAL_BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -43,8 +43,8 @@ export interface BarSeed {
   /** The retry the run waits for: when the next attempt is, and which one. Not saved, like the pause that waits. */
   retry?: AutopilotRetryInfo;
   question?: DirectorQuestion | null;
-  /** The personal server: none connected, verified (`online`), or unreachable; `old` is a server that predates the quick controls; `retry` one that has «Retry later» and «Retry now» too; `connecting` has not said what it can do yet. */
-  server?: "none" | "online" | "old" | "retry" | "offline" | "connecting";
+  /** The personal server: none connected, verified (`online`), unreachable, or `connecting` (it has not said who it is yet). */
+  server?: "none" | "online" | "offline" | "connecting";
   /** The author has a GitHub token for the book. */
   token?: boolean;
   operation?: { kind: string; since: string } | null;
@@ -60,7 +60,7 @@ export interface BarSeed {
 
 export function seedBar(seed: BarSeed = {}): { book: BookEntry; state: AutopilotState | null; summary: AutopilotStateSummary | null } {
   const book = seed.book ?? LOCAL_BOOK;
-  const serverInfo: ServerInfo | null = seed.serverInfo && seed.server !== "none" && seed.server !== undefined ? seed.serverInfo : seed.server === "old" ? OLD_SERVER_INFO : seed.server === "retry" ? RETRY_SERVER_INFO : seed.server === "none" || seed.server === undefined ? null : SERVER_INFO;
+  const serverInfo: ServerInfo | null = seed.serverInfo && seed.server !== "none" && seed.server !== undefined ? seed.serverInfo : seed.server === "none" || seed.server === undefined ? null : SERVER_INFO;
   const connected = seed.server !== "none";
   useSettingsStore.setState({
     settings: {

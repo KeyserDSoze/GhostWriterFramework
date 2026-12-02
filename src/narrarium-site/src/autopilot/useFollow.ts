@@ -35,7 +35,6 @@ export function describeTarget(t: TFunction, target: FollowTarget): string {
     case "chapter": return t("autopilot.follow.target.chapter", { chapter });
     case "readers": return t("autopilot.follow.target.readers", { chapter });
     case "synopsis": return target.chapter ? t("autopilot.follow.target.synopsisEntry", { chapter }) : t("autopilot.follow.target.synopsis");
-    case "studio": return t("autopilot.follow.target.studio");
     default: return t("autopilot.follow.target.autopilot");
   }
 }

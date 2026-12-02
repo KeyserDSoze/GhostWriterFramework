@@ -12,7 +12,6 @@ const mcpEn = {
     admin: "Your passkeys and the log of the latest calls are in the admin panel of the server, under Connected apps (MCP).",
     notOnServer: "The MCP server exists for books on your personal server.",
     serverSettings: "Personal server settings",
-    olderServer: "This personal server is too old for the MCP server: update it.",
     waiting: "Connecting to your personal server…",
     unreachable: "Your personal server cannot be reached now, so the MCP server of this book cannot be read or changed.",
     address: {
@@ -37,7 +36,6 @@ const mcpEn = {
       oauth: {
         title: "ChatGPT and Claude.ai",
         body: "Paste the address: in Claude.ai as a custom connector, in ChatGPT as a connector in developer mode, with OAuth. A page of your server opens, where you prove that it is you with a passkey (or the admin code) and choose what the app may do; read only is the default.",
-        older: "ChatGPT and Claude.ai connect by themselves to a newer version of the server: update it to use them.",
       },
     },
     apps: {
@@ -83,7 +81,6 @@ const mcpEn = {
       scope: "The token of this device does not have the write permission: pair the device again with it.",
       bookMissing: "This book is not on the personal server.",
       maintenance: "The server is restarting for an update: try again in a moment.",
-      unsupported: "This personal server has no MCP server: update it.",
     },
   },
 };

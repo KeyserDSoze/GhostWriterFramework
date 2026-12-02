@@ -2,7 +2,8 @@ import {
   NARRATIVE_THREADS_FILE,
   applyGraphDelta,
   isBookConflictError,
-  migrateThreadsFile,
+  narrativeThreadProblems,
+  newNarrativeThread,
   readNarrativeThreads,
   readRef,
   resolveGraphRef,
@@ -13,17 +14,20 @@ import {
   type EditorialPresetId,
   type GraphCheckFinding,
   type GraphDelta,
-  type GraphSources,
+  type NarrativeThread,
+  type NarrativeThreadKind,
   type NarrativeThreadPoint,
+  type NarrativeThreadPriority,
+  type NarrativeThreadStatus,
   type NarrativeThreads,
-  type ThreadsMigrationReport,
 } from "narrarium-engine";
 import { chapterPlace, placeOf, type NetworkData, type NetworkFile, type Translate } from "@/network/networkModel";
 
 /**
- * What the Network writes, always through the engine and always expecting the file as it was read: the upgrade of `bible/threads.md` to the multi-point
- * format (`migrateThreadsFile`), the points of a thread (`serializeNarrativeThreads`), an intentional exception (`applyGraphDelta`). A file changed since
- * it was read is a conflict: nothing is written, and the author reads the book again.
+ * What the Network writes, always through the engine and always expecting the file as it was read: a new thread (`applyGraphDelta`), a thread with its
+ * points (`serializeNarrativeThreads`), an intentional exception (`applyGraphDelta`). `bible/threads.md` is written only in the multi-point format, and a
+ * file the engine cannot read whole (one in another format included) is never written over. A file changed since it was read is a conflict: nothing is
+ * written, and the author reads the book again.
  */
 
 export type NetworkWriteOutcome =
@@ -33,7 +37,10 @@ export type NetworkWriteOutcome =
   | { kind: "refused"; problems: string[] }
   | { kind: "failed"; message: string };
 
-function outcomeOf(error: unknown): NetworkWriteOutcome {
+/** A write that did not happen, and why. */
+export type NetworkWriteFailure = Extract<NetworkWriteOutcome, { kind: "conflict" | "refused" | "failed" }>;
+
+function outcomeOf(error: unknown): NetworkWriteFailure {
   if (isBookConflictError(error)) return { kind: "conflict" };
   if (error instanceof Error && error.name === "GraphDeltaError") {
     const problems = (error as Error & { problems?: unknown }).problems;
@@ -43,55 +50,40 @@ function outcomeOf(error: unknown): NetworkWriteOutcome {
   return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
 }
 
-/** Whether the threads file is in the old format (or was rewritten by an older version): the upgrade is offered. */
-export function threadsNeedUpgrade(data: Pick<NetworkData, "sources" | "threadsFile">): boolean {
-  const threads = data.sources.threads;
-  return Boolean(data.threadsFile) && threads.value.threads.length > 0 && (threads.value.schemaVersion < 2 || threads.downgraded.length > 0);
+// ─── The threads ────────────────────────────────────────────────────────────
+
+export type EditableThreads = { kind: "ok"; value: NarrativeThreads } | { kind: "problems"; problems: string[] };
+
+/** The threads as the Bible and the editor may change them: a file the engine reads whole (or no file yet), else what it says of the file. */
+export function editableThreads(file: NetworkFile | null): EditableThreads {
+  const reading = readNarrativeThreads(file?.content ?? null);
+  return reading.problems.length ? { kind: "problems", problems: reading.problems } : { kind: "ok", value: reading.value };
 }
 
-// ─── The upgrade ────────────────────────────────────────────────────────────
-
-export type ThreadsUpgradePreview = { kind: "ready"; content: string; report: ThreadsMigrationReport } | { kind: "refused"; problem: string };
-
-/** What the upgrade would write, and its report: nothing is written yet. */
-export function previewThreadsUpgrade(file: NetworkFile): ThreadsUpgradePreview {
-  try {
-    const { content, report } = migrateThreadsFile(file.content);
-    return { kind: "ready", content, report };
-  } catch (error) {
-    return { kind: "refused", problem: error instanceof Error ? error.message : String(error) };
-  }
+/** What the author sets of a thread itself, apart from its points. */
+export interface ThreadFields {
+  title: string;
+  kind: NarrativeThreadKind;
+  priority: NarrativeThreadPriority;
+  status: NarrativeThreadStatus;
+  /** What the thread is about; empty: it says nothing. */
+  description: string;
 }
 
-/** Writes the upgraded file, expecting the file the preview was made from. */
-export async function commitThreadsUpgrade(store: BookStore, file: NetworkFile, preview: Extract<ThreadsUpgradePreview, { kind: "ready" }>): Promise<NetworkWriteOutcome> {
-  if (!preview.report.changed) return { kind: "unchanged" };
+/** A new thread written, with the id the engine gave it, or why it was not. */
+export type ThreadAddOutcome = { kind: "added"; id: string } | NetworkWriteFailure;
+
+/** Adds an open thread with no point yet (the next free id), expecting the threads file as it was read (`null`: the book has none, and it is made). */
+export async function addThread(store: BookStore, file: NetworkFile | null, fields: Pick<ThreadFields, "title" | "kind" | "priority">, now: Date = new Date()): Promise<ThreadAddOutcome> {
+  const editable = editableThreads(file);
+  if (editable.kind === "problems") return { kind: "refused", problems: editable.problems };
+  const thread = newNarrativeThread({ title: fields.title, kind: fields.kind, priority: fields.priority }, editable.value.threads);
   try {
-    await store.commit([{ path: NARRATIVE_THREADS_FILE, content: preview.content, expectedHash: file.hash }], "Network: upgrade the threads to the multi-point format");
-    return { kind: "done" };
+    await store.commit(applyGraphDelta({ threads: file }, { addThreads: [thread] }, now), `Network: the thread ${thread.id}`);
+    return { kind: "added", id: thread.id };
   } catch (error) {
     return outcomeOf(error);
   }
-}
-
-// ─── The points of a thread ─────────────────────────────────────────────────
-
-export type EditableThreads = { kind: "ok"; value: NarrativeThreads } | { kind: "old-format" } | { kind: "problems"; problems: string[] };
-
-/** The threads as the editor may change them: a file of version 2 that the engine reads without a problem. */
-export function editableThreads(file: NetworkFile | null): EditableThreads {
-  const reading = readNarrativeThreads(file?.content ?? null);
-  if (reading.value.schemaVersion < 2) return { kind: "old-format" };
-  if (reading.problems.length) return { kind: "problems", problems: reading.problems };
-  return { kind: "ok", value: reading.value };
-}
-
-/** The number of the chapter a target names, for the mirrors older versions read. */
-function chapterNumberOf(sources: GraphSources): (target: string) => number | undefined {
-  return (target) => {
-    const resolution = resolveGraphRef(sources, target);
-    return (resolution.status === "resolved" || resolution.status === "legacy") && resolution.chapter ? resolution.chapter.number : undefined;
-  };
 }
 
 /** What the engine would say of these points as they would be written (an empty list: they are valid). */
@@ -99,19 +91,23 @@ export function threadPointsProblems(threadId: string, points: readonly Narrativ
   return points.flatMap((point) => threadPointProblems(point, threadId));
 }
 
-/** Writes the points of one thread, keeping everything else of the file, expecting the file as it was read. */
-export async function saveThreadPoints(store: BookStore, file: NetworkFile, sources: GraphSources, threadId: string, points: readonly NarrativeThreadPoint[]): Promise<NetworkWriteOutcome> {
+/** Writes a thread's own fields and its points, keeping everything else of the file (and of the thread), expecting the file as it was read. */
+export async function saveThread(store: BookStore, file: NetworkFile, threadId: string, fields: ThreadFields, points: readonly NarrativeThreadPoint[]): Promise<NetworkWriteOutcome> {
   const editable = editableThreads(file);
-  if (editable.kind === "old-format") return { kind: "refused", problems: ["bible/threads.md is in the old format"] };
   if (editable.kind === "problems") return { kind: "refused", problems: editable.problems };
-  if (!editable.value.threads.some((thread) => thread.id === threadId)) return { kind: "refused", problems: [`the thread ${threadId} is not in bible/threads.md`] };
-  const problems = threadPointsProblems(threadId, points);
+  const current = editable.value.threads.find((thread) => thread.id === threadId);
+  if (!current) return { kind: "refused", problems: [`the thread ${threadId} is not in ${NARRATIVE_THREADS_FILE}`] };
+  const thread: NarrativeThread = { ...current, title: fields.title.trim(), kind: fields.kind, priority: fields.priority, status: fields.status, points: [...points] };
+  const description = fields.description.trim();
+  if (description) thread.description = description;
+  else delete thread.description;
+  const problems = [...narrativeThreadProblems({ ...thread, points: [] }), ...threadPointsProblems(threadId, points)];
   if (problems.length) return { kind: "refused", problems };
   try {
-    const threads = editable.value.threads.map((thread) => (thread.id === threadId ? { ...thread, points: [...points] } : thread));
-    const content = serializeNarrativeThreads({ threads, notes: editable.value.notes }, file.content, { chapterNumber: chapterNumberOf(sources) });
+    const threads = editable.value.threads.map((entry) => (entry.id === threadId ? thread : entry));
+    const content = serializeNarrativeThreads({ threads, notes: editable.value.notes }, file.content);
     if (content === file.content) return { kind: "unchanged" };
-    await store.commit([{ path: NARRATIVE_THREADS_FILE, content, expectedHash: file.hash }], `Network: the points of the thread ${threadId}`);
+    await store.commit([{ path: NARRATIVE_THREADS_FILE, content, expectedHash: file.hash }], `Network: the thread ${threadId}`);
     return { kind: "done" };
   } catch (error) {
     return outcomeOf(error);

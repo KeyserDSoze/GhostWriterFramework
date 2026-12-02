@@ -1,4 +1,4 @@
-import { summarizeDesign, type AutopilotActivity, type AutopilotState, type AutopilotStateSummary, type AuthorReviewKind } from "narrarium-engine";
+import type { AutopilotActivity, AutopilotState, AutopilotStateSummary, AuthorReviewKind } from "narrarium-engine";
 import { matchKey } from "@/lib/matchText";
 
 /**
@@ -9,7 +9,7 @@ import { matchKey } from "@/lib/matchText";
 
 /**
  * The state of a book's autopilot, as its card says it in words: it never started, it runs (or waits to try a failed step again), it is paused
- * (or its plan waits for the author's approval), it waits for an answer (or for the choice of a pitch, or for profile files to be corrected), it stopped on an error, or the
+ * (or its plan waits for the author's approval), it waits for an answer (or for profile files to be corrected), it stopped on an error, or the
  * book is finished.
  */
 export type HubState = "new" | "running" | "retrying" | "paused" | "plan" | "review" | "question" | "profiles" | "error" | "completed";
@@ -24,18 +24,16 @@ interface StateFacts {
   question: AutopilotStateSummary["question"];
   retry?: AutopilotStateSummary["retry"];
   awaitingPlan: boolean;
-  /** The design waits for the author to choose a pitch: a wait without a question that is not a profile to correct. */
-  choosePitch?: boolean;
   reviewKind?: AuthorReviewKind;
 }
 
-function classify({ status, question, retry, awaitingPlan, choosePitch, reviewKind }: StateFacts): HubState {
+function classify({ status, question, retry, awaitingPlan, reviewKind }: StateFacts): HubState {
   switch (status) {
     case "running":
       return retry ? "retrying" : "running";
     case "waiting-author":
-      // A run that waits without a question waits for its profile files to be corrected (see `isProfileProblemStop`), unless a design waits for the choice of a pitch: an answer too.
-      if (question || choosePitch) return "question";
+      // A run that waits without a question waits for its profile files to be corrected (see `isProfileProblemStop`), unless a review waits for the author.
+      if (question) return "question";
       if (reviewKind === "chapter-quality" || reviewKind === "book-quality") return "review";
       if (reviewKind === "synopsis-consolidated" || reviewKind === "plan-approved") return "plan";
       return "profiles";
@@ -52,9 +50,9 @@ function classify({ status, question, retry, awaitingPlan, choosePitch, reviewKi
 }
 
 /** The state of a book whose summary was worked out (the card has it: `useAutopilotControl`). */
-export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "design" | "reviewRequest"> | null, state: Pick<AutopilotState, "plan" | "planning"> | null): HubState {
+export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "reviewRequest"> | null, state: Pick<AutopilotState, "plan" | "planning"> | null): HubState {
   if (!summary) return "new";
-  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: planningWaits(state), choosePitch: summary.design?.choosePitch, reviewKind: summary.reviewRequest?.kind });
+  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: planningWaits(state), reviewKind: summary.reviewRequest?.kind });
 }
 
 function planningWaits(state: Pick<AutopilotState, "plan" | "planning"> | null): boolean {
@@ -74,7 +72,6 @@ export function hubStateOf(state: AutopilotState | null, live: AutopilotStateSum
     question: fresh ? fresh.question : state.question,
     retry: fresh?.retry,
     awaitingPlan: planningWaits(state),
-    choosePitch: fresh ? fresh.design?.choosePitch : summarizeDesign(state.design)?.choosePitch,
     reviewKind: fresh?.reviewRequest?.kind ?? state.reviewRequests?.find((request) => request.id === state.review?.qualityReviewId || request.id === state.bookQualityReviewId)?.kind,
   });
 }

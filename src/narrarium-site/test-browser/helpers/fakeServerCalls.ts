@@ -20,12 +20,9 @@ export class FakeServer implements ServerCallsApi {
   readonly counts: Counters = { list: 0, task: 0, text: 0 };
   /** The most bytes one answer of `readCallText` carries. */
   chunkBytes = 37;
-  supported = true;
   onList: (() => void | Promise<void>) | null = null;
   onText: ((count: number, read: { callId: string; field: AiCallField; from: number }) => void | Promise<void>) | null = null;
   failList: Error | null = null;
-
-  available = () => this.supported;
 
   async listCalls(bookId: string, page: { before?: string; limit?: number }): Promise<AiCallTaskPage> {
     this.counts.list += 1;

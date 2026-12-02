@@ -6,7 +6,6 @@ import { Loader2, Lock, LockOpen, Play, TriangleAlert } from "lucide-react";
 import type { FrozenAction, FrozenChapterChanges } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FROZEN_SERVER_VERSION } from "@/autopilot/frozenChapters";
 import { autopilotLiveHref } from "@/autopilot/pageRoute";
 import type { FrozenChapterModel } from "@/components/frozen/useFrozenChapter";
 
@@ -44,7 +43,7 @@ export function FrozenChapterBar({ frozen }: { frozen: FrozenChapterModel | null
           {t("frozen.badge.problem")}
         </span>
       )}
-      <Button type="button" size="sm" variant="outline" className="h-8" disabled={frozen.busy || frozen.serverUnsupported} onClick={() => (record ? setConfirming(true) : void frozen.setFrozen(true))}>
+      <Button type="button" size="sm" variant="outline" className="h-8" disabled={frozen.busy} onClick={() => (record ? setConfirming(true) : void frozen.setFrozen(true))}>
         {record ? <LockOpen className="h-3.5 w-3.5" aria-hidden="true" /> : <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
         {t(record ? "frozen.toggle.unfreeze" : "frozen.toggle.freeze")}
       </Button>
@@ -96,9 +95,7 @@ export function FrozenChangeNotice({ frozen }: { frozen: FrozenChapterModel | nu
           {lines.map((line) => <li key={line}>{line}</li>)}
         </ul>
       )}
-      {frozen.serverUnsupported ? (
-        <p className="text-sm">{t("frozen.server.unsupported", { version: FROZEN_SERVER_VERSION })}</p>
-      ) : frozen.inHands ? (
+      {frozen.inHands ? (
         <p className="text-sm">{t("frozen.change.inHands")}</p>
       ) : pending ? (
         <div className="space-y-2">

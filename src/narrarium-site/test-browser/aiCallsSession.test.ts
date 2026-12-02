@@ -19,7 +19,7 @@ import { DEFAULT_SETTINGS } from "@/types/settings";
 const ME = "workspace:session-a";
 const BOOK_ID = "book-1";
 const STATE = "autopilot/state.json";
-const START = { brief: { idea: "A harbor town.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false } };
+const START = { brief: { idea: "A harbor town.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false } };
 const CALL_EVENTS = new Set(["call-started", "call-ended"]);
 
 async function run(extra: Record<string, unknown> = {}) {

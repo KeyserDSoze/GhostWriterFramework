@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryAiCallStore, ServerRequestError, aiCallIdOf } from "narrarium-engine";
-import { CALLS_SERVER_FEATURE, CallsUnavailableError, serverKeepsCalls, unavailableCallsSource } from "@/autopilot/calls/source";
+import { CallsUnavailableError, unavailableCallsSource } from "@/autopilot/calls/source";
 import { LOCAL_POLL_MS, localCallsSource } from "@/autopilot/calls/sourceLocal";
 import { SERVER_POLL_MS, serverCallsSource, type CallsClient } from "@/autopilot/calls/sourceServer";
 import { hostCallsSource, provideCallsSources, useCallsSource } from "@/autopilot/calls/sourceHook";
@@ -147,19 +147,14 @@ describe("a source that is not available", () => {
     await expect(source.listTasks(BOOK)).rejects.toMatchObject({ reason: "no-store" });
   });
 
-  it("is what a personal server older than the records gives, or one that is not connected, and a browser that keeps no store", () => {
-    expect(serverKeepsCalls({ features: [CALLS_SERVER_FEATURE] })).toBe(true);
-    expect(serverKeepsCalls({ features: ["autopilot-controls"] })).toBe(false);
-    expect(serverKeepsCalls({ features: "autopilot-calls" })).toBe(false);
-    expect(serverKeepsCalls(null)).toBe(false);
-    expect(hostCallsSource("server", { online: false, info: { features: [CALLS_SERVER_FEATURE] } }).reason).toBe("server-offline");
-    expect(hostCallsSource("server", { online: true, info: { features: [] } }).reason).toBe("server-outdated");
-    expect(hostCallsSource("browser", { online: false, info: null }, { store: null })).toMatchObject({ available: false, reason: "no-store" });
+  it("is what a personal server that is not connected gives, and a browser that keeps no store", () => {
+    expect(hostCallsSource("server", { online: false }).reason).toBe("server-offline");
+    expect(hostCallsSource("browser", { online: false }, { store: null })).toMatchObject({ available: false, reason: "no-store" });
   });
 });
 
 describe("hostCallsSource, wired", () => {
-  const online = { online: true, info: { features: [CALLS_SERVER_FEATURE] } };
+  const online = { online: true };
 
   it("reads a book of the server through the client it is given, and deletes here what it deletes there", async () => {
     const calls = { listCalls: vi.fn(async () => ({ tasks: [], next: null })), readCallTask: vi.fn(async () => null), readCallText: vi.fn(async () => null), keepCallTask: vi.fn(async () => undefined), deleteCalls: vi.fn(async () => undefined) };
@@ -173,18 +168,18 @@ describe("hostCallsSource, wired", () => {
     const store = new MemoryAiCallStore();
     await recordCall(store, STEP);
     await saveTask(store, STEP);
-    const on = hostCallsSource("browser", { online: false, info: null }, { store, recording: true });
+    const on = hostCallsSource("browser", { online: false }, { store, recording: true });
     expect(on).toMatchObject({ available: true, reason: null, pollMs: LOCAL_POLL_MS });
     expect(on.notRecording).toBeUndefined();
     expect((await on.readTask(BOOK, STEP))?.calls).toHaveLength(1);
-    const off = hostCallsSource("browser", { online: false, info: null }, { store, recording: false });
+    const off = hostCallsSource("browser", { online: false }, { store, recording: false });
     expect(off.available, "what was kept is read all the same").toBe(true);
     expect(off.notRecording).toBe(true);
     expect((await off.readTask(BOOK, STEP))?.calls).toHaveLength(1);
   });
 
   it("waits for a store that is still opening: it reads through the facade of the browser's store, which answers when it is open", async () => {
-    const source = hostCallsSource("browser", { online: false, info: null }, { identity: "workspace:wired" });
+    const source = hostCallsSource("browser", { online: false }, { identity: "workspace:wired" });
     expect(source.available).toBe(true);
     expect(await source.listTasks(BOOK)).toEqual({ tasks: [], next: null });
     expect(callsStoreState().status, "reading it asked the browser to open it").toBe("ready");
@@ -200,9 +195,10 @@ describe("useCallsSource", () => {
     expect(result.current.reason).toBe("server-offline");
     act(() => {
       useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, personalServer: { url: "https://server.test", token: "token" } as typeof DEFAULT_SETTINGS.personalServer } });
-      useAutopilotStore.setState({ server: { status: "online", info: { features: ["autopilot-controls"] } as never, message: null, books: [], updates: null, connection: { url: "https://server.test", token: "token" } as never } });
+      useAutopilotStore.setState({ server: { status: "online", info: { features: [] } as never, message: null, books: [], updates: null, connection: { url: "https://server.test", token: "token" } as never } });
     });
-    expect(result.current.reason).toBe("server-outdated");
+    // A connected server keeps the records: nothing is asked of what it announces.
+    expect(result.current).toMatchObject({ available: true, reason: null, pollMs: SERVER_POLL_MS });
   });
 
   it("gives the source the tests and the checks in a real browser put in place, to every view that is open, and gives it back", () => {

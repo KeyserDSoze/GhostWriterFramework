@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, Columns2, Loader2, Play, Plus, RefreshCw, RotateCcw, Users, XCircle } from "lucide-react";
-import { serverSupportsEditorialRuns, type EditorialRunRequest, type OutlineChapterEntry } from "narrarium-engine";
+import type { EditorialRunRequest, OutlineChapterEntry } from "narrarium-engine";
 import "@/i18n/editorial";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,6 @@ import { EditorialRunDialog } from "@/components/editorial/EditorialRunDialog";
 import { EditorialRunView } from "@/components/editorial/EditorialRunView";
 import { EditorialStatusBadge } from "@/components/editorial/EditorialStatusBadge";
 import { useBookAutopilotView } from "@/autopilot/hooks";
-import { useAutopilotStore } from "@/autopilot/store";
 import { LocalWorkingCopyMissingError } from "@/autopilot/browserStore";
 import { formatDate } from "@/autopilot/format";
 import { useMoney } from "@/costs/useMoney";
@@ -89,8 +88,6 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   const driving = running ? editorial?.runs[0] : undefined;
   // The autopilot moves a run on one phase at a time: the list follows it.
   const follow = `${running}|${editorial?.cursor ?? ""}|${editorial?.runs.join(",") ?? ""}|${editorial?.done.length ?? ""}`;
-  const serverInfo = useAutopilotStore((store) => store.server.info);
-  const serverWithout = book.autopilotHost === "server" && serverInfo !== null && !serverSupportsEditorialRuns(serverInfo);
 
   const sequence = useRef(0);
   const load = useCallback(async () => {
@@ -126,8 +123,6 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
         return t("editorialRuns.errors.conflict");
       case "working-copy":
         return t("editorialRuns.errors.workingCopy");
-      case "server-without":
-        return t("editorialRuns.errors.serverWithout");
       case "refused":
         return t("editorialRuns.errors.refused", { detail: error.detail });
       case "failed":
@@ -232,7 +227,6 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
         </div>
       </div>
 
-      {serverWithout && <p data-editorial-server-without="" className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.serverWithout")}</p>}
       {running && <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.autopilotBusy")}</p>}
       {room && room.problems.length > 0 && <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.participantsFailed", { detail: room.problems.join("; ") })}</p>}
 

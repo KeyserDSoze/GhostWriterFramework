@@ -30,7 +30,6 @@ beforeAll(async () => {
 
 beforeEach(() => {
   server = new FakeBookServer();
-  server.githubConnectionFeature = true;
   mocks.server = server;
   mocks.clientId = "Iv1.0123456789abcdef";
   vi.stubEnv("VITE_AUTH_BROKER_BASE", "https://auth.example.com");
@@ -53,13 +52,6 @@ describe("reading the server's own connection to GitHub", () => {
     expect(await runtime.readServerGitHub()).toEqual(server.githubConnection);
     expect(status()).toEqual(server.githubConnection);
     expect(server.count("githubConnection")).toBe(1);
-  });
-
-  it("does not ask a server that does not announce the feature: nothing is sent, and the status is null", async () => {
-    server.githubConnectionFeature = false;
-    expect(await runtime.readServerGitHub()).toBeNull();
-    expect(status()).toBeNull();
-    expect(server.count("githubConnection")).toBe(0);
   });
 
   it("is forgotten when the settings follow another server, so that one is never shown with the status of the other", () => {
@@ -110,11 +102,5 @@ describe("connecting and disconnecting", () => {
     expect(answer).toEqual({ state: "disconnected" });
     expect(status()).toEqual({ state: "disconnected" });
     expect(server.count("disconnectGitHub")).toBe(1);
-  });
-
-  it("is refused before it is sent by a server that does not announce the feature", async () => {
-    server.githubConnectionFeature = false;
-    await expect(runtime.connectServerGitHub()).rejects.toMatchObject({ code: "feature_unavailable" });
-    await expect(runtime.disconnectServerGitHub()).rejects.toMatchObject({ code: "feature_unavailable" });
   });
 });

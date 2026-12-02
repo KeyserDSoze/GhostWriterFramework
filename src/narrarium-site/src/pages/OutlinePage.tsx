@@ -375,9 +375,9 @@ export function OutlinePage() {
           tab={tab}
           bookId={bookId}
           running={autopilotControl.running}
-          designActive={autopilotControl.summary?.design?.active === true}
-          designChoice={autopilotControl.summary?.design?.choosePitch === true}
           step={liveActivity?.title}
+          described={Boolean(bookEntry?.body.trim())}
+          planned={entries.length > 0}
         />
         {tab === "synopsis" && <section data-planning-view="synopsis" className="flex flex-col gap-5">
           {editor.changedElsewhere && <FileChangedNotice message={t("outline.changedElsewhere")} reloadLabel={t("outline.reload")} onReload={() => void editor.reload()} />}
@@ -514,9 +514,7 @@ export function OutlinePage() {
               branch={branch}
               structure={structure}
               source={source}
-              snapshot={editor.snapshot}
               state={editor.autopilot}
-              description={bookBody}
               entries={entries}
               refresh={editor.refresh}
               refreshKey={`${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`}
@@ -575,7 +573,6 @@ export function OutlinePage() {
           model={outlineApply.model}
           state={editor.autopilot}
           running={outlineApply.running}
-          unsupported={outlineApply.unsupported}
           busy={outlineApply.busy}
           onApply={outlineApply.apply}
         />
@@ -605,39 +602,54 @@ function TabLoading() {
   return <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("outline.tabs.loading")}</p>;
 }
 
-function OutlineWorkflowNotice({ tab, bookId, running, designActive, designChoice, step }: {
+/**
+ * The next step the Synopsis calls to while the autopilot does not run: the editorial run the book needs first, opened in the Studio's launcher (its description,
+ * then a first draft of its Synopsis), or the Studio once both are there.
+ */
+type PlanningCall = "book-overview" | "synopsis" | "studio";
+
+function planningCallOf(input: { described: boolean; planned: boolean }): PlanningCall {
+  return !input.described ? "book-overview" : !input.planned ? "synopsis" : "studio";
+}
+
+/**
+ * What the views of Planning are for and how they work with the autopilot, with the one next step: following the autopilot while it writes; on the Synopsis, the
+ * call of `planningCallOf`; on the other views, the autopilot's page.
+ */
+function OutlineWorkflowNotice({ tab, bookId, running, step, described, planned }: {
   tab: PlanningView;
   bookId: string;
   running: boolean;
-  designActive: boolean;
-  designChoice: boolean;
   step?: string;
+  /** The book has a saved description (`outline/book.md`): what an editorial run of the book reads. */
+  described: boolean;
+  /** The Synopsis has at least one entry. */
+  planned: boolean;
 }) {
   const { t } = useTranslation();
-  const studioHref = planningHref(bookId, "studio");
-  const pitchHref = `${studioHref}#studio-design-pitches`;
-  const liveHref = autopilotLiveHref(bookId);
-  const tone = designActive ? "design" : running ? "writing" : "idle";
-  const idleSynopsis = !designActive && !running && tab === "synopsis";
+  const call = running || tab !== "synopsis" ? null : planningCallOf({ described, planned });
+  // The texts of a call that asks for a run say why it is the next step; the Studio's are the Synopsis' own.
+  const asks = call === "book-overview" ? "describe" : call === "synopsis" ? "draft" : null;
+  const href = call === "book-overview"
+    ? editorialRunHref(bookId, { preset: "book-overview" })
+    : call === "synopsis"
+      ? editorialRunHref(bookId, { preset: "synopsis", mode: "create" })
+      : call === "studio" ? planningHref(bookId, "studio") : autopilotLiveHref(bookId);
   return (
-    <section data-outline-workflow={tone} data-design-cta={idleSynopsis ? "" : undefined} aria-label={t("outline.workflow.label")} className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
+    <section data-outline-workflow={running ? "writing" : "idle"} aria-label={t("outline.workflow.label")} className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
       <Compass className="hidden h-5 w-5 shrink-0 text-primary sm:block" aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-1">
         <h2 className="text-sm font-semibold">
-          {designChoice ? t("outline.workflow.choiceTitle") : designActive ? t("outline.workflow.designTitle") : running ? t("outline.workflow.writingTitle") : t(`outline.workflow.${tab}Title`)}
+          {running ? t("outline.workflow.writingTitle") : asks ? t(`outline.workflow.${asks}Title`) : t(`outline.workflow.${tab}Title`)}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {designChoice
-            ? t("outline.workflow.choiceBody")
-            : designActive
-              ? t("outline.workflow.designBody", { step: step || t("outline.workflow.designFallback") })
-              : running
-                ? t("outline.workflow.writingBody", { step: step || t("outline.workflow.writingFallback") })
-                : t(`outline.workflow.${tab}Body`)}
+          {running
+            ? t("outline.workflow.writingBody", { step: step || t("outline.workflow.writingFallback") })
+            : asks ? t(`outline.workflow.${asks}Body`) : t(`outline.workflow.${tab}Body`)}
         </p>
       </div>
       <Button asChild size="sm" variant="outline" className="shrink-0">
-        <Link to={designChoice ? pitchHref : idleSynopsis || designActive ? studioHref : liveHref}>{t(designChoice ? "outline.workflow.choose" : designActive ? "outline.workflow.followDesign" : running ? "outline.workflow.followWriting" : idleSynopsis ? "outline.workflow.openStudio" : "outline.workflow.openLive")}</Link>
+        <Link to={href} data-planning-call={call ?? undefined}>{t(running ? "outline.workflow.followWriting" : asks ? `outline.workflow.${asks}` : call === "studio" ? "outline.workflow.openStudio" : "outline.workflow.openLive")}</Link>
       </Button>
     </section>
   );

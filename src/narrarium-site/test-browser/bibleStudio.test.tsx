@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { OUTLINE_BOOK_FILE, createAutopilotState, outlineChapterPath, outlineEntryDigest, parseMarkdown, readOutlineChapter, serializeBibleWorld, captureDecision, setDecisionStatus, readBibleDecisions, readBibleThreads, serializeOutlineBook, serializeOutlineChapter, wholeDesignPatch, outlineDesignOf, type AutopilotState, type PlannedChapter } from "narrarium-engine";
+import { OUTLINE_BOOK_FILE, outlineChapterPath, parseMarkdown, captureDecision, setDecisionStatus, readBibleDecisions, readNarrativeThreads, serializeOutlineBook, serializeOutlineChapter, wholeDesignPatch } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 import { polyfillRadix } from "./helpers/radix";
 
-// The Planning pages: the design of an entry in the Synopsis, the Studio (the design run of the autopilot: the dialog that starts it, its progress, the design ready
-// to approve or to write from) and the Bible (the book's files composed, the rules of the world edited, the findings of the checks).
+// The Planning pages: the design of an entry in the Synopsis, the Studio and the Bible (the book's files composed, the decisions, the threads, the rules
+// of the world edited, the findings of the checks).
 
 const mocks = vi.hoisted(() => ({
   store: null as unknown as InstanceType<typeof import("narrarium-engine/testing").MemoryBookStore>,
@@ -33,17 +33,16 @@ import i18n from "@/i18n";
 import "@/i18n/outline";
 import "@/i18n/design";
 import "@/i18n/bibleStudio";
+import "@/i18n/network";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { useAutopilotStore } from "@/autopilot/store";
 import { triggerCurrentSave, useSaveStore } from "@/store/saveStore";
 import { OutlinePage } from "@/pages/OutlinePage";
 import type { BookEntry } from "@/types/settings";
-import { waitingPlanningOf } from "./helpers/autopilotFixtures";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
 const IDEA = "A harbor town built on glass hides a lie that the tide will tell.";
-const at = "2026-11-26T09:00:00.000Z";
 let locationPath = "";
 function Where() {
   const location = useLocation();
@@ -69,25 +68,6 @@ async function open(files: Record<string, string>, path?: string) {
   await screen.findByRole("heading", { level: 1, name: t("outline.title") });
   await waitFor(() => expect(screen.queryByText(t("outline.loading"))).not.toBeInTheDocument());
 }
-
-async function designed(number: number, title: string) {
-  const design = { goal: `Goal of chapter ${number}.`, pov: ["Mira Vale"], characters: ["Mira Vale"], setting: "Glass Harbor", events: [`Event ${number}`], ending: "A door closes.", reveals: number === 2 ? ["The Wall Is Failing"] : [] };
-  const patch = wholeDesignPatch(design);
-  const body = `Summary of chapter ${number}.`;
-  const digest = await outlineEntryDigest({ title, body, design: outlineDesignOf({ design: patch }) });
-  return serializeOutlineChapter({ number, title, body, design: patch, origin: "autopilot", digest });
-}
-
-function readyState(): AutopilotState {
-  const state = createAutopilotState(new Date(at), { idea: IDEA });
-  state.concept = { done: true, generated: true, secrets: [{ slug: "the-wall", title: "The Wall Is Failing", revealChapter: 2 }] };
-  state.plan = { chapters: [1, 2].map((number) => ({ number, title: `Chapter ${number}`, slug: `00${number}-chapter-${number}`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }) as PlannedChapter), approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true };
-  state.planning = waitingPlanningOf();
-  state.design = { startedAt: at, chapters: 2, rounds: [{ round: 1, score: 7, verdict: "revise", critical: 1, findings: 2, at }, { round: 2, score: 8.5, verdict: "approve", critical: 0, findings: 0, at }], endedAt: at, outcome: "target" };
-  state.status = "paused";
-  return state;
-}
-
 
 vi.mock("@/autopilot/browserStore", async (original) => ({ ...await original<typeof import("@/autopilot/browserStore")>(), createBrowserBookStore: () => mocks.store }));
 
@@ -150,15 +130,13 @@ describe("the decisions and the open questions", () => {
     expect([...section.querySelectorAll<HTMLElement>("[data-decision]")].map((row) => row.dataset.decision)).toEqual(["d-002"]);
   });
 
-  it("warns that a lock does not bind the autopilot of a book on a server that does not announce the decisions, and says nothing when it does", async () => {
+  it("says nothing of the personal server that runs the autopilot of a book: it knows the decisions, and a lock binds it", async () => {
     mocks.book = { ...BOOK, autopilotHost: "server" };
-    useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { features: ["autopilot", "autopilot-design"] } as never } }));
-    let root = await bible({ "bible/decisions.md": log() });
-    expect(root.querySelector("[data-server-without-decisions]")).toHaveTextContent(t("bibleStudio.decisions.serverWithout"));
-    cleanup();
-    useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { features: ["autopilot", "bible-decisions"] } as never } }));
-    root = await bible({ "bible/decisions.md": log() });
+    useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { features: [] } as never } }));
+    const root = await bible({ "bible/decisions.md": log() });
+    expect(root.querySelector("#bible-decisions [data-decision='d-001']")).not.toBeNull();
     expect(root.querySelector("[data-server-without-decisions]")).toBeNull();
+    expect(within(root.querySelector<HTMLElement>("#bible-decisions")!).queryByRole("alert")).toBeNull();
   });
 
   it("captures a decision with its chapters and the phrases it forbids, open or locked at once, in a book that has no log yet", async () => {
@@ -217,27 +195,36 @@ describe("the decisions and the open questions", () => {
   });
 });
 
-describe("the threads of setup and payoff", () => {
-  it("shows a malformed setup or payoff instead of hiding it as an empty thread", async () => {
-    const root = await bible({ "bible/threads.md": "---\ntype: bible\nthreads:\n  - id: t-001\n    title: The lamp\n    setup: tomorrow\n---\n" });
-    expect(within(root).getByRole("alert")).toHaveTextContent("bible/threads.md");
-    expect(within(root).getByRole("alert")).toHaveTextContent("setup must contain a valid chapter");
+describe("the threads of the Bible", () => {
+  const V1 = "---\ntype: bible\nthreads:\n  - id: t-001\n    title: The lamp\n    setup: { chapter: 2 }\n    status: open\n---\n";
+
+  it("refuses a threads file in another format than the multi-point one: the Bible says why at the top and in its threads, lists none of them, and offers nothing that writes over it", async () => {
+    const root = await bible({ "bible/threads.md": V1 });
+    const [problem] = readNarrativeThreads(V1).problems;
+    const top = within(root).getByText(t("design.bible.unreadableTitle")).closest("[role='alert']") as HTMLElement;
+    expect(top).toHaveTextContent("bible/threads.md");
+    expect(top).toHaveTextContent(problem);
+    const section = root.querySelector<HTMLElement>("#bible-threads")!;
+    const said = await within(section).findByText(t("network.threads.unreadable"));
+    expect(said.closest("[role='alert']")).toHaveTextContent(problem);
+    expect(within(section).queryByRole("button", { name: /The lamp/ })).toBeNull();
+    expect(within(section).queryByRole("group", { name: t("network.threads.add.legend") })).toBeNull();
+    expect(mocks.store.files.get("bible/threads.md")).toBe(V1);
   });
 
-  it("adds a thread, saves the file, and the checks say when a thread is planted and never paid", async () => {
+  it("adds a thread in the multi-point format from the Bible, and lists it with the way to its points", async () => {
     const root = await bible({});
     const section = root.querySelector<HTMLElement>("#bible-threads")!;
-    expect(section).toHaveTextContent(t("bibleStudio.threads.empty"));
-    fireEvent.click(within(section).getByRole("button", { name: t("bibleStudio.threads.add") }));
-    fireEvent.change(within(section).getByLabelText(t("bibleStudio.threads.title")), { target: { value: "The keeper's lamp" } });
-    fireEvent.change(within(section).getByLabelText(t("bibleStudio.threads.setup")), { target: { value: "2" } });
-    fireEvent.click(within(section).getByRole("button", { name: t("bibleStudio.threads.save") }));
+    expect(await within(section).findByText(t("network.threads.empty"))).toBeInTheDocument();
+    const form = within(section).getByRole("group", { name: t("network.threads.add.legend") });
+    fireEvent.change(within(form).getByLabelText(t("network.threads.add.title")), { target: { value: "The keeper's lamp" } });
+    fireEvent.change(within(form).getByLabelText(t("network.threads.add.kind")), { target: { value: "mystery" } });
+    fireEvent.click(within(form).getByRole("button", { name: t("network.threads.add.submit") }));
     await waitFor(() => expect(mocks.store.files.has("bible/threads.md")).toBe(true));
-    expect(readBibleThreads(mocks.store.files.get("bible/threads.md")).value.threads).toEqual([{ id: "t-001", title: "The keeper's lamp", setup: { chapter: 2, note: "" }, status: "open" }]);
-    // The list of findings is made again when the file is read again: it is looked for in the section, not kept.
-    const checks = root.querySelector<HTMLElement>("#bible-checks")!;
-    await waitFor(() => expect(checks.querySelector("[data-design-finding='thread-without-payoff']")).not.toBeNull());
-    expect(checks).toHaveTextContent("The thread «The keeper's lamp» is set up in chapter 2 and has no payoff");
+    const written = mocks.store.files.get("bible/threads.md")!;
+    expect(parseMarkdown(written).frontmatter.schema_version).toBe(2);
+    expect(readNarrativeThreads(written).value.threads).toEqual([expect.objectContaining({ id: "t-001", title: "The keeper's lamp", kind: "mystery", status: "open", points: [] })]);
+    expect(await within(section).findByRole("button", { name: t("network.panel.edit", { thread: "The keeper's lamp" }) })).toBeInTheDocument();
   });
 });
 

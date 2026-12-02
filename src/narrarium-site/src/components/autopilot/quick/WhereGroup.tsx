@@ -4,7 +4,6 @@ import { ChevronDown, Laptop, Loader2, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { isHandoverConsentError, isHandoverOver, type HandoverRequest } from "@/autopilot/handover";
-import { QUICK_CONTROLS_SERVER_VERSION } from "@/autopilot/quickControls";
 import type { QuickModel } from "@/components/autopilot/quick/model";
 import { MENU_CONTENT, MENU_ITEM, MenuText, Reason } from "@/components/autopilot/quick/parts";
 import { useToast } from "@/components/ui/use-toast";
@@ -32,9 +31,6 @@ export function WhereGroup({ model }: { model: QuickModel }) {
   })();
   const label = t("autopilot.quick.where.label", { host: t(host === "server" ? "autopilot.quick.where.hostServer" : "autopilot.quick.where.hostBrowser") });
   const running = model.control.running;
-  // Passing the book to the server for one step needs a server that keeps the limit; coming back from it does not.
-  const old = to === "server" && !model.serverKeepsLimits;
-  const tooOld = t("autopilot.quick.serverTooOld", { version: QUICK_CONTROLS_SERVER_VERSION });
 
   const arm = (request: HandoverRequest) => void model.commands.handover(request, {
     saveSettings: model.save,
@@ -74,8 +70,8 @@ export function WhereGroup({ model }: { model: QuickModel }) {
               <MenuText label={t(`autopilot.quick.where.${words.plain}`)} />
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem className={MENU_ITEM} disabled={old} onSelect={() => arm({ to, returnAfterSteps: 1 })}>
-            <MenuText label={to === "server" ? t("autopilot.quick.where.stepOnServer") : t("autopilot.quick.where.stepInBrowser")} hint={old ? tooOld : undefined} disabled={old} />
+          <DropdownMenuItem className={MENU_ITEM} onSelect={() => arm({ to, returnAfterSteps: 1 })}>
+            <MenuText label={to === "server" ? t("autopilot.quick.where.stepOnServer") : t("autopilot.quick.where.stepInBrowser")} />
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

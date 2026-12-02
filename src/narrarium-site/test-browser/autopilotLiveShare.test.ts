@@ -28,7 +28,7 @@ useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writ
 
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false };
 const TRYING: AutopilotAttemptInfo = { attempt: 2, attempts: 2, candidateIndex: 1, candidateCount: 2, fallback: true, integrationId: "proxy", integrationName: "LlmProxy", provider: "openai", model: "muse-glimmer-30b", thinking: "medium", streamMode: "auto" };
 const STEP = runningStep("write", "Writing scene 2 of chapter 5 «Scene 2»", { chapterNumber: 5, sceneNumber: 2 });
 

@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import { autopilotFacts, engineModule, filesUnder, openApp, reviewChoices, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
-import { capture, contrast, horizontalOverflow, overflowing, setTheme } from "./helpers/review-view";
+import { capture, contrast, overflowing, setTheme } from "./helpers/review-view";
 
 // The wildcards («Fuori dal coro») in a real browser, on a book kept on this device with GitHub out of reach and a stub provider: the page lists the fourteen
 // built-in voices, turns one off in the book, keeps a wildcard of the author's own in the account, and the page-aware Copilot creates «a provocateur who
@@ -417,18 +417,8 @@ test("the Copilot asks the provocateurs about the chapter it is on: the voices a
 
 // ─── The autopilot ─────────────────────────────────────────────────────────────────────────────────────
 
-const DESIGN = { id: "book-wildcards-design", repo: "e2e-local-wildcards-design", name: "The Glass Harbor" };
 const REVIEW = { id: "book-wildcards-review", repo: "e2e-local-wildcards-review", name: "The Glass Harbor" };
 const IDEA = "A harbor town built on glass hides a lie that the tide will tell.";
-
-/** A book with nothing but its description and its brief. */
-async function describedBook(): Promise<SeedBook> {
-  const { writeOutlineBrief } = await engineModule("index.js");
-  const { MemoryBookStore, seedBookFiles } = await engineModule("testing/index.js");
-  const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: DESIGN.name }));
-  await writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 200 });
-  return { ...DESIGN, files: store.toObject() };
-}
 
 /** A finished book, made in Node by the engine: one chapter closed at 8, the book judged 7.4 with two points, reviewed to 8. */
 async function reviewedBook(): Promise<SeedBook> {
@@ -446,7 +436,7 @@ async function reviewedBook(): Promise<SeedBook> {
     },
   };
   const session = new TestingAutopilotSession({ bookId: REVIEW.id, store, ai, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
-  await session.start({ options: { readers: false, specialists: false, readersOnPlan: false, pauseAfterPlan: false, review: { targetScore: 8 } } });
+  await session.start({ options: { readers: false, specialists: false, readersOnPlan: false, review: { targetScore: 8 } } });
   await session.waitForIdle();
   const done = await session.snapshot();
   if (done.state?.status !== "completed" || done.state.finalReview?.score !== 7.4) throw new Error(`The seed did not finish as it should: ${done.state?.status} ${done.state?.finalReview?.score} ${done.state?.lastError?.message ?? ""}`);
@@ -484,255 +474,6 @@ const openStep = async (group: ReturnType<Page["locator"]>, text: string) => {
   return step;
 };
 
-test("the design dialog asks the wildcards first: they read the plan before the director's review, the director triages, and the journal keeps it", async ({ page }) => {
-  test.setTimeout(240_000);
-  const github = watchGitHub(page);
-  const seeded = await describedBook();
-  const { openAi } = await seed(page, settingsOf(ai.url, [seeded]), [seeded]);
-  await openApp(page);
-  await page.goto("app/books", { waitUntil: "domcontentloaded" });
-  await waitForAiSettings(page, ai.url);
-
-  // «Design the book»: the room is off until the author asks for it; asked, the dialog says what a consultation adds.
-  const mark = ai.calls.length;
-  await page.goto(`app/books/${DESIGN.id}/planning/studio`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog", { name: "Design the book" });
-  await dialog.getByLabel("Chapters", { exact: true }).fill("1");
-  const room = dialog.getByRole("checkbox", { name: "The wildcards read the design first", exact: true });
-  await expect(room).not.toBeChecked();
-  await expect(dialog.locator("[data-design-wildcards-estimate]")).toHaveCount(0);
-  await room.check();
-  await expect(room).toHaveAccessibleDescription(/A pre-mortem before the director's first review[\s\S]*One consultation \(4 voices and the director's triage\): 5–10 AI calls/);
-  // On a phone, and at 320 px, the dialog has no sideways scroll; its new words are readable in both themes (WCAG 2.2 AA: 4.5).
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await overflowing(dialog), `what is wider than the dialog at ${width} px`).toEqual([]);
-    expect(await horizontalOverflow(dialog), `the dialog at ${width} px`).toBeLessThanOrEqual(0);
-  }
-  await page.setViewportSize({ width: 1280, height: 720 });
-  for (const theme of ["light", "dark"] as const) {
-    await setTheme(page, theme);
-    expect(await contrast(dialog.locator("[data-design-wildcards-estimate]")), `the estimate in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
-    expect(await contrast(dialog.getByText("The wildcards read the design first", { exact: true })), `the label in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
-  }
-  await setTheme(page, "light");
-  await capture(page, "wildcards-design-dialog", { prepare: async () => { await room.scrollIntoViewIfNeeded(); } });
-  await dialog.getByRole("button", { name: "Design 1 chapter", exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 20_000 });
-
-  // The design run: the room between the plan (and its readers) and the director's first review, once.
-  const facts = await waitForAutopilot(page, DESIGN.repo, ["paused"], 180_000);
-  expect(reviewChoices(facts.review), "the run's policy").toEqual({ wildcards: { design: true } });
-  const kinds = facts.done.map((step) => step.split(":")[0]);
-  expect(kinds.filter((kind) => kind === "wildcards"), facts.done.join(", ")).toHaveLength(1);
-  expect(kinds.indexOf("wildcards"), facts.done.join(", ")).toBeGreaterThan(kinds.lastIndexOf("plan"));
-  expect(kinds.indexOf("wildcards"), "right before the director's first review").toBe(kinds.indexOf("plan-review") - 1);
-  const tools = ai.calls.slice(mark).map((call) => call.tool);
-  expect(tools.filter((tool) => tool === "wildcard_ideas"), tools.join(", ")).toHaveLength(4);
-  expect(tools.filter((tool) => tool === "wildcard_triage")).toHaveLength(1);
-  expect(tools.indexOf("wildcard_triage")).toBeLessThan(tools.indexOf("design_review"));
-
-  // The journal of the room: the consultation, by the autopilot, about the plan, every idea decided by the director with its reason. No prose.
-  const [journal] = await filesUnder(page, DESIGN.repo, "bible/ideas.yml");
-  expect(journal?.text).toMatch(/by: autopilot\n\s+target:\n\s+kind: plan/);
-  expect(journal?.text).toContain("preset: pre-mortem");
-  expect(journal?.text).toMatch(/verdict: adopted[\s\S]*by: director/);
-  expect((await filesUnder(page, DESIGN.repo, "chapters/")).map((file) => file.path).filter((path) => !path.endsWith("/chapter.md")), "no prose").toEqual([]);
-
-  // The timeline, reached through the menu (the page keeps what the run said while it followed it): the step is the director's, in the group of the plan.
-  await page.locator(`a[href$="/app/books/${DESIGN.id}/autopilot"]`).first().click();
-  const plan = await openGroup(page, "plan");
-  await expect(plan).toContainText("The wildcards look at the design");
-  const step = await openStep(plan, "The wildcards look at the design");
-  await expect(step).toContainText("Wildcards (Fuori dal coro) · voices: 4 · ideas: 8 · accepted by the director: 2");
-  await capture(page, "wildcards-design-timeline", { prepare: async () => { await step.getByText(/^Wildcards \(Fuori dal coro\) · voices/).evaluate((element) => element.scrollIntoView({ block: "center" })); } });
-
-  expect(github, "no request went to GitHub").toEqual([]);
-  expect(openAi).toEqual([]);
-});
-
-test("the design dialog asks the wildcards before the pitches when the author ticks it: the creative room opens up the idea, and the Brainstormer's pitches read what the director accepted", async ({ page }) => {
-  test.setTimeout(240_000);
-  const github = watchGitHub(page);
-  const pitches: string[] = [];
-  const stub = await startProvider({ answers: { design_pitches: (user) => { pitches.push(user); return undefined; } } });
-  try {
-    const seeded = { ...(await describedBook()), id: "book-wildcards-pitches", repo: "e2e-local-wildcards-pitches" };
-    const { openAi } = await seed(page, settingsOf(stub.url, [seeded]), [seeded]);
-    await openApp(page);
-    await page.goto("app/books", { waitUntil: "domcontentloaded" });
-    await waitForAiSettings(page, stub.url);
-
-    // «Design the book» proposes pitches by default: the switch of the room before them is there, off; ticked, it says what a consultation adds.
-    await page.goto(`app/books/${seeded.id}/planning/studio`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
-    const dialog = page.getByRole("dialog", { name: "Design the book" });
-    await dialog.getByLabel("Chapters", { exact: true }).fill("1");
-    const room = dialog.getByRole("checkbox", { name: "The wildcards open up the idea before the pitches", exact: true });
-    await expect(room).not.toBeChecked();
-    await room.check();
-    await expect(room).toHaveAccessibleDescription(/Before the Brainstormer proposes the pitches[\s\S]*One consultation \(4 voices and the director's triage\): 5–10 AI calls/);
-    // The switch goes away with the pitches, and comes back with them.
-    await dialog.getByRole("checkbox", { name: "Propose alternative pitches first", exact: true }).uncheck();
-    await expect(room).toHaveCount(0);
-    await dialog.getByRole("checkbox", { name: "Propose alternative pitches first", exact: true }).check();
-    await expect(room).toBeChecked();
-    // On a phone, and at 320 px, the dialog has no sideways scroll; the words of the switch are readable in both themes (WCAG 2.2 AA: 4.5).
-    for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 844 });
-      expect(await overflowing(dialog), `what is wider than the dialog at ${width} px`).toEqual([]);
-      expect(await horizontalOverflow(dialog), `the dialog at ${width} px`).toBeLessThanOrEqual(0);
-    }
-    await page.setViewportSize({ width: 1280, height: 720 });
-    for (const theme of ["light", "dark"] as const) {
-      await setTheme(page, theme);
-      expect(await contrast(dialog.getByText("The wildcards open up the idea before the pitches", { exact: true })), `the label in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
-      expect(await contrast(dialog.locator("[data-design-wildcards-estimate]")), `the estimate in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
-    }
-    await setTheme(page, "light");
-    await dialog.getByRole("button", { name: "Design 1 chapter", exact: true }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
-
-    // The run: the room first, once, then the pitches, which read what the director accepted.
-    const facts = await waitForAutopilot(page, seeded.repo, ["paused"], 180_000);
-    expect(reviewChoices(facts.review), "the run's policy").toEqual({ wildcards: { pitches: true } });
-    const kinds = facts.done.map((step) => step.split(":")[0]);
-    expect(kinds.filter((kind) => kind === "wildcards"), facts.done.join(", ")).toHaveLength(1);
-    expect(kinds.indexOf("wildcards"), facts.done.join(", ")).toBe(kinds.indexOf("design-pitches") - 1);
-    expect(stub.asked.filter((tool) => tool === "wildcard_ideas"), stub.asked.join(", ")).toHaveLength(4);
-    expect(stub.asked.indexOf("wildcard_triage")).toBeLessThan(stub.asked.indexOf("design_pitches"));
-    expect(pitches).toHaveLength(1);
-    expect(pitches[0]).toContain("THE ROOM'S IDEAS THE DIRECTOR ACCEPTED (before the pitches):\nIDEAS ACCEPTED FROM THE ROOM (Fuori dal coro)");
-    const [journal] = await filesUnder(page, seeded.repo, "bible/ideas.yml");
-    expect(journal?.text).toContain("preset: creative-room");
-    expect(journal?.text).toContain("The author's idea (before the pitches)");
-    expect(github, "no request went to GitHub").toEqual([]);
-    expect(openAi).toEqual([]);
-  } finally {
-    await stub.close();
-  }
-});
-
-test("«Review the design» asks the wildcards first when the author ticks it: a pre-mortem of the design, triaged by the director, that the review of the chapters reads", async ({ page }) => {
-  test.setTimeout(240_000);
-  const github = watchGitHub(page);
-  const reviewed: string[] = [];
-  const stub = await startProvider({ answers: { design_chapter_review: (user) => { reviewed.push(user); return undefined; } } });
-  try {
-    const { serializeOutlineChapter, writeOutlineBrief } = await engineModule("index.js");
-    const { MemoryBookStore, seedBookFiles } = await engineModule("testing/index.js");
-    const store = new MemoryBookStore({
-      ...seedBookFiles({ chapters: 0, title: "The Glass Harbor" }),
-      "outline/chapters/001.md": serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira arrives at the glass harbor.", origin: "author" }),
-      "outline/chapters/002.md": serializeOutlineChapter({ number: 2, title: "The key", body: "Mira finds the key of the old vault.", origin: "author" }),
-    });
-    await writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 200 });
-    const seeded: SeedBook = { id: "book-wildcards-review-design", repo: "e2e-local-wildcards-review-design", name: "The Glass Harbor", files: store.toObject() };
-    const { openAi } = await seed(page, settingsOf(stub.url, [seeded]), [seeded]);
-    await openApp(page);
-    await page.goto("app/books", { waitUntil: "domcontentloaded" });
-    await waitForAiSettings(page, stub.url);
-
-    // «Review the design» in the Studio: the room is off until the author asks for it; asked, the part says what a consultation adds.
-    await page.goto(`app/books/${seeded.id}/planning/studio`, { waitUntil: "domcontentloaded" });
-    const card = page.getByRole("region", { name: "Review the design", exact: true });
-    const room = card.getByRole("checkbox", { name: "The wildcards read the design first", exact: true });
-    await expect(room).not.toBeChecked({ timeout: 30_000 });
-    await expect(card.locator("[data-design-wildcards-estimate]")).toHaveCount(0);
-    await room.check();
-    await expect(room).toHaveAccessibleDescription(/A pre-mortem before the review[\s\S]*One consultation \(4 voices and the director's triage\): 5–10 AI calls/);
-    // On a phone, and at 320 px, the part has no sideways scroll; its new words are readable in both themes (WCAG 2.2 AA: 4.5).
-    for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 844 });
-      expect(await overflowing(card), `what is wider than the part at ${width} px`).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `the page at ${width} px`).toBeLessThanOrEqual(0);
-    }
-    await page.setViewportSize({ width: 1280, height: 720 });
-    for (const theme of ["light", "dark"] as const) {
-      await setTheme(page, theme);
-      expect(await contrast(card.locator("[data-design-wildcards-estimate]")), `the estimate in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
-      expect(await contrast(card.getByText("The wildcards read the design first", { exact: true })), `the label in the ${theme} theme`).toBeGreaterThanOrEqual(4.5);
-    }
-    await setTheme(page, "light");
-    await capture(page, "wildcards-review-request", { prepare: async () => { await room.scrollIntoViewIfNeeded(); } });
-    await card.getByRole("button", { name: "Review the whole design", exact: true }).click();
-
-    // The review: the room first, once, then the chapters, which read what the director accepted. Nothing is designed or written.
-    const facts = await waitForAutopilot(page, seeded.repo, ["paused"], 180_000);
-    expect(reviewChoices(facts.review), "the run's policy").toEqual({ wildcards: { review: true } });
-    const kinds = facts.done.map((step) => step.split(":")[0]);
-    expect(kinds[0], facts.done.join(", ")).toBe("wildcards");
-    expect(kinds.filter((kind) => kind === "wildcards"), facts.done.join(", ")).toHaveLength(1);
-    expect(kinds).toContain("design-chapter-review");
-    expect(stub.asked.filter((tool) => tool === "wildcard_ideas"), stub.asked.join(", ")).toHaveLength(4);
-    expect(stub.asked.indexOf("wildcard_triage")).toBeLessThan(stub.asked.indexOf("design_chapter_review"));
-    expect(reviewed.length).toBeGreaterThan(0);
-    for (const user of reviewed) expect(user).toContain("THE ROOM'S IDEAS THE DIRECTOR ACCEPTED (before this review)");
-    const [journal] = await filesUnder(page, seeded.repo, "bible/ideas.yml");
-    expect(journal?.text).toContain("preset: pre-mortem");
-    expect(journal?.text).toContain("The design of the book (review on request)");
-    expect(journal?.text).toMatch(/verdict: adopted[\s\S]*by: director/);
-    expect((await filesUnder(page, seeded.repo, "chapters/")).map((file) => file.path).filter((path) => !path.endsWith("/chapter.md")), "no prose").toEqual([]);
-    expect(github, "no request went to GitHub").toEqual([]);
-    expect(openAi).toEqual([]);
-  } finally {
-    await stub.close();
-  }
-});
-
-test("the ideas of the room the director accepts before the first review of a design reach the Brainstormer's rewrite of the chapters that review asks", async ({ page }) => {
-  test.setTimeout(240_000);
-  const github = watchGitHub(page);
-  const rewrites: string[] = [];
-  let reviews = 0;
-  const stub = await startProvider({
-    answers: {
-      // The director asks for one change at its first review, and approves the design as rewritten.
-      design_review: () => (reviews += 1) === 1
-        ? { verdict: "revise", score: 6, summary: "Not yet.", strengths: [], changes: [{ chapterNumber: 1, instruction: "Raise the stakes." }], guidance: [], critical: [], counterProposal: "" }
-        : { verdict: "approve", score: 8.5, summary: "Now it holds.", strengths: ["The stakes"], changes: [], guidance: [], critical: [], counterProposal: "" },
-      chapter_design: (user) => { rewrites.push(user); return undefined; },
-    },
-  });
-  try {
-    const seeded = { ...(await describedBook()), id: "book-wildcards-rewrite", repo: "e2e-local-wildcards-rewrite" };
-    const { openAi } = await seed(page, settingsOf(stub.url, [seeded]), [seeded]);
-    await openApp(page);
-    await page.goto("app/books", { waitUntil: "domcontentloaded" });
-    await waitForAiSettings(page, stub.url);
-
-    // «Design the book» with the pre-mortem of the room, and nothing else that the design does besides designing the chapters.
-    await page.goto(`app/books/${seeded.id}/planning/studio`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Design the book with the autopilot", exact: true }).click({ timeout: 30_000 });
-    const dialog = page.getByRole("dialog", { name: "Design the book" });
-    await dialog.getByLabel("Chapters", { exact: true }).fill("1");
-    await dialog.getByRole("checkbox", { name: "The simulated readers read the design" }).uncheck();
-    for (const name of ["Propose alternative pitches first", "Review every chapter with its neighbours", "Analyse the whole structure", "Score the twelve criteria"]) await dialog.getByRole("checkbox", { name, exact: true }).uncheck();
-    const room = dialog.getByRole("checkbox", { name: "The wildcards read the design first", exact: true });
-    await room.check();
-    await expect(room).toHaveAccessibleDescription(/only the accepted ones go on, into its review and into the Brainstormer's rewrite of the chapters/);
-    await dialog.getByRole("button", { name: "Design 1 chapter", exact: true }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
-
-    // The plan, the room, the review that asks a change, the rewrite that reads the room's ideas with it, the review that approves.
-    const facts = await waitForAutopilot(page, seeded.repo, ["paused"], 180_000);
-    const kinds = facts.done.map((step) => step.split(":")[0]).filter((kind) => kind !== "concept");
-    expect(kinds, facts.done.join(", ")).toEqual(["plan", "wildcards", "plan-review", "plan", "plan-review"]);
-    expect(rewrites).toHaveLength(2);
-    expect(rewrites[0]).not.toContain("THE ROOM'S IDEAS");
-    expect(rewrites[1]).toContain("Revise the design of chapters 1-1 applying the director's changes:\n- Chapter 1: Raise the stakes.");
-    expect(rewrites[1]).toContain("THE ROOM'S IDEAS THE DIRECTOR ACCEPTED (before the review that asked these changes):\nIDEAS ACCEPTED FROM THE ROOM (Fuori dal coro)");
-    const { parseAutopilotState } = await engineModule("index.js");
-    const [stateFile] = await filesUnder(page, seeded.repo, "autopilot/state.json");
-    expect(parseAutopilotState(stateFile?.text).plan.revisionRoom, "gone with the notes once the revision is done").toBeUndefined();
-    expect(github, "no request went to GitHub").toEqual([]);
-    expect(openAi).toEqual([]);
-  } finally {
-    await stub.close();
-  }
-});
-
 test("a review of the book that stalls asks the room in the browser: two voices and the director's triage at the stall, the journal of the room, and what the run says of it", async ({ page }) => {
   test.setTimeout(240_000);
   const github = watchGitHub(page);
@@ -762,7 +503,6 @@ test("a review of the book that stalls asks the room in the browser: two voices 
     ["the intro", part.locator("p").first()],
     ["a hint", part.locator(`[id$='-wildcards-plateau-hint']`)],
     ["the name of a group of switches", part.locator("legend").first()],
-    ["a hint of the design", part.locator(`[id$='-wildcards-designPlateau-hint']`)],
     ["the note on the round for the whole book", part.locator("[data-wildcards-needs-book-round]")],
     ["the estimate", part.locator("[data-wildcards-estimate]")],
   ];

@@ -7,7 +7,7 @@ import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/autopilot/Card";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
-import { RULES_SERVER_VERSION, ruleErrorCode } from "@/autopilot/rules";
+import { ruleErrorCode } from "@/autopilot/rules";
 import type { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useRegisterPageSavePart } from "@/store/saveStore";
 
@@ -23,10 +23,9 @@ interface Editing {
 /**
  * The permanent rules of the autopilot (`state.constraints`), to change and to remove. Every change carries the rule as the author saw it,
  * so that one changed in the meantime (on another device, by an answer to the director) is never overwritten: the refusal says so in the
- * author's words, next to the rules, and the list is read again. A rule over the limit of the engine is never sent. On a personal server
- * that predates the editing of the rules (`readOnly`) they are only listed, with the way to update the server.
+ * author's words, next to the rules, and the list is read again. A rule over the limit of the engine is never sent.
  */
-export function RulesEditor({ bookId, rules, readOnly, busy, run, liveHref }: { bookId: string; rules: readonly string[]; readOnly: boolean; busy: boolean; run: RunAction; liveHref: string }) {
+export function RulesEditor({ bookId, rules, busy, run, liveHref }: { bookId: string; rules: readonly string[]; busy: boolean; run: RunAction; liveHref: string }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -74,7 +73,6 @@ export function RulesEditor({ bookId, rules, readOnly, busy, run, liveHref }: { 
   };
   useRegisterPageSavePart(`autopilot-rules:${bookId}`, {
     dirty: Boolean(editing && editing.text !== editing.original),
-    enabled: !readOnly,
     onSave: save,
   });
 
@@ -89,11 +87,6 @@ export function RulesEditor({ bookId, rules, readOnly, busy, run, liveHref }: { 
     <Card id="autopilot-rules" title={t("autopilot.config.sections.rules")} icon={<Scale className="h-4 w-4 text-primary" aria-hidden="true" />}>
       <div ref={section} className="space-y-3">
         <p className="text-sm text-muted-foreground">{t("autopilot.config.rules.description")}</p>
-        {readOnly && (
-          <p role="note" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-xs text-amber-800 dark:text-amber-300">
-            {t("autopilot.config.rules.oldServer", { version: RULES_SERVER_VERSION })} <Link className="inline-flex min-h-6 items-center font-medium underline underline-offset-4" to="/app/settings/server">{t("personalServer.title")}</Link>
-          </p>
-        )}
         {message && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-sm text-destructive">{message}</p>}
         {rules.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("autopilot.config.rules.empty")}</p>
@@ -130,29 +123,27 @@ export function RulesEditor({ bookId, rules, readOnly, busy, run, liveHref }: { 
                   ) : (
                     <>
                       <p data-rule-text className="whitespace-pre-wrap break-words text-sm">{rule}</p>
-                      {!readOnly && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            ref={(node) => { editButtons.current.set(index, node); }}
-                            size="sm"
-                            variant="outline"
-                            aria-label={t("autopilot.config.rules.editNamed", { number })}
-                            disabled={busy || editing !== null}
-                            onClick={() => { setMessage(null); setEditing({ index, original: rule, text: rule }); }}
-                          >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />{t("autopilot.config.rules.edit")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={t("autopilot.config.rules.removeNamed", { number })}
-                            disabled={busy || editing !== null}
-                            onClick={() => void remove(index, rule)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />{t("autopilot.config.rules.remove")}
-                          </Button>
-                        </div>
-                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          ref={(node) => { editButtons.current.set(index, node); }}
+                          size="sm"
+                          variant="outline"
+                          aria-label={t("autopilot.config.rules.editNamed", { number })}
+                          disabled={busy || editing !== null}
+                          onClick={() => { setMessage(null); setEditing({ index, original: rule, text: rule }); }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />{t("autopilot.config.rules.edit")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={t("autopilot.config.rules.removeNamed", { number })}
+                          disabled={busy || editing !== null}
+                          onClick={() => void remove(index, rule)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />{t("autopilot.config.rules.remove")}
+                        </Button>
+                      </div>
                     </>
                   )}
                 </li>

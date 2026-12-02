@@ -35,7 +35,7 @@ useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writ
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
 const AI = { id: "ai-1", name: "Fake", provider: "openai", endpoint: "http://127.0.0.1:9/v1", apiKey: "sk-test", chatModels: [{ id: "m", name: "m", capabilities: ["autopilot"] }] };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, review: { quality: TEST_REVIEW_QUALITY } };
 
 let locks: FakeLockRegistry;
 let local: MemoryBookStore;

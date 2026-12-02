@@ -20,7 +20,7 @@ const FAILURE_KEY: Record<Failure["kind"], string> = {
   "no-remote": "noRemote",
   "unrelated-histories": "unrelatedHistories",
   maintenance: "maintenance",
-  "feature-unavailable": "oldServer",
+  "feature-unavailable": "noGit",
   "book-missing": "bookMissing",
   forbidden: "forbidden",
   unreachable: "unreachable",

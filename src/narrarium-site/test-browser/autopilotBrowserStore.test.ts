@@ -33,7 +33,7 @@ test("the shared autopilot writes a book into the browser working copy as local 
   const store = createBrowserBookStore(book, "main");
   const ai = createFakeAutopilotAi();
   const session = new TestingAutopilotSession({ bookId: book.id, store, ai, host: "browser", hostLabel: "Browser · test", hostId: "device-test", retryDelayMs: 0 });
-  await session.start({ brief: { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  await session.start({ brief: { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
   await session.waitForIdle();
 
   const snapshot = await session.snapshot();

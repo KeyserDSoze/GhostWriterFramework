@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { OLD_SERVER_INFO } from "./helpers/fakeBookServer";
 
 const mocks = vi.hoisted(() => ({
   server: null as unknown as { verified: () => unknown },
@@ -171,27 +170,27 @@ describe("what the error panel offers for a run that stopped on a conflict with 
     expect(within(panel()).getAllByRole("button")[0].className).toMatch(/bg-primary/);
   });
 
-  it("tells the author to update a server that does not have the feature, and does not offer a button that could not work", () => {
+  it("says that a server without git cannot resolve them, with the way to its settings, and does not offer a button that could not work", () => {
     server.githubConflicts = false;
     show();
 
     expect(resolveEntry(panel())).toHaveLength(0);
-    expect(within(panel()).getByText(t("githubConflicts.oldServer.text"))).toBeInTheDocument();
-    expect(within(panel()).getByRole("link", { name: t("githubConflicts.oldServer.link") })).toHaveAttribute("href", "/app/settings/server");
+    expect(within(panel()).getByText(t("githubConflicts.noGit.text"))).toBeInTheDocument();
+    expect(within(panel()).getByRole("link", { name: t("githubConflicts.noGit.link") })).toHaveAttribute("href", "/app/settings/server");
     expect(server.calls).toEqual([]);
   });
 
   it("offers the button while it is not known what the server can do (it is connecting): the window finds out", () => {
     show({ server: "connecting" });
     expect(resolveEntry(panel())).toHaveLength(1);
-    expect(within(panel()).queryByText(t("githubConflicts.oldServer.text"))).not.toBeInTheDocument();
+    expect(within(panel()).queryByText(t("githubConflicts.noGit.text"))).not.toBeInTheDocument();
   });
 
-  it("knows an older server by its features, as it knows the one that has them", () => {
-    seedConflictedBook(server, { serverInfo: OLD_SERVER_INFO });
+  it("knows a server without git by its capabilities alone, whatever its version", () => {
+    seedConflictedBook(server, { serverInfo: { ...server.info(), serverVersion: "9.9.9", features: [] } });
     render(<MemoryRouter><ErrorPanel bookId={CONFLICT_BOOK.id} /></MemoryRouter>);
     expect(resolveEntry(panel())).toHaveLength(0);
-    expect(within(panel()).getByText(t("githubConflicts.oldServer.text"))).toBeInTheDocument();
+    expect(within(panel()).getByText(t("githubConflicts.noGit.text"))).toBeInTheDocument();
   });
 
   it("is not there for a run that did not stop, and not for a run that stopped for another reason", () => {
@@ -313,15 +312,15 @@ describe("what «Where it runs» says when the server says the book conflicts wi
     expect(document.querySelector("[data-github-conflicts-notice]")).toBeNull();
   });
 
-  it("tells the author to update a server that does not have the feature, instead of offering the button", () => {
+  it("says that a server without git cannot resolve them, instead of offering the button", () => {
     server.githubConflicts = false;
     showWhere();
 
     const notice = document.querySelector<HTMLElement>("[data-github-conflicts-notice]") as HTMLElement;
     expect(notice).toHaveTextContent(t("githubConflicts.notice.text", { count: 3 }));
     expect(within(notice).queryByRole("button", { name: t("githubConflicts.resolve") })).not.toBeInTheDocument();
-    expect(within(notice).getByText(t("githubConflicts.oldServer.text"))).toBeInTheDocument();
-    expect(within(notice).getByRole("link", { name: t("githubConflicts.oldServer.link") })).toBeInTheDocument();
+    expect(within(notice).getByText(t("githubConflicts.noGit.text"))).toBeInTheDocument();
+    expect(within(notice).getByRole("link", { name: t("githubConflicts.noGit.link") })).toBeInTheDocument();
   });
 
   it("is told to a screen reader as a note of its own, with an icon and words: the state is never only a colour", () => {

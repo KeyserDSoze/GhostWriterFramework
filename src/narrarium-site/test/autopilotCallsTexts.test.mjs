@@ -36,9 +36,8 @@ test("the Italian of the task view is written in Italian, not copied from Englis
 });
 
 test("the owner's words for the messages that are not recorded", () => {
-  assert.equal(callsEn.autopilot.calls.unavailable["server-outdated"], "This run's messages are not being recorded on this server: update it.");
   assert.equal(callsEn.autopilot.calls.unavailable["no-store"], "This run's messages are not recorded in this browser (private window?).");
-  for (const locale of [callsEn, callsIt]) for (const reason of ["server-outdated", "server-offline", "no-store", "recording-off"]) assert.ok(locale.autopilot.calls.unavailable[reason], reason);
+  for (const locale of [callsEn, callsIt]) for (const reason of ["server-offline", "no-store", "recording-off"]) assert.ok(locale.autopilot.calls.unavailable[reason], reason);
 });
 
 test("the texts of the task view are in their own files: not in the app entry, not in the autopilot bundle", () => {

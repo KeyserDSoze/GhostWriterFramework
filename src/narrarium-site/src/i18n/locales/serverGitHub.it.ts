@@ -4,7 +4,6 @@ export default {
     title: "Connessione a GitHub del server",
     intro: "Permette al tuo server personale di raggiungere da solo i tuoi libri su GitHub, anche con tutti i browser chiusi. Si collega una volta con la GitHub App di Narrarium: digiti un breve codice su github.com. Il server tiene un accesso suo, non una copia di quello di questo browser, e lo rinnova da solo.",
     tradeoff: "Il server tiene poi sul tuo computer un token della GitHub App finché lo lasci collegato. Raggiunge solo i repository su cui l'app è installata, e puoi scollegarlo da qui, dal pannello di amministrazione del server, o su GitHub (Impostazioni → Applicazioni).",
-    oldServer: "Questo server è troppo vecchio per collegarsi da solo a GitHub: aggiornalo per usarlo.",
     noSite: "Questa versione di Narrarium non ha una GitHub App configurata, quindi da qui il server non si può collegare a GitHub.",
     reading: "Leggo la connessione dal tuo server…",
     state: {

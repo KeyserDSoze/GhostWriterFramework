@@ -38,7 +38,7 @@ const GITHUB_BOOK: BookEntry = { ...BOOK, storageMode: "github", owner: "acme", 
 const SERVER_BOOK: BookEntry = { ...BOOK, autopilotHost: "server" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, review: { quality: TEST_REVIEW_QUALITY } };
 
 let runtime: BrowserAutopilotRuntime;
 let server: FakeBookServer;
@@ -68,7 +68,6 @@ function hold(): () => void {
   return gate.release;
 }
 
-const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const last = <T,>(items: readonly T[]): T | undefined => items[items.length - 1];
 const summary = (bookId = BOOK.id) => useAutopilotStore.getState().summaries[bookId];
 const feed = () => useAutopilotStore.getState().feed.map((entry) => entry.event);
@@ -216,7 +215,7 @@ describe("the pause of a run on the server", () => {
     server.running = true;
   });
 
-  it.each(["now", "after-step", "after-chapter", "cancel"] as const)("sends `%s` to a server that has the quick controls", async (mode) => {
+  it.each(["now", "after-step", "after-chapter", "cancel"] as const)("sends `%s` to the server", async (mode) => {
     await runtime.pause(BOOK.id, mode);
     expect(server.paused).toEqual([mode]);
     expect(useAutopilotStore.getState().views[BOOK.id].snapshot?.bookId).toBe(BOOK.id);
@@ -229,28 +228,18 @@ describe("the pause of a run on the server", () => {
     expect(useAutopilotStore.getState().views[BOOK.id].snapshot?.summary?.pausePending).toBeNull();
   });
 
-  it("refuses `after-chapter` and `cancel` for a server that predates them, and sends nothing: it would read them as `after-step`", async () => {
-    server.controls = false;
-    for (const mode of ["after-chapter", "cancel"] as const) {
-      const refused = await runtime.pause(BOOK.id, mode).catch((error: unknown) => error);
-      expect((refused as Error).name).toBe("AutopilotControlsUnsupportedError");
-      expect(runtime.describeError(refused)).toBe(t("autopilot.errors.controlsUnsupported", { version: "0.1.5" }));
-      expect(runtime.describeError(refused)).not.toBe("autopilot.errors.controlsUnsupported");
-    }
-    expect(server.paused).toEqual([]);
-    await runtime.pause(BOOK.id, "after-step");
-    await runtime.pause(BOOK.id, "now");
-    expect(server.paused).toEqual(["after-step", "now"]);
-  });
 });
 
 describe("the limits of a run on the server", () => {
   beforeEach(() => useBook(SERVER_BOOK));
 
-  it("hands them to the server with the start", async () => {
+  it("hands them to the server with the start, and no limit when the start asks for none", async () => {
     await runtime.start(BOOK.id, { limits: { steps: 3 } });
     expect(server.started).toEqual([{ limits: { steps: 3 } }]);
     expect(server.limits).toEqual({ steps: 3 });
+    server.stop();
+    await runtime.start(BOOK.id, { limits: { steps: 0 } });
+    expect(last(server.started)).toEqual({});
   });
 
   it("runOne('step') and runOne('chapter') start with one step, or one chapter, as the limit", async () => {
@@ -261,22 +250,6 @@ describe("the limits of a run on the server", () => {
     expect(last(server.started)).toEqual({ limits: { chapters: 1 } });
   });
 
-  it("does not start a run with a limit on a server that would ignore it: the run would not stop, and would go on spending", async () => {
-    server.controls = false;
-    const refused = await runtime.runOne(BOOK.id, "step").catch((error: unknown) => error);
-    expect((refused as Error).name).toBe("AutopilotControlsUnsupportedError");
-    expect(server.started).toEqual([]);
-    expect(server.running).toBe(false);
-    // Nothing of the book was handed over either: the server is checked before anything is sent to it.
-    expect(server.count("commitFiles")).toBe(0);
-    await expect(runtime.start(BOOK.id, { limits: { steps: 0 } })).resolves.toBeUndefined();
-  });
-
-  it("still starts a run without a limit on a server that predates the controls", async () => {
-    server.controls = false;
-    await runtime.start(BOOK.id);
-    expect(server.started).toEqual([{}]);
-  });
 });
 
 describe("the options that change while a run goes on", () => {
@@ -303,20 +276,12 @@ describe("the options that change while a run goes on", () => {
     await stopped();
   });
 
-  it("go to the server for a book it runs, when the server has the quick controls", async () => {
+  it("go to the server for a book it runs", async () => {
     useBook(SERVER_BOOK);
     await runtime.updateOptions(BOOK.id, { publishEvery: "chapter" });
     expect(server.optionsUpdated).toEqual([{ publishEvery: "chapter" }]);
     await runtime.updateOptions(BOOK.id, { publishEvery: null });
     expect(last(server.optionsUpdated)).toEqual({ publishEvery: null });
-  });
-
-  it("are not sent to a server that does not know them", async () => {
-    useBook(SERVER_BOOK);
-    server.controls = false;
-    const refused = await runtime.updateOptions(BOOK.id, { publishEvery: "step" }).catch((error: unknown) => error);
-    expect((refused as Error).name).toBe("AutopilotControlsUnsupportedError");
-    expect(server.optionsUpdated).toEqual([]);
   });
 
   it("are refused while another operation holds the book", async () => {

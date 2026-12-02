@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, type ServerInfo } from "narrarium-engine";
+import type { ServerInfo } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 
 const mocks = vi.hoisted(() => ({
@@ -35,12 +35,12 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { runningStep, seedRun } from "./helpers/autopilotBand";
 import { renderWithScaletta, scalettaFiles } from "./helpers/scaletta";
-import { RETRY_SERVER_INFO } from "./helpers/fakeBookServer";
+import { SERVER_INFO } from "./helpers/fakeBookServer";
 import { LOCAL_BOOK, makeRuntime, t } from "./helpers/quickCommands";
 
-// «Resume after a restart» in the «Retries» card of the configuration: a switch, off unless the author turns it on, shown only for a book that a personal
-// server runs when that server announces it, with what it does in one line; saved with the other settings, and alone through the live options while a run
-// goes on, as «Retry later» is.
+// «Resume after a restart» in the «Retries» card of the configuration: a switch, off unless the author turns it on, shown for every book that a personal
+// server runs (the server is current: nothing is asked of what it announces), with what it does in one line; saved with the other settings, and alone through
+// the live options while a run goes on, as «Retry later» is.
 
 /** A part of the configuration sits in its tab: the tab is shown before anything is looked for in it. */
 const choose = (tab: string) => fireEvent.click(screen.getByRole("tab", { name: t(`autopilot.config.tabs.${tab}`) }));
@@ -52,7 +52,8 @@ const panelOf = (tab: string) => {
 
 const SETTINGS = "/app/books/book-1/autopilot/settings";
 const SERVER_BOOK: BookEntry = { ...LOCAL_BOOK, autopilotHost: "server" };
-const AUTO_RESUME_INFO = { ...RETRY_SERVER_INFO, serverVersion: "0.1.11", engineVersion: "0.1.11", features: [...(RETRY_SERVER_INFO.features ?? []), SERVER_FEATURE_AUTOPILOT_AUTO_RESUME] } as ServerInfo;
+/** A personal server whose computer announces no capability: what the configuration offers does not depend on it. */
+const PLAIN_SERVER_INFO = { ...SERVER_INFO, features: [] } as ServerInfo;
 const LIVE = runningStep("write", "Writing scene 2 of chapter 5 «Scene 2»", { chapterNumber: 5, sceneNumber: 2 });
 
 function Page() {
@@ -71,8 +72,8 @@ const label = () => t("autopilot.config.autoResume.label");
 const toggle = () => card().getByRole("switch", { name: label() });
 const saveButton = () => screen.getByRole("button", { name: t("autopilot.setup.save") });
 
-/** A book that the personal server runs, the server announcing «Resume after a restart» (or, with `info`, what it announces). */
-function onServer(seed: Parameters<typeof seedRun>[0] = {}, info: ServerInfo = AUTO_RESUME_INFO) {
+/** A book that the personal server runs. */
+function onServer(seed: Parameters<typeof seedRun>[0] = {}, info: ServerInfo = PLAIN_SERVER_INFO) {
   mocks.book = SERVER_BOOK;
   seedRun({ book: SERVER_BOOK, status: "paused", server: "online", serverInfo: info, ...seed });
 }
@@ -118,15 +119,15 @@ describe("«Resume after a restart» in the configuration", () => {
     expect(mocks.runtime.updateOptions).not.toHaveBeenCalled();
   });
 
-  it("is not there for a book of this browser, nor for a server that does not announce it", async () => {
+  it("is not there for a book of this browser, and is there for every book a personal server runs, whatever the server announces", async () => {
     seedRun({ status: "paused" });
     const view = await renderWithScaletta(<Page />);
     expect(card().queryByRole("switch", { name: label() })).toBeNull();
     view.unmount();
-    onServer({}, RETRY_SERVER_INFO);
+    onServer({}, PLAIN_SERVER_INFO);
     await renderWithScaletta(<Page />);
     expect(card().getByRole("switch", { name: t("autopilot.config.retryLater.label") })).toBeEnabled();
-    expect(card().queryByRole("switch", { name: label() })).toBeNull();
+    expect(card().getByRole("switch", { name: label() })).toBeEnabled();
   });
 
   it("is saved with the other settings while the autopilot is stopped, true when it is turned on and false when it is turned off", async () => {

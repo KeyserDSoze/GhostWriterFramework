@@ -33,17 +33,11 @@ describe("the page a step leads to", () => {
     expect(target("scenes", { chapterNumber: 1 }, [])).toEqual({ href: "/app/books/book%201/planning#outline-chapter-1", kind: "synopsis", chapter: 1 });
   });
 
-  it("is the Synopsis for the concept and the plan, and the entry of the chapter for the design of one", () => {
+  it("is the Synopsis for the concept and the plan, and the entry of the chapter when the step names one", () => {
     for (const task of ["concept", "plan", "plan-review", "replan", "plan-reader"] as const) {
       expect(target(task), task).toEqual({ href: "/app/books/book%201/planning", kind: "synopsis" });
     }
-    expect(target("design-chapter-review", { chapterNumber: 4 })).toEqual({ href: "/app/books/book%201/planning#outline-chapter-4", kind: "synopsis", chapter: 4 });
-  });
-
-  it("is the Studio of the Synopsis for the pitches, the coherence, the room of the wildcards and «Review and complete»", () => {
-    for (const task of ["design-pitches", "design-pitch-review", "design-coherence", "wildcards", "design-complete", "design-complete-reader", "design-complete-review", "design-review-rewrite"] as const) {
-      expect(target(task, { chapterNumber: 2 }), task).toEqual({ href: "/app/books/book%201/planning/studio", kind: "studio" });
-    }
+    expect(target("summarize-imported", { chapterNumber: 4 })).toEqual({ href: "/app/books/book%201/planning#outline-chapter-4", kind: "synopsis", chapter: 4 });
   });
 
   it("is the step on the Autopilot page for the last judgement and for what has no page of its own, and when a chapter step does not say its chapter", () => {

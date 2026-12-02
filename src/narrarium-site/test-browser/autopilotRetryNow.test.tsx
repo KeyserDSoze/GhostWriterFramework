@@ -48,7 +48,7 @@ function waiting(retry: AutopilotRetryInfo, seed: RunSeed = {}) {
 function stopped({ kind = "provider", detail = DETAIL, longRetry, feed = [], book, code }: { kind?: AutopilotErrorKind; detail?: AutopilotErrorDetail; longRetry?: AutopilotLongRetry; feed?: AutopilotEvent[]; book?: BookEntry; code?: AutopilotLastErrorCode } = {}) {
   const log = attempts(1, kind, detail);
   return seedRun({
-    ...(book ? { book, server: "retry" as const } : {}),
+    ...(book ? { book, server: "online" as const } : {}),
     status: "error",
     activities: log,
     options: longRetry ? { longRetry } : {},
@@ -286,17 +286,9 @@ describe("the long wait of «Retry later» in the error panel", () => {
 });
 
 describe("a personal server", () => {
-  it("without «Retry now» shows no button, and the panel says why and that the autopilot tries again by itself", () => {
-    waiting(SHORT, { book: SERVER_BOOK, server: "online" });
+  it("skips the wait through the runtime, whatever it announces", async () => {
+    waiting(LONG, { book: SERVER_BOOK, server: "online" });
     showPanel();
-    expect(screen.queryByRole("button", { name: retryNamed() })).toBeNull();
-    expect(within(panel() as HTMLElement).getByText(t("autopilot.retry.oldServer", { version: "0.1.10" }))).toBeInTheDocument();
-  });
-
-  it("with it skips the wait through the runtime", async () => {
-    waiting(LONG, { book: SERVER_BOOK, server: "retry" });
-    showPanel();
-    expect(within(panel() as HTMLElement).queryByText(t("autopilot.retry.oldServer", { version: "0.1.10" }))).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: retryNamed() }));
     await waitFor(() => expect(mocks.runtime.retryNow).toHaveBeenCalledWith("book-1"));
   });
@@ -358,14 +350,14 @@ describe("a run that stopped", () => {
     expect(document.querySelector("[data-retry-suggest]")).toBeNull();
   });
 
-  it("does not suggest it when it is already on, nor on a personal server that does not have it", () => {
+  it("does not suggest it when it is already on, and suggests it for a book on the personal server as well", () => {
     stopped({ longRetry: POLICY });
     const first = showPanel();
     expect(document.querySelector("[data-retry-suggest]")).toBeNull();
     first.unmount();
     seedRun({ book: SERVER_BOOK, server: "online", status: "error", activities: attempts(1), statePatch: { lastError: { message: FAILURE, at: at(-55), task: "concept", activityId: "try-0", errorKind: "provider", errorDetail: DETAIL } } });
     showPanel();
-    expect(document.querySelector("[data-retry-suggest]")).toBeNull();
+    expect(document.querySelector("[data-retry-suggest]")).not.toBeNull();
   });
 
   it("suggests it in Italian", async () => {
@@ -440,13 +432,11 @@ describe("the band and the quick commands while the run waits", () => {
     expect(document.activeElement).toBe(band().getByRole("button", { name: quickName(t("autopilot.actions.pause")) }));
   });
 
-  it("have no «Retry now» for a book on a server without it, and the bar does not explain it: the panel does", () => {
+  it("have «Retry now» for a book on a personal server too", () => {
     mocks.book = SERVER_BOOK;
     waiting(SHORT, { book: SERVER_BOOK, server: "online" });
     render(<Page />);
-    expect(band().queryByRole("button", { name: retryNamed() })).toBeNull();
-    expect(band().queryByText(t("autopilot.retry.oldServer", { version: "0.1.10" }))).toBeNull();
-    expect(screen.getAllByText(t("autopilot.retry.oldServer", { version: "0.1.10" }))).toHaveLength(1);
+    expect(band().getByRole("button", { name: retryNamed() })).toBeEnabled();
   });
 
   it("are in Italian", async () => {

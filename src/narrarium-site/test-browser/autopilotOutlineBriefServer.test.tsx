@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, type ServerInfo } from "narrarium-engine";
+import type { ServerInfo } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 
 const mocks = vi.hoisted(() => ({
@@ -33,24 +33,17 @@ import { AutopilotSettingsPage } from "@/pages/AutopilotSettingsPage";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
-import { runningStep, seedRun } from "./helpers/autopilotBand";
+import { seedRun } from "./helpers/autopilotBand";
 import { renderWithScaletta, scalettaFiles } from "./helpers/scaletta";
-import { OLD_SERVER_INFO, RETRY_SERVER_INFO } from "./helpers/fakeBookServer";
-import { OUTLINE_BRIEF_NOTICE_ID } from "@/autopilot/outlineBrief";
 import { LOCAL_BOOK, makeRuntime, t } from "./helpers/quickCommands";
 
-// «Resume after a restart» in the «Retries» card of the configuration: a switch, off unless the author turns it on, shown only for a book that a personal
-// server runs when that server announces it, with what it does in one line; saved with the other settings, and alone through the live options while a run
-// goes on, as «Retry later» is.
-
-// A personal server that predates the length of the book from its Scaletta (`autopilot-outline-brief`) plans twelve chapters and ignores the outline:
-// the configuration says so in an alert, and Start, Resume and Save are disabled with that reason. A server that announces it, and a book that this
-// browser keeps, are unaffected.
+// A book that a personal server runs is configured, saved and started from its Scaletta as any book: the server is current, so the configuration asks nothing of what it
+// announces, shows no alert about it, and never disables Start, Resume or Save for it.
 
 const SETTINGS = "/app/books/book-1/autopilot/settings";
 const SERVER_BOOK: BookEntry = { ...LOCAL_BOOK, autopilotHost: "server" };
-const CURRENT_INFO = { ...RETRY_SERVER_INFO, features: [...(RETRY_SERVER_INFO.features ?? []), SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF] } as ServerInfo;
-const alertText = () => t("autopilot.errors.outlineBriefUnsupported", { version: "0.1.13" });
+/** A personal server that announces no feature at all: it is the current one, and nothing depends on what it announces. */
+const SERVER_INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.2.0", engineVersion: "0.2.0", serverId: "server-1", label: "Home server", git: true, features: [] } as ServerInfo;
 
 function Page() {
   return (
@@ -66,10 +59,10 @@ function Page() {
 const resumeButton = () => screen.getByRole("button", { name: t("autopilot.actions.resume") });
 const saveButton = () => screen.getByRole("button", { name: t("autopilot.setup.save") });
 
-/** A book that the personal server runs, paused, with what the server announces. */
-function onServer(info: ServerInfo) {
+/** A book that the personal server runs, paused. */
+function onServer() {
   mocks.book = SERVER_BOOK;
-  seedRun({ book: SERVER_BOOK, status: "paused", server: "online", serverInfo: info });
+  seedRun({ book: SERVER_BOOK, status: "paused", server: "online", serverInfo: SERVER_INFO });
 }
 
 beforeAll(async () => {
@@ -93,53 +86,34 @@ afterEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-describe("a personal server older than the length of the book from its Scaletta", () => {
-  it("shows the alert in English, and disables Resume and Save with that reason, described by the alert", async () => {
-    onServer(OLD_SERVER_INFO);
-    await renderWithScaletta(<Page />);
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent(alertText());
-    expect(alert.id).toBe(OUTLINE_BRIEF_NOTICE_ID);
-    expect(resumeButton()).toBeDisabled();
-    expect(resumeButton()).toHaveAttribute("aria-describedby", OUTLINE_BRIEF_NOTICE_ID);
-    expect(saveButton()).toBeDisabled();
-    expect(saveButton()).toHaveAttribute("aria-describedby", OUTLINE_BRIEF_NOTICE_ID);
-    expect(mocks.runtime.start).not.toHaveBeenCalled();
-    expect(mocks.runtime.configure).not.toHaveBeenCalled();
-  });
-
-  it("says the same thing in Italian", async () => {
+describe("the configuration of a book that a personal server runs", () => {
+  it("shows no alert about the server, and offers Resume and Save, in English and in Italian", async () => {
+    onServer();
+    const view = await renderWithScaletta(<Page />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(resumeButton()).toBeEnabled();
+    expect(resumeButton()).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(screen.getByRole("tab", { name: t("autopilot.config.tabs.review") }));
+    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.specialists") }));
+    expect(saveButton()).toBeEnabled();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
+    view.unmount();
     await i18n.changeLanguage("it");
-    onServer(OLD_SERVER_INFO);
-    await renderWithScaletta(<Page />);
-    expect(screen.getByRole("alert")).toHaveTextContent(t("autopilot.errors.outlineBriefUnsupported", { version: "0.1.13" }));
-    expect(alertText()).toMatch(/Sinossi/);
-    expect(alertText()).toMatch(/Impostazioni → Server personale/);
-    expect(resumeButton()).toBeDisabled();
-  });
-
-  it("is unaffected for a server that announces it: no alert, and Resume and Save are as they were", async () => {
-    onServer(CURRENT_INFO);
+    onServer();
     await renderWithScaletta(<Page />);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(resumeButton()).toBeEnabled();
-    expect(resumeButton()).not.toHaveAttribute("aria-describedby", OUTLINE_BRIEF_NOTICE_ID);
   });
 
-  it("disables Start for a book that has not started yet, with the same reason", async () => {
+  it("offers Start for a book that has not started yet, and starts it", async () => {
     mocks.book = SERVER_BOOK;
-    seedRun({ book: SERVER_BOOK, noState: true, server: "online", serverInfo: OLD_SERVER_INFO });
+    seedRun({ book: SERVER_BOOK, noState: true, server: "online", serverInfo: SERVER_INFO });
     await renderWithScaletta(<Page />);
     const start = screen.getByRole("button", { name: t("autopilot.actions.start") });
-    expect(start).toBeDisabled();
-    expect(start).toHaveAttribute("aria-describedby", OUTLINE_BRIEF_NOTICE_ID);
-    expect(mocks.runtime.start).not.toHaveBeenCalled();
-  });
-
-  it("is unaffected for a book that this browser keeps", async () => {
-    seedRun({ status: "paused" });
-    await renderWithScaletta(<Page />);
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(resumeButton()).toBeEnabled();
+    expect(start).toBeEnabled();
+    expect(start).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(start);
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledTimes(1));
   });
 });

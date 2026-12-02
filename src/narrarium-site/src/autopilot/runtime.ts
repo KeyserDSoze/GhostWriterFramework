@@ -2,9 +2,8 @@ import { AUTOPILOT_LOCK_PREFIX } from "@/branches/locks";
 import {
   AutopilotBusyError,
   AutopilotSession,
+  AutopilotStartError,
   ServerRequestError,
-  asksReviewBookRound,
-  asksReviewTargets,
   isRevisionCampaignErrorCode,
   pendingPlanningGate,
   pickAiRuntimeConfig,
@@ -15,10 +14,6 @@ import {
   remoteBookStore,
   resolveAiCandidates,
   runnerActivity,
-  serverHasCalls,
-  serverSupportsReviewBookRound,
-  serverSupportsGitHubConnection,
-  serverSupportsReviewTargets,
   syncBookStores,
   type AiPort,
   type AskDirectorResult,
@@ -28,11 +23,7 @@ import {
   type AutopilotSnapshot,
   type ContinueQualityReviewInput,
   type BookCorrectionsDecision,
-  type DesignPitchChoice,
-  type DesignProposalsDecision,
-  type DesignProposalsResult,
   type EvaluationTarget,
-  type FindingDecisionInput,
   type FrozenAction,
   type FrozenChangeKind,
   type FrozenStatus,
@@ -44,7 +35,6 @@ import {
   type ReviseAnnotationsInput,
   type ReviseChaptersInput,
   type RevisionCampaignResult,
-  type ServerInfo,
   type ResolveGithubConflictsRequest,
   type ResolveGithubConflictsResponse,
   type ServerBookStorage,
@@ -72,15 +62,9 @@ import { pageEnding, setLocalRuns } from "@/autopilot/localRuns";
 import { autoResumeOn, decideResume, forgetRun, interruptedRuns, noteResume, recentResumes, rememberRun, rememberStep, type ResumeDecision, type ResumeIntent } from "@/autopilot/resume";
 import { wireBrowserCalls } from "@/autopilot/calls/wire";
 import { PLAN_FULL_LIST_LIMIT } from "@/autopilot/planWindow";
-import { AutopilotControlsUnsupportedError, hasRunLimit, serverHasQuickControls, type PauseCommand, type RunOneKind } from "@/autopilot/quickControls";
-import { AutopilotRulesUnsupportedError, serverEditsRules } from "@/autopilot/rules";
-import { AutopilotFrozenUnsupportedError, frozenErrorCode, serverHasFrozenChapters } from "@/autopilot/frozenChapters";
-import { AutopilotDesignCompleteUnsupportedError, serverHasDesignComplete } from "@/autopilot/designComplete";
-import { AutopilotAnnotationsUnsupportedError, AutopilotCampaignRefusedError, AutopilotOutlineApplyUnsupportedError, AutopilotReviewBookRoundUnsupportedError, AutopilotReviewTargetsUnsupportedError, AutopilotReviewUnsupportedError, campaignRefusal, serverHasAnnotations, serverHasOutlineApply } from "@/autopilot/campaign";
-import { serverHasReviewBook } from "@/autopilot/reviewPolicy";
-import { AutopilotDesignRefusedError, AutopilotDesignReviewUnsupportedError, designRefusal, designRefusalText } from "@/autopilot/designReview";
-import { serverHasDesignReview } from "@/outline/designReviewModel";
-import { AutopilotRetryUnsupportedError, serverHasRetry } from "@/autopilot/retry";
+import { hasRunLimit, type PauseCommand, type RunOneKind } from "@/autopilot/quickControls";
+import { frozenErrorCode } from "@/autopilot/frozenChapters";
+import { AutopilotCampaignRefusedError, campaignRefusal } from "@/autopilot/campaign";
 import { assertGithubConflicts, githubConflictFiles, isGithubConflict, noteGithubConflict } from "@/autopilot/githubConflictsServer";
 import { RefreshCoordinator } from "@/autopilot/refreshCoordinator";
 import { ServerAddressError, validateServerAddress } from "@/autopilot/serverAddress";
@@ -278,7 +262,8 @@ export function describeAutopilotError(error: unknown): string {
   if (error instanceof ServerAddressError) return i18n.t(`personalServer.address.${error.reason}`);
   if (error instanceof AutopilotBusyError) return i18n.t("autopilot.errors.busy", { label: error.runnerLabel });
   if (error instanceof AutopilotCampaignRefusedError) return i18n.t(`autopilot.campaign.errors.${error.code}`);
-  if (error instanceof AutopilotDesignRefusedError) return designRefusalText(error);
+  // A start on a book without a description begins with its overview: when that cannot be prepared, the engine says why (the server answers 409 with the code).
+  if ((error instanceof AutopilotStartError || error instanceof ServerRequestError) && error.code === "no_description") return i18n.t("autopilot.errors.noDescription", { detail: error.message });
   const frozenCode = frozenErrorCode(error);
   if (frozenCode) return i18n.t(`autopilot.frozen.errors.${frozenCode}`);
   if (error instanceof ServerRequestError) {
@@ -756,15 +741,7 @@ export class BrowserAutopilotRuntime {
     if (!options.afterRestart && !options.acknowledgePlanningGate && !options.continueQualityReview) {
       const snapshot = await this.refresh(bookId, { join: true }).catch(() => null);
       const state = snapshot?.state ?? null;
-      const standalonePlanning = options.design !== undefined
-        || options.merge !== undefined
-        || options.solutions !== undefined
-        || options.resolve !== undefined
-        || options.editorial !== undefined
-        || Boolean(state?.editorial?.runs.length)
-        || Boolean(state?.merge)
-        || Boolean(state?.design && !state.design.endedAt)
-        || Boolean(state?.design?.reviewing || state?.design?.solving);
+      const standalonePlanning = options.editorial !== undefined || Boolean(state?.editorial?.runs.length);
       if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
       if (state && pendingPlanningGate(state)) {
         useQualityReviewStore.getState().close();
@@ -876,13 +853,11 @@ export class BrowserAutopilotRuntime {
     if (budgetsApply(bookId)) await this.refresh(bookId, { join: true }).catch(() => null);
     const startOptions = startWithBudgets(book, requested, overrun);
     if (autopilotHostOf(book) === "server") {
-      // Check the server before the book's changes are handed to it, and before a limit is asked of one that would not stop at it.
-      const { info } = await this.requireServer();
+      // Check the server before the book's changes are handed to it.
+      await this.requireServer();
       const { afterRestart: _local, ...options } = startOptions;
       const { limits, ...unlimited } = options;
       const limited = hasRunLimit(limits);
-      if (limited && !serverHasQuickControls(info)) throw new AutopilotControlsUnsupportedError();
-      if (options.options?.longRetry !== undefined && !serverHasRetry(info)) throw new AutopilotRetryUnsupportedError();
       await this.syncNow(book.id, { push: true, throwOnError: true });
       const { client } = await this.requireServer();
       this.applySnapshot(bookId, await client.startAutopilot(book.id, limited ? options : unlimited));
@@ -972,8 +947,7 @@ export class BrowserAutopilotRuntime {
   /**
    * Pause the run: `now` abandons the request in flight, `after-step` lets the step finish, `after-chapter` goes on to the end of the
    * chapter in progress, and `cancel` takes back a pause that waits. Never held back by an operation in progress: pausing is how the author
-   * stops an expensive run. A run of another tab is commanded through that tab; on the server, a server that predates the quick controls
-   * would take `after-chapter` for `after-step` and `cancel` for a pause, so those are not sent to it.
+   * stops an expensive run. A run of another tab is commanded through that tab.
    */
   async pause(bookId: string, mode: PauseCommand): Promise<void> {
     const book = findBook(bookId);
@@ -981,8 +955,7 @@ export class BrowserAutopilotRuntime {
     // switch is taken back first, so that it does not start the autopilot on the other side after the author stopped it.
     if ((mode === "now" || mode === "cancel") && this.handovers.plan(bookId)?.phase === "armed") await this.handovers.cancel(bookId);
     if (autopilotHostOf(book) === "server") {
-      const { client, info } = await this.requireServer();
-      if ((mode === "after-chapter" || mode === "cancel") && !serverHasQuickControls(info)) throw new AutopilotControlsUnsupportedError();
+      const { client } = await this.requireServer();
       this.applySnapshot(bookId, await client.pauseAutopilot(book.id, mode));
       return;
     }
@@ -1009,14 +982,12 @@ export class BrowserAutopilotRuntime {
   /**
    * «Retry now»: end the wait before the next attempt of a failed step (a quick retry, or a restart of «Retry later»), so that the attempt starts
    * at once. Answers whether a wait was skipped: `false` when nothing waited (the wait was already over, or nothing runs), which is no error. Like a
-   * pause it is never held back by an operation in progress. A run of another tab is asked through that tab; a server that predates the route is
-   * not asked at all.
+   * pause it is never held back by an operation in progress. A run of another tab is asked through that tab.
    */
   async retryNow(bookId: string): Promise<boolean> {
     const book = findBook(bookId);
     if (autopilotHostOf(book) === "server") {
-      const { client, info } = await this.requireServer();
-      if (!serverHasRetry(info)) throw new AutopilotRetryUnsupportedError();
+      const { client } = await this.requireServer();
       const { skipped, ...snapshot } = await client.retryNow(book.id);
       this.applySnapshot(bookId, snapshot);
       return skipped;
@@ -1030,18 +1001,13 @@ export class BrowserAutopilotRuntime {
   /**
    * Change where the book is published, whether the run pauses after every chapter, what to do with a changed frozen chapter and «Retry later»,
    * also while the run goes on: it takes hold from the next step, or the next chapter (`longRetry` when a step has failed; `null` turns it off, and
-   * stops a run that waits for it). A book run by the server needs a server that has the quick controls, and «Retry later» one that has it too; one
-   * run by another tab of this browser is changed through that tab, which says it to the others.
+   * stops a run that waits for it). A book run by another tab of this browser is changed through that tab, which says it to the others.
    */
   updateOptions(bookId: string, options: AutopilotLiveOptions): Promise<void> {
     return this.operations.run(bookId, "configure", async () => {
       const book = findBook(bookId);
       if (autopilotHostOf(book) === "server") {
-        const { client, info } = await this.requireServer();
-        if (!serverHasQuickControls(info)) throw new AutopilotControlsUnsupportedError();
-        // A server that predates the frozen chapters refuses the whole request for a key it does not know.
-        if (options.frozenEdits !== undefined && !serverHasFrozenChapters(info)) throw new AutopilotFrozenUnsupportedError();
-        if (options.longRetry !== undefined && !serverHasRetry(info)) throw new AutopilotRetryUnsupportedError();
+        const { client } = await this.requireServer();
         this.applySnapshot(bookId, await client.updateOptions(book.id, options));
         return;
       }
@@ -1111,9 +1077,7 @@ export class BrowserAutopilotRuntime {
     return this.operations.run(bookId, "configure", async () => {
       const book = findBook(bookId);
       if (autopilotHostOf(book) === "server") {
-        const { client, info } = await this.requireServer();
-        // «Retry later» goes only to a server that has it (the engine's client would refuse it, in its own words).
-        if (options.options?.longRetry !== undefined && !serverHasRetry(info)) throw new AutopilotRetryUnsupportedError();
+        const { client } = await this.requireServer();
         useAutopilotStore.getState().patchView(bookId, { snapshot: await client.configureAutopilot(book.id, options) });
         return;
       }
@@ -1125,14 +1089,13 @@ export class BrowserAutopilotRuntime {
   /**
    * Change the text of the permanent rule at `index`, also while a run goes on (the run merges it when its step ends). `expectedText` is the
    * rule as the author saw it: a rule that changed in the meantime is never overwritten, and the refusal carries the engine's code
-   * (`rule_changed`, `rule_not_found`, `rule_too_long`, `rule_duplicate`, `rule_empty`). A server that predates the rules is not asked.
+   * (`rule_changed`, `rule_not_found`, `rule_too_long`, `rule_duplicate`, `rule_empty`).
    */
   updateRule(bookId: string, index: number, text: string, expectedText: string): Promise<void> {
     return this.operations.run(bookId, "configure", async () => {
       const book = findBook(bookId);
       if (autopilotHostOf(book) === "server") {
-        const { client, info } = await this.requireServer();
-        if (!serverEditsRules(info)) throw new AutopilotRulesUnsupportedError();
+        const { client } = await this.requireServer();
         this.applySnapshot(bookId, await client.updateRule(book.id, index, text, expectedText));
         return;
       }
@@ -1143,13 +1106,12 @@ export class BrowserAutopilotRuntime {
 
   /**
    * The changes of the frozen chapters of the book (and of the outline of its written chapters), with what can be done with each: the engine's
-   * `frozenStatus`, which also refreshes the count the summary shows. A personal server that predates the frozen chapters is not asked.
+   * `frozenStatus`, which also refreshes the count the summary shows.
    */
   async frozenStatus(bookId: string): Promise<FrozenStatus> {
     const book = findBook(bookId);
     if (autopilotHostOf(book) === "server") {
-      const { client, info } = await this.requireServer();
-      if (!serverHasFrozenChapters(info)) throw new AutopilotFrozenUnsupportedError();
+      const { client } = await this.requireServer();
       return client.frozenStatus(book.id);
     }
     return this.localSession(book, resolveBookBranch(book)).frozenStatus();
@@ -1165,8 +1127,6 @@ export class BrowserAutopilotRuntime {
     return this.operations.run(bookId, "frozen", async () => {
       const book = findBook(bookId);
       if (autopilotHostOf(book) === "server") {
-        const { info } = await this.requireServer();
-        if (!serverHasFrozenChapters(info)) throw new AutopilotFrozenUnsupportedError();
         await this.handToServer(book);
         const { client } = await this.requireServer();
         const status = await client.resolveFrozenChange(book.id, number, action, options);
@@ -1198,8 +1158,6 @@ export class BrowserAutopilotRuntime {
     return this.operations.run(bookId, "frozen", async () => {
       const book = findBook(bookId);
       if (autopilotHostOf(book) === "server") {
-        const { info } = await this.requireServer();
-        if (!serverHasFrozenChapters(info)) throw new AutopilotFrozenUnsupportedError();
         await this.handToServer(book);
         const { client } = await this.requireServer();
         await client.freezeChapter(book.id, slug, frozen);
@@ -1219,8 +1177,7 @@ export class BrowserAutopilotRuntime {
   /**
    * Revise these chapters now, for this reason, in order, then go on with the plan: the engine's campaign (`reviseChapters`), the Synopsis applied to the book. It is
    * recorded also while a run goes on (the run takes it at its next step); a book run by another tab of this browser records it through that tab; on the personal server
-   * the author's latest edits are handed to it first (it checks the campaign against its own copy of the book), a server that predates the campaigns is not asked, and what
-   * it wrote comes back. A refusal of the engine, here or there, is an `AutopilotCampaignRefusedError` with its code. Nothing is started: `start` does it.
+   * the author's latest edits are handed to it first (it checks the campaign against its own copy of the book), and what it wrote comes back. A refusal of the engine, here or there, is an `AutopilotCampaignRefusedError` with its code. Nothing is started: `start` does it.
    */
   reviseChapters(bookId: string, input: ReviseChaptersInput): Promise<RevisionCampaignResult> {
     return this.operations.run(bookId, "campaign", () => this.campaignCommand(bookId, { type: "revise-chapters", input }));
@@ -1228,7 +1185,7 @@ export class BrowserAutopilotRuntime {
 
   /**
    * Review the finished book again to a target score: the engine's campaign of reason `review-target` (`reviewBook`), with the caps it is given (the options' own). The
-   * same ways as `reviseChapters`; a personal server that predates it is not asked (`AutopilotReviewUnsupportedError`). Nothing is started: `start` does it.
+   * same ways as `reviseChapters`. Nothing is started: `start` does it.
    */
   reviewBook(bookId: string, input: ReviewBookInput): Promise<RevisionCampaignResult> {
     return this.operations.run(bookId, "campaign", () => this.campaignCommand(bookId, { type: "review-book", input }));
@@ -1236,81 +1193,18 @@ export class BrowserAutopilotRuntime {
 
   /**
    * Decide about the corrections of the whole book that wait for the author (a review whose book-level round asks first): the ones chosen are carried out by the next run, the
-   * others are left out. The same ways as `reviseChapters`; a personal server that predates the round is not asked (`AutopilotReviewBookRoundUnsupportedError`). Nothing is started:
-   * `start` does it.
+   * others are left out. The same ways as `reviseChapters`. Nothing is started: `start` does it.
    */
   decideBookCorrections(bookId: string, decision: BookCorrectionsDecision): Promise<RevisionCampaignResult> {
     return this.operations.run(bookId, "campaign", () => this.campaignCommand(bookId, { type: "decide-book-corrections", input: decision }));
   }
 
   /**
-   * Have the autopilot rewrite the passages the author marked: the engine's campaign of reason `annotations` (`reviseAnnotations`). The same ways as `reviseChapters`; a personal
-   * server that does not announce `autopilot-annotations` is not asked (`AutopilotAnnotationsUnsupportedError`). Nothing is started: `start` does it.
+   * Have the autopilot rewrite the passages the author marked: the engine's campaign of reason `annotations` (`reviseAnnotations`). The same ways as `reviseChapters`. Nothing
+   * is started: `start` does it.
    */
   reviseAnnotations(bookId: string, input: ReviseAnnotationsInput): Promise<RevisionCampaignResult> {
     return this.operations.run(bookId, "campaign", () => this.campaignCommand(bookId, { type: "revise-annotations", input }));
-  }
-
-  /**
-   * Choose the pitch the book is designed from, among the alternatives the design proposed. Saved at once, here or on the personal server (the author's latest edits are handed to
-   * it first, and what it wrote comes back); a server that predates the reviews of a design is not asked (`AutopilotDesignReviewUnsupportedError`); a refusal of the engine is an
-   * `AutopilotDesignRefusedError` with its code. Nothing is started: `start` does it.
-   */
-  chooseDesignPitch(bookId: string, input: DesignPitchChoice): Promise<void> {
-    return this.operations.run(bookId, "campaign", () => this.designCommand(bookId, { type: "choose", input }));
-  }
-
-  /** Decide about a finding of the analysis of the design: ask the autopilot to fix it, take it, say it is not a problem, or take the decision back. The same ways as `chooseDesignPitch`. */
-  decideDesignFinding(bookId: string, input: FindingDecisionInput): Promise<void> {
-    return this.operations.run(bookId, "campaign", () => this.designCommand(bookId, { type: "decide", input }));
-  }
-
-  private async designCommand(bookId: string, command: { type: "choose"; input: DesignPitchChoice } | { type: "decide"; input: FindingDecisionInput }): Promise<void> {
-    const book = findBook(bookId);
-    try {
-      if (autopilotHostOf(book) === "server") {
-        const { info } = await this.requireServer();
-        if (!serverHasDesignReview(info)) throw new AutopilotDesignReviewUnsupportedError();
-        await this.handToServer(book);
-        const { client } = await this.requireServer();
-        this.applySnapshot(bookId, command.type === "choose" ? await client.chooseDesignPitch(book.id, command.input) : await client.decideDesignFinding(book.id, command.input));
-        await this.bringFromServer(book, client);
-      } else {
-        const session = this.localSession(book, resolveBookBranch(book));
-        if (command.type === "choose") await session.chooseDesignPitch(command.input);
-        else await session.decideDesignFinding(command.input);
-      }
-      await this.refresh(bookId);
-    } catch (error) {
-      throw designRefusal(error);
-    }
-  }
-
-  /**
-   * Apply the proposals of «Review and complete» the author chose: the engine's `applyDesignProposals`, one commit. The same ways as `reviseChapters`: a book run by another
-   * tab of this browser is asked through that tab; on the personal server the author's latest edits are handed to it first, a server that predates «Review and complete» is
-   * not asked (`AutopilotDesignCompleteUnsupportedError`), and what it wrote comes back. Nothing is started.
-   */
-  applyDesignProposals(bookId: string, decision: DesignProposalsDecision): Promise<DesignProposalsResult> {
-    return this.operations.run(bookId, "campaign", async () => {
-      const book = findBook(bookId);
-      if (autopilotHostOf(book) === "server") {
-        const { info } = await this.requireServer();
-        if (!serverHasDesignComplete(info)) throw new AutopilotDesignCompleteUnsupportedError();
-        await this.handToServer(book);
-        const { client } = await this.requireServer();
-        const result = await client.applyDesignProposals(book.id, decision);
-        await this.bringFromServer(book, client);
-        await this.refresh(bookId);
-        return result;
-      }
-      const session = this.localSession(book, resolveBookBranch(book));
-      const result = !session.running && await this.lockHeldElsewhere(book.id)
-        ? await this.relay(book.id, { type: "apply-design-proposals", input: decision }) as DesignProposalsResult
-        : await session.applyDesignProposals(decision);
-      await this.refresh(bookId);
-      return result;
-    });
   }
 
   /** Cancel the chapters of the campaign that wait (the one being worked finishes): they are left for the author. The same ways as `reviseChapters`. */
@@ -1322,15 +1216,6 @@ export class BrowserAutopilotRuntime {
     const book = findBook(bookId);
     try {
       if (autopilotHostOf(book) === "server") {
-        const { info } = await this.requireServer();
-        // Each command needs the feature of its campaign; a cancel, any campaign the server has.
-        if (command.type === "review-book" && !serverHasReviewBook(info)) throw new AutopilotReviewUnsupportedError();
-        if (command.type === "review-book" && asksReviewTargets(command.input) && !serverSupportsReviewTargets(info)) throw new AutopilotReviewTargetsUnsupportedError();
-        if (command.type === "review-book" && asksReviewBookRound(command.input) && !serverSupportsReviewBookRound(info)) throw new AutopilotReviewBookRoundUnsupportedError();
-        if (command.type === "decide-book-corrections" && !serverSupportsReviewBookRound(info)) throw new AutopilotReviewBookRoundUnsupportedError();
-        if (command.type === "revise-annotations" && !serverHasAnnotations(info)) throw new AutopilotAnnotationsUnsupportedError();
-        if (command.type === "revise-chapters" && !serverHasOutlineApply(info)) throw new AutopilotOutlineApplyUnsupportedError();
-        if (command.type === "cancel-campaign" && !serverHasOutlineApply(info) && !serverHasReviewBook(info)) throw new AutopilotOutlineApplyUnsupportedError();
         await this.handToServer(book);
         const { client } = await this.requireServer();
         const result = command.type === "revise-chapters" ? await client.reviseChapters(book.id, command.input)
@@ -1376,8 +1261,7 @@ export class BrowserAutopilotRuntime {
     return this.operations.run(bookId, "configure", async () => {
       const book = findBook(bookId);
       if (autopilotHostOf(book) === "server") {
-        const { client, info } = await this.requireServer();
-        if (!serverEditsRules(info)) throw new AutopilotRulesUnsupportedError();
+        const { client } = await this.requireServer();
         this.applySnapshot(bookId, await client.removeRule(book.id, index, expectedText));
         return;
       }
@@ -1458,7 +1342,7 @@ export class BrowserAutopilotRuntime {
     const session = this.sessions.get(bookId)?.session;
     if (!session?.running) return;
     try {
-      let result: boolean | RevisionCampaignResult | DesignProposalsResult | undefined;
+      let result: boolean | RevisionCampaignResult | undefined;
       if (command.type === "pause") {
         session.pause(command.mode);
         this.notePause(bookId, command.mode);
@@ -1475,7 +1359,6 @@ export class BrowserAutopilotRuntime {
       else if (command.type === "decide-book-corrections") result = await session.decideBookCorrections(command.input);
       else if (command.type === "revise-annotations") result = await session.reviseAnnotations(command.input);
       else if (command.type === "cancel-campaign") result = await session.cancelRevisionCampaign();
-      else if (command.type === "apply-design-proposals") result = await session.applyDesignProposals(command.input);
       else await session.intervene(command.input);
       this.post({ kind: "command-result", id, ok: true, ...(result === undefined ? {} : { result }) });
     } catch (error) {
@@ -1567,12 +1450,11 @@ export class BrowserAutopilotRuntime {
 
   /**
    * The server's own connection to GitHub, as the server says it now. It is asked where a card that shows it (or the choice of how a book signs in to GitHub) is on screen, never when a page
-   * mounts. A server that does not announce the feature (`server-github-connection`) is not asked: the status is `null` and nothing is sent. The status holds only what is public (the code to type,
-   * the dates, the account's name, a problem code): never a token.
+   * mounts. The status holds only what is public (the code to type, the dates, the account's name, a problem code): never a token.
    */
-  async readServerGitHub(): Promise<ServerGitHubConnection | null> {
-    const { client, info } = await this.requireServer();
-    const status = serverSupportsGitHubConnection(info) ? await client.githubConnection() : null;
+  async readServerGitHub(): Promise<ServerGitHubConnection> {
+    const { client } = await this.requireServer();
+    const status = await client.githubConnection();
     useAutopilotStore.getState().setServer({ githubConnection: status });
     return status;
   }
@@ -1948,12 +1830,11 @@ export class BrowserAutopilotRuntime {
   }
 
   /**
-   * The finished tasks of the books that run on the personal server are copied to this device (it keeps the messages of every book, whoever ran it), when the server announces
-   * the records: once the server is attached, to catch up with what ran while this browser was away, and when a run ends. Only the tab that follows the server does it. A copy that
+   * The finished tasks of the books that run on the personal server are copied to this device (it keeps the messages of every book, whoever ran it): once the server is
+   * attached, to catch up with what ran while this browser was away, and when a run ends. Only the tab that follows the server does it. A copy that
    * fails is the next one's to finish; a book whose recording is off on this device is left alone.
    */
-  private copyHostedCalls(api: NarrariumServerClient, info: Pick<ServerInfo, "features">, reason: "open" | "run-ended", only?: string): void {
-    if (!serverHasCalls(info)) return;
+  private copyHostedCalls(api: NarrariumServerClient, reason: "open" | "run-ended", only?: string): void {
     const hosted = settings().books.filter((book) => autopilotHostOf(book) === "server" && (only === undefined || book.id === only));
     for (const book of hosted) void copyServerCalls(book.id, api, reason).catch(() => undefined);
   }
@@ -1961,8 +1842,8 @@ export class BrowserAutopilotRuntime {
   /** A run of a book on the server ended: its tasks are copied once the server has saved them. */
   private async copyCallsAfterRun(bookId: string): Promise<void> {
     try {
-      const { client, info } = await this.connect({});
-      this.copyHostedCalls(client, info, "run-ended", bookId);
+      const { client } = await this.connect({});
+      this.copyHostedCalls(client, "run-ended", bookId);
     } catch {
       // The next time the server is attached it catches up.
     }
@@ -2018,7 +1899,7 @@ export class BrowserAutopilotRuntime {
           if (!signal.aborted) this.publish(stream, { updates });
         }).catch(() => undefined);
         this.applyServerBooks(books);
-        this.copyHostedCalls(client, info, "open");
+        this.copyHostedCalls(client, "open");
         if (connectedBefore) this.afterReconnect(stream, heardBefore, books);
         connectedBefore = true;
         lost = true;
@@ -2130,7 +2011,7 @@ export class BrowserAutopilotRuntime {
         if (active) throw new AutopilotOperationBusyError("moveToServer", active.kind);
       },
       inspect: (bookId) => this.inspectRun(bookId),
-      prepareMove: (bookId, to, options) => this.prepareHandoverMove(bookId, to, options.limits, options.consent),
+      prepareMove: (bookId, to, options) => this.prepareHandoverMove(bookId, to, options.consent),
       pause: (bookId, mode) => this.pause(bookId, mode),
       waitUntilStopped: (bookId, signal, since) => this.waitUntilStopped(bookId, signal, since),
       move: (bookId, to, consent) => this.moveForHandover(bookId, to, consent),
@@ -2152,16 +2033,15 @@ export class BrowserAutopilotRuntime {
   }
 
   /**
-   * Check, before a run is paused for it, that the book can go to the other side. The server proves its identity, keeps the limit of a run when
-   * one is asked, and holds what a run on it needs: the AI configuration and, for a GitHub book, the token. A handover never sends a secret by
+   * Check, before a run is paused for it, that the book can go to the other side. The server proves its identity, and holds what a run on it
+   * needs: the AI configuration and, for a GitHub book, the token. A handover never sends a secret by
    * itself, so what the server lacks is for the author to give, in the flow of "Where it runs": that flow puts the consent in the plan (`consent`),
    * and what it covers is sent when the book moves. A consent that covers nothing the book can send (a GitHub book without a usable token) is refused here, not after the step.
    */
-  private async prepareHandoverMove(bookId: string, to: HandoverSide, limits: boolean, consent?: HandoverConsent): Promise<void> {
+  private async prepareHandoverMove(bookId: string, to: HandoverSide, consent?: HandoverConsent): Promise<void> {
     const book = findBook(bookId);
-    const { client, info } = await this.requireServer();
+    const { client } = await this.requireServer();
     if (to !== "server") return;
-    if (limits && !serverHasQuickControls(info)) throw new AutopilotControlsUnsupportedError();
     if (consent?.sendAiConfiguration !== true && (await client.aiStatus()).configured !== true) throw new HandoverConsentError("ai");
     if (bookStorageMode(book) === "github") {
       const store = useAutopilotStore.getState();
@@ -2169,7 +2049,6 @@ export class BrowserAutopilotRuntime {
       if (consent?.githubAuth === "connection" || (consent?.sendGitHubToken !== true && known?.githubAuth === "connection")) {
         // The book signs in with the server's own GitHub connection (the author chose it, or the server already holds the book that way): it must be connected now, and no token is needed
         // there. The browser still needs a token of its own to publish the book before it moves.
-        if (!serverSupportsGitHubConnection(info)) throw new HandoverConsentError("github-connection");
         const status = await client.githubConnection();
         useAutopilotStore.getState().setServer({ githubConnection: status });
         if (status.state !== "connected") throw new HandoverConsentError("github-connection");
@@ -2244,8 +2123,8 @@ export class BrowserAutopilotRuntime {
             if (!snapshot.running && !view.busyInAnotherTab) {
               const end = lastRunEnd(bookId);
               const heard = end && end.at >= since ? end : undefined;
-              // What the run announced as it ended is how it ended: a download of the book can have been read while it ended, and a server that
-              // predates the fix calls the stop of a pause an interruption in it. The download tells only when the end was not heard.
+              // What the run announced as it ended is how it ended: a download of the book can have been read while it ended. The download tells
+              // only when the end was not heard.
               return finish(() => resolve(heard
                 ? { status: heard.status, message: heard.message, ...(heard.code ? { code: heard.code } : {}) }
                 : { status: snapshot.state?.status ?? null, message: snapshot.state?.message ?? null }));

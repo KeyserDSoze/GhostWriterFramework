@@ -5,7 +5,6 @@ import { ChevronDown, CircleHelp, Loader2, Pause, Play, Plus, SkipForward, Squar
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { QUICK_CONTROLS_SERVER_VERSION } from "@/autopilot/quickControls";
 import { scalettaHref } from "@/autopilot/pageRoute";
 import type { RetryWait } from "@/autopilot/retry";
 import type { QuickModel } from "@/components/autopilot/quick/model";
@@ -65,8 +64,6 @@ function Running({ model, trailing }: { model: QuickModel; trailing?: ReactNode 
   const explained = unreachable ? ids.remote : undefined;
   // The pause after the step is already asked for: asking again changes nothing, and the button says it waits.
   const waitingForStep = pausePending === "after-step";
-  const old = !model.serverControls;
-  const tooOld = t("autopilot.quick.serverTooOld", { version: QUICK_CONTROLS_SERVER_VERSION });
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="inline-flex">
@@ -98,18 +95,18 @@ function Running({ model, trailing }: { model: QuickModel; trailing?: ReactNode 
             <DropdownMenuItem className={MENU_ITEM} disabled={waitingForStep} onSelect={() => void commands.pause("after-step")}>
               <MenuText label={t("autopilot.quick.run.pauseStep")} hint={waitingForStep ? t("autopilot.quick.run.pauseAsked") : undefined} disabled={waitingForStep} />
             </DropdownMenuItem>
-            <DropdownMenuItem className={MENU_ITEM} disabled={old || pausePending !== null} onSelect={() => void commands.pause("after-chapter")}>
-              <MenuText label={t("autopilot.quick.run.pauseChapter")} hint={old ? tooOld : pausePending !== null ? t("autopilot.quick.run.pauseAsked") : undefined} disabled={old || pausePending !== null} />
+            <DropdownMenuItem className={MENU_ITEM} disabled={pausePending !== null} onSelect={() => void commands.pause("after-chapter")}>
+              <MenuText label={t("autopilot.quick.run.pauseChapter")} hint={pausePending !== null ? t("autopilot.quick.run.pauseAsked") : undefined} disabled={pausePending !== null} />
             </DropdownMenuItem>
             {pausePending !== null && (
-              <DropdownMenuItem className={MENU_ITEM} disabled={old} onSelect={() => void commands.cancelPause()}>
-                <MenuText label={t("autopilot.quick.run.pauseCancel")} hint={old ? tooOld : undefined} disabled={old} />
+              <DropdownMenuItem className={MENU_ITEM} onSelect={() => void commands.cancelPause()}>
+                <MenuText label={t("autopilot.quick.run.pauseCancel")} />
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {model.wait && model.serverRetry && <RetryNow model={model} wait={model.wait} pause={pauseButton} explained={explained} />}
+      {model.wait && <RetryNow model={model} wait={model.wait} pause={pauseButton} explained={explained} />}
       <Button
         size="sm"
         variant="ghost"
@@ -173,8 +170,6 @@ function Stopped({ model, profileHintId, runExtra, trailing }: { model: QuickMod
       </div>
     );
   }
-  const old = !model.serverControls;
-  const tooOld = t("autopilot.quick.serverTooOld", { version: QUICK_CONTROLS_SERVER_VERSION });
   const blocked = acting || noAi;
   // A run that never started is started, not resumed: the card of the page of every book says it (the page of the book has its own invitation).
   const starting = variant === "hub" && summary.status === "idle";
@@ -195,11 +190,11 @@ function Stopped({ model, profileHintId, runExtra, trailing }: { model: QuickMod
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className={MENU_CONTENT}>
-            <DropdownMenuItem className={MENU_ITEM} disabled={old} onSelect={() => void commands.runOne("step")}>
-              <MenuText label={t("autopilot.quick.run.step")} hint={old ? tooOld : undefined} disabled={old} />
+            <DropdownMenuItem className={MENU_ITEM} onSelect={() => void commands.runOne("step")}>
+              <MenuText label={t("autopilot.quick.run.step")} />
             </DropdownMenuItem>
-            <DropdownMenuItem className={MENU_ITEM} disabled={old} onSelect={() => void commands.runOne("chapter")}>
-              <MenuText label={t("autopilot.quick.run.chapter")} hint={old ? tooOld : undefined} disabled={old} />
+            <DropdownMenuItem className={MENU_ITEM} onSelect={() => void commands.runOne("chapter")}>
+              <MenuText label={t("autopilot.quick.run.chapter")} />
             </DropdownMenuItem>
             <DropdownMenuItem className={MENU_ITEM} onSelect={() => void commands.resume()}>
               <MenuText label={t("autopilot.quick.run.untilStopped")} />

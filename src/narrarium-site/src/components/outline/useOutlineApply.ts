@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { chapterFilePath, summarizeCampaign, type AutopilotCampaignSummary, type AutopilotState, type ChapterFreeze, type ReviseChaptersInput } from "narrarium-engine";
-import { AutopilotOutlineApplyUnsupportedError, serverHasOutlineApply } from "@/autopilot/campaign";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
@@ -22,18 +21,14 @@ export interface OutlineApplyOptions {
 }
 
 /**
- * «Apply to the book» on the Synopsis page: whether it can be done here (a personal server that predates the campaigns cannot), what the panel shows (`model`, with
+ * «Apply to the book» on the Synopsis page: what the panel shows (`model`, with
  * the records of the frozen chapters read when it opens), the campaign that goes on (the live summary of the run when there is one, else the state's), and the two
  * commands, through the autopilot's runtime: apply (record the choices, then start the autopilot unless it runs) and cancel the chapters that wait.
  */
 export function useOutlineApply({ book, source, view, state, written, refresh }: OutlineApplyOptions) {
   const bookId = book?.id;
-  const server = book?.autopilotHost === "server";
   const { run, busy } = useAutopilotActions(bookId);
-  const serverInfo = useAutopilotStore((store) => store.server.info);
   const live = useAutopilotStore((store) => (bookId ? store.summaries[bookId] ?? null : null));
-  const [refused, setRefused] = useState(false);
-  const unsupported = server && ((serverInfo !== null && !serverHasOutlineApply(serverInfo)) || refused);
   const fresher = live && (!state || live.updatedAt >= state.updatedAt);
   const running = (fresher ? live.status : state?.status) === "running";
   const going: AutopilotCampaignSummary | null = (fresher ? live.campaign : summarizeCampaign(state?.campaign, state?.options)) ?? null;
@@ -74,12 +69,6 @@ export function useOutlineApply({ book, source, view, state, written, refresh }:
     void loadAutopilotRuntime().then((runtime) => runtime.refresh(bookId, { join: true })).catch(() => undefined);
   }, [open, bookId]);
 
-  const refusedHere = useCallback((error: unknown) => {
-    if (!(error instanceof AutopilotOutlineApplyUnsupportedError)) return false;
-    setRefused(true);
-    return true;
-  }, []);
-
   const apply = useCallback(async (input: ReviseChaptersInput, start: boolean): Promise<boolean> => {
     const done = await run("answer", async (runtime, id) => {
       await runtime.reviseChapters(id, input);
@@ -88,16 +77,16 @@ export function useOutlineApply({ book, source, view, state, written, refresh }:
       const after = useAutopilotStore.getState().views[id];
       if (after?.snapshot?.running || after?.busyInAnotherTab) return;
       await runtime.start(id);
-    }, undefined, refusedHere);
+    });
     await refresh();
     return done;
-  }, [run, refresh, refusedHere]);
+  }, [run, refresh]);
 
   const cancel = useCallback(async (): Promise<boolean> => {
-    const done = await run("answer", (runtime, id) => runtime.cancelRevisionCampaign(id), undefined, refusedHere);
+    const done = await run("answer", (runtime, id) => runtime.cancelRevisionCampaign(id));
     await refresh();
     return done;
-  }, [run, refresh, refusedHere]);
+  }, [run, refresh]);
 
   return {
     open,
@@ -107,7 +96,6 @@ export function useOutlineApply({ book, source, view, state, written, refresh }:
     campaign,
     otherCampaign,
     running,
-    unsupported,
     busy: busy !== null,
     apply,
     cancel,

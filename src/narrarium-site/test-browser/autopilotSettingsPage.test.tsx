@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutopilotRuleError, SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, ServerRequestError, serializeOutlineBook, serializeOutlineChapter, type ServerInfo } from "narrarium-engine";
+import { AutopilotRuleError, ServerRequestError, serializeOutlineBook, serializeOutlineChapter, type ServerInfo } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 import { serializeOutlineBrief } from "@/autopilot/outlineBrief";
 import { formatWhole } from "@/autopilot/runEstimateFormat";
@@ -52,7 +52,8 @@ const ROOT = "/app/books/book-1";
 const SETTINGS = `${ROOT}/autopilot/settings`;
 const LIVE = runningStep("write", "Writing scene 2 of chapter 5 «Scene 2»", { chapterNumber: 5, sceneNumber: 2 });
 const RULES = ["Keep the tone ironic.", "Never name the ledger before chapter 9."];
-const RULES_INFO = { ...SERVER_INFO, serverVersion: "0.1.6", features: [SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES] } as ServerInfo;
+/** A personal server that announces no feature at all: it is the current one, and the configuration asks nothing of what it announces. */
+const PLAIN_SERVER_INFO = { ...SERVER_INFO, features: [] } as ServerInfo;
 const IDEA = "A harbor built on glass.";
 const SYNOPSIS = "Chapter 1: the wall cracks.\nChapter 2: the council lies.";
 
@@ -285,7 +286,6 @@ describe("the review, the save and the reset", () => {
     choose("review");
     const review = panel("review");
     for (const key of ["readers", "readersOnPlan", "specialists", "pauseAfterEachChapter", "fillOutline"]) expect(within(review).getByRole("switch", { name: t(`autopilot.setup.${key}`) }), key).toBeInTheDocument();
-    expect(within(review).queryByRole("switch", { name: t("autopilot.setup.pauseAfterPlan") })).not.toBeInTheDocument();
     for (const key of ["maxReaders", "chaptersPerRun"]) expect(within(review).getByLabelText(t(`autopilot.setup.${key}`)), key).toBeInTheDocument();
     // The card of the review is a chunk of its own: its fields are there once it is drawn.
     expect(await within(review).findByLabelText(t("autopilot.review.target.label"))).toBeInTheDocument();
@@ -492,14 +492,14 @@ describe("while the autopilot runs", () => {
     expect(mocks.runtime.updateOptions).not.toHaveBeenCalled();
   });
 
-  it("changes nothing during a run on a personal server that predates it, and says to update it", () => {
+  it("changes during a run on a personal server what it changes during any run, whatever the server announces", () => {
     const book = { ...LOCAL_BOOK, autopilotHost: "server" as const };
     mocks.book = book;
-    seedRun({ book, status: "running", running: true, live: { activity: LIVE }, server: "old" });
+    seedRun({ book, status: "running", running: true, live: { activity: LIVE }, server: "online", serverInfo: PLAIN_SERVER_INFO });
     render(<Page />);
-    expect(screen.getByText(t("autopilot.errors.controlsUnsupported", { version: "0.1.5" }))).toBeInTheDocument();
+    expect(screen.getByText(t("autopilot.config.runningNote"))).toBeInTheDocument();
     choose("review");
-    expect(screen.getByRole("switch", { name: t("autopilot.setup.pauseAfterEachChapter") })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: t("autopilot.setup.pauseAfterEachChapter") })).toBeEnabled();
   });
 });
 
@@ -587,25 +587,14 @@ describe("the permanent rules", () => {
     }
   });
 
-  it("can be changed on a personal server that knows how", () => {
+  it("can be changed on a personal server, whatever it announces", () => {
     const book = { ...LOCAL_BOOK, autopilotHost: "server" as const };
     mocks.book = book;
-    withRules({ book, server: "online" });
-    useAutopilotStore.setState((state) => ({ server: { ...state.server, info: RULES_INFO } }));
+    withRules({ book, server: "online", serverInfo: PLAIN_SERVER_INFO });
     render(<Page />);
     expect(edit(1)).toBeEnabled();
-  });
-
-  it("are only read on a personal server that cannot change them yet, which the page says to update", () => {
-    const book = { ...LOCAL_BOOK, autopilotHost: "server" as const };
-    mocks.book = book;
-    withRules({ book, server: "online" });
-    render(<Page />);
-    expect(within(rules()).getByText(RULES[0])).toBeInTheDocument();
-    expect(within(rules()).queryByRole("button", { name: /Edit|Remove/ })).not.toBeInTheDocument();
-    const note = within(rules()).getByText(new RegExp(t("autopilot.config.rules.oldServer", { version: "0.1.6" }).slice(0, 40)));
-    expect(note).toHaveTextContent("0.1.6");
-    expect(within(rules()).getByRole("link", { name: t("personalServer.title") })).toHaveAttribute("href", "/app/settings/server");
+    expect(remove(1)).toBeEnabled();
+    expect(within(rules()).queryByRole("link", { name: t("personalServer.title") })).toBeNull();
   });
 
   it("say how to give one when there are none", () => {

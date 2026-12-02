@@ -14,7 +14,7 @@ test.setTimeout(240_000);
 
 const BOOK = { id: "book-round", repo: "e2e-local-round", name: "The Glass Harbor" };
 // The book is approved at 8: every chapter has more, the book as a whole has less.
-const OPTIONS = { readers: false, specialists: false, readersOnPlan: false, pauseAfterPlan: false, review: { targetScore: 8 } };
+const OPTIONS = { readers: false, specialists: false, readersOnPlan: false, review: { targetScore: 8 } };
 const POINTS = ["major: The ending is not earned — Plant its setup earlier", "next step: Tighten the middle chapters"];
 
 /** The director: approves every chapter at 9 the moment it is asked, and judges the book as `votes` says (the last one for every judgement after it). */

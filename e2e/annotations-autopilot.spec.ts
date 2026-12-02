@@ -10,7 +10,7 @@ test.use({ serviceWorkers: "block" });
 test.setTimeout(240_000);
 
 const BOOK = { id: "book-notes-run", repo: "e2e-local-notes-run", name: "The Glass Harbor" };
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const AT = "2026-11-25T10:00:00.000Z";
 
 async function finishedBook(): Promise<SeedBook> {

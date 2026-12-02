@@ -378,10 +378,8 @@ export async function loadBookStructure(
   const canonPrefixes = ["characters", "locations", "factions", "items", "timelines", "secrets"];
   const canonPaths = allPaths.filter((p) => p.endsWith(".md") && canonPrefixes.some((prefix) => p.startsWith(`${prefix}/`)));
   const chapterMdPaths = allPaths.filter((p) => /^chapters\/[^/]+\/chapter\.md$/.test(p));
-  const paragraphPaths = allPaths.filter((p) => /^chapters\/[^/]+\/\d{3}(?:-[^/]+)?\.md$/.test(p) && !p.includes("/drafts/"));
-  const paragraphArtifactPaths = allPaths.filter((p) =>
-    /^(?:drafts\/[^/]+|chapters\/[^/]+\/drafts|scripts\/[^/]+)\/[^/]+\.md$/.test(p),
-  );
+  const paragraphPaths = allPaths.filter((p) => /^chapters\/[^/]+\/\d{3}(?:-[^/]+)?\.md$/.test(p));
+  const paragraphArtifactPaths = allPaths.filter((p) => /^(?:drafts|scripts)\/[^/]+\/\d{3}(?:-[^/]+)?\.md$/.test(p));
   const notePaths = allPaths.filter((p) => /^notes\/[^/]+\.md$/.test(p));
   const personaPaths = allPaths.filter((p) => /^personas\/[^/]+\.md$/.test(p));
   const ghostwriterPaths = allPaths.filter((p) => /^ghostwriters\/[^/]+\.md$/.test(p));
@@ -442,8 +440,8 @@ export async function loadBookStructure(
     const folderPaths = allPaths.filter((p) => p.startsWith(`${folder}/`));
 
     const paragraphFiles = folderPaths
-      // Match 001.md OR 001-any-name.md, but not chapter.md / writing-style.md
-      .filter((p) => /\/\d{3}(?:-[^/]+)?\.md$/.test(p) && !p.includes("/drafts/"))
+      // The scenes are the chapter's own 001.md or 001-any-name.md (not chapter.md, writing-style.md, nor anything in a subfolder).
+      .filter((p) => /^chapters\/[^/]+\/\d{3}(?:-[^/]+)?\.md$/.test(p))
       .sort();
 
     const paragraphs: Paragraph[] = paragraphFiles.map((p) => {
@@ -468,9 +466,7 @@ export async function loadBookStructure(
       };
     });
 
-    const draftPath = allPaths.includes(`drafts/${slug}/chapter.md`)
-      ? `drafts/${slug}/chapter.md`
-      : folderPaths.find((p) => p.endsWith("draft.md"));
+    const draftPath = allPaths.includes(`drafts/${slug}/chapter.md`) ? `drafts/${slug}/chapter.md` : undefined;
     const imagePromptPath = `assets/chapters/${slug}/primary.md`;
 
     return {
@@ -1040,7 +1036,6 @@ export async function renameParagraphWithCompanions(
   const exactMoves = new Map<string, string>([
     [oldParagraph.path, newParagraphPath],
     [`drafts/${chapterSlug}/${oldSlug}.md`, `drafts/${chapterSlug}/${newSlug}.md`],
-    [`${normalizedChapterPath}/drafts/${oldSlug}.md`, `${normalizedChapterPath}/drafts/${newSlug}.md`],
     [`scripts/${chapterSlug}/${oldSlug}.md`, `scripts/${chapterSlug}/${newSlug}.md`],
     [`evaluations/paragraphs/${chapterSlug}/${oldSlug}.md`, `evaluations/paragraphs/${chapterSlug}/${newSlug}.md`],
     [buildParagraphAuditPath(chapterSlug, oldSlug), buildParagraphAuditPath(chapterSlug, newSlug)],
@@ -1130,10 +1125,7 @@ export async function renameParagraphWithCompanions(
       ...oldParagraph,
       title: titleFromFrontmatter(finalContent, generatedNameLabel(newSlug) ?? slugToTitle(newSlug)),
       path: newParagraphPath,
-      draftPath: movedExistingPath(oldParagraph.draftPath) ?? firstMoved([
-        `drafts/${chapterSlug}/${oldSlug}.md`,
-        `${normalizedChapterPath}/drafts/${oldSlug}.md`,
-      ]),
+      draftPath: movedExistingPath(oldParagraph.draftPath) ?? firstMoved([`drafts/${chapterSlug}/${oldSlug}.md`]),
       scriptPath: movedExistingPath(oldParagraph.scriptPath) ?? firstMoved([`scripts/${chapterSlug}/${oldSlug}.md`]),
       evaluationPath: movedExistingPath(oldParagraph.evaluationPath) ?? firstMoved([`evaluations/paragraphs/${chapterSlug}/${oldSlug}.md`]),
       auditPath: movedExistingPath(oldParagraph.auditPath) ?? firstMoved([buildParagraphAuditPath(chapterSlug, oldSlug)]),
@@ -1302,9 +1294,7 @@ export async function reorderParagraphsInChapter(
       number: numStr,
       title: renumberedTitle(p.title, oldSlug, newSlug),
       path: `${chapterPath}/${newSlug}.md`,
-      draftPath: rename(p.draftPath, (s) => p.draftPath?.startsWith(`drafts/${chapterSlug}/`)
-        ? `drafts/${chapterSlug}/${s}.md`
-        : `${chapterPath}/drafts/${s}.md`),
+      draftPath: rename(p.draftPath, (s) => `drafts/${chapterSlug}/${s}.md`),
       scriptPath: rename(p.scriptPath, (s) => `scripts/${chapterSlug}/${s}.md`),
       evaluationPath: rename(p.evaluationPath, (s) => `evaluations/paragraphs/${chapterSlug}/${s}.md`),
       auditPath: rename(p.auditPath, (s) => buildParagraphAuditPath(chapterSlug, s)),
@@ -1321,8 +1311,6 @@ export async function reorderParagraphsInChapter(
   // Classify a repo path to the paragraph slug it belongs to (or null).
   const slugOfPath = (path: string): string | null => {
     let m = new RegExp(`^drafts/${escapedChapter}/(\\d{3}(?:-[^/]+)?)\\.md$`).exec(path);
-    if (m) return m[1];
-    m = new RegExp(`^chapters/${escapedChapter}/drafts/(\\d{3}(?:-[^/]+)?)\\.md$`).exec(path);
     if (m) return m[1];
     m = new RegExp(`^chapters/${escapedChapter}/(\\d{3}(?:-[^/]+)?)\\.md$`).exec(path);
     if (m) return m[1];
@@ -1355,7 +1343,6 @@ export async function reorderParagraphsInChapter(
     if (!newSlug) return null;
     // Replace the slug segment while keeping the surrounding path.
     if (path.startsWith(`drafts/${chapterSlug}/`)) return `drafts/${chapterSlug}/${newSlug}.md`;
-    if (path.startsWith(`chapters/${chapterSlug}/drafts/`)) return `chapters/${chapterSlug}/drafts/${newSlug}.md`;
     if (path.startsWith(`chapters/${chapterSlug}/`)) return `chapters/${chapterSlug}/${newSlug}.md`;
     if (path.startsWith(`scripts/${chapterSlug}/`)) return `scripts/${chapterSlug}/${newSlug}.md`;
     if (path.startsWith(`evaluations/paragraphs/${chapterSlug}/`)) return `evaluations/paragraphs/${chapterSlug}/${newSlug}.md`;
@@ -1387,7 +1374,6 @@ export async function reorderParagraphsInChapter(
         [`paragraph:${chapterSlug}:${oldSlug}`, `paragraph:${chapterSlug}:${newSlug}`],
         [`chapters/${chapterSlug}/${oldSlug}.md`, `chapters/${chapterSlug}/${newSlug}.md`],
         [`drafts/${chapterSlug}/${oldSlug}.md`, `drafts/${chapterSlug}/${newSlug}.md`],
-        [`chapters/${chapterSlug}/drafts/${oldSlug}.md`, `chapters/${chapterSlug}/drafts/${newSlug}.md`],
         [`scripts/${chapterSlug}/${oldSlug}.md`, `scripts/${chapterSlug}/${newSlug}.md`],
         [`evaluations/paragraphs/${chapterSlug}/${oldSlug}.md`, `evaluations/paragraphs/${chapterSlug}/${newSlug}.md`],
         [`evaluations/readers/summaries/paragraphs/${chapterSlug}/${oldSlug}.md`, `evaluations/readers/summaries/paragraphs/${chapterSlug}/${newSlug}.md`],

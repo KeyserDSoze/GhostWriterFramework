@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, OUTLINE_BRAINSTORM_FILE, OutlineReader, decisionConflicts, nextThreadId, requireBibleThemes, requireThreadsView, requireBibleWorld, serializeBibleThemes, serializeThreadsView, serializeBibleWorld, sha256Hex, type BibleThread, type DecisionConflict, changeOfWritten, chapterFilePath, clipMiddle, designFindingText, designText, outlineDesignGaps, outlinePlanStatus, unescapePromptDataDeep, type BookStore, type OutlineChangeOutcome, type OutlineChapterEntry } from "narrarium-engine";
+import { BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_THREADS_FILE, BIBLE_WORLD_FILE, NARRATIVE_THREAD_KINDS, NARRATIVE_THREAD_PRIORITIES, NARRATIVE_THREAD_STATUSES, OUTLINE_BRAINSTORM_FILE, OutlineReader, decisionConflicts, newNarrativeThread, newThreadPoint, requireBibleThemes, requireNarrativeThreads, requireBibleWorld, serializeBibleThemes, serializeNarrativeThreads, serializeBibleWorld, sha256Hex, type DecisionConflict, type NarrativeThread, changeOfWritten, chapterFilePath, clipMiddle, designFindingText, designText, outlineDesignGaps, outlinePlanStatus, unescapePromptDataDeep, type BookStore, type OutlineChangeOutcome, type OutlineChapterEntry } from "narrarium-engine";
 import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { composeOutlineProposal, modelOutlineEditSchema, outlineProposalMessage, toOutlineEdits } from "@/assistant/outlineProposal";
 import type { AssistantMessage } from "@/assistant/store";
@@ -339,17 +339,21 @@ const proposeBibleDecisions: BrainstormTool<{ decisions?: Array<z.infer<typeof d
 
 const BIBLE_TEXT_MAX = 1_200;
 
+/** A new thread of `bible/threads.md`, as Brainstorming proposes it: what it is, and the chapter that plants it and the one that pays it off. */
 const threadAddition = z.object({
   title: z.string().trim().min(1).max(BIBLE_TEXT_MAX),
+  kind: z.enum(NARRATIVE_THREAD_KINDS).optional(),
+  priority: z.enum(NARRATIVE_THREAD_PRIORITIES).optional(),
+  status: z.enum(NARRATIVE_THREAD_STATUSES).optional(),
+  description: z.string().trim().max(BIBLE_TEXT_MAX).optional(),
   setup: number.optional(),
   payoff: number.optional(),
-  status: z.enum(["open", "paid", "dropped"]).optional(),
 }).strict();
 
 const proposeBibleEdits: BrainstormTool<{ themes?: string[]; tone?: string; audience?: string; rules?: string[]; addThreads?: Array<z.infer<typeof threadAddition>> }> = {
   id: "propose_bible_edits",
-  description: "proposes agreed changes to the Story Bible that guide both the design and the writing: themes, tone, audience, world rules and new setup/payoff threads. Existing threads are never removed or rewritten by this tool.",
-  args: '{"themes"?:[…],"tone"?:"…","audience"?:"…","rules"?:[…],"addThreads"?:[{"title":"…","setup":2,"payoff":8,"status":"open"}]}',
+  description: `proposes agreed changes to the Story Bible that guide both the design and the writing: themes, tone, audience, world rules and new narrative threads (a title; a kind: ${NARRATIVE_THREAD_KINDS.join(", ")}; a priority: ${NARRATIVE_THREAD_PRIORITIES.join(", ")}; a status: ${NARRATIVE_THREAD_STATUSES.join(", ")}; what it is about; the chapter that sets it up and the one that pays it off). Existing threads are never removed or rewritten by this tool.`,
+  args: '{"themes"?:[…],"tone"?:"…","audience"?:"…","rules"?:[…],"addThreads"?:[{"title":"…","kind"?:"mystery","priority"?:"important","status"?:"open","description"?:"…","setup"?:2,"payoff"?:8}]}',
   schema: z.object({
     themes: z.array(z.string().trim().min(1).max(BIBLE_TEXT_MAX)).max(40).optional(),
     tone: z.string().max(BIBLE_TEXT_MAX).optional(),
@@ -385,19 +389,16 @@ const proposeBibleEdits: BrainstormTool<{ themes?: string[]; tone?: string; audi
     }
     if (args.addThreads?.length) {
       const file = byPath.get(BIBLE_THREADS_FILE);
-      const current = requireThreadsView(file?.content, context.language);
-      const threads: BibleThread[] = [...current.threads];
+      const current = requireNarrativeThreads(file?.content, context.language);
+      const threads: NarrativeThread[] = [...current.threads];
       for (const item of args.addThreads) {
-        const id = nextThreadId(threads);
-        threads.push({
-          id,
-          title: item.title,
-          status: item.status ?? "open",
-          ...(item.setup !== undefined ? { setup: { chapter: item.setup, note: "" } } : {}),
-          ...(item.payoff !== undefined ? { payoff: { chapter: item.payoff, note: "" } } : {}),
-        });
+        const points = [
+          ...(item.setup !== undefined ? [newThreadPoint({ role: "setup", target: `chapter:${item.setup}` })] : []),
+          ...(item.payoff !== undefined ? [newThreadPoint({ role: "payoff", target: `chapter:${item.payoff}` })] : []),
+        ];
+        threads.push(newNarrativeThread({ title: item.title, kind: item.kind, priority: item.priority, status: item.status, description: item.description, points }, threads));
       }
-      add(BIBLE_THREADS_FILE, serializeThreadsView({ threads, notes: current.notes }, file?.content), italian ? "Preparazioni aggiunte con Brainstorming" : "Setups and payoffs added in Brainstorming");
+      add(BIBLE_THREADS_FILE, serializeNarrativeThreads({ threads, notes: current.notes }, file?.content), italian ? "Fili narrativi aggiunti con Brainstorming" : "Narrative threads added in Brainstorming");
     }
     if (!updates.length) return data("propose_bible_edits", "The Story Bible already says this: nothing changed.");
     const message: AssistantMessage = {

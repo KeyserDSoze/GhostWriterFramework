@@ -3,7 +3,6 @@ const existingContentIt = {
   existingContent: {
     title: "Ciò che esiste già",
     hint: "Cosa fa l'autopilot con la descrizione, la Sinossi e la prosa che esistono già, tue o scritte da un giro precedente. Ciò che manca si fa sempre come al solito; nulla di attivo viene sovrascritto se non scegli «Sostituisci».",
-    oldServer: "Il tuo server personale è troppo vecchio per lavorare su ciò che esiste con i giri editoriali: aggiornalo per scegliere qui.",
     synopsis: "Descrizione e Sinossi",
     prose: "Prosa dei capitoli scritti",
     policy: {

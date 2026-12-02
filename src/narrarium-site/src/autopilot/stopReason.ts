@@ -3,7 +3,7 @@ import type { AutopilotStateSummary } from "narrarium-engine";
 /** The pages of a book that correct the profile files the autopilot reads, in the order the author meets them (the evaluation style is `evaluation-guidelines.md`). */
 export type ProfilePage = "director" | "ghostwriters" | "readers" | "evaluationStyle" | "brainstormer";
 
-/** The pages offered when a message names none it recognises. The Brainstormer's is not among them: a design run alone reads it, and the message names it when it is the one at fault. */
+/** The pages offered when a message names none it recognises. */
 export const PROFILE_PAGES: readonly ProfilePage[] = ["director", "brainstormer", "ghostwriters", "readers", "evaluationStyle"];
 
 const NAMED_PAGES: readonly ProfilePage[] = [...PROFILE_PAGES];
@@ -14,10 +14,10 @@ const PROFILE_FILE = String.raw`(?:director\.md|brainstormer\.md|evaluation-guid
 /**
  * A run that waits for the author without a question to answer: the engine stops this way when a profile file (the director,
  * a ghostwriter, a simulated reader) has problems, before it spends anything. A director's question is `waiting-author` too, but it
- * carries the question; and so is a design that waits for the author to choose a pitch, which says so (`design.choosePitch`).
+ * carries the question; and so is a review that waits for the author's decision (`reviewRequest`).
  */
-export function isProfileProblemStop(summary: Pick<AutopilotStateSummary, "status" | "question" | "design" | "reviewRequest"> | null | undefined): boolean {
-  return summary?.status === "waiting-author" && !summary.question && !summary.design?.choosePitch && !summary.reviewRequest;
+export function isProfileProblemStop(summary: Pick<AutopilotStateSummary, "status" | "question" | "reviewRequest"> | null | undefined): boolean {
+  return summary?.status === "waiting-author" && !summary.question && !summary.reviewRequest;
 }
 
 /** The engine joins the problems of its message with this, after a heading, and says how many more there are in brackets. */

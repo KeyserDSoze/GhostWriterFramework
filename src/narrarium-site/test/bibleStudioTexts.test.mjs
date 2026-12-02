@@ -42,14 +42,18 @@ test("the texts travel with the Bible, the Studio and the Copilot panel, not wit
 test("every bibleStudio key the code asks for exists, with the plural forms it needs", () => {
   const files = [
     "src/components/outline/bible/BibleTab.tsx", "src/components/outline/bible/ChecksSection.tsx", "src/components/outline/bible/DecisionsSection.tsx", "src/components/outline/bible/DesignTable.tsx",
-    "src/components/outline/bible/GuidelinesSection.tsx", "src/components/outline/bible/SpoilerCheck.tsx", "src/components/outline/bible/ThreadsSection.tsx", "src/components/outline/bible/TimelineSection.tsx",
+    "src/components/outline/bible/GuidelinesSection.tsx", "src/components/outline/bible/SpoilerCheck.tsx", "src/components/outline/bible/TimelineSection.tsx",
     "src/components/outline/studio/StudioTab.tsx", "src/components/assistant/ApplyHold.tsx", "src/components/assistant/AssistantPanel.tsx",
   ];
   for (const file of files) {
     for (const match of source(file).matchAll(/"(bibleStudio\.[A-Za-z.]+)"/g)) assert.ok(asked(match[1]), `${file}: ${match[1]}`);
   }
-  // Keys composed from a value: who made a decision, a thread's state, the severity of a finding.
+  // Keys composed from a value: who made a decision, the severity of a finding.
   for (const who of ["author", "brainstorming", "copilot", "director", "autopilot"]) assert.ok(english.has(`bibleStudio.decisions.who.${who}`), who);
-  for (const state of ["open", "paid", "dropped"]) assert.ok(english.has(`bibleStudio.threads.state.${state}`), state);
   for (const severity of ["warning", "info"]) assert.ok(english.has(`bibleStudio.checks.severity.${severity}`), severity);
+});
+
+test("the Bible keeps no editor of the threads of its own (they are the network's) and says nothing of the version of the personal server", () => {
+  assert.equal(english.has("bibleStudio.decisions.serverWithout"), false);
+  assert.equal([...english.keys()].some((key) => key.startsWith("bibleStudio.threads.")), false);
 });

@@ -305,18 +305,18 @@ describe("the deletion of the records of a book", () => {
 
   it("leaves both as they are when the server cannot delete, and says why", async () => {
     const store = await seed();
-    identity.client.deleteCalls = vi.fn(async () => { throw new ServerRequestError("The server is down.", 503, "maintenance"); });
-    await expect(deleteBookRecords(BOOK, "server")).rejects.toMatchObject({ status: 503 });
-    expect((await store.listTasks(BOOK, { limit: 5 })).tasks).toHaveLength(1);
+    for (const [status, code] of [[503, "maintenance"], [501, "feature_unavailable"]] as const) {
+      identity.client.deleteCalls = vi.fn(async () => { throw new ServerRequestError("The server cannot delete.", status, code); });
+      await expect(deleteBookRecords(BOOK, "server"), String(status)).rejects.toMatchObject({ status });
+      expect((await store.listTasks(BOOK, { limit: 5 })).tasks, String(status)).toHaveLength(1);
+    }
   });
 
-  it("takes a server that does not keep the records, or does not know the book, for one with nothing to delete there", async () => {
-    for (const status of [501, 404]) {
-      const store = await seed();
-      identity.client.deleteCalls = vi.fn(async () => { throw new ServerRequestError("none", status, "feature_unavailable"); });
-      await deleteBookRecords(BOOK, "server");
-      expect((await store.listTasks(BOOK, { limit: 5 })).tasks, String(status)).toEqual([]);
-    }
+  it("takes a server that does not know the book for one with nothing to delete there", async () => {
+    const store = await seed();
+    identity.client.deleteCalls = vi.fn(async () => { throw new ServerRequestError("none", 404, "book_not_found"); });
+    await deleteBookRecords(BOOK, "server");
+    expect((await store.listTasks(BOOK, { limit: 5 })).tasks).toEqual([]);
   });
 
   it("is what the copies call for «Delete the records»: configured by the host", async () => {

@@ -49,7 +49,6 @@ export interface EditorialRunEntry {
 export type EditorialActionError =
   | { kind: "conflict" }
   | { kind: "working-copy" }
-  | { kind: "server-without" }
   /** The runtime refused to start (the autopilot is busy, another tab holds the book…): `detail` is the runtime's own description, in words. */
   | { kind: "refused"; detail: string }
   | { kind: "failed"; detail: string };
@@ -85,15 +84,10 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function isFeatureUnavailable(error: unknown): boolean {
-  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "ServerRequestError" && (error as { code?: unknown }).code === "feature_unavailable";
-}
-
 /** The kind of an error of the working copy or of the engine: a conflict, a working copy that is not ready, or anything else with its message. */
 export function editorialErrorOf(error: unknown): EditorialActionError {
   if (isBookConflictError(error)) return { kind: "conflict" };
   if (error instanceof LocalWorkingCopyMissingError) return { kind: "working-copy" };
-  if (isFeatureUnavailable(error)) return { kind: "server-without" };
   return { kind: "failed", detail: messageOf(error) };
 }
 
@@ -145,7 +139,6 @@ export async function continueEditorialRun(book: BookEntry, runId: string): Prom
     await runtime.start(book.id, { editorial: { runs: [runId] } });
     return {};
   } catch (error) {
-    if (isFeatureUnavailable(error)) return { error: { kind: "server-without" } };
     return { error: { kind: "refused", detail: runtime.describeError(error) } };
   }
 }

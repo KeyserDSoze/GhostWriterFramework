@@ -55,9 +55,6 @@ const frozenEn = {
       frozen: "The chapter is frozen.",
       unfrozen: "The chapter is not frozen any more.",
     },
-    server: {
-      unsupported: "Your personal server is older than {{version}} and does not know frozen chapters: update it to decide about them from here.",
-    },
   },
 };
 

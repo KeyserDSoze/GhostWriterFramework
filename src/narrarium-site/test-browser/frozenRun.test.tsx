@@ -40,7 +40,7 @@ function bookFiles(): Record<string, string> {
     frozenSince: "2026-11-21T10:00:00.000Z",
     plan: { chapters: [{ number: 1, title: "The key", slug: SLUG, summary: "Mira finds the key under the pier.", goal: "Find the key.", pov: [], keyEvents: ["Mira finds the key"], reveals: [], status: "done", scenes: [] }], approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true },
   } as AutopilotState, "2026-11-21T10:00:00.000Z");
-  state.options = { ...state.options, readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
+  state.options = { ...state.options, readers: false, readersOnPlan: false, specialists: false, review: { quality: TEST_REVIEW_QUALITY } };
   return {
     ...seedBookFiles(),
     [CHAPTER]: `---\ntype: chapter\nid: chapter:${SLUG}\nnumber: 1\ntitle: The key\nsummary: Mira finds the key under the pier.\n---\n\n# The key\n`,

@@ -315,7 +315,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "read_bible",
     "permission": "read",
     "title": "Read the Bible",
-    "description": "Reads what the book has agreed, from the files of `bible/` and the timeline: the decisions (the log, with the ones the author LOCKED: they bind every agent, so never propose what contradicts one), the open questions (not yours to settle), the threads of setup and payoff, the events of the timeline with their date and chapter, the themes, the tone and the audience, and the rules of the world. `part` reads one of them.",
+    "description": "Reads what the book has agreed, from the files of `bible/` and the timeline: the decisions (the log, with the ones the author LOCKED: they bind every agent, so never propose what contradicts one), the open questions (not yours to settle), the threads (mysteries, promises, subplots… each with its points: setups, clues, payoffs, reveals on chapters and scenes), the events of the timeline with their date and chapter, the themes, the tone and the audience, and the rules of the world. `part` reads one of them. read_network gives the threads as a reader at a chapter knows them; edit_network changes them.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -332,7 +332,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "read_design",
     "permission": "read",
     "title": "Read the design of the chapters",
-    "description": "Reads the design of the chapters of the Synopsis (their `design:`: goal, pov, characters, setting, time, events, scenes, conflicts, emotions, reveals, withholds, clues, previous, next, ending, cliffhanger, notes) with the fields each lacks, and what the deterministic checks of the design find: a secret told too early, a clue that names the secret, a character acting on a secret before learning it, a thread without a payoff, a date or a place that contradicts another, a name the canon does not have. They are findings, never blockers. With `written` it also reads the chapters already written and lists the sentences that state a secret before its reveal.",
+    "description": "Reads the design of the chapters of the Synopsis (their `design:`: goal, pov, characters, setting, time, events, scenes, conflicts, emotions, reveals, withholds, clues, previous, next, ending, cliffhanger, notes) with the fields each lacks, and what the deterministic checks of the design find: a secret told too early, a clue that names the secret, a character acting on a secret before learning it, a date or a place that contradicts another, a name the canon does not have (the threads are check_network's). They are findings, never blockers. With `written` it also reads the chapters already written and lists the sentences that state a secret before its reveal.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -925,7 +925,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "edit_bible",
     "permission": "write",
     "title": "Edit the Bible",
-    "description": "Writes `bible/` as ONE commit: captures decisions (ALWAYS open: only the author locks one, in the app, and a lock is what binds every agent), adds open questions (only the author answers them), adds or changes threads of setup and payoff, and sets the themes, the tone, the audience and the rules of the world. Nothing is overwritten that the call does not name; a decision or a question is added at the end of the log, never rewritten. Read the Bible first (`read_bible`) so as not to repeat what it says.",
+    "description": "Writes `bible/` as ONE commit: captures decisions (ALWAYS open: only the author locks one, in the app, and a lock is what binds every agent), adds open questions (only the author answers them), and sets the themes, the tone, the audience and the rules of the world. Nothing is overwritten that the call does not name; a decision or a question is added at the end of the log, never rewritten. The threads are changed with edit_network, with the rest of the narrative network. Read the Bible first (`read_bible`) so as not to repeat what it says.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
@@ -938,10 +938,6 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "questions",
-        "required": false
-      },
-      {
-        "name": "threads",
         "required": false
       },
       {
@@ -966,7 +962,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "edit_network",
     "permission": "write",
     "title": "Edit the narrative network",
-    "description": "Changes the narrative network as ONE commit: adds threads and points, changes or removes points, changes threads, adds arcs, causal links and propositions (who knows what). The change is the engine's delta: validated against the book (ids that exist, references that name something of it) and written into bible/threads.md, bible/arcs.md, bible/causality.md and bible/knowledge.md, each expecting the file as it was read, keeping every key the engine does not know. A point or a stage you add is `proposed` (it waits for the author) unless you say `approved`, which you do only when the author asked for it; to change or remove what is there, pass the hashes read_network gave (`expectedHashes`). It is refused, and nothing is written, when the engine finds the delta wrong, when a locked decision of the author covers what it changes, or when bible/threads.md is still of version 1 (say `migrate: true` to migrate it in the same commit, keeping every id, note and key). Read the network first (read_network, secrets: \"author\") so as not to repeat it.",
+    "description": "Changes the narrative network as ONE commit: adds threads and points, changes or removes points, changes threads, adds arcs, causal links and propositions (who knows what). The change is the engine's delta: validated against the book (ids that exist, references that name something of it) and written into bible/threads.md, bible/arcs.md, bible/causality.md and bible/knowledge.md, each expecting the file as it was read, keeping every key the engine does not know. A point or a stage you add is `proposed` (it waits for the author) unless you say `approved`, which you do only when the author asked for it; to change or remove what is there, pass the hashes read_network gave (`expectedHashes`). It is refused, and nothing is written, when the engine finds the delta wrong, when a locked decision of the author covers what it changes, or when a file of the network cannot be read as the engine writes it (read_network lists its problems). Read the network first (read_network, secrets: \"author\") so as not to repeat it.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
@@ -1007,10 +1003,6 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "expectedHashes",
-        "required": false
-      },
-      {
-        "name": "migrate",
         "required": false
       }
     ]
@@ -1147,14 +1139,6 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "chapters",
-        "required": false
-      },
-      {
-        "name": "design",
-        "required": false
-      },
-      {
-        "name": "designChapters",
         "required": false
       }
     ]

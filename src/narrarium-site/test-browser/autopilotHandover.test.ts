@@ -47,7 +47,7 @@ function fakePorts(initial: Partial<Script> = {}) {
       return { running: script.running, controllable: script.controllable, pausePending: script.pausePending };
     },
     prepareMove: async (_id, to, options) => {
-      log.push(`prepare:${to}${options.limits ? ":limits" : ""}`);
+      log.push(`prepare:${to}`);
       consents.push({ call: `prepare:${to}`, consent: options.consent });
       if (script.fails.prepare) throw script.fails.prepare;
     },
@@ -223,7 +223,7 @@ describe("one step on the other side, and back", () => {
     const fake = fakePorts({ host: "browser", running: true });
     const coordinator = new HandoverCoordinator(fake.ports);
     await coordinator.arm(BOOK, { to: "server", returnAfterSteps: 1 });
-    expect(fake.log).toEqual(["inspect", "prepare:server:limits", "prepare:browser", "pause:after-step", "wait"]);
+    expect(fake.log).toEqual(["inspect", "prepare:server", "prepare:browser", "pause:after-step", "wait"]);
     expect(coordinator.plan(BOOK)).toMatchObject({ to: "server", returnAfterSteps: 1, phase: "armed" });
 
     fake.endRun();
@@ -242,7 +242,7 @@ describe("one step on the other side, and back", () => {
     const fake = fakePorts({ host: "server", running: true });
     const coordinator = new HandoverCoordinator(fake.ports);
     await coordinator.arm(BOOK, { to: "browser", returnAfterSteps: 1 });
-    expect(fake.log.slice(0, 3)).toEqual(["inspect", "prepare:browser:limits", "prepare:server"]);
+    expect(fake.log.slice(0, 3)).toEqual(["inspect", "prepare:browser", "prepare:server"]);
     fake.endRun();
     await vi.waitFor(() => expect(fake.log).toContain("start:steps=1"));
     fake.endRun(STEP_LIMIT);
@@ -257,7 +257,7 @@ describe("one step on the other side, and back", () => {
     fake.script.fails.prepare = new Error("Update the server");
     const coordinator = new HandoverCoordinator(fake.ports);
     await expect(coordinator.arm(BOOK, { to: "server", returnAfterSteps: 1 })).rejects.toThrow("Update the server");
-    expect(fake.log).toEqual(["inspect", "prepare:server:limits"]);
+    expect(fake.log).toEqual(["inspect", "prepare:server"]);
     expect(coordinator.plan(BOOK)).toBeNull();
   });
 
@@ -281,7 +281,7 @@ describe("one step on the other side, and back", () => {
     const coordinator = new HandoverCoordinator(fake.ports);
     await coordinator.arm(BOOK, { to: "server", returnAfterSteps: 1 });
     await vi.waitFor(() => expect(fake.log).toContain("start:steps=1"));
-    expect(fake.log.slice(0, 5)).toEqual(["inspect", "prepare:server:limits", "prepare:browser", "move:server", "start:steps=1"]);
+    expect(fake.log.slice(0, 5)).toEqual(["inspect", "prepare:server", "prepare:browser", "move:server", "start:steps=1"]);
     expect(fake.log).not.toContain("pause:after-step");
     fake.endRun(STEP_LIMIT);
     await coordinator.finished(BOOK);

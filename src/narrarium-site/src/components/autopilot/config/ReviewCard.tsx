@@ -12,7 +12,7 @@ import { autopilotRoomEstimate } from "@/autopilot/wildcardsEstimate";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useBookFiles } from "@/autopilot/useBookFiles";
 import { useActiveReaders } from "@/autopilot/useActiveReaders";
-import { MAX_MONEY_CAP, MAX_TOKEN_CAP, REVIEW_SERVER_VERSION, TARGET_MAX, TARGET_MIN, readReviewForm, type ReviewField, type ReviewForm } from "@/autopilot/reviewPolicy";
+import { MAX_MONEY_CAP, MAX_TOKEN_CAP, TARGET_MAX, TARGET_MIN, readReviewForm, type ReviewField, type ReviewForm } from "@/autopilot/reviewPolicy";
 import { formatCount } from "@/autopilot/format";
 import { useMoney } from "@/costs/useMoney";
 import type { BookStructure } from "@/types/book";
@@ -34,17 +34,6 @@ export interface ReviewCardProps {
   onChange: (form: ReviewForm) => void;
   /** Something holds the book, or a run goes on (the review is not a setting a run can change). */
   locked: boolean;
-  /** The personal server that runs the book predates the review policy: the score and the rounds are the director's, and cannot be chosen here. */
-  policyUnsupported: boolean;
-  /** The personal server has the review policy but predates the targets for the readers: it would ignore them, so they cannot be chosen here. */
-  targetsUnsupported?: boolean;
-  /** The personal server has the review policy but predates the book-level round: it would end the review where it always did, so it cannot be chosen here. */
-  bookRoundUnsupported?: boolean;
-  /** The personal server has the review policy but predates the room of the wildcards in the autopilot: it would consult nobody, so it cannot be turned on here. */
-  wildcardsUnsupported?: boolean;
-  /** The personal server has the room but not at the other points of a design: those switches cannot be turned on here. */
-  designWildcardsUnsupported?: boolean;
-  qualityUnsupported?: boolean;
   /** The simulated readers read the chapters (`options.readers`): their rounds mean something only then. */
   readers: boolean;
   /** What the book spent so far (`stats.cost`, every run's), in the currency of its prices (`stats.currency`). */
@@ -61,9 +50,9 @@ export interface ReviewCardProps {
  * blank: the director's), the rounds of review of a chapter (blank: the director's), the rounds the simulated readers read in (blank: the first only), the rounds a review
  * of the book makes before it waits for the author (blank: no limit), the money cap of the book in the currency of the settings and the token cap (blank: none), each
  * with one line that says what it does. What the book spent is next to the money cap, which never resets: it is raised. Once a value changed, the estimate of the run
- * with the new values is under the fields. A personal server that predates the policy keeps the director's values, and says so.
+ * with the new values is under the fields.
  */
-const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, policyUnsupported, targetsUnsupported = false, bookRoundUnsupported = false, wildcardsUnsupported = false, designWildcardsUnsupported = false, qualityUnsupported = false, readers, spent, spentCurrency, changed, estimate }, ref) {
+const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, readers, spent, spentCurrency, changed, estimate }, ref) {
   const { t } = useTranslation();
   const money = useMoney();
   const settings = useSettingsStore((state) => state.settings);
@@ -120,12 +109,11 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
     else left.add(slug);
     onChange({ ...form, readersExcluded: [...left] });
   };
-  const policyOff = locked || policyUnsupported;
   // The cap is in the currency the book's costs are counted in; a book that spent nothing yet has the settings' currency.
   const currency = spentCurrency || money.display;
   const field = (name: ReviewField) => ({ id: `${ID}-${name}`, value: form[name] ?? "", ref: (element: HTMLInputElement | null) => { inputs.current[name] = element; } });
   // What one consultation of the room costs: its voices and the director's triage, sized from the chapters of the book; a book on the personal server is priced by the server's models.
-  const roomOn = !wildcardsUnsupported && (form.wildcardsDesign === true || form.wildcardsPlateau === true || (!designWildcardsUnsupported && (form.wildcardsPitches === true || form.wildcardsDesignPlateau === true || form.wildcardsReview === true || form.wildcardsComplete === true)));
+  const roomOn = form.wildcardsPlateau === true;
   const roomVoices = reading.policy.wildcards?.voices ?? 4;
   const roomEstimate = roomOn ? autopilotRoomEstimate(settings, { voices: roomVoices, chapters: estimate.state?.plan?.chapters.length ?? estimate.structure?.chapters.length ?? 0 }) : null;
   const roomCalls = roomEstimate ? (roomEstimate.calls.min === roomEstimate.calls.max ? formatCount(roomEstimate.calls.min) : `${formatCount(roomEstimate.calls.min)}–${formatCount(roomEstimate.calls.max)}`) : "";
@@ -141,7 +129,6 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
   return (
     <Card id={ID} title={t("autopilot.review.title")} icon={<Target className="h-4 w-4 text-primary" aria-hidden="true" />}>
       <p className="text-sm text-muted-foreground">{t("autopilot.review.intro")}</p>
-      {policyUnsupported && <p data-review-old-server className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-xs font-medium">{t("autopilot.review.oldServer", { version: REVIEW_SERVER_VERSION })}</p>}
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
         <OptionalNumberField
           {...field("target")}
@@ -151,7 +138,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
           problem={problemOf("target", TARGET_MIN, TARGET_MAX)}
           unit="/10"
           decimals
-          disabled={policyOff}
+          disabled={locked}
           onChange={(value) => change("target", value)}
         />
         <OptionalNumberField
@@ -160,7 +147,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
           placeholder={t("autopilot.review.rounds.placeholder", { count: director.maxReviewRounds })}
           hint={t("autopilot.review.rounds.hint")}
           problem={problemOf("rounds", 1, REVIEW_MAX_ROUNDS)}
-          disabled={policyOff}
+          disabled={locked}
           onChange={(value) => change("rounds", value)}
         />
         <OptionalNumberField
@@ -169,7 +156,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
           placeholder={t("autopilot.review.readerRounds.placeholder")}
           hint={readers ? t("autopilot.review.readerRounds.hint") : t("autopilot.review.readerRounds.off")}
           problem={problemOf("readerRounds", 1, REVIEW_MAX_ROUNDS)}
-          disabled={policyOff || !readers}
+          disabled={locked || !readers}
           onChange={(value) => change("readerRounds", value)}
         />
         <OptionalNumberField
@@ -178,7 +165,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
           placeholder={t("autopilot.review.unlimited")}
           hint={t("autopilot.review.campaignRounds.hint")}
           problem={problemOf("campaignRounds", 1, REVIEW_MAX_CAMPAIGN_ROUNDS)}
-          disabled={policyOff}
+          disabled={locked}
           onChange={(value) => change("campaignRounds", value)}
         />
         <OptionalNumberField
@@ -203,17 +190,16 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
         />
       </div>
       <div className="grid gap-3 xl:grid-cols-2">
-        {qualityUnsupported && <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-2 text-xs font-medium xl:col-span-2">{t("autopilot.qualityGate.oldServer")}</p>}
         <QualityGateFields
           scope="chapter"
           value={form.qualityChapter ?? { enabled: false, directorMinimum: "9", readersAverage: "8", readersIndividual: "8", wildcardsAverage: "8", wildcardsIndividual: "8" }}
-          disabled={policyOff || qualityUnsupported}
+          disabled={locked}
           onChange={(qualityChapter) => onChange({ ...form, qualityChapter })}
         />
         <QualityGateFields
           scope="book"
           value={form.qualityBook ?? { enabled: false, directorMinimum: "9", readersAverage: "8", readersIndividual: "8", wildcardsAverage: "8", wildcardsIndividual: "8" }}
-          disabled={policyOff || qualityUnsupported}
+          disabled={locked}
           onChange={(qualityBook) => onChange({ ...form, qualityBook })}
         />
       </div>
@@ -222,8 +208,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
         readers={active.readers}
         loading={!active.ready}
         readersOff={!readers}
-        unsupported={targetsUnsupported && !policyUnsupported}
-        disabled={policyOff}
+        disabled={locked}
         average={form.readersTarget ?? ""}
         targets={form.readerTargets ?? {}}
         excluded={form.readersExcluded ?? []}
@@ -238,8 +223,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
         id={ID}
         value={form.bookRound ?? "off"}
         onChange={(mode) => onChange({ ...form, bookRound: mode })}
-        disabled={policyOff}
-        unsupported={bookRoundUnsupported && !policyUnsupported}
+        disabled={locked}
       />
       <WildcardsField
         id={ID}
@@ -248,9 +232,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
         onText={(name, value) => change(name, value)}
         problems={roomProblems}
         inputRef={(name, element) => { inputs.current[name] = element; }}
-        disabled={policyOff}
-        unsupported={wildcardsUnsupported && !policyUnsupported}
-        designUnsupported={designWildcardsUnsupported && !wildcardsUnsupported && !policyUnsupported}
+        disabled={locked}
         currency={currency}
         estimate={roomText}
       />
@@ -261,7 +243,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
           structure={estimate.structure}
           state={estimate.state}
           brief={estimate.brief}
-          options={{ ...estimate.options, budgetLimit: reading.budgetLimit, budgetTokens: reading.budgetTokens, ...(Object.keys(reading.policy).length && !policyUnsupported ? { review: reading.policy } : { review: undefined }) }}
+          options={{ ...estimate.options, budgetLimit: reading.budgetLimit, budgetTokens: reading.budgetTokens, ...(Object.keys(reading.policy).length ? { review: reading.policy } : { review: undefined }) }}
         />
       )}
     </Card>

@@ -35,7 +35,6 @@ import { LOCAL_BOOK, t } from "./helpers/quickCommands";
 import { SERVER_INFO } from "./helpers/fakeBookServer";
 
 const SERVER_INFO_OF = (features: string[]) => ({ ...SERVER_INFO, serverVersion: "0.1.22", features });
-const CORE = ["autopilot", "autopilot-outline-apply", "autopilot-review-book", "autopilot-review-policy", "autopilot-review-targets"];
 
 /** The book of the owner's case: every chapter at 9, the director's vote of the book 7.4. */
 const REVIEW: AutopilotFinalReview = { verdict: "revise", score: 7.4, text: "The ending is not earned.", at: "2026-11-21T10:30:00.000Z" };
@@ -168,20 +167,19 @@ describe("«Review the book again»: the round for the whole book", () => {
     expect(mocks.runtime.reviewBook).toHaveBeenCalledWith("book-1", expect.objectContaining({ bookRound: "off" }));
   });
 
-  it("on a personal server that predates the round: says so, offers none, and sends none, though the review goes on as it always did", async () => {
+  it("on a personal server, whatever it announces: offers the round, and sends it", async () => {
     const server = { ...LOCAL_BOOK, autopilotHost: "server" as const };
     finished({}, server, "online", judgedPlan());
-    useAutopilotStore.setState((store) => ({ server: { ...store.server, info: SERVER_INFO_OF(CORE) } }));
+    useAutopilotStore.setState((store) => ({ server: { ...store.server, info: SERVER_INFO_OF([]) } }));
     show(server);
     const shown = await openDialog();
-    expect(within(shown).getByText(t("autopilot.review.bookRound.oldServer", { version: "0.1.23" }))).toBeInTheDocument();
-    for (const mode of ["off", "apply", "ask"] as const) expect(round(shown, mode)).toBeDisabled();
-    expect(round(shown, "off")).toBeChecked();
+    for (const mode of ["off", "apply", "ask"] as const) expect(round(shown, mode)).toBeEnabled();
+    fireEvent.click(round(shown, "apply"));
     const submit = await within(shown).findByRole("button", { name: /^Review \d+ chapters?$/ });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
     await waitFor(() => expect(mocks.runtime.reviewBook).toHaveBeenCalledTimes(1));
-    expect("bookRound" in (mocks.runtime.reviewBook.mock.calls[0][1] as object)).toBe(false);
+    expect(mocks.runtime.reviewBook).toHaveBeenCalledWith("book-1", expect.objectContaining({ bookRound: "apply" }));
   });
 
   it("is in Italian when the app is", async () => {

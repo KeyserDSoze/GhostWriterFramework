@@ -14,13 +14,7 @@ import { tabOfHash } from "@/components/autopilot/config/ConfigTabs";
 import { useAutopilotRefresh, useBookAutopilotView } from "@/autopilot/hooks";
 import { useOutlineBriefOf } from "@/autopilot/useOutlineBrief";
 import { autopilotLiveHref } from "@/autopilot/pageRoute";
-import { QUICK_CONTROLS_SERVER_VERSION, serverHasQuickControls } from "@/autopilot/quickControls";
-import { serverEditsRules } from "@/autopilot/rules";
-import { useServerConnection } from "@/autopilot/serverConnection";
-import { serverHasFrozenChapters } from "@/autopilot/frozenChapters";
-import { retryWaitOf, serverHasAutoResume, serverHasRetry } from "@/autopilot/retry";
-import { OUTLINE_BRIEF_NOTICE_ID, OUTLINE_BRIEF_SERVER_VERSION, serverHasOutlineBrief } from "@/autopilot/outlineBrief";
-import { serverHasDesignWildcards, serverHasPlanningGates, serverHasReviewBookRound, serverHasReviewPolicy, serverHasReviewTargets, serverHasWildcards } from "@/autopilot/reviewPolicy";
+import { retryWaitOf } from "@/autopilot/retry";
 import { questionHeading } from "@/autopilot/format";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
@@ -28,7 +22,6 @@ import { useBookStructure } from "@/hooks/useBookStructure";
 import { useScrollToHash } from "@/hooks/useScrollToHash";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useSettingsStore } from "@/store/settingsStore";
-import { serverSupportsEditorialRuns } from "narrarium-engine";
 
 /**
  * The configuration of a book's autopilot, in tabs: the overview (the state, and what the Scaletta says of the book, read only), the review, the retries,
@@ -43,7 +36,6 @@ export function AutopilotSettingsPage() {
   const { branch, ready } = useWorkingBranch(bookId);
   const { book, structure, error, reload } = useBookStructure(bookId);
   const view = useBookAutopilotView(bookId);
-  const server = useServerConnection();
   const { busy, run } = useAutopilotActions(bookId);
   const location = useLocation();
   const host = book?.autopilotHost === "server" ? "server" : "browser";
@@ -69,30 +61,8 @@ export function AutopilotSettingsPage() {
 
   const liveHref = autopilotLiveHref(bookId);
   const reset = () => { if (window.confirm(t("autopilot.actions.resetConfirm"))) void run("reset", (runtime, id) => runtime.reset(id)); };
-  // A personal server older than the editing of the rules answers 404 to it: its rules are only shown, with the way to update it.
-  const rulesReadOnly = host === "server" && Boolean(server.info) && !serverEditsRules(server.info);
-  // One older than the quick controls cannot change any setting during a run.
-  const liveUnsupported = running && host === "server" && Boolean(server.info) && !serverHasQuickControls(server.info);
-  // One older than the frozen chapters does not know what to do with a changed one, and refuses the setting.
-  const frozenUnsupported = host === "server" && Boolean(server.info) && !serverHasFrozenChapters(server.info);
-  // One older than «Retry later» refuses it: the switch is off, and says why.
-  const retryUnsupported = host === "server" && Boolean(server.info) && !serverHasRetry(server.info);
-  // «Resume after a restart» is only for a book that a personal server runs, and only one that announces it is told of it.
-  const autoResume = host === "server" && Boolean(server.info) && serverHasAutoResume(server.info);
-  // A personal server older than the length of the book from its Scaletta plans twelve chapters and ignores the outline: nothing is started or saved on it.
-  const outlineBriefUnsupported = host === "server" && Boolean(server.info) && !serverHasOutlineBrief(server.info);
-  // One older than the review policy drops it: the score and the rounds stay the director's, and the card says why.
-  const reviewPolicyUnsupported = host === "server" && Boolean(server.info) && !serverHasReviewPolicy(server.info);
-  const existingUnsupported = host === "server" && Boolean(server.info) && !serverSupportsEditorialRuns(server.info);
-  // A server that has the policy but not the targets for the readers: it would drop them without a word, so they are not offered.
-  const reviewTargetsUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasReviewTargets(server.info);
-  // And one that has the targets but not the book-level round of a review would end the review where it always did: the round is not offered.
-  const reviewBookRoundUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasReviewBookRound(server.info);
-  // And one that predates the room of the wildcards in the autopilot would consult nobody: the room is not offered.
-  const reviewWildcardsUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasWildcards(server.info);
-  // And one that has the room but not at the other points of a design would consult nobody there: those switches are not offered.
-  const reviewDesignWildcardsUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !reviewWildcardsUnsupported && !serverHasDesignWildcards(server.info);
-  const reviewQualityUnsupported = host === "server" && Boolean(server.info) && !reviewPolicyUnsupported && !serverHasPlanningGates(server.info);
+  // «Resume after a restart» is the personal server's own: it is offered for every book a personal server runs.
+  const autoResume = host === "server";
   const waitingLong = Boolean(retryWaitOf(summary)?.long);
   const asking = Boolean(summary?.question);
 
@@ -106,17 +76,10 @@ export function AutopilotSettingsPage() {
       />
 
       <div className="space-y-3 empty:hidden">
-        {outlineBriefUnsupported && (
-          <Alert id={OUTLINE_BRIEF_NOTICE_ID} variant="destructive" role="alert">
-            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>{t("autopilot.errors.outlineBriefUnsupported", { version: OUTLINE_BRIEF_SERVER_VERSION })}</span>
-            </AlertDescription>
-          </Alert>
-        )}
         {running && (
           <Alert role="note">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>{liveUnsupported ? t("autopilot.errors.controlsUnsupported", { version: QUICK_CONTROLS_SERVER_VERSION }) : t("autopilot.config.runningNote")}</span>
+              <span>{t("autopilot.config.runningNote")}</span>
               <Button asChild size="sm" variant="outline"><Link to={liveHref}>{t("autopilot.config.followLive")}</Link></Button>
             </AlertDescription>
           </Alert>
@@ -164,18 +127,7 @@ export function AutopilotSettingsPage() {
           busy={busy !== null}
           disabled={state ? false : noAi || !canRefresh}
           asking={asking}
-          liveUnsupported={liveUnsupported}
-          frozenUnsupported={frozenUnsupported}
-          retryUnsupported={retryUnsupported}
           autoResume={autoResume}
-          outlineBriefUnsupported={outlineBriefUnsupported}
-          reviewPolicyUnsupported={reviewPolicyUnsupported}
-          reviewTargetsUnsupported={reviewTargetsUnsupported}
-          reviewBookRoundUnsupported={reviewBookRoundUnsupported}
-          reviewWildcardsUnsupported={reviewWildcardsUnsupported}
-          reviewDesignWildcardsUnsupported={reviewDesignWildcardsUnsupported}
-          reviewQualityUnsupported={reviewQualityUnsupported}
-          existingUnsupported={existingUnsupported}
           waitingLong={waitingLong}
           run={run}
           onStarted={() => navigate(liveHref)}
@@ -183,7 +135,7 @@ export function AutopilotSettingsPage() {
           tab={tab}
           onTab={setTab}
           onReset={reset}
-          rules={state ? <RulesEditor bookId={bookId} rules={state.constraints} readOnly={rulesReadOnly} busy={busy !== null} run={run} liveHref={liveHref} /> : undefined}
+          rules={state ? <RulesEditor bookId={bookId} rules={state.constraints} busy={busy !== null} run={run} liveHref={liveHref} /> : undefined}
           profiles={<ProfilesUsed book={book} branch={branch} structure={structure} summary={summary} />}
           danger={state && !running ? <DangerZone onReset={reset} disabled={busy !== null} /> : undefined}
           branch={branch}

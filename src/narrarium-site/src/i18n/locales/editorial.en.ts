@@ -12,7 +12,6 @@ const editorialEn = {
       retry: "Try again",
       empty: "No editorial run yet. Start one to have the room work on the description of the book, the Synopsis, the design of a chapter or of its scenes, or the prose: you choose who takes part, how many rounds and what happens to the result, and the versions wait for you here.",
       list: "Editorial runs of the book",
-      serverWithout: "The personal server that runs this book's autopilot cannot carry out editorial runs yet: update it, or run the autopilot in the browser. A run you create is kept in the book and can be continued later.",
       autopilotBusy: "The autopilot is working on this book: a run can be continued or resumed when it stops.",
       participantsFailed: "The wildcards and the readers of the book could not be read, so only the built-in ones are offered: {{detail}}",
     },
@@ -49,7 +48,6 @@ const editorialEn = {
     errors: {
       conflict: "The run changed while you were looking at it (the autopilot may have moved it on). Read it again before you decide.",
       workingCopy: "Open the book once so that its working copy is ready on this device, then try again.",
-      serverWithout: "The personal server of this book cannot carry out editorial runs yet: update it, or run the autopilot in the browser.",
       refused: "The autopilot did not start: {{detail}}",
       failed: "Something went wrong: {{detail}}",
     },

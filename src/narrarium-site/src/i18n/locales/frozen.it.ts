@@ -55,9 +55,6 @@ const frozenIt = {
       frozen: "Il capitolo è congelato.",
       unfrozen: "Il capitolo non è più congelato.",
     },
-    server: {
-      unsupported: "Il tuo server personale è più vecchio della {{version}} e non conosce i capitoli congelati: aggiornalo per deciderne da qui.",
-    },
   },
 };
 

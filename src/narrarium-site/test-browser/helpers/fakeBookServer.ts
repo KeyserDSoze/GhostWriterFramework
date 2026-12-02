@@ -1,18 +1,11 @@
 import {
-  AutopilotDesignError,
   AutopilotSession,
   FrozenChapterError,
   GITHUB_CONFLICTS_PAGE_LIMIT,
   GITHUB_CONFLICT_CODE,
   NarrariumServerClient,
-  SERVER_FEATURE_AUTOPILOT_CONTROLS,
-  SERVER_FEATURE_AUTOPILOT_FROZEN,
-  SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF,
-  SERVER_FEATURE_AUTOPILOT_RETRY,
+  SERVER_FEATURE_GITHUB,
   SERVER_FEATURE_GITHUB_CONFLICTS,
-  SERVER_FEATURE_GITHUB_CONNECTION,
-  SERVER_FEATURE_MCP,
-  SERVER_FEATURE_MCP_OAUTH,
   ServerRequestError,
   createAutopilotState,
   isBookConflictError,
@@ -24,8 +17,6 @@ import {
   type AutopilotSnapshot,
   type AutopilotState,
   type AutopilotStatus,
-  type DesignPitchChoice,
-  type FindingDecisionInput,
   type FrozenAction,
   type FrozenChangeKind,
   type GithubConflict,
@@ -45,12 +36,11 @@ import {
 } from "narrarium-engine";
 import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi } from "narrarium-engine/testing";
 
-/** A server that announces the quick controls of the autopilot (`SERVER_FEATURE_AUTOPILOT_CONTROLS`). */
-export const SERVER_INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.5", engineVersion: "0.1.5", serverId: "server-1", label: "Home server", git: true, features: [SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF] } as ServerInfo;
-/** A server that predates them: it ignores `limits` and takes `after-chapter` and `cancel` for `after-step`. It also predates the length of the book from its Scaletta. */
-export const OLD_SERVER_INFO = { ...SERVER_INFO, serverVersion: "0.1.4", engineVersion: "0.1.4", features: [] } as ServerInfo;
-/** A server that announces «Retry later» and «Retry now» too (`SERVER_FEATURE_AUTOPILOT_RETRY`). */
-export const RETRY_SERVER_INFO = { ...SERVER_INFO, serverVersion: "0.1.10", engineVersion: "0.1.10", features: [SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF] } as ServerInfo;
+/**
+ * The personal server of these tests as `GET /info` answers it: a current one, which announces only the capabilities of its computer — `github` and
+ * `github-conflicts` when a test gives it the conflicts with GitHub (`FakeBookServer.githubConflicts`), none otherwise.
+ */
+export const SERVER_INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.5", engineVersion: "0.1.5", serverId: "server-1", label: "Home server", git: true, features: [] } as ServerInfo;
 export const PIN = "f".repeat(64);
 /** What the server says of an MCP address while it has no public address (the words of narrarium-server). */
 export const MCP_LOCAL_MESSAGE = "This server has no public address yet, so this address works only from this computer. Set the public address of the server in the admin panel (Approved network), then connect from anywhere.";
@@ -68,26 +58,10 @@ export class FakeBookServer {
   readonly gates: Record<string, Promise<void> | undefined> = {};
   /** A call named here fails with the error. */
   readonly failures: Record<string, Error | undefined> = {};
-  /** Other features the server announces (a test says which: «has the review of the book but not the round for the whole book»). */
-  extraFeatures: string[] = [];
   readonly registered: Array<{ bookId: string; input: unknown }> = [];
   /** The state the book's autopilot is in on the server. */
   running = false;
   bookMissing = false;
-  /** The server announces the quick controls (`SERVER_FEATURE_AUTOPILOT_CONTROLS`); false is a server that predates them. */
-  controls = true;
-  /**
-   * The server announces the frozen chapters (`SERVER_FEATURE_AUTOPILOT_FROZEN`), and serves their routes as the real one does: with the engine's
-   * own session over the book it holds. Off by default: a server that predates them.
-   */
-  frozen = false;
-  private frozenSession: AutopilotSession | null = null;
-  /**
-   * The server announces «Retry later» and «Retry now» (`SERVER_FEATURE_AUTOPILOT_RETRY`): it keeps `longRetry` with the options and answers
-   * `retry-now`. Off by default: a server that predates them, which answers 404 to the route and is never sent `longRetry` (the engine's client refuses
-   * it first, with `feature_unavailable`, and so does this fake).
-   */
-  retry = false;
   /** The wait the run is in, as the summary says it (`summary.retry`), while it runs. */
   waiting: AutopilotRetryInfo | null = null;
   /** «Retry later» as the server keeps it with the options of the book (`null`: off). */
@@ -105,13 +79,7 @@ export class FakeBookServer {
   onStart?: (options: unknown) => void;
   /** Called after `pauseAutopilot` recorded the mode. */
   onPause?: (mode: string) => void;
-  /**
-   * The server gives each book its MCP endpoint (`SERVER_FEATURE_MCP`) and lets apps connect through OAuth (`SERVER_FEATURE_MCP_OAUTH`). Both off: a server that
-   * predates them, which answers `404 not_found` to their routes.
-   */
-  mcp = false;
-  mcpOAuth = false;
-  /** The MCP of the book: on or off, its slug, and the public address of the server (`null`: it has none, the address is the local one). */
+  /** The MCP of the book (every server has it, with the apps that connect through OAuth): on or off, its slug, and the public address of the server (`null`: it has none, the address is the local one). */
   mcpEnabled = false;
   mcpSlug = "the-glass-harbor";
   mcpPublicUrl: string | null = "https://books.example.net";
@@ -124,16 +92,15 @@ export class FakeBookServer {
   readonly mcpRevoked: string[] = [];
 
   /**
-   * The server announces the conflicts with GitHub (`SERVER_FEATURE_GITHUB_CONFLICTS`) and serves the two routes with the rules of narrarium-server (see `githubFetch`). Off
-   * by default: a server that predates them, which the engine's client refuses before it sends anything (`feature_unavailable`).
+   * The computer of the server has `git`: the server announces `github` and `github-conflicts`, and serves the two routes of the conflicts with the rules of
+   * narrarium-server (see `githubFetch`). Off by default: a server without `git`, which the app does not ask to resolve them.
    */
   githubConflicts = false;
   /**
-   * The server announces its own GitHub connection (`SERVER_FEATURE_GITHUB_CONNECTION`) and serves its three routes as narrarium-server does: `connectGitHub` answers the status that
-   * `connectAnswer` says (`pending` with a code, by default), `disconnectGitHub` forgets the connection, and a book registered with `githubAuth: "connection"` is refused with
-   * `412 github_connection_required` while the connection is not `connected`. Off by default: a server that predates it, which the engine's client refuses before it sends anything.
+   * The server's own GitHub connection, as narrarium-server serves its three routes: `connectGitHub` answers the status that `connectAnswer` says (`pending` with a code,
+   * by default), `disconnectGitHub` forgets the connection, and a book registered with `githubAuth: "connection"` is refused with `412 github_connection_required` while the
+   * connection is not `connected`.
    */
-  githubConnectionFeature = false;
   githubConnection: ServerGitHubConnection = { state: "disconnected" };
   /** What the next `connectGitHub` answers (and keeps as the connection). */
   connectAnswer: ServerGitHubConnection = { state: "pending", broker: "https://auth.example.com", pending: { userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device", expiresAt: "2026-11-28T10:15:00.000Z", interval: 5 } };
@@ -213,21 +180,9 @@ export class FakeBookServer {
     return this.calls.filter((call) => call === name).length;
   }
 
-  /** The server's own `GET /info`, with or without the quick controls, with the frozen chapters, «Retry later», the conflicts with GitHub and the MCP features when it has them. */
+  /** The server's own `GET /info`: the capabilities of its computer (`github` and `github-conflicts` with `githubConflicts`). */
   info(): ServerInfo {
-    const info = this.controls ? SERVER_INFO : OLD_SERVER_INFO;
-    const extra = [...(this.githubConnectionFeature ? [SERVER_FEATURE_GITHUB_CONNECTION] : []), ...(this.frozen ? [SERVER_FEATURE_AUTOPILOT_FROZEN] : []), ...(this.retry ? [SERVER_FEATURE_AUTOPILOT_RETRY] : []), ...(this.githubConflicts ? [SERVER_FEATURE_GITHUB_CONFLICTS] : []), ...(this.mcp ? [SERVER_FEATURE_MCP] : []), ...(this.mcpOAuth ? [SERVER_FEATURE_MCP_OAUTH] : [])];
-    if (!extra.length && !this.extraFeatures.length) return info;
-    return { ...info, ...(this.frozen ? { serverVersion: "0.1.9" } : {}), ...(this.retry ? { serverVersion: "0.1.10" } : {}), features: [...(info.features ?? []), ...extra, ...this.extraFeatures] };
-  }
-
-  /**
-   * What the engine's client does before it sends `longRetry` (in the options route, `configure` or `start`) to a server that does not announce
-   * «Retry later»: it refuses, and nothing is sent.
-   */
-  private requireRetryFor(options: unknown): void {
-    if (!options || typeof options !== "object" || (options as { longRetry?: unknown }).longRetry === undefined || this.retry) return;
-    throw new ServerRequestError(`This personal server does not have "Retry later" (it does not announce the feature autopilot-retry): update the server, or leave longRetry out.`, 501, "feature_unavailable");
+    return this.githubConflicts ? { ...SERVER_INFO, features: [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] } : SERVER_INFO;
   }
 
   /** «Retry later» from a request: a policy is kept, `null` turns it off, and a run that waits for it then stops with the failure, as the engine does. */
@@ -277,17 +232,11 @@ export class FakeBookServer {
       return await work();
     } catch (error) {
       if (error instanceof FrozenChapterError) throw new ServerRequestError(error.message, error.code === "chapter_not_found" ? 404 : error.code === "not_changed" ? 409 : 400, error.code);
-      if (error instanceof AutopilotDesignError) throw new ServerRequestError(error.message, error.code === "invalid_request" || error.code === "unknown_pitch" || error.code === "unknown_finding" ? 400 : 409, error.code);
       throw error;
     }
   }
 
-  /** What the engine's client does before it sends a route of the server's own GitHub connection to a server that does not announce it: it refuses. */
-  requireGithubConnectionFeature(): void {
-    if (!this.githubConnectionFeature) throw new ServerRequestError("This personal server cannot connect to GitHub by itself (it does not announce the feature server-github-connection): update the server.", 501, "feature_unavailable");
-  }
-
-  /** The status of the book's MCP, as `GET /books/:id/mcp` answers it: `connections` and `oauth` only from a server with OAuth apps. */
+  /** The status of the book's MCP, as `GET /books/:id/mcp` answers it, with the apps connected through OAuth. */
   mcpStatus(bookId: string): ServerMcpStatus {
     const path = `/mcp/${this.mcpSlug}`;
     const base = this.mcpPublicUrl ?? "http://127.0.0.1:24242";
@@ -301,13 +250,13 @@ export class FakeBookServer {
       ...(this.mcpPublicUrl ? {} : { message: MCP_LOCAL_MESSAGE }),
       protocolVersions: ["2025-06-18", "2025-03-26"],
       updatedAt: "2026-11-21T10:00:00.000Z",
-      ...(this.mcpOAuth ? { connections: this.mcpClients.length, oauth: { issuer: base, metadataUrl: `${base}/.well-known/oauth-authorization-server`, resourceMetadataUrl: `${base}/.well-known/oauth-protected-resource${path}`, scopes: ["mcp:read", "mcp:write", "mcp:run"] } } : {}),
+      connections: this.mcpClients.length,
+      oauth: { issuer: base, metadataUrl: `${base}/.well-known/oauth-authorization-server`, resourceMetadataUrl: `${base}/.well-known/oauth-protected-resource${path}`, scopes: ["mcp:read", "mcp:write", "mcp:run"] },
     };
   }
 
-  /** The refusals of the MCP routes: a server without the feature does not know them, and a book that is not there is not found. */
-  private requireMcp(oauth = false): void {
-    if (!this.mcp || (oauth && !this.mcpOAuth)) throw new ServerRequestError("Unknown endpoint.", 404, "not_found");
+  /** The refusal of the MCP routes: a book that is not there is not found. */
+  private requireMcp(): void {
     if (this.bookMissing) throw new ServerRequestError("This book is not on the server.", 404, "book_not_found");
   }
 
@@ -523,12 +472,10 @@ export class FakeBookServer {
       },
       async githubConnection() {
         await server.serve("githubConnection");
-        server.requireGithubConnectionFeature();
         return structuredClone(server.githubConnection);
       },
       async connectGitHub(input: { clientId: string; broker: string }) {
         await server.serve("connectGitHub");
-        server.requireGithubConnectionFeature();
         server.connectRequests.push(input);
         if (server.githubConnection.state === "connected" || server.githubConnection.state === "pending") throw new ServerRequestError("The server is already connected to GitHub.", 409, "github_connection_exists");
         server.githubConnection = structuredClone(server.connectAnswer);
@@ -536,7 +483,6 @@ export class FakeBookServer {
       },
       async disconnectGitHub() {
         await server.serve("disconnectGitHub");
-        server.requireGithubConnectionFeature();
         server.githubConnection = { state: "disconnected" };
         return structuredClone(server.githubConnection);
       },
@@ -554,7 +500,6 @@ export class FakeBookServer {
         return server.summary(bookId);
       },
       async startAutopilot(bookId: string, options: { limits?: { steps?: number; chapters?: number }; options?: unknown }) {
-        server.requireRetryFor(options?.options);
         await server.serve("startAutopilot");
         server.started.push(options);
         server.takeLongRetry(options?.options);
@@ -579,25 +524,21 @@ export class FakeBookServer {
           return session.snapshot();
         }
         if (server.running) {
-          // A server that predates the quick controls takes every mode but `now` for `after-step`, and `cancel` too.
-          const effective = server.controls || mode === "now" ? mode : "after-step";
-          if (effective === "cancel") server.pausePending = null;
-          else if (effective === "after-step" || effective === "after-chapter") server.pausePending = server.pausePending === "after-step" ? "after-step" : effective;
+          if (mode === "cancel") server.pausePending = null;
+          else if (mode === "after-step" || mode === "after-chapter") server.pausePending = server.pausePending === "after-step" ? "after-step" : mode;
           // A pause after the step ends a wait at once, as the engine does: there is no step in progress to finish.
-          if (server.waiting && (effective === "now" || effective === "after-step")) server.stop("paused");
+          if (server.waiting && (mode === "now" || mode === "after-step")) server.stop("paused");
         }
         server.onPause?.(mode);
         return server.snapshot(bookId);
       },
       async configureAutopilot(bookId: string, options: { options?: unknown } | undefined) {
-        server.requireRetryFor(options?.options);
         await server.serve("configureAutopilot");
         server.configured.push(options);
         server.takeLongRetry(options?.options);
         return server.snapshot(bookId);
       },
       async updateAutopilotOptions(bookId: string, options: AutopilotLiveOptions) {
-        server.requireRetryFor(options);
         await server.serve("updateAutopilotOptions");
         server.optionsUpdated.push(options);
         server.takeLongRetry(options);
@@ -608,7 +549,6 @@ export class FakeBookServer {
       },
       async retryNow(bookId: string) {
         await server.serve("retryNow");
-        if (!server.retry) throw new ServerRequestError("Unknown endpoint.", 404, "not_found");
         const skipped = server.running && server.waiting !== null;
         server.waiting = null;
         // The snapshot after it, with whether the run was waiting: `RetryNowResponse`.
@@ -622,16 +562,6 @@ export class FakeBookServer {
         await server.serve("resolveFrozenChange");
         server.resolved.push({ number, action, options });
         return server.refusing(() => server.session(bookId).resolveFrozenChange(number, action, options));
-      },
-      async chooseDesignPitch(bookId: string, input: DesignPitchChoice) {
-        await server.serve("chooseDesignPitch");
-        await server.refusing(() => server.session(bookId).chooseDesignPitch(input));
-        return server.session(bookId).snapshot();
-      },
-      async decideDesignFinding(bookId: string, input: FindingDecisionInput) {
-        await server.serve("decideDesignFinding");
-        await server.refusing(() => server.session(bookId).decideDesignFinding(input));
-        return server.session(bookId).snapshot();
       },
       async freezeChapter(bookId: string, slug: string, frozen = true) {
         await server.serve("freezeChapter");
@@ -666,12 +596,12 @@ export class FakeBookServer {
         // The server answers with the apps it has when the request arrives; a gate holds the answer back on its way.
         const answer = server.mcpClients.map((client) => ({ ...client }));
         await server.serve("listMcpClients");
-        server.requireMcp(true);
+        server.requireMcp();
         return answer;
       },
       async revokeMcpClient(_bookId: string, id: string) {
         await server.serve("revokeMcpClient");
-        server.requireMcp(true);
+        server.requireMcp();
         const index = server.mcpClients.findIndex((client) => client.id === id);
         if (index < 0) throw new ServerRequestError("The book has no such connection.", 404, "client_missing");
         server.mcpClients.splice(index, 1);

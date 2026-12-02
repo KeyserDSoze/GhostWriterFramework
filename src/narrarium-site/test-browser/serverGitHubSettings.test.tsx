@@ -16,7 +16,7 @@ import { DEFAULT_SETTINGS, type PersonalServerSettings } from "@/types/settings"
 
 const PIN = "a".repeat(64);
 const CONNECTION: PersonalServerSettings = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
-const INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.23", engineVersion: "0.1.28", serverId: "s", label: "Home", git: true, features: ["github", "server-github-connection"] } as ServerInfo;
+const INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.23", engineVersion: "0.1.28", serverId: "s", label: "Home", git: true, features: ["github", "github-conflicts"] } as ServerInfo;
 
 function Harness() {
   const settings = useSettingsStore((state) => state.settings);
@@ -66,11 +66,10 @@ describe("Settings → Personal server → the server's own GitHub connection", 
     expect(mocks.read).not.toHaveBeenCalled();
   });
 
-  it("says in one line that an older server has to be updated, and the rest of the page is as it was", async () => {
-    open({ info: { ...INFO, features: ["github"] } });
+  it("shows the connection of a server that announces no feature at all, and the rest of the page is as it was", async () => {
+    open({ info: { ...INFO, features: [] } });
     await screen.findByTestId("server-github-card");
-    expect(screen.getByText(i18n.t("serverGitHub.oldServer") as string)).toBeInTheDocument();
     expect(screen.getByText(i18n.t("personalServer.statusLabel") as string)).toBeInTheDocument();
-    expect(mocks.read).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1));
   });
 });

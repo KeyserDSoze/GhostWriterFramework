@@ -14,7 +14,7 @@ test.setTimeout(240_000);
 const BOOK = { id: "book-targets", repo: "e2e-local-targets", name: "The Glass Harbor" };
 const GENERAL = "standard-general";
 const EMOTIONAL = "standard-emotional";
-const OPTIONS = { readers: true, maxReaders: 2, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const OPTIONS = { readers: true, maxReaders: 2, readersOnPlan: false, specialists: false };
 
 const chapterOf = (text: string): number => Number(/Chapter Title (\d+)/.exec(text)?.[1] ?? "0");
 

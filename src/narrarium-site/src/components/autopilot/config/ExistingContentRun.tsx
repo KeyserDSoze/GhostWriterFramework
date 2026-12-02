@@ -18,7 +18,7 @@ type Phase = { kind: "idle" } | { kind: "preparing" } | { kind: "ready"; prepare
  * applies anything without her choice, and starts it: the runs are written in one commit and the autopilot carries them out. Nothing missing is made
  * here: that is the autopilot's ordinary work.
  */
-export function ExistingContentRun({ book, branch, structure, policy, language, disabled, unsupported }: { book: BookEntry; branch?: string; structure?: BookStructure; policy: ExistingContentOptions | undefined; language: string; disabled: boolean; unsupported: boolean }) {
+export function ExistingContentRun({ book, branch, structure, policy, language, disabled }: { book: BookEntry; branch?: string; structure?: BookStructure; policy: ExistingContentOptions | undefined; language: string; disabled: boolean }) {
   const { t } = useTranslation();
   const written = useMemo(() => (structure?.chapters ?? []).filter((chapter) => chapter.paragraphs.length > 0).map((chapter) => ({ number: chapterNumberFromSlug(chapter.slug) ?? 0, title: chapter.title })).filter((chapter) => chapter.number > 0), [structure]);
   const [synopsis, setSynopsis] = useState(false);
@@ -26,7 +26,7 @@ export function ExistingContentRun({ book, branch, structure, policy, language, 
   const [authorised, setAuthorised] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const effective = normalizeExistingContentPolicy(policy);
-  const closed = disabled || unsupported || !branch;
+  const closed = disabled || !branch;
   const chosen = synopsis || chapters.length > 0;
 
   const toggle = (number: number) => {

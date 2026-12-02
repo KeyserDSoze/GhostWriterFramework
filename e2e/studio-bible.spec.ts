@@ -5,9 +5,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { engineModule, filesUnder, openApp, seed, settingsOf, TEXT_TASKS, waitForAiSettings, type SeedBook } from "./helpers/autopilot";
 
 // The Bible of a book kept on this device, with GitHub out of reach and the stub provider: the author locks a decision, and a proposal of Brainstorming that goes against it is
-// flagged and held (apply it anyway, or leave it); and on a seeded book the checks of the design show what does not hold together (a secret told too early, a thread never paid,
-// a date that clashes, a character in two places), the table of the designs shows its gaps, and the spoiler check reads a written chapter. With STUDIO_SHOTS set the page is
-// captured at 390x844 and 1280x800, light and dark.
+// flagged and held (apply it anyway, or leave it); and on a seeded book the checks of the design show what does not hold together (a secret told too early, a date that clashes,
+// a character in two places), the threads are listed with their points, the table of the designs shows its gaps, and the spoiler check reads a written chapter. With
+// STUDIO_SHOTS set the page is captured at 390x844 and 1280x800, light and dark.
 
 test.use({ serviceWorkers: "block" });
 
@@ -63,7 +63,7 @@ async function library(): Promise<SeedBook[]> {
       "locations/lighthouse.md": document("type: location\nid: location:lighthouse\nname: The Lighthouse", "# The Lighthouse"),
       "locations/harbour.md": document("type: location\nid: location:harbour\nname: The Harbour", "# The Harbour"),
       "timelines/events/storm.md": document("type: timeline-event\nid: timeline-event:storm\ntitle: The great storm\ndate: 1348-03-15\nreveal_in: chapter:002-the-pier\nparticipants: [Elio Marr]", "The storm."),
-      "bible/threads.md": document("type: bible\nid: bible:threads\nthreads:\n  - id: t-001\n    title: The keeper's lamp\n    setup: { chapter: 2 }\n    status: open"),
+      "bible/threads.md": document("type: bible\nid: bible:threads\nschema_version: 2\nthreads:\n  - id: t-001\n    title: The keeper's lamp\n    status: open\n    points:\n      - { id: p-lamp000002, role: setup, target: \"chapter:2\" }"),
       "chapters/002-the-pier/chapter.md": document("type: chapter\nid: chapter:002-the-pier\nnumber: 2\ntitle: The pier", "# The pier"),
       "chapters/002-the-pier/001-dinner.md": document("type: paragraph\nid: paragraph:002-the-pier:001-dinner\nchapter: chapter:002-the-pier\nnumber: 1\ntitle: Dinner", `Tam said it plainly. ${TRUTH}`),
     },
@@ -167,20 +167,22 @@ test("the author locks a decision, and a proposal of Brainstorming that goes aga
   expect(github, "no request went to GitHub").toEqual([]);
 });
 
-test("on a seeded book the checks show what does not hold together, the table shows the gaps, and the spoiler check reads a written chapter", async ({ page }) => {
+test("on a seeded book the checks show what does not hold together, the threads their points, the table the gaps, and the spoiler check reads a written chapter", async ({ page }) => {
   const github = watchGitHub(page);
   const bible = await openBible(page);
 
   // The checks of the design, with their severity and where.
   const checks = bible.locator("#bible-checks");
   await expect(checks.locator("[data-design-finding='reveal-too-early']")).toContainText("Chapter 2 tells the reader the secret «The wreck of the Aurora», which is revealed only from chapter 4");
-  await expect(checks.locator("[data-design-finding='thread-without-payoff']")).toContainText("The thread «The keeper's lamp» is set up in chapter 2 and has no payoff");
   await expect(checks.locator("[data-design-finding='timeline-date-mismatch']")).toContainText("The timeline event «The great storm», anchored to chapter 2, has another date than the time of the chapter");
   await expect(checks.locator("[data-design-finding='character-in-two-places']")).toContainText("Elio Marr is in two places at the same time: in chapter 2 at «The Lighthouse» and in chapter 3 at «The Harbour»");
   await expect(checks.locator("[data-finding-severity='warning']").first()).toBeVisible();
   await checks.getByLabel("Show").selectOption("info");
   expect(await checks.locator("[data-design-finding]").evaluateAll((items) => items.every((item) => (item as HTMLElement).dataset.findingSeverity === "info"))).toBe(true);
   await checks.getByLabel("Show").selectOption("all");
+
+  // The threads of the book, with their points (the multi-point format of bible/threads.md).
+  await expect(bible.locator("#bible-threads [data-network-threads]").getByRole("button", { name: /The keeper's lamp/ })).toContainText("1 point");
 
   // The timeline in the order of its dates, and the table of all the designs with the gaps in the needed fields.
   await expect(bible.locator("[data-timeline-event='storm']")).toContainText("1348-03-15");

@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
-import { AUTOPILOT_STATE_FILE, SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, ServerRequestError, createAutopilotState, summarizeAutopilotState, type AutopilotSnapshot, type NarrariumServerClient, type ServerInfo } from "narrarium-engine";
+import { AUTOPILOT_STATE_FILE, ServerRequestError, createAutopilotState, summarizeAutopilotState, type AutopilotSnapshot, type NarrariumServerClient, type ServerInfo } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({ local: null as unknown }));
 
@@ -13,7 +13,7 @@ vi.mock("@/autopilot/browserAi", () => ({ createBrowserAi: () => ({ complete: as
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { BrowserAutopilotRuntime } from "@/autopilot/runtime";
-import { AutopilotRulesUnsupportedError, RULES_SERVER_VERSION, ruleErrorCode, serverEditsRules } from "@/autopilot/rules";
+import { ruleErrorCode } from "@/autopilot/rules";
 import { emptyView, useAutopilotStore } from "@/autopilot/store";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -27,7 +27,8 @@ const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "T
 const SERVER_BOOK: BookEntry = { ...BOOK, autopilotHost: "server" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const RULES = ["Keep the tone ironic.", "Never name the ledger before chapter 9."];
-const RULES_INFO = { ...SERVER_INFO, serverVersion: "0.1.6", features: [SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES] } as ServerInfo;
+/** The personal server as it presents itself: what it announces changes nothing here. */
+const CURRENT_INFO = { ...SERVER_INFO, features: [] } as ServerInfo;
 
 let local: MemoryBookStore;
 
@@ -37,8 +38,8 @@ function storedState(constraints = RULES) {
 
 const savedRules = () => JSON.parse(local.files.get(AUTOPILOT_STATE_FILE) ?? "null")?.constraints;
 
-/** A personal server that keeps the rules of the book, as the real one does since 0.1.6; `info` says whether it announces it. */
-function serverWith(info: ServerInfo) {
+/** A personal server that keeps the rules of the book, as the real one does. */
+function serverWith(info: ServerInfo = CURRENT_INFO) {
   const calls: Array<[string, ...unknown[]]> = [];
   let rules = [...RULES];
   const snapshot = (): AutopilotSnapshot => {
@@ -118,7 +119,7 @@ describe("a permanent rule of a book that runs on the personal server", () => {
   });
 
   it("is changed and removed by the server, with the text the author saw as the guard, and the page has its answer", async () => {
-    const server = serverWith(RULES_INFO);
+    const server = serverWith();
     const runtime = new BrowserAutopilotRuntime({ channel: () => null, connect: server.connect as never });
     await runtime.updateRule(BOOK.id, 1, "Never name the ledger before chapter 10.", RULES[1]);
     expect(server.calls).toContainEqual(["updateRule", BOOK.id, 1, "Never name the ledger before chapter 10.", RULES[1]]);
@@ -129,31 +130,22 @@ describe("a permanent rule of a book that runs on the personal server", () => {
   });
 
   it("keeps the code of the server when it refuses", async () => {
-    const server = serverWith(RULES_INFO);
+    const server = serverWith();
     const runtime = new BrowserAutopilotRuntime({ channel: () => null, connect: server.connect as never });
     expect(ruleErrorCode(await runtime.updateRule(BOOK.id, 0, "Other.", "Not what it says.").catch((caught: unknown) => caught))).toBe("rule_changed");
   });
 
-  it("is not sent to a server that predates the rules: it would answer 404, so the author is told to update it", async () => {
-    const server = serverWith({ ...SERVER_INFO, serverVersion: "0.1.5" } as ServerInfo);
+  it("is sent to the server whatever it announces: nothing is refused here", async () => {
+    const server = serverWith({ ...SERVER_INFO, serverVersion: "0.1.5", features: [] } as ServerInfo);
     const runtime = new BrowserAutopilotRuntime({ channel: () => null, connect: server.connect as never });
-    const error = await runtime.updateRule(BOOK.id, 0, "Other.", RULES[0]).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(AutopilotRulesUnsupportedError);
-    expect((error as Error).message).toContain(RULES_SERVER_VERSION);
-    expect(await runtime.removeRule(BOOK.id, 0, RULES[0]).catch((caught: unknown) => caught)).toBeInstanceOf(AutopilotRulesUnsupportedError);
-    expect(server.calls.filter(([name]) => name === "updateRule" || name === "removeRule")).toEqual([]);
+    await runtime.updateRule(BOOK.id, 0, "Other.", RULES[0]);
+    await runtime.removeRule(BOOK.id, 0, "Other.");
+    expect(server.calls.filter(([name]) => name === "updateRule" || name === "removeRule")).toEqual([["updateRule", BOOK.id, 0, "Other.", RULES[0]], ["removeRule", BOOK.id, 0, "Other."]]);
   });
 });
 
-describe("what the page knows of the server", () => {
-  it("is whether it announces the rules", () => {
-    expect(serverEditsRules(RULES_INFO)).toBe(true);
-    expect(serverEditsRules(SERVER_INFO)).toBe(false);
-    expect(serverEditsRules(null)).toBe(false);
-    expect(RULES_SERVER_VERSION).toBe("0.1.6");
-  });
-
-  it("tells a refusal of a rule from the other errors", () => {
+describe("a refusal of a rule", () => {
+  it("is told apart from the other errors", () => {
     expect(ruleErrorCode(new ServerRequestError("Busy.", 409, "busy"))).toBeNull();
     expect(ruleErrorCode(new Error("rule_changed"))).toBeNull();
     expect(ruleErrorCode(null)).toBeNull();

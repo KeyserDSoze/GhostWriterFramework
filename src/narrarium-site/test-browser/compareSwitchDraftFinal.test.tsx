@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseDocument } from "yaml";
 
 // Switching a scene's draft and final (the page of the scene, the workspace of the draft): each file keeps every key of its frontmatter (its uid, its
-// summary, the author's own keys) besides the canonical ones the switch sets, and a scene with no draft yet gets one where the drafts are now kept
-// (drafts/<chapter>/<NNN-slug>.md), never in the old chapters/<chapter>/drafts/.
+// summary, the author's own keys) besides the canonical ones the switch sets, and a scene with no draft yet gets one where the drafts are kept
+// (drafts/<chapter>/<NNN-slug>.md).
 
 const mocks = vi.hoisted(() => ({
   files: new Map<string, string>(),
@@ -120,12 +120,11 @@ describe("switching a scene's draft and final", () => {
     expect(mocks.files.get(DRAFT)).toBe(draftFile);
   });
 
-  it("writes the first draft of a scene in drafts/<chapter>/<NNN-slug>.md, the current convention", async () => {
+  it("writes the first draft of a scene in drafts/<chapter>/<NNN-slug>.md", async () => {
     mocks.files.set(FINAL, finalFile);
     const outcome = await switchDraftAndFinal(context(), "toDraft");
     expect(outcome).toEqual({ action: "promoted-to-draft" });
     expect(mocks.writes[0].mutations.map((mutation) => mutation.path)).toEqual([DRAFT]);
-    expect(mocks.files.has(`chapters/${CHAPTER}/drafts/002-the-key.md`)).toBe(false);
     const draft = read(DRAFT);
     expect(draft.body).toBe("The final text.");
     expect(draft.frontmatter).toEqual({

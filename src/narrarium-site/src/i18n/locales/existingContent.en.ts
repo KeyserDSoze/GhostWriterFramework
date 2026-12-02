@@ -3,7 +3,6 @@ const existingContentEn = {
   existingContent: {
     title: "What already exists",
     hint: "What the autopilot does with the description, the Synopsis and the prose that already exist, yours or written by an earlier run. What is missing is always made as usual; nothing active is overwritten unless you choose «Replace».",
-    oldServer: "Your personal server is too old to work on what exists with editorial runs: update it to choose here.",
     synopsis: "Description and Synopsis",
     prose: "Prose of the written chapters",
     policy: {

@@ -83,8 +83,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("is off at first: the switch says so, the warning is there, and no address is given out", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     connect();
     open();
     const toggle = await loaded();
@@ -99,8 +97,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("switches on through the server and gives the address, with a button that copies it", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     connect();
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -118,8 +114,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("asks before switching off, saying that every connected app is disconnected; no means nothing changes", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     fake.mcpEnabled = true;
     fake.mcpClients = [{ ...CHATGPT }, { ...CLAUDE }];
     connect();
@@ -145,8 +139,7 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: t("mcp.toast.off") }));
   });
 
-  it("asks before switching off also when the server cannot say how many apps are connected", async () => {
-    fake.mcp = true;
+  it("asks before switching off, and counts no app when none is connected", async () => {
     fake.mcpEnabled = true;
     connect();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -157,8 +150,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("changes the address after asking, and says in words, next to the field, why one was refused", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     fake.mcpEnabled = true;
     fake.mcpClients = [{ ...CHATGPT }];
     connect();
@@ -218,8 +209,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("an address that works only on the server's own computer says so, with the server's own words", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     fake.mcpEnabled = true;
     fake.mcpPublicUrl = null;
     connect();
@@ -230,7 +219,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("tells Claude Code, Cursor and VS Code how to connect with a token, and never shows the token of this device", async () => {
-    fake.mcp = true;
     fake.mcpEnabled = true;
     connect();
     open();
@@ -247,32 +235,18 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
     expect(document.body.innerHTML).not.toContain(DEVICE_TOKEN);
   });
 
-  it("explains ChatGPT and Claude.ai, and lists the apps, only on a server that lets apps connect through OAuth", async () => {
-    fake.mcp = true;
+  it("explains ChatGPT and Claude.ai, and lists the apps that connect through OAuth", async () => {
     fake.mcpEnabled = true;
-    connect();
-    const view = open();
-    expect(await screen.findByText(t("mcp.connect.oauth.older"))).toBeInTheDocument();
-    expect(screen.queryByText(t("mcp.connect.oauth.body"))).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: t("mcp.apps.title") })).not.toBeInTheDocument();
-    expect(screen.queryByText(t("mcp.admin"))).not.toBeInTheDocument();
-    await settled();
-    expect(fake.count("listMcpClients")).toBe(0);
-    view.unmount();
-
-    fake.mcpOAuth = true;
     connect();
     open();
     expect(await screen.findByRole("heading", { name: t("mcp.connect.oauth.title") })).toBeInTheDocument();
     expect(screen.getByText(t("mcp.connect.oauth.body"))).toBeInTheDocument();
     expect(await screen.findByText(t("mcp.apps.none"))).toBeInTheDocument();
     expect(screen.getByText(t("mcp.admin"))).toBeInTheDocument();
-    expect(screen.queryByText(t("mcp.connect.oauth.older"))).not.toBeInTheDocument();
+    expect(fake.count("listMcpClients")).toBe(1);
   });
 
   it("lists each connected app by its name, as text, with what it may do in words, where it goes back to and when it was used", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     fake.mcpEnabled = true;
     // A name is the app's own: it is shown as text. A newer server may add fields and scopes: only what is known is shown, and never a token.
     const hostile = { ...CHATGPT, name: '<img src=x onerror="alert(1)"> ChatGPT', scopes: ["read", "write", "run", "admin"], accessToken: "nra_0123456789abcdef", refreshToken: "nrr_0123456789abcdef" } as unknown as ServerMcpClient;
@@ -301,8 +275,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("revokes an app after asking, and the list follows", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     fake.mcpEnabled = true;
     fake.mcpClients = [{ ...CHATGPT }, { ...CLAUDE }];
     connect();
@@ -325,8 +297,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("an app that was already disconnected leaves the list without an error, and the list can be read again", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     fake.mcpEnabled = true;
     fake.mcpClients = [{ ...CHATGPT }];
     connect();
@@ -346,8 +316,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("a list of apps that arrives late belongs to the state before the switch, and is not shown", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     fake.mcpEnabled = true;
     fake.mcpClients = [{ ...CHATGPT }];
     let answer!: () => void;
@@ -370,7 +338,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("says in words why the status could not be read, and tries again on request", async () => {
-    fake.mcp = true;
     fake.failures.mcpStatus = new ServerRequestError("Restarting for an update.", 503, "maintenance");
     connect();
     open();
@@ -380,19 +347,26 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
     expect(await loaded()).toHaveAttribute("aria-checked", "false");
   });
 
-  it("a server that predates the MCP server says to update it, and is asked nothing", async () => {
+  it("says in the server's own words a route it did not find, and never tells the author to update the server", async () => {
+    fake.failures.mcpStatus = new ServerRequestError("Unknown endpoint.", 404, "not_found");
     connect();
     open();
-    expect(screen.getByText(t("mcp.olderServer"))).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: t("mcp.serverSettings") })).toHaveAttribute("href", "/app/settings/server");
-    await settled();
-    expect(fake.calls).toEqual([]);
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(await screen.findByText("Unknown endpoint.")).toBeInTheDocument();
+    expect(screen.queryByText(/update it|aggiornalo/i)).not.toBeInTheDocument();
+    fake.failures.mcpStatus = undefined;
+    fireEvent.click(screen.getByRole("button", { name: t("mcp.retry") }));
+    expect(await loaded()).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("reads the MCP of a book on a personal server that announces no feature: every personal server has it", async () => {
+    connect({ info: { ...fake.info(), features: [] } });
+    open();
+    expect(await loaded()).toHaveAttribute("aria-checked", "false");
+    expect(fake.count("mcpStatus")).toBe(1);
+    expect(screen.queryByRole("link", { name: t("mcp.serverSettings") })).not.toBeInTheDocument();
   });
 
   it("a book that is not on the personal server gets one line, with the way to the personal server settings", async () => {
-    fake.mcp = true;
-    fake.mcpOAuth = true;
     connect({ books: [] });
     open();
     expect(screen.getByText(t("mcp.notOnServer"))).toBeInTheDocument();
@@ -410,7 +384,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("while the personal server cannot be reached it says so, and asks nothing", async () => {
-    fake.mcp = true;
     connect({ status: "offline" }, SERVER_BOOK);
     open(SERVER_BOOK);
     expect(screen.getByText(t("mcp.unreachable"))).toBeInTheDocument();
@@ -420,7 +393,6 @@ describe.each<Language>(["en", "it"])("the MCP server of a book, in the book set
   });
 
   it("is part of the settings page of the book", async () => {
-    fake.mcp = true;
     connect({}, SERVER_BOOK);
     render(
       <MemoryRouter initialEntries={["/app/books/book-1/settings"]}>

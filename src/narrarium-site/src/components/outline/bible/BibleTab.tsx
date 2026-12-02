@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useId, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookMarked, Loader2 } from "lucide-react";
-import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, findingText, serverSupportsDecisions, serializeBibleThemes, serializeBibleWorld, type AutopilotState, type DesignFinding, type OutlineChapterEntry } from "narrarium-engine";
+import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, findingText, serializeBibleThemes, serializeBibleWorld, type AutopilotState, type DesignFinding, type OutlineChapterEntry } from "narrarium-engine";
 import "@/i18n/design";
 import "@/i18n/bibleStudio";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,13 +11,11 @@ import { Button } from "@/components/ui/button";
 import { ChecksSection } from "@/components/outline/bible/ChecksSection";
 import { DecisionsSection } from "@/components/outline/bible/DecisionsSection";
 import { GuidelinesSection } from "@/components/outline/bible/GuidelinesSection";
-import { ThreadsSection } from "@/components/outline/bible/ThreadsSection";
 import { TimelineSection } from "@/components/outline/bible/TimelineSection";
 import { BibleChangedNotice, BibleSaveProvider, FindingIcon, SaveRow, Section, useBibleSave, useBibleSaveRegistry, useFollowingForm, useRegisterBibleSave } from "@/components/outline/bible/bibleParts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useBibleFiles } from "@/components/outline/bible/useBibleFiles";
-import { useAutopilotStore } from "@/autopilot/store";
 import { planningHref } from "@/autopilot/pageRoute";
 import { canonHref, composeBible, type BibleCanonEntry, type BibleData, type BibleSecret, type BibleSection } from "@/outline/bibleModel";
 import type { OutlineSource } from "@/outline/outlineSource";
@@ -61,9 +59,6 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
   const language = i18n.resolvedLanguage ?? i18n.language;
   const names = useMemo(() => new Map((data?.canon.characters ?? []).flatMap((entry) => [[`character:${entry.slug}`, entry.name], [entry.slug, entry.name]] as const)), [data]);
   const nameOf = (value: string) => names.get(value) ?? value.replace(/^character:/, "");
-  // The autopilot of this book runs on the owner's server: a server that does not announce the decisions would write the book without knowing a lock.
-  const serverInfo = useAutopilotStore((store) => store.server.info);
-  const serverWithoutDecisions = book?.autopilotHost === "server" && serverInfo !== null && !serverSupportsDecisions(serverInfo);
   const shownChapters = useMemo(() => new Set(entries.map((entry) => entry.number)), [entries]);
   const fileMap = useMemo(() => new Map((files ?? []).map((file) => [file.path, file])), [files]);
   useEffect(() => {
@@ -126,7 +121,7 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
       </Section>
 
       <Section id={SECTION_IDS.decisions} title={t("design.bible.sections.decisions")}>
-        <DecisionsSection data={data} source={source} onSaved={reload} serverWithoutDecisions={serverWithoutDecisions} />
+        <DecisionsSection data={data} source={source} onSaved={reload} />
       </Section>
 
       <Section id={SECTION_IDS.world} title={t("design.bible.sections.world")}>
@@ -149,8 +144,7 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
       </Section>
 
       <Section id={SECTION_IDS.threads} title={t("design.bible.sections.threads")}>
-        <ThreadsSection data={data} source={source} onSaved={reload} />
-        {/* The threads of many points (version 2), their statuses and the way to the whole network. */}
+        {/* The threads with all their points, a new thread, the editor of a thread and its points, and the way to the whole network. */}
         {book && branch && (
           <Suspense fallback={null}>
             <ThreadsNetworkSection book={book} branch={branch} refreshKey={refreshKey} onWritten={reload} onOpenNetwork={() => navigate(planningHref(bookId, "network"))} />

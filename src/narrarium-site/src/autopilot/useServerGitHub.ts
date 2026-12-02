@@ -11,8 +11,8 @@ export type ServerGitHubBusy = "connecting" | "disconnecting";
 export interface ServerGitHub {
   /** Whether the connection can be offered here, and why not (`unavailable`: the server is not online, so there is nothing to ask). */
   offer: ServerGitHubOffer | "unavailable";
-  /** What the server said last; `undefined` until it has been asked, `null` for a server that does not have the feature. */
-  connection: ServerGitHubConnection | null | undefined;
+  /** What the server said last; `undefined` until it has been asked. */
+  connection: ServerGitHubConnection | undefined;
   /** A request that this screen made is on its way. */
   busy: ServerGitHubBusy | null;
   /** The words of a request that failed (the server could not be reached, refused it…), until the next one works. */
@@ -33,12 +33,12 @@ export function useServerGitHub({ active }: { active: boolean }): ServerGitHub {
   const server = useServerConnection();
   const connection = useAutopilotStore((state) => state.server.githubConnection);
   const online = server.status === "online";
-  const offer = online ? serverGitHubOffer(server.info) : "unavailable";
+  const offer = online ? serverGitHubOffer() : "unavailable";
   const [busy, setBusy] = useState<ServerGitHubBusy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
   const followed = server.connection ? `${server.connection.url}#${server.connection.token}` : "";
-  const reading = active && offer !== "unavailable" && offer !== "old-server";
+  const reading = active && offer !== "unavailable";
   const pending = reading && connection?.state === "pending";
 
   useEffect(() => {

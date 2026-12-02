@@ -35,9 +35,9 @@ async function currentFiles(source: OutlineSource) {
 }
 
 /**
- * The versions of the Synopsis and the Bible (Phase 4 of #108, `history/design/`): kept when the author approves a design, before the proposals of «Review and complete»
- * are applied, before a restore, and whenever the author saves one here. A version is compared with the files as they are now, file by file, and restored only once the
- * author has read what changes: the restore is one commit, which keeps the files as they were in a version of their own first.
+ * The versions of the Synopsis and the Bible (Phase 4 of #108, `history/design/`): kept before a restore (the one «Use the draft» makes of the Synopsis too), and
+ * whenever the author saves one here. A version is compared with the files as they are now, file by file, and restored only once the author has read what changes:
+ * the restore is one commit, which keeps the files as they were in a version of their own first.
  */
 export default function DesignHistory({ source, refresh, refreshKey, language, onChanged }: DesignHistoryProps) {
   const { t } = useTranslation();

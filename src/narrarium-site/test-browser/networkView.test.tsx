@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { graphCheckText, legacyPointId, parseMarkdown, readBibleThreads, readNarrativeThreads, renderMarkdown, serializeBibleThreads, serializeNarrativeThreads, type GraphCheckFinding } from "narrarium-engine";
+import { graphCheckText, parseMarkdown, readNarrativeThreads, renderMarkdown, type GraphCheckFinding } from "narrarium-engine";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
 
 const mocks = vi.hoisted(() => ({ store: null as unknown }));
@@ -103,6 +103,7 @@ function threadsV2(): string {
   }, "The threads of the book.");
 }
 
+// The threads file as an older Narrarium wrote it: one setup and one payoff per thread, no `schema_version`. It is in no format the engine reads.
 const V1 = `---
 type: bible
 id: bible:threads
@@ -275,84 +276,27 @@ describe.each(["en", "it"] as const)("the matrix of the network (%s)", (language
   });
 });
 
-describe("a book in the old format of the threads (A43)", () => {
+describe("a threads file that is not in the multi-point format", () => {
   beforeEach(() => {
     store = new MemoryBookStore(bookFiles({ [THREADS]: V1 }));
     mocks.store = store;
   });
 
-  it("reads a version 1 file through the engine: its setups and payoffs are in the matrix, and the upgrade is offered", async () => {
-    show();
-    await ready();
-    expect(screen.getByRole("columnheader", { name: /The keeper's watch/ })).toBeInTheDocument();
-    expect(cell("thread:t-001", 3)).toHaveTextContent(t("network.roles.setup"));
-    expect(cell("thread:t-001", 9)).toHaveTextContent(t("network.roles.payoff"));
-    expect(cell("thread:t-002", 4)).toHaveTextContent(t("network.roles.setup"));
-    expect(screen.getByText(t("network.upgrade.title"))).toBeInTheDocument();
-    fireEvent.click(cell("thread:t-001", 3)!);
-    // A version 1 file is not edited point by point before it is upgraded.
-    expect(within(panel()).queryByRole("button", { name: t("network.panel.edit", { thread: "The keeper's watch" }) })).toBeNull();
-  });
-
-  it("upgrades to version 2 keeping ids, notes, unknown keys and the body, with one commit that expects the file it read", async () => {
-    const before = await store.read(THREADS);
-    const onWritten = vi.fn();
-    show({ onWritten });
-    await ready();
-    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.preview") }));
-    expect(await screen.findByText(t("network.upgrade.report", { threads: 2, points: 3 }))).toBeInTheDocument();
-    expect(store.commits).toHaveLength(0);
+  it("is refused with the engine's problem: none of its threads is read, nothing converts it, and nothing writes over it", async () => {
     const commit = vi.spyOn(store, "commit");
-    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.confirm") }));
-    expect(await screen.findByText(t("network.upgrade.done"))).toBeInTheDocument();
-    expect(commit).toHaveBeenCalledTimes(1);
-    expect(onWritten).toHaveBeenCalledTimes(1);
-    expect(commit.mock.calls[0][0]).toEqual([expect.objectContaining({ path: THREADS, expectedHash: before!.hash })]);
-    const written = store.files.get(THREADS)!;
-    const document = parseMarkdown(written);
-    expect(document.frontmatter.schema_version).toBe(2);
-    expect(document.frontmatter.custom_file_key).toBe("keep me");
-    expect(document.body).toBe("Notes the author keeps.");
-    const threads = readNarrativeThreads(written).value.threads;
-    expect(threads.map((thread) => thread.id)).toEqual(["t-001", "t-002"]);
-    expect(threads[0].points.map((point) => point.id)).toEqual([legacyPointId("t-001", "setup"), legacyPointId("t-001", "payoff")]);
-    expect(threads[0].points[0].instruction).toBe("The watch stops at midnight.");
-    expect(threads[0].extra).toEqual({ color: "blue" });
-    // Read again, the matrix shows the same points and no longer offers the upgrade.
-    await waitFor(() => expect(screen.queryByRole("button", { name: t("network.upgrade.preview") })).toBeNull());
-    expect(cell("thread:t-001", 3)).toHaveTextContent(t("network.roles.setup"));
-  });
-
-  it("offers to repair a version 2 file an older version rewrote, saying which threads, and does not edit it before", async () => {
-    const simple = md({ type: "bible", id: "bible:threads", title: "Threads", schema_version: 2, threads: [{ id: "t-001", title: "The keeper's watch", status: "open", points: [
-      { id: "p-aaaaaa01", role: "setup", target: "chapter:3" },
-      { id: "p-aaaaaa02", role: "clue", target: "chapter:5" },
-      { id: "p-aaaaaa03", role: "payoff", target: "chapter:9" },
-    ] }] });
-    const written = serializeNarrativeThreads(readNarrativeThreads(simple).value, simple);
-    store = new MemoryBookStore(bookFiles({ [THREADS]: serializeBibleThreads(readBibleThreads(written).value, written) }));
-    mocks.store = store;
     show();
     await ready();
-    expect(screen.getByText(t("network.upgrade.repairTitle"))).toBeInTheDocument();
-    fireEvent.click(cell("thread:t-001", 3)!);
-    expect(within(panel()).queryByRole("button", { name: t("network.panel.edit", { thread: "The keeper's watch" }) })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.preview") }));
-    expect(await screen.findByText(t("network.upgrade.downgraded", { list: "t-001" }))).toBeInTheDocument();
-  });
-
-  it("writes nothing when the file changed since it was read, and offers to read the book again", async () => {
-    show();
-    await ready();
-    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.preview") }));
-    await screen.findByText(t("network.upgrade.report", { threads: 2, points: 3 }));
-    const changed = V1.replace("Notes the author keeps.", "Notes the author changed meanwhile.");
-    store.write(THREADS, changed);
-    fireEvent.click(screen.getByRole("button", { name: t("network.upgrade.confirm") }));
-    expect(await screen.findByText(t("network.conflict"))).toBeInTheDocument();
-    expect(store.files.get(THREADS)).toBe(changed);
-    fireEvent.click(screen.getByRole("button", { name: t("network.reload") }));
-    await waitFor(() => expect(screen.queryByText(t("network.conflict"))).toBeNull());
+    const [problem] = readNarrativeThreads(V1).problems;
+    const note = screen.getByText(t("network.filesProblems")).closest("[role='note']") as HTMLElement;
+    expect(within(note).getByText(THREADS)).toBeInTheDocument();
+    expect(note).toHaveTextContent(problem);
+    expect(screen.queryByRole("columnheader", { name: /The keeper's watch/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /The letter nobody opens/ })).toBeNull();
+    // The rest of the network is still read: the arc of the book is in the matrix.
+    expect(cell("arc:arc-elena00001", 8)).toHaveTextContent(t("network.stageKinds.test"));
+    expect(document.querySelector("[data-network-upgrade]")).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+    expect(store.files.get(THREADS)).toBe(V1);
   });
 });
 
@@ -574,7 +518,6 @@ describe("the shell of the network", () => {
     mocks.store = store;
     show();
     expect(await screen.findByText(t("network.matrix.empty"))).toBeInTheDocument();
-    expect(screen.queryByText(t("network.upgrade.title"))).toBeNull();
     fireEvent.click(tab("issues"));
     expect(await screen.findByText(t("network.issues.none"))).toBeInTheDocument();
   });
@@ -627,7 +570,7 @@ describe.each(["en", "it"] as const)("the editor of a thread's points (%s)", (la
     const written = store.files.get(THREADS)!;
     const reading = readNarrativeThreads(written);
     expect(reading.problems).toEqual([]);
-    expect(reading.value.schemaVersion).toBe(2);
+    expect(parseMarkdown(written).frontmatter.schema_version).toBe(2);
     expect(parseMarkdown(written).body).toBe("The threads of the book.");
     const fate = reading.value.threads.find((thread) => thread.id === "t-001")!;
     const byId = (id: string) => fate.points.find((point) => point.id === id)!;
@@ -651,6 +594,41 @@ describe.each(["en", "it"] as const)("the editor of a thread's points (%s)", (la
     expect(pointIn(dialog, "p-clue000008")).toBeNull();
     const shared = within(dialog).getByRole("list", { name: t("network.editor.sharedTitle") });
     expect(within(shared).getByText(t("network.editor.shared", { role: t("network.roles.clue"), place: t("network.place.sceneTitled", { chapter: 8, number: 1, title: "Scene 1" }), thread: "The father's fate" }))).toBeInTheDocument();
+  });
+
+  it("renames the thread and changes its kind, priority, status and description, written with its points in one commit", async () => {
+    const dialog = await openEditor(4, "t-004", "The missing key");
+    const thread = within(dialog).getByRole("group", { name: t("network.editor.thread.legend") });
+    expect(within(thread).getByLabelText(t("network.editor.thread.title"))).toHaveValue("The missing key");
+    fireEvent.change(within(thread).getByLabelText(t("network.editor.thread.title")), { target: { value: "The key to the vault" } });
+    fireEvent.change(within(thread).getByLabelText(t("network.editor.thread.kind")), { target: { value: "mystery" } });
+    fireEvent.change(within(thread).getByLabelText(t("network.editor.thread.priority")), { target: { value: "essential" } });
+    fireEvent.change(within(thread).getByLabelText(t("network.editor.thread.status")), { target: { value: "active" } });
+    fireEvent.change(within(thread).getByLabelText(t("network.editor.thread.description")), { target: { value: "Who hid it, and why." } });
+    fireEvent.change(within(pointIn(dialog, "p-key0000004")).getByLabelText(t("network.editor.instruction")), { target: { value: "A key to the vault." } });
+    const before = await store.read(THREADS);
+    const commit = vi.spyOn(store, "commit");
+    fireEvent.click(within(dialog).getByRole("button", { name: t("network.editor.save") }));
+    expect(await screen.findByText(t("network.editor.saved", { thread: "The key to the vault" }))).toBeInTheDocument();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0][0]).toEqual([expect.objectContaining({ path: THREADS, expectedHash: before!.hash })]);
+    const reading = readNarrativeThreads(store.files.get(THREADS));
+    expect(reading.problems).toEqual([]);
+    const key = reading.value.threads.find((entry) => entry.id === "t-004")!;
+    expect(key).toMatchObject({ title: "The key to the vault", kind: "mystery", priority: "essential", status: "active", description: "Who hid it, and why." });
+    expect(key.points).toEqual([expect.objectContaining({ id: "p-key0000004", instruction: "A key to the vault." })]);
+    expect(reading.value.threads.find((entry) => entry.id === "t-001")?.title).toBe("The father's fate");
+    await waitFor(() => expect(screen.getByRole("columnheader", { name: /The key to the vault/ })).toBeInTheDocument());
+  });
+
+  it("does not save a thread without a title", async () => {
+    const dialog = await openEditor(4, "t-004", "The missing key");
+    const thread = within(dialog).getByRole("group", { name: t("network.editor.thread.legend") });
+    const title = within(thread).getByLabelText(t("network.editor.thread.title"));
+    fireEvent.change(title, { target: { value: "   " } });
+    expect(title).toHaveAttribute("aria-invalid", "true");
+    expect(within(thread).getByText(t("network.editor.thread.titleMissing"))).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: t("network.editor.save") })).toBeDisabled();
   });
 
   it("refuses a point the engine would not read back, and a chapter the book does not have, writing nothing", async () => {
@@ -712,13 +690,95 @@ describe.each(["en", "it"] as const)("the threads, point by point, for the Bible
     expect(onOpenNetwork).toHaveBeenCalled();
   });
 
-  it("offers the upgrade of a version 1 file and no editor before it", async () => {
-    store = new MemoryBookStore(bookFiles({ [THREADS]: V1 }));
+  it("adds a thread in the multi-point format, expecting the file it read, and shows it open with the way to its points", async () => {
+    const onWritten = vi.fn();
+    showSection({ onWritten });
+    await screen.findByRole("button", { name: /The father's fate/ });
+    const form = screen.getByRole("group", { name: t("network.threads.add.legend") });
+    const submit = within(form).getByRole("button", { name: t("network.threads.add.submit") });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText(t("network.threads.add.title")), { target: { value: "The harbor debt" } });
+    fireEvent.change(within(form).getByLabelText(t("network.threads.add.kind")), { target: { value: "danger" } });
+    fireEvent.change(within(form).getByLabelText(t("network.threads.add.priority")), { target: { value: "minor" } });
+    const before = await store.read(THREADS);
+    const commit = vi.spyOn(store, "commit");
+    fireEvent.click(submit);
+    expect(await screen.findByText(t("network.threads.add.added", { thread: "The harbor debt" }))).toBeInTheDocument();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0][0]).toEqual([expect.objectContaining({ path: THREADS, expectedHash: before!.hash })]);
+    expect(onWritten).toHaveBeenCalledTimes(1);
+    const written = store.files.get(THREADS)!;
+    expect(parseMarkdown(written).frontmatter.schema_version).toBe(2);
+    expect(parseMarkdown(written).body).toBe("The threads of the book.");
+    const reading = readNarrativeThreads(written);
+    expect(reading.problems).toEqual([]);
+    expect(reading.value.threads.map((thread) => thread.id)).toEqual(["t-001", "t-002", "t-003", "t-004", "t-005", "t-006"]);
+    expect(reading.value.threads[5]).toMatchObject({ id: "t-006", title: "The harbor debt", kind: "danger", priority: "minor", status: "open", points: [] });
+    expect(within(form).getByLabelText(t("network.threads.add.title"))).toHaveValue("");
+    // Read again, it is listed open, with no point yet and the editor of its points.
+    const toggle = await waitFor(() => {
+      const found = screen.getAllByRole("button", { name: /The harbor debt/ }).find((button) => button.hasAttribute("aria-expanded"));
+      if (!found) throw new Error("not listed yet");
+      return found;
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(t("network.threads.noPoints"))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: t("network.panel.edit", { thread: "The harbor debt" }) }));
+    expect(await screen.findByRole("dialog", { name: t("network.editor.title", { thread: "The harbor debt" }) })).toBeInTheDocument();
+  });
+
+  it("writes the first thread of a book that has none into a new bible/threads.md", async () => {
+    store = new MemoryBookStore(bookFiles({ [THREADS]: null }));
     mocks.store = store;
     showSection();
-    fireEvent.click(await screen.findByRole("button", { name: /The keeper's watch/ }));
-    expect(screen.getByText(t("network.upgrade.title"))).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: t("network.panel.edit", { thread: "The keeper's watch" }) })).toBeNull();
+    expect(await screen.findByText(t("network.threads.empty"))).toBeInTheDocument();
+    const form = screen.getByRole("group", { name: t("network.threads.add.legend") });
+    fireEvent.change(within(form).getByLabelText(t("network.threads.add.title")), { target: { value: "The keeper's lamp" } });
+    const commit = vi.spyOn(store, "commit");
+    fireEvent.click(within(form).getByRole("button", { name: t("network.threads.add.submit") }));
+    expect(await screen.findByText(t("network.threads.add.added", { thread: "The keeper's lamp" }))).toBeInTheDocument();
+    expect(commit.mock.calls[0][0]).toEqual([expect.objectContaining({ path: THREADS, expectedHash: null })]);
+    const written = store.files.get(THREADS)!;
+    expect(parseMarkdown(written).frontmatter.schema_version).toBe(2);
+    expect(readNarrativeThreads(written).value.threads).toEqual([expect.objectContaining({ id: "t-001", title: "The keeper's lamp", kind: "setup", priority: "important", status: "open", points: [] })]);
+    expect(await screen.findByRole("button", { name: t("network.panel.edit", { thread: "The keeper's lamp" }) })).toBeInTheDocument();
+    expect(screen.queryByText(t("network.threads.empty"))).toBeNull();
+  });
+
+  it("adds nothing when the file changed since it was read, and reads the book again on request", async () => {
+    showSection();
+    await screen.findByRole("button", { name: /The father's fate/ });
+    const form = screen.getByRole("group", { name: t("network.threads.add.legend") });
+    fireEvent.change(within(form).getByLabelText(t("network.threads.add.title")), { target: { value: "The harbor debt" } });
+    const changed = threadsV2().replace("The threads of the book.", "Notes changed meanwhile.");
+    store.write(THREADS, changed);
+    fireEvent.click(within(form).getByRole("button", { name: t("network.threads.add.submit") }));
+    expect(await screen.findByText(t("network.conflict"))).toBeInTheDocument();
+    expect(store.files.get(THREADS)).toBe(changed);
+    fireEvent.click(screen.getByRole("button", { name: t("network.reload") }));
+    await waitFor(() => expect(screen.queryByText(t("network.conflict"))).toBeNull());
+  });
+
+  it("refuses a version 1 file with the engine's problem: no thread of it is listed, and nothing adds to it or edits it", async () => {
+    store = new MemoryBookStore(bookFiles({ [THREADS]: V1 }));
+    mocks.store = store;
+    const commit = vi.spyOn(store, "commit");
+    showSection();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(t("network.threads.unreadable"));
+    expect(alert).toHaveTextContent(readNarrativeThreads(V1).problems[0]);
+    expect(screen.queryByRole("button", { name: /The keeper's watch/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: t("network.threads.add.legend") })).toBeNull();
+    expect(screen.queryByText(t("network.threads.empty"))).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+    expect(store.files.get(THREADS)).toBe(V1);
+  });
+
+  it("is read-only for a viewer who may not change the book", async () => {
+    showSection({ canEdit: false });
+    fireEvent.click(await screen.findByRole("button", { name: /The father's fate/ }));
+    expect(screen.queryByRole("group", { name: t("network.threads.add.legend") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("network.panel.edit", { thread: "The father's fate" }) })).toBeNull();
   });
 
   it("says when the book has no thread", async () => {

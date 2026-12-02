@@ -38,7 +38,7 @@ const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "T
 const GITHUB_BOOK: BookEntry = { ...BOOK, storageMode: "github", owner: "acme", repo: "glass-harbor" };
 const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } };
+const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, review: { quality: TEST_REVIEW_QUALITY } };
 
 let runtime: BrowserAutopilotRuntime;
 let server: FakeBookServer;
@@ -595,16 +595,6 @@ describe("one step on the other side, and back", () => {
     expect(hostOf()).toBe("server");
     expect(server.started).toEqual([{}]);
     expect(server.running).toBe(true);
-  });
-
-  it("is refused for a server that predates the quick controls, before anything is paused: the step would not stop", async () => {
-    const release = await startLocalRun();
-    server.controls = false;
-    const refused = await runtime.armHandover(BOOK.id, { to: "server", returnAfterSteps: 1 }).catch((error: unknown) => error);
-    expect((refused as Error).name).toBe("AutopilotControlsUnsupportedError");
-    expect(useAutopilotStore.getState().summaries[BOOK.id]?.pausePending ?? null).toBeNull();
-    expect(runtime.isRunningHere(BOOK.id)).toBe(true);
-    release();
   });
 
   it("goes back without going on when the step on the server ended with a question for the author", async () => {

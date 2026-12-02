@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
-import { AUTOPILOT_STATE_FILE, SERVER_FEATURE_AUTOPILOT_FROZEN, createAutopilotState, freezeChapterChanges, frozenChanges, loadBookSnapshot, parseChapterFreeze, parseMarkdown, type AiPort, type AiRequest, type AutopilotState } from "narrarium-engine";
+import { AUTOPILOT_STATE_FILE, createAutopilotState, freezeChapterChanges, frozenChanges, loadBookSnapshot, parseChapterFreeze, parseMarkdown, type AiPort, type AiRequest, type AutopilotState } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({ local: null as unknown, server: null as unknown as { verified: () => unknown }, ai: null as unknown }));
 
@@ -17,7 +17,7 @@ vi.mock("@/autopilot/serverIdentity", async (importOriginal) => ({
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { BrowserAutopilotRuntime } from "@/autopilot/runtime";
-import { AutopilotFrozenUnsupportedError, FROZEN_SERVER_VERSION, frozenErrorCode } from "@/autopilot/frozenChapters";
+import { frozenErrorCode } from "@/autopilot/frozenChapters";
 import { emptyView, useAutopilotStore } from "@/autopilot/store";
 import { useAuthStore } from "@/store/authStore";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -184,7 +184,7 @@ describe("a decision taken in a tab while another tab of this browser runs the b
     } } satisfies AiPort;
     tabA = openTab("A");
     tabB = openTab("B");
-    await tabA.start(BOOK.id, { brief: { idea: "A harbor of glass.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: TEST_REVIEW_QUALITY } } });
+    await tabA.start(BOOK.id, { brief: { idea: "A harbor of glass.", wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, review: { quality: TEST_REVIEW_QUALITY } } });
     await vi.waitFor(() => expect(tabA.isRunningHere(BOOK.id)).toBe(true));
   });
 
@@ -219,7 +219,6 @@ describe("the frozen chapters of a book that runs on the personal server", () =>
     local = new MemoryBookStore(files);
     mocks.local = local;
     server = new FakeBookServer(files);
-    server.frozen = true;
     mocks.server = server;
     // The two copies have been synced once: what each side changes afterwards is told from that base.
     await runtime.syncWithServer(BOOK.id);
@@ -262,38 +261,5 @@ describe("the frozen chapters of a book that runs on the personal server", () =>
   it("changes what the autopilot does with a changed frozen chapter on the server, also during a run", async () => {
     await runtime.updateOptions(BOOK.id, { frozenEdits: "auto" });
     expect(server.optionsUpdated).toEqual([{ frozenEdits: "auto" }]);
-  });
-
-  it("does not send that setting to a server that predates the frozen chapters: it would refuse the whole request", async () => {
-    server.frozen = false;
-    const error = await runtime.updateOptions(BOOK.id, { frozenEdits: "auto", pauseAfterEachChapter: true }).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(AutopilotFrozenUnsupportedError);
-    expect(server.optionsUpdated).toEqual([]);
-    await runtime.updateOptions(BOOK.id, { pauseAfterEachChapter: true });
-    expect(server.optionsUpdated).toEqual([{ pauseAfterEachChapter: true }]);
-  });
-
-  it("is not asked of a server that predates the frozen chapters: nothing is sent, and the author is told to update it", async () => {
-    server.frozen = false;
-    await edit(local);
-    for (const attempt of [
-      () => runtime.resolveFrozenChange(BOOK.id, 1, "mark-reviewed"),
-      () => runtime.setChapterFrozen(BOOK.id, SLUG, false),
-      () => runtime.frozenStatus(BOOK.id),
-    ]) {
-      const error = await attempt().catch((caught: unknown) => caught);
-      expect(error).toBeInstanceOf(AutopilotFrozenUnsupportedError);
-      expect((error as Error).message).toContain(FROZEN_SERVER_VERSION);
-    }
-    expect(server.calls.filter((call) => ["manifest", "commitFiles", "resolveFrozenChange", "freezeChapter", "frozenStatus"].includes(call))).toEqual([]);
-  });
-});
-
-describe("what the page knows of the server", () => {
-  it("is whether it announces the frozen chapters", () => {
-    const server = new FakeBookServer();
-    expect(server.info().features).not.toContain(SERVER_FEATURE_AUTOPILOT_FROZEN);
-    server.frozen = true;
-    expect(server.info().features).toContain(SERVER_FEATURE_AUTOPILOT_FROZEN);
   });
 });

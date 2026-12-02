@@ -12,10 +12,9 @@ import { NetworkIssues } from "@/components/network/NetworkIssues";
 import { NetworkMatrix } from "@/components/network/NetworkMatrix";
 import { NetworkTimelines } from "@/components/network/NetworkTimelines";
 import { ThreadPointsEditor } from "@/components/network/ThreadPointsEditor";
-import { ThreadsUpgrade } from "@/components/network/ThreadsUpgrade";
 import { StableIdsAction } from "@/components/network/StableIdsAction";
 import { useNarrativeNetwork } from "@/network/useNarrativeNetwork";
-import { editableThreads, threadsNeedUpgrade, type NetworkLoopTarget } from "@/network/networkWrites";
+import { editableThreads, type NetworkLoopTarget } from "@/network/networkWrites";
 import type { BookEntry } from "@/types/settings";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +35,7 @@ export interface NetworkViewProps {
   onOpenChapter?: (number: number) => void;
   /** Starts an editorial run on an issue («Start a loop», «Propose a solution»): the buttons are shown only when it is given. */
   onStartLoop?: (target: NetworkLoopTarget) => void;
-  /** Whether the viewer may change the book (the author): the upgrade, the editor of the points and «Mark intentional». Default true. */
+  /** Whether the viewer may change the book (the author): the editor of a thread and its points, and «Mark intentional». Default true. */
   canEdit?: boolean;
   /** The view shown first. */
   initialTab?: NetworkTabKey;
@@ -44,14 +43,15 @@ export interface NetworkViewProps {
   volumes?: ReadonlyArray<{ uid: string; title: string }>;
   /** What simulated and real readers perceived of the chapters, for the curve (always indicative). */
   perceived?: readonly CurvePerception[];
-  /** Called after the network wrote to the book (the upgrade, the points of a thread, an intentional exception): the host may read its own files again. */
+  /** Called after the network wrote to the book (a thread and its points, an intentional exception): the host may read its own files again. */
   onWritten?: () => void;
 }
 
 /**
  * The planning view «Network» of a book: one structure, the engine's narrative graph, read from the files, feeds six views — the matrix of threads and
  * arcs by chapter, the explorer of the graph, the timelines of knowledge and causes, the issues of the deterministic checks, the indicative curve and the
- * preview of the impact of a change. A book without threads shows what it has; the old format of the threads is read and can be upgraded.
+ * preview of the impact of a change. A book without threads shows what it has; a threads file the engine cannot read (one in another format included) is
+ * said with its problems, and nothing writes over it.
  */
 export function NetworkView({ book, branch, refreshKey, language: languageProp, onOpenChapter, onStartLoop, canEdit = true, initialTab = "matrix", volumes = NO_VOLUMES, perceived = NO_PERCEPTIONS, onWritten }: NetworkViewProps) {
   const { t, i18n } = useTranslation();
@@ -63,7 +63,7 @@ export function NetworkView({ book, branch, refreshKey, language: languageProp, 
   const titleId = useId();
   const tabsId = useId();
   const { data, store } = network;
-  // The threads file as the editor and «Mark intentional» may change it: of version 2, read whole by the engine.
+  // The threads file as the editor and «Mark intentional» may change it: read whole by the engine.
   const editable = useMemo(() => (data ? editableThreads(data.threadsFile).kind === "ok" : false), [data]);
 
   const reload = () => {
@@ -99,9 +99,6 @@ export function NetworkView({ book, branch, refreshKey, language: languageProp, 
         <>
           {network.refreshing && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t("network.refreshing")}</p>}
           <FileProblems problems={data.sources.problems} graphProblems={data.graph.problems} />
-          {canEdit && store && data.threadsFile && threadsNeedUpgrade(data) && (
-            <ThreadsUpgrade key={data.threadsFile.hash} store={store} file={data.threadsFile} repair={data.sources.threads.value.schemaVersion >= 2} onDone={written} onReload={reload} />
-          )}
           {canEdit && store && <StableIdsAction store={store} refreshKey={refreshKey} onDone={() => { network.reload(); onWritten?.(); }} />}
           <NetworkTabs id={tabsId} selected={tab} onSelect={setTab} />
           <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${tab}`} tabIndex={0} className="min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">

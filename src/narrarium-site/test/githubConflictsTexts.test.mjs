@@ -65,6 +65,16 @@ test("what the version that is not kept becomes is said where it is chosen, in b
   }
 });
 
+test("a server that cannot resolve the conflicts is said to have no git, never to be too old", () => {
+  for (const locale of [conflictsEn.githubConflicts, conflictsIt.githubConflicts]) {
+    assert.match(locale.noGit.text, /git/);
+    assert.match(locale.failure.noGit, /git/);
+    assert.equal("oldServer" in locale, false);
+    assert.equal("oldServer" in locale.failure, false);
+  }
+  for (const [, value] of [...leaves(conflictsEn), ...leaves(conflictsIt)]) assert.doesNotMatch(String(value), /too old|troppo vecchio/);
+});
+
 test("the app entry does not carry the texts of the conflicts with GitHub, and the autopilot texts do not repeat them", () => {
   assert.equal("githubConflicts" in en, false);
   assert.equal("githubConflicts" in it, false);

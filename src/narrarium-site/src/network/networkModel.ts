@@ -64,7 +64,7 @@ export interface NetworkData {
   sources: GraphSources;
   graph: NarrativeGraph;
   order: GraphReadingOrder;
-  /** `bible/threads.md` as it was read before the graph was built: what the upgrade and the editor write over (null: no file). */
+  /** `bible/threads.md` as it was read before the graph was built: what a new thread and the editor write over (null: no file). */
   threadsFile: NetworkFile | null;
   nodes: ReadonlyMap<string, GraphNode>;
   chapters: NetworkChapterRow[];

@@ -1,4 +1,4 @@
-import { GITHUB_CONNECTION_PROBLEM_CODES, serverSupportsGitHubConnection, type GitHubConnectionProblemCode, type ServerGitHubConnection, type ServerInfo } from "narrarium-engine";
+import { GITHUB_CONNECTION_PROBLEM_CODES, type GitHubConnectionProblemCode, type ServerGitHubConnection } from "narrarium-engine";
 import { authBrokerBase } from "@/config/authBroker";
 import { GITHUB_APP_CLIENT_ID } from "@/config/publicClients";
 
@@ -25,11 +25,10 @@ export function serverGitHubSite(): ServerGitHubSite | null {
   return clientId && broker ? { clientId, broker } : null;
 }
 
-/** Whether the connection can be offered here: `ready`, or why not (`old-server`: it does not announce the feature; `no-site`: this build has no Client ID or no broker). */
-export type ServerGitHubOffer = "ready" | "old-server" | "no-site";
+/** Whether the connection can be offered here: `ready`, or why not (`no-site`: this build has no Client ID or no broker). */
+export type ServerGitHubOffer = "ready" | "no-site";
 
-export function serverGitHubOffer(info: Pick<ServerInfo, "features"> | null | undefined, site: ServerGitHubSite | null = serverGitHubSite()): ServerGitHubOffer {
-  if (!serverSupportsGitHubConnection(info)) return "old-server";
+export function serverGitHubOffer(site: ServerGitHubSite | null = serverGitHubSite()): ServerGitHubOffer {
   return site ? "ready" : "no-site";
 }
 

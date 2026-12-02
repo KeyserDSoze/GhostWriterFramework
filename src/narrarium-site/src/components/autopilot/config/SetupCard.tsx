@@ -11,16 +11,15 @@ import { BookRunPreview } from "@/components/autopilot/config/RunPreview";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
 import { RetryLaterCard, readRetryLater, retryLaterForm, sameLongRetry, type RetryLaterCardHandle, type RetryLaterForm } from "@/components/autopilot/config/RetryLaterCard";
 import type { useAutopilotActions } from "@/autopilot/useAutopilotActions";
-import { FROZEN_SERVER_VERSION } from "@/autopilot/frozenChapters";
 import type { OutlineBrief } from "@/autopilot/outlineBrief";
 import type { OutlineBriefOfBook } from "@/autopilot/useOutlineBrief";
 import type { BookStructure } from "@/types/book";
 import { bookStorageMode, type BookEntry } from "@/types/settings";
 import { cn } from "@/lib/utils";
-import { OUTLINE_BRIEF_FILE, OUTLINE_BRIEF_NOTICE_ID, parseOutlineBrief, serializeOutlineBrief } from "@/autopilot/outlineBrief";
+import { OUTLINE_BRIEF_FILE, parseOutlineBrief, serializeOutlineBrief } from "@/autopilot/outlineBrief";
 import { browserOutlineSource } from "@/outline/outlineSource";
 import { autoResumeOn, setAutoResume } from "@/autopilot/resume";
-import { policyUpdate, policyWithoutBookRound, policyWithoutDesignWildcards, policyWithoutQuality, policyWithoutReaderTargets, policyWithoutWildcards, readReviewForm, reviewFormOf, samePolicy, type ReviewForm } from "@/autopilot/reviewPolicy";
+import { policyUpdate, readReviewForm, reviewFormOf, samePolicy, type ReviewForm } from "@/autopilot/reviewPolicy";
 import type { ReviewCardHandle } from "@/components/autopilot/config/ReviewCard";
 import { ExistingContentCard } from "@/components/autopilot/config/ExistingContentCard";
 import { ExistingContentRun } from "@/components/autopilot/config/ExistingContentRun";
@@ -59,30 +58,8 @@ export interface SetupCardProps {
   disabled: boolean;
   /** The director waits for an answer, which is given on the live page: the autopilot is not started from here then. */
   asking?: boolean;
-  /** The autopilot runs on a personal server that cannot change its settings during a run (it predates the quick controls). */
-  liveUnsupported?: boolean;
-  /** The autopilot runs on a personal server that predates the frozen chapters: what it does with a changed one cannot be chosen. */
-  frozenUnsupported?: boolean;
-  /** The autopilot runs on a personal server that predates «Retry later»: it is shown off, and cannot be chosen. */
-  retryUnsupported?: boolean;
-  /** The autopilot runs on a personal server that resumes a run by itself after it restarts: the switch «Resume after a restart» is shown, and sent. */
+  /** The autopilot runs on a personal server, which resumes a run by itself after it restarts: the switch «Resume after a restart» is shown, and sent. */
   autoResume?: boolean;
-  /** The personal server is too old to take the length of the book from its Scaletta: Save and Start are disabled, and the alert above says why. */
-  outlineBriefUnsupported?: boolean;
-  /** The personal server predates the review policy of a run: the score and the rounds stay the director's, and are never sent. */
-  reviewPolicyUnsupported?: boolean;
-  /** The personal server has the review policy but predates the targets for the readers: they are not offered, and never sent. */
-  reviewTargetsUnsupported?: boolean;
-  /** The personal server has the review policy but predates the book-level round of a review: it is not offered, and never sent. */
-  reviewBookRoundUnsupported?: boolean;
-  /** The personal server has the review policy but predates the room of the wildcards in the autopilot: it is not offered, and never sent. */
-  reviewWildcardsUnsupported?: boolean;
-  /** The personal server has the room but not at the other points of a design: those switches are not offered, and never sent. */
-  reviewDesignWildcardsUnsupported?: boolean;
-  /** The server predates explicit planning and quality gates: quality thresholds are not sent to it. */
-  reviewQualityUnsupported?: boolean;
-  /** The personal server cannot work on what exists with editorial runs (it does not announce `editorial-runs`). */
-  existingUnsupported?: boolean;
   /** The run waits for a restart of «Retry later» now: turning it off would stop it, and the card says so beforehand. */
   waitingLong?: boolean;
   run: RunAction;
@@ -107,12 +84,12 @@ export interface SetupCardProps {
 /**
  * The configuration of the autopilot, in tabs: the overview (the state, and the Scaletta's brief and chapters, read only), the review (the simulated
  * readers, the specialists, the pauses, the sessions and the budgets, the frozen chapters), the retries («Retry later», and «Resume after a restart» for
- * a server that has it), publishing (on GitHub, every step, every chapter or never), the rules, the profiles and the danger zone. The options are saved
+ * a book a personal server runs), publishing (on GitHub, every step, every chapter or never), the rules, the profiles and the danger zone. The options are saved
  * with the bar at the top («Salva»: `configure` while the autopilot is stopped, `updateOptions` for what can change during a run); «Azzera» is the reset.
  * The start button at the bottom starts the autopilot with the brief of the Scaletta (for a book that never started) or resumes it, and `onStarted`
  * takes the author to the live page. Values of «Retry later» the server would refuse are never sent: the card says what is wrong instead.
  */
-export function SetupCard({ book, state, running, busy, disabled, asking = false, liveUnsupported = false, frozenUnsupported = false, retryUnsupported = false, autoResume = false, outlineBriefUnsupported = false, reviewPolicyUnsupported = false, reviewTargetsUnsupported = false, reviewBookRoundUnsupported = false, reviewWildcardsUnsupported = false, reviewDesignWildcardsUnsupported = false, reviewQualityUnsupported = false, existingUnsupported = false, waitingLong = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
+export function SetupCard({ book, state, running, busy, disabled, asking = false, autoResume = false, waitingLong = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
   const { t, i18n } = useTranslation();
   const github = bookStorageMode(book) === "github";
   const host = book.autopilotHost === "server" ? "server" : "browser";
@@ -144,7 +121,6 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
   // A book with no chapter entries and no plan has nothing to write: the start says why and is not offered. Nothing stands in for the chapters.
   const noChapters = ready && outline.lastChapter === 0 && !(state?.plan?.chapters.length);
   const noChaptersId = "autopilot-no-chapters";
-  const startDescribedBy = [outlineBriefUnsupported ? OUTLINE_BRIEF_NOTICE_ID : undefined, noChapters ? noChaptersId : undefined].filter(Boolean).join(" ") || undefined;
   const brief = useMemo<AutopilotBrief>(() => {
     const written: OutlineBrief | null = ready ? outline.brief : null;
     return {
@@ -161,28 +137,20 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
   const retryChange = (next: RetryLaterForm) => { setRetry(next); setDirty(true); };
   const reviewChange = (next: ReviewForm) => { setReview(next); setDirty(true); };
   const reviewReading = readReviewForm(review);
-  // The policy changed when it is not the one the state has; a server that predates it is never sent it, nor the targets for the readers when only these are missing.
-  // What a server that predates a part of the policy is compared with and sent: the policy without that part.
-  const keepTargets = (policy: typeof initial.review) => {
-    const kept = reviewTargetsUnsupported ? policyWithoutReaderTargets(policy) : policy;
-    const rounds = reviewBookRoundUnsupported ? policyWithoutBookRound(kept) : kept;
-    const room = reviewWildcardsUnsupported ? policyWithoutWildcards(rounds) : reviewDesignWildcardsUnsupported ? policyWithoutDesignWildcards(rounds) : rounds;
-    return reviewQualityUnsupported ? policyWithoutQuality(room) : room;
-  };
-  const policyChanged = !reviewPolicyUnsupported && !samePolicy(keepTargets(reviewReading.policy), keepTargets(initial.review));
+  // The policy changed when it is not the one the state has.
+  const policyChanged = !samePolicy(reviewReading.policy, initial.review);
   const reviewChanged = policyChanged || reviewReading.budgetLimit !== initial.budgetLimit || reviewReading.budgetTokens !== (initial.budgetTokens ?? 0);
-  // While a run goes on, only where the book is published and the pause after every chapter can change (not on a server that predates it).
+  // While a run goes on, only where the book is published, the pause after every chapter, the frozen chapters and the retries can change.
   const locked = running || busy;
-  const liveLocked = busy || (running && liveUnsupported);
-  const frozenLocked = liveLocked || frozenUnsupported;
+  const liveLocked = busy;
   // Asked every time unless the author chose otherwise: a state written before the option existed has none.
   const frozenEdits = options.frozenEdits ?? "ask";
   // What the host does when the author has not chosen: a server publishes after every step, this browser as the older switch says.
   const publish = effectivePublish(options, host === "server" ? "step" : undefined);
   const retryReading = readRetryLater(retry);
-  // «Retry later» changed when the policy is not the one the state has; a server without it is never sent it.
-  const retryChanged = !retryUnsupported && !sameLongRetry(retryReading.policy, initial.longRetry);
-  // «Resume after a restart»: off unless the author turned it on, and only a server that has it is sent it.
+  // «Retry later» changed when the policy is not the one the state has.
+  const retryChanged = !sameLongRetry(retryReading.policy, initial.longRetry);
+  // «Resume after a restart»: off unless the author turned it on, and sent only for a book a personal server runs.
   const resumeOn = options.resumeAfterRestart === true;
   const resumeChanged = autoResume && resumeOn !== (initial.resumeAfterRestart === true);
 
@@ -197,14 +165,14 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
 
   /**
    * The options with «Retry later» as the card says (the policy, `null` to turn off one the book had, as `StartOptions` takes it, and nothing
-   * when it stays off) and «Resume after a restart» as the switch says, `true` or `false`, for a server that has it and for no other host.
+   * when it stays off) and «Resume after a restart» as the switch says, `true` or `false`, for a book a personal server runs and for no other host.
    */
   const sentOptions = (): StartOptions["options"] => {
     const { longRetry: _saved, resumeAfterRestart: _resume, review: _review, ...plain } = options;
     // The caps as the review card says them, and the policy only when it changed (field by field: a value left blank goes back to the director's).
-    const capped = { ...plain, budgetLimit: reviewReading.budgetLimit, budgetTokens: reviewReading.budgetTokens, ...(policyChanged ? { review: policyUpdate(keepTargets(reviewReading.policy) ?? {}, keepTargets(initial.review)) } : {}) };
+    const capped = { ...plain, budgetLimit: reviewReading.budgetLimit, budgetTokens: reviewReading.budgetTokens, ...(policyChanged ? { review: policyUpdate(reviewReading.policy, initial.review) } : {}) };
     const rest = autoResume ? { ...capped, resumeAfterRestart: resumeOn } : capped;
-    return retryUnsupported ? rest : retryReading.policy ? { ...rest, longRetry: retryReading.policy } : initial.longRetry ? { ...rest, longRetry: null } : rest;
+    return retryReading.policy ? { ...rest, longRetry: retryReading.policy } : initial.longRetry ? { ...rest, longRetry: null } : rest;
   };
 
   /** Whether the review and the caps can be sent as they are; when they cannot, the card shows what is wrong and takes the focus there. */
@@ -218,7 +186,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
 
   /** Whether «Retry later» can be sent as it is; when it cannot, the card shows what is wrong and takes the focus there. */
   const retryReady = (): boolean => {
-    if (retryUnsupported || retryReading.valid) return true;
+    if (retryReading.valid) return true;
     retryCard.current?.showProblems();
     return false;
   };
@@ -277,7 +245,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
   const [callsOpened, setCallsOpened] = useState(tab === "calls");
   useEffect(() => { if (tab === "calls") setCallsOpened(true); }, [tab]);
   // The preview of the run is made with the review of the form: its rounds and its readers change the calls.
-  const previewPolicy = reviewPolicyUnsupported ? initial.review : reviewReading.policy;
+  const previewPolicy = reviewReading.policy;
   const previewKey = JSON.stringify(previewPolicy ?? null);
   const previewForm = useMemo(() => ({ brief, options: { ...options, review: previewPolicy && Object.keys(previewPolicy).length ? previewPolicy : undefined } }), [brief, options, previewKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // «Use my Synopsis only» (#125): the brief's chapter-by-chapter plot is emptied, expecting the file as it was read, so that the entries of the Synopsis are the one source.
@@ -345,12 +313,6 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
               form={review}
               onChange={reviewChange}
               locked={locked}
-              policyUnsupported={reviewPolicyUnsupported}
-              targetsUnsupported={reviewTargetsUnsupported}
-              bookRoundUnsupported={reviewBookRoundUnsupported}
-              wildcardsUnsupported={reviewWildcardsUnsupported}
-              designWildcardsUnsupported={reviewDesignWildcardsUnsupported}
-              qualityUnsupported={reviewQualityUnsupported}
               readers={options.readers}
               spent={state?.stats?.cost ?? 0}
               spentCurrency={state?.stats?.currency}
@@ -358,7 +320,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
               estimate={{ branch, structure, state, options, brief }}
             />
           </Suspense>
-          <fieldset className="space-y-2 pt-1" disabled={frozenLocked} aria-describedby="autopilot-frozen-edits-hint">
+          <fieldset className="space-y-2 pt-1" disabled={liveLocked} aria-describedby="autopilot-frozen-edits-hint">
             <legend className="text-sm font-medium">{t("autopilot.config.frozenEdits.title")}</legend>
             <div className="grid gap-2 sm:grid-cols-3">
               {FROZEN_EDITS_MODES.map((mode) => (
@@ -371,10 +333,10 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
                 </div>
               ))}
             </div>
-            <p id="autopilot-frozen-edits-hint" className="text-xs text-muted-foreground">{frozenUnsupported ? t("autopilot.config.frozenEdits.oldServer", { version: FROZEN_SERVER_VERSION }) : t("autopilot.config.frozenEdits.hint")}</p>
+            <p id="autopilot-frozen-edits-hint" className="text-xs text-muted-foreground">{t("autopilot.config.frozenEdits.hint")}</p>
           </fieldset>
-          <ExistingContentCard value={options.existing} onChange={(existing) => patchOptions({ existing })} disabled={locked} unsupported={existingUnsupported} chapters={existingChapters} />
-          <ExistingContentRun book={book} branch={branch} structure={structure} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked || disabled} unsupported={existingUnsupported} />
+          <ExistingContentCard value={options.existing} onChange={(existing) => patchOptions({ existing })} disabled={locked} chapters={existingChapters} />
+          <ExistingContentRun book={book} branch={branch} structure={structure} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked || disabled} />
         </div>
       ),
     },
@@ -387,7 +349,6 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
           form={retry}
           onChange={retryChange}
           locked={liveLocked}
-          unsupported={retryUnsupported}
           running={running}
           waitingLong={waitingLong}
           autoResume={autoResume ? { on: resumeOn, onChange: (on) => patchOptions({ resumeAfterRestart: on }) } : undefined}
@@ -427,7 +388,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
       {!fresh && (
         <div data-autopilot-bar className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 border-b bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="flex flex-wrap items-center gap-2">
-            <Button disabled={busy || !dirty || (!running && !ready) || outlineBriefUnsupported} aria-describedby={outlineBriefUnsupported ? OUTLINE_BRIEF_NOTICE_ID : undefined} onClick={() => void save()}>
+            <Button disabled={busy || !dirty || (!running && !ready)} onClick={() => void save()}>
               <Save className="h-4 w-4" aria-hidden="true" />{t("autopilot.setup.save")}
             </Button>
             {state && !running && (
@@ -445,7 +406,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
       <div data-autopilot-start className={cn("space-y-2", (canStart || (completed && !running && !asking)) && "border-t pt-4")}>
         {canStart ? (
           <>
-            <Button disabled={busy || disabled || !ready || noChapters || outlineBriefUnsupported} aria-describedby={startDescribedBy} onClick={start}>
+            <Button disabled={busy || disabled || !ready || noChapters} aria-describedby={noChapters ? noChaptersId : undefined} onClick={start}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : fresh ? <Rocket className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}{startLabel}
             </Button>
             {noChapters && <p id={noChaptersId} className="text-sm font-medium">{t("autopilot.config.overview.noChapters")}</p>}

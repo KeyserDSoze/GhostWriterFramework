@@ -31,7 +31,7 @@ async function writtenBook(): Promise<LocalFirstBook> {
 
 function show(local: LocalFirstBook, policy: Parameters<typeof ExistingContentRun>[0]["policy"]) {
   const structure = { ...local.structure, chapters: [1, 2].map((number) => ({ number, slug: `00${number}-${number === 1 ? "one" : "two"}`, title: `Chapter ${number}`, paragraphs: [{ number: 1 }] })) } as unknown as LocalFirstBook["structure"];
-  render(<ExistingContentRun book={local.book} branch={local.branch} structure={structure} policy={policy} language="en" disabled={false} unsupported={false} />);
+  render(<ExistingContentRun book={local.book} branch={local.branch} structure={structure} policy={policy} language="en" disabled={false} />);
 }
 
 beforeEach(async () => {

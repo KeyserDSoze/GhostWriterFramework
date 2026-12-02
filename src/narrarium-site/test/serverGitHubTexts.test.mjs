@@ -48,6 +48,13 @@ test("every problem code the server can say has its own sentence in both languag
   }
 });
 
+test("no text tells the author to update a server that is too old: every personal server has its own GitHub connection", () => {
+  for (const locale of [en, it]) {
+    assert.equal("oldServer" in locale.serverGitHub, false);
+    for (const [, value] of leaves(locale)) assert.doesNotMatch(String(value), /too old|troppo vecchio/);
+  }
+});
+
 test("the two things the owner must switch on in the GitHub App are named as GitHub names them, in both languages", () => {
   for (const locale of [en, it]) {
     assert.match(locale.serverGitHub.problems["device-flow-disabled"], /Enable Device Flow/);

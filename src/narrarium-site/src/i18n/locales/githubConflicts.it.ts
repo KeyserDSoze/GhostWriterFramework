@@ -13,9 +13,9 @@ const githubConflictsIt = {
       settledTitle: "I conflitti con GitHub sono risolti",
       settledExplain: "L'autopilot è ancora fermo. Riprendilo quando vuoi: riparte dal passo che si era fermato.",
     },
-    oldServer: {
-      text: "Questo server personale è troppo vecchio per risolvere i conflitti con GitHub. Aggiornalo, poi torna qui.",
-      link: "Aggiorna il server personale",
+    noGit: {
+      text: "Questo server personale non può risolvere i conflitti con GitHub: sul computer dove gira non è installato git. Installa git lì e riavvia il server.",
+      link: "Impostazioni del server personale",
     },
     dialog: {
       title: "Conflitti con GitHub",
@@ -117,7 +117,7 @@ const githubConflictsIt = {
       gitFailed: "Il server non è riuscito a raggiungere GitHub. Rileggi l'elenco per vedere cosa resta da sistemare, poi riprova.",
       forbidden: "Il server non ha accettato questo dispositivo: l'abbinamento potrebbe essere stato revocato, oppure il dispositivo potrebbe non avere il permesso di modificare i libri. Controlla Impostazioni → Server personale.",
       bookMissing: "Questo libro non è più sul server: spostalo di nuovo da «Dove gira», oppure riportalo in questo browser.",
-      oldServer: "Questo server personale è troppo vecchio per risolvere i conflitti con GitHub. Aggiornalo in Impostazioni → Server personale, poi riprova.",
+      noGit: "Questo server personale non può risolvere i conflitti con GitHub: sul computer dove gira non è installato git. Installa git lì, riavvia il server, poi riprova.",
       choiceMissing_one: "{{count}} file non ha ancora una versione. Scegline una, oppure scegli una versione per tutti gli altri. Non è stato cambiato nulla.",
       choiceMissing_other: "{{count}} file non hanno ancora una versione. Scegline una per ciascuno, oppure per tutti gli altri. Non è stato cambiato nulla.",
       andMore_one: "e un altro",

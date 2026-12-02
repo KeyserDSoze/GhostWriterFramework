@@ -6,8 +6,7 @@ import { useSettings } from "@/drive/useSettings";
 import { useBookAutopilotView } from "@/autopilot/hooks";
 import type { HandoverPlan, HandoverRequest, HandoverSide } from "@/autopilot/handover";
 import type { BookOperation } from "@/autopilot/operations";
-import { serverHasQuickControls } from "@/autopilot/quickControls";
-import { retryWaitOf, serverHasRetry, type RetryWait } from "@/autopilot/retry";
+import { retryWaitOf, type RetryWait } from "@/autopilot/retry";
 import { useServerConnection } from "@/autopilot/serverConnection";
 import { useAutopilotStore } from "@/autopilot/store";
 import { isProfileProblemStop } from "@/autopilot/stopReason";
@@ -55,12 +54,6 @@ export interface QuickModel {
   publish: AutopilotPublishMode;
   serverUsable: boolean;
   serverConfigured: boolean;
-  /** The server that runs this book has the quick controls (a book that this browser runs does not depend on it). */
-  serverControls: boolean;
-  /** The server has the quick controls, which a run limited to some steps needs when it runs there. */
-  serverKeepsLimits: boolean;
-  /** «Retry now» can be asked of whoever runs the book: this browser always, a server once it announces it. */
-  serverRetry: boolean;
   /** The wait before the next attempt of the step that failed, while the run waits. */
   wait: RetryWait | null;
   /** What the last «Retry now» of this bar came to, for as long as it is said. */
@@ -93,9 +86,6 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
   const state = view.snapshot?.state ?? null;
   const context = variant === "dock" ? t("autopilot.quick.contextDock", { book: book.name, panel: t("autopilot.dockTitle") }) : book.name;
   const pageHref = `/app/books/${encodeURIComponent(bookId)}/autopilot`;
-  // A server that has not said what it can do yet (the connection is being made) is not taken for an old one: a command it would misread is
-  // checked again against the identity it proves when it is sent, and refused there.
-  const controls = server.info ? serverHasQuickControls(server.info) : true;
   const ids = { remote: `${baseId}-remote`, stopHint: `${baseId}-stop`, noAi: `${baseId}-no-ai`, where: `${baseId}-where`, publish: `${baseId}-publish`, busy: `${baseId}-busy`, more: `${baseId}-more` };
 
   return {
@@ -123,13 +113,10 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
     handover: view.handover,
     github: bookStorageMode(book) === "github",
     token: isUsableGitHubToken(resolveGitHubRemoteToken(book, settings)),
-    // What the host says it does now; a host that predates the field leaves it to the options, as the engine does.
+    // What the host says it does now; a summary that does not say it leaves it to the options, as the engine does.
     publish: summary.publish ?? effectivePublish(state?.options, host === "server" ? "step" : undefined),
     serverUsable: server.status === "online",
     serverConfigured: server.status !== "disabled",
-    serverControls: host === "server" ? controls : true,
-    serverKeepsLimits: controls,
-    serverRetry: host === "server" ? (server.info ? serverHasRetry(server.info) : true) : true,
     wait,
     // The outcome belongs to the wait it skipped: a later wait has its button again, and says nothing of the one before.
     retried: retried && (!wait || wait.at === retried.waitAt) ? retried : null,

@@ -24,7 +24,7 @@ import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { SetupCard } from "@/components/autopilot/config/SetupCard";
 import { RunPreview } from "@/components/autopilot/config/RunPreview";
 import { EMPTY_OUTLINE_BRIEF } from "@/autopilot/outlineBrief";
-import { hasReaderTargets, policyUpdate, policyWithoutBookRound, policyWithoutReaderTargets, readReviewForm, reviewFormOf, samePolicy, serverHasReviewBookRound, typedNumber } from "@/autopilot/reviewPolicy";
+import { hasReaderTargets, policyUpdate, readReviewForm, reviewFormOf, samePolicy, typedNumber } from "@/autopilot/reviewPolicy";
 import type { BookEntry } from "@/types/settings";
 
 const T0 = "2026-11-26T10:00:00.000Z";
@@ -123,14 +123,13 @@ describe("the form of the review, as the engine reads it", () => {
       expect(readReviewForm(form).policy).toEqual(options.review);
     });
 
-    it("sends the targets only when there is one or the book had one to take back, so that a server that predates them is never sent a field it has nothing of", () => {
+    it("sends the targets only when there is one or the book had one to take back", () => {
       expect(policyUpdate({ targetScore: 8 })).toEqual({ targetScore: 8, maxRounds: null, readerRounds: null, campaignMaxRounds: null });
       expect(policyUpdate({ targetScore: 8 }, { targetScore: 8 })).not.toHaveProperty("readersTarget");
       expect(policyUpdate({ readersTarget: 7.5, readerTargets: { a: 8 }, readersExcluded: ["b"] })).toMatchObject({ readersTarget: 7.5, readerTargets: { a: 8 }, readersExcluded: ["b"] });
       expect(policyUpdate({}, { readersTarget: 7, readerTargets: { a: 8 }, readersExcluded: ["b"] })).toMatchObject({ readersTarget: null, readerTargets: null, readersExcluded: null });
       const before = normalizeOptions({ review: { readersTarget: 7, readerTargets: { a: 8 }, readersExcluded: ["b"] } });
       expect(normalizeOptions({ review: policyUpdate({}, before.review) }, before).review, "emptied, they go back").toBeUndefined();
-      expect(policyWithoutReaderTargets({ targetScore: 8, readersTarget: 7, readerTargets: { a: 8 }, readersExcluded: ["b"] })).toEqual({ targetScore: 8 });
       expect([hasReaderTargets({ targetScore: 8 }), hasReaderTargets({ readersTarget: 7 }), hasReaderTargets({ readersExcluded: ["a"] }), hasReaderTargets({ readerTargets: {} })]).toEqual([false, true, true, false]);
     });
 
@@ -158,23 +157,17 @@ describe("the form of the review, as the engine reads it", () => {
       expect(readReviewForm(reviewFormOf(options)).policy).toEqual(options.review);
     });
 
-    it("sends the mode only when there is one or the book had one to take back, so that a server that predates it is never sent a field it has nothing of", () => {
+    it("sends the mode only when there is one or the book had one to take back", () => {
       expect(policyUpdate({ targetScore: 8 })).not.toHaveProperty("bookRound");
       expect(policyUpdate({ targetScore: 8 }, { targetScore: 8 })).not.toHaveProperty("bookRound");
       expect(policyUpdate({ bookRound: "apply" })).toMatchObject({ bookRound: "apply" });
       expect(policyUpdate({}, { bookRound: "ask" })).toMatchObject({ bookRound: null });
       const before = normalizeOptions({ review: { bookRound: "ask" } });
       expect(normalizeOptions({ review: policyUpdate({}, before.review) }, before).review, "turned off, it goes back").toBeUndefined();
-      expect(policyWithoutBookRound({ targetScore: 8, bookRound: "ask", readersTarget: 7 })).toEqual({ targetScore: 8, readersTarget: 7 });
-      expect(policyWithoutBookRound(undefined)).toBeUndefined();
     });
 
     it("tells two policies apart by it", () => {
       expect([samePolicy({ bookRound: "ask" }, { bookRound: "ask" }), samePolicy({ bookRound: "ask" }, { bookRound: "apply" }), samePolicy({ bookRound: "ask" }, {}), samePolicy({}, undefined)]).toEqual([true, false, false, true]);
-    });
-
-    it("is known to a personal server that announces autopilot-review-book-round, and to no other", () => {
-      expect([serverHasReviewBookRound({ features: ["autopilot-review-book-round"] }), serverHasReviewBookRound({ features: ["autopilot-review-targets"] }), serverHasReviewBookRound(null)]).toEqual([true, false, false]);
     });
   });
 });
@@ -234,19 +227,6 @@ describe("the card «Review» of the configuration", () => {
     expect(field("readerRounds")).toHaveAccessibleDescription(t("autopilot.review.readerRounds.off"));
   });
 
-  it("on a personal server that predates the policy: the score and the rounds are the director's, the caps still work, and no policy is sent", async () => {
-    openForm(existing(), { reviewPolicyUnsupported: true });
-    await drawn();
-    expect(screen.getByText(t("autopilot.review.oldServer", { version: "0.1.19" }))).toBeInTheDocument();
-    for (const key of ["target", "rounds", "readerRounds", "campaignRounds"]) expect(field(key)).toBeDisabled();
-    expect(field("money", { currency: "USD" })).toBeEnabled();
-    type(field("money", { currency: "USD" }), "5");
-    fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
-    await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
-    const [, saved] = runtime.configure.mock.calls[0] as unknown as [string, { options: Record<string, unknown> }];
-    expect(saved.options.budgetLimit).toBe(5);
-    expect("review" in saved.options).toBe(false);
-  });
 
   it("shows the estimate of the run with the new values once one changed, and not before", async () => {
     render(<MemoryRouter><SetupCard book={BOOK} state={existing()} {...FORM} running={false} busy={false} disabled={false} run={run as never} branch="main" /></MemoryRouter>);
@@ -322,16 +302,6 @@ describe("the card «Review» of the configuration", () => {
       for (const name of ["off", "apply", "ask"] as const) expect(mode(name)).toBeDisabled();
     });
 
-    it("on a personal server that has the targets but not the round: says so, offers it off, and never sends what the book has of it", async () => {
-      openForm(existing({ review: { targetScore: 8, bookRound: "ask" } }), { reviewBookRoundUnsupported: true });
-      await drawn();
-      expect(part()).toHaveTextContent(t("autopilot.review.bookRound.oldServer", { version: "0.1.23" }));
-      for (const name of ["off", "apply", "ask"] as const) expect(mode(name)).toBeDisabled();
-      expect(mode("off")).toBeChecked();
-      type(field("rounds"), "4");
-      const review = await savedReview();
-      expect(review).toEqual({ targetScore: 8, maxRounds: 4, readerRounds: null, campaignMaxRounds: null });
-    });
 
     it("is in Italian when the app is", async () => {
       await i18n.changeLanguage("it");
@@ -420,19 +390,6 @@ describe("the card «Review» of the configuration", () => {
       expect(average()).toBeDisabled();
       expect(targetOf("General Reader")).toBeDisabled();
       expect(countsOf("General Reader")).toBeDisabled();
-    });
-
-    it("on a personal server that has the policy but not the targets: it says so, offers none, and never sends what the book has of them", async () => {
-      openForm(existing({ review: { targetScore: 8, readersTarget: 7 } }), { reviewTargetsUnsupported: true });
-      await drawn();
-      expect(readersPart()).toHaveTextContent(t("autopilot.review.readers.oldServer", { version: "0.1.21" }));
-      expect(average()).toBeDisabled();
-      expect(field("target")).toBeEnabled();
-      type(field("rounds"), "4");
-      fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
-      await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
-      const [, saved] = runtime.configure.mock.calls[0] as unknown as [string, { options: { review: Record<string, unknown> } }];
-      expect(saved.options.review).toEqual({ targetScore: 8, maxRounds: 4, readerRounds: null, campaignMaxRounds: null });
     });
 
     it("says what the targets add to the estimate of the run, in one line, once they are set", async () => {

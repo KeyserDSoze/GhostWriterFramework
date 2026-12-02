@@ -20,8 +20,7 @@ import { useBookAutopilotView, useNow } from "@/autopilot/hooks";
 import { diagnosticsText, errorActions, errorFacts, failureSource, formatCountdown, formatLimit, offersConnectionCheck, retryAfterSeconds, routeOf, routeTellsMore, secondsLeft, timeoutOf, type ErrorFact, type FailureSource, type TimeoutNote } from "@/autopilot/errorModel";
 import { taskLabel } from "@/autopilot/format";
 import { autopilotSettingsHref } from "@/autopilot/pageRoute";
-import { RETRY_SERVER_VERSION, mayPassWithTime, notBeforeText, retryEndOf, retryWaitOf, serverHasRetry, type RetryWait } from "@/autopilot/retry";
-import { useServerConnection } from "@/autopilot/serverConnection";
+import { mayPassWithTime, notBeforeText, retryEndOf, retryWaitOf, type RetryWait } from "@/autopilot/retry";
 import { useAutopilotStore } from "@/autopilot/store";
 import { mergeLog } from "@/autopilot/timelineModel";
 import { useAutopilotActions, type AutopilotActionName, type AutopilotCommands, type RetryOutcome } from "@/autopilot/useAutopilotActions";
@@ -235,7 +234,6 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const view = useBookAutopilotView(bookId);
-  const server = useServerConnection();
   const book = useSettingsStore((state) => state.settings.books.find((entry) => entry.id === bookId));
   const integrations = useSettingsStore((state) => state.settings.aiIntegrations);
   const settings = useSettingsStore((state) => state.settings);
@@ -275,14 +273,12 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
   const language = i18n.resolvedLanguage ?? i18n.language;
   // A check of the connection is for the failures an endpoint can cause, on the integration of the step that failed when this browser has it and it has a list to ask (OpenAI-compatible).
   const checked = offersConnectionCheck(kind) && integrationId ? integrations.find((entry) => entry.id === integrationId && entry.provider === "openai") : undefined;
-  // «Retry now» and «Retry later» are the engine's in this browser; a server has them once it says so (one that has not said what it can do yet is not taken for an old one).
-  const retryHere = host === "browser" || (server.info ? serverHasRetry(server.info) : true);
   const unreachable = control.running && !control.controllable;
-  const canSkip = Boolean(wait) && retryHere && !unreachable;
+  const canSkip = Boolean(wait) && !unreachable;
   const skipping = busy === "retry-now";
   const settingsLink = { pathname: autopilotSettingsHref(bookId), hash: RETRY_LATER_HASH };
   // «Retry later» is offered for a run that stopped on a failure it would have waited for, when it is off and could be turned on; never after it ended the run itself.
-  const suggest = source.ended && !retryEnd && retryHere && mayPassWithTime(kind, source.detail) && !view.snapshot?.state?.options.longRetry;
+  const suggest = source.ended && !retryEnd && mayPassWithTime(kind, source.detail) && !view.snapshot?.state?.options.longRetry;
   // A wait of «Retry later» can be long: beside the time left, the time of the next attempt (the band says the whole wait in one line).
   const notBefore = wait?.long ? notBeforeText(t, wait.at, language) : null;
 
@@ -387,7 +383,6 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
         </Button>
         <p role="status" data-error-copy className="min-w-0 text-xs text-muted-foreground">{copied === "done" ? t("autopilot.failure.actions.copied") : copied === "failed" ? t("autopilot.failure.actions.copyFailed") : ""}</p>
       </div>
-      {wait && !retryHere && <p data-retry-unsupported className="text-xs text-muted-foreground">{t("autopilot.retry.oldServer", { version: RETRY_SERVER_VERSION })}</p>}
       {suggest && (
         <p data-retry-suggest className="text-sm">
           {t("autopilot.retry.suggest")}{" "}
