@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Loader2, Plus, HardDrive } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,10 @@ import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { StartSizePicker } from "@/components/book/StartSizePicker";
 import { presetOutlineFiles } from "@/autopilot/outlineBrief";
 import type { AutopilotPresetId } from "narrarium-engine";
+import "@/i18n/saga";
+import { NewSagaForm } from "@/components/saga/NewSagaForm";
+import { SagaJoinNotice, SagaJoinStatus, useSagaJoin } from "@/components/saga/SagaJoin";
+import { sagaPageHref } from "@/saga/sagaCatalog";
 
 export function AddBookPage() {
   const { t } = useTranslation();
@@ -38,6 +42,9 @@ export function AddBookPage() {
   const { settings } = useSettingsStore();
   const { save } = useSettings();
   const { patchSettings } = useSettingsStore();
+  // `?kind=saga` creates a saga; `?saga=<id>` creates a book that joins that saga once it is created.
+  const [searchParams] = useSearchParams();
+  const sagaJoin = useSagaJoin(searchParams.get("saga"));
 
   // Token selection: "default", "custom" (inline per-book PAT), or index of extraGitHubTokens
   const [selectedToken, setSelectedToken] = useState("default");
@@ -141,6 +148,11 @@ export function AddBookPage() {
         await createLocalOnlyBookRepository({ book: entry, accountIdentity: localWorkspaceScope(), title, language: settings.ui.language, files: startSize ? presetOutlineFiles(startSize) : undefined });
         patchSettings({ books: [...settings.books, entry] });
         await save();
+        // A book created for a saga joins it now; when it cannot, the page stays and says why (the book is created either way).
+        if (sagaJoin.saga) {
+          if (await sagaJoin.join(entry)) navigate(sagaPageHref(sagaJoin.saga.id));
+          return;
+        }
         navigate(`/app/books/${entry.id}`);
         return;
       }
@@ -169,6 +181,8 @@ export function AddBookPage() {
       patchSettings({ books: [...settings.books, entry] });
       setCreated({ result, bookId: entry.id });
       await save();
+      // A book created on GitHub for a saga is brought to this device (its working copy), then joins the saga.
+      if (sagaJoin.saga) void sagaJoin.join(entry, { token: activeToken, branch: result.defaultBranch });
     } catch (err) {
       if (storageMode === "github") setFailure(isBookRepositoryError(err) ? err : new BookRepositoryError(err instanceof TypeError ? "network" : "unknown", { cause: err }));
       else setCreateError(String(err));
@@ -190,6 +204,8 @@ export function AddBookPage() {
 
   const noDefaultToken = !settings.defaultGitHubToken && selectedToken === "default";
 
+  if (searchParams.get("kind") === "saga") return <NewSagaForm />;
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
@@ -198,6 +214,9 @@ export function AddBookPage() {
           {t("addBook.subtitle")}
         </p>
       </div>
+
+      <SagaJoinNotice requested={sagaJoin.requested} saga={sagaJoin.saga} />
+      <SagaJoinStatus saga={sagaJoin.saga} state={sagaJoin.state} />
 
       {storageMode === "github" && noDefaultToken && (
         <Alert variant="destructive">
@@ -266,7 +285,7 @@ export function AddBookPage() {
         )}
       </div>}
 
-      {created ? <GitHubCreateResult result={created.result} onOpenBook={() => navigate(`/app/books/${created.bookId}`)} reader={readerSetup.view(created.result, (next) => setCreated({ ...created, result: next }))} /> : <Card>
+      {created ? <GitHubCreateResult result={created.result} onOpenBook={() => navigate(`/app/books/${created.bookId}`)} reader={readerSetup.view(created.result, (next) => setCreated({ ...created, result: next }))} /> : sagaJoin.state.phase !== "failed" && <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Plus className="h-5 w-5" />{t("addBook.createNew")}</CardTitle>
           <CardDescription>{t("addBook.createNewDescription")}</CardDescription>

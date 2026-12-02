@@ -19,6 +19,7 @@ const it = {
     myBooks: "I miei libri",
     currentBook: "Libro corrente",
     bookOverview: "Panoramica",
+    saga: "Saga",
     groupBook: "Libro",
     groupPlanning: "Pianificazione",
     groupEvaluation: "Valutazione",

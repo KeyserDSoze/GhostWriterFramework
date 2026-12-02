@@ -124,7 +124,7 @@ When GitHub refuses a step, the card names the permission that is missing (it re
 
 ## Creating a repository from a book
 
-The same creator is used by **Add Book** (a new book on GitHub) and by **Book Settings → Connect this book to GitHub** (a book that lives on this device). It makes the repository, sends the book's files in a first commit and the Pages workflow in a second one, and, when you ask, turns on GitHub Pages. If the token cannot write workflows or turn on Pages, the repository is kept and the result page shows the steps to do by hand: see *Create your first book*.
+The same creator is used by **New book** (a new book on GitHub) and by **Book Settings → Connect this book to GitHub** (a book that lives on this device). It makes the repository, sends the book's files in a first commit and the Pages workflow in a second one, and, when you ask, turns on GitHub Pages. If the token cannot write workflows or turn on Pages, the repository is kept and the result page shows the steps to do by hand: see *Create your first book*.
 
 ## A book on your personal server
 

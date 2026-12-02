@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { BookOpen, BookOpenText, ClipboardCheck, Clapperboard, Download, Feather, Images, LayoutDashboard, ListTree, Plane, Search, ShieldAlert, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { BookOpen, BookOpenText, ClipboardCheck, Clapperboard, Download, Feather, Images, LayoutDashboard, Library, ListTree, Plane, Search, ShieldAlert, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 
 /**
@@ -33,7 +33,7 @@ export interface BookMenuGroup {
  * (director, Brainstormer, ghostwriters, evaluation style, simulated readers, wildcards) and Tools (audit, research, assets). The canon and the settings of the book
  * are drawn apart by the sidebar.
  */
-export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_READY }: { outlineReady?: boolean } = {}): BookMenuGroup[] {
+export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_READY, sagaHref }: { outlineReady?: boolean; sagaHref?: string } = {}): BookMenuGroup[] {
   const root = `/app/books/${bookId}`;
   return [
     {
@@ -42,6 +42,8 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
       items: [
         { labelKey: "nav.bookOverview", href: root, icon: BookOpen },
         { labelKey: "dashboard.title", href: `${root}/dashboard`, icon: LayoutDashboard },
+        // The saga the book belongs to (or the saga itself): only for a book that has one.
+        ...(sagaHref ? [{ labelKey: "nav.saga", href: sagaHref, icon: Library }] : []),
       ],
     },
     ...(outlineReady ? [{

@@ -35,7 +35,7 @@ Only for a token: in Narrarium open **Settings → GitHub** and save the token a
 
 ## 4. Create or connect a book
 
-Open **My Books → Add Book**.
+Open **My Books → New book** (or **New saga** to start a saga that groups several books).
 
 - Choose GitHub as the storage, then pick one of the two modes of the repository:
   - **Connect an existing repository**: a searchable list of the repositories your credential can use (type to filter, arrow keys and Enter to pick; it reads a few at a time and loads more when you ask or when a search needs them). It shows whether each is private or public, whether you can write to it and when it was last pushed. What happens next depends on what you pick: a repository that is **already a Narrarium book** is added as it is (nothing in it is written); an **empty** one is filled with the new book; one with **other files** is never touched unless you turn on «Replace what is in the repository».

@@ -11,6 +11,7 @@ export type AppRouteContext =
   | { kind: "app-home" }
   | { kind: "book"; bookId: string }
   | { kind: "book-dashboard"; bookId: string }
+  | { kind: "book-saga"; bookId: string }
   | { kind: "book-annotations"; bookId: string }
   | { kind: "book-outline"; bookId: string; view?: "bible" | "studio" }
   | { kind: "book-autopilot"; bookId: string }
@@ -81,6 +82,9 @@ export function parseAppRoute(pathname: string): AppRouteContext {
 
   match = /^\/app\/books\/([^/]+)\/dashboard$/.exec(clean);
   if (match) return { kind: "book-dashboard", bookId: decodeURIComponent(match[1]) };
+
+  match = /^\/app\/books\/([^/]+)\/saga$/.exec(clean);
+  if (match) return { kind: "book-saga", bookId: decodeURIComponent(match[1]) };
 
   match = /^\/app\/books\/([^/]+)\/planning(?:\/(bible|studio))?$/.exec(clean);
   if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]), ...(match[2] ? { view: match[2] as "bible" | "studio" } : {}) };
@@ -282,6 +286,11 @@ export async function loadWriterContext(
       case "book-simulated-readers":
         await Promise.all(structure.readerPersonas.map((entry) => pushFile(entry.path)));
         break;
+      case "book-saga":
+        await pushFile("saga.md");
+        await pushFile("book.md");
+        await pushFile("bible/decisions.md");
+        break;
       case "book-wildcards":
         await Promise.all((structure.wildcards ?? []).map((entry) => pushFile(entry.path)));
         break;
@@ -422,6 +431,7 @@ export function buildContextTitle(
   switch (route.kind) {
     case "book": return structure?.title ?? "Book";
     case "book-dashboard": return "Book dashboard";
+    case "book-saga": return "Saga";
     case "book-annotations": return "Annotations of the book";
     case "book-outline": return route.view === "bible" ? "Story Bible" : route.view === "studio" ? "Planning Studio" : "Synopsis";
     case "book-autopilot": return "Autopilot";
@@ -478,6 +488,7 @@ export function buildContextSummary(
   switch (route.kind) {
     case "book": return `Book context for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-dashboard": return `Dashboard for ${structure?.title ?? book?.name ?? "book"}.`;
+    case "book-saga": return `The saga ${structure?.title ?? book?.name ?? ""}: its volumes in reading order (saga.md), its shared canon and decisions, which every volume inherits.`;
     case "book-annotations": return `The annotations of ${structure?.title ?? book?.name ?? "book"}: the passages the author marked while reading, with their tags, notes and status (open, later, handled, dismissed), by chapter. Nothing is changed without the author.`;
     case "book-outline": {
       const name = structure?.title ?? book?.name ?? "book";
@@ -537,7 +548,7 @@ function buildNoteTargetPath(route: AppRouteContext, chapter: Chapter | null): s
   if (route.kind === "chapter" || route.kind === "paragraph" || route.kind === "chapter-workspace" || route.kind === "paragraph-workspace" || route.kind === "chapter-audit" || route.kind === "paragraph-audit") {
     return chapter ? `drafts/${chapter.slug}/notes.md` : null;
   }
-  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-wildcards" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
+  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-wildcards" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
     return "notes.md";
   }
   return null;

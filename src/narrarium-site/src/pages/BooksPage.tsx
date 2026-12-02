@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Bot, BookOpen, Cloud, PlusCircle, Lock, Globe, HardDrive, Trash2 } from "lucide-react";
+import { Bot, BookOpen, Cloud, PlusCircle, Lock, Globe, HardDrive, Library, Trash2 } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -22,12 +22,19 @@ import {
 import { useSettingsStore } from "@/store/settingsStore";
 import { useSettings } from "@/drive/useSettings";
 import { type BookEntry } from "@/types/settings";
+import "@/i18n/saga";
+import { NEW_SAGA_HREF, isSagaEntry, sagaOfBook } from "@/saga/sagaCatalog";
+
+// The sagas' cards read their volumes from the working copies: they load only for a library that has a saga.
+const SagaShelf = lazy(() => import("@/components/saga/SagaShelf").then((module) => ({ default: module.SagaShelf })));
 
 export function BooksPage() {
   const { t } = useTranslation();
   const { settings, patchSettings } = useSettingsStore();
   const { save } = useSettings();
   const books = settings.books;
+  const sagas = books.filter((entry) => isSagaEntry(entry));
+  const plainBooks = sagas.length ? books.filter((entry) => !isSagaEntry(entry)) : books;
 
   const [toDelete, setToDelete] = useState<BookEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -56,19 +63,37 @@ export function BooksPage() {
             {t("books.subtitle")}
           </p>
         </div>
-        <Button asChild>
-          <Link to="/app/books/add">
-            <PlusCircle className="mr-2 h-4 w-4" />
-            {t("books.addBook")}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link to="/app/books/add">
+              <PlusCircle className="mr-2 h-4 w-4" />
+              {t("saga.library.newBook")}
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to={NEW_SAGA_HREF}>
+              <Library className="mr-2 h-4 w-4" />
+              {t("saga.library.newSaga")}
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {books.length === 0 ? (
         <EmptyState />
       ) : (
+        <>
+        {sagas.length > 0 && (
+          <Suspense fallback={null}>
+            <SagaShelf sagas={sagas} books={books} onRemove={setToDelete} />
+          </Suspense>
+        )}
+        <div className="space-y-3">
+        {sagas.length > 0 && plainBooks.length > 0 && <h2 className="text-lg font-semibold">{t("saga.library.books")}</h2>}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {books.map((book) => (
+          {plainBooks.map((book) => {
+            const saga = sagaOfBook(books, book);
+            return (
             <div key={book.id} className="relative group">
               <Link to={`/app/books/${book.id}`} className="no-underline block h-full">
                 <Card className="h-full transition-shadow group-hover:shadow-md">
@@ -94,6 +119,7 @@ export function BooksPage() {
                     <CardDescription className="text-xs">
                       {book.storageMode === "local-only" ? (settings.ui.language === "it" ? "Solo su questo dispositivo" : "This device only") : `${book.owner}/${book.repo}`}
                     </CardDescription>
+                    {saga && <p className="flex items-center gap-1 text-xs text-muted-foreground"><Library className="h-3 w-3 shrink-0" aria-hidden="true" />{t("saga.library.inSaga", { saga: saga.name })}</p>}
                   </CardHeader>
                   <CardContent>
                     <p className="text-xs text-muted-foreground">
@@ -119,8 +145,11 @@ export function BooksPage() {
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
+        </div>
+        </>
       )}
 
       {/* Confirmation dialog */}

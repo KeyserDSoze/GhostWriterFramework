@@ -124,7 +124,7 @@ Quando GitHub rifiuta un passo, la scheda nomina il permesso che manca (legge l'
 
 ## Creare una repository da un libro
 
-Lo stesso creatore è usato da **Aggiungi libro** (un libro nuovo su GitHub) e da **Impostazioni libro → Collega il libro a GitHub** (un libro che vive su questo dispositivo). Crea la repository, invia i file del libro in un primo commit e il workflow di Pages in un secondo, e, se lo chiedi, attiva GitHub Pages. Se il token non può scrivere workflow o attivare Pages, la repository resta e la pagina del risultato mostra i passi da fare a mano: vedi *Crea il primo libro*.
+Lo stesso creatore è usato da **Nuovo libro** (un libro nuovo su GitHub) e da **Impostazioni libro → Collega il libro a GitHub** (un libro che vive su questo dispositivo). Crea la repository, invia i file del libro in un primo commit e il workflow di Pages in un secondo, e, se lo chiedi, attiva GitHub Pages. Se il token non può scrivere workflow o attivare Pages, la repository resta e la pagina del risultato mostra i passi da fare a mano: vedi *Crea il primo libro*.
 
 ## Un libro sul tuo server personale
 

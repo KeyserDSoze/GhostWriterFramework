@@ -26,6 +26,7 @@ const routeCases = [
   ["/app/docs", "app-page"],
   ["/app/books/book", "book"],
   ["/app/books/book/dashboard", "book-dashboard"],
+  ["/app/books/book/saga", "book-saga"],
   ["/app/books/book/planning", "book-outline"],
   ["/app/books/book/planning/bible", "book-outline"],
   ["/app/books/book/planning/studio", "book-outline"],

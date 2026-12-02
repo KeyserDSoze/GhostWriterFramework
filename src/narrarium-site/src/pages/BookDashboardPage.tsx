@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertCircle, BookOpen, CheckCircle2, GitBranch, HardDrive, Image, ListTree, PackageCheck, Wand2 } from "lucide-react";
@@ -16,6 +17,9 @@ import "@/i18n/localFirst";
 import type { Chapter, Paragraph } from "@/types/book";
 import { usePlanningReadiness, type PlanningReadiness } from "@/autopilot/usePlanningReadiness";
 import { useBooksStore } from "@/store/booksStore";
+
+// «Volume N of <saga>»: loaded only for a book that belongs to a saga.
+const SagaVolumeBadge = lazy(() => import("@/components/saga/SagaVolumeBadge").then((module) => ({ default: module.SagaVolumeBadge })));
 
 export interface ChecklistItem {
   key: string;
@@ -103,6 +107,7 @@ export function BookDashboardPage() {
               {ensuring ? t("bookPage.creatingBranch") : branch}
             </Badge>
           )}
+          {book.sagaId && <Suspense fallback={null}><SagaVolumeBadge book={book} /></Suspense>}
         </>}
         actions={<Button asChild variant="outline" size="sm"><Link to={`/app/books/${book.id}/settings`}>{t("bookPage.bookSettings")}</Link></Button>}
       />

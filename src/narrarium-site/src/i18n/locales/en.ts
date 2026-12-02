@@ -19,6 +19,7 @@ const en = {
     myBooks: "My Books",
     currentBook: "Current book",
     bookOverview: "Overview",
+    saga: "Saga",
     groupBook: "Book",
     groupPlanning: "Planning",
     groupEvaluation: "Evaluation",

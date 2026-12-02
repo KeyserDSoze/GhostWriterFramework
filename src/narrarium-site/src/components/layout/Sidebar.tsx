@@ -43,6 +43,7 @@ import { APP_VERSION } from "@/config/version";
 import { useNavigationHistoryStore } from "@/store/navigationHistoryStore";
 import { getDocGroups, localizedDoc, normalizeDocLang } from "@/lib/docs";
 import { bookMenuGroupOf, bookMenuGroups, type BookMenuGroupId } from "@/components/layout/bookMenu";
+import { isSagaEntry, sagaPageHref } from "@/saga/sagaCatalog";
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 
 /** Whether the links of the menu replace the current entry of the history (the step of the open drawer on a phone). */
@@ -128,7 +129,8 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
 
   // The menu of the book, in groups. The group of the page that is open is always open; the others stay as the author left them on this
   // device. A group closed by hand on one of its own pages stays closed on that page, and opens again on the next one.
-  const groups = bookId ? bookMenuGroups(bookId) : [];
+  const sagaHref = book ? (isSagaEntry(book) ? sagaPageHref(book.id) : book.sagaId ? sagaPageHref(book.sagaId) : undefined) : undefined;
+  const groups = bookId ? bookMenuGroups(bookId, { ...(sagaHref ? { sagaHref } : {}) }) : [];
   const currentGroup = bookMenuGroupOf(groups, location.pathname);
   const activePlanningHref = bookId && route.kind === "book-outline"
     ? planningHref(bookId, planningViewOf(location.pathname, location.search))

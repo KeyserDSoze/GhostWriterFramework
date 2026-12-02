@@ -467,6 +467,16 @@ export interface BookEntry {
   autopilotHost?: "browser" | "server";
   /** Where the records of the autopilot's AI calls are also copied, besides this device: the book's GitHub repository, Google Drive or OneDrive. Absent: nowhere. Saved with the account's settings. */
   aiCallsCopy?: "github" | "google-drive" | "onedrive";
+  /**
+   * What the project is. Absent or `book`: a book, as every entry was before sagas. `saga`: a project stored like a book (the same working copy, sync and
+   * GitHub machinery) whose `saga.md` lists its volumes by `book:<uid>` and whose folders hold the canon they share; its `book.md` says `kind: saga`.
+   */
+  kind?: "book" | "saga";
+  /**
+   * The `id` of the entry of the saga this book belongs to: a cache for the library, written when the book joins or leaves a saga. The saga's `saga.md` and
+   * the book's `book.md` (`saga: saga:<uid>`) are the truth, and the saga's page says where the three disagree. Never an address or a credential.
+   */
+  sagaId?: string;
   addedAt: string; // ISO-8601
 }
 
