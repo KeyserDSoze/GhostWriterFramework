@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitCompareArrows, Loader2, RefreshCw } from "lucide-react";
-import { BookConflictError, EditorialVersionError, decisionConflictText, type BookFileChange, type DecisionConflict } from "narrarium-engine";
+import { BookConflictError, EditorialVersionError, decisionConflictText, recordAppliedChangeSet, type BookFileChange, type DecisionConflict } from "narrarium-engine";
 import "@/i18n/compare";
 import { Button } from "@/components/ui/button";
 import { SynopsisBulkBar, type BulkResult } from "@/components/compare/SynopsisBulkBar";
@@ -74,6 +74,12 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
  * the draft (the Synopsis and the Bible kept first as a version to restore), lets the Director choose (a real call; its recommendation is applied only with
  * one more click), or writes a third version; or does it for several at once, after a summary. What the panel shows is what the book says after each commit.
  */
+/** A choice that changes the Synopsis is a ChangeSet of the book (§20.2): its record and the archive of what it replaced go with it, so that it is listed and undone. */
+async function asChangeSet(source: OutlineSource, changes: BookFileChange[], title: string, by: "author" | "director", candidates: readonly string[], reason?: string): Promise<BookFileChange[]> {
+  const read = async (path: string) => (await source.readFiles([path]))[0] ?? null;
+  return recordAppliedChangeSet({ read }, changes, { title, reason: reason ?? title, by, now: new Date(), draftRefs: candidates });
+}
+
 export default function SynopsisDraftsCompare({ book, source, refreshKey, language = "en", onChanged, versionsHref, id = "synopsis-drafts" }: SynopsisDraftsCompareProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
@@ -155,7 +161,7 @@ export default function SynopsisDraftsCompare({ book, source, refreshKey, langua
   const adopt = (item: SynopsisDraftItem, approved: boolean) => act(item, async () => {
     const adoption = await draftAdoption(item, view!, { by: "author", now: new Date(), language, approveDelete: approved });
     if (adoption.locks.length) return { kind: "locked", reasons: lockTexts(adoption.locks) };
-    await commitWithJournal(source!, adoption.changes, `Synopsis: ${where(item)} takes the draft ${item.candidate.id}`, { by: "author", language, ...(item.candidate.note ? { note: item.candidate.note } : {}) });
+    await commitWithJournal(source!, await asChangeSet(source!, adoption.changes, `Synopsis: ${where(item)} takes the draft ${item.candidate.id}`, "author", [item.candidate.id]), `Synopsis: ${where(item)} takes the draft ${item.candidate.id}`, { by: "author", language, ...(item.candidate.note ? { note: item.candidate.note } : {}) });
     return { kind: "used", warnings: adoption.warnings };
   });
 
@@ -185,7 +191,7 @@ export default function SynopsisDraftsCompare({ book, source, refreshKey, langua
       }
       const adoption = await draftAdoption(item, view!, { by: "director", now: new Date(), language, rationale: choice.rationale, approveDelete: approved });
       if (adoption.locks.length) return { kind: "locked", reasons: lockTexts(adoption.locks) };
-      await commitWithJournal(source!, adoption.changes, `Synopsis: the Director chooses the draft ${item.candidate.id} for ${where(item)}`, { by: "author", language, note: choice.rationale });
+      await commitWithJournal(source!, await asChangeSet(source!, adoption.changes, `Synopsis: the Director chooses the draft ${item.candidate.id} for ${where(item)}`, "director", [item.candidate.id], choice.rationale), `Synopsis: the Director chooses the draft ${item.candidate.id} for ${where(item)}`, { by: "author", language, note: choice.rationale });
       setDirectors((previous) => without(previous, item.candidate.id));
       return { kind: "directorUsed", warnings: adoption.warnings };
     });
@@ -249,7 +255,7 @@ export default function SynopsisDraftsCompare({ book, source, refreshKey, langua
             refused.push({ id: item.candidate.id, label: labelOf(item), outcome: "failed", detail: messageOf(error) });
           }
         }
-        if (changes.length) await commitWithJournal(source, changes, `Synopsis: ${used.length} drafts used`, { by: "author", language, note: `Drafts used by the author: ${used.map(where).join(", ")}` });
+        if (changes.length) await commitWithJournal(source, await asChangeSet(source, changes, `Synopsis: ${used.length} drafts used`, "author", used.map((item) => item.candidate.id)), `Synopsis: ${used.length} drafts used`, { by: "author", language, note: `Drafts used by the author: ${used.map(where).join(", ")}` });
         wrote = changes.length > 0;
         setResults([...used.map((item): BulkResult => ({ id: item.candidate.id, label: labelOf(item), outcome: "used" })), ...refused, ...skipped]);
       } else {
@@ -316,7 +322,7 @@ export default function SynopsisDraftsCompare({ book, source, refreshKey, langua
           refused.push({ id: item.candidate.id, label: labelOf(item), outcome: "failed", detail: messageOf(error) });
         }
       }
-      if (changes.length) await commitWithJournal(source, changes, `Synopsis: the Director's choices for ${done.length} drafts`, { by: "author", language, note: "The Director's choices, applied by the author" });
+      if (changes.length) await commitWithJournal(source, await asChangeSet(source, changes, `Synopsis: the Director's choices for ${done.length} drafts`, "director", done.map((result) => result.id)), `Synopsis: the Director's choices for ${done.length} drafts`, { by: "author", language, note: "The Director's choices, applied by the author" });
       wrote = changes.length > 0;
       setDirectors((previous) => done.reduce((next, result) => without(next, result.id), previous));
       setResults([...done, ...refused]);

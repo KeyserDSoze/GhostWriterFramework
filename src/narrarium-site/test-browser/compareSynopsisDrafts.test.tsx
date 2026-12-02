@@ -234,7 +234,10 @@ describe("the choices of the author", () => {
     await waitFor(() => expect(card("cand-one")).toHaveAttribute("data-draft-state", "applied"));
     const changed = changedPaths(before, store.toObject());
     const version = changed.find((entry) => /^history\/design\/.*-restore\.json$/.test(entry))!;
-    expect(changed).toEqual([OUTLINE_CHANGES_FILE, outlineChapterPath(1), path, version].sort());
+    // The choice is a ChangeSet of the book: its record and the archive of what it replaced go with it, in the same commit.
+    const record = changed.find((entry) => entry.startsWith("editorial/changes/"))!;
+    const archive = changed.find((entry) => entry.startsWith("history/changesets/"))!;
+    expect(changed).toEqual([OUTLINE_CHANGES_FILE, outlineChapterPath(1), path, version, record, archive].sort());
     expect(store.commits).toHaveLength(1);
     const entry = parseMarkdown(store.files.get(outlineChapterPath(1))!);
     expect(entry.body).toBe(DRAFT_BODY);

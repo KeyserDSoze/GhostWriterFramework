@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Check, CheckCircle2, Clapperboard, Clock, GitCompare, GitCompareArrows, Hourglass, Loader2, RefreshCw, RotateCcw, Undo2 } from "lucide-react";
-import { BookConflictError } from "narrarium-engine";
+import { recordAppliedChangeSet, BookConflictError } from "narrarium-engine";
 import "@/i18n/compare";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -158,7 +158,9 @@ export default function ProseDraftsCompare({ book, branch, chapter, language = "
     if (result.kind === "refused") return { kind: "refused", refusal: result.refusal };
     if (!result.promotion.changes.length) return { kind: "nothing" };
     const what = scenes ? `the scene ${scenes.slots.join(", ")}` : "the whole chapter";
-    await store.commit(result.promotion.changes, `Chapter ${current.slug}: ${what} takes the draft ${current.candidate.id}${by === "director" ? " (the Director's choice)" : ""}`);
+    // The promotion is a ChangeSet of the book: its record and the archive of the finals it replaced go with it, so that it is listed and undone.
+    const message = `Chapter ${current.slug}: ${what} takes the draft ${current.candidate.id}${by === "director" ? " (the Director's choice)" : ""}`;
+    await store.commit(await recordAppliedChangeSet(store, result.promotion.changes, { title: message, reason: message, by, now: new Date(), draftRefs: [current.candidate.id] }), message);
     if (by === "director") setDirector(null);
     if (scenes) return { kind: "sceneUsed", scene: scenes.name, recheck: result.promotion.needsChapterRecheck };
     return { kind: by === "director" ? "directorUsed" : "used" };
