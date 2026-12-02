@@ -24,7 +24,11 @@ test("every policy of the engine has its name and its consequence, and the card 
     assert.ok(english.has(`existingContent.policy.${policy}`), policy);
     assert.ok(english.has(`existingContent.help.${policy}`), policy);
   }
-  const card = source("src/components/autopilot/config/ExistingContentCard.tsx");
-  for (const match of card.matchAll(/"(existingContent\.[A-Za-z.]+)"/g)) assert.ok(english.has(match[1]), match[1]);
-  assert.match(card, /import "@\/i18n\/existingContent";/);
+  for (const file of ["src/components/autopilot/config/ExistingContentCard.tsx", "src/components/autopilot/config/ExistingContentRun.tsx"]) {
+    const card = source(file);
+    for (const match of card.matchAll(/"(existingContent\.[A-Za-z.]+)"/g)) assert.ok(english.has(match[1]), `${file}: ${match[1]}`);
+    assert.match(card, /import "@\/i18n\/existingContent";/);
+  }
+  for (const kind of ["synopsis", "prose"]) assert.ok(english.has(`existingContent.run.item.${kind}`), kind);
+  for (const apply of ["never", "ask", "delegate", "replace"]) assert.ok(english.has(`existingContent.run.apply.${apply}`), apply);
 });

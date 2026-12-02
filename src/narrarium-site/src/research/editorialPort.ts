@@ -73,7 +73,7 @@ export function browserResearchPort(input: { book: BookEntry; branch: string; se
         });
         const report = researchReportOf(result.path, result.markdown);
         if (!report) return { status: "failed", problem: "The report was saved but cannot be read back.", cost: result.cost, currency: settings.costCurrency || "USD", calls: 2 };
-        return { status: "done", report: { ...report, sources: result.sources.map((source) => ({ title: source.title, url: source.url })) }, cost: result.cost, currency: settings.costCurrency || "USD", calls: 2 };
+        return { status: "done", report: { ...report, sources: (result.sources ?? []).map((source) => ({ title: source.title, url: source.url })) }, cost: result.cost, currency: settings.costCurrency || "USD", calls: 2 };
       } catch (error) {
         if (options.signal?.aborted) throw error;
         const message = error instanceof Error ? error.message : String(error);

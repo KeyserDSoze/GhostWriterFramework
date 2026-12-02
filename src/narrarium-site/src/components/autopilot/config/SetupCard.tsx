@@ -23,6 +23,7 @@ import { autoResumeOn, setAutoResume } from "@/autopilot/resume";
 import { policyUpdate, policyWithoutBookRound, policyWithoutDesignWildcards, policyWithoutQuality, policyWithoutReaderTargets, policyWithoutWildcards, readReviewForm, reviewFormOf, samePolicy, type ReviewForm } from "@/autopilot/reviewPolicy";
 import type { ReviewCardHandle } from "@/components/autopilot/config/ReviewCard";
 import { ExistingContentCard } from "@/components/autopilot/config/ExistingContentCard";
+import { ExistingContentRun } from "@/components/autopilot/config/ExistingContentRun";
 import { markCurrentPageSaveClean, useRegisterPageSave } from "@/store/saveStore";
 import "@/i18n/autopilotCallsSettings";
 
@@ -112,7 +113,7 @@ export interface SetupCardProps {
  * takes the author to the live page. Values of «Retry later» the server would refuse are never sent: the card says what is wrong instead.
  */
 export function SetupCard({ book, state, running, busy, disabled, asking = false, liveUnsupported = false, frozenUnsupported = false, retryUnsupported = false, autoResume = false, outlineBriefUnsupported = false, reviewPolicyUnsupported = false, reviewTargetsUnsupported = false, reviewBookRoundUnsupported = false, reviewWildcardsUnsupported = false, reviewDesignWildcardsUnsupported = false, reviewQualityUnsupported = false, existingUnsupported = false, waitingLong = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const github = bookStorageMode(book) === "github";
   const host = book.autopilotHost === "server" ? "server" : "browser";
   // «Resume by itself after a restart» of this browser: a choice of this device, on unless the author turned it off, saved at once.
@@ -372,6 +373,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
             <p id="autopilot-frozen-edits-hint" className="text-xs text-muted-foreground">{frozenUnsupported ? t("autopilot.config.frozenEdits.oldServer", { version: FROZEN_SERVER_VERSION }) : t("autopilot.config.frozenEdits.hint")}</p>
           </fieldset>
           <ExistingContentCard value={options.existing} onChange={(existing) => patchOptions({ existing })} disabled={locked} unsupported={existingUnsupported} />
+          <ExistingContentRun book={book} branch={branch} structure={structure} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked || disabled} unsupported={existingUnsupported} />
         </div>
       ),
     },

@@ -58,8 +58,8 @@ export interface RunDeepResearchResult {
   providerUsage: ResearchFrontmatter["providerUsage"];
   intentsResolved: NonNullable<ResearchFrontmatter["intents"]>;
   unavailableSummary: string[];
-  /** The sources the synthesis was made from: title, address, provider. */
-  sources: Array<{ title: string; url: string; provider: string }>;
+  /** The sources the synthesis was made from: title, address, provider (absent from an engine that did not say them). */
+  sources?: Array<{ title: string; url: string; provider: string }>;
 }
 
 function reportProgress(input: RunDeepResearchInput, message: string) {
