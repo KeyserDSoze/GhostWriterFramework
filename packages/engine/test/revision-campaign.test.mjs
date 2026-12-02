@@ -10,7 +10,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AutopilotSession, RevisionCampaignError, loadBookSnapshot, parseAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const clock = () => new Date("2026-01-01T00:00:00.000Z");
 const folder = (number) => `chapters/00${number}-chapter-title-${number}`;
 const scene = (number, index = 1) => `${folder(number)}/00${index}-scene-${index}-title.md`;
@@ -131,7 +131,7 @@ test("a chapter added at the end of the Synopsis waits for the campaign: the cho
   const { session } = newSession(store, ai);
   await session.reviseChapters({ reason: "outline-change", chapters: [{ number: 1, mode: "follow" }] });
   const mark = ai.calls.length;
-  const { state } = await run(store, ai, { options: { pauseAfterPlan: true } });
+  const { state } = await run(store, ai, { manualPlanning: true });
   const labels = labelsSince(ai, mark);
   assert.equal(state.status, "paused", `${state.message} ${labels.join(", ")}`);
   assert.match(state.message, /Synopsis.*author review/i, "the plan of the new chapter waits for the author, as every plan does");
@@ -284,19 +284,18 @@ test("a state with a campaign and changes left for later reads back as it was, a
   assert.equal(parseAutopilotState(JSON.stringify({ deferredChanges: [{ kind: "outline", number: 1 }] })).deferredChanges, undefined);
 });
 
-test("the client of the personal server speaks the campaign routes when the server says it has them, and refuses before sending to one that does not", async () => {
+test("the client of the personal server speaks the campaign routes, for the reason it is given, without asking the server's features", async () => {
   const log = [];
-  const makeClient = (features) => new engine.NarrariumServerClient({
+  const client = new engine.NarrariumServerClient({
     baseUrl: "http://127.0.0.1:24242",
     token: "nrs_me",
     fetch: async (input, init = {}) => {
       const url = new URL(input);
-      if (url.pathname === "/api/v1/info") return Response.json({ serverId: "s", name: "Home", version: "0.1.19", protocol: 1, features });
       log.push({ method: init.method ?? "GET", path: url.pathname, body: init.body ? JSON.parse(init.body) : undefined });
+      if (url.pathname === "/api/v1/info") return Response.json({ name: "narrarium-server", apiVersion: 1, serverId: "s", label: "Home", git: false, features: [] });
       return Response.json({ campaign: null, frozen: { mode: "ask", changes: [], pending: [], warnings: [] } });
     },
   });
-  const client = makeClient([engine.SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY]);
   const request = { reason: "outline-change", note: "Why.", chapters: [{ number: 2, mode: "follow", fingerprint: "abcdef0123456789" }, { number: 3, mode: "later" }] };
   assert.deepEqual(await client.reviseChapters("my book", request), { campaign: null, frozen: { mode: "ask", changes: [], pending: [], warnings: [] } });
   await client.cancelRevisionCampaign("my book");
@@ -304,13 +303,4 @@ test("the client of the personal server speaks the campaign routes when the serv
     { method: "POST", path: "/api/v1/books/my%20book/autopilot/campaign", body: request },
     { method: "DELETE", path: "/api/v1/books/my%20book/autopilot/campaign", body: undefined },
   ]);
-  const older = makeClient(["autopilot", "autopilot-frozen"]);
-  await assert.rejects(older.reviseChapters("my book", request), (error) => error.code === "feature_unavailable" && error.status === 501 && /autopilot-outline-apply/.test(error.message));
-  await assert.rejects(older.cancelRevisionCampaign("my book"), (error) => error.code === "feature_unavailable");
-  assert.equal(log.length, 2, "nothing was sent to the older server");
-  assert.equal(engine.SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, "autopilot-outline-apply");
-  assert.equal(engine.serverSupportsOutlineApply({ features: ["autopilot-outline-apply"] }), true);
-  assert.equal(engine.serverSupportsOutlineApply(["autopilot-outline-apply"]), true);
-  assert.equal(engine.serverSupportsOutlineApply({ features: ["autopilot-frozen"] }), false);
-  assert.equal(engine.serverSupportsOutlineApply(null), false);
 });

@@ -7,7 +7,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AiProviderError, AutopilotSession, createAutopilotState, parseAutopilotState, readStoredAutopilot, serializeAutopilotState, summarizeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BOOK = (chapters = 2) => ({ brief: { idea: "x", targetChapters: chapters, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST });
 const HOUR = 3_600_000;
 

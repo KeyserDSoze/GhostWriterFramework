@@ -8,7 +8,7 @@ const { AiProviderError, normalizeRunLimits, parseAutopilotState, readStoredAuto
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const THREE = { brief: { idea: "x", targetChapters: 3, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 const ONE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
@@ -169,7 +169,7 @@ test("a step that fails does not count, a step that is cancelled does not count,
 test("a limit never takes the place of the reason the run stops anyway", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 3 }));
   const { session: autopilot, events } = session(store, fakeAi());
-  const start = { brief: THREE.brief, options: { ...FAST, pauseAfterPlan: true }, limits: { steps: 1 } };
+  const start = { brief: THREE.brief, options: FAST, manualPlanning: true, limits: { steps: 1 } };
   await run(autopilot, start);
   await run(autopilot, { limits: { steps: 1 } });
   await run(autopilot, { limits: { steps: 1 } });

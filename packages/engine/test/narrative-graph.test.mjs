@@ -5,10 +5,10 @@ import { isUid } from "../dist/refs/index.js";
 import { MemoryBookStore, seedBookFiles } from "../dist/testing/index.js";
 import { loadBookSnapshot } from "../dist/book/snapshot.js";
 import { parseMarkdown, renderMarkdown } from "../dist/markdown/frontmatter.js";
-import { readBibleThreads, serializeBibleThreads } from "../dist/book/bible.js";
+import { bibleConstraints } from "../dist/autopilot/writing-context.js";
 
-// The Narrative Graph: the threads v2 (and their migration from v1), the graph built from the canonical files of a book, its queries, its
-// deterministic checks, what a reader may see of it, and the impact of a change.
+// The Narrative Graph: the threads (the multi-point format, the only one read), the graph built from the canonical files of a book, its queries,
+// its deterministic checks, what a reader may see of it, and the impact of a change.
 
 const md = (frontmatter, body = "") => renderMarkdown(frontmatter, body);
 const pad = (n) => String(n).padStart(3, "0");
@@ -21,91 +21,52 @@ const chapterAt = (n) => `chapter:${ch(n)}`;
 const sceneAt = (n, s = 1) => `${chapterAt(n)}/scene:${sc(n, s)}`;
 const isFrontmatterError = (error) => error?.name === "FrontmatterError";
 
-// ─── Threads v2 and the migration from v1 ───────────────────────────────────
+// ─── Threads: the multi-point format, the only one ──────────────────────────
 
-const V1 = `---
+const OLD_FORMAT = `---
 type: bible
 id: bible:threads
 title: Setups and payoffs
-custom_file_key: keep me
 threads:
   - id: t-001
     title: The keeper's watch
-    setup: { chapter: 3, note: The watch stops at midnight., mood: dark }
+    setup: { chapter: 3, note: The watch stops at midnight. }
     payoff: { chapter: 9, note: The watch is found on the wreck. }
     status: paid
-    color: blue
-  - id: t-002
-    title: The letter
-    setup: { chapter: "chapter:004-the-letter", note: A letter nobody opens. }
-    status: open
 ---
 
 Notes the author keeps.
 `;
 
-test("a v1 file migrates to v2 keeping ids, notes, unknown keys and the body; a paid thread is only to verify; twice is the same", () => {
-  const { content, report } = graph.migrateThreadsFile(V1);
-  const document = parseMarkdown(content);
-  const fm = document.frontmatter;
-  assert.equal(fm.schema_version, 2);
-  assert.equal(fm.custom_file_key, "keep me");
-  assert.equal(document.body, "Notes the author keeps.");
-  const [first, second] = fm.threads;
-  assert.equal(first.id, "t-001");
-  assert.equal(first.color, "blue");
-  assert.equal(first.status, "resolved");
-  assert.deepEqual(first.points.map((point) => [point.id, point.role, point.target, point.design_status, point.prose_status, point.instruction]), [
-    ["p-t001setup", "setup", "chapter:3", "approved", "to_verify", "The watch stops at midnight."],
-    ["p-t001payoff", "payoff", "chapter:9", "approved", "to_verify", "The watch is found on the wreck."],
-  ]);
-  assert.ok(first.points.every((point) => point.evidence === undefined), "no evidence is ever invented");
-  // The v1 keys stay as the mirrors older versions read, with their unknown keys.
-  assert.deepEqual(first.setup, { chapter: 3, note: "The watch stops at midnight.", mood: "dark" });
-  assert.equal(second.status, "open");
-  assert.deepEqual(second.points.map((point) => [point.role, point.target, point.prose_status]), [["setup", "chapter:004-the-letter", "not_written"]]);
-  assert.equal(report.threads, 2);
-  assert.equal(report.points, 3);
-  assert.equal(report.changed, true);
-  assert.deepEqual(report.converted, ["t-001", "t-002"]);
-
-  const again = graph.migrateThreadsFile(content);
-  assert.equal(again.content, content);
-  assert.equal(again.report.changed, false);
-  assert.equal(again.report.points, 0);
-
-  // The typed reader gives the same points (the same deterministic ids) before and after the migration.
-  const before = graph.readNarrativeThreads(V1);
-  const after = graph.readNarrativeThreads(content);
-  assert.deepEqual(before.problems, []);
-  assert.deepEqual(after.problems, []);
-  assert.deepEqual(before.value.threads.map((thread) => thread.points.map((point) => point.id)), after.value.threads.map((thread) => thread.points.map((point) => point.id)));
-  assert.equal(before.value.schemaVersion, 1);
-  assert.equal(after.value.schemaVersion, 2);
-  assert.equal(before.value.threads[0].status, "resolved");
-  assert.equal(before.value.threads[0].points[0].proseStatus, "to_verify");
-  assert.equal(before.value.threads[0].points[0].designStatus, "approved");
-  assert.deepEqual(after.value.threads[0].extra, { color: "blue" });
-  // A key of a v1 setup the engine does not know goes with the point it describes: a later write regenerates the mirrors and keeps it.
-  assert.deepEqual(after.value.threads[0].points[0].extra, { mood: "dark" });
-  const rewritten = parseMarkdown(graph.serializeNarrativeThreads(after.value, content)).frontmatter.threads[0];
-  assert.equal(rewritten.points[0].mood, "dark");
-  assert.deepEqual(Object.keys(rewritten).slice(-2), ["color", "points"], "the keys of a thread come before its points");
-
-  // The legacy ids are stable and valid point uids, whatever the id of the thread.
-  assert.equal(graph.legacyPointId("t-001", "setup"), graph.legacyPointId("t-001", "setup"));
-  for (const id of ["t-001", "T 12", "la-città-sommersa", "the very long thread id about the lighthouse keeper's daughter", "日本"]) {
-    for (const which of ["setup", "payoff"]) assert.ok(isUid(graph.legacyPointId(id, which), "point"), `${id} ${which}`);
-  }
-  assert.notEqual(graph.legacyPointId("t-001", "setup"), graph.legacyPointId("t-001", "payoff"));
-
-  // An older version still reads the essentials of the migrated file.
-  const old = readBibleThreads(content);
-  assert.equal(old.value.threads[0].setup.chapter, 3);
-  assert.equal(old.value.threads[0].payoff.chapter, 9);
-
-  assert.throws(() => graph.migrateThreadsFile("---\nthreads: [\n---\n"), isFrontmatterError);
-  assert.throws(() => graph.migrateThreadsFile("---\nthreads: nope\n---\n"), isFrontmatterError);
+test("a file that is not in the multi-point format is refused with a problem and never converted; a missing file is an empty one", async () => {
+  const reading = graph.readNarrativeThreads(OLD_FORMAT);
+  assert.deepEqual(reading.value, { threads: [], notes: "Notes the author keeps." }, "none of its threads is read");
+  assert.equal(reading.problems.length, 1);
+  assert.match(reading.problems[0], /^bible\/threads\.md is not in the multi-point format \(schema_version 2\)/);
+  assert.deepEqual(Object.keys(reading), ["value", "problems"]);
+  assert.throws(() => graph.requireNarrativeThreads(OLD_FORMAT), (error) => isFrontmatterError(error) && /not in the multi-point format \(schema_version 2\)/.test(error.message));
+  assert.throws(() => graph.serializeNarrativeThreads({ threads: [] }, OLD_FORMAT), isFrontmatterError, "a file that cannot be trusted is never written over");
+  // The narrative network reads it so too: the problem is the file's, and none of its threads is in the graph.
+  const sources = await graph.loadGraphSources(new MemoryBookStore({ ...seedBookFiles({ chapters: 0 }), "bible/threads.md": OLD_FORMAT }));
+  assert.deepEqual(sources.problems.filter((entry) => entry.path === "bible/threads.md").map((entry) => entry.problems), [reading.problems]);
+  assert.equal(graph.buildNarrativeGraph(sources, sources.uidIndex).nodes.some((node) => node.kind === "thread"), false);
+  for (const name of ["migrateThreadsFile", "legacyPointId", "bibleThreadsFromNarrative", "threadV1Mirrors", "threadV1MirrorPoints", "readThreadsView", "requireThreadsView", "serializeThreadsView"]) assert.equal(graph[name], undefined, name);
+  // Another version is refused the same way; a frontmatter that cannot be read says only that.
+  assert.match(graph.readNarrativeThreads(md({ type: "bible", schema_version: 1, threads: [] })).problems.join(), /not in the multi-point format \(schema_version 2\)/);
+  const unreadable = graph.readNarrativeThreads("---\nthreads: [\n---\n").problems;
+  assert.equal(unreadable.length, 1);
+  assert.match(unreadable[0], /frontmatter cannot be read/);
+  // What the old format said is no part of this one: `paid` is no status, and the `setup` and `payoff` of a thread are keys the engine does not know.
+  const old = graph.readNarrativeThreads(md({ type: "bible", schema_version: 2, threads: [{ id: "t-001", title: "The watch", status: "paid", setup: { chapter: 3 }, payoff: { chapter: 9 } }, { id: "t-001", title: "Twice" }] }));
+  assert.match(old.problems.join(" | "), /the thread t-001: status must be one of open, active, resolved, dropped, deferred/);
+  assert.match(old.problems.join(" | "), /the thread t-001 appears twice/);
+  assert.deepEqual(old.value.threads.map((thread) => [thread.id, thread.points, thread.extra]), [["t-001", [], { setup: { chapter: 3 }, payoff: { chapter: 9 } }]]);
+  // A missing file, or an empty one, is an empty file of the format, and the first write makes it one.
+  for (const missing of [null, undefined, "", " \n"]) assert.deepEqual(graph.readNarrativeThreads(missing), { value: { threads: [], notes: "" }, problems: [] });
+  assert.deepEqual(graph.requireNarrativeThreads(null), { threads: [], notes: "" });
+  const fresh = graph.serializeNarrativeThreads({ threads: [graph.newNarrativeThread({ title: "A new promise", kind: "promise" })] }, null);
+  assert.equal(parseMarkdown(fresh).frontmatter.schema_version, 2);
+  assert.deepEqual(graph.requireNarrativeThreads(fresh).threads.map((thread) => [thread.id, thread.title, thread.kind]), [["t-001", "A new promise", "promise"]]);
 });
 
 const V2 = md({
@@ -135,7 +96,7 @@ const V2 = md({
   ],
 }, "Body notes.");
 
-test("a v2 file round-trips keeping unknown keys at every level, and writes the v1 mirrors older versions read", () => {
+test("a v2 file round-trips keeping unknown keys at every level, and writes its points and nothing else: no setup or payoff copied out, no count of the points", () => {
   const reading = graph.readNarrativeThreads(V2);
   assert.deepEqual(reading.problems, []);
   const thread = reading.value.threads[0];
@@ -166,59 +127,18 @@ test("a v2 file round-trips keeping unknown keys at every level, and writes the 
   assert.equal(out.points[0].evidence.evidence_extra, true);
   assert.equal(out.points[3].intentional.reason_extra, 1);
   assert.equal(out.points[1].design_status, "approved");
-  // The mirrors: the first setup-like point and the last payoff-like point that name a chapter by number.
-  assert.deepEqual(out.setup, { chapter: 3, note: "Plant the watch." });
-  assert.deepEqual(out.payoff, { chapter: 22, note: "The family reunites." });
-  // A caller that knows the numbers of the chapters named by uid gives them to the mirrors.
-  const resolved = parseMarkdown(graph.serializeNarrativeThreads(reading.value, V2, { chapterNumber: (ref) => (ref === chapterAt(8) ? 1 : undefined) })).frontmatter;
-  assert.deepEqual(resolved.threads[0].setup, { chapter: 1, note: "A letter dated after the funeral." });
+  // The points are the only record: nothing of them is copied out into other keys of the thread or of the file.
+  assert.deepEqual(Object.keys(out), ["id", "title", "kind", "priority", "status", "secret_ref", "character_refs", "expected_resolution", "thread_extra", "points"]);
+  assert.deepEqual(Object.keys(fm), ["type", "id", "title", "schema_version", "file_extra", "threads"]);
   // Serializing what was read again changes nothing.
   assert.equal(graph.serializeNarrativeThreads(graph.readNarrativeThreads(written).value, written), written);
-  // An older version reads the essentials.
-  const old = readBibleThreads(written).value.threads[0];
-  assert.equal(old.setup.chapter, 3);
-  assert.equal(old.payoff.chapter, 22);
   // A file the reader cannot trust is never rewritten.
   assert.throws(() => graph.serializeNarrativeThreads(reading.value, "---\nthreads: [\n---\n"), isFrontmatterError);
   assert.throws(() => graph.requireNarrativeThreads(md({ schema_version: 2, threads: [{ id: "t-001", title: "x", kind: "omen", points: [] }] })), isFrontmatterError);
 });
 
-test("a v2 file rewritten by an older version is detected: the points are rebuilt from the mirrors and the problem is said", () => {
-  // The same file with statuses an older version accepts: it rewrites the file, keeps the keys of the file and drops the points.
-  const openFile = V2.replace("status: active", "status: open");
-  const written = graph.serializeNarrativeThreads(graph.readNarrativeThreads(openFile).value, openFile);
-  const rewritten = serializeBibleThreads(readBibleThreads(written).value, written);
-  assert.equal(parseMarkdown(rewritten).frontmatter.threads[0].points, undefined);
-  assert.equal(parseMarkdown(rewritten).frontmatter.schema_version, 2);
-
-  const reading = graph.readNarrativeThreads(rewritten);
-  assert.deepEqual(reading.downgraded, ["t-001"]);
-  assert.match(reading.problems.join(" | "), /rewritten by an older version: intermediate points may be lost \(restore them from the history\)/);
-  assert.deepEqual(reading.value.threads[0].points.map((point) => [point.id, point.role, point.target]), [
-    [graph.legacyPointId("t-001", "setup"), "setup", "chapter:3"],
-    [graph.legacyPointId("t-001", "payoff"), "payoff", "chapter:22"],
-  ]);
-  assert.throws(() => graph.requireNarrativeThreads(rewritten), isFrontmatterError);
-
-  // A thread whose points name chapters only by uid has no mirror: the count the file keeps tells the loss all the same.
-  const uidOnly = md({ type: "bible", schema_version: 2, threads: [{ id: "t-001", title: "Only uids", status: "open", points: [{ id: "p-bbbbbb01", role: "setup", target: chapterAt(2) }] }] });
-  const uidWritten = graph.serializeNarrativeThreads(graph.readNarrativeThreads(uidOnly).value, uidOnly);
-  const uidRewritten = serializeBibleThreads(readBibleThreads(uidWritten).value, uidWritten);
-  assert.deepEqual(graph.readNarrativeThreads(uidRewritten).downgraded, ["t-001"]);
-
-  // The author accepts the loss: the migration rebuilds the points and says so.
-  const repaired = graph.migrateThreadsFile(rewritten);
-  assert.deepEqual(repaired.report.downgraded, ["t-001"]);
-  assert.deepEqual(graph.readNarrativeThreads(repaired.content).problems, []);
-  assert.equal(graph.migrateThreadsFile(repaired.content).report.changed, false);
-});
-
 test("new threads and points get the next id and stable uids, with the defaults of the format", () => {
   const { value } = graph.readNarrativeThreads(V2);
-  // The v1 view of v2 threads, for the code that still reads `BibleThread`: paid when resolved, setup and payoff from the mirrors.
-  assert.deepEqual(graph.bibleThreadsFromNarrative(value), [{ id: "t-001", title: "The father's fate", setup: { chapter: 3, note: "Plant the watch." }, payoff: { chapter: 22, note: "The family reunites." }, status: "open" }]);
-  assert.equal(graph.bibleThreadsFromNarrative({ ...value, threads: [{ ...value.threads[0], status: "resolved" }] })[0].status, "paid");
-  assert.equal(graph.bibleThreadsFromNarrative({ ...value, threads: [{ ...value.threads[0], status: "dropped" }] })[0].status, "dropped");
   assert.equal(graph.nextNarrativeThreadId(value.threads), "t-002");
   assert.equal(graph.nextNarrativeThreadId([]), "t-001");
   const point = graph.newThreadPoint({ role: "clue", target: chapterAt(4), instruction: "A second clue." });
@@ -230,6 +150,31 @@ test("new threads and points get the next id and stable uids, with the defaults 
   assert.equal(thread.id, "t-002");
   assert.equal(thread.priority, "important");
   assert.equal(thread.status, "open");
+});
+
+test("a thread in one line, as the agents that plan and write are told it: its active points by chapter and role, and what is still open", async () => {
+  const { value } = graph.readNarrativeThreads(V2);
+  const uid8 = (target) => (target.startsWith(chapterAt(8)) ? 8 : undefined);
+  assert.equal(graph.threadPointChapter("chapter:3"), 3);
+  assert.equal(graph.threadPointChapter("chapter:007-the-wreck/scene:sc-aaaaaaaa"), 7);
+  assert.equal(graph.threadPointChapter(sceneAt(8)), undefined, "a uid nobody resolves");
+  assert.equal(graph.threadPointChapter(sceneAt(8), uid8), 8);
+  assert.equal(graph.threadPointChapter(`book:${BOOK4}/chapter:3`), undefined, "a chapter of another book is none of this one");
+  assert.equal(graph.narrativeThreadLine(value.threads[0], uid8), "«The father's fate» (mystery, essential, active): setup in chapter 3; clue in chapter 8; payoff in chapter 21; payoff in chapter 22");
+  assert.equal(graph.narrativeThreadLine(value.threads[0]), "«The father's fate» (mystery, essential, active): setup in chapter 3; payoff in chapter 21; payoff in chapter 22; clue (chapter:ch-c000008)");
+  const key = graph.newNarrativeThread({ title: "The key", points: [graph.newThreadPoint({ role: "red_herring", target: "chapter:6" }), graph.newThreadPoint({ role: "setup", target: "chapter:4" }), graph.newThreadPoint({ role: "payoff", target: "chapter:9", designStatus: "abandoned" })] });
+  assert.equal(graph.narrativeThreadLine(key), "«The key» (setup, important, open): setup in chapter 4; red herring in chapter 6; payoff still open");
+  assert.equal(graph.narrativeThreadLine({ ...key, status: "dropped" }), "«The key» (setup, important, dropped): setup in chapter 4; red herring in chapter 6");
+  assert.equal(graph.narrativeThreadLine({ ...key, intentionalOpen: { reason: "The book ends on it.", by: "author", at: "2026-11-30" } }), "«The key» (setup, important, open): setup in chapter 4; red herring in chapter 6; left open on purpose");
+  assert.equal(graph.narrativeThreadLine({ ...key, expectedResolution: { book: `book:${BOOK4}` }, nonLinear: true }), "«The key» (setup, important, open, told out of order): setup in chapter 4; red herring in chapter 6; expected to close in another book");
+
+  // The writer of a chapter is told every thread so; a file in another format stops it with the problem, instead of telling it nothing.
+  const store = new MemoryBookStore({ ...seedBookFiles({ chapters: 0 }), ...writtenChapter(8, "the-letter", ["Elena opened the drawer."]), "bible/threads.md": V2 });
+  assert.equal(await bibleConstraints(store, await loadBookSnapshot(store)), "SETUPS AND PAYOFFS (respect their chapter order):\n- «The father's fate» (mystery, essential, active): setup in chapter 3; clue in chapter 8; payoff in chapter 21; payoff in chapter 22");
+  const old = new MemoryBookStore({ ...seedBookFiles({ chapters: 0 }), "bible/threads.md": OLD_FORMAT });
+  await assert.rejects(bibleConstraints(old, await loadBookSnapshot(old)), /not in the multi-point format \(schema_version 2\)/);
+  const none = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
+  assert.equal(await bibleConstraints(none, await loadBookSnapshot(none)), "");
 });
 
 // ─── A book with its graph ──────────────────────────────────────────────────

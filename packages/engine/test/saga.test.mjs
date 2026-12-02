@@ -364,7 +364,7 @@ test("a promise of the first volume expected in the fourth is deferred, not forg
     { id: "t-002", title: "The key", status: "open", points: [{ role: "setup", target: "chapter:ch-bbbbbbbbbbbb" }] },
     { id: "t-003", title: "The letter", status: "open", expected_resolution: { book: B1 }, points: [] },
     { id: "t-004", title: "The sea", status: "open", intentional_open: true, points: [] },
-    { id: "t-005", title: "The debt", status: "paid", points: [] },
+    { id: "t-005", title: "The debt", status: "resolved", points: [] },
     { id: "t-006", title: "The storm", status: "open", points: [{ role: "setup", target: "chapter:ch-cccccccccccc" }, { role: "payoff", target: `book:${B3}/chapter:ch-dddddddddddd` }] },
   ];
   const first = saga.classifySagaPromises(threads, { bookUid: B1, manifest });

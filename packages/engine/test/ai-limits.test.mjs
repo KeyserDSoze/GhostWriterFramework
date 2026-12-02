@@ -117,7 +117,7 @@ test("a reply cut while the model had only reasoned is marked, and still not ret
   assert.equal(streamed.reasoningOnly, true);
 });
 
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE_SCENE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 /** A fake OpenAI-compatible provider answering with what the engine's fake AI answers; `respond` may take a request over. */

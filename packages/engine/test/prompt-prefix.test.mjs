@@ -60,7 +60,7 @@ async function unchangedRounds(words = 700) {
   };
   const files = { ...seedBookFiles({ chapters: 1 }), "director.md": serializeDirector({ ...defaultDirector("en"), maxReviewRounds: 3 }) };
   const session = new TestingAutopilotSession({ bookId: "book", store: new MemoryBookStore(files), ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
-  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 3, wordsPerScene: words }, options: { readers: true, maxReaders: 1, readersOnPlan: false, specialists: true, pauseAfterPlan: false } });
+  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 3, wordsPerScene: words }, options: { readers: true, maxReaders: 1, readersOnPlan: false, specialists: true } });
   await session.waitForIdle();
   const state = (await session.snapshot()).state;
   assert.equal(state.status, "completed", state.lastError?.message);

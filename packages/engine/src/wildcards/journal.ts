@@ -15,7 +15,7 @@ import { forgottenIdeaIds, ideaAwaitsArchive, mergeJournalEntryExtra, mergeJourn
  *   written back as it was.
  * - Small: the consultations of the last `IDEAS_JOURNAL_KEEP_DAYS` days, at most the newest `IDEAS_JOURNAL_MAX_ENTRIES`, each with at most
  *   `IDEAS_JOURNAL_MAX_IDEAS` ideas. A consultation past them that still holds a decision the archive of the editorial memory has not taken
- *   (`editorial/memory/`) is kept by every prune that writes the book (`keepDecisions`): pruning never loses a decision.
+ *   (`editorial/memory/`) is kept by every prune: pruning never loses a decision.
  * - Shared by every agent: an editorial run records its contributions here too (`by: editorial`, its `run` and `round`), and the editorial memory
  *   of an idea (its role, status, history, reopenings…, see `editorial/memory/record.ts`) lives in keys this reader keeps as they are.
  */
@@ -203,15 +203,6 @@ export function mergeIdeasJournals(...journals: ReadonlyArray<IdeasJournal | str
   return { entries: ordered(read.flatMap((journal) => journal.entries)) };
 }
 
-/** How a prune treats the consultations past retention. */
-export interface IdeasJournalPruneOptions {
-  /**
-   * Keep a consultation past retention while one of its ideas holds a decision (or a reopening) that the archive of the editorial memory has not
-   * taken yet (`archived_at`): what every write of the book uses, so that pruning never loses a decision. Its undecided ideas go with it, later.
-   */
-  keepDecisions?: boolean;
-}
-
 /** The ids of the entries (in order of time already) within retention at `now`. */
 function retainedIds(entries: readonly IdeasJournalEntry[], now: Date): Set<string> {
   const oldest = now.getTime() - IDEAS_JOURNAL_KEEP_DAYS * DAY_MS;
@@ -224,13 +215,14 @@ export function retainedIdeasEntries(journal: IdeasJournal, now: Date = new Date
 }
 
 /**
- * The consultations the journal keeps at `now`: those within retention (`retainedIdeasEntries`); with `keepDecisions`, also those past it that
- * still hold a decision the archive has not taken.
+ * The consultations the journal keeps at `now`: those within retention (`retainedIdeasEntries`), and those past it while one of their ideas holds a
+ * decision (or a reopening) that the archive of the editorial memory has not taken yet (`archived_at`), so that pruning never loses a decision. Their
+ * undecided ideas go with them, once the archive has taken the rest.
  */
-export function pruneIdeasJournal(journal: IdeasJournal, now: Date = new Date(), options: IdeasJournalPruneOptions = {}): IdeasJournal {
+export function pruneIdeasJournal(journal: IdeasJournal, now: Date = new Date()): IdeasJournal {
   const entries = ordered(journal.entries);
   const retained = retainedIds(entries, now);
-  return { entries: entries.filter((entry) => retained.has(entry.id) || (options.keepDecisions === true && entry.ideas.some(ideaAwaitsArchive))) };
+  return { entries: entries.filter((entry) => retained.has(entry.id) || entry.ideas.some(ideaAwaitsArchive)) };
 }
 
 const HEADER = [
@@ -282,10 +274,10 @@ export function serializeIdeasJournal(journal: IdeasJournal): string {
 
 /**
  * The journal text with `entry` in it (a new consultation, or decisions on one already there), pruned at `now`. The prune never drops a
- * consultation that holds a decision the archive of the editorial memory has not taken (`keepDecisions`).
+ * consultation that holds a decision the archive of the editorial memory has not taken.
  */
 export function appendIdeasJournal(raw: string | null | undefined, entry: IdeasJournalEntry, now: Date = new Date()): string {
-  return serializeIdeasJournal(pruneIdeasJournal(mergeIdeasJournals(raw, { entries: [entry] }), now, { keepDecisions: true }));
+  return serializeIdeasJournal(pruneIdeasJournal(mergeIdeasJournals(raw, { entries: [entry] }), now));
 }
 
 /** The ideas the room gave and somebody rejected, newest first, for the room to be told not to give them again. */

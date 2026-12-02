@@ -1,13 +1,11 @@
 import type { AiPort } from "../ai/types.js";
-import { chapterLines } from "../autopilot/outline.js";
 import { registerPlateauBreaker, type ReviewPlateau, type ReviewPlateauAnswer, type ReviewPlateauBreaker, type ReviewPlateauContext } from "../autopilot/plateau.js";
 import { reviewWildcards } from "../autopilot/review-policy.js";
-import type { InsightExtra, TaskAi, TaskContext, TaskResult } from "../autopilot/tasks.js";
+import type { InsightExtra, TaskAi } from "../autopilot/tasks.js";
 import type { AutopilotState, InsightTone } from "../autopilot/types.js";
 import { decisionsBlock, type BibleDecisions } from "../book/bible.js";
-import { canonManifest, loadDirectorProfile, readBody, referencedChapterNumber } from "../book/context.js";
+import { canonManifest, loadDirectorProfile, referencedChapterNumber } from "../book/context.js";
 import { loadDecisions } from "../book/design-load.js";
-import { STORY_DESIGN_FILE } from "../book/paths.js";
 import type { BookSnapshot } from "../book/snapshot.js";
 import type { BookFileChange, BookStore } from "../book/store.js";
 import type { DirectorProfile } from "../profiles/director.js";
@@ -19,11 +17,10 @@ import { IDEAS_JOURNAL_FILE, appendIdeasJournal } from "./journal.js";
 import { triageWildcardIdeas, wildcardIdeasMaterial, type WildcardTriageResult } from "./triage.js";
 
 /**
- * The room of the wildcards in the autopilot (`ReviewPolicy.wildcards`): consulted once before the review of the plan of a design run (the step `wildcards`, a
- * pre-mortem), and when a review of the book stalls (a plateau breaker, registered by the host with `registerWildcardsPlateauBreaker`). The director triages what
- * the room gives (adopted, adapted or rejected, always with the reason, in the journal of the room) and only the ideas it accepts go on: into the review of the
- * design, or into the corrections of the whole book. The room never gives a score and never gates anything; its calls are the step's own (route, record, cost and
- * caps), one voice after the other, within the money cap of a consultation.
+ * The room of the wildcards in the autopilot (`ReviewPolicy.wildcards`): consulted when a review of the book stalls (a plateau breaker, registered by the host with
+ * `registerWildcardsPlateauBreaker`). The director triages what the room gives (adopted, adapted or rejected, always with the reason, in the journal of the room) and
+ * only the ideas it accepts go on, into the corrections of the whole book. The room never gives a score and never gates anything; its calls are the step's own (route,
+ * record, cost and caps), one voice after the other, within the money cap of a consultation.
  */
 
 /** A consultation the step already paid for, kept a while for the same step tried again (a failure after the room answered): it is not asked twice. */
@@ -171,63 +168,6 @@ export async function consultForAutopilot(room: AutopilotRoom): Promise<Autopilo
     triage,
     material: wildcardIdeasMaterial(triage.accepted, room.language),
     change: file?.content === content ? null : { path: IDEAS_JOURNAL_FILE, content, expectedHash: file?.hash ?? null },
-  };
-}
-
-// ─── Before the review of a design ────────────────────────────────────────────────────────────────
-
-const DESIGN_QUESTION = [
-  "This is the design of the book, before the director's first review and before any prose is written.",
-  "Imagine the book was written exactly as planned, and failed: why did it fail? And what, in this plan, would make it better?",
-  "Name the chapters each point touches.",
-].join(" ");
-
-/**
- * The step `wildcards` of a design run: the room reads the plan (a pre-mortem: why the book would fail, what would make it better), the director triages its
- * ideas, and the accepted ones wait in the plan (`AutopilotPlan.wildcardsMaterial`) for the review of the design, which reads them. Once per design.
- */
-export async function runDesignWildcards(ctx: TaskContext): Promise<TaskResult> {
-  const plan = ctx.state.plan;
-  if (!plan) return { changes: [], summary: "No plan for the room to read." };
-  plan.wildcardsDone = true;
-  delete plan.wildcardsMaterial;
-  const storyDesign = await readBody(ctx.store, STORY_DESIGN_FILE, 4_000);
-  const material = [
-    ctx.state.brief.idea ? `THE AUTHOR'S IDEA:\n${ctx.state.brief.idea}` : "",
-    storyDesign ? `STORY DESIGN:\n${storyDesign}` : "",
-    `THE CHAPTER PLAN (${plan.chapters.length} chapters):\n${chapterLines(plan.chapters).text}`,
-  ].filter(Boolean).join("\n\n");
-  const outcome = await consultForAutopilot({
-    bookId: ctx.bookId,
-    store: ctx.store,
-    snapshot: ctx.snapshot,
-    ai: ctx.ai,
-    signal: ctx.signal,
-    now: ctx.now,
-    director: ctx.director,
-    language: ctx.language,
-    constraints: ctx.state.constraints,
-    ...(ctx.decisions ? { decisions: ctx.decisions } : {}),
-    policy: reviewWildcards(ctx.state),
-    preset: "pre-mortem",
-    target: { kind: "plan" },
-    material,
-    question: DESIGN_QUESTION,
-    key: `design:${ctx.state.design?.startedAt ?? ""}:${plan.chapters.length}`,
-    insight: ctx.insight,
-  });
-  if (outcome.material) plan.wildcardsMaterial = outcome.material;
-  const accepted = outcome.triage?.accepted.length ?? 0;
-  return {
-    changes: outcome.change ? [outcome.change] : [],
-    summary: `${outcome.consulted.voices.filter((voice) => voice.status === "ok").length} voices, ${outcome.consulted.ideas.length} ideas, ${accepted} accepted by the director`,
-    participation: outcome.consulted.voices.map((voice) => ({
-      role: "wildcard" as const,
-      id: voice.persona.id,
-      name: voice.persona.name,
-      status: voice.status === "ok" ? "advisory" as const : "not-required" as const,
-      ...(voice.reason ? { reason: voice.reason } : {}),
-    })),
   };
 }
 

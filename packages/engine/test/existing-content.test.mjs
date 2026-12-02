@@ -58,6 +58,22 @@ test("a chapter's override wins over the book's policy; delegate and replace car
   assert.deepEqual(runs.map((run) => [run.preset, run.scope.chapter, run.apply]), [["chapter-design", 2, "ask"], ["chapter-writing", 1, "replace"], ["chapter-writing", 2, "delegate"]]);
 });
 
+test("the Synopsis worked on again over written chapters says which chapters a change would leave to rewrite, in the book's language; the prose is never touched by it (A13)", async () => {
+  const { snapshot, outline } = await book();
+  const runs = engine.existingContentRuns({ snapshot, outline, policy: { synopsis: "draft", prose: "keep" }, targets: { synopsis: true }, language: "en" });
+  assert.deepEqual(runs.map((run) => [run.preset, run.scope.chapter]), [["chapter-design", 1], ["chapter-design", 2], ["chapter-design", 3]], "only the entries: no run touches the prose");
+  assert.match(runs[0].objective, /Chapter 1 is already written: changes to its entry stay alternatives in the drafts beside the active Synopsis, and adopting one leaves that chapter's prose to rewrite \(in the drafts, never overwritten\)\./);
+  assert.match(runs[1].objective, /Chapter 2 is already written/);
+  assert.doesNotMatch(runs[2].objective, /already written/, "chapter 3 has no prose: a change of its entry leaves nothing to rewrite");
+  const italian = engine.existingContentRuns({ snapshot, outline, policy: { synopsis: "draft", prose: "keep" }, targets: { synopsis: true }, language: "it" });
+  assert.match(italian[0].objective, /Il capitolo 1 è già scritto: le modifiche alla sua voce restano alternative nelle bozze accanto alla Sinossi attiva, e adottarne una lascia da riscrivere la prosa di quel capitolo \(nelle bozze, mai sovrascritta\)\./);
+  // The same text reaches the runs the plan prepares, to be committed and driven by the autopilot.
+  const { store } = await book();
+  const prepared = await engine.prepareExistingContentRuns(store, { policy: { synopsis: "draft", prose: "keep" }, targets: { synopsis: true }, language: "en" }, { now: new Date("2026-12-02T10:00:00.000Z"), createdBy: "author" });
+  assert.deepEqual(prepared.problems, []);
+  assert.match(prepared.runs[0].request.objective, /Chapter 1 is already written/);
+});
+
 test("frozen chapters are never revised by a policy: they are reported, the author decides (frozen protection)", async () => {
   const { store } = await book();
   const frozen = engine.freezeChapterChanges(await engine.loadBookSnapshot(store), "001-one", "author", "2026-12-01T00:00:00.000Z");

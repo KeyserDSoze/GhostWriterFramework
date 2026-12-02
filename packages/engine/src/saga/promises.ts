@@ -23,7 +23,7 @@ export interface SagaThreadPoint {
 export interface SagaThreadInput {
   id: string;
   title: string;
-  /** `open`, or a closed status (`paid`, `closed`, `resolved`, `dropped`…). */
+  /** `open`, or a closed status (`resolved`, `dropped`). */
   status: string;
   kind?: string;
   /** The volume it is expected to resolve in (`book:<uid>`, or the uid). */
@@ -88,10 +88,10 @@ export interface SagaPromisesResult {
   problems: string[];
 }
 
-/** The statuses of a thread that is no longer open. */
-export const SAGA_CLOSED_THREAD_STATUSES = Object.freeze(["paid", "closed", "resolved", "dropped", "abandoned", "fulfilled", "broken", "cancelled", "done"] as const);
-/** The roles of a point that pays a thread off. */
-export const SAGA_PAYOFF_ROLES = Object.freeze(["payoff", "resolution", "close", "closure", "fulfillment"] as const);
+/** The statuses of a thread that is no longer open (the multi-point format's `resolved` and `dropped`). */
+export const SAGA_CLOSED_THREAD_STATUSES = Object.freeze(["resolved", "dropped"] as const);
+/** The role of a point that pays a thread off. */
+export const SAGA_PAYOFF_ROLES = Object.freeze(["payoff"] as const);
 
 /** The uid of the book a thread's point is in: its `book:` scope, else the volume classified; `undefined` for a saga-level point or a broken reference. */
 function pointBook(target: unknown, bookUid: string | undefined): string | undefined {

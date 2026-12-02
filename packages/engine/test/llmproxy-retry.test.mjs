@@ -9,7 +9,7 @@ import { WORDS_TEXT, startFakeLlmProxy } from "./llmproxy-fake.mjs";
 
 const KEY = "sk-test-SECRET-0123456789";
 const { AiProviderError, AiStreamInterruptedError, AutopilotSession, createFetchAi } = engine;
-const ONE_SCENE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } };
+const ONE_SCENE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } };
 
 let fake;
 before(async () => {

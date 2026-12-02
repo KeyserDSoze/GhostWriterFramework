@@ -9,7 +9,7 @@ const { AutopilotSession, loadBookSnapshot, parseAutopilotState, parseMarkdown }
 // ─── E4b-F1..F3: the autopilot freezes what it approves, notices what the author changed after, and asks ───────────────
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const clock = () => new Date("2026-01-01T00:00:00.000Z");
 const ONE = "chapters/001-chapter-title-1";
 const TWO = "chapters/002-chapter-title-2";

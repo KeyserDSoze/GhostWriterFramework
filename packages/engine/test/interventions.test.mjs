@@ -7,7 +7,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AutopilotRun, AutopilotSession, MAX_CONSTRAINTS, applyIntervention, createAutopilotState, parseAutopilotState, readStoredAutopilot } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE_CHAPTER = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 const TWO_CHAPTERS = { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: { ...FAST, specialists: false } };
 const TWO_CHAPTERS_REVIEWED = { brief: TWO_CHAPTERS.brief, options: FAST };
@@ -371,9 +371,11 @@ test("a change of anything other than the author's parts during a step is still 
 
 test("a run used on its own keeps the in-memory path: the intervention is saved with the step, and never lost", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
+  // A bare run reads the brief from the book (the session saves the one a start sends): without a description it would begin with the overview.
+  await engine.writeOutlineBrief(store, ONE_CHAPTER.brief);
   const { ai, gate, reached } = holdingAi((request, call) => call === 1);
   const emitted = [];
-  const run = new AutopilotRun({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", retryDelayMs: 0, testingPlanning: { enabled: true, preserveDesignStop: false, neutralizeQuality: true }, emit: (event) => emitted.push(event) });
+  const run = new AutopilotRun({ bookId: "book-1", store, ai, host: "server", hostLabel: "test-host", retryDelayMs: 0, testingPlanning: { enabled: true, neutralizeQuality: true }, emit: (event) => emitted.push(event) });
   const done = run.execute(ONE_CHAPTER);
   await reached;
   run.intervene({ scope: "next_step", text: "Open the plan with a storm." });
@@ -812,7 +814,7 @@ async function storm(seed, { risky }) {
   const store = new AtomicStore(seedBookFiles({ chapters: 2 }));
   const ai = createFakeAutopilotAi({ delayMs: 4, reviewVerdict: () => "approve" });
   const { session: autopilot, events } = session(store, ai, { persistHeartbeatMs: 2 + Math.floor(random() * 5), heartbeatMs: 3 });
-  await autopilot.start({ brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  await autopilot.start({ brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
   const rules = [];
   const notes = [];
   const rewrites = [];

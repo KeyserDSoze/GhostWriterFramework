@@ -98,7 +98,7 @@ async function batchedAndRevised() {
     reviews += 1;
     return reviews === 1 ? reply({ verdict: "revise", score: 6, summary: "Two chapters need work.", strengths: ["Stakes"], changes: [{ chapterNumber: 3, instruction: "Make it darker." }, { chapterNumber: 22, instruction: "Make it faster." }], guidance: ["Keep the sea present."] }) : undefined;
   });
-  return run({ ...seedBookFiles(), ...(await intactEntries(25)) }, ai, { brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 25, scenesPerChapter: 2, wordsPerScene: 300, genre: "Mystery", audience: "Adults" }, options: { maxReaders: 2, pauseAfterPlan: false, chaptersPerRun: 1 } });
+  return run({ ...seedBookFiles(), ...(await intactEntries(25)) }, ai, { brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 25, scenesPerChapter: 2, wordsPerScene: 300, genre: "Mystery", audience: "Adults" }, options: { maxReaders: 2, chaptersPerRun: 1 } });
 }
 
 /** A book the author began: two chapters written (one without a summary), a binding synopsis, two chapters planned after them, written and judged, and the final judgement. */
@@ -109,13 +109,13 @@ async function importedWithSynopsis(prepare) {
   files["chapters/002-the-storm/001-wind.md"] = "---\ntype: paragraph\nid: paragraph:002-the-storm:001-wind\nchapter: chapter:002-the-storm\nnumber: 1\ntitle: Wind\n---\n\nThe author's second chapter: the wind carries salt and memory across the harbor while the council meets in secret.";
   return run(files, createFakeAutopilotAi(), {
     brief: { idea: "Un faro spento.", synopsis: "1. Mira arriva. 2. La tempesta. 3. La menzogna del consiglio. 4. L'alluvione.", targetChapters: 4, scenesPerChapter: 1, wordsPerScene: 300 },
-    options: { maxReaders: 1, pauseAfterPlan: false },
+    options: { maxReaders: 1 },
   }, prepare);
 }
 
 /** A small English book written to the end with readers, specialists, a director who revises every chapter once, and the final judgement. */
 async function wholeSmallBook() {
-  return run({ ...seedBookFiles(), ...(await intactEntries(2)) }, createFakeAutopilotAi(), { brief: { idea: "A lighthouse keeper's last winter.", targetChapters: 2, scenesPerChapter: 2, wordsPerScene: 300 }, options: { maxReaders: 2, pauseAfterPlan: false } });
+  return run({ ...seedBookFiles(), ...(await intactEntries(2)) }, createFakeAutopilotAi(), { brief: { idea: "A lighthouse keeper's last winter.", targetChapters: 2, scenesPerChapter: 2, wordsPerScene: 300 }, options: { maxReaders: 2 } });
 }
 
 test("a book without an outline and without an evaluation style sends, byte for byte, the requests it always sent", async () => {

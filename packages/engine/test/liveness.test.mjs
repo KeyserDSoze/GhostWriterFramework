@@ -9,7 +9,7 @@ const { AutopilotSession, BookConflictError, RUNNER_STALE_MINUTES, parseAutopilo
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
 const HEARTBEAT = "Autopilot: heartbeat";
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE_CHAPTER = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 const TWO_CHAPTERS = { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 

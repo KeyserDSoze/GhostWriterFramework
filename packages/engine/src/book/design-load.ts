@@ -1,6 +1,5 @@
 import { parseMarkdown } from "../markdown/frontmatter.js";
-import { BIBLE_DECISIONS_FILE, BIBLE_THREADS_FILE, emptyBibleDecisions, requireBibleDecisions, type BibleDecisions, type BibleThread } from "./bible.js";
-import { requireThreadsView } from "../graph/threads-view.js";
+import { BIBLE_DECISIONS_FILE, emptyBibleDecisions, requireBibleDecisions, type BibleDecisions } from "./bible.js";
 import { ledgerChapter, readSecretLedger, type DesignCheckSecret, type DesignCheckTimelineEvent } from "./design.js";
 import { referencedChapterNumber } from "./context.js";
 import { spoilerChecks, type SpoilerSecret, type WrittenChapter } from "./spoilers.js";
@@ -10,7 +9,7 @@ import type { BookStore } from "./store.js";
 
 /**
  * What the checks that came after the first ones read from a book, besides the Synopsis and the secrets (`loadDesignCheckInput`): the events of its timeline with the chapter
- * each is anchored to, the threads of `bible/threads.md`, and the text of the chapters already written. Read from the store, a few files at a time.
+ * each is anchored to, and the text of the chapters already written. Read from the store, a few files at a time.
  */
 
 const text = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value).trim() : value instanceof Date && !Number.isNaN(value.getTime()) ? value.toISOString().slice(0, 10) : "");
@@ -40,12 +39,6 @@ export async function loadTimelineEvents(store: BookStore, snapshot: BookSnapsho
     const chapter = referencedChapterNumber(entry.revealIn) ?? referencedChapterNumber(entry.knownFrom) ?? ledgerChapter(entry.revealIn) ?? ledgerChapter(entry.knownFrom);
     return { slug: entry.slug, title: entry.name, ...(date ? { date } : {}), participants, ...(chapter ? { chapter } : {}) };
   });
-}
-
-/** The threads of `bible/threads.md` (none when the file is not there). */
-export async function loadThreads(store: BookStore): Promise<BibleThread[]> {
-  const file = await store.read(BIBLE_THREADS_FILE);
-  return file ? requireThreadsView(file.content).threads : [];
 }
 
 /** The text of the written chapters: the body of each of their scenes in order, without the frontmatter, for the chapters named (all of them when none is). */

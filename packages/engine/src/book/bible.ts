@@ -4,9 +4,10 @@ import { designFingerprint, ledgerChapter } from "./design.js";
 import { chapterNumberFromSlug } from "./paths.js";
 
 /**
- * The decisions of a book, its open questions and its setup/payoff threads: the files of `bible/` that hold the story's agreements (`bible/decisions.md`, `bible/threads.md`).
- * Like `bible/themes.md` and `bible/world.md` (see `./design.ts`) they are the author's files: structured frontmatter, free notes in the body, read softly (what cannot be read is
- * said and left out, a key the engine does not know is kept), written by the engine and by the author in the Bible, and read by every agent that works on the book.
+ * The decisions of a book and its open questions: the file of `bible/` that holds the story's agreements (`bible/decisions.md`). Like `bible/themes.md` and `bible/world.md`
+ * (see `./design.ts`) it is the author's file: structured frontmatter, free notes in the body, read softly (what cannot be read is said and left out, a key the engine does not
+ * know is kept), written by the engine and by the author in the Bible, and read by every agent that works on the book. The threads of `bible/threads.md` (`BIBLE_THREADS_FILE`)
+ * are the narrative network's: `readNarrativeThreads` and the rest of `../graph/threads.ts`.
  *
  * A decision is LOCKED when the author says so, and from then on it binds every agent: the design run, the writing autopilot, Brainstorming and the Copilot are told it in their
  * instructions, and a change that contradicts it (`decisionConflicts`, which needs no model) is held and put to the author instead of being applied. Only the author locks:
@@ -16,7 +17,7 @@ import { chapterNumberFromSlug } from "./paths.js";
 export const BIBLE_DECISIONS_FILE = "bible/decisions.md";
 export const BIBLE_THREADS_FILE = "bible/threads.md";
 
-/** Decisions, questions and threads a file may hold, and the characters of a line of them: what is beyond is cut (and said), so that a file stays one an author can read. */
+/** Decisions and questions a file may hold, and the characters of a line of them: what is beyond is cut (and said), so that a file stays one an author can read. */
 export const BIBLE_ITEMS_MAX = 500;
 export const BIBLE_TEXT_MAX_CHARS = 1200;
 const LIST_MAX = 40;
@@ -584,114 +585,4 @@ export function decisionConflictText(conflict: DecisionConflict, language: strin
     case "unlock":
       return it ? `Questa modifica cambia o toglie la decisione bloccata ${id} («${what}»): solo l'autore la sblocca, dalla Bibbia.` : `This change alters or removes the locked decision ${id} («${what}»): only the author unlocks it, in the Bible.`;
   }
-}
-
-// ─── Setup and payoff threads ───────────────────────────────────────────────
-
-export type ThreadStatus = "open" | "paid" | "dropped";
-
-export interface ThreadPoint {
-  chapter: number;
-  note: string;
-}
-
-/**
- * A thread of setup and payoff: something the story plants (an object, a promise, a question, a danger) and what pays it off later. It is the story's own bookkeeping
- * beside the ledger of the secrets (a secret has its clues and its reveal in its own file; a thread is anything else the reader is promised). A thread that is open
- * and never paid, or paid before it was planted, is a finding (`design-checks`); `dropped` says the author gave it up on purpose.
- */
-export interface BibleThread {
-  /** `t-001`, `t-002`… */
-  id: string;
-  title: string;
-  setup?: ThreadPoint;
-  payoff?: ThreadPoint;
-  status: ThreadStatus;
-}
-
-export interface BibleThreads {
-  threads: BibleThread[];
-  notes: string;
-}
-
-function readPoint(value: unknown): ThreadPoint | undefined {
-  if (!isMapping(value)) return undefined;
-  const chapter = ledgerChapter(value.chapter);
-  if (chapter === undefined) return undefined;
-  return { chapter, note: clipLine(lineOf(value.note)) };
-}
-
-function threadPointProblem(value: unknown, key: string): string | null {
-  if (value === undefined || value === null) return null;
-  return isMapping(value) && ledgerChapter(value.chapter) !== undefined ? null : `${key} must contain a valid chapter`;
-}
-
-/** The threads of `bible/threads.md` (empty when the file has none), and what could not be read of it (in English). */
-export function readBibleThreads(content: string | null | undefined): { value: BibleThreads; problems: string[] } {
-  const problems: string[] = [];
-  const document = parseMarkdown(content ?? "");
-  if (document.error) problems.push(`the frontmatter cannot be read: ${document.error}`);
-  const raw = document.frontmatter.threads;
-  if (raw !== undefined && raw !== null && !Array.isArray(raw)) problems.push("threads must be a list: it is not read");
-  if (Array.isArray(raw) && raw.length > BIBLE_ITEMS_MAX) problems.push(`threads contains more than ${BIBLE_ITEMS_MAX} entries`);
-  const threads: BibleThread[] = [];
-  const seen = new Set<string>();
-  for (const item of Array.isArray(raw) ? raw.slice(0, BIBLE_ITEMS_MAX) : []) {
-    if (!isMapping(item)) {
-      problems.push("a thread is not a mapping of fields: it is not read");
-      continue;
-    }
-    const id = lineOf(item.id);
-    const title = lineOf(item.title);
-    if (!id || !title) {
-      problems.push(`a thread has no ${id ? "title" : "id"}: it is not read`);
-      continue;
-    }
-    if (seen.has(id)) {
-      problems.push(`the thread ${id} appears twice: the second is not read`);
-      continue;
-    }
-    seen.add(id);
-    const status = lineOf(item.status).toLowerCase();
-    const setup = readPoint(item.setup);
-    const payoff = readPoint(item.payoff);
-    for (const problem of [
-      enumProblem(item, "status", ["open", "paid", "dropped"]),
-      threadPointProblem(item.setup, "setup"),
-      threadPointProblem(item.payoff, "payoff"),
-      textProblem(item, "id", true),
-      textProblem(item, "title", true),
-      ...(isMapping(item.setup) ? [textProblem(item.setup, "note")] : []),
-      ...(isMapping(item.payoff) ? [textProblem(item.payoff, "note")] : []),
-    ]) if (problem) problems.push(`the thread ${id} ${problem}`);
-    threads.push({ id, title: clipLine(title), ...(setup ? { setup } : {}), ...(payoff ? { payoff } : {}), status: status === "paid" || status === "dropped" ? status : "open" });
-  }
-  return { value: { threads, notes: document.body }, problems };
-}
-
-/** The threads of setup and payoff as trusted constraints; malformed data is never read as an empty list. */
-export function requireBibleThreads(content: string | null | undefined, language?: string): BibleThreads {
-  const reading = readBibleThreads(content);
-  if (reading.problems.length) throw new FrontmatterError(BIBLE_THREADS_FILE, reading.problems.join("; "), undefined, language);
-  return reading.value;
-}
-
-/** `bible/threads.md` with these threads; the keys of `existing` the format does not manage are kept. */
-export function serializeBibleThreads(value: Partial<BibleThreads>, existing?: string | null): string {
-  requireBibleThreads(existing);
-  const document = parseMarkdown(existing ?? "");
-  assertFrontmatterReadable(BIBLE_THREADS_FILE, document);
-  const threads = (value.threads ?? []).slice(0, BIBLE_ITEMS_MAX);
-  const point = (value: ThreadPoint | undefined) => (value ? { chapter: value.chapter, note: value.note || undefined } : undefined);
-  return renderMarkdown({
-    ...document.frontmatter,
-    type: "bible",
-    id: "bible:threads",
-    title: typeof document.frontmatter.title === "string" && document.frontmatter.title.trim() ? document.frontmatter.title : "Setups and payoffs",
-    threads: threads.length ? threads.map((thread) => ({ id: thread.id, title: thread.title, setup: point(thread.setup), payoff: point(thread.payoff), status: thread.status })) : undefined,
-  }, (value.notes ?? document.body ?? "").trim());
-}
-
-export function nextThreadId(threads: readonly BibleThread[]): string {
-  return nextId("t", threads.map((thread) => thread.id));
 }

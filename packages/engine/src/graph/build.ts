@@ -88,8 +88,7 @@ export function readGraphSources(input: { snapshot: BookSnapshot; files: Readonl
     const hash = snapshot.files.get(path);
     return { path, exists: snapshot.files.has(path), ...(hash ? { hash } : {}), value: reading.value, problems: reading.problems };
   };
-  const threadsReading = readNarrativeThreads(files.get(NARRATIVE_THREADS_FILE) ?? null);
-  const threads = { ...source(NARRATIVE_THREADS_FILE, threadsReading), downgraded: threadsReading.downgraded };
+  const threads = source(NARRATIVE_THREADS_FILE, readNarrativeThreads(files.get(NARRATIVE_THREADS_FILE) ?? null));
   const arcs = source(NARRATIVE_ARCS_FILE, readNarrativeArcs(files.get(NARRATIVE_ARCS_FILE) ?? null));
   const knowledge = source(NARRATIVE_KNOWLEDGE_FILE, readNarrativeKnowledge(files.get(NARRATIVE_KNOWLEDGE_FILE) ?? null));
   const causality = source(NARRATIVE_CAUSALITY_FILE, readNarrativeCausality(files.get(NARRATIVE_CAUSALITY_FILE) ?? null));

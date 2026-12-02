@@ -20,7 +20,7 @@ const {
 } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BRIEF = { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 };
 const TWO = { brief: BRIEF, options: FAST };
 

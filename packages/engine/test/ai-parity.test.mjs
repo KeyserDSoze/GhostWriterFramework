@@ -830,7 +830,7 @@ test("a whole book runs through the client with the site's defaults for the priv
   });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFetchAi(cfg, { fetch }), host: "browser", hostLabel: "test", retryDelayMs: 0 });
-  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
   await session.waitForIdle();
   const state = (await session.snapshot()).state;
   assert.equal(state.status, "completed", state.lastError?.message);

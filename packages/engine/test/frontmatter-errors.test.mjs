@@ -24,7 +24,7 @@ const {
   withFrontmatter,
 } = engine;
 
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 const BOM = "\uFEFF";
 

@@ -65,7 +65,7 @@ test("the narrative network's obligations of a chapter reach its ghostwriter, ne
     ...files,
     "chapters/001-one/chapter.md": "---\ntype: chapter\nid: chapter:001-one\nnumber: 1\ntitle: One\n---\n\n# One\n",
     "chapters/001-one/001-a.md": "---\ntype: paragraph\nid: paragraph:001-one:001-a\nchapter: chapter:001-one\nnumber: 1\ntitle: A\n---\n\nThe tide came in.\n",
-    "bible/threads.md": "---\ntype: bible\nid: bible:threads\nthreads:\n  - id: t-001\n    title: The broken lantern\n    setup:\n      chapter: 1\n      note: The lantern cracks in the storm.\n    payoff:\n      chapter: 2\n      note: The cracked lantern is the signal.\n    status: open\n---\n",
+    "bible/threads.md": "---\ntype: bible\nid: bible:threads\nschema_version: 2\nthreads:\n  - id: t-001\n    title: The broken lantern\n    status: open\n    points:\n      - id: p-lantern01\n        role: setup\n        target: chapter:1\n        instruction: The lantern cracks in the storm.\n      - id: p-lantern02\n        role: payoff\n        target: chapter:2\n        instruction: The cracked lantern is the signal.\n---\n",
   });
   const ai = createFakeAutopilotAi();
   const created = await engine.createEditorialRun({ store, now: () => NOW }, { preset: "chapter-writing", mode: "rewrite", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" }, rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], sentinels: [], readers: ["standard-general"], auditors: [], weaver: false } }, { createdBy: "author" });

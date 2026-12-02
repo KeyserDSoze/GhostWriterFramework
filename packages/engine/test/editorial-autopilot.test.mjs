@@ -64,20 +64,24 @@ test("the autopilot drives an editorial run phase by phase and stops for the aut
   assert.equal(events.filter((event) => event.type === "task-started" && event.activity?.task === "editorial").length >= 6, true);
 });
 
-test("an editorial start stands alone and names runs the book has; a later start takes the record of finished runs away", async () => {
+test("an editorial start names runs the book has, refused as the author's request otherwise; a key the engine does not know changes nothing; a later start takes the record of finished runs away", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
   const session = new TestingAutopilotSession({ bookId: "book", store, ai: editorialAi(), host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
-  await assert.rejects(session.start({ editorial: { runs: ["run-000000000000"] } }), /no editorial run/);
-  await assert.rejects(session.start({ editorial: { runs: ["nope"] } }), /editorial.runs/);
+  const refused = (error) => error instanceof engine.AutopilotStartError && error.code === "invalid_request";
+  await assert.rejects(session.start({ editorial: { runs: ["run-000000000000"] } }), (error) => refused(error) && /no editorial run/.test(error.message));
+  await assert.rejects(session.start({ editorial: { runs: ["nope"] } }), (error) => refused(error) && /editorial.runs/.test(error.message));
   const runId = await bookWithRun(store);
-  await assert.rejects(session.start({ editorial: { runs: [runId] }, design: true }), /stands alone/);
-  await session.start({ editorial: { runs: [runId] } });
+  // The flows the editorial runs replaced are no part of a start: a key of theirs is not read, and the editorial run is the run.
+  await session.start({ editorial: { runs: [runId] }, design: true, merge: { version: "x", chapters: [1] } });
   await session.waitForIdle();
-  assert.ok(stateOf(store).editorial);
+  const state = stateOf(store);
+  assert.ok(state.editorial);
+  assert.equal(state.design, undefined);
+  assert.equal(state.merge, undefined);
   assert.equal(engine.normalizeAutopilotState(JSON.parse(store.files.get(STATE))).editorial.done.length, 1);
 });
 
-test("a design asked for a book without a description begins with an overview the room proposes, and the author's files stay as they are (A09)", async () => {
+test("a start on a book without a description begins with an overview the room proposes, and the author's files stay as they are (A09)", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
   const before = { book: store.files.get("book.md"), outline: store.files.get("outline/book.md") };
   const ai = {
@@ -99,7 +103,7 @@ test("a design asked for a book without a description begins with an overview th
   const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
   const events = [];
   session.subscribe((event) => events.push(event));
-  await session.start({ design: { chapters: 4 }, options: { readersOnPlan: false, pauseAfterPlan: false } });
+  await session.start({ options: { readersOnPlan: false } });
   await session.waitForIdle();
   const state = stateOf(store);
   assert.equal(state.lastError, null, state.lastError?.message);
@@ -112,5 +116,5 @@ test("a design asked for a book without a description begins with an overview th
   assert.ok(run.proposed);
   assert.equal(store.files.get("book.md"), before.book, "book.md untouched");
   assert.equal(store.files.get("outline/book.md"), before.outline, "the description is a proposal, not written");
-  assert.equal(state.design, undefined, "no design begins without a description the author adopted");
+  assert.equal(state.plan, null, "no planning begins without a description the author adopted");
 });

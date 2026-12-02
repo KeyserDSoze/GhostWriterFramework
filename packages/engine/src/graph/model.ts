@@ -290,7 +290,7 @@ export interface GraphSources {
   uidIndex: UidIndex;
   /** The paths of the book's files. */
   files: ReadonlySet<string>;
-  threads: GraphSourceFile<NarrativeThreads> & { downgraded: string[] };
+  threads: GraphSourceFile<NarrativeThreads>;
   arcs: GraphSourceFile<NarrativeArcs>;
   knowledge: GraphSourceFile<NarrativeKnowledge>;
   causality: GraphSourceFile<NarrativeCausality>;

@@ -7,7 +7,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AutopilotSession, advanceState, createAutopilotState, loadBookSnapshot, parseAutopilotState, readStoredAutopilot } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false, specialists: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 
 function session(store, ai, extra = {}) {
   const events = [];
@@ -490,7 +490,7 @@ test("a scene that disappears between the listing and the step is skipped too: a
   autopilot.subscribe((event) => {
     if (event.type === "task-finished" && event.activity.task === "repair") store.hidden.delete(SCENE_ONE);
   });
-  await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 2, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 2, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
   await autopilot.waitForIdle();
   const state = stateOf(store);
   assert.equal(state.status, "completed", state.lastError?.message);

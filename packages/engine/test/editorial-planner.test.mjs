@@ -227,10 +227,6 @@ test("the configuration refuses what is out of range instead of clamping it, and
   assert.equal(layered.config.rounds.count, 4);
   assert.equal(layered.sources["rounds.count"], "account");
   assert.equal(layered.sources["targets.score"], "book");
-  const legacy = editorial.editorialLayerFromDesignPolicy({ maxRounds: 2, targetScore: 8.5, forceFinalDecision: true, readerRounds: 1 });
-  const fromLegacy = editorial.resolveEditorialConfig({ request: { preset: "synopsis", scope: { kind: "book", ref: "book:self", label: "Book" } }, layers: [legacy], runId: "r", now: NOW, createdBy: "autopilot" });
-  assert.deepEqual(fromLegacy.config.rounds, { count: 2, mode: "up-to", forceFinalDecision: true, readerRounds: 1 });
-  assert.equal(fromLegacy.config.targets.score, 8.5);
 });
 
 test("the estimate of a run is an interval: the fewest calls of an up-to run that stops at once, the most of every round, sub-phase, retry and research", () => {

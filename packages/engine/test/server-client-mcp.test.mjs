@@ -3,19 +3,7 @@ import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
-const {
-  NarrariumServerClient,
-  SERVER_FEATURE_AUTOPILOT_CONTROLS,
-  SERVER_FEATURE_AUTOPILOT_RULES,
-  SERVER_FEATURE_MCP,
-  SERVER_FEATURE_MCP_OAUTH,
-  ServerRequestError,
-  bookRoute,
-  serverSupportsAutopilotControls,
-  serverSupportsAutopilotRules,
-  serverSupportsMcp,
-  serverSupportsMcpOAuth,
-} = engine;
+const { NarrariumServerClient, ServerRequestError, bookRoute } = engine;
 
 const BASE = "http://127.0.0.1:24242";
 
@@ -42,7 +30,7 @@ function fakeServer(answer) {
 const client = (server) => new NarrariumServerClient({ baseUrl: BASE, token: "nrs_me", fetch: server.fetch });
 const refuse = (status, code, message = "Refused.") => () => Response.json({ code, message }, { status });
 
-/** The status of a book's MCP as a server that has the OAuth server answers it. */
+/** The status of a book's MCP as the server answers it. */
 const status = (extra = {}) => ({
   bookId: "my-book",
   enabled: true,
@@ -76,31 +64,6 @@ const app = (extra = {}) => ({
 
 const MCP = "/api/v1/books/my-book/mcp";
 
-// ─── The features a server announces ────────────────────────────────────────
-
-test("a server says whether it has the MCP endpoint of a book, and whether apps can connect to it through OAuth, in the features it announces; a host can ask without a risk", async () => {
-  assert.equal(SERVER_FEATURE_MCP, "mcp");
-  assert.equal(SERVER_FEATURE_MCP_OAUTH, "mcp-oauth");
-  assert.equal(typeof serverSupportsMcp, "function");
-  assert.equal(typeof serverSupportsMcpOAuth, "function");
-  const base = ["autopilot", "director", "sync", "pairing", "updates", "github"];
-  assert.deepEqual([serverSupportsMcp({ features: base }), serverSupportsMcpOAuth({ features: base })], [false, false], "a server from before them announces neither");
-  assert.deepEqual([serverSupportsMcp({ features: [...base, "mcp"] }), serverSupportsMcpOAuth({ features: [...base, "mcp"] })], [true, false], "the first release of the endpoint: tokens only, no OAuth");
-  assert.deepEqual([serverSupportsMcp({ features: [...base, "mcp", "mcp-oauth"] }), serverSupportsMcpOAuth({ features: [...base, "mcp", "mcp-oauth"] })], [true, true]);
-  assert.deepEqual([serverSupportsMcp({ features: ["mcp-oauth"] }), serverSupportsMcpOAuth({ features: ["mcp-oauth"] })], [false, true], "two entries, read one by one: a feature is not taken for the other");
-  assert.equal(serverSupportsMcp({ features: [SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES] }), false, "the autopilot features are other things");
-  assert.equal(serverSupportsAutopilotControls({ features: [...base, "mcp", "mcp-oauth"] }), false, "and so are these");
-  assert.equal(serverSupportsAutopilotRules({ features: [...base, "mcp", "mcp-oauth"] }), false);
-  for (const info of [undefined, null, {}, { features: undefined }, { features: null }, { features: "mcp" }, { features: [1, null] }, { features: {} }, { features: "mcp-oauth" }, 7, "mcp", "mcp-oauth"]) {
-    assert.equal(serverSupportsMcp(info), false, JSON.stringify(info));
-    assert.equal(serverSupportsMcpOAuth(info), false, JSON.stringify(info));
-  }
-
-  const server = fakeServer(() => Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.8", engineVersion: "0.1.8", serverId: "s", label: "x", git: true, features: [...base, "mcp", "mcp-oauth"] }));
-  const info = await client(server).info();
-  assert.deepEqual([serverSupportsMcp(info), serverSupportsMcpOAuth(info)], [true, true], "read from what the server's info answers");
-});
-
 // ─── The status of a book's MCP ─────────────────────────────────────────────
 
 test("mcpStatus is a GET of the status of the book's MCP, and passes the answer on as the server gave it", async () => {
@@ -112,15 +75,13 @@ test("mcpStatus is a GET of the status of the book's MCP, and passes the answer 
   assert.equal(answer.connections, 2);
 });
 
-test("the status of a server that has the endpoint but no OAuth server (no connections, no oauth), or that has no public address (a message), is not a problem for the client", async () => {
-  const first = { bookId: "my-book", enabled: false, slug: "my-book", path: "/mcp/my-book", url: "http://127.0.0.1:24242/mcp/my-book", public: false, message: "This server has no public address yet, so this address works only from this computer.", protocolVersions: ["2025-06-18", "2025-03-26"], updatedAt: "2026-11-22T10:00:00.000Z" };
-  const answer = await client(fakeServer(() => Response.json(first))).mcpStatus("my-book");
-  assert.deepEqual(answer, first, "as it is");
-  assert.equal(answer.connections, undefined, "a missing count is unknown, not zero");
-  assert.equal(answer.oauth, undefined);
+test("the status of a book whose server has no public address carries the message that says why, and what the server adds is passed on", async () => {
+  const local = status({ enabled: false, url: "http://127.0.0.1:24242/mcp/my-book", public: false, message: "This server has no public address yet, so this address works only from this computer.", connections: 0 });
+  const answer = await client(fakeServer(() => Response.json(local))).mcpStatus("my-book");
+  assert.deepEqual(answer, local, "as it is");
   assert.match(answer.message, /public address/);
-  const extra = await client(fakeServer(() => Response.json({ ...first, somethingNew: { a: 1 } }))).mcpStatus("my-book");
-  assert.deepEqual(extra.somethingNew, { a: 1 }, "and what a newer server adds is not dropped on the way");
+  const extra = await client(fakeServer(() => Response.json({ ...local, somethingNew: { a: 1 } }))).mcpStatus("my-book");
+  assert.deepEqual(extra.somethingNew, { a: 1 }, "and what the server adds is not dropped on the way");
 });
 
 test("the id of the book is part of the path of every MCP call, whatever characters it has", async () => {
@@ -170,7 +131,7 @@ test("listMcpClients is a GET of the apps connected to the book and answers the 
   assert.deepEqual(Object.keys(clients[0]).sort(), ["clientId", "createdAt", "id", "lastUsedAt", "name", "redirectHost", "scopes"]);
 
   const newer = await client(fakeServer(() => Response.json({ clients: [app({ scopes: ["read", "write", "run", "something-new"], icon: "x.png" })] }))).listMcpClients("my-book");
-  assert.deepEqual([newer[0].scopes, newer[0].icon], [["read", "write", "run", "something-new"], "x.png"], "a scope or a field that a newer server adds goes through");
+  assert.deepEqual([newer[0].scopes, newer[0].icon], [["read", "write", "run", "something-new"], "x.png"], "a scope or a field that the server adds goes through");
 });
 
 test("no app connected is an empty list, and an answer without a list is an empty list too: a host never has to guard for it", async () => {
@@ -224,9 +185,9 @@ test("two refusals with the same status are told apart by their code: a book tha
   assert.ok(app404 instanceof ServerRequestError && book404 instanceof ServerRequestError);
 });
 
-test("a server from before the MCP routes answers 404 not_found to them: the client says so, as an error a host can recognise; one that cannot be reached, or answers something odd, says that", async () => {
-  const old = fakeServer(refuse(404, "not_found", "Unknown endpoint."));
-  const api = client(old);
+test("a route the server answers 404 not_found to is an error a host can recognise; a server that cannot be reached, or answers something odd, says that", async () => {
+  const missing = fakeServer(refuse(404, "not_found", "Unknown endpoint."));
+  const api = client(missing);
   for (const call of [() => api.mcpStatus("my-book"), () => api.updateMcp("my-book", { enabled: true }), () => api.listMcpClients("my-book"), () => api.revokeMcpClient("my-book", "x")]) {
     await assert.rejects(call, (error) => error instanceof ServerRequestError && error.status === 404 && error.code === "not_found");
   }
@@ -235,14 +196,4 @@ test("a server from before the MCP routes answers 404 not_found to them: the cli
   await assert.rejects(() => away.listMcpClients("my-book"), (error) => error.code === "unreachable");
   const odd = fakeServer(() => new Response("<html>bad gateway</html>", { status: 502 }));
   await assert.rejects(() => client(odd).mcpStatus("my-book"), (error) => error instanceof ServerRequestError && error.status === 502 && error.code === "invalid_reply");
-});
-
-test("a server that has the endpoint but not the OAuth server answers 404 not_found to the list of apps: a host asks serverSupportsMcpOAuth before it offers one", async () => {
-  const features = ["autopilot", "pairing", "mcp"];
-  const server = fakeServer(({ path }) => (path === "/api/v1/info" ? Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.6", engineVersion: "0.1.6", serverId: "s", label: "x", git: false, features }) : path === MCP ? Response.json({ bookId: "my-book", enabled: true, slug: "my-book", path: "/mcp/my-book", url: "http://127.0.0.1:24242/mcp/my-book", public: false, protocolVersions: ["2025-06-18"], updatedAt: "2026-11-21T10:00:00.000Z" }) : Response.json({ code: "not_found", message: "Unknown endpoint." }, { status: 404 })));
-  const api = client(server);
-  const info = await api.info();
-  assert.deepEqual([serverSupportsMcp(info), serverSupportsMcpOAuth(info)], [true, false]);
-  assert.equal((await api.mcpStatus("my-book")).slug, "my-book", "the status works on that server");
-  await assert.rejects(() => api.listMcpClients("my-book"), (error) => error.status === 404 && error.code === "not_found");
 });

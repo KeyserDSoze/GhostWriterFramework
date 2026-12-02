@@ -91,7 +91,7 @@ test("an error detail read from a file keeps the deadline when it is valid and d
 });
 
 const STATE = "autopilot/state.json";
-const ONE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } };
+const ONE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } };
 
 test("a run that ends on an idle timeout of the real client says so in its state, its activity, its events and its summary, and nothing in it is secret", async () => {
   const stream = () => {

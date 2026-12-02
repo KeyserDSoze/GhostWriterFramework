@@ -1,7 +1,6 @@
 import { FrontmatterError, assertFrontmatterReadable, parseMarkdown, renderMarkdown } from "../markdown/frontmatter.js";
 import { sha256Hex } from "../util/hash.js";
 import { clipText, isItalian, truncate } from "../util/text.js";
-import type { BibleThread } from "./bible.js";
 import { chapterNumberFromSlug } from "./paths.js";
 
 /**
@@ -225,12 +224,6 @@ export function applyDesignPatch(base: unknown, patch: OutlineDesignPatch | null
   for (const key of OUTLINE_DESIGN_KEYS) if (next[key] !== undefined && next[key] !== null) ordered[key] = next[key];
   for (const [key, value] of Object.entries(next)) if (!KIND_OF.has(key as OutlineDesignKey) && value !== undefined) ordered[key] = value;
   return Object.keys(ordered).length ? ordered : undefined;
-}
-
-/** A design as the engine writes it whole: the same as patching nothing with every field of `design` (and no other key). */
-export function designMapping(design: OutlineChapterDesign | null | undefined): Record<string, unknown> | undefined {
-  if (!design) return undefined;
-  return applyDesignPatch(undefined, normalizeDesignPatch(design).patch);
 }
 
 /** Whether a design says nothing. */
@@ -634,9 +627,10 @@ export function serializeBibleWorld(value: Partial<BibleWorld>, existing?: strin
  * - `unknown-character`, `unknown-location`: an entry names a character, or a setting, the canon does not have (a new minor character may be fine).
  * - `design-incomplete`: an entry has a design without some of its key fields (`outlineDesignGaps`, in `autopilot/outline-check.ts`).
  *
- * The checks that came later (what is told too early, threads without a payoff, who knows what, the timeline, a character in two places, names the canon does not have) are
+ * The checks that came later (what is told too early, who knows what, the timeline, a character in two places, names the canon does not have) are
  * `./design-checks.ts`'s (`designFindings` runs them all with these, `findingText` tells any finding): the findings are the same kind, and this module stays the small one the
- * composer of the outline loads. `spoiler-in-prose` is the one that reads written text (`spoilerChecks`, `./spoilers.ts`).
+ * composer of the outline loads. `spoiler-in-prose` is the one that reads written text (`spoilerChecks`, `./spoilers.ts`). The threads are checked by the narrative network
+ * (`checkNarrativeGraph`).
  */
 export type DesignFindingCode =
   | "reveal-missing"
@@ -652,9 +646,6 @@ export type DesignFindingCode =
   | "reveal-too-early"
   | "hint-too-explicit"
   | "character-acts-on-secret"
-  | "thread-without-payoff"
-  | "thread-payoff-before-setup"
-  | "thread-out-of-range"
   | "timeline-date-mismatch"
   | "timeline-order"
   | "character-in-two-places"
@@ -678,8 +669,6 @@ export interface DesignFinding {
   excerpt?: string;
   /** The field of the design it is about (`hint-too-explicit`). */
   field?: OutlineDesignKey;
-  /** The thread of `bible/threads.md` it is about. */
-  thread?: { id: string; title: string };
   /** The timeline event it is about. */
   event?: { slug: string; title: string };
   /** The two places a character is in at once (`character-in-two-places`). */
@@ -717,8 +706,6 @@ export interface DesignCheckInput {
   chapters: ReadonlyArray<{ number: number; title?: string; design?: OutlineChapterDesign }>;
   /** The events of the timeline (`timelines/events/`): absent, the checks that need them say nothing. */
   timeline?: readonly DesignCheckTimelineEvent[];
-  /** The threads of `bible/threads.md`: absent, the checks of the threads say nothing. */
-  threads?: readonly BibleThread[];
   secrets: readonly DesignCheckSecret[];
   characters: readonly DesignCheckCanon[];
   locations: readonly DesignCheckCanon[];

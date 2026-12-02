@@ -207,43 +207,26 @@ test("the estimate counts the closing reading when the readers have targets, the
 
 // ─── The personal server ────────────────────────────────────────────────────
 
-test("a personal server is sent the targets for the readers only if it announces them", async () => {
+test("the targets for the readers go to a personal server as they were given, and taking them back too", async () => {
   const log = [];
-  const makeClient = (features) => new engine.NarrariumServerClient({
+  const client = new engine.NarrariumServerClient({
     baseUrl: "http://127.0.0.1:24242",
     token: "nrs_me",
     fetch: async (input, init = {}) => {
       const url = new URL(input);
-      if (url.pathname === "/api/v1/info") return Response.json({ serverId: "s", name: "Home", version: "0.1.20", protocol: 1, features });
       log.push({ method: init.method ?? "GET", path: url.pathname, body: init.body ? JSON.parse(init.body) : undefined });
+      if (url.pathname === "/api/v1/info") return Response.json({ name: "narrarium-server", apiVersion: 1, serverId: "s", label: "Home", git: false, features: [] });
       return Response.json(url.pathname.endsWith("/review") ? { campaign: null, frozen: { mode: "ask", changes: [], pending: [], warnings: [] } } : { state: null });
     },
   });
-  const known = ["autopilot", "autopilot-outline-brief", engine.SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, engine.SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, engine.SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY];
-  const all = [...known, engine.SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS];
-  assert.equal(engine.SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, "autopilot-review-targets");
-  assert.deepEqual([engine.serverSupportsReviewTargets({ features: all }), engine.serverSupportsReviewTargets(all), engine.serverSupportsReviewTargets({ features: known }), engine.serverSupportsReviewTargets(null)], [true, true, false, false]);
-  assert.deepEqual(
-    [engine.asksReviewTargets({ readersTarget: 7 }), engine.asksReviewTargets({ readerTargets: { a: 8 } }), engine.asksReviewTargets({ readersExcluded: ["a"] }), engine.asksReviewTargets({ readersTarget: null, readerTargets: null, readersExcluded: [] }), engine.asksReviewTargets({ readerTargets: {} }), engine.asksReviewTargets({ targetScore: 8 }), engine.asksReviewTargets(undefined)],
-    [true, true, true, false, false, false, false],
-    "a value asks; taking one back (null, an empty list) is sent anywhere: an older server has nothing of it to take back",
-  );
-
-  const newer = makeClient(all);
-  await newer.startAutopilot("my book", { options: { review: { targetScore: 8, readersTarget: 7.5, readerTargets: { a: 8 }, readersExcluded: ["b"] } } });
-  await newer.configureAutopilot("my book", { options: { review: { readersExcluded: ["b"] } } });
-  await newer.reviewBook("my book", { targetScore: 8, readersTarget: 7.5 });
-  assert.deepEqual(log.map((entry) => entry.path), ["/api/v1/books/my%20book/autopilot/start", "/api/v1/books/my%20book/autopilot/configure", "/api/v1/books/my%20book/autopilot/review"]);
-  assert.deepEqual(log[0].body.options.review, { targetScore: 8, readersTarget: 7.5, readerTargets: { a: 8 }, readersExcluded: ["b"] });
-
-  const older = makeClient(known);
-  await older.startAutopilot("my book", { options: { review: { targetScore: 8, maxRounds: 3 } } });
-  await older.configureAutopilot("my book", { options: { review: { targetScore: 8, readersTarget: null, readerTargets: null, readersExcluded: null } } });
-  await older.reviewBook("my book", { targetScore: 8, maxRounds: 3 });
-  const sent = log.length;
-  const refusal = (error) => error.code === "feature_unavailable" && error.status === 501 && /autopilot-review-targets/.test(error.message) && /update the server/i.test(error.message);
-  await assert.rejects(older.startAutopilot("my book", { options: { review: { readersTarget: 7 } } }), refusal);
-  await assert.rejects(older.configureAutopilot("my book", { options: { review: { readerTargets: { a: 8 } } } }), refusal);
-  await assert.rejects(older.reviewBook("my book", { targetScore: 8, readersExcluded: ["a"] }), refusal);
-  assert.equal(log.length, sent, "nothing was sent to the server that does not know them");
+  const targets = { targetScore: 8, readersTarget: 7.5, readerTargets: { a: 8 }, readersExcluded: ["b"] };
+  const none = { targetScore: 8, readersTarget: null, readerTargets: null, readersExcluded: [] };
+  await client.startAutopilot("my book", { options: { review: targets } });
+  await client.configureAutopilot("my book", { options: { review: none } });
+  await client.reviewBook("my book", { targetScore: 8, readersTarget: 7.5, readersExcluded: ["a"] });
+  assert.deepEqual(log, [
+    { method: "POST", path: "/api/v1/books/my%20book/autopilot/start", body: { options: { review: targets } } },
+    { method: "POST", path: "/api/v1/books/my%20book/autopilot/configure", body: { options: { review: none } } },
+    { method: "POST", path: "/api/v1/books/my%20book/autopilot/review", body: { targetScore: 8, readersTarget: 7.5, readersExcluded: ["a"] } },
+  ], "every request as it was given, and nothing asked before it");
 });

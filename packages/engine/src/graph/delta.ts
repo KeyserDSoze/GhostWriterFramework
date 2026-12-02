@@ -284,7 +284,7 @@ export function applyGraphDelta(files: GraphDeltaFiles, delta: GraphDelta, now: 
   if (touched.causality) need("causality", NARRATIVE_CAUSALITY_FILE);
   if (touched.knowledge) need("knowledge", NARRATIVE_KNOWLEDGE_FILE);
   const content = (key: keyof GraphDeltaFiles) => files[key]?.content ?? null;
-  const threads = touched.threads ? requireNarrativeThreads(content("threads")) : { schemaVersion: 2, threads: [], notes: "" };
+  const threads = touched.threads ? requireNarrativeThreads(content("threads")) : { threads: [], notes: "" };
   const arcs = touched.arcs ? requireNarrativeArcs(content("arcs")) : { arcs: [], notes: "" };
   const causality = touched.causality ? requireNarrativeCausality(content("causality")) : { links: [], notes: "" };
   const knowledge = touched.knowledge ? requireNarrativeKnowledge(content("knowledge")) : { propositions: [], notes: "" };

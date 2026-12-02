@@ -1,9 +1,6 @@
-import { BIBLE_TEXT_MAX_CHARS, type BibleThread } from "../book/bible.js";
-import { ledgerChapter } from "../book/design.js";
 import { chapterNumberFromSlug } from "../book/paths.js";
-import { FrontmatterError, parseMarkdown, renderMarkdown } from "../markdown/frontmatter.js";
-import { chapterKey, formatRef, newUid, readRef, type RefKind } from "../refs/refs.js";
-import { clipText } from "../util/text.js";
+import { FrontmatterError } from "../markdown/frontmatter.js";
+import { chapterKey, newUid, readRef, sceneKey, type RefKind } from "../refs/refs.js";
 import {
   NARRATIVE_DESIGN_STATUSES,
   NARRATIVE_ITEMS_MAX,
@@ -18,7 +15,6 @@ import {
   FieldReader,
   describe,
   evidenceMapping,
-  extraOf,
   isMapping,
   isRefId,
   nextSequentialId,
@@ -28,39 +24,35 @@ import {
   readReason,
   renderBibleFile,
   scalarText,
-  stableHash,
   textFor,
   withExtra,
   type RawMapping,
 } from "./shared.js";
 
 /**
- * The threads of a book, version 2 (`bible/threads.md`, the same file as version 1): mysteries, promises, subplots, setups, motifs, relationships, questions and
- * dangers, each with any number of points (setups, clues, red herrings, callbacks, partial payoffs, payoffs, consequences…) on chapters and scenes of this
- * book or of another book of the saga. One point is one record: a point that serves several threads names the others (`threads`), it is never copied.
+ * The threads of a book (`bible/threads.md`, in the multi-point format, `schema_version: 2`): mysteries, promises, subplots, setups, motifs, relationships,
+ * questions and dangers, each with any number of points (setups, clues, red herrings, callbacks, partial payoffs, payoffs, consequences…) on chapters and
+ * scenes of this book or of another book of the saga. One point is one record: a point that serves several threads names the others (`threads`), it is
+ * never copied.
  *
  * The design of a point (proposed, approved, abandoned, obsolete) and its prose (not written, implemented, to verify, verified, stale) are two separate
  * statuses; `verified` needs evidence, and evidence is only ever a quote taken from the text.
  *
  * ```yaml
  * schema_version: 2
- * thread_points: { t-001: 3 }        # written by the engine: tells a rewrite by an older version that lost points
  * threads:
  *   - id: t-001
  *     title: The father's fate
  *     kind: mystery
  *     priority: essential
  *     status: active
- *     setup: { chapter: 1, note: … }  # the mirrors older versions read (first setup, last payoff named by number)
- *     payoff: { chapter: 21, note: … }
  *     secret_ref: secret:father-alive
  *     points:
  *       - { id: p-…, role: setup, target: chapter:ch-…, design_status: approved, prose_status: not_written, instruction: … }
  * ```
  *
- * A version 1 file (no `schema_version`) is read as it is: its `setup` and `payoff` become points with stable ids (`legacyPointId`); `migrateThreadsFile`
- * writes it as version 2 without losing a key. A version 2 file whose thread has lost its points (an older version rewrote it, keeping the mirrors and the
- * keys of the file) is said, and the points are rebuilt from what is left.
+ * It is the only format read. A missing file is a file without threads; a file that does not say `schema_version: 2` is refused with a problem that says
+ * so: none of its threads is read, nothing converts it, and it is never written over.
  */
 
 export const NARRATIVE_THREADS_FILE = "bible/threads.md";
@@ -104,7 +96,7 @@ export const THREAD_POINT_ROLES: readonly ThreadPointRole[] = Object.freeze([
   "setup", "foreshadowing", "clue", "red_herring", "callback", "reminder", "partial_payoff", "payoff", "reveal", "consequence", "cause", "motivation", "dependency",
   "contrast", "parallel", "theme", "emotional_beat", "promise", "relationship",
 ]);
-/** The roles that plant a thread: the v1 `setup` mirror is the first of them, and a payoff before all of them is a finding. */
+/** The roles that plant a thread: a payoff before all of them is a finding. */
 export const SETUP_POINT_ROLES: readonly ThreadPointRole[] = Object.freeze(["setup", "promise", "foreshadowing", "clue"]);
 /** The roles that pay a thread off (a partial payoff does not close it). */
 export const PAYOFF_POINT_ROLES: readonly ThreadPointRole[] = Object.freeze(["payoff", "reveal"]);
@@ -117,7 +109,7 @@ export interface NarrativeIntentional {
 
 /** A point of a thread: one record, on a chapter or a scene, for every thread it belongs to. */
 export interface NarrativeThreadPoint {
-  /** A stable id (`p-…`, `newUid("point")`; the points of a v1 file get `legacyPointId`). */
+  /** A stable id (`p-…`, `newUid("point")`). */
   id: string;
   role: ThreadPointRole;
   /** Where it happens: `chapter:<uid|number>`, `chapter:…/scene:…`, or `book:<uid>/chapter:…` in another book of the saga. */
@@ -176,10 +168,8 @@ export interface NarrativeThread {
   extra?: Record<string, unknown>;
 }
 
-/** The threads of the file, with its version and its free notes. */
+/** The threads of the file, and its free notes. */
 export interface NarrativeThreads {
-  /** The version the file was written in (1: no `schema_version`). */
-  schemaVersion: number;
   threads: NarrativeThread[];
   /** The free notes of the file (its body). */
   notes: string;
@@ -190,17 +180,13 @@ export interface NarrativeThreadsReading {
   value: NarrativeThreads;
   /** What could not be read, in English. */
   problems: string[];
-  /** The threads of a version 2 file that an older version rewrote: their points are rebuilt from the mirrors, and some may be lost. */
-  downgraded: string[];
 }
 
 const THREAD_KEYS: ReadonlySet<string> = new Set([
   "id", "title", "kind", "priority", "status", "description", "secret_ref", "character_refs", "related_threads", "decision_refs", "expected_resolution", "outcome",
-  "outcome_reason", "intentional_open", "non_linear", "points", "setup", "payoff",
+  "outcome_reason", "intentional_open", "non_linear", "points",
 ]);
 const POINT_KEYS: ReadonlySet<string> = new Set(["id", "role", "target", "threads", "order", "design_status", "prose_status", "instruction", "evidence", "intentional", "note"]);
-/** The keys of a v1 `setup` or `payoff` the format reads (the others go with the point it becomes). */
-const LEGACY_POINT_KEYS: ReadonlySet<string> = new Set(["chapter", "note", ...POINT_KEYS]);
 const TARGET_KINDS: readonly RefKind[] = ["chapter", "scene", "book"];
 
 /** Whether a point counts in the design: proposed or approved, not abandoned nor obsolete. */
@@ -208,61 +194,15 @@ export function isActiveNarrativePoint(point: Pick<NarrativeThreadPoint, "design
   return point.designStatus === "approved" || point.designStatus === "proposed";
 }
 
-// ─── Version 1 ──────────────────────────────────────────────────────────────
-
-/**
- * The stable id of the point a version 1 thread's `setup` or `payoff` becomes: the same on every read and every host, and a valid point uid
- * (`p-t001setup`). A thread id that does not make a short one is made into a fingerprint.
- */
-export function legacyPointId(threadId: string, which: "setup" | "payoff"): string {
-  const compact = threadId.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^0-9a-z]/g, "");
-  const room = 32 - which.length;
-  const plain = /^[A-Za-z0-9 _-]+$/.test(threadId) && compact.length > 0 && compact.length <= room;
-  const hash = stableHash(threadId);
-  const body = plain ? compact : `${compact.slice(0, Math.max(0, room - hash.length))}${hash}`.slice(0, room);
-  return `p-${body}${which}`;
-}
-
-/** The target of a v1 point: its chapter as the file names it (a number, or the folder's slug), as a reference. */
-function legacyTarget(chapter: unknown): string | undefined {
-  if (typeof chapter === "number") return Number.isSafeInteger(chapter) && chapter >= 0 ? `chapter:${chapter}` : undefined;
-  const text = scalarText(chapter);
-  if (!text) return undefined;
-  if (/^\d+$/.test(text)) return `chapter:${Number(text)}`;
-  if (ledgerChapter(text) === undefined) return undefined;
-  const reading = readRef(text.startsWith("chapter:") ? text : `chapter:${text}`);
-  return reading.ref ? formatRef(reading.ref) : undefined;
-}
-
-/**
- * The point (as the file writes it) that the `setup` or `payoff` of a v1 thread is; a thread that was paid is only to verify: no evidence exists. The keys
- * of the v1 mapping the format does not know go with the point, so that the mirror, which every write regenerates, never carries them alone.
- */
-function legacyPointMapping(threadId: string, which: "setup" | "payoff", value: unknown, paid: boolean): RawMapping | undefined {
-  if (!isMapping(value)) return undefined;
-  const target = legacyTarget(value.chapter);
-  if (!target) return undefined;
-  const note = scalarText(value.note);
-  const point: RawMapping = { id: legacyPointId(threadId, which), role: which, target, design_status: "approved", prose_status: paid ? "to_verify" : "not_written", ...(note ? { instruction: note } : {}) };
-  return withExtra(point, extraOf(value, LEGACY_POINT_KEYS));
-}
-
-function schemaVersionOf(value: unknown, problems: string[]): number {
-  if (value === undefined || value === null || value === "") return 1;
-  const number = typeof value === "number" ? value : Number(scalarText(value));
-  if (number === 1 || number === 2) return number;
-  problems.push(`schema_version ${describe(value)} is not one this version reads (1 or 2)`);
-  return 2;
-}
-
-function pointCountsOf(value: unknown): Record<string, number> {
-  if (!isMapping(value)) return {};
-  const counts: Record<string, number> = {};
-  for (const [id, count] of Object.entries(value)) if (typeof count === "number" && Number.isSafeInteger(count) && count > 0) counts[id] = count;
-  return counts;
-}
-
 // ─── Reading ────────────────────────────────────────────────────────────────
+
+/** Why a file is in no format this version reads, from its `schema_version`; `undefined` when it says the multi-point format. */
+function formatProblem(value: unknown): string | undefined {
+  const version = typeof value === "number" ? value : Number(scalarText(value) || Number.NaN);
+  if (version === NARRATIVE_THREADS_SCHEMA_VERSION) return undefined;
+  const says = value === undefined || value === null || value === "" ? "it says no schema_version" : `its schema_version is ${describe(value)}`;
+  return `${NARRATIVE_THREADS_FILE} is not in the multi-point format (schema_version ${NARRATIVE_THREADS_SCHEMA_VERSION}): ${says}, so none of its threads is read. Write it again in that format, each thread with its points`;
+}
 
 function readPoint(raw: unknown, threadId: string, index: number, problems: string[]): NarrativeThreadPoint | null {
   const place = `the point ${index + 1} of the thread ${threadId}`;
@@ -330,35 +270,7 @@ function readIntentionalOpen(reader: FieldReader): NarrativeIntentionalOpen | un
   return reason ? { reason, by, at, ...(extra ? { extra } : {}) } : undefined;
 }
 
-interface ThreadContext {
-  version: number;
-  counts: Record<string, number>;
-}
-
-function readThreadPoints(reader: FieldReader, id: string, statusWord: string, context: ThreadContext, downgraded: string[]): NarrativeThreadPoint[] {
-  const raw = reader.raw;
-  const problems = reader.problems;
-  if (raw.points === undefined || raw.points === null) {
-    const paid = statusWord === "paid" || statusWord === "resolved";
-    const legacy: RawMapping[] = [];
-    for (const which of ["setup", "payoff"] as const) {
-      const value = raw[which];
-      if (value === undefined || value === null) continue;
-      const point = legacyPointMapping(id, which, value, paid);
-      if (point) legacy.push(point);
-      else reader.say(`${which} must contain a valid chapter: it is not read`);
-    }
-    if (context.version >= 2 && (legacy.length > 0 || (context.counts[id] ?? 0) > 0)) {
-      downgraded.push(id);
-      problems.push(`the thread ${id} was rewritten by an older version: intermediate points may be lost (restore them from the history)`);
-    }
-    return legacy.map((point, index) => readPoint(point, id, index, problems)).filter((point): point is NarrativeThreadPoint => point !== null);
-  }
-  const points = reader.list("points", NARRATIVE_POINTS_MAX);
-  return points.map((point, index) => readPoint(point, id, index, problems)).filter((point): point is NarrativeThreadPoint => point !== null);
-}
-
-function readThread(raw: unknown, context: ThreadContext, problems: string[], downgraded: string[]): NarrativeThread | null {
+function readThread(raw: unknown, problems: string[]): NarrativeThread | null {
   if (!isMapping(raw)) {
     problems.push("a thread is not a mapping of fields: it is not read");
     return null;
@@ -374,8 +286,7 @@ function readThread(raw: unknown, context: ThreadContext, problems: string[], do
   reader.text("title", true);
   const kind = reader.choice("kind", NARRATIVE_THREAD_KINDS, "setup");
   const priority = reader.choice("priority", NARRATIVE_THREAD_PRIORITIES, "important");
-  const statusWord = scalarText(raw.status).toLowerCase();
-  const status: NarrativeThreadStatus = statusWord === "paid" ? "resolved" : reader.choice("status", NARRATIVE_THREAD_STATUSES, "open");
+  const status = reader.choice("status", NARRATIVE_THREAD_STATUSES, "open");
   const description = reader.optionalText("description");
   const secretRef = reader.ref("secret_ref", { kinds: ["secret"] });
   const characterRefs = reader.refs("character_refs", { kinds: ["character"] });
@@ -386,7 +297,7 @@ function readThread(raw: unknown, context: ThreadContext, problems: string[], do
   const outcomeReason = reader.optionalText("outcome_reason");
   const intentionalOpen = readIntentionalOpen(reader);
   const nonLinear = reader.flag("non_linear");
-  const points = readThreadPoints(reader, id, statusWord, context, downgraded);
+  const points = reader.list("points", NARRATIVE_POINTS_MAX).map((point, index) => readPoint(point, id, index, problems)).filter((point): point is NarrativeThreadPoint => point !== null);
   const extra = reader.extra(THREAD_KEYS);
   return {
     id,
@@ -409,16 +320,20 @@ function readThread(raw: unknown, context: ThreadContext, problems: string[], do
   };
 }
 
-/** The threads of `bible/threads.md`, version 1 or 2 (empty when the file has none), and what could not be read of it (in English). */
+/**
+ * The threads of `bible/threads.md` and what could not be read of it (in English). A missing or empty file has no thread; a file that is not in the
+ * multi-point format gives none either, and the problem that says so.
+ */
 export function readNarrativeThreads(content: string | null | undefined): NarrativeThreadsReading {
+  if (!content?.trim()) return { value: { threads: [], notes: "" }, problems: [] };
   const { document, items, problems } = readListFile(content, "threads");
-  const version = schemaVersionOf(document.frontmatter.schema_version, problems);
-  const context: ThreadContext = { version, counts: pointCountsOf(document.frontmatter.thread_points) };
+  if (document.error) return { value: { threads: [], notes: document.body }, problems };
+  const refusal = formatProblem(document.frontmatter.schema_version);
+  if (refusal) return { value: { threads: [], notes: document.body }, problems: [refusal] };
   const threads: NarrativeThread[] = [];
-  const downgraded: string[] = [];
   const seen = new Set<string>();
   for (const item of items) {
-    const thread = readThread(item, context, problems, downgraded);
+    const thread = readThread(item, problems);
     if (!thread) continue;
     if (seen.has(thread.id)) {
       problems.push(`the thread ${thread.id} appears twice: the second is not read`);
@@ -427,10 +342,10 @@ export function readNarrativeThreads(content: string | null | undefined): Narrat
     seen.add(thread.id);
     threads.push(thread);
   }
-  return { value: { schemaVersion: version, threads, notes: document.body }, problems, downgraded };
+  return { value: { threads, notes: document.body }, problems };
 }
 
-/** The threads as a constraint an agent may trust: a file with a problem (a downgrade included) is a refusal, never a shorter list. */
+/** The threads as a constraint an agent may trust: a file with a problem (one in another format included) is a refusal, never a shorter list. */
 export function requireNarrativeThreads(content: string | null | undefined, language?: string): NarrativeThreads {
   const reading = readNarrativeThreads(content);
   if (reading.problems.length) throw new FrontmatterError(NARRATIVE_THREADS_FILE, reading.problems.join("; "), undefined, language);
@@ -438,47 +353,6 @@ export function requireNarrativeThreads(content: string | null | undefined, lang
 }
 
 // ─── Writing ────────────────────────────────────────────────────────────────
-
-/** A chapter a point names, as a number for the v1 mirrors: a number or a folder slug in the reference, else what the caller resolves (a uid). */
-function mirrorChapter(target: string, chapterNumber?: (target: string) => number | undefined): number | undefined {
-  const reading = readRef(target);
-  if (!reading.ref || reading.ref.scope) return undefined;
-  const resolved = chapterNumber?.(target);
-  if (resolved !== undefined) return resolved;
-  const segment = reading.ref.segments.find((entry) => entry.kind === "chapter");
-  if (!segment) return undefined;
-  const key = chapterKey(segment.id);
-  if ("number" in key) return key.number;
-  if ("slug" in key) return chapterNumberFromSlug(key.slug);
-  return undefined;
-}
-
-/**
- * The `setup` and `payoff` keys an older version reads, made from the points: the first setup-like point and the last payoff-like point whose chapter is a
- * number (by the reference, or by `chapterNumber` for a chapter named by uid). Derived: rewritten at every write, never read back from a version 2 file.
- */
-export function threadV1Mirrors(thread: Pick<NarrativeThread, "points">, chapterNumber?: (target: string) => number | undefined): { setup?: { chapter: number; note?: string }; payoff?: { chapter: number; note?: string } } {
-  const { setup, payoff } = threadV1MirrorPoints(thread, chapterNumber);
-  const mirror = (entry: { chapter: number; point: NarrativeThreadPoint }) => {
-    const note = clipText(entry.point.instruction, BIBLE_TEXT_MAX_CHARS).trim();
-    return { chapter: entry.chapter, ...(note ? { note } : {}) };
-  };
-  return { ...(setup ? { setup: mirror(setup) } : {}), ...(payoff ? { payoff: mirror(payoff) } : {}) };
-}
-
-/** The points the v1 mirrors are made from (`threadV1Mirrors`), with their chapters: what an edit of the v1 view changes. */
-export function threadV1MirrorPoints(thread: Pick<NarrativeThread, "points">, chapterNumber?: (target: string) => number | undefined): { setup?: { chapter: number; point: NarrativeThreadPoint }; payoff?: { chapter: number; point: NarrativeThreadPoint } } {
-  let setup: { chapter: number; point: NarrativeThreadPoint } | undefined;
-  let payoff: { chapter: number; point: NarrativeThreadPoint } | undefined;
-  for (const point of thread.points) {
-    if (!isActiveNarrativePoint(point)) continue;
-    const chapter = mirrorChapter(point.target, chapterNumber);
-    if (chapter === undefined) continue;
-    if (SETUP_POINT_ROLES.includes(point.role) && (!setup || chapter < setup.chapter)) setup = { chapter, point };
-    if (PAYOFF_POINT_ROLES.includes(point.role) && (!payoff || chapter >= payoff.chapter)) payoff = { chapter, point };
-  }
-  return { ...(setup ? { setup } : {}), ...(payoff ? { payoff } : {}) };
-}
 
 /** A point as the file writes it. */
 export function threadPointMapping(point: NarrativeThreadPoint): RawMapping {
@@ -497,17 +371,14 @@ export function threadPointMapping(point: NarrativeThreadPoint): RawMapping {
   }, point.extra);
 }
 
-/** A thread as the file writes it, with its v1 mirrors; the keys the format does not manage come before its points. */
-export function narrativeThreadMapping(thread: NarrativeThread, chapterNumber?: (target: string) => number | undefined): RawMapping {
-  const mirrors = threadV1Mirrors(thread, chapterNumber);
+/** A thread as the file writes it; the keys the format does not manage come before its points. */
+export function narrativeThreadMapping(thread: NarrativeThread): RawMapping {
   const managed: RawMapping = {
     id: thread.id,
     title: thread.title,
     kind: thread.kind,
     priority: thread.priority,
     status: thread.status,
-    setup: mirrors.setup,
-    payoff: mirrors.payoff,
     description: thread.description || undefined,
     secret_ref: thread.secretRef,
     character_refs: thread.characterRefs?.length ? [...thread.characterRefs] : undefined,
@@ -523,120 +394,24 @@ export function narrativeThreadMapping(thread: NarrativeThread, chapterNumber?: 
   return { ...withExtra(managed, thread.extra), points: (thread.points ?? []).map(threadPointMapping) };
 }
 
-/** How `serializeNarrativeThreads` writes the mirrors. */
-export interface SerializeThreadsOptions {
-  /** The number of the chapter a target names by uid, for the v1 mirrors (`threadV1Mirrors`). */
-  chapterNumber?: (target: string) => number | undefined;
-}
-
 /**
- * `bible/threads.md` as version 2 with these threads: the keys of `existing` the format does not manage are kept, and so are the keys of every thread, point and
- * evidence the engine does not know (`extra`). A file that cannot be trusted (`requireNarrativeThreads`) is never rewritten.
+ * `bible/threads.md` in the multi-point format with these threads: the keys of `existing` the format does not manage are kept, and so are the keys of every
+ * thread, point and evidence the engine does not know (`extra`). A file that cannot be trusted (`requireNarrativeThreads`), one in another format included,
+ * is never rewritten.
  */
-export function serializeNarrativeThreads(value: Pick<NarrativeThreads, "threads"> & Partial<Pick<NarrativeThreads, "notes">>, existing?: string | null, options: SerializeThreadsOptions = {}): string {
+export function serializeNarrativeThreads(value: Pick<NarrativeThreads, "threads"> & Partial<Pick<NarrativeThreads, "notes">>, existing?: string | null): string {
   requireNarrativeThreads(existing);
   const threads = value.threads ?? [];
   if (threads.length > NARRATIVE_ITEMS_MAX) throw new RangeError(`${NARRATIVE_THREADS_FILE} takes at most ${NARRATIVE_ITEMS_MAX} threads: ${threads.length} were given.`);
   const crowded = threads.find((thread) => thread.points.length > NARRATIVE_POINTS_MAX);
   if (crowded) throw new RangeError(`A thread takes at most ${NARRATIVE_POINTS_MAX} points: ${crowded.id} has ${crowded.points.length}.`);
-  const counts: Record<string, number> = {};
-  for (const thread of threads) if (thread.points.length) counts[thread.id] = thread.points.length;
   return renderBibleFile(NARRATIVE_THREADS_FILE, {
     id: "bible:threads",
     title: "Threads",
     head: { schema_version: NARRATIVE_THREADS_SCHEMA_VERSION },
-    tail: {
-      thread_points: Object.keys(counts).length ? counts : undefined,
-      threads: threads.length ? threads.map((thread) => narrativeThreadMapping(thread, options.chapterNumber)) : undefined,
-    },
+    tail: { threads: threads.length ? threads.map(narrativeThreadMapping) : undefined },
     notes: value.notes,
   }, existing);
-}
-
-// ─── The migration ──────────────────────────────────────────────────────────
-
-/** What `migrateThreadsFile` did. */
-export interface ThreadsMigrationReport {
-  /** Threads of the file. */
-  threads: number;
-  /** Points the migration made (from `setup` and `payoff`). */
-  points: number;
-  /** Whether the file changes. */
-  changed: boolean;
-  /** The threads that got their points. */
-  converted: string[];
-  /** The threads of a version 2 file that an older version had rewritten: their points are rebuilt from the mirrors. */
-  downgraded: string[];
-  /** What the migration left as it was, because it cannot be read. */
-  problems: string[];
-}
-
-/**
- * `bible/threads.md` written as version 2: every thread without points gets them from its `setup` and `payoff` (the stable ids of `legacyPointId`; a paid
- * thread becomes `resolved` and its points only `to_verify`: no evidence exists, none is made), and the keys stay as they were (the v1 keys become the
- * mirrors). Ids, notes, unknown keys and the body are never lost; what cannot be read is kept as it is and said. Idempotent: a migrated file comes back
- * unchanged. A frontmatter that cannot be read is refused (`FrontmatterError`).
- */
-export function migrateThreadsFile(content: string | null | undefined): { content: string; report: ThreadsMigrationReport } {
-  const original = content ?? "";
-  const document = parseMarkdown(original);
-  if (document.error) throw new FrontmatterError(NARRATIVE_THREADS_FILE, document.error, document.errorLine);
-  const frontmatter = document.frontmatter;
-  const raw = frontmatter.threads;
-  if (raw !== undefined && raw !== null && !Array.isArray(raw)) throw new FrontmatterError(NARRATIVE_THREADS_FILE, "threads must be a list");
-  const versionProblems: string[] = [];
-  const version = schemaVersionOf(frontmatter.schema_version, versionProblems);
-  if (versionProblems.length) throw new FrontmatterError(NARRATIVE_THREADS_FILE, versionProblems.join("; "));
-  const counts = pointCountsOf(frontmatter.thread_points);
-  const report: ThreadsMigrationReport = { threads: 0, points: 0, changed: false, converted: [], downgraded: [], problems: [] };
-  let touched = version !== NARRATIVE_THREADS_SCHEMA_VERSION;
-  const items = (Array.isArray(raw) ? raw : []).map((item, index) => {
-    const id = isMapping(item) ? scalarText(item.id) : "";
-    if (!isMapping(item) || !id) {
-      report.problems.push(`the thread ${index + 1} cannot be read: it is kept as it is`);
-      return item;
-    }
-    report.threads += 1;
-    const next: RawMapping = { ...item };
-    const status = scalarText(item.status).toLowerCase();
-    if (status === "paid") {
-      next.status = "resolved";
-      touched = true;
-    }
-    if (item.points === undefined || item.points === null) {
-      const paid = status === "paid" || status === "resolved";
-      const points: RawMapping[] = [];
-      for (const which of ["setup", "payoff"] as const) {
-        if (item[which] === undefined || item[which] === null) continue;
-        const point = legacyPointMapping(id, which, item[which], paid);
-        if (point) points.push(point);
-        else report.problems.push(`the ${which} of the thread ${id} names no valid chapter: it is kept as it is`);
-      }
-      next.points = points;
-      report.points += points.length;
-      report.converted.push(id);
-      if (version === NARRATIVE_THREADS_SCHEMA_VERSION && (points.length > 0 || (counts[id] ?? 0) > 0)) report.downgraded.push(id);
-      touched = true;
-    } else if (!Array.isArray(item.points)) report.problems.push(`the points of the thread ${id} are not a list: they are kept as they are`);
-    return next;
-  });
-  if (!touched) return { content: original, report };
-  const recount: Record<string, number> = {};
-  for (const item of items) if (isMapping(item) && Array.isArray(item.points) && item.points.length) recount[scalarText(item.id)] = item.points.length;
-  const rest: RawMapping = { ...frontmatter };
-  for (const key of ["type", "id", "title", "schema_version", "thread_points", "threads"]) delete rest[key];
-  const title = typeof frontmatter.title === "string" && frontmatter.title.trim() ? frontmatter.title : "Threads";
-  const migrated = renderMarkdown({
-    type: "bible",
-    id: "bible:threads",
-    title,
-    schema_version: NARRATIVE_THREADS_SCHEMA_VERSION,
-    ...rest,
-    thread_points: Object.keys(recount).length ? recount : undefined,
-    threads: items.length ? items : undefined,
-  }, document.body);
-  report.changed = migrated !== original;
-  return { content: migrated, report };
 }
 
 // ─── New threads and points ─────────────────────────────────────────────────
@@ -714,26 +489,46 @@ export function newNarrativeThread(input: NarrativeThreadInput, existing: readon
   };
 }
 
-// ─── The v1 view ────────────────────────────────────────────────────────────
+// ─── In a prompt ────────────────────────────────────────────────────────────
 
 /**
- * The threads as version 1 sees them (`BibleThread` of `../book/bible.ts`), for the code that still reads that shape: `paid` when resolved, `dropped` when
- * dropped, `open` otherwise, with the setup and the payoff of the mirrors (`threadV1Mirrors`). Read-only: writing goes through `serializeNarrativeThreads`.
+ * The number of the chapter of this book a point's target is in: what `chapterNumber` says of it (a caller that knows the uids of the book), else the
+ * number or the folder the reference names (`chapter:7`, `chapter:007-the-wreck/scene:…`); `undefined` for a chapter of another book, or one named by a
+ * uid nobody resolves.
  */
-export function bibleThreadsFromNarrative(value: Pick<NarrativeThreads, "threads">, chapterNumber?: (target: string) => number | undefined): BibleThread[] {
-  return value.threads.map((thread) => {
-    const mirrors = threadV1Mirrors(thread, chapterNumber);
-    const point = (mirror: { chapter: number; note?: string } | undefined) => (mirror ? { chapter: mirror.chapter, note: mirror.note ?? "" } : undefined);
-    const setup = point(mirrors.setup);
-    const payoff = point(mirrors.payoff);
-    return {
-      id: thread.id,
-      title: thread.title,
-      ...(setup ? { setup } : {}),
-      ...(payoff ? { payoff } : {}),
-      status: thread.status === "resolved" ? "paid" : thread.status === "dropped" ? "dropped" : "open",
-    };
-  });
+export function threadPointChapter(target: string, chapterNumber?: (target: string) => number | undefined): number | undefined {
+  const resolved = chapterNumber?.(target);
+  if (resolved !== undefined) return resolved;
+  const ref = readRef(target).ref;
+  if (!ref || ref.scope) return undefined;
+  const chapter = ref.segments.find((segment) => segment.kind === "chapter");
+  if (chapter) {
+    const key = chapterKey(chapter.id);
+    if ("number" in key) return key.number;
+    return "slug" in key ? chapterNumberFromSlug(key.slug) : undefined;
+  }
+  const scene = ref.segments.find((segment) => segment.kind === "scene");
+  const key = scene ? sceneKey(scene.id) : undefined;
+  return key && "chapter" in key ? chapterNumberFromSlug(key.chapter) : undefined;
+}
+
+/**
+ * A thread in one line, as the agents that plan, write or judge the prose are told it: its title, kind, priority and status, then its active points
+ * (proposed or approved) by role, in the order of their chapters (`threadPointChapter`; a target that names no chapter of this book is said as it is, at the
+ * end). A thread still open without a payoff says whether it is left open on purpose, expected to close in another book, or still to be paid off.
+ */
+export function narrativeThreadLine(thread: NarrativeThread, chapterNumber?: (target: string) => number | undefined): string {
+  const points = thread.points
+    .filter(isActiveNarrativePoint)
+    .map((point, index) => ({ point, index, chapter: threadPointChapter(point.target, chapterNumber) }))
+    .sort((left, right) => (left.chapter ?? Number.POSITIVE_INFINITY) - (right.chapter ?? Number.POSITIVE_INFINITY) || (left.point.order ?? 0) - (right.point.order ?? 0) || left.index - right.index);
+  const parts = points.map(({ point, chapter }) => `${point.role.replace(/_/g, " ")}${chapter !== undefined ? ` in chapter ${chapter}` : ` (${point.target})`}`);
+  const open = thread.status === "open" || thread.status === "active";
+  if (open && !points.some(({ point }) => PAYOFF_POINT_ROLES.includes(point.role))) {
+    parts.push(thread.intentionalOpen ? "left open on purpose" : thread.expectedResolution?.book ? "expected to close in another book" : "payoff still open");
+  }
+  const traits = [thread.kind, thread.priority, thread.status, ...(thread.nonLinear ? ["told out of order"] : [])];
+  return `«${thread.title}» (${traits.join(", ")})${parts.length ? `: ${parts.join("; ")}` : ""}`;
 }
 
 // ─── Checks of single items, for proposals ──────────────────────────────────
@@ -742,7 +537,7 @@ export function bibleThreadsFromNarrative(value: Pick<NarrativeThreads, "threads
 export function narrativeThreadProblems(thread: NarrativeThread): string[] {
   const problems: string[] = [];
   try {
-    readThread(narrativeThreadMapping(thread), { version: NARRATIVE_THREADS_SCHEMA_VERSION, counts: {} }, problems, []);
+    readThread(narrativeThreadMapping(thread), problems);
   } catch {
     problems.push(`the thread ${String((thread as { id?: unknown })?.id ?? "")} is not a thread (its fields are missing or of the wrong kind)`);
   }

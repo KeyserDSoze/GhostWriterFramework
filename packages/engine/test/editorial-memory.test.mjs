@@ -14,20 +14,20 @@ const target = { kind: "chapter", label: "Chapter 3: The harbour", chapter: 3 };
 const book = { kind: "book", label: "The book" };
 const voice = { id: "wildcard:subversive", slug: "subversive", name: "The Subversive", group: "provocateur" };
 
-function legacyIdea(id, title, text, decision) {
+function roomIdea(id, title, text, decision) {
   return { id, kind: "idea", persona: voice, title, idea: text, why: "w", changes: { chapters: [3], secrets: [], summary: "s" }, risk: "r", audacity: 7, advisory: true, ...(decision ? { decision } : {}) };
 }
-function legacyEntry(id, at, ideas) {
+function roomEntry(id, at, ideas) {
   return { id, at, by: "author", target, preset: "creative-room", voices: ["subversive"], ideas };
 }
 const ideaOf = (text, id) => journal.parseIdeasJournal(text).entries.flatMap((entry) => entry.ideas).find((idea) => idea.id === id);
 
-test("a journal written before the memory is read as it is: the statuses come from its decisions, and a write leaves it byte for byte", () => {
-  const text = journal.appendIdeasJournal(null, legacyEntry("c1", "2026-11-27T10:00:00.000Z", [
-    legacyIdea("i1", "Tide", "Let the tide narrate.", { verdict: "adopted", reason: "Lifts it.", by: "director", at: "2026-11-27T10:05:00.000Z" }),
-    legacyIdea("i2", "Plan", "Orrin has a plan.", { verdict: "adapted", reason: "Core right.", by: "author", at: "2026-11-27T10:06:00.000Z", adaptation: "One paragraph only." }),
-    legacyIdea("i3", "Backwards", "Tell it backwards.", { verdict: "rejected", reason: "Not this book.", by: "author", at: "2026-11-27T10:07:00.000Z" }),
-    legacyIdea("i4", "Lamp", "The lamp speaks."),
+test("a journal of the room, its ideas with their decisions and no memory keys, is read as it is: the statuses come from the decisions, and a write leaves it byte for byte", () => {
+  const text = journal.appendIdeasJournal(null, roomEntry("c1", "2026-11-27T10:00:00.000Z", [
+    roomIdea("i1", "Tide", "Let the tide narrate.", { verdict: "adopted", reason: "Lifts it.", by: "director", at: "2026-11-27T10:05:00.000Z" }),
+    roomIdea("i2", "Plan", "Orrin has a plan.", { verdict: "adapted", reason: "Core right.", by: "author", at: "2026-11-27T10:06:00.000Z", adaptation: "One paragraph only." }),
+    roomIdea("i3", "Backwards", "Tell it backwards.", { verdict: "rejected", reason: "Not this book.", by: "author", at: "2026-11-27T10:07:00.000Z" }),
+    roomIdea("i4", "Lamp", "The lamp speaks."),
   ]), NOW);
   const read = journal.parseIdeasJournal(text);
   assert.equal(journal.serializeIdeasJournal(read), text);
@@ -41,7 +41,7 @@ test("a journal written before the memory is read as it is: the statuses come fr
   assert.deepEqual(value.authors, []);
 });
 
-test("every agent records its ideas: records the legacy reader keeps, exact duplicates collapsed with every author, append-only", () => {
+test("every agent records its ideas: records the journal's reader keeps, exact duplicates collapsed with every author, append-only", () => {
   const first = memory.recordContributionIdeas(null, {
     run: "run-abc123def456",
     round: 1,
@@ -68,7 +68,7 @@ test("every agent records its ideas: records the legacy reader keeps, exact dupl
   assert.deepEqual(memo.target_refs, ["chapter:ch-aaaaaaaa"]);
   assert.equal(reader.kind, "finding");
   assert.equal(memory.readIdeaMemory(reader).value.role, "reader");
-  assert.equal(journal.serializeIdeasJournal(journal.parseIdeasJournal(first)), first, "the legacy writer keeps them as they are");
+  assert.equal(journal.serializeIdeasJournal(journal.parseIdeasJournal(first)), first, "the journal's writer keeps them as they are");
   const second = memory.recordContributionIdeas(first, { run: "run-abc123def456", round: 2, by: "editorial", target, ideas: [{ role: "brainstormer", title: "A storm", idea: "A storm at sea." }] }, NOW);
   assert.deepEqual(journal.parseIdeasJournal(second).entries.map((value) => value.round), [1, 2]);
   assert.deepEqual(journal.parseIdeasJournal(second).entries[0], entry, "the first round is untouched");
@@ -107,7 +107,7 @@ test("statuses keep a history: accepted is not implemented, implemented is not v
 });
 
 test("a rejected idea is not proposed again unless it is reopened, and the reopening keeps the decision in the history", () => {
-  const text = journal.appendIdeasJournal(null, legacyEntry("c1", "2026-11-27T10:00:00.000Z", [legacyIdea("i3", "Backwards", "Tell it backwards.", { verdict: "rejected", reason: "Not this book.", by: "author", at: "2026-11-27T10:07:00.000Z" })]), NOW);
+  const text = journal.appendIdeasJournal(null, roomEntry("c1", "2026-11-27T10:00:00.000Z", [roomIdea("i3", "Backwards", "Tell it backwards.", { verdict: "rejected", reason: "Not this book.", by: "author", at: "2026-11-27T10:07:00.000Z" })]), NOW);
   const read = journal.parseIdeasJournal(text);
   const archive = memory.emptyIdeasArchive();
   const again = memory.isRejectedBefore({ title: "backwards!", idea: "Tell it  backwards" }, read, archive);
@@ -159,25 +159,24 @@ test("similar ideas are clustered, never merged; exact duplicates collapse keepi
   assert.deepEqual([first.authors.map((author) => author.role), second.authors.map((author) => author.role)], [["provocateur"], ["reader"]]);
 });
 
-test("compaction moves the decisions of old consultations to the archive, and no prune that writes the book drops a decision that is not archived", () => {
+test("compaction moves the decisions of old consultations to the archive, and no prune drops a decision that is not archived", () => {
   const old = new Date(NOW.getTime() - 400 * DAY).toISOString();
   const long = "A very long idea. ".repeat(40);
-  const legacy = journal.mergeIdeasJournals({ entries: [
-    legacyEntry("old", old, [
-      legacyIdea("o1", "Backwards", "Tell it backwards.", { verdict: "rejected", reason: "Not this book.", by: "author", at: old }),
-      legacyIdea("o2", "Lamp", "The lamp speaks."),
-      legacyIdea("o3", "Long", long, { verdict: "adopted", reason: "Yes.", by: "director", at: old }),
+  const aged = journal.mergeIdeasJournals({ entries: [
+    roomEntry("old", old, [
+      roomIdea("o1", "Backwards", "Tell it backwards.", { verdict: "rejected", reason: "Not this book.", by: "author", at: old }),
+      roomIdea("o2", "Lamp", "The lamp speaks."),
+      roomIdea("o3", "Long", long, { verdict: "adopted", reason: "Yes.", by: "director", at: old }),
     ]),
-    legacyEntry("new", "2026-11-27T10:00:00.000Z", [legacyIdea("n1", "Tide", "Let the tide narrate.")]),
+    roomEntry("new", "2026-11-27T10:00:00.000Z", [roomIdea("n1", "Tide", "Let the tide narrate.")]),
   ] });
-  assert.deepEqual(journal.pruneIdeasJournal(legacy, NOW).entries.map((entry) => entry.id), ["new"], "the legacy prune is what it always was");
-  assert.deepEqual(journal.pruneIdeasJournal(legacy, NOW, { keepDecisions: true }).entries.map((entry) => entry.id), ["old", "new"]);
-  const text = journal.serializeIdeasJournal(legacy);
-  assert.deepEqual(journal.parseIdeasJournal(journal.appendIdeasJournal(text, legacyEntry("newer", "2026-11-28T07:00:00.000Z", []), NOW)).entries.map((entry) => entry.id), ["old", "new", "newer"]);
+  assert.deepEqual(journal.pruneIdeasJournal(aged, NOW).entries.map((entry) => entry.id), ["old", "new"], "a consultation past retention stays while it holds a decision the archive has not taken");
+  const text = journal.serializeIdeasJournal(aged);
+  assert.deepEqual(journal.parseIdeasJournal(journal.appendIdeasJournal(text, roomEntry("newer", "2026-11-28T07:00:00.000Z", []), NOW)).entries.map((entry) => entry.id), ["old", "new", "newer"]);
   assert.deepEqual(journal.parseIdeasJournal(mergeBookFileVersions(journal.IDEAS_JOURNAL_FILE, text, text, NOW)).entries.map((entry) => entry.id), ["old", "new"]);
-  assert.equal(memory.ideasAwaitingArchive(legacy, NOW), 2);
+  assert.equal(memory.ideasAwaitingArchive(aged, NOW), 2);
 
-  const compacted = memory.compactIdeasMemory(legacy, memory.emptyIdeasArchive(), NOW);
+  const compacted = memory.compactIdeasMemory(aged, memory.emptyIdeasArchive(), NOW);
   assert.deepEqual(compacted.archived, ["o1", "o3"]);
   assert.deepEqual(compacted.journal.entries.map((entry) => entry.id), ["new"], "the old consultation goes once its decisions are archived; its undecided idea goes with it");
   const records = compacted.archive.records;
@@ -205,8 +204,8 @@ test("compaction moves the decisions of old consultations to the archive, and no
 test("the archive is append-only and merges; only the author forgets, and a forgotten idea does not come back with an old copy", () => {
   const old = new Date(NOW.getTime() - 400 * DAY).toISOString();
   const older = new Date(NOW.getTime() - 500 * DAY).toISOString();
-  const here = memory.compactIdeasMemory({ entries: [legacyEntry("old", old, [legacyIdea("o1", "Backwards", "Tell it backwards.", { verdict: "rejected", reason: "Not this book.", by: "author", at: old })])] }, memory.emptyIdeasArchive(), NOW);
-  const there = memory.compactIdeasMemory({ entries: [legacyEntry("older", older, [legacyIdea("x1", "Lamp", "The lamp speaks.", { verdict: "rejected", reason: "Too whimsical.", by: "director", at: older })])] }, memory.emptyIdeasArchive(), new Date(NOW.getTime() + 1000));
+  const here = memory.compactIdeasMemory({ entries: [roomEntry("old", old, [roomIdea("o1", "Backwards", "Tell it backwards.", { verdict: "rejected", reason: "Not this book.", by: "author", at: old })])] }, memory.emptyIdeasArchive(), NOW);
+  const there = memory.compactIdeasMemory({ entries: [roomEntry("older", older, [roomIdea("x1", "Lamp", "The lamp speaks.", { verdict: "rejected", reason: "Too whimsical.", by: "director", at: older })])] }, memory.emptyIdeasArchive(), new Date(NOW.getTime() + 1000));
   const merged = memory.mergeIdeasArchives(here.archive, there.archive);
   assert.deepEqual(merged.records.map((record) => record.id), ["o1", "x1"]);
   assert.deepEqual(memory.mergeIdeasArchives(there.archive, here.archive), merged);
@@ -273,6 +272,6 @@ test("retrieval: the same target first, then the same chapter, then the book; wh
   assert.deepEqual(memory.memoryForTarget(sources, { ...query, roles: ["weaver"] }).records.map((record) => record.title), ["Ledger", "Water"]);
   // The archive is part of the memory.
   const old = new Date(NOW.getTime() - 400 * DAY).toISOString();
-  const archived = memory.compactIdeasMemory({ entries: [legacyEntry("old", old, [legacyIdea("o1", "Old tide", "An old tide idea.", { verdict: "rejected", reason: "Tried before.", by: "author", at: old })])] }, memory.emptyIdeasArchive(), NOW).archive;
+  const archived = memory.compactIdeasMemory({ entries: [roomEntry("old", old, [roomIdea("o1", "Old tide", "An old tide idea.", { verdict: "rejected", reason: "Tried before.", by: "author", at: old })])] }, memory.emptyIdeasArchive(), NOW).archive;
   assert.ok(memory.memoryForTarget({ ...sources, archive: archived }, query).records.some((record) => record.id === "o1" && record.source === "archive"));
 });

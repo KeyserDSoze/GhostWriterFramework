@@ -68,13 +68,9 @@ export function planReviewDigest(plan: AutopilotPlan | null): string {
   })), "autopilot-plan-v1");
 }
 
-/** The consolidated Synopsis at the end of a design is the same chapter content plus the design run that produced it. */
-export function synopsisReviewDigest(state: Pick<AutopilotState, "plan" | "design">): string {
-  return authorReviewDigest({
-    plan: planReviewDigest(state.plan),
-    design: state.design?.startedAt ?? null,
-    outcome: state.design?.outcome ?? null,
-  }, "autopilot-synopsis-v1");
+/** The consolidated Synopsis is the chapter content of the approved plan, under a digest of its own (its gate is not the plan's). */
+export function synopsisReviewDigest(state: Pick<AutopilotState, "plan">): string {
+  return authorReviewDigest({ plan: planReviewDigest(state.plan) }, "autopilot-synopsis-v1");
 }
 
 function normalizeReference(value: unknown): AuthorReviewReference {
@@ -207,14 +203,12 @@ export function authorReviewRequest(state: Pick<AutopilotState, "reviewRequests"
   return id ? state.reviewRequests?.find((request) => request.id === id) : undefined;
 }
 
-/** Planning is ordered: a gate only waits once its current proposal is ready, never while the plan is being remade. */
-export function pendingPlanningGate(state: Pick<AutopilotState, "planning" | "plan" | "design">): PlanningGate | undefined {
+/** Planning is ordered: a gate only waits once its current proposal is ready (both are, once the plan is approved), never while the plan is being remade. */
+export function pendingPlanningGate(state: Pick<AutopilotState, "planning" | "plan">): PlanningGate | undefined {
+  if (state.plan?.approved !== true) return undefined;
   for (const kind of ["synopsis-consolidated", "plan-approved"] as const) {
     const gate = state.planning?.gates[kind];
-    const ready = kind === "plan-approved"
-      ? state.plan?.approved === true
-      : state.plan?.approved === true || Boolean(state.design?.endedAt);
-    if (gate?.status === "waiting-author" && ready) return gate;
+    if (gate?.status === "waiting-author") return gate;
   }
   return undefined;
 }
@@ -253,7 +247,7 @@ export function openPlanningGate(
     updatedAt: at,
     baseline: kind === "plan-approved"
       ? reference("plan", baselineDigest, input.baselineRef ?? (previous ? "autopilot/plan.md" : "outline/book.md"), state.version)
-      : reference("synopsis", baselineDigest, input.baselineRef ?? state.design?.startedAt, state.version),
+      : reference("synopsis", baselineDigest, input.baselineRef, state.version),
     proposal: kind === "plan-approved"
       ? reference("plan", contentDigest, input.proposalRef ?? "autopilot/plan.md", state.version)
       : reference("synopsis", contentDigest, input.proposalRef ?? "outline/", state.version),
@@ -307,11 +301,11 @@ export function reconcilePlanningDigest(state: AutopilotState, kind: PlanningGat
   return gate.contentDigest === digest ? gate : openPlanningGate(state, kind, at, { contentDigest: digest });
 }
 
-/** Every approved plan crosses the same two author checkpoints, even when imported or produced without a design task. */
+/** Every approved plan crosses the same two author checkpoints, the consolidated Synopsis first, even when it was imported. */
 export function reconcilePlanningGates(state: AutopilotState, at: string): void {
-  const synopsisReady = state.plan?.approved === true || Boolean(state.design?.endedAt);
-  if (synopsisReady) reconcilePlanningDigest(state, "synopsis-consolidated", at) ?? openPlanningGate(state, "synopsis-consolidated", at);
-  if (state.plan?.approved) reconcilePlanningDigest(state, "plan-approved", at) ?? openPlanningGate(state, "plan-approved", at);
+  if (!state.plan?.approved) return;
+  reconcilePlanningDigest(state, "synopsis-consolidated", at) ?? openPlanningGate(state, "synopsis-consolidated", at);
+  reconcilePlanningDigest(state, "plan-approved", at) ?? openPlanningGate(state, "plan-approved", at);
 }
 
 export function recordAuthorReviewRequest(state: AutopilotState, request: AuthorReviewRequest): void {

@@ -7,7 +7,7 @@ import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBo
 const { parseAutopilotState, parseMarkdown } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const NOIR = "---\ntype: ghostwriter\nid: ghostwriter:noir\nname: Noir Writer\nlanguage: English\ntone: NOIR-MARK hard-boiled\ntemperature: 0.6\n---\n\nShort sentences, rain and neon.\n";
 
 const stateOf = (store) => parseAutopilotState(store.files.get(STATE));
@@ -72,6 +72,9 @@ async function editOutline(store, edit) {
 
 const insights = (events, code) => events.filter((event) => event.type === "insight" && event.code === code);
 
+/** The author's description of the book: a book without one begins with the overview (§9.1), not with the plan. */
+const DESCRIPTION = { "outline/book.md": "---\ntype: outline\nid: outline:book\norigin: author\n---\n\nA harbor town built on glass hides a lie.\n" };
+
 /** The author's entries of these chapters, the way `outlineEntryFiles` writes them. */
 function entriesOf(numbers) {
   return Object.fromEntries(numbers.map((number) => [engine.outlineChapterPath(number), entry({ title: `Chapter Title ${number}`, body: `Event ${number} happens and the story turns.` })]));
@@ -107,7 +110,7 @@ test("the plan follows the author's outline: its chapters, its order, its titles
   const store = new MemoryBookStore(files);
   const ai = createFakeAutopilotAi();
   // No idea is sent: the description of the book is the author's own text, and a brief's idea would replace it.
-  const { state, events } = await run(store, ai, { brief: { targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: { ...FAST, pauseAfterPlan: true } });
+  const { state, events } = await run(store, ai, { brief: { targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST, manualPlanning: true });
   assert.equal(state.status, "paused", state.lastError?.message);
   const plan = call(ai, "autopilot:plan").user;
   assert.match(plan, /numbered 1 to 3/, "max(brief.targetChapters, the last chapter of the outline)");
@@ -142,12 +145,12 @@ test("the plan follows the author's outline: its chapters, its order, its titles
 test("the synopsis of the brief is the fallback: alone it binds as ever, next to an outline the outline wins", async () => {
   const synopsis = "1. Mira arrives. 2. The storm.";
   const alone = createFakeAutopilotAi();
-  await run(new MemoryBookStore({ ...seedBookFiles({ chapters: 2 }), ...(await autopilotEntries([1, 2])) }), alone, { brief: { idea: "x", synopsis, targetChapters: 2, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  await run(new MemoryBookStore({ ...seedBookFiles({ chapters: 2 }), ...(await autopilotEntries([1, 2])) }), alone, { brief: { idea: "x", synopsis, targetChapters: 2, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   assert.match(call(alone, "autopilot:plan").user, /Follow the author's chapter-by-chapter synopsis exactly: same chapters, same order, same events\. Enrich, never change\./);
   assert.doesNotMatch(call(alone, "autopilot:plan").user, /AUTHOR'S OUTLINE/);
 
   const both = createFakeAutopilotAi();
-  await run(new MemoryBookStore(authoredBook()), both, { brief: { idea: "x", synopsis, targetChapters: 2, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  await run(new MemoryBookStore(authoredBook()), both, { brief: { idea: "x", synopsis, targetChapters: 2, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   const plan = call(both, "autopilot:plan").user;
   assert.match(plan, /Follow the author's outline/);
   assert.match(plan, /the outline wins/);
@@ -160,7 +163,7 @@ test("the outline of a long book reaches every batch around the chapters it plan
   for (let number = 1; number <= 120; number += 1) files[engine.outlineChapterPath(number)] = entry({ title: `Outline ${number}`, body: `What happens in chapter ${number}. MARK-${number}-END ${"The tide keeps rising. ".repeat(30)}` });
   const store = new MemoryBookStore(files);
   const ai = createFakeAutopilotAi();
-  const { state } = await run(store, ai, { brief: { idea: "x", targetChapters: 12, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  const { state } = await run(store, ai, { brief: { idea: "x", targetChapters: 12, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   assert.equal(state.status, "paused", state.lastError?.message);
   assert.equal(state.plan.chapters.length, 120);
   const plans = ai.calls.filter((entry) => entry.label === "autopilot:plan");
@@ -178,7 +181,7 @@ test("a ghostwriter the outline named before it existed writes the chapter once 
   delete files["ghostwriters/noir.md"];
   const store = new MemoryBookStore(files);
   const ai = createFakeAutopilotAi();
-  const planned = await run(store, ai, { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: { ...FAST, pauseAfterPlan: true } });
+  const planned = await run(store, ai, { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST, manualPlanning: true });
   assert.equal(planned.state.plan.chapters[1].ghostwriter, undefined, "it does not exist yet: the book's");
   assert.deepEqual(insights(planned.events, "outlineGhostwriter").map((event) => [event.chapterNumber, event.ghostwriter]), [[2, "noir"], [3, "ghost-of-nobody"]]);
   store.write("ghostwriters/noir.md", NOIR);
@@ -193,21 +196,19 @@ test("a ghostwriter the outline named before it existed writes the chapter once 
 
 // ─── E4-4: the plan fills the outline ───────────────────────────────────────
 
-test("the plan fills the chapter the outline leaves without an entry, in the same commit, and the book's description, as the autopilot's", async () => {
-  const files = { ...seedBookFiles(), ...entriesOf([1, 3]) };
+test("the plan fills the chapter the outline leaves without an entry, in the same commit, as the autopilot's, and leaves the author's description alone", async () => {
+  const files = { ...seedBookFiles(), ...DESCRIPTION, ...entriesOf([1, 3]) };
   const store = new MemoryBookStore(files);
   const ai = createFakeAutopilotAi();
-  const { state } = await run(store, ai, { brief: { targetChapters: 3, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  const { state } = await run(store, ai, { brief: { targetChapters: 3, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   assert.equal(state.status, "paused", state.lastError?.message);
   const outline = await outlineOf(store);
   assert.deepEqual(outline.chapters.map((item) => [item.number, item.title, item.origin, item.intact]), [[1, "Chapter Title 1", "author", false], [2, "Chapter Title 2", "autopilot", true], [3, "Chapter Title 3", "author", false]]);
   assert.equal(outline.chapters[1].body, "Summary of chapter 2.\n\n- Event 2", "the summary of the plan, then its key events as a list");
   assert.deepEqual(state.plan.chapters.map((chapter) => chapter.outlineDigest), outline.chapters.map((item) => item.contentDigest));
-  assert.equal(outline.book.origin, "autopilot");
-  assert.equal(outline.book.intact, true);
-  assert.match(outline.book.body, /glassmaker's daughter/, "the logline of the concept");
+  assert.equal(store.files.get("outline/book.md"), files["outline/book.md"], "the author's description is never touched");
   const commit = store.commits.find((entry) => entry.message.startsWith("Autopilot: Planning"));
-  assert.ok(["outline/book.md", "outline/chapters/002.md", "autopilot/state.json"].every((path) => commit.paths.includes(path)), "one commit for the plan and its outline");
+  assert.ok(["outline/chapters/002.md", "autopilot/state.json"].every((path) => commit.paths.includes(path)), "one commit for the plan and its outline");
   assert.deepEqual(outline.warnings, []);
   // The entry it wrote is a series of the journal of the Synopsis, by the autopilot, in the same commit.
   assert.ok(commit.paths.includes(engine.OUTLINE_CHANGES_FILE), "the journal in the commit of the plan");
@@ -221,9 +222,11 @@ test("the option fillOutline is on by default, saved, and off leaves the outline
   assert.equal(engine.normalizeOptions({ fillOutline: false }).fillOutline, false);
   assert.equal(engine.normalizeOptions({ fillOutline: "nonsense" }, { ...engine.DEFAULT_OPTIONS, fillOutline: false }).fillOutline, false, "a value nobody knows changes nothing");
   assert.equal(engine.parseAutopilotState(JSON.stringify({ options: { fillOutline: false } })).options.fillOutline, false);
-  const files = { ...seedBookFiles(), ...entriesOf([1, 3]) };
+  const files = { ...seedBookFiles(), ...DESCRIPTION, ...entriesOf([1, 3]) };
   const store = new MemoryBookStore(files);
-  const { state } = await run(store, createFakeAutopilotAi(), { brief: { targetChapters: 2, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true, fillOutline: false } });
+  const { state } = await run(store, createFakeAutopilotAi(), { brief: { targetChapters: 2, scenesPerChapter: 1 }, options: { ...FAST, fillOutline: false }, manualPlanning: true });
+  assert.equal(state.status, "paused", state.lastError?.message);
+  assert.equal(state.plan?.approved, true, "the plan was made");
   assert.equal(state.options.fillOutline, false);
   assert.deepEqual([...store.files.keys()].filter((path) => path.startsWith("outline/") && path !== engine.OUTLINE_BRIEF_FILE).sort(), Object.keys(files).filter((path) => path.startsWith("outline/")).sort(), "nothing written in outline/ but the brief the run was given");
 });
@@ -248,7 +251,7 @@ test("the plan never touches the author's entries, rewrites its own untouched on
     return reply({ chapters: [1, 2, 3, 4].map((number) => ({ number, title: `Plan ${number} v${planCalls}`, summary: `Version ${planCalls} of chapter ${number}.`, goal: "Goal.", pov: [], keyEvents: [`Event ${number}`], reveals: [] })) });
   });
   const store = new MemoryBookStore(files);
-  const { state } = await run(store, ai, { brief: { idea: "x", targetChapters: 4, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  const { state } = await run(store, ai, { brief: { idea: "x", targetChapters: 4, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   assert.equal(state.status, "paused", state.lastError?.message);
   assert.equal(planCalls, 2, "the director had the plan revised once");
   const plan = ai.calls.filter((entry) => entry.label === "autopilot:plan");
@@ -265,13 +268,13 @@ test("the plan never touches the author's entries, rewrites its own untouched on
 });
 
 test("the chapters the author wrote get an entry only when they have none, with their summary", async () => {
-  const files = { ...seedBookFiles(), ...entriesOf([1, 3]) };
+  const files = { ...seedBookFiles(), ...DESCRIPTION, ...entriesOf([1, 3]) };
   files["chapters/001-the-arrival/chapter.md"] = "---\ntype: chapter\nid: chapter:001-the-arrival\nnumber: 1\ntitle: The Arrival\nsummary: Mira arrives.\n---\n\n# The Arrival\n";
   files["chapters/001-the-arrival/001-dawn.md"] = "---\ntype: paragraph\nid: paragraph:001-the-arrival:001-dawn\nchapter: chapter:001-the-arrival\nnumber: 1\ntitle: Dawn\n---\n\nThe author's opening scene, long enough to be a scene of its own.";
   files["chapters/002-the-storm/001-wind.md"] = "---\ntype: paragraph\nid: paragraph:002-the-storm:001-wind\nchapter: chapter:002-the-storm\nnumber: 1\ntitle: Wind\n---\n\nThe author's second chapter, a storm over the harbor.";
   files["outline/chapters/001.md"] = entry({ title: "Arrival", body: "The author's own entry. AUTHOR-ENTRY" });
   const store = new MemoryBookStore(files);
-  const { state } = await run(store, createFakeAutopilotAi(), { brief: { targetChapters: 3, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  const { state } = await run(store, createFakeAutopilotAi(), { brief: { targetChapters: 3, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   assert.equal(state.status, "paused", state.lastError?.message);
   const outline = await outlineOf(store);
   assert.equal(store.files.get("outline/chapters/001.md"), files["outline/chapters/001.md"]);
@@ -285,7 +288,7 @@ test("the chapters the author wrote get an entry only when they have none, with 
 async function plannedBook(chapters = 3, extra = {}) {
   const store = new MemoryBookStore({ ...seedBookFiles(), ...(await autopilotEntries(Array.from({ length: chapters }, (_, index) => index + 1))), "ghostwriters/noir.md": NOIR });
   const ai = createFakeAutopilotAi();
-  const { state } = await run(store, ai, { brief: { idea: "x", targetChapters: chapters, scenesPerChapter: 1, wordsPerScene: 300 }, options: { ...FAST, pauseAfterPlan: true, ...extra } });
+  const { state } = await run(store, ai, { brief: { idea: "x", targetChapters: chapters, scenesPerChapter: 1, wordsPerScene: 300 }, options: { ...FAST, ...extra }, manualPlanning: true });
   assert.equal(state.status, "paused", state.lastError?.message);
   await acknowledgePlanning(store, state);
   return { store, ai };
@@ -383,7 +386,7 @@ test("the outline of a chapter already written that changed is said once, and th
 test("an entry that changes while its chapter is being written has a code of its own; once the chapter is closed, the notice of a written chapter has its own", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi({ reviewVerdict: () => "approve" });
-  const planned = await run(store, ai, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 2, wordsPerScene: 300 }, options: { ...FAST, frozenEdits: "notify", pauseAfterPlan: true } });
+  const planned = await run(store, ai, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 2, wordsPerScene: 300 }, options: { ...FAST, frozenEdits: "notify" }, manualPlanning: true });
   await acknowledgePlanning(store, planned.state);
   const { session, events } = newSession(store, ai);
   let paused = false;
@@ -408,7 +411,7 @@ test("an entry that changes while its chapter is being written has a code of its
 test("an entry the author adds after the last chapter extends a finished book, following the entry", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
   const ai = createFakeAutopilotAi();
-  const planned = await run(store, ai, { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  const planned = await run(store, ai, { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   await acknowledgePlanning(store, planned.state);
   const first = await run(store, ai, { options: { ...FAST } });
   assert.equal(first.state.status, "completed", first.state.lastError?.message);

@@ -8,15 +8,10 @@ const CAPABILITY_LABEL: Record<"en" | "it", Record<EstimateCapability, string>> 
 
 const STEP_LABEL: Record<"en" | "it", Record<EstimateCallKind, string>> = {
   en: {
-    "design-pitches": "alternative pitches",
-    "design-pitch-reader": "reader's reaction to the pitches",
-    "design-pitch-review": "director's judgement of the pitches",
     concept: "concept",
     "summarize-imported": "summary of a chapter the author wrote",
     plan: "chapter plan",
     "plan-reader": "reader's reaction to the plan",
-    "design-chapter-review": "review of the chapters of the design",
-    "design-coherence": "analysis of the structure of the design",
     "plan-review": "review of the plan",
     scenes: "plan of the scenes",
     write: "writing a scene",
@@ -30,15 +25,10 @@ const STEP_LABEL: Record<"en" | "it", Record<EstimateCallKind, string>> = {
     final: "director's final review of the book",
   },
   it: {
-    "design-pitches": "pitch alternativi",
-    "design-pitch-reader": "reazione di un lettore ai pitch",
-    "design-pitch-review": "giudizio del direttore sui pitch",
     concept: "concept",
     "summarize-imported": "riassunto di un capitolo dell'autore",
     plan: "piano dei capitoli",
     "plan-reader": "reazione di un lettore al piano",
-    "design-chapter-review": "revisione dei capitoli del progetto",
-    "design-coherence": "analisi della struttura del progetto",
     "plan-review": "revisione del piano",
     scenes: "piano delle scene",
     write: "scrittura di una scena",
@@ -95,48 +85,10 @@ export function estimateTexts(italian: boolean) {
       const lines: string[] = [];
       const factor = formatFactor(facts.tokensPerWord, italian);
       const written = facts.written > 0;
-      if (facts.design?.complete !== undefined) {
-        lines.push(italian
-          ? `Rivedi e completa legge ${count(facts.design.complete)} capitoli scritti da te, ${count(facts.design.batch)} per chiamata, e propone ciò che manca al loro progetto: nessun concept, nessun piano, nessuna prosa, e nulla si scrive finché non applichi le proposte.`
-          : `Review and complete reads ${count(facts.design.complete)} chapters you wrote, ${count(facts.design.batch)} a call, and proposes what their design lacks: no concept, no plan, no prose, and nothing is written until you apply the proposals.`);
-        lines.push(italian
-          ? `Il caso migliore approva le proposte alla prima revisione; il peggiore usa tutte le ${count(facts.design.rounds)} revisioni, riproponendo ogni volta tutti i capitoli. ${facts.planReaders > 0 ? `${count(facts.planReaders)} lettori simulati li leggono prima ${facts.design.readerRounds === 1 ? "della prima revisione" : `delle prime ${count(facts.design.readerRounds)} revisioni`}.` : "Nessun lettore simulato li legge."}`
-          : `The best case approves the proposals at the first review; the worst case uses all ${count(facts.design.rounds)} reviews, proposing every chapter again each time. ${facts.planReaders > 0 ? `${count(facts.planReaders)} simulated readers read them before ${facts.design.readerRounds === 1 ? "the first review" : `the first ${count(facts.design.readerRounds)} reviews`}.` : "No simulated reader reads them."}`);
-      } else if (facts.design) {
-        lines.push(italian
-          ? `Il progetto copre ${count(facts.chapters)} capitoli, ${count(facts.design.batch)} per chiamata, senza prosa: il concept, il progetto di ogni capitolo e il registro dei segreti. Nessuna scena è scritta e il libro non è giudicato.`
-          : `The design covers ${count(facts.chapters)} chapters, ${count(facts.design.batch)} a call, with no prose: the concept, the design of every chapter and the ledger of the secrets. No scene is written and the book is not judged.`);
-        lines.push(italian
-          ? `Il caso migliore approva il progetto alla prima revisione; il peggiore usa tutte le ${count(facts.design.rounds)} revisioni, riprogettando ogni volta tutti i capitoli. ${facts.planReaders > 0 ? `${count(facts.planReaders)} lettori simulati lo leggono prima ${facts.design.readerRounds === 1 ? "della prima revisione" : `delle prime ${count(facts.design.readerRounds)} revisioni`}.` : "Nessun lettore simulato lo legge."}`
-          : `The best case approves the design at its first review; the worst case uses all its ${count(facts.design.rounds)} reviews, designing every chapter again each time. ${facts.planReaders > 0 ? `${count(facts.planReaders)} simulated readers read it before ${facts.design.readerRounds === 1 ? "the first review" : `the first ${count(facts.design.readerRounds)} reviews`}.` : "No simulated reader reads it."}`);
-      }
-      const flow = facts.design?.workflow;
-      if (flow && (flow.rubric || flow.chapterReview || flow.coherence || flow.alternatives > 0)) {
-        const parts = italian
-          ? [
-            flow.alternatives > 0 ? `propone ${count(flow.alternatives)} pitch alternativi giudicati dal direttore${facts.planReaders > 0 ? " e dai lettori" : ""}` : "",
-            flow.chapterReview ? "rivede ogni capitolo insieme a quelli accanto, quattro per chiamata" : "",
-            flow.coherence ? "analizza l'intera struttura per contraddizioni e buchi di trama" : "",
-            flow.rubric ? "chiede al direttore e ai lettori i dodici criteri della valutazione" : "",
-          ]
-          : [
-            flow.alternatives > 0 ? `proposes ${count(flow.alternatives)} alternative pitches judged by the director${facts.planReaders > 0 ? " and the readers" : ""}` : "",
-            flow.chapterReview ? "reviews every chapter with the chapters beside it, four a call" : "",
-            flow.coherence ? "analyses the whole structure for contradictions and plot holes" : "",
-            flow.rubric ? "asks the director and the readers for the twelve criteria of the rubric" : "",
-          ];
-        const said = parts.filter(Boolean);
-        const joined = said.length > 1 ? `${said.slice(0, -1).join(", ")}${italian ? " e " : " and "}${said[said.length - 1]}` : said[0];
-        lines.push(italian
-          ? `Il progetto ${joined}. Ogni revisione riprogettata fa rivedere di nuovo i capitoli che cambiano e rianalizzare la struttura: il caso peggiore le ripete tutte.`
-          : `The design also ${joined}. Each round that designs again has the chapters that change reviewed again and the structure analysed again: the worst case repeats them all.`);
-      }
-      if (!facts.design) lines.push(italian
+      lines.push(italian
         ? `Il libro ha ${count(facts.chapters)} capitoli di ${count(facts.scenes)} scene di circa ${count(facts.wordsPerScene)} parole${written ? `; ${count(facts.written)} sono già scritti e restano ${count(facts.toWrite)} da scrivere` : ""} (${count(facts.words)} parole da scrivere). Un capitolo scritto a metà conta per intero.`
         : `The book has ${count(facts.chapters)} chapters of ${count(facts.scenes)} scenes of about ${count(facts.wordsPerScene)} words${written ? `; ${count(facts.written)} are already written and ${count(facts.toWrite)} are left` : ""} (${count(facts.words)} words to write). A chapter written halfway counts as a whole one.`);
-      if (facts.design) {
-        // Said above, for a design.
-      } else if (facts.pinned) {
+      if (facts.pinned) {
         lines.push(italian
           ? `I giri di revisione (${facts.rounds}), le scene corrette per capitolo (${facts.repairs}) e le revisioni del piano (${facts.revisions}) sono quelli dati: il numero di chiamate è uno solo.`
           : `The rounds of review (${facts.rounds}), the scenes repaired in a chapter (${facts.repairs}) and the revisions of the plan (${facts.revisions}) are the ones given: the number of calls is a single one.`);
@@ -145,7 +97,7 @@ export function estimateTexts(italian: boolean) {
           ? `Le chiamate sono contate dalla pipeline passo per passo. Il caso migliore approva ogni capitolo alla prima revisione e il piano al primo sguardo; il peggiore dà a ogni capitolo ${count(facts.maxRounds)} giri di revisione con ogni scena corretta e fa rivedere il piano due volte. Una corsa vera sta in mezzo.`
           : `The calls are counted from the pipeline, step by step. The best case approves every chapter at its first review and the plan at its first look; the worst case gives every chapter ${count(facts.maxRounds)} rounds of review with every scene repaired and has the plan revised twice. A real run falls in between.`);
       }
-      if (!facts.design) lines.push(italian
+      lines.push(italian
         ? `${facts.readers > 0 ? `${count(facts.readers)} lettori simulati leggono ogni capitolo` : "Nessun lettore simulato legge i capitoli"}${facts.planReaders > 0 ? `, ${count(facts.planReaders)} leggono il piano` : ""}${facts.specialists ? "; gli specialisti rivedono ogni capitolo" : ""}. Il gruppo di lettori è di ${count(facts.panel)}.`
         : `${facts.readers > 0 ? `${count(facts.readers)} simulated readers read every chapter` : "No simulated reader reads the chapters"}${facts.planReaders > 0 ? `, ${count(facts.planReaders)} read the plan` : ""}${facts.specialists ? "; the specialists review every chapter" : ""}. The panel of readers has ${count(facts.panel)}.`);
       lines.push(italian
@@ -177,8 +129,8 @@ export function estimateTexts(italian: boolean) {
           : `The synopsis weighs ${count(facts.outlineWords)} words.`);
       }
       lines.push(italian
-        ? "Le pause, i budget e le opzioni che non cambiano quello che si chiede ai modelli (pausa dopo il piano o dopo ogni capitolo, capitoli per corsa, riempimento della Sinossi) non cambiano i numeri."
-        : "The pauses, the budgets and the options that do not change what is asked of the models (pause after the plan or after each chapter, chapters per run, filling the synopsis) do not change the numbers.");
+        ? "Le pause, i budget e le opzioni che non cambiano quello che si chiede ai modelli (pausa dopo ogni capitolo, capitoli per corsa, riempimento della Sinossi) non cambiano i numeri."
+        : "The pauses, the budgets and the options that do not change what is asked of the models (pause after each chapter, chapters per run, filling the synopsis) do not change the numbers.");
       return lines;
     },
   };
@@ -186,8 +138,6 @@ export function estimateTexts(italian: boolean) {
 
 /** What the assumptions say of the book, so that the words are built in one place. */
 export interface AssumptionFacts {
-  /** A design run: the chapters of a call, its reviews at most and the reviews the readers read before, and what it does besides the plain design (`DesignWorkflow`); `complete`: «Review and complete», the author's chapters it reviews. */
-  design?: { batch: number; rounds: number; readerRounds: number; workflow?: { rubric: boolean; chapterReview: boolean; coherence: boolean; alternatives: number }; complete?: number };
   chapters: number;
   written: number;
   toWrite: number;

@@ -141,12 +141,6 @@ test("a stale candidate is refused, an identical one is said, a deletion needs a
   assert.equal(parseMarkdown(four.content).frontmatter.number, 4);
 });
 
-test("the choices of the old «Before and after» keep their meaning", () => {
-  assert.equal(versions.legacyChoiceMeaning("old"), "restore_previous");
-  assert.equal(versions.legacyChoiceMeaning("new"), "keep_current");
-  assert.equal(versions.legacyChoiceMeaning("prompt"), "prompt");
-});
-
 const CHAPTER = "---\ntype: chapter\nid: chapter:001-arrival\nnumber: 1\ntitle: Arrival\nuid: ch-cccccccc3333\nsummary: Mira arrives.\n---\n\n# Arrival\n";
 const FINAL1 = "---\ntype: paragraph\nid: paragraph:001-arrival:001-the-door\nchapter: chapter:001-arrival\nnumber: 1\ntitle: The Door\nuid: sc-aaaaaaaa1111\nsummary: She knocks.\ntags: []\ncustom: keep me # a comment\n---\n\nShe knocked twice.\n";
 const FINAL2 = "---\ntype: paragraph\nid: paragraph:001-arrival:002-the-lamp\nchapter: chapter:001-arrival\nnumber: 2\ntitle: The Lamp\nuid: sc-bbbbbbbb2222\n---\n\nThe lamp was out.\n";

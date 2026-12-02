@@ -94,15 +94,30 @@ export interface ExistingContentPlan {
 }
 
 /**
+ * What a change of the entry of written chapters leaves behind (A13): their prose stays as it is, and adopting a changed entry leaves the chapter's
+ * prose to rewrite, in the drafts, never overwritten. Said in the objective of a run that works on the Synopsis of a book whose chapters are written.
+ */
+function writtenChaptersImpact(written: readonly number[], language: string): string {
+  if (!written.length) return "";
+  const list = [...written].sort((left, right) => left - right).join(", ");
+  const many = written.length > 1;
+  return isItalian(language)
+    ? `${many ? `I capitoli ${list} sono già scritti: le modifiche alle loro voci restano alternative` : `Il capitolo ${list} è già scritto: le modifiche alla sua voce restano alternative`} nelle bozze accanto alla Sinossi attiva, e adottarne una lascia da riscrivere la prosa di quel capitolo (nelle bozze, mai sovrascritta).`
+    : `${many ? `Chapters ${list} are already written: changes to their entries stay alternatives` : `Chapter ${list} is already written: changes to its entry stay alternatives`} in the drafts beside the active Synopsis, and adopting one leaves that chapter's prose to rewrite (in the drafts, never overwritten).`;
+}
+
+/**
  * The editorial runs the policies make for what exists: a `chapter-design` run (mode refine) for each existing entry of the Synopsis asked, a
  * `chapter-writing` run (mode rewrite) for each written chapter asked, each with the apply policy of its own (book or chapter) policy. `keep` makes
- * none. A frozen chapter is never revised by a policy: it is held, and said.
+ * none. A frozen chapter is never revised by a policy: it is held, and said. The run of the entry of a chapter that is written says that a change
+ * of it leaves the prose to rewrite (`writtenChaptersImpact`).
  */
 export function existingContentPlan(input: ExistingContentInput): ExistingContentPlan {
   const italian = isItalian(input.language);
   const runs: EditorialRunRequest[] = [];
   const held: ExistingContentPlan["held"] = [];
   const of = (chapter: number, kind: "synopsis" | "prose") => input.policy.chapters?.[chapter]?.[kind] ?? input.policy[kind];
+  const written = new Set(input.snapshot.chapters.filter((chapter) => chapter.paragraphs.length > 0).map((chapter) => chapter.number));
   if (input.targets.synopsis) {
     for (const entry of input.outline.chapters) {
       if (!entry.title.trim() && !entry.body.trim()) continue;
@@ -113,7 +128,10 @@ export function existingContentPlan(input: ExistingContentInput): ExistingConten
         preset: "chapter-design",
         mode: "refine",
         scope: { kind: "chapter", ref: `chapter:${entry.number}`, chapter: entry.number, label: italian ? `Il progetto del capitolo ${entry.number}` : `The design of chapter ${entry.number}` },
-        objective: italian ? "Una versione alternativa del capitolo nella Sinossi: la voce attiva resta com'è finché non si sceglie." : "An alternative version of the chapter in the Synopsis: the active entry stays as it is until a choice is made.",
+        objective: [
+          italian ? "Una versione alternativa del capitolo nella Sinossi: la voce attiva resta com'è finché non si sceglie." : "An alternative version of the chapter in the Synopsis: the active entry stays as it is until a choice is made.",
+          written.has(entry.number) ? writtenChaptersImpact([entry.number], input.language) : "",
+        ].filter(Boolean).join(" "),
         apply: existingApplyPolicy(policy),
         language: input.language,
       });

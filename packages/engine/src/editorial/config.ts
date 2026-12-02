@@ -304,19 +304,3 @@ export function resolveEditorialConfig(input: {
 export function readerRoundsOf(config: EditorialRunConfig): number {
   return typeof config.rounds.readerRounds === "number" ? config.rounds.readerRounds : config.rounds.count;
 }
-
-/**
- * The settings of a design run of the autopilot (its `DesignPolicy`: `targetScore`, `maxRounds`, `readerRounds`, `forceFinalDecision`,
- * the wildcards switches) as a layer of the editorial engine, so that a book configured before the engine existed keeps its values.
- */
-export function editorialLayerFromDesignPolicy(policy: { targetScore?: number; maxRounds?: number; readerRounds?: number; forceFinalDecision?: boolean; wildcards?: { design?: boolean; voices?: number } } | undefined, label: EditorialSettingsLayer["label"] = "book"): EditorialSettingsLayer {
-  if (!policy) return { label };
-  return {
-    label,
-    ...(policy.maxRounds !== undefined || policy.forceFinalDecision !== undefined || policy.readerRounds !== undefined
-      ? { rounds: { ...(policy.maxRounds !== undefined ? { count: policy.maxRounds } : {}), ...(policy.forceFinalDecision !== undefined ? { forceFinalDecision: policy.forceFinalDecision } : {}), ...(policy.readerRounds !== undefined ? { readerRounds: policy.readerRounds } : {}) } }
-      : {}),
-    ...(policy.targetScore !== undefined ? { targets: { score: policy.targetScore } } : {}),
-    ...(policy.wildcards?.design === false ? { participants: { provocateurs: [], sentinels: [] } } : {}),
-  };
-}

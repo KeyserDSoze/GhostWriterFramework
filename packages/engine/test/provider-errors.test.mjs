@@ -466,7 +466,7 @@ test("the API version of a model and the flag of a model are independent: the ve
 // ─── Through the runner and the session ─────────────────────────────────────
 
 const CAPABILITIES = ["autopilot", "director", "reader-evaluation", "reader-evaluation-summary", "review", "simple-tasks"];
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 
 function sessionRun({ language, steps = 2, extra = {}, name = "gpt-5.6-sol" } = {}) {
   const base = createFakeAutopilotAi({ reviewVerdict: () => "approve", scenes: 1, words: 200 });

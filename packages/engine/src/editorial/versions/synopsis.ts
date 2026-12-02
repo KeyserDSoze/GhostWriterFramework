@@ -2,7 +2,6 @@ import { designFingerprint } from "../../book/design.js";
 import { designSnapshotChange } from "../../book/design-history.js";
 import { textFingerprint } from "../../book/freeze.js";
 import { outlineJournalChange } from "../../book/outline-journal.js";
-import type { OutlineChoiceKind } from "../../book/outline-review.js";
 import { outlineBookDigest, outlineChanges, outlineEntryDigest, serializeOutlineBook, serializeOutlineChapter, type OutlineBookEntry, type OutlineChapterEntry, type OutlineOrigin, type ParsedOutline } from "../../book/outline.js";
 import { OUTLINE_BOOK_FILE, outlineChapterPath } from "../../book/paths.js";
 import type { BookFileChange } from "../../book/store.js";
@@ -445,12 +444,4 @@ export async function useDraftChanges(candidate: SynopsisCandidate, active: Syno
     if (series) changes.push(series);
   }
   return { changes, warnings };
-}
-
-/**
- * What a choice of the old «Before and after» (`outline-review`) means in the words of the versions: `old` restores the previous entry, `new`
- * keeps the current one, `prompt` asks the AI. Never inverted.
- */
-export function legacyChoiceMeaning(kind: OutlineChoiceKind): "restore_previous" | "keep_current" | "prompt" {
-  return kind === "old" ? "restore_previous" : kind === "new" ? "keep_current" : "prompt";
 }

@@ -9,17 +9,15 @@ const { AutopilotSession, NarrariumServerClient, ServerRequestError, parseAutopi
 // ─── A conflict with GitHub: what the engine says of it, and the two calls of the server's client that resolve it ─────────────
 
 const BASE = "http://127.0.0.1:24242";
-const WITH = ["autopilot", "github", "github-conflicts"];
-const WITHOUT = ["autopilot", "github", "autopilot-controls", "autopilot-retry"];
 
-/** A personal server that announces `features`, answers every other request with `answer(request)`, and remembers each one. */
-function fakeServer(features, answer = () => Response.json({})) {
+/** A personal server that announces no feature, answers every other request with `answer(request)`, and remembers each one. */
+function fakeServer(answer = () => Response.json({})) {
   const log = [];
   const fetch = async (input, init = {}) => {
     const url = new URL(input);
     const request = { method: init.method ?? "GET", path: url.pathname, query: Object.fromEntries(url.searchParams), body: init.body === undefined ? undefined : JSON.parse(init.body) };
     log.push(request);
-    if (url.pathname === "/api/v1/info") return Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.10", engineVersion: "0.1.10", serverId: "s", label: "Test", git: true, features, publicKey: "k", fingerprint: "f", supervised: false });
+    if (url.pathname === "/api/v1/info") return Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.10", engineVersion: "0.1.10", serverId: "s", label: "Test", git: false, features: [], publicKey: "k", fingerprint: "f", supervised: false });
     return answer(request);
   };
   return { fetch, log };
@@ -31,57 +29,48 @@ const LISTED = {
   total: 1, offset: 0, limit: 100, ahead: 2, behind: 1, branch: "main", head: "a".repeat(40), githubHead: "b".repeat(40), fingerprint: "f".repeat(32),
 };
 
-test("a server says it resolves the conflicts with GitHub with the feature github-conflicts; reading it never throws", () => {
+test("a server with git says it has GitHub and resolves the conflicts with it, with two capabilities; reading them never throws", () => {
+  assert.equal(engine.SERVER_FEATURE_GITHUB, "github");
   assert.equal(engine.SERVER_FEATURE_GITHUB_CONFLICTS, "github-conflicts");
   assert.equal(engine.GITHUB_CONFLICT_CODE, "github_conflict");
-  assert.equal(engine.serverSupportsGithubConflicts({ features: WITH }), true);
-  assert.equal(engine.serverSupportsGithubConflicts(WITH), true, "a list of features is read as well");
-  assert.equal(engine.serverSupportsGithubConflicts({ features: WITHOUT }), false);
+  const withGit = [engine.SERVER_FEATURE_GITHUB, engine.SERVER_FEATURE_GITHUB_CONFLICTS];
+  assert.equal(engine.serverSupportsGithubConflicts({ features: withGit }), true);
+  assert.equal(engine.serverSupportsGithubConflicts(withGit), true, "a list of features is read as well");
+  assert.equal(engine.serverSupportsGithubConflicts({ features: [] }), false, "a server without git announces neither");
   for (const odd of [null, undefined, {}, { features: "github-conflicts" }, "github-conflicts", 7]) assert.equal(engine.serverSupportsGithubConflicts(odd), false, JSON.stringify(odd));
   assert.deepEqual(engine.GITHUB_CONFLICT_CHOICES, ["server", "github"]);
   assert.deepEqual([engine.GITHUB_CONFLICTS_PAGE_LIMIT, engine.GITHUB_CONFLICTS_MAX_PAGE_LIMIT], [100, 500]);
 });
 
 test("listGithubConflicts reads a page of the conflicts: GET …/github-conflicts with the offset and the limit it was given, and nothing else", async () => {
-  const server = fakeServer(WITH, () => Response.json(LISTED));
+  const server = fakeServer(() => Response.json(LISTED));
   const api = client(server);
   const answer = await api.listGithubConflicts("my book", { offset: 100, limit: 50 });
   assert.deepEqual(answer, LISTED, "the answer as the server gave it");
   await api.listGithubConflicts("my book");
-  const calls = server.log.filter((request) => request.path !== "/api/v1/info");
-  assert.deepEqual(calls.map((request) => [request.method, request.path, request.query, request.body]), [
+  assert.deepEqual(server.log.map((request) => [request.method, request.path, request.query, request.body]), [
     ["GET", "/api/v1/books/my%20book/github-conflicts", { offset: "100", limit: "50" }, undefined],
     ["GET", "/api/v1/books/my%20book/github-conflicts", {}, undefined],
-  ]);
+  ], "straight to the route: the server is not asked for its features");
 });
 
 test("resolveGithubConflicts posts the choices as they are given, and answers the new head, the counts and what was left aside", async () => {
   const resolved = { head: "c".repeat(40), pushed: true, resolved: [{ path: "chapters/001-one/001-scene.md", choice: "github" }], counts: { total: 1, server: 0, github: 1, ignored: 1, unresolvable: 0 }, ignored: ["notes.md"], unresolvable: [] };
-  const server = fakeServer(WITH, () => Response.json(resolved));
+  const server = fakeServer(() => Response.json(resolved));
   const request = { choices: { "chapters/001-one/001-scene.md": "github", "notes.md": "server" }, default: "server", message: "Keep my edit", fingerprint: LISTED.fingerprint };
   const answer = await client(server).resolveGithubConflicts("b", request);
   assert.deepEqual(answer, resolved);
-  const sent = server.log.find((entry) => entry.path !== "/api/v1/info");
-  assert.deepEqual([sent.method, sent.path, sent.body], ["POST", "/api/v1/books/b/github-conflicts/resolve", request]);
+  assert.deepEqual(server.log.map((entry) => [entry.method, entry.path, entry.body]), [["POST", "/api/v1/books/b/github-conflicts/resolve", request]]);
 });
 
-test("a server that does not announce github-conflicts is refused before anything is sent, with a clear error", async () => {
+test("a server without git answers the routes itself: the client passes on its refusal", async () => {
   for (const call of [(api) => api.listGithubConflicts("b"), (api) => api.resolveGithubConflicts("b", { default: "server" })]) {
-    const old = fakeServer(WITHOUT);
-    const error = await call(client(old)).then(() => null, (failure) => failure);
+    const server = fakeServer(() => Response.json({ code: "no_remote", message: "This book is not on GitHub: it has no conflicts with GitHub to resolve." }, { status: 409 }));
+    const error = await call(client(server)).then(() => null, (failure) => failure);
     assert.ok(error instanceof ServerRequestError, String(error));
-    assert.equal(error.code, "feature_unavailable");
-    assert.equal(error.status, 501);
-    assert.match(error.message, /github-conflicts/);
-    assert.match(error.message, /update the server/i);
-    assert.deepEqual(old.log.map((request) => request.path), ["/api/v1/info"], "only the features were asked");
+    assert.deepEqual([error.status, error.code], [409, "no_remote"]);
+    assert.equal(server.log.some((request) => request.path === "/api/v1/info"), false, "nothing is asked before the route");
   }
-  // A server that has it is asked once: the client remembers what it said.
-  const current = fakeServer(WITH, () => Response.json(LISTED));
-  const api = client(current);
-  await api.listGithubConflicts("b");
-  await api.listGithubConflicts("b", { offset: 100 });
-  assert.equal(current.log.filter((request) => request.path === "/api/v1/info").length, 1);
 });
 
 test("a refusal keeps what the server said with it: the files without a choice, the conflicts as they are now", async () => {
@@ -90,14 +79,14 @@ test("a refusal keeps what the server said with it: the files without a choice, 
     [409, { code: "conflicts_changed", message: "The conflicts changed.", ...LISTED }],
   ];
   for (const [status, body] of refusals) {
-    const server = fakeServer(WITH, () => Response.json(body, { status }));
+    const server = fakeServer(() => Response.json(body, { status }));
     const error = await client(server).resolveGithubConflicts("b", { default: "server" }).then(() => null, (failure) => failure);
     assert.ok(error instanceof ServerRequestError, String(error));
     assert.deepEqual([error.status, error.code, error.message], [status, body.code, body.message]);
     const { code: _code, message: _message, ...rest } = body;
     assert.deepEqual(error.details, rest, `${body.code}: the other fields of the answer`);
   }
-  const plain = fakeServer(WITH, () => Response.json({ code: "not_conflicted", message: "Nothing to resolve." }, { status: 409 }));
+  const plain = fakeServer(() => Response.json({ code: "not_conflicted", message: "Nothing to resolve." }, { status: 409 }));
   const error = await client(plain).resolveGithubConflicts("b", { default: "github" }).then(() => null, (failure) => failure);
   assert.deepEqual(error.details, {}, "an answer with nothing else has empty details");
 });
@@ -131,7 +120,7 @@ test("a run whose book conflicts with GitHub stops at once, with the kind and th
     } },
   });
   session.subscribe((event) => events.push(event));
-  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, longRetry: { everyMinutes: 1, cycles: 3 } } });
+  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, longRetry: { everyMinutes: 1, cycles: 3 } } });
   await session.waitForIdle();
   const state = parseAutopilotState(store.files.get("autopilot/state.json"));
   assert.equal(state.status, "error");

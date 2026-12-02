@@ -7,7 +7,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AiProviderError, AutopilotRun, AutopilotSession, parseAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const THREE = { brief: { idea: "x", targetChapters: 3, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 /** Three chapters of one scene each: concept, plan, review of the plan, then scenes, write, director-review and consolidate for every chapter, and the final review. */
@@ -489,7 +489,7 @@ test("the review of the chapter is part of it: readers, specialists, the directo
   const ai = createFakeAutopilotAi({ chapters: 3, scenes: 1 });
   const { session: autopilot } = session(store, ai);
   when(autopilot, started("write", 1, 1), () => autopilot.pause("after-chapter"));
-  await autopilot.start({ brief: THREE.brief, options: { readers: true, maxReaders: 2, readersOnPlan: false, specialists: true, pauseAfterPlan: false } });
+  await autopilot.start({ brief: THREE.brief, options: { readers: true, maxReaders: 2, readersOnPlan: false, specialists: true } });
   await autopilot.waitForIdle();
 
   const labels = labelsOf(ai);

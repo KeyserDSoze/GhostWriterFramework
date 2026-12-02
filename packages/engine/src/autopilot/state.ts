@@ -3,25 +3,14 @@ import { isValidGhostwriterSlug } from "../book/paths.js";
 import { WILDCARD_MAX_VOICES } from "../profiles/wildcards.js";
 import { asArray, asBoolean, asInteger, asNumber, asOneOf, asRecord, asString, asStringList } from "../util/json.js";
 import { clipText, countWords } from "../util/text.js";
-import { nextPitchStep } from "./design-flow.js";
-import { normalizeDesignReviews } from "./design-state.js";
-import { normalizeDesignRoom } from "../wildcards/design-room-state.js";
-import { completionWaiting, newCompletion, normalizeCompletion } from "./design-complete.js";
-import { roundTexts } from "./design-texts.js";
-import { normalizeMerge } from "./synopsis-merge-normalize.js";
 import { normalizeAutopilotEditorial } from "./editorial-runs.js";
 import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { authorReviewRequest, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
-import { AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, DESIGN_DEFAULT_ROUNDS, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, LONG_RETRY_MAX_CYCLES, LONG_RETRY_MAX_MINUTES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
+import { AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, LONG_RETRY_MAX_CYCLES, LONG_RETRY_MAX_MINUTES, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
 import type {
   AutopilotActivity,
-  AutopilotDesign,
-  AutopilotDesignSummary,
-  DesignOutcome,
-  DesignPolicy,
-  DesignRound,
   AutopilotBrief,
   AnnotationsCampaign,
   AnnotationsRecord,
@@ -161,7 +150,6 @@ export const DEFAULT_OPTIONS: AutopilotOptions = {
   maxReaders: 5,
   readersOnPlan: true,
   specialists: true,
-  pauseAfterPlan: false,
   pauseAfterEachChapter: false,
   chaptersPerRun: 0,
   budgetLimit: 0,
@@ -276,7 +264,6 @@ export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAUL
     maxReaders: asInteger(source.maxReaders, base.maxReaders, 1, 20),
     readersOnPlan: asBoolean(source.readersOnPlan, base.readersOnPlan),
     specialists: asBoolean(source.specialists, base.specialists),
-    pauseAfterPlan: asBoolean(source.pauseAfterPlan, base.pauseAfterPlan),
     pauseAfterEachChapter: asBoolean(source.pauseAfterEachChapter, base.pauseAfterEachChapter),
     chaptersPerRun: asInteger(source.chaptersPerRun, base.chaptersPerRun, 0, MAX_BOOK_CHAPTERS),
     budgetLimit: asNumber(source.budgetLimit, base.budgetLimit, 0, 1_000_000),
@@ -531,9 +518,6 @@ function normalizePlan(value: unknown): AutopilotPlan | null {
     readersDone: asBoolean(source.readersDone, false),
     ...(skippedReaders.length ? { skippedReaders } : {}),
     ...(removedChapters.length ? { removedChapters } : {}),
-    ...(source.wildcardsDone === true ? { wildcardsDone: true } : {}),
-    ...(typeof source.wildcardsMaterial === "string" && source.wildcardsMaterial.trim() ? { wildcardsMaterial: source.wildcardsMaterial.slice(0, BOOK_MATERIAL_CHARACTERS) } : {}),
-    ...(typeof source.revisionRoom === "string" && source.revisionRoom.trim() ? { revisionRoom: source.revisionRoom.slice(0, BOOK_MATERIAL_CHARACTERS) } : {}),
   };
 }
 
@@ -1193,98 +1177,6 @@ export function withoutStopCause(state: AutopilotState): AutopilotState {
   return rest;
 }
 
-const DESIGN_OUTCOMES: readonly DesignOutcome[] = ["target", "unchanged", "rounds", "plateau", "decided", "author"];
-const DIGEST_SHAPE = /^[a-f0-9]{8,64}$/;
-
-/** The design run as a file says it (`AutopilotDesign`); `undefined` when it says none, or nothing that a design is made of. */
-export function normalizeDesign(value: unknown): AutopilotDesign | undefined {
-  const source = asRecord(value);
-  const startedAt = readMoment(source.startedAt);
-  if (!startedAt) return undefined;
-  const chapters = asInteger(source.chapters, 0, 0, MAX_BOOK_CHAPTERS);
-  const review = normalizeReviewPolicy(source.review);
-  const policy: DesignPolicy = {};
-  if (review?.targetScore !== undefined) policy.targetScore = review.targetScore;
-  if (review?.maxRounds !== undefined) policy.maxRounds = review.maxRounds;
-  if (review?.readerRounds !== undefined) policy.readerRounds = review.readerRounds;
-  if (review?.forceFinalDecision) policy.forceFinalDecision = true;
-  const rounds: DesignRound[] = [];
-  for (const item of asArray(source.rounds).slice(-MAX_REVIEW_ROUNDS_KEPT)) {
-    const round = asRecord(item);
-    const score = readVote(round.score);
-    const at = readMoment(round.at);
-    if (score === undefined || !at) continue;
-    const readers = readVote(round.readers);
-    const rubric = readVote(round.rubric);
-    const texts = roundTexts(round.texts);
-    rounds.push({
-      round: asInteger(round.round, rounds.length + 1, 1, REVIEW_MAX_CAMPAIGN_ROUNDS),
-      score,
-      verdict: round.verdict === "approve" ? "approve" : "revise",
-      ...(readers !== undefined ? { readers } : {}),
-      ...(rubric !== undefined ? { rubric } : {}),
-      critical: asInteger(round.critical, 0, 0, 1000),
-      findings: asInteger(round.findings, 0, 0, 100_000),
-      at,
-      ...(texts ? { texts } : {}),
-      ...(round.final === true ? { final: true } : {}),
-    });
-  }
-  const endedAt = readMoment(source.endedAt);
-  const outcome = endedAt ? asOneOf(source.outcome, DESIGN_OUTCOMES, "author") : undefined;
-  const ledgers: Record<string, string> = {};
-  for (const [path, digest] of Object.entries(asRecord(source.ledgers))) {
-    if (/^secrets\/[^/]+\.md$/.test(path) && typeof digest === "string" && DIGEST_SHAPE.test(digest)) ledgers[path] = digest;
-  }
-  return {
-    startedAt,
-    chapters,
-    ...(Object.keys(policy).length ? { review: policy } : {}),
-    rounds,
-    ...(endedAt ? { endedAt, outcome } : {}),
-    ...(source.escalated === true ? { escalated: true } : {}),
-    ...(typeof source.pauseAfterPlan === "boolean" ? { pauseAfterPlan: source.pauseAfterPlan } : {}),
-    ...(Object.keys(ledgers).length ? { ledgers } : {}),
-    ...normalizeDesignReviews(source),
-    ...completionOf(source),
-    ...normalizeDesignRoom(source),
-  };
-}
-
-/** «Review and complete» as the file says it: its mode and its proposals, or nothing (a design that plans the book). */
-function completionOf(source: Record<string, unknown>): Pick<AutopilotDesign, "mode" | "completion"> {
-  if (source.mode !== "complete") return {};
-  return { mode: "complete", completion: normalizeCompletion(source.completion) ?? newCompletion([]) };
-}
-
-/** Whether a design run goes on: the plan then never goes past its approval, and no prose is written. */
-export function designActive(state: Pick<AutopilotState, "design"> | null | undefined): boolean {
-  return Boolean(state?.design && !state.design.endedAt);
-}
-
-/** The reviews a design gets at most: its policy's, else `DESIGN_DEFAULT_ROUNDS`. */
-export function designMaxRounds(design: Pick<AutopilotDesign, "review"> | null | undefined): number {
-  return design?.review?.maxRounds ?? DESIGN_DEFAULT_ROUNDS;
-}
-
-/** The design run as the summary says it. */
-export function summarizeDesign(design: AutopilotDesign | undefined): AutopilotDesignSummary | undefined {
-  if (!design) return undefined;
-  const last = design.rounds[design.rounds.length - 1];
-  return {
-    active: !design.endedAt,
-    chapters: design.chapters,
-    // The final validation of a design of one round is a sub-phase of that round: the rounds are the numbers, not the reviews.
-    rounds: new Set(design.rounds.map((round) => round.round)).size,
-    maxRounds: designMaxRounds(design),
-    ...(design.review?.targetScore !== undefined ? { targetScore: design.review.targetScore } : {}),
-    ...(last ? { lastScore: last.score } : {}),
-    ...(design.endedAt ? { endedAt: design.endedAt, outcome: design.outcome } : {}),
-    ...(!design.endedAt && nextPitchStep({ design }) === "choose" ? { choosePitch: true } : {}),
-    ...(design.mode === "complete" ? { mode: "complete" as const, proposals: completionWaiting(design.completion) } : {}),
-  };
-}
-
 /** Tolerant reader for `autopilot/state.json`, including hand edits and older files. */
 export function normalizeAutopilotState(value: unknown, now = new Date()): AutopilotState {
   const source = asRecord(value);
@@ -1311,8 +1203,6 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
   const limitReached = normalizeLimitReached(source.limitReached);
   const reviews = normalizeReviewRecords(source.reviews);
   const annotationRuns = normalizeAnnotationRecords(source.annotationRuns);
-  const design = normalizeDesign(source.design);
-  const merge = normalizeMerge(source.merge);
   const editorial = normalizeAutopilotEditorial(source.editorial);
   const frozenSince = readMoment(source.frozenSince);
   const frozenSeen = textList(source.frozenSeen, MAX_FROZEN_SEEN);
@@ -1350,8 +1240,6 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
     ...(limitReached ? { limitReached } : {}),
     ...(reviews ? { reviews } : {}),
     ...(annotationRuns ? { annotationRuns } : {}),
-    ...(design ? { design } : {}),
-    ...(merge ? { merge } : {}),
     ...(editorial ? { editorial } : {}),
     runner: asString(runner.runId)
       ? {
@@ -1520,7 +1408,6 @@ export function summarizeAutopilotState(state: AutopilotState, context: Autopilo
     ...(typeof context.frozenChanges === "number" && context.frozenChanges > 0 ? { frozenChanges: context.frozenChanges } : {}),
     ...(summarizeCampaign(state.campaign, state.options) ? { campaign: summarizeCampaign(state.campaign, state.options) } : {}),
     ...(state.limitReached ? { limitReached: state.limitReached } : {}),
-    ...(state.design ? { design: summarizeDesign(state.design) } : {}),
     ...(planningGate ? { planningGate } : {}),
     ...(reviewRequest?.status === "waiting-author" ? { reviewRequest } : {}),
   };

@@ -25,7 +25,7 @@ import {
 } from "../dist/index.js";
 import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 
 function reply(json, extra = {}) {
   return { text: JSON.stringify(json), json, usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: 0 }, model: "fake-model", provider: "fake", cost: 0.001, currency: "USD", ...extra };
@@ -275,7 +275,7 @@ test("a new canon entity matching an existing name, alias or first name reuses i
   const ai = scripted((request) => request.json?.name === "book_concept"
     ? reply({ storyDesign: "# Story Design\n\nA design.", logline: "L", characters: [{ name: "Mara", description: "Again" }, { name: "Orrin Hale", description: "New" }, { name: "Orrin", description: "Dup" }], locations: [], factions: [], secrets: [{ title: "The Lie", truth: "t", holders: ["Mara", "Orrin"], revealChapter: 1 }] })
     : undefined);
-  await run(store, ai, { brief: { idea: "x", targetChapters: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  await run(store, ai, { brief: { idea: "x", targetChapters: 1 }, options: FAST, manualPlanning: true });
   assert.ok(!store.files.has("characters/mara.md"));
   assert.ok(!store.files.has("characters/orrin.md"));
   assert.ok(store.files.has("characters/orrin-hale.md"));

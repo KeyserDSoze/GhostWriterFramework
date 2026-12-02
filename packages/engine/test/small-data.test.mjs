@@ -7,8 +7,8 @@ import { integration } from "./transport-fakes.mjs";
 const { AiProviderError, AutopilotSession, SYNC_MAX_FILE_BYTES, autopilotErrorFields, classifyAutopilotError, createAutopilotState, createFetchAi, defaultDirector, normalizeErrorDetail, parseAutopilotState, readStoredAutopilot, serializeAutopilotState, serializeDirector, summarizeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
-const READERS = { readers: true, maxReaders: 2, readersOnPlan: false, specialists: true, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
+const READERS = { readers: true, maxReaders: 2, readersOnPlan: false, specialists: true };
 const brief = (targetChapters) => ({ idea: "x", targetChapters, scenesPerChapter: 1, wordsPerScene: 300 });
 const stateOf = (store) => parseAutopilotState(store.files.get(STATE));
 const summaries = (events) => events.filter((event) => event.type === "state").map((event) => event.state);

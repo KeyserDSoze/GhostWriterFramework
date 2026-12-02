@@ -8,7 +8,7 @@ const { AI_CAPABILITIES, createAutopilotState, parseAutopilotState, parseMarkdow
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1, readers: null, wildcards: null }, book: { directorMinimum: 1, readers: null, wildcards: null } } } };
+const FAST = { readers: false, readersOnPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1, readers: null, wildcards: null }, book: { directorMinimum: 1, readers: null, wildcards: null } } } };
 const SIX = { idea: "x", targetChapters: 6, scenesPerChapter: 1, wordsPerScene: 300 };
 
 const slugOf = (number) => `00${number}-part-${number}`;
@@ -70,14 +70,14 @@ async function run(files, ai, start = { brief: SIX, options: FAST }, extra = {})
   session.subscribe((event) => events.push(event));
   await session.start(start);
   await session.waitForIdle();
-  if (start.options?.pauseAfterPlan !== true) await continuePlanning(session, store);
+  if (start.manualPlanning !== true) await continuePlanning(session, store);
   return { store, session, events, state: parseAutopilotState(store.files.get(STATE)) };
 }
 
 async function resume(context, start) {
   await context.session.start(start);
   await context.session.waitForIdle();
-  if (start?.options?.pauseAfterPlan !== true) await continuePlanning(context.session, context.store);
+  if (start?.manualPlanning !== true) await continuePlanning(context.session, context.store);
   return parseAutopilotState(context.store.files.get(STATE));
 }
 
@@ -208,11 +208,11 @@ test("a chapter that has scenes but no chapter.md gets one, with its summary", a
 
 test("a second resume does not summarize again", async () => {
   const ai = summarizing();
-  const context = await run(manuscript(), ai, { brief: SIX, options: { ...FAST, pauseAfterPlan: true } });
+  const context = await run(manuscript(), ai, { brief: SIX, options: FAST, manualPlanning: true });
   assert.equal(context.state.status, "paused", context.state.lastError?.message);
   assert.equal(summaryCalls(ai).length, 5);
   const before = ai.calls.length;
-  const state = await resume(context, { options: { pauseAfterPlan: false } });
+  const state = await resume(context, { manualPlanning: false });
   assert.equal(state.status, "completed", state.lastError?.message);
   assert.equal(summaryCalls(ai).length, 5, "the five summaries are not asked again");
   assert.ok(ai.calls.length > before);

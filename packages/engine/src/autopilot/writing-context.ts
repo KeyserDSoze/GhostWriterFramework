@@ -1,7 +1,8 @@
 import { referencedChapterNumber } from "../book/context.js";
 import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, OUTLINE_DESIGN_FIELDS, OUTLINE_DESIGN_LABELS, isLedgerEmpty, requireBibleThemes, requireBibleWorld, readSecretLedger, type OutlineChapterDesign, type OutlineDesignKey, type SecretLedger } from "../book/design.js";
 import { BIBLE_THREADS_FILE } from "../book/bible.js";
-import { requireThreadsView } from "../graph/threads-view.js";
+import { narrativeThreadLine, requireNarrativeThreads } from "../graph/threads.js";
+import { buildUidIndex, resolveRef } from "../refs/uids.js";
 import type { OutlineChapterEntry, OutlineReader } from "../book/outline.js";
 import type { BookSnapshot } from "../book/snapshot.js";
 import type { BookStore } from "../book/store.js";
@@ -14,32 +15,9 @@ import type { AutopilotState } from "./types.js";
  * again is given the design of the chapter (all its fields: the planned scenes, the characters on stage, the setting and the time, the conflicts, the emotions, what stays
  * hidden, the clues, the links to the chapters before and after, the ending, the notes for the ghostwriter), the ledgers of the secrets as the spoiler guards of that chapter
  * (what the reader knows by then, who knows each secret by then, the clues and the red herrings that belong in it, the consequences after a reveal), the rules of the world
- * and the themes of `bible/` as constraints, and the entries of the Synopsis around it (the chapter before and after in full). A design the author approved
- * (`design_approved` in `outline/book.md`), or the author's own, binds; one the design run proposed and nobody approved is followed unless the story contradicts it.
+ * and the themes of `bible/` as constraints, and the entries of the Synopsis around it (the chapter before and after in full). The design of an entry of the author's binds;
+ * one the autopilot wrote is followed unless the story contradicts it.
  */
-
-/** The key of `outline/book.md` that keeps the author's approval of a design: when, and which design run it approves (`AutopilotDesign.startedAt`). */
-export const DESIGN_APPROVED_KEY = "design_approved";
-
-export interface DesignApproval {
-  at: string;
-  /** The design run it approves; another run (the design made again) is not approved by it. */
-  run: string;
-}
-
-/** The approval the frontmatter of `outline/book.md` records, or `null`. */
-export function readDesignApproval(frontmatter: Record<string, unknown> | null | undefined): DesignApproval | null {
-  const value = frontmatter?.[DESIGN_APPROVED_KEY];
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  return typeof record.at === "string" && typeof record.run === "string" ? { at: record.at, run: record.run } : null;
-}
-
-/** Whether the author approved the design the book has: an approval of the design run the state knows (any approval, when the state knows none). */
-export function designApproved(approval: DesignApproval | null, state: Pick<AutopilotState, "design"> | null | undefined): boolean {
-  if (!approval) return false;
-  return !state?.design || state.design.mode === "complete" || approval.run === state.design.startedAt;
-}
 
 /** Characters of the design of a chapter, of the spoiler guards, of the constraints of the Bible and of an entry beside it, as a prompt gives them at most. */
 export const WRITING_DESIGN_CHARS = 6000;
@@ -68,14 +46,13 @@ export function designLines(design: OutlineChapterDesign | undefined, keys: read
   return lines.join("\n");
 }
 
-/** The design of the chapter, with whether it binds: the author's own or approved by the author, or proposed by the design run and not approved yet. */
-export function chapterDesignBlock(entry: OutlineChapterEntry | null | undefined, approved: boolean, maxChars = WRITING_DESIGN_CHARS): string {
+/** The design of the chapter, with whether it binds: the author's entry binds, one the autopilot wrote is a proposal the story may contradict. */
+export function chapterDesignBlock(entry: OutlineChapterEntry | null | undefined, maxChars = WRITING_DESIGN_CHARS): string {
   const lines = designLines(entry?.design);
   if (!entry || !lines) return "";
-  const binds = !entry.intact || approved;
-  const label = binds
-    ? `THE DESIGN OF CHAPTER ${entry.number} (${entry.intact ? "approved by the author" : "the author's"}: it binds the chapter; write what it plans)`
-    : `THE DESIGN OF CHAPTER ${entry.number} (proposed by the design run, not approved yet: follow it unless the story so far contradicts it)`;
+  const label = entry.intact
+    ? `THE DESIGN OF CHAPTER ${entry.number} (proposed by the autopilot, not the author's: follow it unless the story so far contradicts it)`
+    : `THE DESIGN OF CHAPTER ${entry.number} (the author's: it binds the chapter; write what it plans)`;
   return `${label}:\n${truncate(lines, maxChars)}`;
 }
 
@@ -206,7 +183,10 @@ export async function bibleConstraints(store: BookStore, snapshotOrLimit?: BookS
   const language = snapshot?.book.language;
   const themes = requireBibleThemes(themesFile?.content, language);
   const world = requireBibleWorld(worldFile?.content, language);
-  const threads = requireThreadsView(threadsFile?.content, language);
+  const threads = requireNarrativeThreads(threadsFile?.content, language);
+  // A point may name its chapter by uid: the snapshot tells its number.
+  const uids = snapshot ? buildUidIndex(snapshot) : undefined;
+  const chapterOf = uids ? (target: string) => resolveRef(uids, target).chapter?.number : undefined;
   const guidelinePaths = [...(snapshot?.files.keys() ?? [])].filter((path) => /^guidelines\/[^/]+\.md$/.test(path) && path !== "guidelines/images.md").sort().slice(0, 12);
   const guidelines = await Promise.all(guidelinePaths.map(async (path) => {
     const file = await store.read(path);
@@ -220,7 +200,7 @@ export async function bibleConstraints(store: BookStore, snapshotOrLimit?: BookS
     themes.themes.length || themes.tone || themes.audience
       ? `THEMES, TONE AND AUDIENCE (serve them):\n${[themes.themes.length ? `Themes: ${themes.themes.join("; ")}` : "", themes.tone ? `Tone: ${themes.tone}` : "", themes.audience ? `Audience: ${themes.audience}` : ""].filter(Boolean).join("\n")}`
       : "",
-    threads.threads.length ? `SETUPS AND PAYOFFS (respect their chapter order):\n${threads.threads.map((thread) => `- ${thread.title}: ${thread.setup ? `setup in chapter ${thread.setup.chapter}` : "no setup"}; ${thread.payoff ? `payoff in chapter ${thread.payoff.chapter}` : thread.status === "open" ? "payoff still open" : thread.status}`).join("\n")}` : "",
+    threads.threads.length ? `SETUPS AND PAYOFFS (respect their chapter order):\n${threads.threads.map((thread) => `- ${narrativeThreadLine(thread, chapterOf)}`).join("\n")}` : "",
     guidelines.some(Boolean) ? `WRITING GUIDELINES (serve these):\n${guidelines.filter(Boolean).join("\n\n")}` : "",
   ].filter(Boolean);
   return parts.length ? truncate(parts.join("\n\n"), maxChars) : "";
@@ -242,23 +222,21 @@ export interface ChapterWritingContext {
  * the scenes and of the chapter) the entries before and after it in full and the others as summaries; the writer of a scene reads the design shorter, and its scene's
  * plan for the rest. Every part is empty when the book has none of it, so that a book without a design is asked what it always was.
  */
-export async function chapterWritingContext(input: { store: BookStore; snapshot: BookSnapshot; outline: OutlineReader; state: Pick<AutopilotState, "design" | "concept"> }, number: number, kind: WritingContextKind): Promise<ChapterWritingContext> {
+export async function chapterWritingContext(input: { store: BookStore; snapshot: BookSnapshot; outline: OutlineReader; state: Pick<AutopilotState, "concept"> }, number: number, kind: WritingContextKind): Promise<ChapterWritingContext> {
   const { store, snapshot, outline, state } = input;
-  const [entries, book, ledgers, bible] = await Promise.all([
+  const [entries, ledgers, bible] = await Promise.all([
     outline.empty ? Promise.resolve([] as OutlineChapterEntry[]) : outline.chapters(),
-    outline.empty ? Promise.resolve(null) : outline.book(),
     loadSecretLedgers(store, snapshot, new Map(state.concept.secrets.map((secret) => [secret.slug, secret.revealChapter]))),
     bibleConstraints(store, snapshot),
   ]);
   const entry = entries.find((item) => item.number === number);
-  const approved = designApproved(readDesignApproval(book?.frontmatter), state);
   const characters = snapshot.canon.filter((item) => item.kind === "character");
   const nameOf = (character: string) => {
     const slug = /^character:(.+)$/.exec(character.trim())?.[1];
     return (slug && characters.find((item) => item.slug === slug)?.name) || character;
   };
   const sections = [
-    chapterDesignBlock(entry, approved, kind === "write" ? 4000 : WRITING_DESIGN_CHARS),
+    chapterDesignBlock(entry, kind === "write" ? 4000 : WRITING_DESIGN_CHARS),
     chapterSpoilerGuards(ledgers, number, nameOf, kind === "write" ? 2500 : WRITING_GUARDS_CHARS),
     bible,
   ];

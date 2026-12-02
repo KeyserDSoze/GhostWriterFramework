@@ -10,7 +10,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const STATE = "autopilot/state.json";
 const BOOK = engine.OUTLINE_BOOK_FILE;
 const BRIEF = engine.OUTLINE_BRIEF_FILE;
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const clock = () => new Date("2026-01-01T00:00:00.000Z");
 
 /** A long idea of the author's, several thousand characters, with the three plans of the book. */

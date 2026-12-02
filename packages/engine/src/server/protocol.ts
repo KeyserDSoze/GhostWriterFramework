@@ -5,17 +5,11 @@ import type { DirectorOpinion } from "../director/opinion.js";
 import type { FrozenChapterResult, FrozenStatus } from "../autopilot/frozen.js";
 import type { BookCorrectionsDecision, ReviewBookInput, ReviseChaptersInput, RevisionCampaignResult } from "../autopilot/campaign.js";
 import type { ReviseAnnotationsInput } from "../autopilot/annotations.js";
-import type { FindingDecisionInput } from "../autopilot/design-coherence.js";
-import type { DesignPitchChoice } from "../autopilot/design-alternatives.js";
-import type { RevisionReason } from "../autopilot/types.js";
-import type { DesignProposalsDecision, DesignProposalsResult } from "../autopilot/design-complete-apply.js";
 import type { AutopilotEvent, AutopilotLiveOptions, AutopilotPauseMode, AutopilotSnapshot, AutopilotStateSummary, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import type { AiCallField } from "../autopilot/calls/types.js";
 
+/** The version of the API the personal server speaks, as `ServerInfo.apiVersion` says it. */
 export const SERVER_API_VERSION = 1;
-/** The oldest and the newest `ServerInfo.apiVersion` a server may speak for this engine to talk to it (see `serverCompatibility`). */
-export const MIN_SUPPORTED_SERVER_API = 1;
-export const MAX_SUPPORTED_SERVER_API = 1;
 export const DEFAULT_SERVER_PORT = 24242;
 /** Loopback port of the server's admin panel. */
 export const DEFAULT_ADMIN_PORT = 24243;
@@ -34,6 +28,7 @@ export interface ServerInfo {
   label: string;
   /** Whether `git` is available for GitHub-backed books. */
   git: boolean;
+  /** The capabilities of this server: `SERVER_FEATURE_GITHUB` and `SERVER_FEATURE_GITHUB_CONFLICTS` when `git` is installed. */
   features: string[];
   /** Ed25519 public key of the server (SPKI DER, base64) and its SHA-256 fingerprint (hex). */
   publicKey?: string;
@@ -43,31 +38,6 @@ export interface ServerInfo {
   signature?: string;
   /** Started with `npx narrarium-server start`: the supervisor can install a new version on request. */
   supervised?: boolean;
-}
-
-/** Whether this engine and a server speak the same API: `server-older` (the server must be updated) or `server-newer` (this app must be). */
-export type ServerCompatibilityStatus = "ok" | "server-older" | "server-newer";
-
-export interface ServerCompatibility {
-  status: ServerCompatibilityStatus;
-  /** What to tell the author, in English: which version the server speaks, which this engine supports, and what to update. */
-  message: string;
-}
-
-/**
- * Whether the server that answered `info` speaks an API this engine supports (`MIN_SUPPORTED_SERVER_API` to
- * `MAX_SUPPORTED_SERVER_API`). It never throws: a server that does not say which API it speaks (or says it oddly) is an older one,
- * and what to do about each answer is for the host to decide.
- */
-export function serverCompatibility(info: Pick<ServerInfo, "apiVersion"> | null | undefined): ServerCompatibility {
-  const version = info?.apiVersion;
-  if (typeof version !== "number" || !Number.isFinite(version)) {
-    return { status: "server-older", message: "The personal server does not say which API version it speaks, so it is older than this app supports: update the server." };
-  }
-  const supported = MIN_SUPPORTED_SERVER_API === MAX_SUPPORTED_SERVER_API ? `${MIN_SUPPORTED_SERVER_API}` : `${MIN_SUPPORTED_SERVER_API} to ${MAX_SUPPORTED_SERVER_API}`;
-  if (version < MIN_SUPPORTED_SERVER_API) return { status: "server-older", message: `The personal server speaks API version ${version}; this app supports ${supported}: update the server.` };
-  if (version > MAX_SUPPORTED_SERVER_API) return { status: "server-newer", message: `The personal server speaks API version ${version}; this app supports ${supported}: update Narrarium.` };
-  return { status: "ok", message: `The personal server speaks API version ${version}, which this app supports.` };
 }
 
 export interface ServerSession {
@@ -88,9 +58,9 @@ export interface PairingRequest {
 
 /**
  * What polling a pairing answers: still waiting for the owner, or the token (delivered once), with the four digits the owner
- * sees next to the client in the admin panel when the server sends them (`verification`: older servers do not).
+ * sees next to the client in the admin panel (`verification`).
  */
-export type PairingResult = { pending: true } | { token: string; verification?: string };
+export type PairingResult = { pending: true } | { token: string; verification: string };
 
 export type ServerUpdateReason = "not_published" | "no_trusted_release" | "unavailable" | "up_to_date" | "no_supervisor" | "missing_scope";
 
@@ -154,7 +124,7 @@ export interface RegisterBookRequest {
   githubToken?: string | null;
   /**
    * `connection`: the book uses the server's own GitHub connection (`412 github_connection_required` while it is not `connected`; the book keeps no token). `token`: a token
-   * copy, as every server always did. Absent: the book keeps its way (a new book: `token`). Only a server that announces `SERVER_FEATURE_GITHUB_CONNECTION` knows `connection`.
+   * copy. Absent: the book keeps its way (a new book: `token`).
    */
   githubAuth?: GitHubAuthMode;
 }
@@ -174,7 +144,7 @@ export interface ServerBookSummary {
   storage: ServerBookStorage;
   /** Whether the server holds a token copy for this book (never true for a book on the server's own GitHub connection). */
   hasGithubToken: boolean;
-  /** For a book on GitHub, how it proves itself (`GitHubAuthMode`); absent from a book that is not on GitHub and from a server that does not announce `SERVER_FEATURE_GITHUB_CONNECTION`. */
+  /** For a book on GitHub, how it proves itself (`GitHubAuthMode`); absent from a book that is not on GitHub. */
   githubAuth?: GitHubAuthMode;
   ready: boolean;
   /** Changes whenever a file of the book changes on the server. */
@@ -209,7 +179,7 @@ export interface AskDirectorResponse {
   opinion: DirectorOpinion;
   path: string;
   saved: boolean;
-  /** Problems of `director.md`, when the server's engine reports them (older servers send none). */
+  /** Problems of `director.md` (`AskDirectorResult.warnings`). */
   warnings?: string[];
 }
 
@@ -221,11 +191,11 @@ export interface ServerAiStatus {
   updatedAt: string | null;
   /** AI endpoint origins the server owner still has to approve in the admin panel before they can be called. */
   pendingApproval?: string[];
-  /** Whether "Tools only" is in force (`AiRuntimeConfig.toolsOnly`: true unless the configuration turned it off). Absent from a server that does not say. */
+  /** Whether "Tools only" is in force (`AiRuntimeConfig.toolsOnly`: true unless the configuration turned it off). */
   toolsOnly?: boolean;
-  /** Whether the hints that help a provider find its cache are sent (`AiRuntimeConfig.promptCacheHints`: true unless the configuration turned them off). Absent from a server that does not say. */
+  /** Whether the hints that help a provider find its cache are sent (`AiRuntimeConfig.promptCacheHints`: true unless the configuration turned them off). */
   promptCacheHints?: boolean;
-  /** The route of every routed task, with the thinking level of each target when it sets one (`redactAiRuntimeConfig(...).taskRouting`). Absent from a server that does not say. */
+  /** The route of every routed task, with the thinking level of each target when it sets one (`redactAiRuntimeConfig(...).taskRouting`). */
   taskRouting?: Record<string, RedactedAiTaskRoute>;
 }
 
@@ -233,118 +203,26 @@ export interface PutAiConfigRequest {
   config: AiRuntimeConfig;
 }
 
-/**
- * The `ServerInfo.features` entry of a server that implements the quick controls of the autopilot: the pause modes `after-chapter` and
- * `cancel`, the `limits` of `start`, and `PUT /api/v1/books/:id/autopilot/options` (see `AutopilotLiveOptions`). A server without it
- * ignores `limits` (the run would not stop after the step or the chapter that was asked for) and takes every pause mode but `now` for
- * `after-step` (a `cancel` would pause): a client checks `serverSupportsAutopilotControls` before it sends them.
- */
-export const SERVER_FEATURE_AUTOPILOT_CONTROLS = "autopilot-controls";
-
-/** Whether the server announces that it implements the quick controls of the autopilot. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsAutopilotControls(info: { features?: unknown } | null | undefined): boolean {
-  const features = info?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTOPILOT_CONTROLS);
-}
-
-/**
- * The `ServerInfo.features` entry of a server that implements the routes that edit the permanent rules of the autopilot:
- * `PUT` and `DELETE /api/v1/books/:id/autopilot/rules/:index` (see `UpdateAutopilotRuleRequest`). A server without it answers 404 to them:
- * a client checks `serverSupportsAutopilotRules` before it offers to edit or remove a rule.
- */
-export const SERVER_FEATURE_AUTOPILOT_RULES = "autopilot-rules";
-
-/** Whether the server announces that it implements the routes that edit the permanent rules. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsAutopilotRules(info: { features?: unknown } | null | undefined): boolean {
-  const features = info?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTOPILOT_RULES);
-}
-
-/**
- * The `ServerInfo.features` entry of a server that implements the routes of the frozen chapters: `GET /api/v1/books/:id/autopilot/frozen`
- * (the changes and what can be done with them), `POST /api/v1/books/:id/autopilot/frozen/:number` (a decision about one, see
- * `ResolveFrozenChangeRequest`) and `POST /api/v1/books/:id/chapters/:slug/freeze` (`FreezeChapterRequest`). A server without it answers
- * 404 to them: a client checks `serverSupportsFrozenChapters` before it offers them. The answer to the question about a change needs no
- * new route: the `id` of a choice travels as the `answer` of `POST …/autopilot/answer`, as an older server forwards it.
- */
-export const SERVER_FEATURE_AUTOPILOT_FROZEN = "autopilot-frozen";
-
-/** Whether the server announces the routes of the frozen chapters. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsFrozenChapters(info: { features?: unknown } | null | undefined): boolean {
-  const features = info?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTOPILOT_FROZEN);
-}
-
-/**
- * The `ServerInfo.features` entry of a server that has «Retry later» and «Retry now»: it takes `options.longRetry` (`AutopilotLongRetry`, or `null`
- * to turn it off) in `PUT /api/v1/books/:id/autopilot/options`, `configure` and `start`, and answers `POST /api/v1/books/:id/autopilot/retry-now`.
- * A server without it refuses `longRetry` in the options route (400) and drops it from `configure` and `start` (its engine does not know it), and
- * answers 404 to `retry-now`: the engine's client never sends `longRetry` to such a server (it refuses with `feature_unavailable`).
- */
-export const SERVER_FEATURE_AUTOPILOT_RETRY = "autopilot-retry";
-
-/** Whether the server announces «Retry later» and «Retry now». Takes its info or the list of its features. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsAutopilotRetry(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTOPILOT_RETRY);
-}
-
 /** The answer of `POST /api/v1/books/:id/autopilot/retry-now`: the snapshot after it, and whether the run was waiting (`skipped`: the wait was ended). */
 export type RetryNowResponse = AutopilotSnapshot & { skipped: boolean };
 
 /**
- * The `ServerInfo.features` entry of a server that resumes a run by itself when it starts again, for the books whose author turned «Resume after a
- * restart» on (`options.resumeAfterRestart`): a run that was going on when the server stopped (paused with `stoppedBy: "server-shutdown"`, or left
- * `running` by a process that ended), at most three times a day per book; a run the author paused never. It takes `resumeAfterRestart` (`true` or
- * `false`) in `PUT /api/v1/books/:id/autopilot/options`, `configure` and `start`. A server without it refuses the option in the options route (400)
- * and drops it from `configure` and `start` (its engine does not know it): the engine's client never sends it to such a server (it refuses with
- * `feature_unavailable`).
+ * The `ServerInfo.features` entry of a server on which `git` is installed (`ServerInfo.git`): it keeps the books that are on GitHub in step with
+ * GitHub. A capability of the computer the server runs on, not of its version: a server without `git` does not announce it.
  */
-export const SERVER_FEATURE_AUTOPILOT_AUTO_RESUME = "autopilot-auto-resume";
-
-/** Whether the server announces that it resumes runs by itself after a restart. Takes its info or the list of its features. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsAutopilotAutoResume(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTOPILOT_AUTO_RESUME);
-}
-
-/**
- * The `ServerInfo.features` entry of a server that takes the length of a book from its Scaletta: the chapters are the chapter entries of
- * `outline/` and the brief is `outline/_brief.md` (with the idea in `outline/book.md`). A server without it plans the default number of chapters and
- * ignores the outline, so the engine's client never starts or configures the autopilot of such a server (`ServerRequestError`, `feature_unavailable`).
- */
-export const SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF = "autopilot-outline-brief";
-
-/** Whether the server announces that the length of a book comes from its Scaletta. Takes its info or the list of its features. Never throws: an older server, or an odd answer, says no. */
-export function serverHasOutlineBrief(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF);
-}
+export const SERVER_FEATURE_GITHUB = "github";
 
 /**
  * The `ServerInfo.features` entry of a server that lists the conflicts of a GitHub book with GitHub and resolves them: `GET /api/v1/books/:id/github-conflicts`
- * and `POST /api/v1/books/:id/github-conflicts/resolve`. A server without it answers 404 to them: the engine's client refuses before sending
- * (`feature_unavailable`).
+ * and `POST /api/v1/books/:id/github-conflicts/resolve`. Like `SERVER_FEATURE_GITHUB`, it is announced only by a server on which `git` is installed: a host
+ * checks `serverSupportsGithubConflicts` before it offers to resolve them (a server without `git` answers the routes `409 no_remote`).
  */
 export const SERVER_FEATURE_GITHUB_CONFLICTS = "github-conflicts";
 
-/** Whether the server announces that it resolves the conflicts with GitHub. Takes its info or the list of its features. Never throws: an older server, or an odd answer, says no. */
+/** Whether the server announces that it resolves the conflicts with GitHub. Takes its info or the list of its features. Never throws: an odd answer says no. */
 export function serverSupportsGithubConflicts(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
   const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
   return Array.isArray(features) && features.includes(SERVER_FEATURE_GITHUB_CONFLICTS);
-}
-
-/**
- * The `ServerInfo.features` entry of a server that can connect to GitHub on its own, through the GitHub App's device authorization, and renew that connection without any browser:
- * `GET`, `POST` and `DELETE /api/v1/github/connection` (see `ServerGitHubConnection`), and `githubAuth: "connection"` in `RegisterBookRequest`. A server without it answers 404 to the routes
- * and ignores `githubAuth`: the engine's client refuses before sending (`feature_unavailable`).
- */
-export const SERVER_FEATURE_GITHUB_CONNECTION = "server-github-connection";
-
-/** Whether the server announces its own GitHub connection. Takes its info or the list of its features. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsGitHubConnection(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_GITHUB_CONNECTION);
 }
 
 /** The states of the server's GitHub connection: nothing, waiting for the owner to type the code on github.com, working, or lost (GitHub refused to renew it) until it is connected again. */
@@ -408,20 +286,6 @@ export const GITHUB_CONNECTION_ERROR_CODES = {
   /** `502` when a book's access token is expired and the broker cannot renew it. */
   unavailable: "github_connection_unavailable",
 } as const;
-
-/**
- * The `ServerInfo.features` entry of a server that keeps the records of the AI calls of its autopilot runs (what was sent as the system and the user message, and what came back, also
- * while it streams) and serves them, read-only, to the clients that may read the book: `GET /api/v1/books/:id/autopilot/calls`, `…/calls/tasks/:activityId` and
- * `…/calls/:callId/text`, and, for the clients that may run its autopilot, `PUT …/calls/tasks/:activityId/keep` and `DELETE …/calls`. The records hold the book's text and its notes:
- * an app that connected through MCP never reaches them. A server without it answers 404 to these routes: the engine's client refuses before sending (`feature_unavailable`).
- */
-export const SERVER_FEATURE_AUTOPILOT_CALLS = "autopilot-calls";
-
-/** Whether the server announces that it keeps and serves the records of its AI calls. Takes its info or the list of its features. Never throws: an older server, or an odd answer, says no. */
-export function serverHasCalls(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTOPILOT_CALLS);
-}
 
 /** Task headers in one page of `GET …/autopilot/calls` when the request says nothing, and the most it may ask for. */
 export const SERVER_CALLS_PAGE_LIMIT = 20;
@@ -562,259 +426,10 @@ export interface FreezeChapterRequest {
 /** The answer of `GET …/autopilot/frozen` and of `POST …/autopilot/frozen/:number`. */
 export type FrozenStatusResponse = FrozenStatus;
 
-/**
- * The `ServerInfo.features` entry of a server that applies the Synopsis to a book: `POST /api/v1/books/:id/autopilot/campaign` with a campaign of reason
- * `outline-change` (`ReviseChaptersRequest`: revise these chapters now, in order, then go on with the plan) and `DELETE` of the same route (cancel what waits).
- * A server without it answers 404 to them: the engine's client refuses before sending (`feature_unavailable`). A later reason of the campaigns announces a
- * feature of its own.
- */
-export const SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY = "autopilot-outline-apply";
-
-/** Whether the server announces that it applies the Synopsis to a book. Takes its info or the list of its features. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsOutlineApply(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY);
-}
-
-/**
- * The `ServerInfo.features` entry of a server that reviews a finished book again to a target (`POST /api/v1/books/:id/autopilot/review`, the campaign of reason
- * `review-target`: `AutopilotSession.reviewBook`); `DELETE …/autopilot/campaign` cancels it. A server without it answers 404: the engine's client refuses before sending.
- */
-export const SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK = "autopilot-review-book";
-
-/**
- * The `ServerInfo.features` entry of a server whose engine knows the review policy of a run (`AutopilotOptions.review`: the target, the rounds of a chapter, the
- * readers' rounds, the rounds of a review of the book) and says the limit that stopped a run (`state.limitReached`). An older one drops `options.review` from
- * `configure` and `start` without a word: the engine's client refuses to send it there.
- */
-export const SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY = "autopilot-review-policy";
-
-/**
- * The `ServerInfo.features` entry of a server whose engine knows the targets for the readers of the review policy (`ReviewPolicy.readersTarget`, `readerTargets`,
- * `readersExcluded`, and the same fields of a review of the book): the readers read a chapter again after its corrections and the chapter is closed only when the
- * director's target, the readers' average and each reader's target are reached. An older one drops them from `configure`, `start` and the review of the book without a
- * word, and would review as if the author had set no target for the readers: the engine's client refuses to send them there.
- */
-export const SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS = "autopilot-review-targets";
-/** Versioned human gates, author review continuation and strict chapter/book quality contracts. */
-export const SERVER_FEATURE_AUTOPILOT_PLANNING_GATES = "autopilot-planning-gates";
-
-export function announces(info: { features?: unknown } | readonly unknown[] | null | undefined, feature: string): boolean {
-  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
-  return Array.isArray(features) && features.includes(feature);
-}
-
-/** Whether the server announces that it reviews a finished book again (`autopilot-review-book`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsReviewBook(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK);
-}
-
-/** Whether the server announces the review policy of a run (`autopilot-review-policy`). Never throws. */
-export function serverSupportsReviewPolicy(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY);
-}
-
-/** Whether the server announces the targets for the readers (`autopilot-review-targets`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsReviewTargets(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS);
-}
-
-/** Whether the server can safely acknowledge planning gates and continue/override quality reviews. */
-export function serverSupportsPlanningGates(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_PLANNING_GATES);
-}
-
-/** Whether a review policy uses the versioned strict chapter/book quality contract. */
-export function asksReviewQuality(policy: unknown): boolean {
-  return Boolean(policy && typeof policy === "object" && "quality" in (policy as object));
-}
-
-/**
- * The `ServerInfo.features` entry of a server whose engine has the book-level round of a review (#113): when every chapter has its targets and the director's vote of the whole book
- * does not, the director lists the corrections of the whole book (which chapters to change, what in each and why) and the review carries them out, or shows them to the author first
- * (`ReviewPolicy.bookRound`, and `bookRound` of a review of the book); the author decides on them with `POST …/autopilot/review/corrections` (`BookCorrectionsRequest`). An older one drops
- * `bookRound` from `configure`, `start` and the review of the book without a word, and would end the review where it always did: the engine's client refuses to send it there.
- */
-export const SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND = "autopilot-review-book-round";
-
-/** Whether the server announces the book-level round of a review (`autopilot-review-book-round`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsReviewBookRound(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND);
-}
-
-/**
- * Whether a review policy (or a review of the book) turns the book-level round on (`apply` or `ask`). `off` and `null` take it back, which an older server has nothing of to take back:
- * they are sent anywhere.
- */
-export function asksReviewBookRound(policy: unknown): boolean {
-  if (!policy || typeof policy !== "object") return false;
-  const mode = (policy as { bookRound?: unknown }).bookRound;
-  return mode === "apply" || mode === "ask";
-}
-
-/**
- * The room of the wildcards in the autopilot (#127, `ReviewPolicy.wildcards`): the step `wildcards` before the review of a design, and the plateau breaker of a review of the book,
- * which the server registers when it starts. An older server drops `review.wildcards` and consults nobody.
- */
-export const SERVER_FEATURE_AUTOPILOT_WILDCARDS = "autopilot-wildcards";
-
-/** Whether the server announces the room of the wildcards in the autopilot (`autopilot-wildcards`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsWildcards(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_WILDCARDS);
-}
-
-/**
- * Whether a review policy turns the room of the wildcards on (before the review of a design, or at a plateau). `null`, or a room with both off, takes it back, which an older server has
- * nothing of to take back: it is sent anywhere.
- */
-export function asksWildcards(policy: unknown): boolean {
-  if (!policy || typeof policy !== "object") return false;
-  const room = (policy as { wildcards?: unknown }).wildcards;
-  if (!room || typeof room !== "object") return false;
-  return (room as { design?: unknown }).design === true || (room as { plateau?: unknown }).plateau === true;
-}
-
-
-/** The fields of a review policy (or of a review of the book) that need `autopilot-review-targets`. */
-export const REVIEW_TARGET_FIELDS = ["readersTarget", "readerTargets", "readersExcluded"] as const;
-
-/**
- * Whether a review policy (or a review of the book) gives one of the targets for the readers a value: a vote, a reader with a target, a reader that does not count. `null`
- * and an empty list take one back, which an older server has nothing of to take back: they are sent anywhere.
- */
-export function asksReviewTargets(policy: unknown): boolean {
-  if (!policy || typeof policy !== "object") return false;
-  const source = policy as Record<string, unknown>;
-  const said = (value: unknown): boolean => typeof value === "number" || (Array.isArray(value) ? value.length > 0 : Boolean(value) && typeof value === "object" && Object.keys(value as object).length > 0);
-  return REVIEW_TARGET_FIELDS.some((field) => said(source[field]));
-}
-
-/**
- * The `ServerInfo.features` entry of a server whose engine designs a book (`StartOptions.design`: the design run of the autopilot, which writes no prose and stops when
- * the director approves the design; `AutopilotStateSummary.design` says how far it got). An older one would drop `design` from `start` without a word and start a run
- * that writes: the engine's client refuses to send it there.
- */
-export const SERVER_FEATURE_AUTOPILOT_DESIGN = "autopilot-design";
-
-/** Whether the server announces the design run of the autopilot (`autopilot-design`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsDesign(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_DESIGN);
-}
-
-/**
- * The `ServerInfo.features` entry of a server whose engine respects the decisions of a book (`bible/decisions.md`: a locked decision is in every request of the autopilot, and a step
- * that contradicts one is not committed) and that reads the checks of the design (`designFindings`). An older server runs the autopilot without them: the app says so where the
- * author locks a decision, instead of letting a lock look binding when the server that writes the book does not know it.
- */
-export const SERVER_FEATURE_BIBLE_DECISIONS = "bible-decisions";
-
-/** Whether the server announces that its autopilot respects the locked decisions of a book (`bible-decisions`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsDecisions(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_BIBLE_DECISIONS);
-}
-
-/**
- * The `ServerInfo.features` entry of a server that rewrites the passages the author marked (`POST /api/v1/books/:id/autopilot/annotations`, the campaign of reason
- * `annotations`: `AutopilotSession.reviseAnnotations`) and closes the notes it answered. A server without it answers 404: the engine's client refuses before sending.
- */
-export const SERVER_FEATURE_AUTOPILOT_ANNOTATIONS = "autopilot-annotations";
-
-/** Whether the server announces that it works on the author's annotations (`autopilot-annotations`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsAnnotations(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS);
-}
-
-/**
- * The `ServerInfo.features` entry of a server whose engine reviews and completes a book whose chapters the author wrote (#125): a design start with `mode: "complete"`
- * (`DesignStartInput.mode`), and `POST /api/v1/books/:id/autopilot/design/proposals` (`DesignProposalsRequest`, `AutopilotSession.applyDesignProposals`). An older server
- * refuses the mode, or would design the book from scratch: the engine's client refuses to send it there.
- */
-export const SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE = "autopilot-design-complete";
-
-/** Whether the server announces «Review and complete» (`autopilot-design-complete`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsDesignComplete(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE);
-}
-
-/**
- * The `ServerInfo.features` entry of a server whose engine carries out the prompts of «Before and after» (#131): `merge` in `POST …/autopilot/start`
- * (`StartOptions.merge`, the steps `synopsis-merge`). An older server does not know the key and would start a run of the book: the engine's client refuses to send it there.
- */
-export const SERVER_FEATURE_SYNOPSIS_MERGE = "synopsis-merge";
-
-/** Whether the server announces the prompts of «Before and after» (`synopsis-merge`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsSynopsisMerge(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_SYNOPSIS_MERGE);
-}
-
-/** The body of `POST …/autopilot/design/proposals`: the author's decision about the proposals of «Review and complete», and what applying them did. */
-export type DesignProposalsRequest = DesignProposalsDecision;
-export type DesignProposalsResponse = DesignProposalsResult;
-
-/** The feature a server announces for the campaigns of a reason: the routes of a campaign are there for it. */
-export const CAMPAIGN_FEATURES: Readonly<Record<RevisionReason, string>> = {
-  "outline-change": SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY,
-  "review-target": SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK,
-  annotations: SERVER_FEATURE_AUTOPILOT_ANNOTATIONS,
-};
-
-/** The body of `POST /api/v1/books/:id/autopilot/campaign` (`AutopilotSession.reviseChapters`). */
+/** The body of `POST /api/v1/books/:id/autopilot/campaign` (`AutopilotSession.reviseChapters`): revise these chapters now, for this reason, in order, then go on with the plan; `DELETE` of the same route cancels what waits. */
 export type ReviseChaptersRequest = ReviseChaptersInput;
-/** The body of `POST /api/v1/books/:id/autopilot/review` (`AutopilotSession.reviewBook`). */
+/** The body of `POST /api/v1/books/:id/autopilot/review` (`AutopilotSession.reviewBook`): review the finished book again, to a target. */
 export type ReviewBookRequest = ReviewBookInput;
-/**
- * The `ServerInfo.features` entry of a server whose engine has the reviews of a design (#108, phase 3): a design run that proposes alternative pitches, reviews every chapter with its
- * neighbours on the twelve criteria of the rubric and analyses the whole structure (`StartOptions.design.workflow`), a review of the design on request (`design.reviewOnly`), the
- * author's choice among the pitches (`POST …/autopilot/design/pitch`) and her decisions about the findings (`POST …/autopilot/design/finding`). An older one refuses a `design` with a
- * key it does not know (a misspelt one would design another book): the engine's client refuses to send it there, with the reason.
- */
-export const SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW = "autopilot-design-review";
-
-/** Whether the server announces the reviews of a design (`autopilot-design-review`). Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsDesignReview(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW);
-}
-
-/** The optional one-time decisive Brainstormer/Director round after the ordinary reviews of a design. */
-export const SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION = "autopilot-design-final-decision";
-
-export function serverSupportsDesignFinalDecision(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
-  return announces(info, SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION);
-}
-
-function forcesFinalDecision(value: unknown): boolean {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value) && (value as Record<string, unknown>).forceFinalDecision === true);
-}
-
-/** Whether a start asks for the final decision round, in a design, a review on request, a finding resolve, or the run's review policy. */
-export function asksDesignFinalDecision(start: unknown): boolean {
-  if (!start || typeof start !== "object" || Array.isArray(start)) return false;
-  const source = start as Record<string, unknown>;
-  const design = source.design && typeof source.design === "object" && !Array.isArray(source.design) ? source.design as Record<string, unknown> : undefined;
-  const reviewOnly = design?.reviewOnly && typeof design.reviewOnly === "object" && !Array.isArray(design.reviewOnly) ? design.reviewOnly as Record<string, unknown> : undefined;
-  const resolve = source.resolve && typeof source.resolve === "object" && !Array.isArray(source.resolve) ? source.resolve as Record<string, unknown> : undefined;
-  const options = source.options && typeof source.options === "object" && !Array.isArray(source.options) ? source.options as Record<string, unknown> : undefined;
-  return forcesFinalDecision(design?.review) || forcesFinalDecision(reviewOnly?.review) || forcesFinalDecision(resolve?.review) || forcesFinalDecision(options?.review);
-}
-
-/**
- * Whether a `design` of a start asks for what only an engine with the reviews of a design has: a workflow with a part on, or a review on request. A plain design, `false` and a workflow that
- * takes everything back (`null`, `{}`) are sent anywhere: the older engines know them.
- */
-export function asksDesignReview(design: unknown): boolean {
-  if (!design || typeof design !== "object" || Array.isArray(design)) return false;
-  const source = design as { workflow?: unknown; reviewOnly?: unknown };
-  if (source.reviewOnly !== undefined && source.reviewOnly !== false) return true;
-  const workflow = source.workflow;
-  if (!workflow || typeof workflow !== "object" || Array.isArray(workflow)) return false;
-  return Object.values(workflow as Record<string, unknown>).some((value) => value !== undefined && value !== null && value !== false && value !== 0 && value !== "director");
-}
-
-/** The body of `POST /api/v1/books/:id/autopilot/design/pitch` (`AutopilotSession.chooseDesignPitch`): the pitch the author chose among the alternatives the design proposed. */
-export type DesignPitchRequest = DesignPitchChoice;
-/** The body of `POST /api/v1/books/:id/autopilot/design/finding` (`AutopilotSession.decideDesignFinding`): the author's decision about a finding of the analysis of the design. */
-export type DesignFindingRequest = FindingDecisionInput;
-
 /** The body of `POST /api/v1/books/:id/autopilot/review/corrections` (`AutopilotSession.decideBookCorrections`): the author's decision about the corrections of the book that wait for it. */
 export type BookCorrectionsRequest = BookCorrectionsDecision;
 /** The body of `POST /api/v1/books/:id/autopilot/annotations` (`AutopilotSession.reviseAnnotations`). */
@@ -824,34 +439,7 @@ export type RevisionCampaignResponse = RevisionCampaignResult;
 /** The answer of `POST …/chapters/:slug/freeze`. */
 export type FreezeChapterResponse = FrozenChapterResult;
 
-/**
- * The `ServerInfo.features` entry of a server that has the MCP endpoint of a book (`/mcp/<slug>`, which an assistant such as Claude Code connects to with a
- * client token) and the routes that switch it on and off: `GET` and `PUT /api/v1/books/:id/mcp`. A server without it answers 404 to them: a client checks
- * `serverSupportsMcp` before it offers the setting.
- */
-export const SERVER_FEATURE_MCP = "mcp";
-
-/** Whether the server announces that it has the MCP endpoint of a book. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsMcp(info: { features?: unknown } | null | undefined): boolean {
-  const features = info?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_MCP);
-}
-
-/**
- * The `ServerInfo.features` entry of a server on which apps such as ChatGPT and Claude.ai connect to a book by themselves, through OAuth (the owner allows each
- * one on a page of his server): the status of the book's MCP then says how many are connected and where the OAuth server is (`ServerMcpStatus.connections` and
- * `oauth`), and `GET` and `DELETE /api/v1/books/:id/mcp/clients` list and revoke them. A server with the MCP endpoint but without it answers 404 to those two
- * routes: a client checks `serverSupportsMcpOAuth` before it offers the list.
- */
-export const SERVER_FEATURE_MCP_OAUTH = "mcp-oauth";
-
-/** Whether the server announces that apps can connect to a book's MCP endpoint through OAuth. Never throws: an older server, or an odd answer, says no. */
-export function serverSupportsMcpOAuth(info: { features?: unknown } | null | undefined): boolean {
-  const features = info?.features;
-  return Array.isArray(features) && features.includes(SERVER_FEATURE_MCP_OAUTH);
-}
-
-/** Where a server's OAuth server is, as the status of a book's MCP says it (`GET /api/v1/books/:id/mcp`, from a server that announces `SERVER_FEATURE_MCP_OAUTH`). */
+/** Where a server's OAuth server is, as the status of a book's MCP says it (`GET /api/v1/books/:id/mcp`). */
 export interface ServerMcpOAuth {
   /** The issuer: the server's public address, or the address on its own computer while it has none. */
   issuer: string;
@@ -864,8 +452,7 @@ export interface ServerMcpOAuth {
 
 /**
  * The MCP endpoint of a book as the server reports it: whether it is on, and the address an assistant connects to. It is off until the owner switches it on, one
- * book at a time. `connections` and `oauth` come from a server that announces `SERVER_FEATURE_MCP_OAUTH`; one that has the endpoint without it sends neither
- * (a missing `connections` is *unknown*, not *none*).
+ * book at a time. `connections` and `oauth` say how many apps are connected to it through OAuth and where the OAuth server is.
  */
 export interface ServerMcpStatus {
   bookId: string;
@@ -928,7 +515,7 @@ export type PauseAutopilotMode = AutopilotPauseMode | "cancel";
 
 export type StartAutopilotRequest = StartOptions & { force?: boolean };
 export type PauseAutopilotRequest = { mode: PauseAutopilotMode };
-/** The body of `PUT /api/v1/books/:id/autopilot/options`: at least one of the settings that can change while a run goes on (`longRetry` only for a server that announces `SERVER_FEATURE_AUTOPILOT_RETRY`, `resumeAfterRestart` only for one that announces `SERVER_FEATURE_AUTOPILOT_AUTO_RESUME`). */
+/** The body of `PUT /api/v1/books/:id/autopilot/options`: at least one of the settings that can change while a run goes on. */
 export type UpdateAutopilotOptionsRequest = AutopilotLiveOptions;
 /**
  * The body of `PUT /api/v1/books/:id/autopilot/rules/:index`: the new text of the rule at that index of `state.constraints`, and the text the
@@ -1045,8 +632,6 @@ export interface ServerIdentityCheck {
   /** This runtime cannot verify Ed25519 signatures (only the fingerprint can be compared). */
   unsupported?: boolean;
   fingerprint: string;
-  /** Whether the server speaks an API this engine supports: reported, never thrown, so the host decides how to say it. */
-  compatibility: ServerCompatibility;
 }
 
 /**
@@ -1055,7 +640,6 @@ export interface ServerIdentityCheck {
  */
 export async function verifyServerIdentity(info: ServerInfo, nonce: string): Promise<ServerIdentityCheck> {
   if (!info.publicKey || !info.signature || !info.fingerprint || info.nonce !== nonce) throw new Error("The personal server did not prove its identity.");
-  const compatibility = serverCompatibility(info);
   const subtle = globalThis.crypto.subtle;
   const keyBytes = base64Bytes(info.publicKey);
   const digest = new Uint8Array(await subtle.digest("SHA-256", keyBytes));
@@ -1065,11 +649,11 @@ export async function verifyServerIdentity(info: ServerInfo, nonce: string): Pro
   try {
     key = await subtle.importKey("spki", keyBytes, { name: "Ed25519" }, false, ["verify"]);
   } catch {
-    return { verified: false, unsupported: true, fingerprint, compatibility };
+    return { verified: false, unsupported: true, fingerprint };
   }
   const valid = await subtle.verify({ name: "Ed25519" }, key, base64Bytes(info.signature), new TextEncoder().encode(serverIdentityMessage(nonce, info.serverId, info.publicKey)));
   if (!valid) throw new Error("The personal server's identity signature is not valid.");
-  return { verified: true, fingerprint, compatibility };
+  return { verified: true, fingerprint };
 }
 
 export type { AutopilotSnapshot };

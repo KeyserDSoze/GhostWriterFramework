@@ -14,7 +14,7 @@ const { AutopilotSession, TASK_EXECUTORS, createAutopilotState, defaultDirector,
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const GOLDEN = new URL("./fixtures/latin-golden.json", import.meta.url);
 
 function reply(json, extra = {}) {
@@ -45,7 +45,7 @@ async function runSession(store, ai, { brief, options = {}, hostLabel = "test", 
   const events = [];
   const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel, retryDelayMs: 0, ...(now ? { now } : {}) });
   session.subscribe((event) => events.push(event));
-  await session.start({ brief, options: { maxReaders: 2, pauseAfterPlan: false, ...options } });
+  await session.start({ brief, options: { maxReaders: 2, ...options } });
   await session.waitForIdle();
   return { session, events, state: stateOf(store) };
 }

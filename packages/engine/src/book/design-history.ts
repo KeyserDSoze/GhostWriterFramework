@@ -1,26 +1,21 @@
 import type { BookFileChange } from "./store.js";
 
 /**
- * The versions of the Synopsis and the Bible (Phase 4 of #108): a snapshot of their files kept in the book (`history/design/<when>-<why>.json`), made when the author
- * approves a design, before the proposals of «Review and complete» are applied, before a restore, when a run of the design begins (#131), and whenever the author asks. A version is restored only as a proposal:
- * what would change, file by file, is shown first (`designRestore`), and the restore is one commit that first keeps the files as they are now in a version of their own.
- * The journal of the Synopsis (`outline/changes.yml`) is history itself: it is never in a version, and never restored. Pure.
+ * The versions of the Synopsis and the Bible (Phase 4 of #108): a snapshot of their files kept in the book (`history/design/<when>-<why>.json`), made before a draft
+ * replaces an entry («Use the draft»), before a restore, and whenever the author asks. A version is restored only as a proposal: what would change, file by file, is
+ * shown first (`designRestore`), and the restore is one commit that first keeps the files as they are now in a version of their own. The journal of the Synopsis
+ * (`outline/changes.yml`) is history itself: it is never in a version, and never restored. Pure.
  */
 
 export const DESIGN_HISTORY_DIR = "history/design";
 
-/**
- * Why a version was made: the author approved a design, «Review and complete» was about to apply its proposals, a restore was about to replace the files, the author
- * asked, or a run of the design (a design, «Review and complete», a review on request) was about to begin: the Synopsis the author had, which the end of the run is compared with.
- */
-export type DesignSnapshotReason = "approved" | "proposals" | "restore" | "request" | "run";
-export const DESIGN_SNAPSHOT_REASONS: readonly DesignSnapshotReason[] = ["approved", "proposals", "restore", "request", "run"];
+/** Why a version was made: something was about to replace the files (a draft used in place of an entry, a restore), or the author asked. */
+export type DesignSnapshotReason = "restore" | "request";
+export const DESIGN_SNAPSHOT_REASONS: readonly DesignSnapshotReason[] = ["restore", "request"];
 
 export interface DesignSnapshot {
   at: string;
   reason: DesignSnapshotReason;
-  /** The design run it belongs to (`AutopilotDesign.startedAt`), when it was made for one. */
-  run?: string;
   /** The files, by path, with their content. */
   files: Record<string, string>;
 }
@@ -39,7 +34,7 @@ export function designSnapshotPath(at: string, reason: DesignSnapshotReason): st
 }
 
 /** The change that keeps a version of the files given (only the Synopsis and the Bible of them), or `null` when there is none of them or they are too large. */
-export function designSnapshotChange(files: Iterable<{ path: string; content: string }>, input: { at: string; reason: DesignSnapshotReason; run?: string }): BookFileChange | null {
+export function designSnapshotChange(files: Iterable<{ path: string; content: string }>, input: { at: string; reason: DesignSnapshotReason }): BookFileChange | null {
   const kept: Record<string, string> = {};
   let size = 0;
   for (const file of [...files].sort((left, right) => left.path.localeCompare(right.path))) {
@@ -48,7 +43,7 @@ export function designSnapshotChange(files: Iterable<{ path: string; content: st
     size += file.content.length;
   }
   if (!Object.keys(kept).length || size > DESIGN_SNAPSHOT_MAX_CHARS) return null;
-  const snapshot = { type: "design-snapshot", version: 1, at: input.at, reason: input.reason, ...(input.run ? { run: input.run } : {}), files: kept };
+  const snapshot = { type: "design-snapshot", version: 1, at: input.at, reason: input.reason, files: kept };
   return { path: designSnapshotPath(input.at, input.reason), content: `${JSON.stringify(snapshot, null, 1)}\n`, expectedHash: null };
 }
 
@@ -69,7 +64,7 @@ export function readDesignSnapshot(content: string | null | undefined): DesignSn
   if (record.files && typeof record.files === "object" && !Array.isArray(record.files)) {
     for (const [path, text] of Object.entries(record.files as Record<string, unknown>)) if (isDesignFile(path) && typeof text === "string") files[path] = text;
   }
-  return { at: record.at, reason, ...(typeof record.run === "string" && record.run ? { run: record.run } : {}), files };
+  return { at: record.at, reason, files };
 }
 
 /** What restoring a version does to one file: it comes back (`added`: the book has it no longer), it goes (`removed`: it came after the version), or it changes. */

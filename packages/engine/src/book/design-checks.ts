@@ -3,9 +3,9 @@ import { designChecks, designFindingText, type DesignCheckCanon, type DesignChec
 
 /**
  * The checks of a design that came after the first ones (`designChecks` in `./design.ts` runs them all, and the findings they make are the same kind): what the reader is
- * told too early, what is planted and never paid, who knows what and when, where and when the story puts someone, and what the files name that the canon does not have. Pure
- * and deterministic: they read the Synopsis entries (their `design`), the ledgers of the secrets, the timeline events and the threads of `bible/threads.md`, and say what does
- * not hold together, with where. Findings, never blockers: the design run tells them to the director, the Bible and the Studio show them, a review uses them as evidence.
+ * told too early, who knows what and when, where and when the story puts someone, and what the files name that the canon does not have. Pure and deterministic: they read
+ * the Synopsis entries (their `design`), the ledgers of the secrets and the timeline events, and say what does not hold together, with where. Findings, never blockers: the
+ * Bible and the Studio show them, a review uses them as evidence. The threads of `bible/threads.md` are the narrative network's to check (`checkNarrativeGraph`).
  *
  * `designFindings` is every check of a design (the first ones and these); `findingText` tells any finding. These are what the autopilot, the Bible, the Studio and the tools use.
  *
@@ -13,7 +13,6 @@ import { designChecks, designFindingText, type DesignCheckCanon, type DesignChec
  * - `hint-too-explicit`: a clue before the reveal names the secret outright (its title), or the entry spells it out in its events or scenes.
  * - `character-acts-on-secret`: a character who has not learned a secret yet acts on it or speaks of it in a chapter (whatever the point of view); only on stage with the
  *   secret in the chapter is a lighter finding.
- * - `thread-without-payoff`, `thread-payoff-before-setup`, `thread-out-of-range`: a thread of `bible/threads.md` planted and never paid, paid before it is planted, or beyond the last chapter.
  * - `timeline-date-mismatch`: a timeline event anchored to a chapter whose design puts it at another date; `timeline-order`: events, or chapters, in an order their dates contradict.
  * - `character-in-two-places`: two chapters at the same time with the same character in two different places.
  * - `unknown-secret`: an entry names a secret the book does not have; `unknown-character` of a secret (its holders, who learns it) or of a timeline event (its participants).
@@ -137,7 +136,6 @@ function thresholdOf(secret: DesignCheckSecret): number | undefined {
 export function extraDesignChecks(input: DesignCheckInput, done: readonly DesignFinding[]): DesignFinding[] {
   const findings: DesignFinding[] = [];
   const chapters = [...input.chapters].sort((left, right) => left.number - right.number);
-  const last = input.lastChapter ?? chapters.reduce((highest, chapter) => Math.max(highest, chapter.number), 0);
   const early = new Set(done.filter((finding) => finding.code === "knowledge-before-learning").map((finding) => `${finding.chapter}:${finding.secret?.slug}`));
 
   for (const secret of input.secrets) {
@@ -198,19 +196,6 @@ export function extraDesignChecks(input: DesignCheckInput, done: readonly Design
       for (const match of line.matchAll(/secret:([a-z0-9][a-z0-9-_]*)/gi)) if (!slugs.has(match[1])) unknown.add(match[1]);
     }
     for (const name of [...unknown].sort()) findings.push({ code: "unknown-secret", severity: "warning", chapter: chapter.number, name });
-  }
-
-  // The threads of setup and payoff.
-  for (const thread of input.threads ?? []) {
-    if (thread.status === "dropped") continue;
-    const subject = { id: thread.id, title: thread.title };
-    const setup = thread.setup?.chapter;
-    const payoff = thread.payoff?.chapter;
-    if (setup !== undefined && payoff === undefined && thread.status === "open") findings.push({ code: "thread-without-payoff", severity: "warning", thread: subject, chapter: setup });
-    if (setup !== undefined && payoff !== undefined && payoff < setup) findings.push({ code: "thread-payoff-before-setup", severity: "warning", thread: subject, chapter: payoff, other: setup });
-    if (last) {
-      for (const chapter of [setup, payoff]) if (chapter !== undefined && chapter > last) findings.push({ code: "thread-out-of-range", severity: "warning", thread: subject, chapter, other: last });
-    }
   }
 
   // The timeline: the events against the chapters they are anchored to, and the dates in their order.
@@ -291,7 +276,6 @@ export function extraFindingText(finding: DesignFinding, language: string): stri
   const chapter = finding.chapter ?? 0;
   const other = finding.other ?? 0;
   const secret = finding.secret ? `«${finding.secret.title}»` : "";
-  const thread = finding.thread ? `«${finding.thread.title}»` : "";
   const event = finding.event ? `«${finding.event.title}»` : "";
   const quote = finding.excerpt ? ` (${it ? "dice" : "it says"}: «${finding.excerpt}»)` : "";
   switch (finding.code) {
@@ -303,12 +287,6 @@ export function extraFindingText(finding: DesignFinding, language: string): stri
       return finding.severity === "warning"
         ? (it ? `Nel capitolo ${chapter} ${finding.name} agisce sul segreto ${secret} o ne parla, ma lo scopre solo nel capitolo ${other}${quote}.` : `In chapter ${chapter} ${finding.name} acts on the secret ${secret} or speaks of it, but only learns it in chapter ${other}${quote}.`)
         : (it ? `Il capitolo ${chapter} ha in scena ${finding.name} e parla del segreto ${secret}, che ${finding.name} scopre solo nel capitolo ${other}: verifica che non ne sappia nulla${quote}.` : `Chapter ${chapter} has ${finding.name} on stage and speaks of the secret ${secret}, which ${finding.name} only learns in chapter ${other}: check that they know nothing of it${quote}.`);
-    case "thread-without-payoff":
-      return it ? `Il filo ${thread} è preparato nel capitolo ${chapter} e non ha una chiusura: nessun capitolo lo risolve.` : `The thread ${thread} is set up in chapter ${chapter} and has no payoff: no chapter pays it off.`;
-    case "thread-payoff-before-setup":
-      return it ? `Il filo ${thread} si chiude nel capitolo ${chapter}, prima di essere preparato (capitolo ${other}).` : `The thread ${thread} is paid off in chapter ${chapter}, before it is set up (chapter ${other}).`;
-    case "thread-out-of-range":
-      return it ? `Il filo ${thread} indica il capitolo ${chapter}, dopo l'ultimo capitolo del libro (${other}).` : `The thread ${thread} names chapter ${chapter}, after the last chapter of the book (${other}).`;
     case "timeline-date-mismatch":
       return it ? `L'evento ${event} della cronologia, ancorato al capitolo ${chapter}, ha una data diversa dal tempo del capitolo${quote}.` : `The timeline event ${event}, anchored to chapter ${chapter}, has another date than the time of the chapter${quote}.`;
     case "timeline-order":

@@ -127,7 +127,7 @@ test("the changes of a series are grouped by what the autopilot does about each,
 
 const STATE = "autopilot/state.json";
 const NOW = "2026-01-01T00:00:00.000Z";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 
 /** A book the autopilot wrote to the end: three chapters, each approved (so frozen) and with the entry the autopilot wrote for it. */
 async function finishedBook() {

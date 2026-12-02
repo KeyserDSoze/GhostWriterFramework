@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 import * as core from "../dist/annotations/index.js";
 import { MemoryBookStore } from "../dist/testing/index.js";
-import { clock, finishedBook, folder, insights, newSession, run, scene, stateOf, votingAi } from "./review-fakes.mjs";
+import { finishedBook, folder, insights, newSession, run, scene, stateOf, votingAi } from "./review-fakes.mjs";
 
 // The notes of the author as the input of the autopilot (reason `annotations`): the open notes of the chapters it closed are rewritten scene by scene as they ask, the chapters
 // are reviewed again, and each note it answered is closed as handled by the autopilot, with what it did. The chapters of the author's are held back unless included.
 
-const { RevisionCampaignError, createAnnotationsCampaign, readAnnotationNotes, annotationInstruction, serverSupportsAnnotations, CAMPAIGN_FEATURES, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS } = engine;
+const { RevisionCampaignError, readAnnotationNotes, annotationInstruction } = engine;
 
 const AT = "2026-01-01T00:00:00.000Z";
 const ids = ["a-mi4k2000-aaaaaa", "a-mi4k3000-bbbbbb", "a-mi4k4000-cccccc", "a-mi4k5000-dddddd"];
@@ -127,14 +127,4 @@ test("cancelling ends the chapters that wait and writes nothing about the notes"
   assert.equal(result.campaign, null);
   assert.equal(notesOf(store, 1).find((entry) => entry.id === ids[0]).status, "open");
   assert.equal(stateOf(store).annotationRuns, undefined, "a campaign that never began leaves no record");
-});
-
-test("a campaign of annotations is also the author's to ask of a personal server that says it can", () => {
-  assert.equal(SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, "autopilot-annotations");
-  assert.equal(CAMPAIGN_FEATURES.annotations, "autopilot-annotations");
-  assert.equal(serverSupportsAnnotations({ features: ["autopilot", "autopilot-annotations"] }), true);
-  assert.equal(serverSupportsAnnotations({ features: ["autopilot"] }), false);
-  assert.equal(serverSupportsAnnotations(null), false);
-  assert.equal(typeof createAnnotationsCampaign, "function");
-  void clock;
 });

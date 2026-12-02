@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 
-// The checks of a design that came after the first ones: what is told too early, threads without a payoff, who knows what and when, the timeline, a character in two
-// places at once, the names the canon does not have; and the spoiler check on written text.
+// The checks of a design that came after the first ones: what is told too early, who knows what and when, the timeline, a character in two places at once, the
+// names the canon does not have; and the spoiler check on written text. The threads are the narrative network's to check (`checkNarrativeGraph`).
 
 const { compareStoryDates, designFindings, findingText, readSecretLedger, secretKeywords, spoilerChecks, storyDate } = engine;
 const designChecks = designFindings;
@@ -64,21 +64,6 @@ test("a character who has not learned a secret acts on it or speaks of it in any
   // A holder knows it from the start.
   const holder = { ...wreck, holders: ["character:elio"] };
   assert.deepEqual(only(base({ chapters, secrets: [holder] }), "character-acts-on-secret"), []);
-});
-
-test("a thread planted and never paid, paid before it is planted, or beyond the last chapter is a finding; a thread given up on purpose, or paid, is not", () => {
-  const threads = [
-    { id: "t-1", title: "The lamp", setup: { chapter: 2, note: "" }, status: "open" },
-    { id: "t-2", title: "The letter", setup: { chapter: 6, note: "" }, payoff: { chapter: 3, note: "" }, status: "paid" },
-    { id: "t-3", title: "The key", setup: { chapter: 4, note: "" }, payoff: { chapter: 20, note: "" }, status: "open" },
-    { id: "t-4", title: "The dog", setup: { chapter: 1, note: "" }, status: "dropped" },
-    { id: "t-5", title: "The song", setup: { chapter: 1, note: "" }, payoff: { chapter: 12, note: "" }, status: "paid" },
-  ];
-  const found = designChecks(base({ threads })).filter((finding) => finding.thread);
-  assert.deepEqual(found.map((finding) => [finding.code, finding.thread.id, finding.chapter]), [["thread-without-payoff", "t-1", 2], ["thread-payoff-before-setup", "t-2", 3], ["thread-out-of-range", "t-3", 20]]);
-  assert.match(designFindingText(found[0], "en"), /The thread «The lamp» is set up in chapter 2 and has no payoff/);
-  assert.match(designFindingText(found[1], "it"), /prima di essere preparato/);
-  assert.match(designFindingText(found[2], "en"), /after the last chapter of the book \(12\)/);
 });
 
 test("dates are read only in forms that cannot be misread, and compared at the precision both have", () => {
@@ -180,13 +165,12 @@ test("a secret with no chapter that reveals it, or one revealed in the first cha
 
 // ─── What is read from a book ───────────────────────────────────────────────
 
-test("the checks read a real book: the timeline events with their chapters and dates, the threads, the secrets with their truth, and the text of the written chapters", async () => {
+test("the checks read a real book: the timeline events with their chapters and dates, the secrets with their truth, and the text of the written chapters", async () => {
   const { MemoryBookStore, seedBookFiles } = await import("../dist/testing/index.js");
   const store = new MemoryBookStore({
     ...seedBookFiles({ chapters: 0, title: "The Glass Harbor" }),
     "secrets/the-wreck.md": "---\ntype: secret\nid: secret:the-wreck\ntitle: The wreck of the Aurora\nreveal_in: chapter:005-the-reveal\nholders: [character:keeper]\n---\n\nThe keeper scuttled the Aurora himself, to hide the smuggled silver beneath the lighthouse.\n",
     "timelines/events/storm.md": "---\ntype: timeline-event\nid: timeline-event:storm\ntitle: The great storm\ndate: 1348-03-15\nparticipants: [Elio]\nreveal_in: chapter:002-the-pier\n---\n\nThe storm.\n",
-    "bible/threads.md": "---\ntype: bible\nid: bible:threads\nthreads:\n  - id: t-001\n    title: The lamp\n    setup: { chapter: 2 }\n---\n",
     "chapters/002-the-pier/chapter.md": "---\ntype: chapter\nid: chapter:002-the-pier\nnumber: 2\ntitle: The pier\n---\n\n# The pier\n",
     "chapters/002-the-pier/001-dinner.md": "---\ntype: paragraph\nid: paragraph:002-the-pier:001-dinner\nchapter: chapter:002-the-pier\nnumber: 1\ntitle: Dinner\n---\n\nTam said it plainly. The keeper scuttled the Aurora himself, to hide the smuggled silver beneath the lighthouse.\n",
     "chapters/005-the-reveal/chapter.md": "---\ntype: chapter\nid: chapter:005-the-reveal\nnumber: 5\ntitle: The reveal\n---\n\n# The reveal\n",
@@ -195,7 +179,6 @@ test("the checks read a real book: the timeline events with their chapters and d
   const snapshot = await engine.loadBookSnapshot(store);
   const events = await engine.loadTimelineEvents(store, snapshot);
   assert.deepEqual(events, [{ slug: "storm", title: "The great storm", date: "1348-03-15", participants: ["Elio"], chapter: 2 }]);
-  assert.deepEqual((await engine.loadThreads(store)).map((thread) => [thread.id, thread.setup.chapter]), [["t-001", 2]]);
   const written = await engine.loadWrittenChapters(store, snapshot);
   assert.deepEqual(written.map((chapter) => chapter.number), [2, 5]);
   assert.match(written[0].text, /scuttled the Aurora/);
@@ -207,12 +190,4 @@ test("the checks read a real book: the timeline events with their chapters and d
   assert.deepEqual(found.map((finding) => [finding.chapter, finding.other]), [[2, 5]], "chapter 2 is before the reveal, chapter 5 is the reveal");
   assert.deepEqual((await engine.spoilerFindingsOfChapter(store, snapshot, written[0])).map((finding) => finding.chapter), [2]);
   assert.deepEqual(await engine.spoilerFindingsOfChapter(store, snapshot, written[1]), []);
-});
-
-test("a server announces that it respects the locked decisions with the feature `bible-decisions`; an older one, or an odd answer, says no", () => {
-  assert.equal(engine.SERVER_FEATURE_BIBLE_DECISIONS, "bible-decisions");
-  assert.equal(engine.serverSupportsDecisions({ features: ["autopilot", "bible-decisions"] }), true);
-  assert.equal(engine.serverSupportsDecisions({ features: ["autopilot", "autopilot-design"] }), false);
-  assert.equal(engine.serverSupportsDecisions(null), false);
-  assert.equal(engine.serverSupportsDecisions({ features: 7 }), false);
 });

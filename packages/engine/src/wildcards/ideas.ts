@@ -23,7 +23,7 @@ export function wildcardStableId(text: string): string {
 
 export type WildcardRecordKind = "idea" | "finding";
 
-/** What a consultation was about: a passage, a scene, a chapter, the book, the plan of a design run, or a conversation (Brainstorming). */
+/** What a consultation was about: a passage, a scene, a chapter, the book, the plan of the book, or a conversation (Brainstorming). */
 export type WildcardTargetKind = "selection" | "paragraph" | "chapter" | "book" | "plan" | "conversation";
 export const WILDCARD_TARGET_KINDS: readonly WildcardTargetKind[] = ["selection", "paragraph", "chapter", "book", "plan", "conversation"];
 

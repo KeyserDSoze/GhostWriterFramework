@@ -1,28 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { designArchitectSystem } from "../dist/autopilot/prompts.js";
-import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
-// The Brainstormer of a design run (`brainstormer.md`): a profile like the director's (a personality, a boldness, what it refuses), read softly, kept by the author, and used by
-// the steps of a design run that generate and revise (the foundation, the design of the chapters); a file that cannot be read stops a design run, and no other.
+// The Brainstormer (`brainstormer.md`): a profile like the director's (a personality, a boldness, what it refuses), read softly and kept by the author.
 
 const {
-  AutopilotSession,
   BRAINSTORMER_FILE,
   brainstormerBoldnessBand,
   brainstormerBoldnessText,
   brainstormerPrompt,
   defaultBrainstormer,
-  loadBrainstormerProfile,
-  parseAutopilotState,
   parseBrainstormer,
   serializeBrainstormer,
-  writeOutlineBrief,
 } = engine;
-
-const clock = () => new Date("2026-11-28T09:00:00.000Z");
-const IDEA = "A harbor town built on glass hides a lie that the tide will tell.";
 
 test("the default brainstormer speaks the language of the book and has a middle boldness", () => {
   const english = defaultBrainstormer("en");
@@ -102,77 +92,4 @@ test("the prompt says who the brainstormer is, how bold, what it prefers and wha
   // The band a host says of a boldness is the one the prompt asks for: one table.
   assert.deepEqual([1, 3, 4, 6, 7, 8, 9, 10].map(brainstormerBoldnessBand), ["prudent", "prudent", "balanced", "balanced", "daring", "daring", "breaking", "breaking"]);
   assert.deepEqual([1, 3, 4, 6, 7, 8, 9, 10].map((value) => brainstormerBoldnessText(value).split(":")[0]), ["keep to what the genre and the author's idea expect", "keep to what the genre and the author's idea expect", "balance", "balance", "dare", "dare", "break the expected", "break the expected"]);
-});
-
-test("the system prompt of a design run's architect has the role of the brainstormer and, when there is one, its profile; a book without the file has the default profile", async () => {
-  assert.match(designArchitectSystem("en", null), /you are the brainstormer of a writers' room/);
-  assert.doesNotMatch(designArchitectSystem("en", null), /Boldness/);
-  assert.match(designArchitectSystem("it", "Brainstormer: Ada. Audace."), /Brainstormer: Ada\. Audace\.$/);
-  const store = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
-  assert.equal((await loadBrainstormerProfile(store, "en")).name, "The Brainstormer");
-  await store.commit([{ path: "brainstormer.md", content: "---\nname: Ada\nboldness: 9\n---\n\nNotes", expectedHash: null }], "profile");
-  const loaded = await loadBrainstormerProfile(store, "en");
-  assert.deepEqual([loaded.name, loaded.boldness], ["Ada", 9]);
-});
-
-async function describedBook(files = {}) {
-  const store = new MemoryBookStore({ ...seedBookFiles({ chapters: 0, title: "The Glass Harbor" }), ...files });
-  await writeOutlineBrief(store, { idea: IDEA, genre: "mystery", audience: "adults", wordsPerScene: 200 });
-  return store;
-}
-
-async function design(store, ai, start = { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false } }) {
-  const events = [];
-  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock });
-  session.subscribe((event) => events.push(event));
-  await session.start(start);
-  await session.waitForIdle();
-  return { events, state: parseAutopilotState(store.files.get("autopilot/state.json")) };
-}
-
-test("a design run writes the foundation and the chapters in the voice of the brainstormer of the book", async () => {
-  const store = await describedBook({ "brainstormer.md": "---\nname: Ada\npersona: A noir novelist with no patience for the obvious.\nboldness: 9\navoid:\n  - The butler\n---\n\nStart from the ending." });
-  const ai = createFakeAutopilotAi();
-  const { state } = await design(store, ai);
-  assert.equal(state.status, "paused", state.lastError?.message);
-  const asked = ai.calls.filter((call) => call.json?.name === "design_concept" || call.json?.name === "chapter_design");
-  assert.deepEqual(asked.map((call) => call.json.name), ["design_concept", "chapter_design"]);
-  for (const call of asked) {
-    assert.match(call.system, /you are the brainstormer of a writers' room/);
-    assert.match(call.system, /Brainstormer: Ada\. A noir novelist with no patience for the obvious\./);
-    assert.match(call.system, /Boldness: 9\/10 — break the expected/);
-    assert.match(call.system, /- The butler/);
-    assert.match(call.system, /Start from the ending\./);
-  }
-  // The director and the readers keep their own voices.
-  const review = ai.calls.find((call) => call.json?.name === "design_review");
-  assert.doesNotMatch(review.system, /Brainstormer: Ada/);
-});
-
-test("without a brainstormer.md the default profile writes the design, and a run that does not design never reads the file", async () => {
-  const store = await describedBook();
-  const ai = createFakeAutopilotAi();
-  await design(store, ai);
-  assert.match(ai.calls[0].system, /Brainstormer: The Brainstormer\. A curious and daring co-author/);
-  assert.match(ai.calls[0].system, /Boldness: 6\/10 — balance/);
-
-  // A run that writes: even a broken file stops nothing, and no prompt of it mentions the brainstormer.
-  const plain = await describedBook({ "brainstormer.md": "---\nboldness: [x\n---\n" });
-  const quiet = createFakeAutopilotAi({ chapters: 1, scenes: 1, words: 40 });
-  const { state } = await design(plain, quiet, { options: { readers: false, readersOnPlan: false, pauseAfterPlan: false, specialists: false } });
-  assert.notEqual(state.status, "waiting-author", state.message);
-  assert.ok(quiet.calls.every((call) => !/Brainstormer:/.test(call.system)));
-});
-
-test("a brainstormer.md that cannot be read as written stops a design run before anything is spent, and the message names the file", async () => {
-  const store = await describedBook({ "brainstormer.md": "---\nboldness: very bold\n---\n\nNotes" });
-  const ai = createFakeAutopilotAi();
-  const { state, events } = await design(store, ai);
-  assert.equal(state.status, "waiting-author");
-  assert.equal(ai.calls.length, 0, "nothing was spent");
-  assert.match(state.message, /Correct this profile before resuming/);
-  assert.match(state.message, /brainstormer\.md: boldness «very bold» is not a number from 1 to 10/);
-  const problems = events.find((event) => event.type === "insight" && event.code === "profileProblems");
-  assert.match(problems.detail, /brainstormer\.md/);
-  assert.equal(store.files.get("brainstormer.md").includes("very bold"), true, "the file is never replaced by the defaults");
 });

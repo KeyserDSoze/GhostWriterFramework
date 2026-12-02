@@ -228,7 +228,7 @@ test("a run whose chapters are judged differently, one approved at once and anot
 test("a book that was stopped after three of its eight chapters and resumed: the estimate counts only the rest, kind by kind, in the calls and in the tokens", async () => {
   const shape = { brief: { idea: IDEA, targetChapters: 8, scenesPerChapter: 2, wordsPerScene: 700 }, options: { readers: true, maxReaders: 3, readersOnPlan: true, specialists: true } };
   const ai = scriptedAi({ scenes: 2, words: 700, realistic: true });
-  const firstPart = await runBook({ brief: shape.brief, options: shape.options, ai, start: { brief: { idea: IDEA, ...shape.brief }, options: { pauseAfterPlan: false, ...shape.options }, limits: { chapters: 3 } } });
+  const firstPart = await runBook({ brief: shape.brief, options: shape.options, ai, start: { brief: { idea: IDEA, ...shape.brief }, options: { ...shape.options }, limits: { chapters: 3 } } });
   assert.equal(firstPart.state.status, "paused");
   const done = ai.calls.length;
   const progress = estimateProgressFromState(firstPart.state);

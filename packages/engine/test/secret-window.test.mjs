@@ -6,7 +6,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, SECRET_RULES_MAX_CHARS, SECRET_WINDOW_CHAPTERS, loadBookSnapshot, parseAutopilotState, readBody, referencedChapterNumber, secretRules } = engine;
 
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const chapterRef = (number) => `chapter:${String(number).padStart(3, "0")}-ch`;
 
 /** The rules as the engine wrote them before they were windowed: every secret, with its truth. */

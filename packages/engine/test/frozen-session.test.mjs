@@ -9,7 +9,7 @@ const { AutopilotSession, loadBookSnapshot, parseAutopilotState, parseMarkdown }
 // ─── E4b-F4: what a host can do outside a run (and during one), and the server's contract ───────────────────────────────
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const clock = () => new Date("2026-01-01T00:00:00.000Z");
 const ONE = "chapters/001-chapter-title-1";
 
@@ -143,7 +143,7 @@ test("the author freezes a chapter by hand, and unfreezes it", async () => {
   await assert.rejects(session.freezeChapter("404-nowhere"), (error) => error.code === "chapter_not_found");
 });
 
-test("the client of the personal server speaks the frozen routes, and a server says whether it has them", async () => {
+test("the client of the personal server speaks the frozen routes", async () => {
   const log = [];
   const fetch = async (input, init = {}) => {
     const url = new URL(input);
@@ -163,11 +163,6 @@ test("the client of the personal server speaks the frozen routes, and a server s
     { method: "POST", path: "/api/v1/books/my%20book/chapters/003-the-storm/freeze", body: { frozen: true } },
     { method: "POST", path: "/api/v1/books/my%20book/chapters/003-the-storm/freeze", body: { frozen: false } },
   ]);
-  assert.equal(engine.SERVER_FEATURE_AUTOPILOT_FROZEN, "autopilot-frozen");
-  assert.equal(engine.serverSupportsFrozenChapters({ features: ["autopilot-frozen"] }), true);
-  assert.equal(engine.serverSupportsFrozenChapters({ features: ["autopilot-rules"] }), false);
-  assert.equal(engine.serverSupportsFrozenChapters(null), false);
-  assert.equal(engine.serverSupportsFrozenChapters({ features: "autopilot-frozen" }), false);
 });
 
 test("a state with pending reviews, a frozen question and the new revision fields is read back as it was; nonsense is dropped", () => {

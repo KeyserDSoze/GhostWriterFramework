@@ -15,7 +15,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AiProviderError, AutopilotSession, LAST_ERROR_CODES, normalizeAutopilotState, parseAutopilotState, summarizeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BRIEF = { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 };
 
 function scripted(script, options = {}) {

@@ -8,7 +8,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 
 const { AutopilotSession, AiReplyRejectedError, MemoryAiCallStore, parseAutopilotState } = engine;
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BOOK = { brief: { idea: "A harbor town.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 const USAGE = { inputTokens: 100, outputTokens: 50, cachedInputTokens: 0 };
 const CALL_EVENTS = new Set(["call-started", "call-ended"]);
@@ -365,7 +365,7 @@ test("a 1,200-chapter book run with a small budget keeps its records within the 
     files,
     calls: counted.store,
     extra: { callsBudgetBytes: budget },
-    options: { options: { ...FAST, chaptersPerRun: 12 }, limits: { steps: 128 } },
+    options: { brief: { idea: "A harbor town." }, options: { ...FAST, chaptersPerRun: 12 }, limits: { steps: 128 } },
   });
   const elapsed = performance.now() - started;
   assert.equal(state.plan.chapters.length, 1200, "the whole book is planned");

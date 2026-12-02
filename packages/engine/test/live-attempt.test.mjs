@@ -214,7 +214,7 @@ test("the name of an integration is said as the author wrote it, cleaned of the 
 // ─── Through the real client, runner and session ────────────────────────────
 
 const CAPABILITIES = ["autopilot", "director", "reader-evaluation", "reader-evaluation-summary", "review", "simple-tasks"];
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BOOK = { brief: { idea: "A harbor town.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 /** A route of Alpha then Beta for every capability the run asks with. */

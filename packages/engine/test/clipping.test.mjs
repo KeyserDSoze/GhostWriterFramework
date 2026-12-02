@@ -6,7 +6,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
 const { AutopilotSession, askDirector, clipMiddle, markedChapterText, parseAutopilotState, sceneCharacterLimit } = engine;
 
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const MARKER = "[…]";
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 

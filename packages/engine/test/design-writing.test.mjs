@@ -5,17 +5,14 @@ import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBo
 
 // What the writing autopilot reads of the design of the book (Phase 5 of #108, item 3 of #125): the design of each chapter in the plan of its scenes, its writing, the
 // specialists and the director's review; the ledgers of the secrets as the spoiler guards of each chapter; the rules of the world and the themes of the Bible; the entries
-// around a chapter in full; and a design that binds when the author approved it (or wrote it).
+// around a chapter in full; and a design that binds when the entry is the author's.
 
 const {
   chapterSpoilerGuards,
   chapterDesignBlock,
-  designApproved,
   neighbourEntriesSection,
   otherEntriesSection,
-  readDesignApproval,
   parseAutopilotState,
-  parseMarkdown,
   renderMarkdown,
   readOutlineChapter,
   serializeOutlineChapter,
@@ -84,26 +81,36 @@ test("the spoiler guards of a chapter: what the reader knows by then, who knows 
   assert.match(tight, /more secrets far from this chapter not listed/);
 });
 
-test("the design of a chapter binds when it is the author's or the author approved it; one the design run proposed is followed unless the story contradicts it", () => {
+test("the design of a chapter binds when the entry is the author's; one the autopilot wrote is followed unless the story contradicts it", () => {
   const design = { goal: "Mira finds the crack.", scenes: ["The dive", "The shard"], cliffhanger: true, notes: "Keep it cold." };
   const author = { number: 4, intact: false, design };
-  assert.equal(chapterDesignBlock(author, false), [
+  assert.equal(chapterDesignBlock(author), [
     "THE DESIGN OF CHAPTER 4 (the author's: it binds the chapter; write what it plans):",
     "Narrative goal: Mira finds the crack.",
     "Planned scenes:\n- The dive\n- The shard",
     "Cliffhanger: yes",
     "Notes for the ghostwriter: Keep it cold.",
   ].join("\n"));
-  assert.match(chapterDesignBlock({ ...author, intact: true }, true), /^THE DESIGN OF CHAPTER 4 \(approved by the author: it binds the chapter/);
-  assert.match(chapterDesignBlock({ ...author, intact: true }, false), /^THE DESIGN OF CHAPTER 4 \(proposed by the design run, not approved yet: follow it unless the story so far contradicts it\)/);
-  assert.equal(chapterDesignBlock({ number: 4, intact: false }, true), "");
-  const approval = readDesignApproval({ design_approved: { at: "2026-11-28T06:00:00.000Z", run: "2026-11-27T10:00:00.000Z" } });
-  assert.deepEqual(approval, { at: "2026-11-28T06:00:00.000Z", run: "2026-11-27T10:00:00.000Z" });
-  assert.equal(readDesignApproval({ design_approved: "yes" }), null);
-  assert.equal(designApproved(approval, { design: { startedAt: "2026-11-27T10:00:00.000Z" } }), true);
-  assert.equal(designApproved(approval, { design: { startedAt: "2026-11-28T01:00:00.000Z" } }), false, "the approval of another design run");
-  assert.equal(designApproved(approval, null), true);
-  assert.equal(designApproved(null, null), false);
+  assert.match(chapterDesignBlock({ ...author, intact: true }), /^THE DESIGN OF CHAPTER 4 \(proposed by the autopilot, not the author's: follow it unless the story so far contradicts it\):\nNarrative goal: Mira finds the crack\./);
+  assert.equal(chapterDesignBlock({ number: 4, intact: false }), "");
+  assert.equal(chapterDesignBlock(author, 40).length <= 40 + "THE DESIGN OF CHAPTER 4 (the author's: it binds the chapter; write what it plans):\n".length, true, "the design is cut to the characters asked");
+});
+
+test("an approval written in the description binds nothing: the design of an entry binds the writing only when the entry is the author's", async () => {
+  const design = { goal: "Mira finds the crack.", events: ["The dive"] };
+  const files = seedBookFiles({ chapters: 0 });
+  files["outline/book.md"] = engine.serializeOutlineBook({ body: "A harbor town built on glass hides a lie.", origin: "author", frontmatter: { design_approved: { at: "2026-11-28T06:00:00.000Z", run: "2026-11-27T10:00:00.000Z" } } });
+  files[entryPath(1)] = serializeOutlineChapter({ number: 1, title: "The dive", body: "Mira dives.", design, origin: "autopilot", digest: await engine.outlineEntryDigest({ title: "The dive", body: "Mira dives.", design }) });
+  files[entryPath(2)] = serializeOutlineChapter({ number: 2, title: "The shard", body: "Mira finds the shard.", design, origin: "author" });
+  const store = new MemoryBookStore(files);
+  const snapshot = await engine.loadBookSnapshot(store);
+  const outline = engine.OutlineReader.of(store, snapshot);
+  const state = { concept: { done: true, generated: false, secrets: [] }, plan: null };
+  const theirs = await engine.chapterWritingContext({ store, snapshot, outline, state }, 1, "write");
+  assert.match(theirs.sections[0], /^THE DESIGN OF CHAPTER 1 \(proposed by the autopilot, not the author's: follow it unless the story so far contradicts it\)/);
+  const hers = await engine.chapterWritingContext({ store, snapshot, outline, state }, 2, "write");
+  assert.match(hers.sections[0], /^THE DESIGN OF CHAPTER 2 \(the author's: it binds the chapter; write what it plans\)/);
+  assert.equal(theirs.designed && hers.designed, true);
 });
 
 test("the entries around a chapter: the one before and the one after in full, the others as a line each, the nearest kept first", () => {
@@ -118,26 +125,56 @@ test("the entries around a chapter: the one before and the one after in full, th
   assert.doesNotMatch(others, /^30\. /m, "the farthest is what a tight budget leaves out");
 });
 
-/** A book designed by the design run (two chapters), with its secret's ledger, the rules of the world and the themes. */
-async function designedBook() {
-  const store = new MemoryBookStore(seedBookFiles({ chapters: 0, title: "The Glass Harbor" }));
+/**
+ * A described book of two chapters whose Synopsis entries have a design (the author's, or the autopilot's that nobody touched), with a secret's ledger, the rules of the
+ * world and the themes; its plan approved and its planning gates crossed.
+ */
+async function designedBook(origin) {
+  const files = seedBookFiles({ chapters: 0, title: "The Glass Harbor" });
+  for (const number of [1, 2]) {
+    const entry = {
+      number,
+      title: `Chapter Title ${number}`,
+      body: `Summary of chapter ${number}.`,
+      design: {
+        goal: `Goal of chapter ${number}.`,
+        events: [`Event ${number}`],
+        scenes: [`Scene A of chapter ${number}`, `Scene B of chapter ${number}`],
+        next: `Sets up chapter ${number + 1}.`,
+        ending: `Chapter ${number} ends on a door closing.`,
+        cliffhanger: number === 1,
+      },
+    };
+    files[entryPath(number)] = serializeOutlineChapter({ ...entry, origin, ...(origin === "autopilot" ? { digest: await engine.outlineEntryDigest(entry) } : {}) });
+  }
+  files["characters/mira-vale.md"] = renderMarkdown({ type: "character", id: "character:mira-vale", name: "Mira Vale" }, "# Mira Vale\n\nA stubborn young glassmaker.");
+  files["secrets/the-wall-is-failing.md"] = renderMarkdown({
+    type: "secret",
+    id: "secret:the-wall-is-failing",
+    title: "The Wall Is Failing",
+    holders: ["character:orrin-hale"],
+    ...engine.secretLedgerFrontmatter({
+      learnedBy: [{ character: "character:mira-vale", chapter: 2 }],
+      readerKnows: [{ chapter: 1, note: "Something is wrong with the sea wall." }],
+      clues: [{ chapter: 1, note: "Salt water in the cellar." }],
+      redHerrings: [{ chapter: 1, note: "The storms are blamed." }],
+      consequences: ["The town turns on the council"],
+    }),
+    known_from: "chapter:002-chapter-title-2",
+    reveal_in: "chapter:002-chapter-title-2",
+  }, "# The Wall Is Failing\n\nThe sea wall cracked years ago.");
+  files["bible/themes.md"] = engine.serializeBibleThemes({ themes: ["truth", "inheritance"], tone: "Melancholic, tense" });
+  files["bible/world.md"] = engine.serializeBibleWorld({ rules: ["Glass is the only trade that matters"] });
+  const store = new MemoryBookStore(files);
   await writeOutlineBrief(store, { idea: "A harbor town built on glass hides a lie that the tide will tell.", genre: "mystery", audience: "adults", wordsPerScene: 200 });
-  const ai = createFakeAutopilotAi();
-  const state = await run(store, ai, { design: { chapters: 2 }, options: { readersOnPlan: false, pauseAfterPlan: false, readers: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } });
-  assert.equal(state.design.outcome, "target", state.lastError?.message);
+  const state = await run(store, createFakeAutopilotAi(), { options: { readersOnPlan: false, readers: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } });
+  assert.equal(state.plan?.approved, true, state.lastError?.message);
   await acknowledgePlanning(store, state);
   return { store, state };
 }
 
-function approve(store, run) {
-  const path = "outline/book.md";
-  const document = parseMarkdown(store.files.get(path));
-  store.files.set(path, renderMarkdown({ ...document.frontmatter, design_approved: { at: "2026-11-28T07:00:00.000Z", run } }, document.body));
-}
-
-test("an approved design reaches every step that writes a chapter: its design, its spoiler guards and the rules of the world, in the scenes, the writing, the specialists and the director", async () => {
-  const { store, state } = await designedBook();
-  approve(store, state.design.startedAt);
+test("the design of the author's entry reaches every step that writes a chapter: its design, its spoiler guards and the rules of the world, in the scenes, the writing, the specialists and the director", async () => {
+  const { store } = await designedBook("author");
   const ai = createFakeAutopilotAi();
   const written = await run(store, ai, { limits: { chapters: 1 }, options: { readers: false } });
   assert.notEqual(written.status, "error", written.lastError?.message);
@@ -145,7 +182,7 @@ test("an approved design reaches every step that writes a chapter: its design, i
   for (const label of ["autopilot:scenes:1", "autopilot:write:1.1", "autopilot:specialists:1", "autopilot:director-review:1"]) {
     const asked = call(label);
     assert.ok(asked, label);
-    assert.match(asked.user, /THE DESIGN OF CHAPTER 1 \(approved by the author: it binds the chapter; write what it plans\):\nNarrative goal: Goal of chapter 1\./, label);
+    assert.match(asked.user, /THE DESIGN OF CHAPTER 1 \(the author's: it binds the chapter; write what it plans\):\nNarrative goal: Goal of chapter 1\./, label);
     assert.match(asked.user, /Planned scenes:\n- Scene A of chapter 1\n- Scene B of chapter 1/, label);
     assert.match(asked.user, /SPOILER GUARDS FOR CHAPTER 1 \(from the ledgers of the secrets: they bind\):\n- «The Wall Is Failing»: HIDDEN until chapter 2: do not reveal it here\./, label);
     assert.match(asked.user, /Clues to plant here: Salt water in the cellar\.\n  Red herrings to plant here: The storms are blamed\./, label);
@@ -160,18 +197,18 @@ test("an approved design reaches every step that writes a chapter: its design, i
   assert.match(call("autopilot:director-review:1").user, /Judge the chapter against its design, the spoiler guards and the rules of the world/);
 });
 
-test("a design nobody approved is followed as a proposal, the reveal chapter is told so, and a book without a design is asked what it always was", async () => {
-  const { store } = await designedBook();
+test("the design of an entry the autopilot wrote is followed as a proposal, the reveal chapter is told so, and a book without a design is asked what it always was", async () => {
+  const { store } = await designedBook("autopilot");
   const ai = createFakeAutopilotAi();
   await run(store, ai, { limits: { chapters: 2 }, options: { readers: false, specialists: false } });
   const scenes = ai.calls.filter((entry) => entry.label.startsWith("autopilot:scenes:"));
-  assert.match(scenes[0].user, /THE DESIGN OF CHAPTER 1 \(proposed by the design run, not approved yet: follow it unless the story so far contradicts it\)/);
+  assert.match(scenes[0].user, /THE DESIGN OF CHAPTER 1 \(proposed by the autopilot, not the author's: follow it unless the story so far contradicts it\)/);
   assert.match(scenes[1].user, /«The Wall Is Failing»: revealed to the reader in THIS chapter\.[\s\S]*Consequences to set in motion: The town turns on the council/);
-  assert.match(scenes[1].user, /THE CHAPTER BEFORE IN THE SYNOPSIS — Chapter 1 «Chapter Title 1»:\nSummary of chapter 1\.\nMain events:\n- Event 1\nSets up for later chapters: Sets up chapter 2\.\nEnding: Chapter 1 ends on a door closing\.\nCliffhanger: yes/);
+  assert.match(scenes[1].user, /THE CHAPTER BEFORE IN THE SYNOPSIS — Chapter 1 «Chapter Title 1»:\nSummary of chapter 1\.[\s\S]*Main events:\n- Event 1\nSets up for later chapters: Sets up chapter 2\.\nEnding: Chapter 1 ends on a door closing\.\nCliffhanger: yes/);
   // A book of the author's without designs, secrets or a Bible: none of it.
   const plain = new MemoryBookStore(seedBookFiles({ chapters: 2 }));
   const plainAi = createFakeAutopilotAi();
-  const planned = await run(plain, plainAi, { brief: { idea: "A plain book.", wordsPerScene: 200 }, options: { readers: false, specialists: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } });
+  const planned = await run(plain, plainAi, { brief: { idea: "A plain book.", wordsPerScene: 200 }, options: { readers: false, specialists: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 1 } } } } });
   await acknowledgePlanning(plain, planned);
   await run(plain, plainAi, { limits: { chapters: 1 }, options: { readers: false, specialists: false } });
   const asked = plainAi.calls.find((entry) => entry.label === "autopilot:scenes:1");
@@ -182,7 +219,7 @@ test("a design nobody approved is followed as a proposal, the reveal chapter is 
 test("a replan after a change of the design carries the design forward: the new entry's design is in the request, and what the reply leaves out of the plan the design says", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 3 }));
   const ai = createFakeAutopilotAi();
-  const first = await run(store, ai, { brief: { idea: "A book.", wordsPerScene: 200 }, options: { pauseAfterPlan: true } });
+  const first = await run(store, ai, { brief: { idea: "A book.", wordsPerScene: 200 }, options: {} });
   assert.equal(stateOf(store).plan.approved, true);
   await acknowledgePlanning(store, first);
   // The author designs chapter 3 in the Synopsis: its entry changes, and nothing of it is written.
@@ -218,7 +255,7 @@ test("the plan reads the entries of its batch with their designs, and the chapte
   for (let number = 1; number <= 24; number += 1) files[entryPath(number)] = serializeOutlineChapter({ number, title: `Entry ${number}`, body: `${"Long text of the entry. ".repeat(40)}End of ${number}.`, ...(number === 2 ? { design: { ending: "On the pier." } } : {}), origin: "author" });
   const store = new MemoryBookStore(files);
   const ai = createFakeAutopilotAi();
-  await run(store, ai, { brief: { idea: "A long book.", wordsPerScene: 200 }, options: { pauseAfterPlan: true, readersOnPlan: false } });
+  await run(store, ai, { brief: { idea: "A long book.", wordsPerScene: 200 }, options: { readersOnPlan: false } });
   const plans = ai.calls.filter((call) => call.label === "autopilot:plan");
   assert.ok(plans.length >= 2, `${plans.length}`);
   assert.match(plans[0].user, /Chapter 2 «Entry 2»:\n(Long text of the entry\. )+End of 2\.\nIts design:\nEnding: On the pier\./, "an entry of the batch is whole, with its design");

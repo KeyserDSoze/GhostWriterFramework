@@ -264,7 +264,7 @@ test("the new kind is in the closed list and is read from a file, and the other 
   assert.equal(engine.AUTOPILOT_ERROR_KINDS.length, 15);
 });
 
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 test("a run whose only model cannot call a function stops at once as a configuration problem, with nothing sent and nothing retried", async () => {

@@ -13,4 +13,3 @@ export * from "./checks.js";
 export * from "./visibility.js";
 export * from "./impact.js";
 export * from "./delta.js";
-export * from "./threads-view.js";

@@ -8,7 +8,7 @@ import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFile
 // it never loops, and it is extended only when the author adds chapter entries to the outline.
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const clock = () => new Date("2026-01-01T00:00:00.000Z");
 
 /** The brief of an older state, as it was saved: the two counts the engine no longer reads. */

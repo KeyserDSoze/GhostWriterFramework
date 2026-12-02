@@ -28,7 +28,7 @@ const {
 } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 const KINDS = ["network", "auth", "rate_limit", "timeout", "truncated", "refused", "conflict", "budget", "limit", "profile", "locked_decision", "config", "provider", "progress", "unknown"];
 
@@ -109,7 +109,7 @@ const CASES = [
   ["a prompt no context window holds", () => new AiPromptTooLargeError("The prompt is larger than the context window.", 9000, 4000), "limit"],
   ["a fallback the privacy setting blocks", () => new AiFallbackBlockedError("The fallback was not used."), "refused"],
   ["no model routed to the task", () => new AiUnavailableError("autopilot"), "refused"],
-  ["the planner selected the same unfinished work again", () => new AutopilotNoProgressError("design-finding-solutions", "design-finding-solutions::::findings:a-0123abcd", 3), "progress"],
+  ["the planner selected the same unfinished work again", () => new AutopilotNoProgressError("plan", "plan:1:::", 3), "progress"],
   ["Tools only is on and no model can call a function", () => new AiToolsRequiredError("None of the models can call a function. Nothing was sent.", ["m"]), "config"],
   ["the same, as another host's copy of the error knows it", () => Object.assign(new Error("None of the models can call a function."), { name: "AiToolsRequiredError" }), "config"],
   ["a reply that was rejected", () => new AiReplyRejectedError("The concept was rejected: the field \"storyDesign\" is missing."), "provider"],

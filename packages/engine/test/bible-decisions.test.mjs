@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 
-// The decisions of a book (a log, locked by the author only), its open questions, its threads of setup and payoff: read softly, written in order, told to the agents
-// and checked against what an edit would change, without a model.
+// The decisions of a book (a log, locked by the author only) and its open questions: read softly, written in order, told to the agents and checked against
+// what an edit would change, without a model; and every file of the Bible refused, rather than read as empty, when it cannot be trusted.
 
 const {
   BIBLE_DECISIONS_FILE,
@@ -16,15 +16,14 @@ const {
   lockedDecisions,
   openQuestions,
   readBibleDecisions,
-  readBibleThreads,
   requireBibleDecisions,
   requireBibleThemes,
-  requireBibleThreads,
   requireBibleWorld,
+  requireNarrativeThreads,
   serializeBibleDecisions,
   serializeBibleThemes,
-  serializeBibleThreads,
   serializeBibleWorld,
+  serializeNarrativeThreads,
   setDecisionStatus,
 } = engine;
 
@@ -83,19 +82,19 @@ test("a tool may read malformed decisions softly, but trusted consumers and ever
   assert.ok(readBibleDecisions(malformed).problems.length > 0);
   assert.throws(() => requireBibleDecisions(malformed), /Correct the frontmatter of bible\/decisions\.md/);
   assert.throws(() => serializeBibleDecisions({ decisions: [] }, malformed), /Correct the frontmatter of bible\/decisions\.md/);
-  assert.throws(() => requireBibleThreads(malformed), /Correct the frontmatter of bible\/threads\.md/);
-  assert.throws(() => serializeBibleThreads({ threads: [] }, malformed), /Correct the frontmatter of bible\/threads\.md/);
+  assert.throws(() => requireNarrativeThreads(malformed), /Correct the frontmatter of bible\/threads\.md/);
+  assert.throws(() => serializeNarrativeThreads({ threads: [] }, malformed), /Correct the frontmatter of bible\/threads\.md/);
   assert.throws(() => serializeBibleThemes({ themes: [] }, malformed), /Correct the frontmatter of bible\/themes\.md/);
   assert.throws(() => serializeBibleWorld({ rules: [] }, malformed), /Correct the frontmatter of bible\/world\.md/);
 
   const badDecision = "---\ndecisions:\n  - not-a-decision\n---\n";
-  const badThread = "---\nthreads:\n  - not-a-thread\n---\n";
+  const badThread = "---\nschema_version: 2\nthreads:\n  - not-a-thread\n---\n";
   const badThemes = "---\nthemes: { truth: true }\ntone: [tense]\n---\n";
   const badWorld = "---\nrules: { time: cannot-repeat }\n---\n";
   assert.throws(() => requireBibleDecisions(badDecision), /a decision is not a mapping/);
   assert.throws(() => serializeBibleDecisions({ decisions: [] }, badDecision), /a decision is not a mapping/);
-  assert.throws(() => requireBibleThreads(badThread), /thread is not a mapping/);
-  assert.throws(() => serializeBibleThreads({ threads: [] }, badThread), /thread is not a mapping/);
+  assert.throws(() => requireNarrativeThreads(badThread), /thread is not a mapping/);
+  assert.throws(() => serializeNarrativeThreads({ threads: [] }, badThread), /thread is not a mapping/);
   assert.throws(() => requireBibleThemes(badThemes), /themes must be a list or text/);
   assert.throws(() => serializeBibleThemes({ themes: [] }, badThemes), /themes must be a list or text/);
   assert.throws(() => requireBibleWorld(badWorld), /rules must be a list or text/);
@@ -209,36 +208,6 @@ test("a conflict is told in English and in Italian, with the decision and what t
   const [unlock] = decisionConflicts([{ path: BIBLE_DECISIONS_FILE, before: FILE, after: null }], value);
   assert.match(decisionConflictText(unlock, "en"), /only the author unlocks/);
   assert.match(decisionConflictText(unlock, "it"), /solo l'autore/);
-});
-
-test("the threads of setup and payoff are read softly, but a writer refuses malformed items", () => {
-  const file = `---
-type: bible
-id: bible:threads
-threads:
-  - id: t-001
-    title: The keeper's lamp
-    setup: { chapter: 2, note: It is lit at noon. }
-    payoff: { chapter: "chapter:012-the-light", note: It goes out. }
-    status: paid
-  - id: t-002
-    title: The letter
-    setup: { chapter: 4 }
-  - id: t-003
-  - id: t-001
-    title: Twice
----
-
-Notes.
-`;
-  const { value, problems } = readBibleThreads(file);
-  assert.deepEqual(value.threads.map((thread) => [thread.id, thread.status, thread.setup?.chapter, thread.payoff?.chapter]), [["t-001", "paid", 2, 12], ["t-002", "open", 4, undefined]]);
-  assert.equal(value.notes, "Notes.");
-  assert.equal(problems.length, 2, problems.join(" | "));
-  assert.throws(() => serializeBibleThreads(value, file), /thread t-001 appears twice/);
-  const valid = file.replace("\n  - id: t-003\n  - id: t-001\n    title: Twice", "");
-  assert.deepEqual(readBibleThreads(serializeBibleThreads(value, valid)).value.threads, value.threads);
-  assert.deepEqual(readBibleThreads(null).value.threads, []);
 });
 
 test("the keys of a decision and of a question that the format does not manage are kept when the file is written again (saga exceptions, overrides)", async () => {

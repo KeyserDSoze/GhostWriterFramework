@@ -12,6 +12,11 @@ export function isPlannedChapterWritten(chapter: Pick<PlannedChapter, "status" |
   return chapter.imported === true || chapter.status === "done" || chapter.scenes.some((scene) => scene.status !== "planned");
 }
 
+/** The chapters of the plan the autopilot has written prose for (the author's own, `imported`, do not count). */
+export function chaptersWrittenByAutopilot(state: Pick<AutopilotState, "plan">): number[] {
+  return (state.plan?.chapters ?? []).filter((chapter) => !chapter.imported && isPlannedChapterWritten(chapter)).map((chapter) => chapter.number);
+}
+
 /** The decision being carried out, when one is: the autopilot works on one change at a time. */
 export function startedReview(state: Pick<AutopilotState, "pendingReviews">): PendingFrozenReview | undefined {
   return state.pendingReviews?.find((entry) => entry.started);

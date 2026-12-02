@@ -8,7 +8,7 @@ const { AutopilotSession, NarrariumServerClient, ServerSentEventParser, createFe
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BOOK = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 function fakeClock(start = Date.parse("2026-02-01T08:00:00.000Z")) {

@@ -7,7 +7,7 @@ import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFile
 const { AutopilotSession, chapterNumberFromSlug, createAutopilotState, loadBookSnapshot, normalizeBrief, normalizeOptions, parseAutopilotState, serializeAutopilotState, slugToTitle } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 
 function stateOf(store) {
   return parseAutopilotState(store.files.get(STATE));
@@ -521,7 +521,7 @@ function newSession(store, ai, extra = {}) {
 async function planBook(chapters, { ai = createFakeAutopilotAi(), options = {}, files = seedBookFiles({ chapters }) } = {}) {
   const store = new MemoryBookStore(files);
   const { session, events } = newSession(store, ai);
-  await session.start({ brief: { idea: "x", wordsPerScene: 300 }, options: { ...FAST, pauseAfterPlan: true, ...options } });
+  await session.start({ brief: { idea: "x", wordsPerScene: 300 }, options: { ...FAST, ...options }, manualPlanning: true });
   await session.waitForIdle();
   return { store, ai, session, events, state: stateOf(store) };
 }
@@ -667,7 +667,7 @@ test("a director who asks for changes on chapters 5 and 45 of a 60-chapter plan 
   const store = new MemoryBookStore(seedBookFiles({ chapters: 60 }));
   holder.store = store;
   const { session } = newSession(store, ai, { hooks });
-  await session.start({ brief: { idea: "x", targetChapters: 60, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  await session.start({ brief: { idea: "x", targetChapters: 60, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   await session.waitForIdle();
   const state = stateOf(store);
   assert.equal(state.status, "paused", state.lastError?.message);
@@ -721,7 +721,7 @@ test("resuming after an interruption between two batches continues with the next
   const ai = createFakeAutopilotAi();
   const { session } = newSession(store, ai, { hooks });
   holder.session = session;
-  await session.start({ brief: { idea: "x", targetChapters: 60, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  await session.start({ brief: { idea: "x", targetChapters: 60, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   await session.waitForIdle();
   let state = stateOf(store);
   assert.equal(state.status, "paused");
@@ -742,7 +742,7 @@ test("a batch that fails is asked again on resume and nothing before it is", asy
   const store = new MemoryBookStore(seedBookFiles({ chapters: 60 }));
   const ai = createFakeAutopilotAi({ failOn: { call: 3, error: new engine.AiProviderError("The provider refused the request.", 400, false) } });
   const { session } = newSession(store, ai);
-  await session.start({ brief: { idea: "x", targetChapters: 60, scenesPerChapter: 1 }, options: { ...FAST, pauseAfterPlan: true } });
+  await session.start({ brief: { idea: "x", targetChapters: 60, scenesPerChapter: 1 }, options: FAST, manualPlanning: true });
   await session.waitForIdle();
   let state = stateOf(store);
   assert.equal(state.status, "error");
@@ -815,7 +815,7 @@ test("raising the target of a finished 25-chapter book to 70 plans batches 20, 2
   const mark = ai.calls.length;
   events.length = 0;
   for (const [path, content] of Object.entries(outlineEntryFiles(70))) if (!store.files.has(path)) store.files.set(path, content);
-  await session.start({ options: { ...FAST, pauseAfterPlan: true } });
+  await session.start({ options: FAST, manualPlanning: true });
   await session.waitForIdle();
   const state = stateOf(store);
   assert.equal(state.status, "paused", state.lastError?.message);
@@ -857,7 +857,7 @@ test("a state written by an older engine, with notes pending and no batch list, 
   const hooks = { afterCommit: async ({ task }) => { if (task.kind === "plan") holder.plans.push(stateOf(holder.store).plan); } };
   const ai = createFakeAutopilotAi();
   const { session } = newSession(store, ai, { hooks });
-  await session.start({ options: { ...FAST, pauseAfterPlan: true } });
+  await session.start({ options: FAST, manualPlanning: true });
   await session.waitForIdle();
   const saved = stateOf(store);
   assert.equal(saved.status, "paused", saved.lastError?.message);
@@ -887,7 +887,7 @@ test("a book of 150 chapters is planned, written, closed and resumed by a real r
   const ai = createFakeAutopilotAi({ words: 120, scenes: 1 });
   const { session, events } = newSession(store, ai);
   const brief = { idea: "A harbor town.", targetChapters: 150, scenesPerChapter: 1, wordsPerScene: 200 };
-  const options = { readers: false, specialists: false, readersOnPlan: false, pauseAfterPlan: false, pauseAfterEachChapter: false };
+  const options = { readers: false, specialists: false, readersOnPlan: false, pauseAfterEachChapter: false };
   const started = performance.now();
   await session.start({ brief, options: { ...options, chaptersPerRun: 75 } });
   await session.waitForIdle();

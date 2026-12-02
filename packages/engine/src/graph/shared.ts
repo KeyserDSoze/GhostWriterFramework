@@ -40,7 +40,7 @@ export function isRefId(id: string): boolean {
 export interface RefReadOptions {
   /** The kinds the reference may name (its last segment, or its repository when it has no segment). */
   kinds?: readonly RefKind[];
-  /** A bare number is a chapter (`7` → `chapter:7`), as the older files say it. */
+  /** A bare number is a chapter (`7` → `chapter:7`). */
   allowNumber?: boolean;
 }
 
@@ -300,19 +300,6 @@ export function nextSequentialId(prefix: string, ids: readonly string[]): string
     return match ? Math.max(most, Number(match[1])) : most;
   }, 0);
   return `${prefix}-${String(highest + 1).padStart(3, "0")}`;
-}
-
-/** A short, stable fingerprint of a text (two 32-bit FNV-1a hashes in base 36): the same text, the same value, on every host. */
-export function stableHash(text: string): string {
-  let first = 0x811c9dc5;
-  let second = 0x9747b28c;
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    first = Math.imul(first ^ code, 0x01000193) >>> 0;
-    second = Math.imul(second ^ code, 0x5bd1e995) >>> 0;
-    second = (second ^ (second >>> 15)) >>> 0;
-  }
-  return `${first.toString(36)}${second.toString(36)}`;
 }
 
 /** A text as a quote is looked for in it: the same characters, whatever the spacing and the line breaks. */

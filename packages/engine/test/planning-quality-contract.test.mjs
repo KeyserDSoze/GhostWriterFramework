@@ -31,10 +31,10 @@ async function finishPlanning(instance, state) {
 test("planning has versioned CAS gates; ordinary Resume never clears an approved plan waiting for the author", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const run = session(store);
-  assert.equal(engine.createAutopilotState(NOW()).options.pauseAfterPlan, false, "the explicit Planning gate replaces the hidden plan-only pause by default");
+  assert.equal("pauseAfterPlan" in engine.createAutopilotState(NOW()).options, false, "the explicit Planning gates are the only stop after the plan: there is no hidden plan-only pause");
   await run.session.start({
     brief: { idea: "A harbor on glass.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 150 },
-    options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: true, review: { quality: lowQuality() } },
+    options: { readers: false, readersOnPlan: false, specialists: false, review: { quality: lowQuality() } },
   });
   await run.session.waitForIdle();
   let state = run.state();
@@ -68,20 +68,30 @@ test("planning has versioned CAS gates; ordinary Resume never clears an approved
   assert.equal(state.options.review.quality.chapter.directorMinimum, 1, "an explicit policy wins over the strict default");
 });
 
-test("a design persists Synopsis consolidation before plan approval, and a normal start crosses neither", async () => {
-  const store = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
+test("the Synopsis gate opens with the approved plan, before the plan gate, and a normal start crosses neither", async () => {
+  // Nothing but an approved plan makes the Synopsis wait for the author: a key of an older state is no part of the model.
+  const unplanned = engine.createAutopilotState(NOW(), { idea: "A lighthouse remembers every visitor." });
+  unplanned.concept = { done: true, generated: false, secrets: [] };
+  unplanned.plan = { chapters: [{ number: 1, title: "One", slug: "001-one", summary: "One.", goal: "Arrive.", pov: [], keyEvents: [], reveals: [], status: "planned", scenes: [] }], approved: false, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
+  unplanned.design = { startedAt: NOW().toISOString(), chapters: 1, rounds: [], endedAt: NOW().toISOString(), outcome: "target" };
+  engine.reconcilePlanningGates(unplanned, NOW().toISOString());
+  assert.equal(unplanned.planning, undefined, "a Synopsis waits for the author only once its plan is approved");
+  assert.equal(engine.pendingPlanningGate(unplanned), undefined);
+
+  const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const run = session(store);
   await run.session.start({
-    brief: { idea: "A lighthouse remembers every visitor.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 150 },
-    design: { chapters: 1 },
-    options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: lowQuality() } },
+    brief: { idea: "A lighthouse remembers every visitor.", wordsPerScene: 150 },
+    options: { readers: false, readersOnPlan: false, specialists: false, review: { quality: lowQuality() } },
   });
   await run.session.waitForIdle();
   let state = run.state();
+  assert.equal(state.plan.approved, true);
   const synopsis = state.planning.gates["synopsis-consolidated"];
   const planGate = state.planning.gates["plan-approved"];
   assert.ok(synopsis && planGate);
-  assert.equal(state.design.endedAt.length > 0, true);
+  assert.equal(engine.pendingPlanningGate(state).kind, "synopsis-consolidated", "the Synopsis is asked first");
+  assert.equal(run.events.filter((event) => event.type === "run-ended").at(-1).code, "planningGate");
 
   await run.session.acknowledgePlanningGate({ gate: "synopsis-consolidated", revision: synopsis.revision, contentDigest: synopsis.contentDigest });
   await run.session.start();
@@ -126,16 +136,13 @@ test("strict chapter quality waits at the limit, keeps a baseline, accepts a cus
     readers: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
     wildcards: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" },
   });
-  assert.equal(engine.asksReviewQuality({ quality: { version: 1 } }), true);
-  assert.equal(engine.serverSupportsPlanningGates({ features: ["autopilot-planning-gates"] }), true);
-  assert.equal(engine.serverSupportsPlanningGates({ features: ["autopilot-review-policy"] }), false, "an old review-policy server cannot safely accept strict quality");
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi();
   const run = session(store, ai);
   await run.session.start({
     brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 150 },
     options: {
-      readers: true, maxReaders: 1, readersOnPlan: false, specialists: false, pauseAfterPlan: false,
+      readers: true, maxReaders: 1, readersOnPlan: false, specialists: false,
       review: {
         maxRounds: 1,
         quality: {
@@ -191,7 +198,7 @@ test("configured wildcards are actual rating participants, not advisory-only roo
   await run.session.start({
     brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 120 },
     options: {
-      readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false,
+      readers: false, readersOnPlan: false, specialists: false,
       review: {
         maxRounds: 1,
         quality: {
@@ -225,7 +232,7 @@ test("a book-only wildcard policy still schedules the selected voters during cha
   await run.session.start({
     brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 120 },
     options: {
-      readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false,
+      readers: false, readersOnPlan: false, specialists: false,
       review: {
         maxRounds: 1,
         quality: {
@@ -252,7 +259,7 @@ test("a whole-book score below its target is waiting-author and can be explicitl
   await run.session.start({
     brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 120 },
     options: {
-      readers: true, maxReaders: 1, readersOnPlan: false, specialists: false, pauseAfterPlan: false,
+      readers: true, maxReaders: 1, readersOnPlan: false, specialists: false,
       review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 9, readers: { averageMinimum: 8, participantMinimum: 8, requiredCount: "all" } } } },
     },
   });
@@ -279,7 +286,7 @@ test("Director, Brainstormer and Evaluation Style select custom per-book variant
   const directorId = "director:custom:strict";
   const brainstormerId = "brainstormer:custom:structural";
   const styleId = "evaluation-style:custom:literary";
-  const files = selectedBook(seedBookFiles({ chapters: 0 }), {
+  const files = selectedBook(seedBookFiles({ chapters: 1 }), {
     director_profile: directorId,
     brainstormer_profile: brainstormerId,
     evaluation_style: styleId,
@@ -311,22 +318,20 @@ test("Director, Brainstormer and Evaluation Style select custom per-book variant
   assert.equal(style.criticalEvaluation.name, "critical_evaluation");
   assert.match(engine.evaluationStyleBlock(style), /critical_evaluation: Apply the critical method/);
   assert.match(engine.evaluationStyleBlock(style), /Critique every convenience/);
-  const designRun = session(store);
-  await designRun.session.start({
+  const planRun = session(store);
+  await planRun.session.start({
     brief: { idea: "A rigid harbor redesign.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 120 },
-    design: { chapters: 1 },
-    options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: lowQuality() } },
+    options: { readers: false, readersOnPlan: false, specialists: false, review: { quality: lowQuality() } },
   });
-  await designRun.session.waitForIdle();
-  const designState = designRun.state();
-  const planningParticipants = designState.participation.filter((entry) => entry.target === "planning").flatMap((entry) => entry.participants);
-  assert.ok(planningParticipants.some((entry) => entry.role === "brainstormer" && entry.id === brainstormerId));
+  await planRun.session.waitForIdle();
+  const planState = planRun.state();
+  assert.equal(planState.plan?.approved, true, planState.lastError?.message);
+  const planningParticipants = planState.participation.filter((entry) => entry.target === "planning").flatMap((entry) => entry.participants);
   assert.ok(planningParticipants.some((entry) => entry.role === "director" && entry.id === directorId));
   assert.ok(planningParticipants.some((entry) => entry.role === "evaluation-style" && entry.id === styleId));
   assert.ok(planningParticipants.find((entry) => entry.id === directorId)?.revision, "the selected profile revision is part of the participation record");
-  assert.ok(designRun.ai.calls.some((call) => call.label === "autopilot:plan-review" && call.user.includes("Critique every convenience")));
-  assert.ok(designRun.ai.calls.some((call) => call.label === "autopilot:plan-review" && call.system.includes("Director: Strict Director")));
-  assert.ok(designRun.ai.calls.some((call) => call.label === "autopilot:plan" && call.system.includes("Brainstormer: Structural Brainstormer")));
+  assert.ok(planRun.ai.calls.some((call) => call.label === "autopilot:plan-review" && call.user.includes("Critique every convenience")));
+  assert.ok(planRun.ai.calls.some((call) => call.label === "autopilot:plan-review" && call.system.includes("Director: Strict Director")));
 
   const root = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
   assert.equal((await engine.loadDirectorProfile(root, "en")).id, "director:main");
@@ -352,7 +357,7 @@ test("participation records use the right selected roles and do not list every p
   const run = session(store);
   await run.session.start({
     brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 120 },
-    options: { readers: true, maxReaders: 1, readersOnPlan: false, specialists: true, pauseAfterPlan: false, review: { quality: lowQuality() } },
+    options: { readers: true, maxReaders: 1, readersOnPlan: false, specialists: true, review: { quality: lowQuality() } },
   });
   await run.session.waitForIdle();
   await finishPlanning(run.session, run.state());

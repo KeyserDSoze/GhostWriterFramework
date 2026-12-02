@@ -225,7 +225,7 @@ test("a run whose model refuses its level stops at once, once, saying what to ch
   const events = [];
   const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
   session.subscribe((event) => events.push(event));
-  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
   await session.waitForIdle();
   const state = parseAutopilotState(store.files.get("autopilot/state.json"));
   assert.equal(state.status, "error");

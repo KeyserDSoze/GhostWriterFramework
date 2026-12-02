@@ -4,7 +4,7 @@ import type { AiPort } from "../ai/types.js";
 import { FrozenChapterError, freezeChapterChanges, markReviewedChanges, parseChapterFreeze, unfreezeChapterChanges } from "../book/freeze.js";
 import { writeOutlineBrief } from "../book/outline-brief.js";
 import { OutlineCache, OutlineReader } from "../book/outline.js";
-import { AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE, AUTOPILOT_STATE_FILE, OUTLINE_CHANGES_FILE, type EvaluationTarget } from "../book/paths.js";
+import { AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE, AUTOPILOT_STATE_FILE, type EvaluationTarget } from "../book/paths.js";
 import { SnapshotCache, loadBookSnapshot, type BookSnapshot } from "../book/snapshot.js";
 import { isBookConflictError, type BookFileChange, type BookStore } from "../book/store.js";
 import { askDirector, type AskDirectorResult } from "../director/opinion.js";
@@ -29,15 +29,7 @@ import {
 } from "./frozen.js";
 import { readBrief } from "./brief.js";
 import { createAnnotationsCampaign, readAnnotationNotes, type ReviseAnnotationsInput } from "./annotations.js";
-import { chooseDesignPitch, type DesignPitchChoice } from "./design-alternatives.js";
-import { decideFinding, type FindingDecisionInput } from "./design-coherence.js";
-import { AutopilotDesignError } from "./design.js";
-import { designProposalsChanges, type DesignProposalsDecision, type DesignProposalsResult } from "./design-complete-apply.js";
-import { lockedDecisionConflicts } from "./decisions-guard.js";
 import { acknowledgePlanningGate as applyPlanningAcknowledgement, continueQualityReview as applyQualityContinuation } from "./author-review.js";
-import { decisionConflictText } from "../book/bible.js";
-import { loadDecisions } from "../book/design-load.js";
-import { designSnapshotChange, isDesignFile } from "../book/design-history.js";
 import { RevisionCampaignError, cancelRevisionCampaign, createReviewCampaign, createRevisionCampaign, decideBookCorrections as decideCorrections, recordRevisionCampaign, type BookCorrectionsDecision, type ReviewBookInput, type ReviseChaptersInput, type RevisionCampaignResult } from "./campaign.js";
 import { createModelMemory, type AiModelMemory } from "../ai/memory.js";
 import { applyLiveAttempt, applyLiveProgress, startLive } from "./live.js";
@@ -114,7 +106,7 @@ export const DEFAULT_HEARTBEAT_MS = 30_000;
 
 export interface AutopilotSessionConfig {
   /** @internal */
-  [TESTING_PLANNING_CONTROL]?: { enabled: boolean; preserveDesignStop: boolean; neutralizeQuality: boolean };
+  [TESTING_PLANNING_CONTROL]?: { enabled: boolean; neutralizeQuality: boolean };
   bookId: string;
   store: BookStore;
   ai: AiPort;
@@ -906,71 +898,6 @@ export class AutopilotSession {
     const at = now.toISOString();
     await this.mutate(`Autopilot: rewrite the passages of ${campaign.annotations!.notes.length === 1 ? "1 note" : `${campaign.annotations!.notes.length} notes`}`, (state) => recordRevisionCampaign(state, createAnnotationsCampaign({ ...input, notes }, state, snapshot, now, campaign.id), at, false), { create: false });
     return this.campaignResult();
-  }
-
-  /**
-   * The author chooses the pitch the book is designed from, among the alternatives the design proposed (`DesignWorkflow.alternatives`): the choice is saved at once, and the author
-   * starts the autopilot to go on. Refused with an `AutopilotDesignError`: `no_pitches`, `unknown_pitch`, or `pitch_locked` (the book is designed from a pitch already).
-   */
-  async chooseDesignPitch(input: DesignPitchChoice): Promise<AutopilotState> {
-    if (this.starting) await this.starting.catch(() => undefined);
-    if (this.running) throw new AutopilotBusyError(this.config.hostLabel);
-    const at = this.now().toISOString();
-    return this.mutate("Autopilot: the author chose the pitch", (state) => chooseDesignPitch(state, input, at), { create: false });
-  }
-
-  /**
-   * The author decides about a finding of the analysis of the design: asks the autopilot to fix it, takes it herself, says it is not a problem, or takes the decision back. Saved
-   * at once; a fix is carried out by the design run the author starts next. Refused with an `AutopilotDesignError`: `no_findings`, `unknown_finding`, `not_fixable`, `invalid_request`.
-   */
-  async decideDesignFinding(input: FindingDecisionInput): Promise<AutopilotState> {
-    if (this.starting) await this.starting.catch(() => undefined);
-    if (this.running) throw new AutopilotBusyError(this.config.hostLabel);
-    const at = this.now().toISOString();
-    return this.mutate("Autopilot: the author decided about a finding of the design", (state) => decideFinding(state, input, at), { create: false });
-  }
-
-  /**
-   * Apply what «Review and complete» proposes (#125): the proposals the author chose are written in one commit (`designProposalsChanges`: a field only where the entry still
-   * lacks it, a finding as a note for the ghostwriter of its chapter, a canon entry as a draft), the others are left out, and the journal of the Synopsis records the entries
-   * written, by the autopilot. Refused while a run goes on (`AutopilotBusyError`), and with an `AutopilotDesignError`: `invalid_request`, `no_proposals`, `stale`. Nothing is started.
-   */
-  async applyDesignProposals(decision: DesignProposalsDecision): Promise<DesignProposalsResult> {
-    if (this.starting) await this.starting.catch(() => undefined);
-    if (this.running) throw new AutopilotBusyError(this.config.hostLabel);
-    const { store } = this.config;
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const stored = await readStoredAutopilot(store);
-      assertStoredStateReadable(stored);
-      if (!stored.state) throw new AutopilotDesignError("no_proposals", "No proposal of «Review and complete» waits for a decision.");
-      const snapshot = await loadBookSnapshot(store, this.bookCache);
-      const [entries, journal, decisions] = await Promise.all([OutlineReader.of(store, snapshot, this.outlineCache).chapters(), store.read(OUTLINE_CHANGES_FILE), loadDecisions(store)]);
-      const now = this.now();
-      const language = languageCode(snapshot.book.language);
-      const input = { state: stored.state, decision, entries, snapshot, journal, now, language };
-      let applied = await designProposalsChanges(input);
-      // A locked decision of the author holds what it covers, as in every step of the autopilot: those proposals are left out, and the author is told which and why.
-      const conflicts = await lockedDecisionConflicts(store, decisions, applied.changes);
-      if (conflicts.length) {
-        const held = new Map<string, string>();
-        for (const conflict of conflicts) if (!held.has(conflict.path)) held.set(conflict.path, decisionConflictText(conflict, language));
-        applied = await designProposalsChanges({ ...input, held });
-      }
-      const { state, changes, result } = applied;
-      // The Synopsis and the Bible as they were before are kept as a version of their own, in the same commit: what was applied can be taken back.
-      const before = changes.length ? (await Promise.all([...snapshot.files.keys()].filter(isDesignFile).map((path) => store.read(path)))).filter((file) => file !== null) : [];
-      const version = changes.length ? designSnapshotChange(before, { at: now.toISOString(), reason: "proposals", ...(stored.state.design?.startedAt ? { run: stored.state.design.startedAt } : {}) }) : null;
-      if (version) result.version = version.path;
-      const next = stampState(state, now);
-      try {
-        await store.commit([...(version ? [version] : []), ...changes, stateChange(next, stored.stateHash)], "Autopilot: the author applied the proposals of «Review and complete»");
-        this.emit({ type: "state", state: this.summarize(next) });
-        return result;
-      } catch (error) {
-        if (!isBookConflictError(error) || attempt === 4) throw error;
-      }
-    }
-    throw new Error("Could not apply the proposals.");
   }
 
   /** Cancel the chapters of the campaign that wait (the one being worked finishes): what the reason does with them is its own (`cancel`). Answers as `reviseChapters`. */

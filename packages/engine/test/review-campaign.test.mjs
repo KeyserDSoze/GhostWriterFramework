@@ -312,37 +312,29 @@ test("a state with a review in progress, a held review, its limit and the review
   assert.equal(parseAutopilotState(JSON.stringify({ campaign: { ...campaign, review: { ...review, windowStart: 9 } } })).campaign.review.windowStart, 2, "the window never starts after the round in progress");
 });
 
-test("the client of the personal server sends a review where the server has it, the policy of a run only to a server that knows it, and refuses before sending otherwise", async () => {
+test("the client of the personal server sends a review of the book, the cancel of a campaign and the policy of a run as they were given", async () => {
   const log = [];
-  const makeClient = (features) => new engine.NarrariumServerClient({
+  const client = new engine.NarrariumServerClient({
     baseUrl: "http://127.0.0.1:24242",
     token: "nrs_me",
     fetch: async (input, init = {}) => {
       const url = new URL(input);
-      if (url.pathname === "/api/v1/info") return Response.json({ serverId: "s", name: "Home", version: "0.1.19", protocol: 1, features });
       log.push({ method: init.method ?? "GET", path: url.pathname, body: init.body ? JSON.parse(init.body) : undefined });
+      if (url.pathname === "/api/v1/info") return Response.json({ name: "narrarium-server", apiVersion: 1, serverId: "s", label: "Home", git: false, features: [] });
       return Response.json(url.pathname.endsWith("/review") || url.pathname.endsWith("/campaign") ? { campaign: null, frozen: { mode: "ask", changes: [], pending: [], warnings: [] } } : { state: null });
     },
   });
-  const all = ["autopilot", "autopilot-outline-brief", engine.SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, engine.SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, engine.SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY];
-  const client = makeClient(all);
   const request = { targetScore: 8, maxRounds: 3, readerRounds: 1, budgetLimit: 4 };
   await client.reviewBook("my book", request);
   await client.cancelRevisionCampaign("my book");
   await client.configureAutopilot("my book", { options: { review: { targetScore: 8 } } });
-  assert.deepEqual(log.map((entry) => [entry.method, entry.path]), [["POST", "/api/v1/books/my%20book/autopilot/review"], ["DELETE", "/api/v1/books/my%20book/autopilot/campaign"], ["POST", "/api/v1/books/my%20book/autopilot/configure"]]);
-  assert.deepEqual(log[0].body, request);
-
-  const older = makeClient(["autopilot", "autopilot-outline-brief", engine.SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY]);
-  await assert.rejects(older.reviewBook("my book", request), (error) => error.code === "feature_unavailable" && error.status === 501 && /autopilot-review-book/.test(error.message));
-  await assert.rejects(older.configureAutopilot("my book", { options: { review: { targetScore: 8 } } }), (error) => error.code === "feature_unavailable" && /autopilot-review-policy/.test(error.message));
-  await assert.rejects(older.startAutopilot("my book", { options: { review: { maxRounds: 4 } } }), (error) => error.code === "feature_unavailable");
-  await assert.rejects(older.reviseChapters("my book", { reason: "review-target", chapters: [{ number: 1, mode: "follow" }] }), (error) => error.code === "feature_unavailable" && /autopilot-review-book/.test(error.message), "the feature of the reason");
-  await older.cancelRevisionCampaign("my book");
-  const reviewOnly = makeClient(["autopilot", engine.SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK]);
-  await reviewOnly.cancelRevisionCampaign("my book");
-  await assert.rejects(makeClient(["autopilot"]).cancelRevisionCampaign("my book"), (error) => error.code === "feature_unavailable");
-  assert.equal(log.length, 5, "nothing else was sent");
-  assert.deepEqual([engine.serverSupportsReviewBook(all), engine.serverSupportsReviewPolicy({ features: all }), engine.serverSupportsReviewBook(null), engine.serverSupportsReviewPolicy({ features: ["autopilot"] })], [true, true, false, false]);
-  assert.deepEqual(engine.CAMPAIGN_FEATURES, { "outline-change": "autopilot-outline-apply", "review-target": "autopilot-review-book", annotations: "autopilot-annotations" });
+  await client.startAutopilot("my book", { options: { review: { maxRounds: 4 } } });
+  await client.reviseChapters("my book", { reason: "review-target", chapters: [{ number: 1, mode: "follow" }] });
+  assert.deepEqual(log, [
+    { method: "POST", path: "/api/v1/books/my%20book/autopilot/review", body: request },
+    { method: "DELETE", path: "/api/v1/books/my%20book/autopilot/campaign", body: undefined },
+    { method: "POST", path: "/api/v1/books/my%20book/autopilot/configure", body: { options: { review: { targetScore: 8 } } } },
+    { method: "POST", path: "/api/v1/books/my%20book/autopilot/start", body: { options: { review: { maxRounds: 4 } } } },
+    { method: "POST", path: "/api/v1/books/my%20book/autopilot/campaign", body: { reason: "review-target", chapters: [{ number: 1, mode: "follow" }] } },
+  ], "every request as it was given, and nothing asked before it");
 });

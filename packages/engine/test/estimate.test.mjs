@@ -243,9 +243,9 @@ test("a finished book has nothing left to do, and one that is not judged yet has
   assert.deepEqual(rangeOf(estimate({ ...NOVELLA, progress: { chaptersDone: 40, planned: 40 } }).calls), [1, 1], "more chapters than the book asks for are not a debt");
 });
 
-test("what the run keeps for later changes nothing of the calls: the pause after the plan, the outline the plan fills, the other options", () => {
+test("what the run keeps for later changes nothing of the calls: the outline the plan fills, the pauses, the other options", () => {
   const plain = estimate(NOVELLA);
-  for (const options of [{ pauseAfterPlan: false }, { pauseAfterPlan: true }, { fillOutline: false }, { fillOutline: true }, { pauseAfterEachChapter: true, chaptersPerRun: 3, budgetLimit: 5, syncAfterChapter: false }]) {
+  for (const options of [{ fillOutline: false }, { fillOutline: true }, { pauseAfterEachChapter: true, chaptersPerRun: 3, budgetLimit: 5, syncAfterChapter: false }]) {
     const other = estimate({ ...NOVELLA, options: { ...NOVELLA.options, ...options } });
     assert.deepEqual(other.steps, plain.steps, JSON.stringify(options));
     assert.deepEqual(other.calls, plain.calls);

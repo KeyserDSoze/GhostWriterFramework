@@ -7,7 +7,7 @@ import { MemoryBookStore, createFakeAutopilotAi, outlineEntryFiles, seedBookFile
 const { AutopilotSession, SYNC_MAX_FILE_BYTES, createAutopilotState, defaultDirector, parseAutopilotState, serializeAutopilotState, serializeDirector } = engine;
 
 const STATE = "autopilot/state.json";
-const READERS = { readers: true, maxReaders: 2, readersOnPlan: false, specialists: true, pauseAfterPlan: false };
+const READERS = { readers: true, maxReaders: 2, readersOnPlan: false, specialists: true };
 const brief = (targetChapters) => ({ idea: "x", targetChapters, scenesPerChapter: 1, wordsPerScene: 300 });
 const THREE = { brief: brief(3), options: READERS };
 const ONE = { brief: brief(1), options: READERS };
@@ -218,7 +218,7 @@ test("a chapter never keeps more than thirty rounds: the oldest leave first", as
 test("the rounds of a chapter go on being there when the author raises the number of chapters of the finished book, even for chapters that no longer keep their closing synopsis", async () => {
   const everyone = (count) => Object.fromEntries(Array.from({ length: count }, (_, index) => [index + 1, [["approve", 7 + (index % 3), false]]]));
   const ai = scriptedAi(everyone(7));
-  const options = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+  const options = { readers: false, readersOnPlan: false, specialists: false };
   const { state, session, store } = await run(ai, { brief: brief(6), options });
   assert.equal(state.status, "completed", state.lastError?.message);
   assert.equal(state.plan.chapters[0].storySoFarAtClose, undefined, "chapter 1 no longer keeps the synopsis it saved when it closed");
@@ -368,7 +368,7 @@ test("a long book whose chapters are all judged twice keeps its steps as quick a
     if (event.type === "task-finished" && event.activity.status === "succeeded") finished.push(performance.now());
   });
   const started = performance.now();
-  await session.start({ brief: brief(chapters), options: { readers: false, readersOnPlan: false, specialists: true, pauseAfterPlan: false } });
+  await session.start({ brief: brief(chapters), options: { readers: false, readersOnPlan: false, specialists: true } });
   await session.waitForIdle();
   const state = stateOf(store);
   assert.equal(state.status, "completed", state.lastError?.message);

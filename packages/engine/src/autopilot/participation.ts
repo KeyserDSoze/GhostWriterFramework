@@ -1,29 +1,25 @@
 import { loadGhostwriter } from "../book/context.js";
 import type { BookSnapshot } from "../book/snapshot.js";
 import type { BookStore } from "../book/store.js";
-import type { BrainstormerProfile } from "../profiles/brainstormer.js";
 import type { DirectorProfile } from "../profiles/director.js";
 import type { EvaluationStyle } from "../profiles/evaluation-style.js";
 import type { ReaderPersonaProfile } from "../profiles/readers.js";
 import type { WildcardProfile } from "../profiles/wildcards.js";
 import { authorReviewDigest, planReviewDigest } from "./author-review.js";
-import { designActive } from "./state.js";
 import type { ReviewParticipation, ReviewParticipant } from "./types.js";
 import type { TaskDescriptor } from "./planner.js";
 import type { AutopilotState } from "./types.js";
 
 export const MAX_REVIEW_PARTICIPATION = 5000;
 
-const DIRECTOR_TASKS = new Set(["plan-review", "design-pitch-review", "design-chapter-review", "design-coherence", "director-review", "design-complete-review", "book-corrections", "final"]);
-const EVALUATION_TASKS = new Set(["plan-review", "design-pitch-review", "design-chapter-review", "design-coherence", "specialists", "director-review", "design-complete-review", "final"]);
+const DIRECTOR_TASKS = new Set(["plan-review", "director-review", "book-corrections", "final"]);
+const EVALUATION_TASKS = new Set(["plan-review", "specialists", "director-review", "final"]);
 const GHOSTWRITER_TASKS = new Set(["write", "repair", "revise"]);
-const BRAINSTORMER_TASKS = new Set(["concept", "plan", "replan", "design-pitches", "design-complete", "design-finding-solutions", "synopsis-merge"]);
 
 export interface ParticipationContext {
   store: BookStore;
   snapshot: BookSnapshot;
   director: DirectorProfile;
-  brainstormer?: BrainstormerProfile | null;
   evaluationStyle?: EvaluationStyle | null;
   readers: ReaderPersonaProfile[];
   wildcards?: WildcardProfile[];
@@ -104,9 +100,6 @@ export async function recordTaskParticipation(state: AutopilotState, task: TaskD
   if (EVALUATION_TASKS.has(task.kind) && context.evaluationStyle) add({
     role: "evaluation-style", id: context.evaluationStyle.id ?? "evaluation-style:main", name: context.evaluationStyle.title || "Evaluation Style", path: context.evaluationStyle.path, status: "participated", task: task.kind, at: context.at, ...(revisionOf(context.evaluationStyle.path) ? { revision: revisionOf(context.evaluationStyle.path) } : {}),
   });
-  if (BRAINSTORMER_TASKS.has(task.kind) && designActive(state) && context.brainstormer) add({
-    role: "brainstormer", id: context.brainstormer.id ?? "brainstormer:main", name: context.brainstormer.name, path: context.brainstormer.path, status: "participated", task: task.kind, at: context.at, ...(revisionOf(context.brainstormer.path) ? { revision: revisionOf(context.brainstormer.path) } : {}),
-  });
   if (GHOSTWRITER_TASKS.has(task.kind)) {
     const planned = chapterOf(state, task.chapterNumber);
     const folder = planned ? context.snapshot.chapters.find((entry) => entry.slug === planned.slug) : undefined;
@@ -121,7 +114,7 @@ export async function recordTaskParticipation(state: AutopilotState, task: TaskD
       at: context.at,
     });
   }
-  if (["plan-reader", "reader", "design-complete-reader"].includes(task.kind) && task.reader) {
+  if (["plan-reader", "reader"].includes(task.kind) && task.reader) {
     const reader = context.readers.find((profile) => profile.slug === task.reader || profile.id === task.reader);
     if (reader) {
       const rating = state.review?.readerScores.find((score) => score.slug === reader.slug)?.score
@@ -178,20 +171,17 @@ export function recordMissingParticipation(state: AutopilotState, target: Review
 export function recordTaskParticipationProblems(state: AutopilotState, task: TaskDescriptor, problems: readonly string[], context: ParticipationContext): void {
   const coordinates = participationCoordinates(state, task);
   for (const problem of problems) {
-    const role: ReviewParticipant["role"] = problem.includes("Brainstormer") ? "brainstormer"
-      : problem.toLowerCase().includes("evaluation style") || problem.includes("evaluation-guidelines") || problem.includes("evaluation-styles") ? "evaluation-style"
-        : problem.toLowerCase().includes("wildcard") || problem.includes("Fuori dal coro") ? "wildcard"
-          : problem.toLowerCase().includes("ghostwriter") ? "ghostwriter"
-            : problem.toLowerCase().includes("reader") || problem.includes("personas/") ? "reader"
-              : "director";
+    const role: ReviewParticipant["role"] = problem.toLowerCase().includes("evaluation style") || problem.includes("evaluation-guidelines") || problem.includes("evaluation-styles") ? "evaluation-style"
+      : problem.toLowerCase().includes("wildcard") || problem.includes("Fuori dal coro") ? "wildcard"
+        : problem.toLowerCase().includes("ghostwriter") ? "ghostwriter"
+          : problem.toLowerCase().includes("reader") || problem.includes("personas/") ? "reader"
+            : "director";
     const id = role === "director" ? context.director.id ?? "director:main"
-      : role === "brainstormer" ? context.brainstormer?.id ?? "brainstormer:main"
-        : role === "evaluation-style" ? context.evaluationStyle?.id ?? "evaluation-style:main"
-          : problem;
+      : role === "evaluation-style" ? context.evaluationStyle?.id ?? "evaluation-style:main"
+        : problem;
     const name = role === "director" ? context.director.name
-      : role === "brainstormer" ? context.brainstormer?.name ?? "Brainstormer"
-        : role === "evaluation-style" ? context.evaluationStyle?.title || "Evaluation Style"
-          : problem;
+      : role === "evaluation-style" ? context.evaluationStyle?.title || "Evaluation Style"
+        : problem;
     addParticipation(state, {
       ...coordinates,
       participant: { role, id, name, status: "required-missing", task: task.kind, at: context.at, reason: problem },

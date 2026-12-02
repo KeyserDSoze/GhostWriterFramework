@@ -502,7 +502,7 @@ export function compactIdeasMemory(journal: IdeasJournal, archive: IdeasArchive,
       }),
     };
   });
-  const pruned = pruneIdeasJournal({ entries }, now, { keepDecisions: true });
+  const pruned = pruneIdeasJournal({ entries }, now);
   if (!records.length) return { journal: pruned, archive, archived: [] };
   return { journal: pruned, archive: mergeIdeasArchives(archive, { records, forgotten: [], unread: [] }), archived: records.map((record) => record.id) };
 }

@@ -13,7 +13,7 @@ import { IDEAS_JOURNAL_FILE, mergeIdeasJournals, pruneIdeasJournal, serializeIde
  */
 export function mergeBookFileVersions(path: string, local: string, remote: string, now: Date = new Date()): string | null {
   if (path === OUTLINE_CHANGES_FILE) return serializeOutlineJournal(pruneOutlineJournal(mergeOutlineJournals(local, remote), now));
-  if (path === IDEAS_JOURNAL_FILE) return serializeIdeasJournal(pruneIdeasJournal(mergeIdeasJournals(local, remote), now, { keepDecisions: true }));
+  if (path === IDEAS_JOURNAL_FILE) return serializeIdeasJournal(pruneIdeasJournal(mergeIdeasJournals(local, remote), now));
   if (path === IDEAS_ARCHIVE_FILE) return mergeIdeasArchiveTexts(local, remote);
   return null;
 }

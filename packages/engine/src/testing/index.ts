@@ -1,7 +1,6 @@
 import type { AiPort, AiRequest, AiResponse } from "../ai/types.js";
 import { AutopilotSession, TESTING_PLANNING_CONTROL, type AutopilotSessionConfig } from "../autopilot/session.js";
 import type { AutopilotSnapshot, StartOptions } from "../autopilot/types.js";
-import { DESIGN_CRITERIA } from "../autopilot/design-review-types.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
 import { sha256Hex } from "../util/hash.js";
 
@@ -12,22 +11,21 @@ export interface TestingAutopilotSessionConfig extends AutopilotSessionConfig {
 
 /**
  * Test-only session for runs whose subject is not author approval. It records deterministic author decisions with the same CAS
- * transitions so the test can exercise later work without weakening production behavior.
+ * transitions so the test can exercise later work without weakening production behavior. A start with `manualPlanning: true` keeps the
+ * Planning gates for the author from that start on (`false` gives them back to the session), as the session's own `manualPlanning` does.
  */
 export class TestingAutopilotSession extends AutopilotSession {
   private autoPlanning: boolean;
-  private pausedAfterPlan = false;
-  private preserveDesignStop = false;
-  private preserveManualPlanning = false;
+  private keepGates = false;
   private neutralizeQuality = true;
-  private planningControl: { enabled: boolean; preserveDesignStop: boolean; neutralizeQuality: boolean };
+  private planningControl: { enabled: boolean; neutralizeQuality: boolean };
   private readonly snapshotHost: AutopilotSessionConfig["host"];
   private readonly snapshotHostLabel: string;
   private readonly snapshotHostId: string | undefined;
 
   constructor(config: TestingAutopilotSessionConfig) {
     const { manualPlanning, ...session } = config;
-    const planningControl = { enabled: manualPlanning !== true, preserveDesignStop: false, neutralizeQuality: true };
+    const planningControl = { enabled: manualPlanning !== true, neutralizeQuality: true };
     super({ ...session, [TESTING_PLANNING_CONTROL]: planningControl });
     this.autoPlanning = manualPlanning !== true;
     this.planningControl = planningControl;
@@ -36,19 +34,16 @@ export class TestingAutopilotSession extends AutopilotSession {
     this.snapshotHostId = session.hostId;
   }
 
-  override async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
-    if (typeof options.options?.pauseAfterPlan === "boolean") this.pausedAfterPlan = options.options.pauseAfterPlan;
-    if (options.options && "review" in options.options) {
-      const review = options.options.review;
+  override async start(options: StartOptions & { force?: boolean; afterRestart?: boolean; manualPlanning?: boolean } = {}): Promise<void> {
+    const { manualPlanning, ...start } = options;
+    if (typeof manualPlanning === "boolean") this.keepGates = manualPlanning;
+    if (start.options && "review" in start.options) {
+      const review = start.options.review;
       this.neutralizeQuality = !(review && typeof review === "object" && "quality" in review);
     }
-    if (options.design !== undefined) this.preserveDesignStop = options.design !== false;
-    else if (options.solutions || options.resolve) this.preserveDesignStop = true;
-    if (options.merge) this.preserveManualPlanning = true;
-    this.planningControl.enabled = this.autoPlanning && !this.pausedAfterPlan && !this.preserveManualPlanning && options.afterRestart !== true;
-    this.planningControl.preserveDesignStop = this.preserveDesignStop;
+    this.planningControl.enabled = this.autoPlanning && !this.keepGates && start.afterRestart !== true;
     this.planningControl.neutralizeQuality = this.neutralizeQuality;
-    await super.start(options);
+    await super.start(start);
   }
 
   /** A held test step is live even while the file still has the gate the same run has already resolved in memory. */
@@ -177,8 +172,6 @@ export interface FakeAiOptions {
   delayMs?: number;
   /** Fail the n-th call (1-based) with this error. */
   failOn?: { call: number; error: Error };
-  /** The director's review of a design, by the number of the review (default: approve at 8 with nothing to change). */
-  designReview?: (round: number, user: string) => Record<string, unknown>;
   /** The director's corrections of the whole book (a review of the book in a book-level round), by the number of the request (default: one correction of chapter 1, citing the first point). */
   bookCorrections?: (call: number, user: string) => Record<string, unknown>;
   /** The reply of a wildcard of the room, by its name (default: two ideas, or two findings for a sentinel, about the chapter it reads). */
@@ -187,22 +180,6 @@ export interface FakeAiOptions {
   wildcardTriage?: (ids: string[], user: string) => unknown;
   /** The reply to a request, before the defaults (return `undefined` to leave it to them): a test says what a step gets. */
   answer?: (request: AiRequest) => unknown;
-  /**
-   * The score of the twelve criteria of the rubric of a design (`subject`: `design` for the director, `reader:<slug>`; `round`: the number of the review), a number for
-   * all of them or one by criterion (default 7.5). Added to every reply that asks for the rubric and has none.
-   */
-  designRubric?: (subject: string, round: number) => number | Record<string, number>;
-  /** The scores of the criteria of the chapters the review of a design judges (`chapter` and the number of the review), as `designRubric`: a number for all, or one by criterion (default 7.5). */
-  /** The solutions of the problems of a design (`design_finding_solutions`); absent: one per problem asked, numbered after the ones it has. */
-  findingSolutions?: (user: string) => Record<string, unknown>;
-  /** The entry a review on request writes again (`design_review_rewrite`); absent: a fixed one that says it was written again. */
-  reviewRewrite?: (chapter: number, user: string) => Record<string, unknown>;
-  /** The scores of a chapter in a review of the design; `entry` is the text of the chapter the panel reads, to judge a chapter written again differently. */
-  chapterRubric?: (chapter: number, round: number, entry: string) => number | Record<string, number>;
-  /** The scores of the criteria of a pitch (`id`: p1, p2…) by whom judges it (`director`, or the slug of a reader), as `designRubric` (default: the higher the number of the pitch, the higher the score). */
-  pitchRubric?: (id: string, by: string) => number | Record<string, number>;
-  /** The pitch the director recommends, among the ids (default: the one with the highest mean of the director's scores, the last of equals). */
-  pitchRecommend?: (ids: string[]) => string;
   /** The version an editorial run's materializer returns (default: a version of the kind the schema asks, deterministic). */
   editorialVersion?: (request: AiRequest) => Record<string, unknown>;
   /** The Director's decision of an editorial round (default: revise in round 1, approve from round 2). */
@@ -211,56 +188,6 @@ export interface FakeAiOptions {
   versionChoice?: (request: AiRequest) => Record<string, unknown>;
   /** The reply of an auditor (`submit_audit_findings`) of the quality engine; none by default. */
   auditFindings?: (request: AiRequest) => Record<string, unknown>;
-  /** The analysis of the structure of a design, by the number of the call (default: no finding). */
-  coherence?: (call: number, user: string) => Record<string, unknown>;
-  /** «Review and complete»: what the architect proposes for the chapters asked (default: every missing field of each, a finding each, and one character for the first). */
-  completion?: (chapters: number[], user: string) => Record<string, unknown>;
-  /** «Review and complete»: the director's review, by the number of the review (default: approve at 8, a finding of the first chapter, nothing sent back). */
-  completionReview?: (round: number, user: string) => Record<string, unknown>;
-}
-
-const FAKE_PITCHES: ReadonlyArray<{ title: string; logline: string; premise: string; protagonist: string; stakes: string; twist: string; tone: string }> = [
-  { title: "The Tide Ledger", logline: "A glassmaker's daughter finds the ledger that proves the sea wall was never mended.", premise: "Mira inherits a workshop and a book of accounts that does not add up.", protagonist: "Mira Vale wants her father's name cleared and fears the harbor's silence.", stakes: "The town floods if the wall stays hidden.", twist: "Her father kept the second set of books.", tone: "Melancholic and tense." },
-  { title: "A Harbor of Mirrors", logline: "Every window of a town of glassmakers reflects a street that does not exist.", premise: "Orrin Hale, the harbor master, notices a second town in the mirrors.", protagonist: "Orrin Hale wants control of the lights and fears being seen.", stakes: "The reflected town replaces the real one.", twist: "The reflection is the older town, drowned.", tone: "Uncanny, patient." },
-  { title: "The Lighthouse Debt", logline: "The light that keeps the ships away from the rocks is owed to someone who wants it back.", premise: "A council pledged the lighthouse for a loan that comes due at the next spring tide.", protagonist: "The keeper's apprentice wants to be believed and fears the dark.", stakes: "Ships wreck on a darkened coast.", twist: "The lender is the sea itself, in a person's shape.", tone: "Fable-like, dry humour." },
-  { title: "Salt and Silence", logline: "Three sisters who stopped speaking must cross a flooded town to bury their mother.", premise: "A funeral procession by boat through streets under water.", protagonist: "The eldest sister wants to be forgiven and fears she is right.", stakes: "The family house, and what is left of them.", twist: "The mother is not in the coffin.", tone: "Quiet, bitter, tender." },
-  { title: "The Glass Cartographer", logline: "A mapmaker draws the coast in glass, and the coast starts to follow the map.", premise: "Maps made of glass change the shore they describe.", protagonist: "Ines wants a map that never lies and fears the one she drew.", stakes: "Every town on the map.", twist: "The first map was a warning, not a copy.", tone: "Wondering, ominous." },
-  { title: "Low Water", logline: "The tide stops coming in, and the town finds out what it was built on.", premise: "A harbor with no water reveals its foundations.", protagonist: "A diver wants a last job and fears the bottom.", stakes: "The founding story of the town.", twist: "The town was built on a ship.", tone: "Eerie, elegiac." },
-];
-
-
-/** The rubric of a reply: the twelve criteria with their scores (a number for all, or one by criterion), the weak ones with an issue and a proposal. */
-export function fakeRubric(scores: number | Record<string, number> = 7.5, options: { applicable?: boolean } = {}): Array<Record<string, unknown>> {
-  return DESIGN_CRITERIA.map((criterion) => {
-    const score = typeof scores === "number" ? scores : scores[criterion] ?? 7.5;
-    return {
-      criterion,
-      ...(options.applicable ? { applicable: true } : {}),
-      score,
-      reason: `A fair ${criterion}.`,
-      issues: score < 7 ? [`The ${criterion} is weak.`] : [],
-      proposals: score < 7 ? [`Strengthen the ${criterion}.`] : [],
-    };
-  });
-}
-
-/** What the fake architect of «Review and complete» proposes: a value for every missing field of each chapter asked, a finding each, and one character. */
-function fakeCompletion(user: string): Record<string, unknown> {
-  const chapters: Array<Record<string, unknown>> = [];
-  const block = /THE CHAPTERS TO COMPLETE \(the author's[^\n]*\n([\s\S]*?)(?:\n\n[A-Z][A-Z ,'()-]{6,}[:(—]|$)/.exec(user)?.[1] ?? "";
-  for (const match of block.matchAll(/Chapter (\d+)[^\n]*:\n[\s\S]*?MISSING FIELDS: ([^\n]*)/g)) {
-    const number = Number(match[1]);
-    const keys = match[2].split(",").map((key) => key.trim()).filter((key) => key && key !== "none");
-    const fields: Record<string, unknown> = {};
-    for (const key of keys) {
-      if (key === "cliffhanger") fields[key] = number % 2 === 1;
-      else if (["pov", "characters", "events", "scenes", "conflicts", "reveals", "withholds", "clues"].includes(key)) fields[key] = [`Proposed ${key} of chapter ${number}`];
-      else fields[key] = `Proposed ${key} of chapter ${number}.`;
-    }
-    chapters.push({ number, fields, findings: [{ severity: "major", criterion: "pace", issue: `Chapter ${number} lingers before its turn.`, suggestion: "Cut the first beat." }] });
-  }
-  const first = chapters[0]?.number as number | undefined;
-  return { chapters, canon: first === 1 ? [{ kind: "character", name: "Tessa Lune", description: "The lighthouse keeper's niece, who saw the crack.", chapters: [1] }] : [] };
 }
 
 function prose(words: number, seed: string): string {
@@ -308,21 +235,9 @@ function fakeEditorialVersion(request: AiRequest): Record<string, unknown> {
 /** Deterministic AI answering every autopilot and director schema, for tests and demos. */
 export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { calls: AiRequest[] } {
   const calls: AiRequest[] = [];
-  let coherenceCalls = 0;
   const respond = (request: AiRequest): unknown => {
     const custom = options.answer?.(request);
-    const reply = custom !== undefined ? custom : answerOf(request);
-    if (!reply || typeof reply !== "object" || Array.isArray(reply)) return reply;
-    // What the schema asks for and the reply does not have is added: no decision about the findings, and the rubric of the twelve criteria.
-    const properties = (request.json?.parameters?.properties ?? {}) as Record<string, unknown>;
-    const filled: Record<string, unknown> = { ...reply };
-    if ("findingDecisions" in properties && !("findingDecisions" in filled)) filled.findingDecisions = [];
-    if ("rubric" in properties && !("rubric" in filled)) {
-      const slug = /^autopilot:plan-reader:(.+)$/.exec(request.label)?.[1];
-      const round = Number(/review (\d+) of at most/.exec(request.user)?.[1] ?? "1");
-      filled.rubric = fakeRubric(options.designRubric?.(slug ? `reader:${slug}` : "design", round) ?? 7.5);
-    }
-    return filled;
+    return custom !== undefined ? custom : answerOf(request);
   };
   const answerOf = (request: AiRequest): unknown => {
     const user = request.user;
@@ -359,111 +274,6 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
             reveals: start + index === 2 ? ["The Wall Is Failing"] : [],
           })),
         };
-      }
-      case "design_concept":
-        return {
-          logline: "A glassmaker's daughter must expose the harbor's oldest lie before the tide takes the town.",
-          premise: "In a harbor town built on glass, Mira discovers the lighthouse keeps a secret.",
-          themes: ["truth", "inheritance"],
-          tone: "Melancholic, tense",
-          conflict: "Mira against the council that profits from the lie.",
-          storyDesign: "# Story Design\n\n## Premise\n\nMira, a glassmaker's daughter, uncovers the harbor's oldest lie.\n\n## Main Conflict\n\nThe council hides the failing sea wall.\n\n## Character Arcs\n\nMira learns to speak.\n\n## Structure\n\nThree movements.",
-          context: "# World\n\nA cold northern harbor in an age of sail, where glass is the only trade that matters and the council controls the light.",
-          characters: [
-            { name: "Mira Vale", roleTier: "main", storyRole: "protagonist", description: "A stubborn young glassmaker.", desire: "The truth", fear: "Silence", arc: "From silence to voice", voice: "Short, exact sentences", relationships: ["Orrin Hale: her late father's partner, whom she distrusts"] },
-            { name: "Orrin Hale", roleTier: "main", storyRole: "antagonist", description: "The harbor master.", desire: "Control", fear: "Exposure", arc: "Falls", voice: "Smooth and patient", relationships: ["Mira Vale: the one person who could expose him"] },
-          ],
-          locations: [{ name: "Glass Harbor", description: "A town of glass workshops.", atmosphere: "Cold light" }],
-          factions: [],
-          items: [{ name: "The Tide Ledger", description: "The council's book of the sea wall's repairs.", significance: "It proves the lie." }],
-          worldRules: ["Glass is the only trade that matters", "The council controls the light of the lighthouse"],
-          secrets: [{ title: "The Wall Is Failing", truth: "The sea wall cracked years ago.", holders: ["Orrin Hale"], stakes: "The town floods", revealChapter: 2, consequences: ["The town turns on the council"] }],
-        };
-      case "chapter_design": {
-        const range = requestedRange(user);
-        const count = options.chapters ?? (range ? range[1] - range[0] + 1 : 2);
-        const start = range ? range[0] : 1;
-        const numbers = Array.from({ length: count }, (_, index) => start + index);
-        // A design asked to be revised comes back with a changed summary (marked by what it was asked), so that the chapters it rewrote are not the ones it left, and a second revision is not the first.
-        const asked = /Revise the design of chapters[^\n]*applying the director's changes:\n([\s\S]*?)(?:\n\n|$)/.exec(user)?.[1];
-        const revised = asked !== undefined;
-        const mark = asked === undefined ? 0 : [...asked].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) % 9973, 7);
-        return {
-          chapters: numbers.map((number) => ({
-            number,
-            title: `Chapter Title ${number}`,
-            summary: `Summary of chapter ${number}.${revised ? ` Revised ${mark}.` : ""}`,
-            design: {
-              goal: `Goal of chapter ${number}.`,
-              pov: ["Mira Vale"],
-              characters: ["Mira Vale", "Orrin Hale"],
-              setting: "Glass Harbor",
-              time: `Day ${number}`,
-              events: [`Event ${number}`],
-              scenes: [`Scene A of chapter ${number}`, `Scene B of chapter ${number}`],
-              conflicts: ["Mira against Orrin"],
-              emotions: "From doubt to resolve",
-              reveals: number === 2 ? ["The Wall Is Failing"] : [],
-              withholds: number < 2 ? ["Who knew about the wall"] : [],
-              clues: number === 1 ? ["Salt water in the cellar"] : [],
-              previous: number > 1 ? `Picks up chapter ${number - 1}.` : "",
-              next: `Sets up chapter ${number + 1}.`,
-              ending: `Chapter ${number} ends on a door closing.`,
-              cliffhanger: number === 1,
-              notes: "Keep Orrin calm on the surface.",
-            },
-          })),
-          secrets: numbers.includes(1) || numbers.includes(2)
-            ? [{
-              title: "The Wall Is Failing",
-              revealChapter: numbers.includes(2) ? 2 : 0,
-              learnedBy: numbers.includes(2) ? [{ character: "Mira Vale", chapter: 2 }] : [],
-              readerKnows: numbers.includes(1) ? [{ chapter: 1, note: "Something is wrong with the sea wall." }] : [],
-              clues: numbers.includes(1) ? [{ chapter: 1, note: "Salt water in the cellar." }] : [],
-              redHerrings: numbers.includes(1) ? [{ chapter: 1, note: "The storms are blamed." }] : [],
-            }]
-            : [],
-        };
-      }
-      case "design_coherence": {
-        coherenceCalls += 1;
-        return options.coherence?.(coherenceCalls, user) ?? { findings: [], summary: "The structure holds together." };
-      }
-      case "design_pitches": {
-        const count = Number(/exactly (\d+) alternative pitches/.exec(user)?.[1] ?? "3");
-        return { pitches: Array.from({ length: count }, (_, index) => ({ ...FAKE_PITCHES[index % FAKE_PITCHES.length], difference: `Pitch ${index + 1} is the book where ${FAKE_PITCHES[index % FAKE_PITCHES.length].twist.toLowerCase()}` })) };
-      }
-      case "design_pitch_reaction":
-      case "design_pitch_choice": {
-        const director = request.json?.name === "design_pitch_choice";
-        const by = director ? "director" : /^autopilot:design-pitch-reader:(.+)$/.exec(request.label)?.[1] ?? "reader";
-        const ids = [...new Set([...user.matchAll(/^Pitch (p\d+):/gm)].map((match) => match[1]))];
-        const scores = (id: string) => options.pitchRubric?.(id, by) ?? 6.5 + Number(id.slice(1)) * 0.5;
-        const mean = (id: string) => { const asked = scores(id); const values = typeof asked === "number" ? [asked] : Object.values(asked); return values.reduce((sum, value) => sum + value, 0) / values.length; };
-        const best = ids.reduce((top, id) => (mean(id) >= mean(top) ? id : top), ids[0]);
-        return {
-          pitches: ids.map((id) => ({ id, note: `Pitch ${id} is ${mean(id) >= 7.5 ? "promising" : "familiar"}.`, rubric: fakeRubric(scores(id), { applicable: true }) })),
-          ...(director ? { recommended: options.pitchRecommend?.(ids) ?? best, reason: "It is the book this author's idea promises, with a stronger turn." } : {}),
-        };
-      }
-      case "design_chapter_review": {
-        const round = Number(/Round (\d+) of the design/.exec(user)?.[1] ?? "1");
-        const section = user.slice(user.indexOf("CHAPTERS UNDER REVIEW:"));
-        const chapters = [...section.matchAll(/^Chapter (\d+)(?: \(the author's entry: binding\))?:$/gm)].map((match) => Number(match[1]));
-        return {
-          chapters: chapters.map((chapterNumber) => {
-            const entry = section.slice(section.search(new RegExp(`^Chapter ${chapterNumber}(?: \\(the author's entry: binding\\))?:$`, "m"))).split(/\n(?=Chapter \d+(?: \(the author's entry: binding\))?:$)/m)[0] ?? "";
-            const asked = options.chapterRubric?.(chapterNumber, round, entry) ?? 7.5;
-            const weak = Object.values(typeof asked === "number" ? { all: asked } : asked).some((score) => score < 7);
-            return { chapterNumber, verdict: weak ? "revise" : "ok", summary: weak ? `Chapter ${chapterNumber} has weak points.` : `Chapter ${chapterNumber} holds.`, rubric: fakeRubric(asked, { applicable: true }) };
-          }),
-        };
-      }
-      case "design_reaction":
-        return { interest: 7, reaction: "I would read it.", concerns: ["Slow start?"], wishes: ["More of the harbor"], weakSpots: ["Chapter 1: the storm is a familiar opening"], counterProposal: "Open on the flood that has not happened yet." };
-      case "design_review": {
-        const round = Number(/review (\d+) of at most/.exec(user)?.[1] ?? "1");
-        return options.designReview?.(round, user) ?? { verdict: "approve", score: 8, summary: "A solid design.", strengths: ["Clear stakes"], changes: [], guidance: ["Keep every chapter ending on a turn."], critical: [], counterProposal: "Reveal the wall earlier and make the cost personal." };
       }
       case "plan_reaction":
         return { interest: 7, reaction: "I would read it.", concerns: ["Slow start?"], wishes: ["More of the harbor"] };
@@ -543,36 +353,6 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
               : { id, verdict: "rejected", reason: "It breaks the tone the author set." })),
           summary: "One idea adopted, one adapted.",
         };
-      }
-      case "chapter_completion": {
-        const asked = [...(/of chapters? ([\d, ]+) \(THE CHAPTERS TO COMPLETE/.exec(user)?.[1] ?? "").matchAll(/\d+/g)].map((match) => Number(match[0]));
-        return options.completion?.(asked, user) ?? fakeCompletion(user);
-      }
-      case "completion_reading":
-        return { interest: 7, reaction: "I would read it, if the middle moved faster.", findings: [{ chapterNumber: 1, severity: "minor", criterion: "engagement", issue: "The opening image is familiar.", suggestion: "Open on the flood that has not happened yet." }] };
-      case "completion_review": {
-        const round = Number(/\(review (\d+) of at most/.exec(user)?.[1] ?? "1");
-        return options.completionReview?.(round, user) ?? { verdict: "approve", score: 8, summary: "The proposals fit the chapters.", findings: [{ chapterNumber: 1, severity: "critical", criterion: "coherence", issue: "Mira knows about the wall before anyone tells her.", suggestion: "Let her overhear it first." }], redo: [] };
-      }
-      case "design_review_rewrite": {
-        const chapter = Number(/Write the entry of chapter (\d+) again/.exec(user)?.[1] ?? "1");
-        const time = Number(/\(time (\d+) of at most/.exec(user)?.[1] ?? "1");
-        return options.reviewRewrite?.(chapter, user) ?? { title: `Chapter ${chapter}, written again`, body: `What happens in chapter ${chapter}, written again by the review${time > 1 ? ` (time ${time})` : ""}: the turn of the old version, the stakes of the new one.`, design: { goal: `The goal of chapter ${chapter}, sharper.` }, note: "The turn of the old version, the stakes of the new one." };
-      }
-      case "design_finding_solutions": {
-        // Every problem asked (`PROBLEM [id] (…; revise 4, 5…)`) gets a solution; one that lists solutions already gets a different one, numbered after them.
-        const problems = [...user.matchAll(/^PROBLEM \[([ac]-[0-9a-f]{8})\] \([^;]*; [^;]*; revise ([\d, -]*)[^)]*\): .*$((?:\n  .*)*)/gm)];
-        return options.findingSolutions?.(user) ?? {
-          solutions: problems.map((match) => {
-            const had = (match[3].match(/^  \d+\. /gm) ?? []).length;
-            const chapters = [...match[2].matchAll(/\d+/g)].map((entry) => Number(entry[0]));
-            return { id: match[1], text: `Solution ${had + 1} for ${match[1]}: change chapter ${chapters[0] ?? 1} so that the problem is gone.`, chapters };
-          }),
-        };
-      }
-      case "synopsis_merge": {
-        const chapter = Number(/Write the entry of chapter (\d+)/.exec(user)?.[1] ?? "1");
-        return { title: `The merged chapter ${chapter}`, body: `What happens in chapter ${chapter}, as the prompt asks: the dive of the new version, the ending of the old one.`, design: { goal: `The goal of chapter ${chapter}, merged.`, pov: ["Mira Vale"] }, note: "The dive of the new version, the ending of the old one." };
       }
       case "director_opinion":
         return { verdict: "revise", score: 7, summary: "Good, but the middle drags.", answer: user.includes("asks you") ? "Yes, keep it." : undefined, strengths: ["Atmosphere"], concerns: [{ severity: "major", issue: "Pacing", suggestion: "Cut a scene" }], decisions: ["Keep the ending"], nextSteps: ["Tighten chapter 2"], questionsForAuthor: [] };

@@ -12,7 +12,7 @@ const { AutopilotBusyError, AutopilotSession, createAutopilotState, normalizeAut
 // the server does with them when it starts again is the server's (its tests); here, what the session offers it.
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const TWO = { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 const HELD = "autopilot:write:1.1";
 
@@ -321,52 +321,31 @@ test("holdAfterRestart: the run waits for the author with the reason in its mess
 
 // ─── Through the client of the personal server ──────────────────────────────
 
-/** A personal server that announces `features`, answers every other request with a snapshot, and remembers each one. */
-function fakeServer(features) {
+/** A personal server that announces no feature, answers every other request with a snapshot, and remembers each one. */
+function fakeServer() {
   const log = [];
   const fetch = async (input, init = {}) => {
     const url = new URL(input);
     log.push({ method: init.method ?? "GET", path: url.pathname, body: init.body === undefined ? undefined : JSON.parse(init.body) });
-    if (url.pathname === "/api/v1/info") return Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.11", engineVersion: "0.1.11", serverId: "s", label: "Test", git: true, features, publicKey: "k", fingerprint: "f", supervised: false });
+    if (url.pathname === "/api/v1/info") return Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.11", engineVersion: "0.1.11", serverId: "s", label: "Test", git: true, features: [], publicKey: "k", fingerprint: "f", supervised: false });
     return Response.json({ bookId: "b", state: null, summary: null, activities: [], live: null, running: false, host: null });
   };
   return { fetch, log };
 }
 
 const serverClient = (server) => new engine.NarrariumServerClient({ baseUrl: "http://127.0.0.1:24242", token: "nrs_me", fetch: server.fetch });
-const WITH = ["autopilot", "autopilot-controls", "autopilot-retry", "autopilot-auto-resume", "autopilot-outline-brief"];
-const WITHOUT = ["autopilot", "autopilot-controls", "autopilot-retry", "autopilot-outline-brief"];
 
-test("a server says it resumes runs after a restart with the feature autopilot-auto-resume; reading it never throws", () => {
-  assert.equal(engine.SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, "autopilot-auto-resume");
-  assert.equal(engine.serverSupportsAutopilotAutoResume({ features: WITH }), true);
-  assert.equal(engine.serverSupportsAutopilotAutoResume(WITH), true, "a list of features is read as well");
-  assert.equal(engine.serverSupportsAutopilotAutoResume({ features: WITHOUT }), false);
-  for (const odd of [null, undefined, {}, { features: "autopilot-auto-resume" }, "autopilot-auto-resume", 7]) assert.equal(engine.serverSupportsAutopilotAutoResume(odd), false, JSON.stringify(odd));
-});
-
-test("the client never sends resumeAfterRestart, true or false, to a server that does not announce autopilot-auto-resume: it refuses before sending anything", async () => {
+test("resumeAfterRestart, true or false, goes to the server as it was given, and nothing is asked before it", async () => {
   const calls = [
-    (api) => api.updateAutopilotOptions("b", { resumeAfterRestart: true }),
-    (api) => api.updateOptions("b", { resumeAfterRestart: false }),
-    (api) => api.configureAutopilot("b", { options: { resumeAfterRestart: true } }),
-    (api) => api.startAutopilot("b", { options: { pauseAfterPlan: false, resumeAfterRestart: false } }),
-    (api) => api.updateAutopilotOptions("b", { longRetry: { everyMinutes: 15, cycles: 3 }, resumeAfterRestart: true }),
+    [(api) => api.updateAutopilotOptions("b", { resumeAfterRestart: true }), "PUT", "/api/v1/books/b/autopilot/options", { resumeAfterRestart: true }],
+    [(api) => api.updateOptions("b", { resumeAfterRestart: false }), "PUT", "/api/v1/books/b/autopilot/options", { resumeAfterRestart: false }],
+    [(api) => api.configureAutopilot("b", { options: { resumeAfterRestart: true } }), "POST", "/api/v1/books/b/autopilot/configure", { options: { resumeAfterRestart: true } }],
+    [(api) => api.startAutopilot("b", { options: { pauseAfterEachChapter: false, resumeAfterRestart: false } }), "POST", "/api/v1/books/b/autopilot/start", { options: { pauseAfterEachChapter: false, resumeAfterRestart: false } }],
+    [(api) => api.updateAutopilotOptions("b", { longRetry: { everyMinutes: 15, cycles: 3 }, resumeAfterRestart: true }), "PUT", "/api/v1/books/b/autopilot/options", { longRetry: { everyMinutes: 15, cycles: 3 }, resumeAfterRestart: true }],
   ];
-  for (const call of calls) {
-    const old = fakeServer(WITHOUT);
-    const error = await call(serverClient(old)).then(() => null, (failure) => failure);
-    assert.ok(error instanceof engine.ServerRequestError, String(error));
-    assert.deepEqual([error.status, error.code], [501, "feature_unavailable"]);
-    assert.match(error.message, /autopilot-auto-resume/);
-    assert.deepEqual(old.log.map((request) => request.path), ["/api/v1/info"], "only the server's features were asked, once: nothing was sent");
-
-    const current = fakeServer(WITH);
-    await call(serverClient(current));
-    const sent = current.log.find((request) => request.path !== "/api/v1/info");
-    assert.ok(JSON.stringify(sent.body).includes("resumeAfterRestart"), "a server that has it gets the request, with the setting in it");
+  for (const [call, method, path, body] of calls) {
+    const server = fakeServer();
+    await call(serverClient(server));
+    assert.deepEqual(server.log, [{ method, path, body }]);
   }
-  const plain = fakeServer(WITHOUT);
-  await serverClient(plain).updateAutopilotOptions("b", { pauseAfterEachChapter: true });
-  assert.deepEqual(plain.log.map((request) => request.path), ["/api/v1/books/b/autopilot/options"], "a request without the setting does not ask for the features");
 });

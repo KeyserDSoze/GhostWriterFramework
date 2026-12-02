@@ -176,7 +176,7 @@ function bookRoundOf(value: unknown, base: ReviewPolicy["bookRound"]): Exclude<B
 }
 
 /** The switches of the room (`WildcardsPolicy`): where the autopilot asks it. Read in a loop, so that what reads every state (the app shell of the web app) carries them in few bytes. */
-const WILDCARD_SWITCHES = ["design", "plateau", "pitches", "designPlateau", "review", "complete"] as const;
+const WILDCARD_SWITCHES = ["plateau"] as const;
 type WildcardSwitch = (typeof WILDCARD_SWITCHES)[number];
 
 /**
@@ -229,11 +229,9 @@ export function normalizeReviewPolicy(value: unknown, base?: ReviewPolicy): Revi
   const bookRound = bookRoundOf(source.bookRound, base?.bookRound);
   const wildcards = wildcardsOf(source.wildcards, base?.wildcards);
   const quality = qualityPolicyOf(source.quality, base?.quality);
-  const forceFinalDecision = source.forceFinalDecision === true ? true : source.forceFinalDecision === false || source.forceFinalDecision === null ? undefined : base?.forceFinalDecision;
   if (targetScore !== undefined) policy.targetScore = targetScore;
   if (maxRounds !== undefined) policy.maxRounds = maxRounds;
   if (readerRounds !== undefined) policy.readerRounds = readerRounds;
-  if (forceFinalDecision) policy.forceFinalDecision = true;
   if (campaignMaxRounds) policy.campaignMaxRounds = campaignMaxRounds;
   if (readersTarget !== undefined) policy.readersTarget = readersTarget;
   if (readerTargets) policy.readerTargets = readerTargets;

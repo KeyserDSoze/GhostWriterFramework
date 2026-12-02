@@ -7,8 +7,6 @@ import type { AiErrorBody } from "../ai/provider-error.js";
 import type { AiAttemptThinking, AiThinkingWhy } from "../ai/request.js";
 import type { AiCallDropReason, AiCallStatus } from "./calls/types.js";
 import type { ChapterFreezeAuthor, FrozenChapterChanges } from "../book/freeze.js";
-import type { DesignAlternatives, DesignChapterReview, DesignCoherence, DesignRubrics } from "./design-review-types.js";
-import type { OutlineDesignKey } from "../book/design.js";
 
 /** Lifecycle of the autopilot of one book. */
 export type AutopilotStatus = "idle" | "running" | "paused" | "waiting-author" | "error" | "completed";
@@ -24,10 +22,6 @@ export type AutopilotTaskKind =
   | "plan"
   | "plan-reader"
   | "plan-review"
-  | "design-chapter-review"
-  | "design-pitches"
-  | "design-pitch-review"
-  | "design-coherence"
   | "replan"
   | "scenes"
   | "write"
@@ -44,20 +38,6 @@ export type AutopilotTaskKind =
   | "final"
   /** The director's corrections of the whole book, asked when every chapter of a review has its targets and the book has not (`BookRound`). */
   | "book-corrections"
-  /** The room of the wildcards consulted on the plan of a design run, before its first review, the director triaging their ideas (`WildcardsPolicy.design`). */
-  | "wildcards"
-  /** «Review and complete» (`AutopilotDesign.mode`): the missing design fields, the findings and the canon to create of a batch of the author's chapters, as proposals. */
-  | "design-complete"
-  /** A simulated reader reads the author's chapters with what «Review and complete» proposes for them. */
-  | "design-complete-reader"
-  /** The director reviews the author's chapters with what «Review and complete» proposes for them. */
-  | "design-complete-review"
-  /** The prompt the author wrote next to a chapter in «Before and after», carried out: the AI's version of the entry, from the two versions (#131). */
-  | "synopsis-merge"
-  /** A chapter a review on request judged under its target, written again from the version it starts from and the entry now (`DesignReviewRequest.rewrite`, #131). */
-  | "design-review-rewrite"
-  /** A solution for a few findings of the analysis of the design, by the Brainstormer with the director's taste: a first one, or another one asked by the author (#134). */
-  | "design-finding-solutions"
   /** One phase of the editorial run in progress (`AutopilotState.editorial`): the independent calls of the phase, recorded in the run's own file. */
   | "editorial"
   /** Freezing, without the model: the chapters an older engine approved (once), and the changes the author marked as reviewed. */
@@ -443,8 +423,6 @@ export interface AutopilotOptions {
   readersOnPlan: boolean;
   /** Continuity / canon / style specialists review every chapter. */
   specialists: boolean;
-  /** Stop when the plan is ready so the author can read it. */
-  pauseAfterPlan: boolean;
   /** Stop after every approved chapter. */
   pauseAfterEachChapter: boolean;
   /** Stop after this many chapters are completed in a single run (0 = no limit). */
@@ -504,8 +482,6 @@ export interface ReviewPolicy {
   targetScore?: number;
   /** Rounds of review of a chapter before it is closed anyway: 1 to `REVIEW_MAX_ROUNDS`. Absent: the director's `maxReviewRounds`. */
   maxRounds?: number;
-  /** A design with work left after its rounds gets one final Brainstormer/Director decision round. Absent: leave the work open and go on as guidance. */
-  forceFinalDecision?: boolean;
   /** In how many of the first rounds of a chapter the simulated readers read it (when they read at all): 1 to `REVIEW_MAX_ROUNDS`. Absent: 1, the first round only. */
   readerRounds?: number;
   /** The most rounds a review of the book makes since the run began, before it waits for the author (absent or 0: no limit); a start allows as many again. */
@@ -533,33 +509,22 @@ export interface ReviewPolicy {
    */
   quality?: ReviewQualityPolicy;
   /**
-   * The room of the wildcards («Fuori dal coro») in the autopilot (`WildcardsPolicy`): consulted before the review of a design, and when a review of the book stalls (with a
-   * book-level round), the director triaging what it gives. Absent: never.
+   * The room of the wildcards («Fuori dal coro») in the autopilot (`WildcardsPolicy`): consulted when a review of the book stalls (with a book-level round), the director
+   * triaging what it gives. Absent: never.
    */
   wildcards?: WildcardsPolicy;
 }
 
 /**
  * When the autopilot consults the room of the wildcards, and how much: never a score, never a gate. The director triages their ideas (adopted, adapted or rejected, with the
- * reason, in the journal of the room) and only the accepted ones go on, as material for the step after it: the pitches, the review or the rewrite of the design, the proposals of
- * «Review and complete», the corrections of the book.
+ * reason, in the journal of the room) and only the accepted ones go on, as material for the corrections of the book.
  */
 export interface WildcardsPolicy {
-  /** Before the first review of the plan of a design run (the pre-mortem: why the book would fail). */
-  design?: boolean;
   /** When a review of the book stalls and it has a book-level round: the creative room instead of another identical round. */
   plateau?: boolean;
-  /** Before the Brainstormer's alternative pitches of a design run (a workflow with alternatives): the creative room opens up the author's idea. */
-  pitches?: boolean;
-  /** When the reviews of a design stall (two in a row raise nothing): the creative room reads the design, and the ideas the director accepts are one more round of it. */
-  designPlateau?: boolean;
-  /** Before a review of the design on request: the room reads the design, and what the director accepts goes into the review of its chapters. */
-  review?: boolean;
-  /** Before «Review and complete»: the room reads the author's chapters, and what the director accepts goes into what is proposed for them. */
-  complete?: boolean;
   /** Voices of a consultation: 1 to 8 (absent: 4). */
   voices?: number;
-  /** Consultations at a plateau in one review of the book, or in one design: 1 to `PLATEAU_BREAKS_MAX` (absent: 1). */
+  /** Consultations at a plateau in one review of the book: 1 to `PLATEAU_BREAKS_MAX` (absent: 1). */
   rounds?: number;
   /** The money one consultation may spend, in the currency of the prices (absent or 0: no cap of its own; the run's caps still hold). */
   moneyCap?: number;
@@ -627,7 +592,6 @@ export const REVIEW_MAX_READER_ENTRIES = 100;
 export interface ReviewPolicyUpdate {
   targetScore?: number | null;
   maxRounds?: number | null;
-  forceFinalDecision?: boolean | null;
   readerRounds?: number | null;
   campaignMaxRounds?: number | null;
   readersTarget?: number | null;
@@ -819,15 +783,6 @@ export interface AutopilotPlan {
    * chapters keep their numbers, and these count among the chapters of the book, so that it is not extended to replace them.
    */
   removedChapters?: number[];
-  /** The room of the wildcards was consulted on this design (`WildcardsPolicy.design`): once before its first review. */
-  wildcardsDone?: boolean;
-  /** The ideas of the room the director accepted (`wildcardIdeasMaterial`), read with the review of the design. */
-  wildcardsMaterial?: string;
-  /**
-   * The same ideas, kept for the revision the review that read them asked: the Brainstormer's rewrite of the chapters reads them with the director's changes, as material, never
-   * orders. They go with the notes once the revision is done.
-   */
-  revisionRoom?: string;
 }
 
 export type ParticipationRole = "director" | "brainstormer" | "ghostwriter" | "evaluation-style" | "reader" | "wildcard";
@@ -1237,345 +1192,6 @@ export type AutopilotStopCause = "server-shutdown";
  */
 export type AutopilotRestartCause = "interrupted" | AutopilotStopCause;
 
-/**
- * How a design run ended (`AutopilotDesign.outcome`): the director approved the design at the target (`target`), or with nothing left to change (`unchanged`); the
- * rounds allowed were used (`rounds`); two reviews in a row did not raise its vote (`plateau`); the optional final decision round settled what remained (`decided`);
- * or the author ended it and started writing (`author`).
- */
-export type DesignOutcome = "target" | "unchanged" | "rounds" | "plateau" | "decided" | "author";
-
-/** One review of the design by the director (`AutopilotDesign.rounds`). */
-export interface DesignRound {
-  round: number;
-  /** The director's vote, from 0 to 10. */
-  score: number;
-  /** What the round decided: `approve` ended the design, `revise` sent it back. */
-  verdict: "approve" | "revise";
-  /** The average vote of the simulated readers who read the design before this review. */
-  readers?: number;
-  /** Critical inconsistencies the director found. */
-  critical: number;
-  /** Findings of the deterministic checks (`designChecks`) when the review was made. */
-  findings: number;
-  /** The mean of the director's twelve criteria (`DesignWorkflow.rubric`), when it scored them. */
-  rubric?: number;
-  at: string;
-  /** What the reviewers said in this review, in their words (`DesignRoundTexts`): the Studio shows it. Absent in the reviews of an engine before it. */
-  texts?: DesignRoundTexts;
-  /** The review that is the forced final decision: inside the rounds asked (with one round, a sub-phase of round 1, which keeps its number). */
-  final?: boolean;
-}
-
-/** A simulated reader's reading of a design before a review: its vote, its reaction and its counter-proposal. */
-export interface DesignRoundReading {
-  slug: string;
-  name: string;
-  score: number;
-  text: string;
-  counterProposal?: string;
-}
-
-/**
- * The words of a review of a design (`DesignRound.texts`): the director's judgement, the devil's advocate (the strongest alternative to the weakest part), the changes it
- * asked chapter by chapter, the critical inconsistencies it found, and what each simulated reader said before it. Cut to the limits of `DESIGN_ROUND_TEXT_LIMITS`.
- */
-export interface DesignRoundTexts {
-  summary?: string;
-  counterProposal?: string;
-  changes?: string[];
-  critical?: string[];
-  readers?: DesignRoundReading[];
-}
-
-/** The most characters of each text of a review, and the items of its lists, that the state keeps. */
-export const DESIGN_ROUND_TEXT_LIMITS = { summary: 1500, counterProposal: 1000, item: 500, items: 24, readers: 12, reading: 1000 } as const;
-
-/** How the design is reviewed (`AutopilotDesign.review`): the review policy's fields that apply to a plan. Absent: the director's approval score, three reviews, readers before the first. */
-export type DesignPolicy = Pick<ReviewPolicy, "targetScore" | "maxRounds" | "readerRounds" | "forceFinalDecision">;
-
-/**
- * What a design run does besides what every one does (`AutopilotDesign.workflow`): each part is off while it is absent, so that a design run asked without it is the
- * one of every engine before it. `rubric`: the director and the readers score the twelve criteria of the rubric (`DESIGN_CRITERIA`), and what falls short is what a
- * round rewrites.
- */
-export interface DesignWorkflow {
-  rubric?: boolean;
-  /** The design of every chapter is reviewed with the chapters beside it (`design-chapter-review`), and a chapter that changed is reviewed again. */
-  chapterReview?: boolean;
-  /**
-   * Alternative pitches proposed before the design, from 2 to 6 (`DESIGN_ALTERNATIVES_MIN`…): the Brainstormer proposes them from the idea, the readers and the
-   * director judge them on the rubric, and one is chosen, with its reason: the design is made of it. Absent: the design is made of the idea.
-   */
-  alternatives?: number;
-  /** Who chooses among the alternatives: the director (absent) or the author, who is asked and the run waits. */
-  pitchChoice?: "author";
-  /**
-   * The whole structure of the design is analysed for what does not hold together (`design-coherence`): contradictions, plot holes, timeline incongruences, characters
-   * who act against themselves, repeated events, abandoned subplots, what is revealed too early. A critical finding blocks the approval of the design.
-   */
-  coherence?: boolean;
-}
-
-/** The reviews of a design when the policy says nothing: the director looks at it up to three times, as at a plan. */
-export const DESIGN_DEFAULT_ROUNDS = 3;
-
-/** Chapters one call of a design plans: a design says much more of a chapter than a plan, and its reply must fit the output of a modest model. */
-export const DESIGN_BATCH_CHAPTERS = 6;
-
-/**
- * A design run (`StartOptions.design`): the autopilot designs the book, from its description, and writes no prose. The concept, the plan of every chapter with its
- * design (`OutlineChapterDesign`, in the chapter entries of the Synopsis), the ledger of the secrets (`SecretLedger`) and the world (`bible/`), reviewed by the
- * simulated readers and the director for the rounds of its policy; the run stops when the director approves it (`endedAt`), and waits for the author. Kept after
- * it ends, for what it says; a start with `design` begins another (the plan is reviewed again).
- */
-export interface AutopilotDesign {
-  startedAt: string;
-  /** The chapters the design was asked for (the Synopsis got an empty entry, the autopilot's, for each one it lacked). */
-  chapters: number;
-  review?: DesignPolicy;
-  /** The director's reviews of this design, oldest first. */
-  rounds: DesignRound[];
-  /** The normal rounds were exhausted and the requested one-time final decision round began. Kept so a resume never starts it twice. */
-  finalDecisionAt?: string;
-  /** When it ended, and why. While it is absent the design run goes on: the plan never goes past its approval. */
-  endedAt?: string;
-  outcome?: DesignOutcome;
-  /** A critical inconsistency left at the last review was asked to the author, once. */
-  escalated?: boolean;
-  /**
-   * `options.pauseAfterPlan` as it was when the design began: the design turns it on while it goes on, so that an engine that does not know designs and resumes
-   * the run stops at the plan and writes no prose, and gives it back when it ends.
-   */
-  pauseAfterPlan?: boolean;
-  /** The fingerprint of the ledger (`secretLedgerDigest`) of every secret whose ledger the design wrote, by path: a ledger that changed since is the author's. */
-  ledgers?: Record<string, string>;
-  /** What the run does besides the plain design (`DesignWorkflow`). Absent: nothing more. */
-  workflow?: DesignWorkflow;
-  /** The rubric of the subjects that were judged, with how their scores went (`DesignRubrics`). */
-  rubric?: DesignRubrics;
-  /** The latest review of every chapter, by its number (`DesignChapterReview`). */
-  reviewed?: Record<string, DesignChapterReview>;
-  /**
-   * A review of the design on request (`DesignStartInput.reviewOnly`): the chapters it looks at (absent: the whole design), and when it began. While it is there the run
-   * does only the review, and stops; any other start takes it away (one cut short is finished by the next start that asks nothing else).
-   */
-  reviewing?: DesignReviewing;
-  /** A run of solutions for findings (`StartOptions.solutions`, #134): read it with `readDesignSolving`. While it is there the run does only it, and stops. */
-  solving?: DesignSolving;
-  /** What the last review on request asked (`DesignReviewRequest`), for the author to ask it again as it was. */
-  lastReview?: DesignReviewRequest;
-  /** The alternative pitches of the design, and the choice (`DesignAlternatives`). */
-  alternatives?: DesignAlternatives;
-  /** The findings of the analysis of the whole structure (`DesignCoherence`). */
-  coherence?: DesignCoherence;
-  /** «Review and complete» (`DesignMode`): the design run reviews the author's chapters and proposes what they lack. Absent: the design run plans the book. */
-  mode?: "complete";
-  /** What «Review and complete» proposes (`mode: complete`). */
-  completion?: DesignCompletion;
-  /** The room of the wildcards in this design, besides the pre-mortem of its plan (`DesignRoom`). */
-  room?: DesignRoom;
-}
-
-/** Where a design asks the room of the wildcards once, besides the pre-mortem of its plan (`WildcardsPolicy`): before the pitches, before a review on request, before «Review and complete». */
-export type DesignRoomPoint = "pitches" | "review" | "complete";
-
-/** What the room of the wildcards did in a design (`WildcardsPolicy.pitches`, `designPlateau`, `review`, `complete`). */
-export interface DesignRoom {
-  /** When the room was asked at each point: the start of what it was asked for (the design's `startedAt`, or the review's for a review on request), so that it is asked once there. */
-  asked?: Partial<Record<DesignRoomPoint, string>>;
-  /** What the director accepted at each point (`wildcardIdeasMaterial`): the material the steps after it read. */
-  ideas?: Partial<Record<DesignRoomPoint, string>>;
-  /** The stalls of the reviews the room took on (at most `WildcardsPolicy.rounds`). */
-  breaks?: number;
-}
-
-/**
- * What a design run does (#125): `plan` designs the book, chapter by chapter, around the entries of the author (the design run as it always was); `complete` («Review and
- * complete») does not plan the book again: it reads every chapter the author wrote in the Synopsis and proposes what is missing (`DesignCompletion`), for the author to apply.
- */
-export type DesignMode = "plan" | "complete";
-
-/** What became of a proposal of «Review and complete»: it waits for the author, the author applied it, or left it out. */
-export type DesignProposalStatus = "waiting" | "applied" | "skipped";
-
-/** A design field of an author's chapter that «Review and complete» proposes: only a field the entry lacks, and only ever written where it is still missing. */
-export interface DesignFieldProposal {
-  id: string;
-  key: OutlineDesignKey;
-  value: string | string[] | boolean;
-  status: DesignProposalStatus;
-}
-
-/** Who found a finding of «Review and complete»: the architect who proposed the fields, a simulated reader, or the director. */
-export type DesignFindingSource = "architect" | "reader" | "director";
-
-/** How much a finding of «Review and complete» weighs: an inconsistency that breaks the book, a real weakness, a detail. */
-export type DesignFindingSeverity = "critical" | "major" | "minor";
-
-/** An inconsistency or a weak point of an author's chapter. Applied, it is a note for the ghostwriter of the chapter (`design.notes`), after what is there. */
-export interface DesignCompletionFinding {
-  id: string;
-  source: DesignFindingSource;
-  /** The simulated reader who found it (its slug, and its name as the book calls it). */
-  reader?: string;
-  by?: string;
-  severity: DesignFindingSeverity;
-  /** The criterion it is about, in the words of the twelve of a design (originality, engagement, coherence, pace, tension…), when it says one. */
-  criterion?: string;
-  text: string;
-  /** What to do about it, in a line. */
-  suggestion?: string;
-  status: DesignProposalStatus;
-}
-
-/** What «Review and complete» proposes for one chapter of the author. */
-export interface DesignCompletionChapter {
-  number: number;
-  title: string;
-  /** The fingerprint of the entry when its proposals were made (`OutlineChapterEntry.contentDigest`): a field the entry has now is never written. */
-  digest: string;
-  fields: DesignFieldProposal[];
-  findings: DesignCompletionFinding[];
-}
-
-/** A canon entry (of the world, or a secret) that the author's chapters need and the book lacks, proposed: applied, it is created as a draft of the canon. */
-export interface DesignCanonProposal {
-  id: string;
-  kind: "character" | "location" | "faction" | "item" | "secret";
-  name: string;
-  description: string;
-  /** The chapters that need it. */
-  chapters: number[];
-  status: DesignProposalStatus;
-}
-
-/** A chapter the director sent back to be proposed again, with the director's words. */
-export interface DesignCompletionRedo {
-  chapter: number;
-  notes: string[];
-}
-
-/** What a simulated reader made of the chapters and their proposals, in the review it read them for. */
-export interface DesignCompletionReading {
-  slug: string;
-  name: string;
-  /** The review (the director's, from 1) the reading came before. */
-  round: number;
-  /** Its vote, from 0 to 10. */
-  score: number;
-  summary: string;
-}
-
-/**
- * The proposals of «Review and complete» (`AutopilotDesign.completion`, #125): for every chapter of the author (an entry of the Synopsis with its text), the design fields
- * it lacks, the inconsistencies and weak points found by the architect, the readers and the director, and the canon entries the chapters need. Nothing of it is written
- * until the author applies it (`AutopilotSession.applyDesignProposals`): an entry of the author is never overwritten, and what happens in it is never changed.
- */
-export interface DesignCompletion {
-  /** The chapters it reviews: the author's entries with their text when the run began, in order. */
-  chapters: number[];
-  /** What it proposes for each, by its number. */
-  entries: Record<string, DesignCompletionChapter>;
-  canon: DesignCanonProposal[];
-  /** Chapters the director sent back, to be proposed again before the next review. */
-  redo?: DesignCompletionRedo[];
-  readings: DesignCompletionReading[];
-  /** The readers left out of the reading of this review (their reply stayed incomplete): the review goes on without them. */
-  skippedReaders?: string[];
-  /** The run that made the proposals stops once, there, for the author: the next start goes on past them. */
-  awaitingAuthor?: boolean;
-  /** When the author applied what they chose: how many proposals, and how many they left out. */
-  decided?: { at: string; applied: number; skipped: number };
-}
-
-/** A design run asked with a start (`StartOptions.design`). */
-export interface DesignStartInput {
-  /** The chapters of the book: the Synopsis gets an empty entry for every one it lacks (never fewer than the entries it has). Absent: the entries it has, else 12. */
-  chapters?: number;
-  /** How the design is reviewed: a value sets it, `null` takes it back (`ReviewPolicyUpdate`). */
-  review?: ReviewPolicyUpdate | null;
-  /**
-   * A review of the design that exists, on request, instead of a design run: the chapters of the Synopsis that are not written are judged chapter by chapter and, for the
-   * whole design, its structure is analysed; nothing is designed, nothing is written, and the run stops. `chapters`: only those (absent: the whole design). It stands alone.
-   */
-  reviewOnly?: DesignReviewRequest;
-  /** What the run does besides the plain design: a value sets it, `null` takes it back (`DesignWorkflow`). */
-  workflow?: DesignWorkflow | null;
-  /** `complete`: «Review and complete» the chapters the author wrote (`DesignMode`). Absent or `plan`: the design run as it always was. */
-  mode?: DesignMode;
-}
-
-/**
- * A review of the design on request (`DesignStartInput.reviewOnly`), as a start asks it. `chapters`: only those (absent: the whole design, its structure analysed too).
- * `review`: the vote every chapter judged should reach (absent: the director's approval score) and how many times a chapter is judged at most. `rewrite` (#131): a chapter
- * judged under the target is written again, from the version the review starts from (`from`, a version of the Synopsis; absent: the one kept before the last run of the
- * design) and the entry now, and judged again, until it reaches the target or its rounds are used: the autopilot's entries in place, the author's only as a version for her
- * to use or let go in «Before and after». Without `rewrite` nothing is rewritten, and a chapter is judged once.
- */
-export interface DesignReviewRequest {
-  chapters?: number[];
-  review?: { targetScore?: number; maxRounds?: number; forceFinalDecision?: boolean };
-  rewrite?: true;
-  from?: string;
-}
-
-/** A review on request while it goes on (`AutopilotDesign.reviewing`): the chapters it looks at (absent: the whole design), when it began, and what it rewrote so far. */
-export interface DesignReviewing {
-  chapters?: number[];
-  startedAt: string;
-  /** The version of the Synopsis the review kept when it began (`history/design/<name>-run.json`): its versions of the author's entries are kept with its choices. */
-  version?: string;
-  /** A review that rewrites (`DesignReviewRequest.rewrite`): read it with `readReviewRewrite`, which leaves out what is not of its shape. */
-  rewrite?: DesignReviewRewrite;
-  /** When it was done (the run stopped with `designReviewed`); absent while it goes on, or was cut short. */
-  endedAt?: string;
-}
-
-/** A run of solutions for findings while it goes on (`AutopilotDesign.solving`): the findings asked, the ones done, and when it began. */
-export interface DesignSolving {
-  findings: string[];
-  done: string[];
-  startedAt: string;
-}
-
-/** What a review that rewrites was asked, settled when it began, and what it did. */
-export interface DesignReviewRewrite {
-  /** The vote every chapter it judges should reach (the director's approval score unless asked). */
-  targetScore: number;
-  /** How many times it judges a chapter at most. */
-  maxRounds: number;
-  /** One extra rewrite/judgement after the normal rounds, where the Brainstormer and director settle instead of looping. */
-  forceFinalDecision?: boolean;
-  /** The version it starts from (`DesignReviewRequest.from`, else the one kept when the last run of the design began; absent: none). */
-  from?: string;
-  /** How many times each chapter was written again, by its number. */
-  rewrites?: Record<string, number>;
-  /** The author's chapters it made a version of, which wait for her in «Before and after»: they are not written again nor judged again. */
-  proposed?: number[];
-}
-
-/** What a summary says of the design run (`AutopilotStateSummary.design`). */
-export interface AutopilotDesignSummary {
-  /** The design run goes on. */
-  active: boolean;
-  chapters: number;
-  /** The reviews done, and the most the policy allows. */
-  rounds: number;
-  maxRounds: number;
-  /** The vote it must reach; absent: the director's approval score. */
-  targetScore?: number;
-  /** The director's last vote. */
-  lastScore?: number;
-  endedAt?: string;
-  outcome?: DesignOutcome;
-  /** The run waits for the author to choose the pitch the book is designed from (the design asks for her choice and the director has recommended one): it stops without a question. */
-  choosePitch?: boolean;
-  /** «Review and complete»: the run reviews the author's chapters (`DesignMode`). */
-  mode?: "complete";
-  /** «Review and complete»: the proposals that wait for the author, and the chapters they are in. */
-  proposals?: { waiting: number; chapters: number };
-}
-
 export type PlanningGateKind = "synopsis-consolidated" | "plan-approved";
 export const PLANNING_GATE_KINDS: readonly PlanningGateKind[] = ["synopsis-consolidated", "plan-approved"];
 
@@ -1738,11 +1354,10 @@ export interface AutopilotState {
   reviews?: ReviewRecord[];
   /** The campaigns of annotations that are over, oldest first (at most `MAX_ANNOTATION_RECORDS`). Absent when there was none. */
   annotationRuns?: AnnotationsRecord[];
-  /** The design run of the book (`AutopilotDesign`): going on until `endedAt`, then kept for what it says. Absent when the book was never designed by the autopilot. */
-  design?: AutopilotDesign;
-  /** The prompts of «Before and after» being carried out (`StartOptions.merge`, #131): while it is there the run does only them, and stops. */
-  merge?: SynopsisMerge;
-  /** The editorial runs the autopilot drives (`StartOptions.editorial`): while one is left the run does only them, then stops with `editorialReady`. */
+  /**
+   * The editorial runs the autopilot drives (`StartOptions.editorial`, or the overview a start on a book without a description begins with): while one is left the run
+   * does only them, then stops with `editorialReady` (or goes on with the planning, `AutopilotEditorial.continuePlanning`).
+   */
   editorial?: AutopilotEditorial;
   runner: AutopilotRunnerInfo | null;
   stats: AutopilotStats;
@@ -1800,7 +1415,7 @@ export type InsightTone = "info" | "ok" | "warning" | "critical";
 /**
  * Stable codes of the runner's own messages, so clients can show them in their language. `editorialReady`: the editorial runs the autopilot drove
  * are over and their proposals wait for the author (`AutopilotState.editorial`); `editorialRunEnded`: one editorial run ended (an insight);
- * `designContinued`: the overview the author delegated was adopted and the design began from it in the same run (an insight).
+ * `planningContinued`: the overview the author delegated was adopted and the ordinary planning goes on from it in the same run (an insight).
  */
 export type AutopilotMessageCode =
   | "conflictRetry"
@@ -1862,26 +1477,11 @@ export type AutopilotMessageCode =
   | "resumedAfterRestart"
   | "callsStoreFailed"
   | "modelLearned"
-  | "designReady"
-  | "designRound"
-  | "designChecks"
-  | "designAuthorEntries"
-  | "designEscalated"
   | "wildcardsTriaged"
   | "wildcardsNone"
-  | "designChapterReview"
-  | "designPitches"
-  | "designPitchChosen"
-  | "designPitchChoice"
-  | "designCoherence"
-  | "designProposals"
-  | "designReviewed"
-  | "designCompletionReady"
-  | "mergeReady"
-  | "findingSolutionsReady"
   | "editorialReady"
   | "editorialRunEnded"
-  | "designContinued";
+  | "planningContinued";
 
 /**
  * Which candidate of the route a call asks now, and how: what the `call-attempt` event says and `AutopilotLive.trying` keeps, so that a client shows it as the request is sent. Only
@@ -2035,8 +1635,6 @@ export interface AutopilotStateSummary {
   campaign?: AutopilotCampaignSummary;
   /** The limit that stopped the run (`state.limitReached`), with its numbers. Absent otherwise. */
   limitReached?: AutopilotLimitReached;
-  /** The design run (`state.design`), going on or ended. Absent when the book was never designed by the autopilot. */
-  design?: AutopilotDesignSummary;
   /** The currently unresolved human planning gate, if any. The full revisions/review history remain in `state`. */
   planningGate?: PlanningGate | null;
   /** The author review request currently blocking planning or quality closure, if any. */
@@ -2071,11 +1669,7 @@ export interface AutopilotInsightFigures {
   used?: number;
   limit?: number;
   currency?: string;
-  /** A design run: how it ended, the findings of its checks, the critical inconsistencies of a review, its chapters. */
-  designOutcome?: DesignOutcome;
-  findings?: number;
-  critical?: number;
-  /** The chapters of a design run, or the chapters a book-level round of a review asks changes of. */
+  /** The chapters a book-level round of a review asks changes of. */
   chapters?: number;
   /** A book-level round of a review: how many corrections the director asked for. */
   corrections?: number;
@@ -2083,10 +1677,6 @@ export interface AutopilotInsightFigures {
   voices?: number;
   ideas?: number;
   accepted?: number;
-  /** A review of the chapters of a design: the chapters it covers (`from` to `to`) and how many of their criteria fell short. */
-  from?: number;
-  to?: number;
-  weak?: number;
 }
 
 /** A campaign as a summary says it: the chapters it works (`follow`), how many are over, the one being worked, and the ones that wait. */
@@ -2176,14 +1766,6 @@ export interface QuestionAnswer {
   asRule?: boolean;
 }
 
-/** A run of the prompts of «Before and after» (#131): the version the chapters are compared with, the chapters whose prompt it carries out, the ones done. */
-export interface SynopsisMerge {
-  version: string;
-  chapters: number[];
-  done: number[];
-  startedAt: string;
-}
-
 export interface StartOptions {
   brief?: Partial<AutopilotBrief>;
   /**
@@ -2203,32 +1785,11 @@ export interface StartOptions {
   /** Limits of this run only: they are not saved. See `AutopilotRunLimits`. */
   limits?: AutopilotRunLimits;
   /**
-   * A design run (`AutopilotDesign`): `true` or the chapters and the review policy begin one (a design that was over is reviewed again); `false` ends the one that goes
-   * on, and the run goes on to write. Absent: a design that goes on goes on (a resume, a restart), and any other run is what it always was.
-   */
-  design?: DesignStartInput | boolean;
-  /**
-   * Carry out the prompts the author wrote next to these chapters in «Before and after» (#131): the AI proposes a version of each entry, kept with its choice, and the
-   * run stops. Nothing of the Synopsis or the book is written. Absent: a run of the prompts cut short is finished by this start.
-   */
-  merge?: { version: string; chapters: number[] };
-  /**
    * Drive these editorial runs (made beforehand with the engine's `createEditorialRun` or `prepareEditorialRun`), in order: each step of the
-   * autopilot carries out one phase of the run in progress, and the run stops when they are over. It stands alone. Absent: runs left by a
-   * start that was cut short are finished by this start.
+   * autopilot carries out one phase of the run in progress, and the run stops when they are over. Absent: runs left by a start that was cut short
+   * are finished by this start; on a book that has no description, no chapter written by the autopilot and no approved plan, the start begins with
+   * the overview of the work (a book-overview run, `AutopilotEditorial.purpose` `overview`). Runs that are not ones, or that the book does not
+   * have, are refused (`AutopilotStartError`, `invalid_request`).
    */
   editorial?: { runs: string[]; purpose?: "run" | "overview" | "campaign" };
-  /**
-   * Ask the Brainstormer, with the director's taste, for another solution of each of these findings of the analysis of the design (#134, their ids): it is kept with the
-   * solutions they have, for the author to choose, and the run stops. Nothing of the Synopsis or the book is written. Absent: a run of solutions cut short is finished by this start.
-   */
-  solutions?: { findings: string[] };
-  /**
-   * Resolve these findings of the analysis of the design together (#134, their ids): each is asked to be fixed with the solution that stands for it, and a design run
-   * begins (or goes on) that rewrites the chapters they revise (never the author's entries: proposals for those) and has the director judge them again, with the design's
-   * target and rounds (`review` changes them, as `design.review` does) and the room of the wildcards as the review policy says. The simulated readers do not read the
-   * design before its first review (the problems are known); they read it after a rewrite when the design's policy gives them more reviews. It takes no `design`,
-   * `merge` or `solutions`.
-   */
-  resolve?: { findings: string[]; review?: Pick<ReviewPolicyUpdate, "targetScore" | "maxRounds" | "forceFinalDecision"> };
 }

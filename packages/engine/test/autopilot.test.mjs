@@ -127,7 +127,7 @@ test("readers never see secrets, specialists and the director do", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi();
   const { session: autopilot } = session(store, ai);
-  await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { maxReaders: 1, pauseAfterPlan: false } });
+  await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { maxReaders: 1 } });
   const reader = ai.calls.find((call) => call.label.startsWith("reader-evaluation:"));
   assert.doesNotMatch(reader.user, /sea wall cracked/);
   const specialists = ai.calls.find((call) => call.label === "autopilot:specialists:1");
@@ -138,7 +138,7 @@ test("a rewrite request makes the director pick scenes, rewrites them and review
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi({ reviewVerdict: () => "approve" });
   const { session: autopilot } = session(store, ai);
-  let state = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  let state = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } });
   assert.equal(state.status, "completed");
   const before = store.files.get("chapters/001-chapter-title-1/001-scene-1-title.md");
   await autopilot.intervene({ scope: "rewrite", text: "Make Orrin kinder." });
@@ -156,7 +156,7 @@ test("pausing after the step and stopping now both leave a resumable state", asy
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi({ delayMs: 20 });
   const { session: autopilot, events } = session(store, ai);
-  await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(autopilot.pause("after-step"), true);
   await autopilot.waitForIdle();
@@ -172,7 +172,7 @@ test("pausing after the step and stopping now both leave a resumable state", asy
   state = (await autopilot.snapshot()).state;
   assert.equal(state.status, "paused");
   assert.ok(events.some((event) => event.type === "task-finished" && event.activity.status === "cancelled"));
-  let final = await runToEnd(autopilot, { options: { pauseAfterPlan: false } });
+  let final = await runToEnd(autopilot, {});
   if (final.status === "waiting-author") final = await runToEnd(autopilot);
   assert.equal(final.status, "completed", final.message);
 });
@@ -188,7 +188,7 @@ test("an author edit during a step is never overwritten: the step is repeated on
     }
   };
   const { session: autopilot, events } = session(store, ai);
-  const state = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  const state = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
   assert.equal(state.status, "completed");
   assert.match(store.files.get("story-design.md"), /The author's own design/, "the author's text wins");
   assert.equal(ai.calls.filter((call) => call.label === "autopilot:concept").length, 1, "the concept is not regenerated over a real design");
@@ -202,8 +202,8 @@ test("an existing book is continued from its last written chapter", async () => 
   const store = new MemoryBookStore(files);
   const ai = createFakeAutopilotAi();
   const { session: autopilot } = session(store, ai);
-  const state = await runToEnd(autopilot, { brief: { targetChapters: 2, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
-  assert.equal(state.status, "completed");
+  const state = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
+  assert.equal(state.status, "completed", state.lastError?.message);
   assert.ok(!ai.calls.some((call) => call.label === "autopilot:concept"), "no concept for a book with prose");
   assert.equal(state.plan.chapters[0].imported, true);
   assert.equal(state.plan.chapters[1].number, 2);
@@ -215,7 +215,7 @@ test("the director answers questions on a chapter and keeps the opinion in the b
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const ai = createFakeAutopilotAi();
   const { session: autopilot } = session(store, ai);
-  await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
   const result = await askDirector({ store, ai, target: { kind: "chapter", chapter: "001-chapter-title-1" }, question: "Is the ending strong enough?", save: true });
   assert.equal(result.opinion.answer, "Yes, keep it.");
   assert.equal(result.path, "evaluations/director/chapters/001-chapter-title-1.md");
@@ -232,7 +232,7 @@ test("a failing provider is retried once, then the autopilot stops with a readab
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const failing = createFakeAutopilotAi({ failOn: { call: 1, error: new AiProviderError("temporary outage", 503, true) } });
   const { session: autopilot, events } = session(store, failing);
-  const state = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  const state = await runToEnd(autopilot, { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
   assert.equal(state.status, "completed");
   assert.ok(events.some((event) => event.type === "insight" && /retry 1 of 3/.test(event.title)), "a transient provider error is retried up to three times: the first retry says so");
 

@@ -7,7 +7,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AutopilotSession, defaultDirector, parseAutopilotState, serializeDirector } = engine;
 
 export const STATE = "autopilot/state.json";
-export const FAST = { readers: false, readersOnPlan: false, specialists: true, pauseAfterPlan: false };
+export const FAST = { readers: false, readersOnPlan: false, specialists: true };
 export const clock = () => new Date("2026-01-01T00:00:00.000Z");
 export const brief = (targetChapters) => ({ idea: "x", targetChapters, scenesPerChapter: 1, wordsPerScene: 300 });
 export const folder = (number) => `chapters/00${number}-chapter-title-${number}`;

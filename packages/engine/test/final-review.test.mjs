@@ -7,7 +7,7 @@ import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, outlin
 const { applyIntervention, clipText, createAutopilotState, parseAutopilotState, parseMarkdown, serializeAutopilotState, summarizeAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 7 } } } };
+const FAST = { readers: false, readersOnPlan: false, specialists: false, review: { quality: { version: 1, chapter: { directorMinimum: 1 }, book: { directorMinimum: 7 } } } };
 const TWO = { brief: { idea: "x", targetChapters: 2, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 function reply(json, extra = {}) {
@@ -156,7 +156,7 @@ test("raising the number of chapters of a finished book takes the final review a
   const events = [];
   first.session.subscribe((event) => events.push(event));
   for (const [path, content] of Object.entries(outlineEntryFiles(3))) if (!first.store.files.has(path)) first.store.files.set(path, content);
-  await first.session.start({ brief: { targetChapters: 3 }, options: { pauseAfterPlan: true } });
+  await first.session.start({ brief: { targetChapters: 3 }, manualPlanning: true });
   await first.session.waitForIdle();
   const reopened = stateOf(first.store);
   assert.equal(reopened.status, "paused", reopened.lastError?.message);
@@ -167,7 +167,7 @@ test("raising the number of chapters of a finished book takes the final review a
   assert.equal(first.store.files.get(STATE).includes("finalReview"), false, "the file has nothing of it");
 
   await acknowledgePlanning(first.session);
-  await first.session.start({ options: { pauseAfterPlan: false } });
+  await first.session.start({ manualPlanning: false });
   await first.session.waitForIdle();
   const done = stateOf(first.store);
   assert.equal(done.status, "completed", done.lastError?.message);

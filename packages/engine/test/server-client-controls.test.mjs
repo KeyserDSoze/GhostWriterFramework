@@ -3,14 +3,12 @@ import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 
 // New exports are read from the namespace so that, before they exist, each test fails on its own.
-const { NarrariumServerClient, PAUSE_AUTOPILOT_MODES, SERVER_FEATURE_AUTOPILOT_CONTROLS, ServerRequestError, bookRoute, serverSupportsAutopilotControls } = engine;
+const { NarrariumServerClient, PAUSE_AUTOPILOT_MODES, ServerRequestError, bookRoute } = engine;
 
 const BASE = "http://127.0.0.1:24242";
 
 /** A personal server that answers the routes it is given, and remembers every request. */
 function fakeServer(routes = {}) {
-  // A server of this version: the client asks its features before it starts or configures (`autopilot-outline-brief`).
-  routes = { "GET /api/v1/info": () => Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.12", engineVersion: "0.1.12", serverId: "s", label: "x", git: true, features: ["autopilot", "autopilot-controls", "autopilot-outline-brief"], publicKey: "k", fingerprint: "f", supervised: false }), ...routes };
   const log = [];
   const fetch = async (input, init = {}) => {
     const url = new URL(input);
@@ -50,16 +48,16 @@ test("pauseAutopilot sends every mode, among them the pause at the end of the ch
   for (const mode of PAUSE_AUTOPILOT_MODES) answers.push(await client(server).pauseAutopilot("my-book", mode));
   assert.deepEqual(server.log.map((entry) => [entry.method, entry.path, entry.body]), ["now", "after-step", "after-chapter", "cancel"].map((mode) => ["POST", "/api/v1/books/my-book/autopilot/pause", { mode }]));
   assert.ok(server.log.every((entry) => entry.authorization === "Bearer nrs_me" && entry.contentType === "application/json"));
-  assert.equal(answers[2].summary.pausePending, "after-chapter", "the answer is the snapshot, with the summary a newer server sends");
+  assert.equal(answers[2].summary.pausePending, "after-chapter", "the answer is the snapshot, with its summary");
   assert.deepEqual(answers[0], snapshot(), "and nothing is taken out of it");
 });
 
-test("startAutopilot sends the limits of the run with the rest of the request, and a server that does not know them is not a problem for the client", async () => {
-  const server = fakeServer({ [START]: () => Response.json(snapshot({ summary: undefined })) });
-  const input = { brief: { idea: "x", targetChapters: 3 }, options: { pauseAfterPlan: false, publishEvery: "step" }, limits: { steps: 1, chapters: 2 }, force: true };
+test("startAutopilot sends the limits of the run with the rest of the request, as they were given, and passes the answer on", async () => {
+  const server = fakeServer({ [START]: () => Response.json(snapshot()) });
+  const input = { brief: { idea: "x", targetChapters: 3 }, options: { pauseAfterEachChapter: false, publishEvery: "step" }, limits: { steps: 1, chapters: 2 }, force: true };
   const answer = await client(server).startAutopilot("my-book", input);
-  assert.deepEqual(server.log.find((request) => request.path === "/api/v1/books/my-book/autopilot/start").body, input, "everything goes in the body, as it was given");
-  assert.equal(answer.summary, undefined, "an older server answers a snapshot without a summary: the client passes it on as it is");
+  assert.deepEqual(server.log.map((request) => [request.method, request.path, request.body]), [["POST", "/api/v1/books/my-book/autopilot/start", input]], "one request, with everything in the body as it was given");
+  assert.deepEqual(answer, snapshot(), "the answer is the snapshot, as the server gave it");
   await client(server).startAutopilot("my-book");
   assert.deepEqual(server.log.filter((request) => request.path === "/api/v1/books/my-book/autopilot/start").at(-1).body, {}, "a plain start still sends nothing else");
 });
@@ -109,21 +107,9 @@ test("what the server refuses comes back as the error the client always gave, wi
   await assert.rejects(() => client(corrupt).updateAutopilotOptions("my-book", { publishEvery: "step" }), (error) => error.status === 409 && error.code === "state_corrupt");
 });
 
-test("a server from before the controls answers 404 to the new route: the client says so, as an error a host can recognise", async () => {
-  const old = fakeServer({ [PAUSE]: () => Response.json(snapshot({ summary: undefined })) });
-  await assert.rejects(() => client(old).updateAutopilotOptions("my-book", { publishEvery: "step" }), (error) => error instanceof ServerRequestError && error.status === 404 && error.code === "not_found");
+test("a route the server answers 404 to, and a server that cannot be reached, are errors a host can recognise", async () => {
+  const missing = fakeServer({ [PAUSE]: () => Response.json(snapshot()) });
+  await assert.rejects(() => client(missing).updateAutopilotOptions("my-book", { publishEvery: "step" }), (error) => error instanceof ServerRequestError && error.status === 404 && error.code === "not_found");
   const away = new NarrariumServerClient({ baseUrl: BASE, token: "nrs_me", fetch: async () => { throw new TypeError("fetch failed"); } });
   await assert.rejects(() => away.updateAutopilotOptions("my-book", { publishEvery: "step" }), (error) => error instanceof ServerRequestError && error.code === "unreachable");
-});
-
-test("a server says whether it knows the quick controls in the features it announces, and a host can ask before it sends what an older server would take for something else", async () => {
-  assert.equal(SERVER_FEATURE_AUTOPILOT_CONTROLS, "autopilot-controls");
-  assert.equal(typeof serverSupportsAutopilotControls, "function");
-  const base = ["autopilot", "director", "sync", "pairing", "updates", "github"];
-  assert.equal(serverSupportsAutopilotControls({ features: [...base, SERVER_FEATURE_AUTOPILOT_CONTROLS] }), true);
-  assert.equal(serverSupportsAutopilotControls({ features: base }), false, "a server from before them does not announce it");
-  for (const info of [undefined, null, {}, { features: undefined }, { features: null }, { features: "autopilot-controls" }, { features: [1, null] }]) assert.equal(serverSupportsAutopilotControls(info), false, JSON.stringify(info));
-
-  const server = fakeServer({ "GET /api/v1/info": () => Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.4", engineVersion: "0.1.4", serverId: "s", label: "x", git: true, features: [...base, SERVER_FEATURE_AUTOPILOT_CONTROLS] }) });
-  assert.equal(serverSupportsAutopilotControls(await client(server).info()), true, "read from what the server's info answers");
 });

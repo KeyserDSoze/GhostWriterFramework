@@ -6,7 +6,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 const { AiProviderError, AiReplyRejectedError, AutopilotSession, createFetchAi, pickAiRuntimeConfig } = engine;
 
 const ASK = { capability: "autopilot", label: "t", system: "s", user: "u" };
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE_SCENE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 // ─── Retry-After ────────────────────────────────────────────────────────────

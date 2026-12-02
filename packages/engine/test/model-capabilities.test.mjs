@@ -237,7 +237,7 @@ test("the same, in a stream, and for a function: nothing written and a length fi
 });
 
 test("in a whole run: a declared reasoning model that spends its limit before it writes a word is asked again with a limit three times larger, and a model that does not say stops with the plain truncation", async () => {
-  const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+  const FAST = { readers: false, readersOnPlan: false, specialists: false };
   async function run(flags) {
     const fake = createFakeAutopilotAi();
     const limits = [];

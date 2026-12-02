@@ -5,7 +5,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 
 const { AiProviderError, AutopilotSession, askDirector, defaultDirector, parseMarkdown, serializeDirector } = engine;
 
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE_CHAPTER = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 const WITH_READERS = (max = 1) => ({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { ...FAST, readers: true, maxReaders: max } });
 const CHAPTER_OPINION = "evaluations/director/chapters/001-chapter-title-1.md";

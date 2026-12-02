@@ -9,12 +9,8 @@ const {
   AutopilotRuleError,
   AutopilotSession,
   NarrariumServerClient,
-  SERVER_FEATURE_AUTOPILOT_CONTROLS,
-  SERVER_FEATURE_AUTOPILOT_RULES,
   ServerRequestError,
   isAutopilotRuleErrorCode,
-  serverSupportsAutopilotControls,
-  serverSupportsAutopilotRules,
 } = engine;
 
 const BASE = "http://127.0.0.1:24242";
@@ -56,26 +52,6 @@ const snapshot = (constraints = ["Never use the word suddenly."], extra = {}) =>
 });
 
 const refuse = (status, code, message = "Refused.") => () => Response.json({ code, message }, { status });
-
-// ─── The features a server announces ────────────────────────────────────────
-
-test("a server says whether it can edit the permanent rules in the features it announces, and a host can ask without a risk", async () => {
-  assert.equal(SERVER_FEATURE_AUTOPILOT_RULES, "autopilot-rules");
-  assert.equal(typeof serverSupportsAutopilotRules, "function");
-  const base = ["autopilot", "director", "sync", "pairing", "updates", "github"];
-  assert.equal(serverSupportsAutopilotRules({ features: [...base, SERVER_FEATURE_AUTOPILOT_RULES] }), true);
-  assert.equal(serverSupportsAutopilotRules({ features: base }), false, "a server from before them does not announce it");
-  assert.equal(serverSupportsAutopilotRules({ features: [...base, SERVER_FEATURE_AUTOPILOT_CONTROLS] }), false, "the quick controls are another thing");
-  assert.equal(serverSupportsAutopilotControls({ features: [...base, SERVER_FEATURE_AUTOPILOT_RULES] }), false, "and so are the rules");
-  assert.equal(serverSupportsAutopilotRules({ features: [SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES] }), true);
-  for (const info of [undefined, null, {}, { features: undefined }, { features: null }, { features: "autopilot-rules" }, { features: [1, null] }, { features: {} }, 7, "autopilot-rules"]) {
-    assert.equal(serverSupportsAutopilotRules(info), false, JSON.stringify(info));
-  }
-  const server = fakeServer(() => Response.json({ name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.6", engineVersion: "0.1.6", serverId: "s", label: "x", git: true, features: [...base, SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES] }));
-  const info = await client(server).info();
-  assert.equal(serverSupportsAutopilotRules(info), true, "read from what the server's info answers");
-  assert.equal(serverSupportsAutopilotControls(info), true);
-});
 
 // ─── Editing a rule ─────────────────────────────────────────────────────────
 
@@ -185,7 +161,7 @@ test("the codes of the rule errors are one list the engine, the server and the h
 
   const store = new MemoryBookStore(seedBookFiles());
   const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFakeAutopilotAi(), host: "server", hostLabel: "test", retryDelayMs: 0 });
-  await session.configure({ options: { pauseAfterPlan: false } });
+  await session.configure({ options: { readers: false } });
   await session.intervene({ scope: "from_now", text: "Never use the word suddenly." });
   await session.intervene({ scope: "from_now", text: "Write in the first person." });
   const codeOf = (action) => action().then(() => null, (error) => (error instanceof AutopilotRuleError ? error.code : `not a rule error: ${error?.message}`));
@@ -201,10 +177,10 @@ test("the codes of the rule errors are one list the engine, the server and the h
   assert.deepEqual([...thrown].sort(), [...AUTOPILOT_RULE_ERROR_CODES].sort(), "every code in the list is thrown by the engine, and nothing else is");
 });
 
-test("a server from before the rules answers 404 to the new route, and one that cannot be reached is unreachable: errors a host can tell from a refusal of a rule", async () => {
-  const old = fakeServer(refuse(404, "not_found", "This route does not exist."));
-  await assert.rejects(() => client(old).updateRule("my-book", 0, "New."), (error) => error instanceof ServerRequestError && error.status === 404 && error.code === "not_found");
-  await assert.rejects(() => client(old).removeRule("my-book", 0), (error) => error instanceof ServerRequestError && error.status === 404 && error.code === "not_found");
+test("a route the server answers 404 not_found to, and a server that cannot be reached, are errors a host can tell from a refusal of a rule", async () => {
+  const missing = fakeServer(refuse(404, "not_found", "This route does not exist."));
+  await assert.rejects(() => client(missing).updateRule("my-book", 0, "New."), (error) => error instanceof ServerRequestError && error.status === 404 && error.code === "not_found");
+  await assert.rejects(() => client(missing).removeRule("my-book", 0), (error) => error instanceof ServerRequestError && error.status === 404 && error.code === "not_found");
   assert.equal(isAutopilotRuleErrorCode("not_found"), false, "it is not a rule that was not found");
   assert.equal(isAutopilotRuleErrorCode("rule_not_found"), true);
 

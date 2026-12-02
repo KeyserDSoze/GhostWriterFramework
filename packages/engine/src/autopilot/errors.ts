@@ -29,6 +29,17 @@ export class AutopilotNoProgressError extends Error {
   }
 }
 
+/** Why a start is refused before anything is written: what it asks is not a request the engine knows (`invalid_request`), or the book has no description and the overview that would propose one cannot be prepared (`no_description`). */
+export type AutopilotStartErrorCode = "invalid_request" | "no_description";
+
+/** A start the engine refuses, with nothing read or written for it beyond what the refusal needed: a host answers it as the author's request refused. */
+export class AutopilotStartError extends Error {
+  constructor(readonly code: AutopilotStartErrorCode, message: string) {
+    super(message);
+    this.name = "AutopilotStartError";
+  }
+}
+
 const TIMEOUT_WORDS = /\btime[ds]?[ -]?out\b|deadline exceeded/i;
 const RATE_LIMIT_WORDS = /\brate[ _-]?limit|too many requests/i;
 const NETWORK_WORDS = /fetch failed|failed to fetch|\bnetwork\b|connection (?:error|reset|refused|closed|lost|aborted|failed)|\beconn\w*|\benotfound\b|\beai_again\b|\betimedout\b|\bsocket\b|getaddrinfo|\bdns\b|\boffline\b|unreachable|not reachable|stream ended|could not be read|empty stream|other side closed/i;

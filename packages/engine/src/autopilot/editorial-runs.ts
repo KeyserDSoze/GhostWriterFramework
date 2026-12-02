@@ -1,4 +1,6 @@
 import { isBookConflictError, type BookFileChange } from "../book/store.js";
+import { outlineChapterPath } from "../book/paths.js";
+import { serializeOutlineChapter } from "../book/outline.js";
 import { loadEditorialMaterial } from "../editorial/material.js";
 import { planEditorialSteps } from "../editorial/planner.js";
 import { readEditorialRunFromStore, loadEditorialPayloads } from "../editorial/driver.js";
@@ -7,9 +9,7 @@ import { editorialServicesFor } from "../editorial/services.js";
 import { recordStep, stopRun, type EditorialStepOutcome } from "../editorial/state.js";
 import { executeEditorialStep, stepSummary } from "../editorial/steps.js";
 import { finalizeEditorialRun } from "../editorial/finalize.js";
-import { existingApplyPolicy, normalizeExistingContentPolicy } from "./existing-content.js";
-import { normalizeDesignStart } from "./design.js";
-import type { DesignStartInput } from "./types.js";
+import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { editorialDefaults } from "../editorial/defaults.js";
 import { graphContextProvider } from "../editorial/providers.js";
 import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
@@ -38,13 +38,16 @@ export interface AutopilotEditorial {
   /** Steps carried out: the marker of progress of the task (so that the autopilot never takes two phases for one repeated step). */
   cursor: number;
   /**
-   * The design to begin once the overview is adopted, when the author delegated the first steps (§9.1): the Director's choice applied the
-   * description, and the run goes on with the design from it instead of stopping. Absent: the run stops for the author's choice.
+   * The ordinary planning goes on once the overview is applied, when the author delegated the first steps (§9.1): the Director's choice applied
+   * the description, and the run reads the brief again and plans the book from it instead of stopping. Absent: the run stops for the author's choice.
    */
-  continueDesign?: DesignStartInput;
+  continuePlanning?: true;
 }
 
 export const EDITORIAL_DONE_KEPT = 50;
+
+/** The chapters the book gets when the planning goes on from an overview and the Synopsis has no entry: as many empty entries, the autopilot's, for the plan to fill. */
+export const DEFAULT_PLAN_CHAPTERS = 12;
 
 /** `StartOptions.editorial` checked: the runs to drive (made with `createEditorialRun`/`prepareEditorialRun`), in order. */
 export function readEditorialStart(value: unknown): { runs: string[]; purpose: AutopilotEditorialPurpose } {
@@ -71,25 +74,27 @@ export function normalizeAutopilotEditorial(value: unknown): AutopilotEditorial 
     purpose: record.purpose === "overview" || record.purpose === "campaign" ? record.purpose : "run",
     startedAt: typeof record.startedAt === "string" ? record.startedAt : new Date(0).toISOString(),
     cursor: typeof record.cursor === "number" && Number.isSafeInteger(record.cursor) && record.cursor >= 0 ? record.cursor : 0,
-    ...(continueDesignOf(record.continueDesign) ? { continueDesign: continueDesignOf(record.continueDesign)! } : {}),
+    ...(record.continuePlanning === true ? { continuePlanning: true as const } : {}),
   };
 }
 
-function continueDesignOf(value: unknown): DesignStartInput | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  try {
-    const read = normalizeDesignStart(value);
-    return read && typeof read === "object" ? read : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether the overview the run began with was applied (the author delegated the choice and it was valid): the design can begin from it. */
+/** Whether the overview the run began with was applied (the author delegated the choice and it was valid): the planning can go on from it. */
 export function overviewApplied(editorial: AutopilotEditorial | undefined): boolean {
-  if (!editorial || editorial.purpose !== "overview" || !editorial.continueDesign || editorial.runs.length) return false;
+  if (!editorial || editorial.purpose !== "overview" || !editorial.continuePlanning || editorial.runs.length) return false;
   const last = editorial.done[editorial.done.length - 1];
   return last?.status === "applied";
+}
+
+/**
+ * The empty entries (the autopilot's, `origin: autopilot` and no text) the Synopsis gets after its last entry up to `chapters`: the book has that many chapters, and the
+ * plan fills them. None when the Synopsis reaches that far already.
+ */
+export function outlinePlaceholderChanges(outlineChapters: number, chapters: number): BookFileChange[] {
+  const changes: BookFileChange[] = [];
+  for (let number = outlineChapters + 1; number <= chapters; number += 1) {
+    changes.push({ path: outlineChapterPath(number), content: serializeOutlineChapter({ number, origin: "autopilot" }), expectedHash: null });
+  }
+  return changes;
 }
 
 /** What the run says when its editorial runs are over. */
@@ -188,32 +193,7 @@ export function isEditorialConflict(error: unknown): boolean {
 }
 
 /**
- * The run a design becomes when the autopilot has already written chapters of the book (A13): not a refusal — the room works on the Synopsis
- * again, the versions of the entries are alternatives in the drafts beside the active ones (or chosen as the author's policy for what exists
- * says), the prose stays as it is, and the objective says which chapters are written, so that adopting a changed entry is known to leave its
- * prose to rewrite (in the drafts, never overwritten).
- */
-export function writtenDesignRequest(brief: AutopilotBrief, language: string, state: Pick<AutopilotState, "options">, written: readonly number[]): EditorialRunRequest {
-  const italian = isItalian(language);
-  const list = [...written].sort((left, right) => left - right).join(", ");
-  const many = written.length > 1;
-  const impact = italian
-    ? `${many ? `I capitoli ${list} sono già scritti` : `Il capitolo ${list} è già scritto`}: le modifiche alle loro voci restano alternative nelle bozze accanto alla Sinossi attiva, e adottarne una lascia da riscrivere la prosa di quel capitolo (nelle bozze, mai sovrascritta).`
-    : `${many ? `Chapters ${list} are` : `Chapter ${list} is`} already written: changes to their entries stay alternatives in the drafts beside the active Synopsis, and adopting one leaves that chapter's prose to rewrite (in the drafts, never overwritten).`;
-  return {
-    preset: "synopsis",
-    mode: "review",
-    scope: { kind: "book", ref: "book:self", label: italian ? "La Sinossi del libro" : "The Synopsis of the book" },
-    objective: [italian ? "Rivedi la progettazione del libro e proponi come migliorarla." : "Review the design of the book and propose how to improve it.", impact, brief.idea.trim() ? "" : italian ? "Il libro non ha una descrizione: lavora dalla Sinossi e dai capitoli scritti." : "The book has no description: work from the Synopsis and the written chapters."].filter(Boolean).join(" "),
-    rounds: { count: 2, mode: "up-to" },
-    apply: existingApplyPolicy(normalizeExistingContentPolicy(state.options.existing).synopsis),
-    participants: { readers: state.options.readersOnPlan ? ["standard-general", "standard-emotional"] : [] },
-    language,
-  };
-}
-
-/**
- * The overview run a design begins with when the book has no description: the Brainstormer proposes the overview of the work (premise, themes,
+ * The overview run a start begins with when the book has no description (§9.1): the Brainstormer proposes the overview of the work (premise, themes,
  * messages, experience, conflicts, development, the hypotheses where the author said nothing), the room reviews it, the Director decides; the
  * result is a proposal for the author, never written over her files. What the brief says (genre, audience, the plot notes) is its material.
  */

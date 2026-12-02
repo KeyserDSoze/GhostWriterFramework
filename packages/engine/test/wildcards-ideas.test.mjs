@@ -124,12 +124,12 @@ test("what a later version adds is kept: unknown keys of a consultation and of a
   assert.deepEqual(parseIdeasJournal(""), { entries: [] });
 });
 
-test("pruned to the last year, and the rejected ideas are given back newest first so the room does not propose them again", () => {
+test("pruned to the last year, keeping an older consultation while it holds a decision not archived yet, and the rejected ideas are given back newest first so the room does not propose them again", () => {
   const old = new Date(NOW.getTime() - (IDEAS_JOURNAL_KEEP_DAYS + 1) * 86_400_000).toISOString();
   const journal = mergeIdeasJournals(
-    { entries: [entry("old", old, [idea("o1", { verdict: "rejected", reason: "old", by: "author", at: old })])] },
+    { entries: [entry("old", old, [idea("o1", { verdict: "rejected", reason: "old", by: "author", at: old })]), entry("undecided", old, [idea("u1")])] },
     { entries: [entry("c1", "2026-11-27T10:00:00.000Z", [idea("a", { verdict: "rejected", reason: "no", by: "director", at: "2026-11-27T10:00:00.000Z" }), idea("b", { verdict: "rejected", reason: "no", by: "author", at: "2026-11-27T11:00:00.000Z" }), idea("c", { verdict: "adopted", reason: "yes", by: "author", at: "2026-11-27T12:00:00.000Z" })])] },
   );
-  assert.deepEqual(pruneIdeasJournal(journal, NOW).entries.map((value) => value.id), ["c1"]);
+  assert.deepEqual(pruneIdeasJournal(journal, NOW).entries.map((value) => value.id), ["old", "c1"]);
   assert.deepEqual(rejectedIdeas(journal, 2), ["Idea b", "Idea a"]);
 });

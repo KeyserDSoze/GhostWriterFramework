@@ -7,7 +7,7 @@ const { AutopilotSession, parseAutopilotState } = engine;
 
 const STATE = "autopilot/state.json";
 const INTERRUPTED = "Interrupted: resume to continue from the last saved step.";
-const ONE_CHAPTER = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } };
+const ONE_CHAPTER = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false } };
 
 function deferred() {
   let resolve = () => undefined;

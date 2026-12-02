@@ -124,7 +124,7 @@ function provider(fake, respond) {
   return { fetch, requests };
 }
 
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE_SCENE = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 async function runOver(host, cfg, start = ONE_SCENE, extra = {}) {

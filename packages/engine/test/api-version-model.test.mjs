@@ -111,7 +111,7 @@ test("the records of a call keep the version of each attempt, beside its model",
   const client = createFetchAi(config, { fetch });
   const ai = { calls: base.calls, async complete(request) { reply = await base.complete({ ...request, onText: undefined, onProgress: undefined, onStructuredText: undefined }); return client.complete(request); } };
   const session = new TestingAutopilotSession({ bookId: "book", store: new MemoryBookStore(seedBookFiles({ chapters: 1 })), ai, host: "server", hostLabel: "test", retryDelayMs: 0, calls: records, callsSecrets: () => [] });
-  await session.start({ brief: { idea: "A harbor.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false }, limits: { steps: 1 } });
+  await session.start({ brief: { idea: "A harbor.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false }, limits: { steps: 1 } });
   await session.waitForIdle();
   const tasks = await records.listTasks("book", { limit: 10 });
   assert.ok(tasks.tasks.length >= 1);

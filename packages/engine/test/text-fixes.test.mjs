@@ -11,7 +11,7 @@ const { AutopilotSession, parseAutopilotState } = engine;
 // ─── Small fixes of what the engine says: dates the author can read, the models Tools only left out, a count that began late ──────
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BRIEF = { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 };
 const SCENE = "chapters/001-chapter-title-1/001-scene-1-title.md";
 const DIST = new URL("../dist/index.js", import.meta.url).href;

@@ -9,7 +9,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilot
 
 const { AutopilotSession, applyLiveProgress, normalizeLive, startLive, parseAutopilotState } = engine;
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BOOK = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 const ACTIVITY = { id: "activity_concept", runId: "run-1", task: "concept", phase: "concept", title: "Designing the concept of the book", reason: "", next: "", status: "running", startedAt: "2026-11-24T10:00:00.000Z" };

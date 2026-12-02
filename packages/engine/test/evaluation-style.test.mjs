@@ -30,7 +30,7 @@ async function runBook(files, options = {}) {
   const store = new MemoryBookStore(files);
   const ai = createFakeAutopilotAi();
   const { session: autopilot, events } = session(store, ai);
-  await autopilot.start({ brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false, ...options } });
+  await autopilot.start({ brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, ...options } });
   await autopilot.waitForIdle();
   return { store, ai, events, state: parseAutopilotState(store.files.get(STATE)) };
 }
@@ -176,7 +176,7 @@ test("a style that cannot be read stops the run before anything is spent, with t
   const store = new MemoryBookStore({ ...seedBookFiles({ chapters: 1 }), [STYLE]: "---\ntitle: Style\ncriteria:\n  clarity: [unclosed\n---\n\nBe severe.\n" });
   const ai = createFakeAutopilotAi();
   const { session: autopilot, events } = session(store, ai);
-  await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+  await autopilot.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
   await autopilot.waitForIdle();
   const state = parseAutopilotState(store.files.get(STATE));
   assert.equal(ai.calls.length, 0, "nothing was asked of the model");

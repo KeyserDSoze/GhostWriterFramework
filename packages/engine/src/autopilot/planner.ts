@@ -5,22 +5,12 @@ import { countWords, isItalian } from "../util/text.js";
 import { advancePendingReviews, campaignGoesOn, frozenQuestionMessage, inRevision, isFrozenQuestion, needsFreezeStep, noteOutlineRewrite, startedReview, type PlannerFrozen } from "./frozen.js";
 import { bookRoundText } from "./book-round.js";
 import { advanceRevisionCampaign, campaignChapter, chapterVote } from "./campaign.js";
-import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, reviewWildcards, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
+import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
 import { blockersText, readerStanding } from "./review-readers.js";
-import { planBatchChapters } from "./design.js";
-import { nextPitchStep } from "./design-flow.js";
-import { nextDesignReview } from "./design-review-next.js";
-import { FINDING_SOLUTIONS_PER_CALL } from "./design-review-types.js";
-import { completionReadyMessage, describeCompletionTask, nextCompletionStep } from "./design-complete.js";
-import { mergeReadyMessage, nextMergeChapter } from "./synopsis-merge-state.js";
 import { editorialReadyMessage } from "./editorial-runs.js";
-import { nextReviewRewrite, readReviewRewrite, reviewRewrittenMessage } from "./design-review-rounds.js";
-import { findingsWithoutSolution, nextSolvingBatch, readDesignSolving, solutionsReadyMessage } from "./design-solutions.js";
-import { designActive } from "./state.js";
 import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
 import { assessChapterQuality, qualityBlockerSummary, requiredWildcardParticipants, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
-import { designRoomPending } from "../wildcards/design-room-points.js";
-import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, DesignRoomPoint, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
+import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
 
 export interface PlannerReader {
   id?: string;
@@ -111,8 +101,6 @@ export interface TaskDescriptor {
   readerName?: string;
   /** A stable marker of the unfinished work inside a task whose kind can legitimately run in several consecutive batches. */
   progressKey?: string;
-  /** The point of a design the step `wildcards` asks the room at (`DesignRoomPoint`); absent: the pre-mortem of the plan. */
-  room?: DesignRoomPoint;
   /** Pending "next step" author notes are delivered to this task. */
   acceptsNotes: boolean;
 }
@@ -137,52 +125,11 @@ function quoted(title: string | undefined): string {
  * long plan covers) make the title of the plan task say which chapters it plans; without them it says how many chapters
  * the single batch of a short book plans.
  */
-/** What the steps of a design run say (`AutopilotDesign`): the same steps as a plan, told as the design of the book they are. */
-function describeDesignTask(kind: AutopilotTaskKind, language: string, params: { readerName?: string; chapters?: number; from?: number; to?: number }): Pick<TaskDescriptor, "title" | "reason" | "next"> | null {
-  switch (kind) {
-    case "concept":
-      return {
-        title: text(language, "Designing the book: premise, cast, world and secrets", "Progettazione del libro: premessa, personaggi, mondo e segreti"),
-        reason: text(language, "The design starts from your description: the story, the characters and their arcs, the places, the rules of the world and the secrets.", "La progettazione parte dalla tua descrizione: la storia, i personaggi e i loro archi, i luoghi, le regole del mondo e i segreti."),
-        next: text(language, "Design the chapters.", "Progettare i capitoli."),
-      };
-    case "plan": {
-      const batch = params.from !== undefined && params.to !== undefined ? { from: params.from, to: params.to } : null;
-      const one = batch?.from === batch?.to;
-      return {
-        title: batch
-          ? text(language, one ? `Designing chapter ${batch.from}` : `Designing chapters ${batch.from}-${batch.to}`, one ? `Progettazione del capitolo ${batch.from}` : `Progettazione dei capitoli ${batch.from}-${batch.to}`)
-          : text(language, `Designing ${params.chapters ?? ""} chapters`.replace("  ", " "), `Progettazione di ${params.chapters ?? ""} capitoli`.replace("  ", " ")),
-        reason: text(language, "Every chapter gets its design (goal, point of view, events, scenes, conflicts, reveals, clues, ending), and every secret its ledger: no prose is written.", "Ogni capitolo riceve il suo progetto (obiettivo, punto di vista, eventi, scene, conflitti, rivelazioni, indizi, chiusura) e ogni segreto il suo registro: non si scrive prosa."),
-        next: text(language, "The simulated readers and the director review the design.", "I lettori simulati e il direttore valutano il progetto."),
-      };
-    }
-    case "plan-reader":
-      return {
-        title: text(language, `${params.readerName ?? "A reader"} reads the design`, `${params.readerName ?? "Un lettore"} legge il progetto`),
-        reason: text(language, "The readers judge engagement, originality, pace, suspense and credibility, and must propose something better.", "I lettori giudicano coinvolgimento, originalità, ritmo, suspense e credibilità, e devono proporre qualcosa di meglio."),
-        next: text(language, "The director decides on the design.", "Il direttore decide sul progetto."),
-      };
-    case "plan-review":
-      return {
-        title: text(language, "The director reviews the design", "Il direttore valuta il progetto"),
-        reason: text(language, "The director approves the design, or asks for changes chapter by chapter; a critical inconsistency is fixed or asked to you.", "Il direttore approva il progetto, o chiede modifiche capitolo per capitolo; un'incoerenza critica si corregge o si chiede a te."),
-        next: text(language, "The design waits for you: approve it, or start writing.", "Il progetto ti aspetta: approvalo, o inizia a scrivere."),
-      };
-    default:
-      return null;
-  }
-}
-
-export function describeTask(kind: AutopilotTaskKind, language: string, params: { chapter?: PlannedChapter; scene?: PlannedScene; readerName?: string; round?: number; chapters?: number; from?: number; to?: number; outline?: "changed" | "removed"; design?: boolean; reading?: "end" | "check"; room?: DesignRoomPoint; another?: boolean }): Pick<TaskDescriptor, "title" | "reason" | "next"> {
+export function describeTask(kind: AutopilotTaskKind, language: string, params: { chapter?: PlannedChapter; scene?: PlannedScene; readerName?: string; round?: number; chapters?: number; from?: number; to?: number; outline?: "changed" | "removed"; reading?: "end" | "check" }): Pick<TaskDescriptor, "title" | "reason" | "next"> {
   const chapter = params.chapter;
   const scene = params.scene;
   const c = chapter?.number ?? 0;
   const s = scene?.number ?? 0;
-  if (params.design) {
-    const told = describeDesignTask(kind, language, params);
-    if (told) return told;
-  }
   switch (kind) {
     case "concept":
       return {
@@ -218,35 +165,6 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
         title: text(language, "The director reviews the concept and the plan", "Il direttore valuta concept e piano"),
         reason: text(language, "The director stands in for the author and approves or corrects the plan.", "Il direttore sostituisce l'autore e approva o corregge il piano."),
         next: text(language, "Plan the scenes of the first chapter.", "Pianificare le scene del primo capitolo."),
-      };
-    case "design-chapter-review": {
-      const batch = params.from !== undefined && params.to !== undefined ? { from: params.from, to: params.to } : null;
-      const one = batch?.from === batch?.to;
-      return {
-        title: batch
-          ? text(language, one ? `Reviewing the design of chapter ${batch.from}` : `Reviewing the design of chapters ${batch.from}-${batch.to}`, one ? `Revisione del progetto del capitolo ${batch.from}` : `Revisione del progetto dei capitoli ${batch.from}-${batch.to}`)
-          : text(language, "Reviewing the design of the chapters", "Revisione del progetto dei capitoli"),
-        reason: text(language, "The director, the ghostwriter who will write them and the readers judge every chapter with the chapters beside it, on the twelve criteria.", "Il direttore, il ghostwriter che li scriverà e i lettori giudicano ogni capitolo insieme ai capitoli accanto, sui dodici criteri."),
-        next: text(language, "The director reviews the whole design.", "Il direttore valuta l'intero progetto."),
-      };
-    }
-    case "design-pitches":
-      return {
-        title: text(language, "The Brainstormer proposes alternative pitches", "Il Brainstormer propone pitch alternativi"),
-        reason: text(language, "Several different books can come from your idea: the Brainstormer proposes them before the design begins.", "Dalla tua idea possono nascere libri diversi: il Brainstormer li propone prima che la progettazione cominci."),
-        next: text(language, "The readers and the director judge the pitches.", "I lettori e il direttore giudicano i pitch."),
-      };
-    case "design-pitch-review":
-      return {
-        title: text(language, "The readers and the director judge the pitches", "I lettori e il direttore giudicano i pitch"),
-        reason: text(language, "Every pitch is scored on the twelve criteria, and one is chosen with its reason.", "Ogni pitch è valutato sui dodici criteri, e uno viene scelto con la sua motivazione."),
-        next: text(language, "Design the book from the chosen pitch.", "Progettare il libro dal pitch scelto."),
-      };
-    case "design-coherence":
-      return {
-        title: text(language, "Analysing the whole structure of the design", "Analisi dell'intera struttura del progetto"),
-        reason: text(language, "A story editor reads every chapter together for contradictions, plot holes, timeline problems, characters who act against themselves, repeated events, abandoned subplots and what is revealed too early.", "Un editor legge tutti i capitoli insieme per trovare contraddizioni, buchi di trama, problemi di cronologia, personaggi che agiscono contro se stessi, eventi ripetuti, sottotrame abbandonate e rivelazioni troppo presto."),
-        next: text(language, "The director reviews the whole design.", "Il direttore valuta l'intero progetto."),
       };
     case "replan":
       return params.outline === "removed"
@@ -351,68 +269,17 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
         reason: text(language, "Arcs, promises and open threads are checked once every chapter is approved.", "Archi, promesse e fili aperti si verificano quando tutti i capitoli sono approvati."),
         next: text(language, "The autopilot is complete.", "L'autopilot è completato."),
       };
-    case "wildcards":
-      if (params.room === "pitches") {
-        return {
-          title: text(language, "The wildcards open up the idea", "I Fuori dal coro aprono l'idea"),
-          reason: text(language, "Before the Brainstormer proposes the pitches, a few voices from outside the choir suggest the directions, inversions and genres the idea could take; the director triages their ideas, and the accepted ones go to the pitches.", "Prima che il Brainstormer proponga i pitch, alcune voci fuori dal coro suggeriscono le direzioni, i ribaltamenti e i generi che l'idea potrebbe prendere; il direttore vaglia le loro idee, e quelle accolte vanno ai pitch."),
-          next: text(language, "The Brainstormer proposes the pitches.", "Il Brainstormer propone i pitch."),
-        };
-      }
-      if (params.room === "review") {
-        return {
-          title: text(language, "The wildcards read the design before the review", "I Fuori dal coro leggono il progetto prima della revisione"),
-          reason: text(language, "Before the review you asked for, a few voices from outside the choir say why the book could fail and what would make it better; the director triages their ideas, and the accepted ones go into the review of the chapters.", "Prima della revisione che hai chiesto, alcune voci fuori dal coro dicono perché il libro potrebbe fallire e cosa lo renderebbe migliore; il direttore vaglia le loro idee, e quelle accolte entrano nella revisione dei capitoli."),
-          next: text(language, "The chapters of the design are reviewed.", "I capitoli del progetto vengono rivisti."),
-        };
-      }
-      if (params.room === "complete") {
-        return {
-          title: text(language, "The wildcards read your chapters", "I Fuori dal coro leggono i tuoi capitoli"),
-          reason: text(language, "Before the proposals for the chapters you wrote, a few voices from outside the choir suggest what would make them stronger; the director triages their ideas, and the accepted ones go into the proposals.", "Prima delle proposte per i capitoli che hai scritto, alcune voci fuori dal coro suggeriscono cosa li renderebbe più forti; il direttore vaglia le loro idee, e quelle accolte entrano nelle proposte."),
-          next: text(language, "What your chapters lack is proposed.", "Viene proposto ciò che manca ai tuoi capitoli."),
-        };
-      }
-      return {
-        title: text(language, "The wildcards look at the design", "I Fuori dal coro guardano il progetto"),
-        reason: text(language, "Before the director's review, a few voices from outside the choir say why the book could fail and what would make it better; the director triages their ideas, and only the accepted ones go on, into the review.", "Prima della valutazione del direttore, alcune voci fuori dal coro dicono perché il libro potrebbe fallire e cosa lo renderebbe migliore; il direttore vaglia le loro idee, e solo quelle accolte proseguono, nella valutazione."),
-        next: text(language, "The director reviews the design.", "Il direttore valuta il progetto."),
-      };
     case "book-corrections":
       return {
         title: text(language, "The director lists the corrections of the whole book", "Il direttore elenca le correzioni del libro intero"),
         reason: text(language, "Every chapter has its targets and the book does not: the director says which chapters to change, what to change in each and why.", "Ogni capitolo ha i suoi obiettivi e il libro no: il direttore dice quali capitoli cambiare, cosa cambiare in ciascuno e perché."),
         next: text(language, "The corrections are carried out chapter by chapter, then the book is judged again.", "Le correzioni vengono eseguite capitolo per capitolo, poi il libro viene giudicato di nuovo."),
       };
-    case "design-complete":
-    case "design-complete-reader":
-    case "design-complete-review":
-      return describeCompletionTask(kind, language, params)!;
-    case "design-finding-solutions":
-      return {
-        title: params.another
-          ? text(language, "The Brainstormer proposes another solution for the problems you asked", "Il Brainstormer propone un'altra soluzione per i problemi che hai chiesto")
-          : text(language, "The Brainstormer proposes a solution for the problems of the design", "Il Brainstormer propone una soluzione per i problemi del progetto"),
-        reason: text(language, "Every problem the analysis found gets a concrete solution, written with the director's taste: what to change, in which chapter. You choose the one that stands; nothing is written in the Synopsis.", "Ogni problema trovato dall'analisi riceve una soluzione concreta, scritta con il gusto del direttore: cosa cambiare, in quale capitolo. Scegli tu quella che vale; nella Sinossi non si scrive nulla."),
-        next: text(language, "Wait for you in the Studio, with the solutions.", "Aspettarti nello Studio, con le soluzioni."),
-      };
-    case "design-review-rewrite":
-      return {
-        title: text(language, `Writing chapter ${params.from ?? c} of the design again`, `Riscrittura del capitolo ${params.from ?? c} del progetto`),
-        reason: text(language, "The review judged it under its target: it is written again from the version the review starts from and the entry now, then judged again. An entry of the author's is never rewritten: its new version waits for her in Before and after.", "La revisione l'ha giudicato sotto il suo obiettivo: viene riscritto dalla versione da cui parte la revisione e dalla voce di adesso, poi giudicato di nuovo. Una voce dell'autrice non viene mai riscritta: la sua nuova versione la aspetta in Prima e dopo."),
-        next: text(language, "Judge it again, then write the next chapter under the target.", "Giudicarlo di nuovo, poi riscrivere il prossimo capitolo sotto l'obiettivo."),
-      };
     case "editorial":
       return {
         title: text(language, "The editorial room works on a round", "La squadra editoriale lavora a un giro"),
         reason: text(language, "An editorial run is in progress: its participants work, each with a call of its own, and the Director decides. Nothing active is overwritten: the versions wait as proposals.", "È in corso un giro editoriale: i partecipanti lavorano, ciascuno con una chiamata propria, e il Direttore decide. Nulla di attivo viene sovrascritto: le versioni restano proposte."),
         next: text(language, "Carry on the run, then wait for you in the Studio.", "Portare avanti il giro, poi aspettarti nello Studio."),
-      };
-    case "synopsis-merge":
-      return {
-        title: text(language, `The AI carries out your prompt for chapter ${params.from ?? c}`, `L'AI esegue il tuo prompt per il capitolo ${params.from ?? c}`),
-        reason: text(language, "You wrote a prompt next to the chapter in Before and after: the AI makes a version of the entry from the one you had and the one the run left, as you asked. Nothing is written in the Synopsis.", "Hai scritto un prompt accanto al capitolo in Prima e dopo: l'AI fa una versione della voce da quella che avevi e da quella lasciata dal giro, come hai chiesto. Nella Sinossi non si scrive nulla."),
-        next: text(language, "Carry out the next prompt, then wait for you in the Studio.", "Eseguire il prossimo prompt, poi aspettarti nello Studio."),
       };
     case "freeze":
       return {
@@ -433,17 +300,8 @@ function descriptor(kind: AutopilotTaskKind, phase: AutopilotPhase, ctx: Planner
     sceneNumber: params.scene?.number,
     reader: params.reader,
     readerName: params.readerName,
-    ...(kind === "wildcards" && params.room ? { room: params.room } : {}),
     acceptsNotes: NOTE_TASKS.has(kind),
   };
-}
-
-function designFindingSolutionsTask(state: AutopilotState, ctx: PlannerContext, another = false): TaskDescriptor {
-  const ids = another
-    ? nextSolvingBatch(state)
-    : findingsWithoutSolution(state.design).slice(0, FINDING_SOLUTIONS_PER_CALL).map((finding) => finding.id);
-  const task = descriptor("design-finding-solutions", "plan", ctx, { another });
-  return ids.length ? { ...task, progressKey: `findings:${ids.join(",")}` } : task;
 }
 
 /** Whether another batch follows this one: chapters still missing from the plan, or batches a revision has still to regenerate. */
@@ -457,11 +315,11 @@ function moreBatchesFollow(plan: AutopilotPlan | null, batch: PlanBatch, size = 
 }
 
 /** A plan that fits one batch is one task as ever; a longer one is a task per batch, told apart by its first chapter. */
-function planDescriptor(ctx: PlannerContext, plan: AutopilotPlan | null, batch: PlanBatch, size = PLAN_BATCH_CHAPTERS, design = false): TaskDescriptor {
-  if (!batch.batched) return descriptor("plan", "plan", ctx, { chapters: batch.range.count, design });
-  const task = { ...descriptor("plan", "plan", ctx, { chapters: batch.to - batch.from + 1, from: batch.from, to: batch.to, design }), chapterNumber: batch.from };
-  if (!moreBatchesFollow(plan, batch, size)) return task;
-  return { ...task, next: design ? text(ctx.language, "Design the next chapters.", "Progettare i capitoli successivi.") : text(ctx.language, "Plan the next chapters.", "Pianificare i capitoli successivi.") };
+function planDescriptor(ctx: PlannerContext, plan: AutopilotPlan | null, batch: PlanBatch): TaskDescriptor {
+  if (!batch.batched) return descriptor("plan", "plan", ctx, { chapters: batch.range.count });
+  const task = { ...descriptor("plan", "plan", ctx, { chapters: batch.to - batch.from + 1, from: batch.from, to: batch.to }), chapterNumber: batch.from };
+  if (!moreBatchesFollow(plan, batch)) return task;
+  return { ...task, next: text(ctx.language, "Plan the next chapters.", "Pianificare i capitoli successivi.") };
 }
 
 function cloneState(state: AutopilotState): AutopilotState {
@@ -746,10 +604,7 @@ export function planRange(imported: ReadonlyArray<{ number: number }>, targetCha
   return { start, count, last: start + count - 1 };
 }
 
-/**
- * The first chapter of every batch of the range. `size` is the chapters of a batch: `PLAN_BATCH_CHAPTERS`, or `DESIGN_BATCH_CHAPTERS` while a design goes on
- * (`planBatchChapters`).
- */
+/** The first chapter of every batch of the range, of `size` chapters (`PLAN_BATCH_CHAPTERS`). */
 export function planBatchStarts(range: PlanRange, size = PLAN_BATCH_CHAPTERS): number[] {
   return Array.from({ length: Math.ceil(range.count / size) }, (_, index) => range.start + index * size);
 }
@@ -1112,29 +967,6 @@ export function phaseOf(state: AutopilotState): AutopilotPhase {
   return current.status === "review" ? "review" : "write";
 }
 
-/** What the run says when a review of the design on request is done: what it found. */
-function designReviewedMessage(state: AutopilotState, italian: boolean): string {
-  const design = state.design!;
-  const chosen = design.reviewing?.chapters;
-  const weak = (chosen ?? Object.keys(design.reviewed ?? {}).map(Number)).filter((number) => design.reviewed?.[String(number)]?.verdict === "revise").length;
-  const open = design.coherence?.findings.filter((finding) => finding.status === "open" || finding.status === "fixing").length ?? 0;
-  if (chosen) {
-    const which = chosen.length === 1 ? `${italian ? "del capitolo" : "of chapter"} ${chosen[0]}` : `${italian ? "dei capitoli" : "of chapters"} ${chosen.join(", ")}`;
-    return italian ? `Revisione del progetto ${which} completata: ${weak ? `${weak} con punti deboli` : "nessun punto debole"}.` : `Review of the design ${which} done: ${weak ? `${weak} with weak points` : "no weak point"}.`;
-  }
-  return italian
-    ? `Revisione del progetto completata: ${open === 1 ? "un problema aperto" : `${open} problemi aperti`}, ${weak === 1 ? "un capitolo" : `${weak} capitoli`} con punti deboli.`
-    : `Review of the design done: ${open === 1 ? "one open finding" : `${open} open findings`}, ${weak === 1 ? "one chapter" : `${weak} chapters`} with weak points.`;
-}
-
-/** What the run says when the design is ready: how many chapters, and what to do next. */
-function designReadyMessage(state: AutopilotState, italian: boolean): string {
-  const chapters = state.plan?.chapters.filter((chapter) => !chapter.imported).length ?? 0;
-  return italian
-    ? `Il progetto del libro è pronto: ${chapters === 1 ? "1 capitolo" : `${chapters} capitoli`}. Approvalo, o avvia l'autopilot per scrivere.`
-    : `The design of the book is ready: ${chapters === 1 ? "1 chapter" : `${chapters} chapters`}. Approve it, or start the autopilot to write.`;
-}
-
 /** The next AI step, or the reason to stop. Never calls AI and never mutates the state. */
 export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedStep {
   const italian = isItalian(ctx.language);
@@ -1143,31 +975,6 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     const runId = state.editorial.runs[0];
     if (runId) return { kind: "task", task: { ...descriptor("editorial", "plan", ctx, {}), progressKey: `${runId}:${state.editorial.cursor}` } };
     return { kind: "stop", status: "paused", message: editorialReadyMessage(state.editorial, ctx.language), code: "editorialReady" };
-  }
-  // The prompts of «Before and after» (#131): one chapter a step, then the run stops. It does nothing else, whatever waits.
-  if (state.merge) {
-    const chapter = nextMergeChapter(state);
-    if (chapter !== undefined) return { kind: "task", task: { ...descriptor("synopsis-merge", "plan", ctx, { from: chapter }), chapterNumber: chapter } };
-    return { kind: "stop", status: "paused", message: mergeReadyMessage(state.merge, ctx.language), code: "mergeReady" };
-  }
-  // Solutions the author asked for findings of the design (#134): a few findings a step, then the run stops. It does nothing else, whatever waits.
-  if (state.design?.solving) {
-    if (nextSolvingBatch(state).length) return { kind: "task", task: designFindingSolutionsTask(state, ctx, true) };
-    return { kind: "stop", status: "paused", message: solutionsReadyMessage(readDesignSolving(state.design.solving), ctx.language), code: "findingSolutionsReady" };
-  }
-  // A review of the design on request (`AutopilotDesign.reviewing`): the chapters not judged as they are, then the analysis of the structure, and the run stops. It does nothing else, whatever waits.
-  if (state.design?.reviewing) {
-    // One that rewrites (#131) writes again a chapter it judged under the target before it judges anything else: the structure is analysed once, at the end.
-    const rewrite = nextReviewRewrite(state, ctx.snapshot);
-    if (rewrite !== undefined) return { kind: "task", task: { ...descriptor("design-review-rewrite", "plan", ctx, { from: rewrite }), chapterNumber: rewrite } };
-    const review = nextDesignReview(state, ctx.snapshot);
-    // The room of the wildcards reads the design before the review begins, when the policy asks for it (once in a review).
-    if (review && designRoomPending(state) === "review") return { kind: "task", task: descriptor("wildcards", "plan", ctx, { room: "review" }) };
-    if (review?.kind === "design-finding-solutions") return { kind: "task", task: designFindingSolutionsTask(state, ctx) };
-    if (review?.kind === "design-coherence") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
-    if (review) return { kind: "task", task: { ...descriptor(review.kind, "plan", ctx, { from: review.from, to: review.to }), chapterNumber: review.from } };
-    const message = readReviewRewrite(state.design.reviewing.rewrite) ? reviewRewrittenMessage(state.design, ctx.language) : designReviewedMessage(state, italian);
-    return { kind: "stop", status: "paused", message, code: "designReviewed" };
   }
   // A campaign held for the author (the rounds of a review of the book the author allowed are done): nothing goes on until the author starts the run again.
   if (state.campaign?.held && !state.revision && !state.review) {
@@ -1203,19 +1010,6 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     return { kind: "stop", status: "paused", message: told.title, code: "bookRoundProposed" };
   }
 
-  // «Review and complete» (#125): the author's chapters are reviewed and what they lack is proposed, and nothing else runs meanwhile; the run stops once when it is over.
-  if (state.design?.mode === "complete") {
-    const completing = nextCompletionStep(state, ctx.readers);
-    // The room of the wildcards reads the author's chapters before what is proposed next, when the policy asks for it (once in a «Review and complete»).
-    if (completing && designRoomPending(state) === "complete") return { kind: "task", task: descriptor("wildcards", "plan", ctx, { room: "complete" }) };
-    if (completing?.kind === "design-complete") {
-      return { kind: "task", task: { ...descriptor("design-complete", "plan", ctx, { from: completing.chapters[0], to: completing.chapters[completing.chapters.length - 1] }), chapterNumber: completing.chapters[0] } };
-    }
-    if (completing?.kind === "design-complete-reader") return { kind: "task", task: descriptor("design-complete-reader", "plan", ctx, { reader: completing.reader, readerName: completing.readerName }) };
-    if (completing) return { kind: "task", task: descriptor("design-complete-review", "plan", ctx) };
-    if (state.design.completion?.awaitingAuthor) return { kind: "stop", status: "paused", message: completionReadyMessage(state.design.completion, ctx.language), code: "designCompletionReady" };
-  }
-
   // A change of the author's being reviewed comes before the plan: its chapter is reviewed (or written again) first.
   const edited = editedChapter(state);
   if (edited) return chapterStep(edited, state, ctx);
@@ -1225,35 +1019,15 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     return { kind: "stop", status: "paused", message: italian ? "La Sinossi non ha capitoli: scrivi i capitoli nella Sinossi, poi riprendi." : "The synopsis has no chapters: write the chapters in the Synopsis, then resume." };
   }
 
-  if (!state.concept.done) {
-    // A design with alternatives proposes them, has them judged and takes the choice before it designs anything.
-    const pitch = designActive(state) ? nextPitchStep(state) : null;
-    // The room of the wildcards opens up the idea before the pitches, when the policy asks for it (once in a design).
-    if (pitch === "pitches" && designRoomPending(state) === "pitches") return { kind: "task", task: descriptor("wildcards", "concept", ctx, { room: "pitches" }) };
-    if (pitch === "pitches") return { kind: "task", task: descriptor("design-pitches", "concept", ctx) };
-    if (pitch === "review") return { kind: "task", task: descriptor("design-pitch-review", "concept", ctx) };
-    if (pitch === "choose") return { kind: "stop", status: "waiting-author", message: italian ? "Scegli il pitch da cui progettare il libro." : "Choose the pitch the book is designed from.", code: "designPitchChoice" };
-    return { kind: "task", task: descriptor("concept", "concept", ctx) };
-  }
+  if (!state.concept.done) return { kind: "task", task: descriptor("concept", "concept", ctx) };
 
   const plan = state.plan;
-  const designing = designActive(state);
-  const batchSize = planBatchChapters(state, PLAN_BATCH_CHAPTERS);
-  const synopsisGate = pendingPlanningGate(state);
-  if (synopsisGate?.kind === "synopsis-consolidated" && !campaignGoesOn(state)) {
-    return {
-      kind: "stop",
-      status: "paused",
-      code: "planningGate",
-      message: text(ctx.language, "The consolidated Synopsis is ready for author review. Review it and intentionally continue; Resume does not approve it.", "La Sinossi consolidata è pronta per la revisione dell'autore. Rivedila e continua intenzionalmente: Riprendi non la approva."),
-    };
-  }
   if (!plan || !plan.approved) {
     // Before anything is planned after them, the chapters the author wrote get the summaries the story so far is made of.
     const unsummarized = nextImportedWithoutSummary(state, ctx.snapshot);
     if (unsummarized) return { kind: "task", task: descriptor("summarize-imported", phaseOf(state), ctx, { chapter: unsummarized }) };
-    const batch = nextPlanBatch(plan, planRange(importedChapters(ctx.snapshot), bookChapters(ctx.outline)), batchSize);
-    if (batch) return { kind: "task", task: planDescriptor(ctx, plan, batch, batchSize, designing) };
+    const batch = nextPlanBatch(plan, planRange(importedChapters(ctx.snapshot), bookChapters(ctx.outline)));
+    if (batch) return { kind: "task", task: planDescriptor(ctx, plan, batch) };
   }
 
   if (!plan) throw new Error("A book without a plan always has a batch to plan.");
@@ -1261,20 +1035,10 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   if (!plan.approved) {
     if (state.options.readersOnPlan && !plan.readersDone) {
       const reader = ctx.readers.find((entry) => !plan.readerReactions.some((reaction) => reaction.slug === entry.slug) && !plan.skippedReaders?.includes(entry.slug));
-      if (reader) return { kind: "task", task: descriptor("plan-reader", "plan", ctx, { reader: reader.slug, readerName: reader.name, design: designing }) };
+      if (reader) return { kind: "task", task: descriptor("plan-reader", "plan", ctx, { reader: reader.slug, readerName: reader.name }) };
     }
-    // The chapters of a design that changed since they were reviewed are reviewed, before the director looks at the whole.
-    const review = designing ? nextDesignReview(state, ctx.snapshot) : null;
-    if (review?.kind === "design-finding-solutions") return { kind: "task", task: designFindingSolutionsTask(state, ctx) };
-    if (review?.kind === "design-coherence") return { kind: "task", task: descriptor(review.kind, "plan", ctx) };
-    if (review) return { kind: "task", task: { ...descriptor(review.kind, "plan", ctx, { from: review.from, to: review.to }), chapterNumber: review.from } };
-    // A design run asks the room of the wildcards once, right before the director's review of its plan, after the panel and the analysis of the structure, when the review policy turns it on: the director triages what it gives.
-    if (designing && !plan.wildcardsDone && reviewWildcards(state).design) return { kind: "task", task: descriptor("wildcards", "plan", ctx, { design: true }) };
-    return { kind: "task", task: descriptor("plan-review", "plan", ctx, { design: designing }) };
+    return { kind: "task", task: descriptor("plan-review", "plan", ctx) };
   }
-
-  // A design run never goes past its plan: whatever left it approved, it stops here and waits for the author.
-  if (designing) return { kind: "stop", status: "paused", message: designReadyMessage(state, italian), code: "designReady" };
 
   const planningGate = campaignGoesOn(state) ? undefined : pendingPlanningGate(state);
   if (planningGate) {

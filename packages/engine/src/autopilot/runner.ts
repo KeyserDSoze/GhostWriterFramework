@@ -1,12 +1,10 @@
 import { redactSecrets } from "../ai/redact.js";
 import { AiProviderError, AiReplyRejectedError, type AiPort, type AiProgress, type AiRequest, type AiResponse, type AiUsage } from "../ai/types.js";
-import { activeReaders, isThinDocument, loadBrainstormerProfile, loadDirectorProfile, loadEvaluationStyle, loadReaderPanel, readBody } from "../book/context.js";
+import { activeReaders, isThinDocument, loadDirectorProfile, loadEvaluationStyle, loadReaderPanel, readBody } from "../book/context.js";
 import { OutlineCache, OutlineReader } from "../book/outline.js";
 import { AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_STATE_FILE, STORY_DESIGN_FILE } from "../book/paths.js";
 import { SnapshotCache, loadBookSnapshot, type BookSnapshot } from "../book/snapshot.js";
-import { designSnapshotChange, designSnapshotPath, isDesignFile } from "../book/design-history.js";
-import { BookConflictError, isBookConflictError, normalizeChanges, type BookFileChange, type BookFileContent, type BookStore } from "../book/store.js";
-import type { BrainstormerProfile } from "../profiles/brainstormer.js";
+import { BookConflictError, isBookConflictError, normalizeChanges, type BookFileChange, type BookStore } from "../book/store.js";
 import type { DirectorProfile } from "../profiles/director.js";
 import type { EvaluationStyle } from "../profiles/evaluation-style.js";
 import type { ReaderPersonaProfile } from "../profiles/readers.js";
@@ -25,23 +23,17 @@ import type { AiCallStatus, AiCallTaskStatus } from "./calls/types.js";
 import type { AiModelLearning, AiModelMemory, AiNoThinkingLearning } from "../ai/memory.js";
 import { describeErrorBody, suggestsResponsesApi } from "../ai/provider-error.js";
 import { attemptInfoOf } from "./attempt.js";
-import { AutopilotNoProgressError, autopilotErrorFields } from "./errors.js";
+import { AutopilotNoProgressError, AutopilotStartError, autopilotErrorFields } from "./errors.js";
 import { readBrief } from "./brief.js";
 import { applyFrozenDecision, authorHeldChapters, campaignGoesOn, frozenAnswerAction, isFrozenQuestion, settleFrozenChanges } from "./frozen.js";
 import { mergeCampaign, resumeCampaign } from "./campaign.js";
 import { outlinePlanStatus } from "./outline-check.js";
-import { AutopilotDesignError, beginDesign, chaptersWrittenByAutopilot, beginDesignReview, designPlaceholderChanges, endDesign, normalizeDesignStart } from "./design.js";
-import { completionChapters, resumeCompletion } from "./design-complete.js";
-import { nextDesignReview } from "./design-review-next.js";
-import { nextMergeChapter, readMergeStart } from "./synopsis-merge-state.js";
-import { readEditorialStart } from "./editorial-runs.js";
-import { runStatePath } from "../editorial/run-store.js";
-import { prepareEditorialRun } from "../editorial/driver.js";
-import { editorialLayerFromDesignPolicy } from "../editorial/config.js";
-import { overviewApplied, overviewRequest, writtenDesignRequest } from "./editorial-runs.js";
-import { normalizeReviewPolicy } from "./review-policy.js";
-import { REVIEW_REWRITE_DEFAULT_ROUNDS, nextReviewRewrite } from "./design-review-rounds.js";
-import { nextSolvingBatch, readResolveStart, readSolutionsStart, resolvingFindings } from "./design-solutions.js";
+import { chaptersWrittenByAutopilot } from "./chapter-state.js";
+import { DEFAULT_PLAN_CHAPTERS, outlinePlaceholderChanges, overviewApplied, overviewRequest, readEditorialStart } from "./editorial-runs.js";
+import { isEditorialRunId, runStatePath } from "../editorial/run-store.js";
+import { prepareEditorialRun, readEditorialRunFromStore } from "../editorial/driver.js";
+import { SYNOPSIS_CANDIDATES_DIRECTORY, readSynopsisCandidate } from "../editorial/versions/synopsis.js";
+import type { EditorialRunStatus } from "../editorial/types.js";
 import { acknowledgePlanningGate, continueQualityReview, pendingPlanningGate, reconcilePlanningGates } from "./author-review.js";
 import { loadWildcardPanel } from "../wildcards/context.js";
 import { recordTaskParticipation, recordTaskParticipationProblems } from "./participation.js";
@@ -53,7 +45,6 @@ import {
   MAX_REVISION_NOTES,
   capConstraints,
   createAutopilotState,
-  designActive,
   effectivePublish,
   hostDefaultPublish,
   inspectAutopilotState,
@@ -84,28 +75,11 @@ import {
   type AutopilotState,
   type AutopilotStateSummary,
   type AuthorIntervention,
-  type DesignReviewRequest,
-  type DesignReviewing,
-  type DesignStartInput,
   type InterventionInput,
   type PendingFrozenReview,
   type QuestionAnswer,
   type StartOptions,
 } from "./types.js";
-
-/** What a start asks of the findings (their solutions, or resolving them), checked: anything that is not one is the author's request refused, `invalid_request`. */
-function asFindingsStart<T>(value: unknown, read: (value: unknown) => T): T {
-  try {
-    return read(value);
-  } catch (error) {
-    throw new AutopilotDesignError("invalid_request", error instanceof Error ? error.message : String(error));
-  }
-}
-
-function asSolutionsStart(value: unknown): { findings: string[] } {
-  return asFindingsStart(value, readSolutionsStart);
-}
-
 /**
  * What a host gives the run. Which of the two `after…` hooks are called, and when, is decided by the engine from where the book is
  * published (`options.publishEvery`, else the host's `defaultPublish`, else `options.syncAfterChapter`: see `effectivePublish`),
@@ -159,7 +133,7 @@ export interface AutopilotRunConfig {
   callsBudgetBytes?: number;
   callsAccountScope?: string | null;
   /** @internal Set only by `narrarium-engine/testing`; normal hosts never acknowledge gates here. */
-  testingPlanning?: { enabled: boolean; preserveDesignStop: boolean; neutralizeQuality: boolean };
+  testingPlanning?: { enabled: boolean; neutralizeQuality: boolean };
 }
 
 /** The longest a step may go without the run writing its state: a quarter of the 20 minutes after which another host takes the run for dead. */
@@ -774,14 +748,29 @@ interface StepContext {
   panel: ReaderPersonaProfile[];
   wildcardPanel: import("../profiles/wildcards.js").WildcardProfile[];
   evaluationStyle: EvaluationStyle | null;
-  /** The brainstormer (`brainstormer.md`): read while a design run goes on, the only runs that use it. */
-  brainstormer: BrainstormerProfile | null;
   outline: OutlineReader;
 }
 
 const TAKEN_OVER = "Another runner took over this book: this run stops.";
 
 /** One autopilot run: loops over steps until it completes, pauses, or fails. */
+/**
+ * The editorial run whose description for the book (a candidate of `outline/book.md`) still waits for the author's choice — neither used, kept
+ * as it was nor discarded — with how that run ended; `null` when none waits. A start then asks for no second overview.
+ */
+async function proposedDescriptionRun(store: BookStore): Promise<{ runId: string; status: EditorialRunStatus } | null> {
+  const prefix = `${SYNOPSIS_CANDIDATES_DIRECTORY}/`;
+  for (const entry of await store.list()) {
+    if (!entry.path.startsWith(prefix) || !entry.path.endsWith(".md")) continue;
+    const file = await store.read(entry.path);
+    const candidate = readSynopsisCandidate(file?.content, entry.path, file?.hash).value;
+    if (candidate?.target.kind !== "book" || !isEditorialRunId(candidate.run) || ["applied", "kept_current", "discarded", "superseded"].includes(candidate.status)) continue;
+    const run = await readEditorialRunFromStore(store, candidate.run).catch(() => null);
+    return { runId: candidate.run, status: run?.state.status ?? "needs_human" };
+  }
+  return null;
+}
+
 export class AutopilotRun {
   readonly runId = randomId("run");
   private readonly controller = new AbortController();
@@ -1050,14 +1039,12 @@ export class AutopilotRun {
     const language = languageCode(snapshot.book.language);
     this.language = language;
     const outline = OutlineReader.of(this.store, snapshot, this.outlineCache);
-    const [director, panel, wildcardPanel, design, evaluationStyle, brainstormer, lastChapter, decisions, themesFile] = await Promise.all([
+    const [director, panel, wildcardPanel, design, evaluationStyle, lastChapter, decisions, themesFile] = await Promise.all([
       loadDirectorProfile(this.store, language),
       loadReaderPanel(this.store, snapshot),
       loadWildcardPanel(this.store, snapshot),
       readBody(this.store, STORY_DESIGN_FILE, 20000),
       loadEvaluationStyle(this.store),
-      // The Brainstormer writes the design, and the solutions of its findings (#134), after it too.
-      state.design ? loadBrainstormerProfile(this.store, language) : Promise.resolve(null),
       // The chapters of the book are the outline's: the last entry's number (read from the index, without reading an entry).
       outline.last,
       loadDecisions(this.store),
@@ -1081,7 +1068,6 @@ export class AutopilotRun {
       panel,
       wildcardPanel,
       evaluationStyle,
-      brainstormer,
       outline,
     };
   }
@@ -1196,108 +1182,24 @@ export class AutopilotRun {
     return snapshot.outline?.chapters.at(-1)?.number ?? 0;
   }
 
-  /**
-   * The Synopsis and the Bible as they are before a run of the design begins (#131): the version the author compares the end of the run with, kept in the commit that
-   * starts it. `null` for a book with neither, or one too large for a version.
-   */
-  private async versionBeforeRun(at: string): Promise<BookFileChange | null> {
-    const snapshot = await loadBookSnapshot(this.store, this.cache);
-    const paths = [...snapshot.files.keys()].filter(isDesignFile);
-    // One version for one moment: a run that begins in the very moment another began keeps that one.
-    if (!paths.length || snapshot.files.has(designSnapshotPath(at, "run"))) return null;
-    const files: Array<BookFileContent | null> = this.store.readMany ? await this.store.readMany(paths) : await Promise.all(paths.map((path) => this.store.read(path)));
-    return designSnapshotChange(files.filter((file): file is BookFileContent => file !== null), { at, reason: "run", run: at });
-  }
-
-  /**
-   * Whether a review on request was cut short with something left to do: a chapter to judge or the structure to analyse, or a chapter to write again (#131). One that was
-   * done (`reviewing.endedAt`) is over, whatever changed in the Synopsis since: the next start is the author's.
-   */
-  private async reviewGoesOn(state: AutopilotState): Promise<boolean> {
-    if (state.design?.reviewing?.endedAt) return false;
-    const snapshot = await loadBookSnapshot(this.store, this.cache);
-    return nextDesignReview(state, snapshot) !== null || nextReviewRewrite(state, snapshot) !== undefined;
-  }
-
-  /**
-   * What a review on request that begins keeps besides what it was asked (#131): the version of the Synopsis it keeps now (its versions of the author's entries go with
-   * it) and, for one that rewrites, the target (the director's approval score unless asked), its rounds, and the version it starts from: the one asked, which must be a
-   * version of the book, else the one kept when the last run of the design began. Throws `AutopilotDesignError` (`invalid_request`) for a version the book does not have.
-   */
-  private async settleReview(state: AutopilotState, request: DesignReviewRequest, at: string, language: string): Promise<AutopilotState> {
-    const reviewing = state.design?.reviewing;
-    if (!state.design || !reviewing) return state;
-    const version = designSnapshotPath(at, "run");
-    const settled: DesignReviewing = { ...reviewing, version };
-    if (request.rewrite) {
-      const [snapshot, director] = await Promise.all([loadBookSnapshot(this.store, this.cache), loadDirectorProfile(this.store, language)]);
-      if (request.from && !snapshot.files.has(request.from)) {
-        throw new AutopilotDesignError("invalid_request", isItalian(language) ? `${request.from} non è una versione della Sinossi di questo libro.` : `${request.from} is not a version of the Synopsis of this book.`);
-      }
-      const runs = [...snapshot.files.keys()].filter((path) => /^history\/design\/[^/]+-run\.json$/.test(path) && path < version).sort();
-      const from = request.from ?? runs[runs.length - 1];
-      settled.rewrite = { targetScore: request.review?.targetScore ?? director.approvalScore, maxRounds: request.review?.maxRounds ?? REVIEW_REWRITE_DEFAULT_ROUNDS, ...(request.review?.forceFinalDecision ? { forceFinalDecision: true } : {}), ...(from ? { from } : {}) };
-    }
-    return { ...state, design: { ...state.design, reviewing: settled } };
-  }
-
-  /** The chapters the author wrote in the Synopsis, with their text: what «Review and complete» reviews (`completionChapters`). */
-  private async authorChapters(): Promise<number[]> {
-    const snapshot = await loadBookSnapshot(this.store, this.cache);
-    return completionChapters(await OutlineReader.of(this.store, snapshot, this.outlineCache).chapters());
-  }
-
   async execute(start: StartOptions & { afterRestart?: boolean } = {}): Promise<AutopilotState> {
     const { store } = this;
     this.limits = normalizeRunLimits(start.limits) ?? {};
-    // A design that is not one is refused before anything is read or written, and so are prompts of «Before and after» that are not (they stand alone).
-    const asked = normalizeDesignStart(start.design);
-    const merge = start.merge === undefined ? undefined : readMergeStart(start.merge);
-    if (merge && asked !== undefined) throw new AutopilotDesignError("invalid_request", "merge stands alone: it takes no design.");
-    const solutions = start.solutions === undefined ? undefined : asSolutionsStart(start.solutions);
-    if (solutions && (asked !== undefined || merge)) throw new AutopilotDesignError("invalid_request", "solutions stand alone: they take no design and no merge.");
-    const resolve = start.resolve === undefined ? undefined : asFindingsStart(start.resolve, readResolveStart);
-    if (resolve && (asked !== undefined || merge || solutions)) throw new AutopilotDesignError("invalid_request", "resolve stands alone: it takes no design, no merge and no solutions.");
+    // Editorial runs that are not ones, or that the book does not have, are the author's request refused, before anything is read or written.
     let editorialStart: ReturnType<typeof readEditorialStart> | undefined;
     try {
       editorialStart = start.editorial === undefined ? undefined : readEditorialStart(start.editorial);
     } catch (error) {
-      throw new AutopilotDesignError("invalid_request", error instanceof Error ? error.message : String(error));
+      throw new AutopilotStartError("invalid_request", error instanceof Error ? error.message : String(error));
     }
-    if (editorialStart && (asked !== undefined || merge || solutions || resolve)) throw new AutopilotDesignError("invalid_request", "editorial stands alone: it takes no design, no merge, no solutions and no resolve.");
     for (const runId of editorialStart?.runs ?? []) {
-      if (!(await store.read(runStatePath(runId)))) throw new AutopilotDesignError("invalid_request", `There is no editorial run ${runId} in the book.`);
+      if (!(await store.read(runStatePath(runId)))) throw new AutopilotStartError("invalid_request", `There is no editorial run ${runId} in the book.`);
     }
-    // Resolving findings together (#134) is a design run that begins, or goes on, as `design: { review }` asks it (the target and the rounds it changes, checked by the design's rule).
-    const design: DesignStartInput | false | undefined = resolve ? normalizeDesignStart(resolve.review ? { review: resolve.review } : {}) : asked;
     const stored = await readStoredAutopilot(store);
     assertStoredStateReadable(stored);
     const { brief, changes: briefChanges } = await readBrief(store, stored.state);
     let state = stored.state ?? createAutopilotState(this.now(), brief, start.options);
     const startedAt = this.now().toISOString();
-    // The findings to resolve together must be ones the design has, not fixed, and not only of the author's entries (the autopilot proposes for those, it never rewrites them).
-    if (resolve) {
-      const byId = new Map((state.design?.coherence?.findings ?? []).map((finding) => [finding.id, finding]));
-      const unknown = resolve.findings.filter((id) => !byId.has(id) || byId.get(id)!.status === "fixed");
-      if (unknown.length) throw new AutopilotDesignError("unknown_finding", `The design has no finding ${unknown.slice(0, 3).join(", ")} to resolve, or it is fixed already.`);
-      const hers = resolve.findings.filter((id) => byId.get(id)!.owner === "author");
-      if (hers.length) throw new AutopilotDesignError("not_fixable", `${hers.slice(0, 3).join(", ")} concern${hers.length === 1 ? "s" : ""} only the entries you wrote: the autopilot proposes for them and never rewrites them.`);
-    }
-    // A review on request that was cut short (a pause, the server stopping, the page closing) is finished by the next start, whoever makes it: it is the only thing that start does, and it is not
-    // the author's go-ahead to a plan that waits. Only a review that has nothing left to judge is left by a start (the author goes on), as is one that a design (or `design: false`) says.
-    const finishesReview = design === undefined && Boolean(state.design?.reviewing) && (await this.reviewGoesOn(state));
-    // Prompts of «Before and after» that were cut short are finished in the same way by the next start that asks no other prompts and no design; that start is not the
-    // author's go-ahead to anything that writes the book either. Both can wait at once (prompts asked after a review was cut short): the prompts come first (the
-    // planner), and the start after them finishes the review.
-    const finishesMerge = !merge && design === undefined && nextMergeChapter(state) !== undefined;
-    // Solutions asked for findings of the design (#134) that were cut short are finished in the same way, and are not the author's go-ahead either; asked now, every finding
-    // they name must be one the design has, not fixed.
-    if (solutions) {
-      const live = new Set((state.design?.coherence?.findings ?? []).filter((finding) => finding.status !== "fixed").map((finding) => finding.id));
-      const unknown = solutions.findings.filter((id) => !live.has(id));
-      if (unknown.length) throw new AutopilotDesignError("unknown_finding", `The design has no finding ${unknown.slice(0, 3).join(", ")} to solve, or it is fixed already.`);
-    }
-    const finishesSolving = !solutions && !merge && design === undefined && nextSolvingBatch(state).length > 0;
     // A run that starts is nobody's pause any more: what the server said of its stop goes, and so does the limit that stopped it (one still reached stops it
     // again, before its first step); a campaign held for the author goes on, and the rounds of a review it allows are counted again from here.
     let acknowledged = start.acknowledgePlanningGate
@@ -1310,7 +1212,7 @@ export class AutopilotRun {
     const continued = start.continueQualityReview
       ? continueQualityReview(acknowledged, start.continueQualityReview, startedAt)
       : acknowledged;
-    const { limitReached: _limit, ...fresh } = resumeCampaign(resumeCompletion(withoutStopCause(continued)), startedAt);
+    const { limitReached: _limit, ...fresh } = resumeCampaign(withoutStopCause(continued), startedAt);
     const startOptions = normalizeOptions(start.options ?? {}, state.options);
     const reviewDirectorMinimum = fresh.campaign?.reason === "review-target"
       ? fresh.campaign.review?.targetScore ?? startOptions.review?.targetScore
@@ -1331,86 +1233,36 @@ export class AutopilotRun {
       lastError: null,
       runner: { host: this.config.host, label: this.config.hostLabel, ...(this.config.hostId ? { hostId: this.config.hostId } : {}), runId: this.runId, startedAt, heartbeatAt: startedAt },
     };
-    let outlineChapters = await this.outlineChapters();
-    // A design run (`StartOptions.design`): it begins (or goes on with what the start says now), the Synopsis gets the empty entries of the chapters it lacks; `false` ends it.
-    const designChanges: BookFileChange[] = [];
-    let overviewRun: string | undefined;
-    let overviewPurpose: "overview" | "campaign" = "overview";
-    if (design && design.reviewOnly) {
-      // A review of the design on request: nothing is designed or written, and the run stops when the chapters are judged.
-      const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
-      next = await this.settleReview(beginDesignReview(next, design.reviewOnly, { now: startedAt, outlineChapters, language }), design.reviewOnly, startedAt, language);
-    } else if (design && design.mode !== "complete" && !brief.idea.trim() && !chaptersWrittenByAutopilot(next).length) {
-      // No description to design from: the room proposes an overview of the work (an editorial run), never written over the author's files. The author
-      // chooses it in the Studio (or the Director, when the policy delegates it); the design begins from the description that is adopted.
-      const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
-      const prepared = await prepareEditorialRun(store, this.now(), overviewRequest(brief, language, next), { createdBy: "autopilot", layers: [editorialLayerFromDesignPolicy(normalizeReviewPolicy(design.review) ?? next.design?.review)] });
-      if (!prepared.state) throw new AutopilotDesignError("design_no_description", prepared.problems.join("; "));
-      designChanges.push(...prepared.changes);
-      overviewRun = prepared.state.config.runId;
-    } else if (design && design.mode !== "complete" && chaptersWrittenByAutopilot(next).length) {
-      // Chapters are written: the design is not refused (A13). The room works on the Synopsis again as drafts beside the active entries, the prose
-      // stays as it is, and the run says which chapters a change would leave to rewrite.
-      const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
-      const prepared = await prepareEditorialRun(store, this.now(), writtenDesignRequest(brief, language, next, chaptersWrittenByAutopilot(next)), { createdBy: "autopilot", layers: [editorialLayerFromDesignPolicy(normalizeReviewPolicy(design.review) ?? next.design?.review)] });
-      if (!prepared.state) throw new AutopilotDesignError("design_written", prepared.problems.join("; "));
-      designChanges.push(...prepared.changes);
-      overviewRun = prepared.state.config.runId;
-      overviewPurpose = "campaign";
-    } else if (design) {
-      const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
-      const begun = beginDesign(next, design, { now: startedAt, outlineChapters, idea: brief.idea, language, ...(design.mode === "complete" ? { authorChapters: await this.authorChapters() } : {}) });
-      next = begun.state;
-      designChanges.push(...designPlaceholderChanges(outlineChapters, begun.chapters));
-      outlineChapters = Math.max(outlineChapters, begun.chapters);
-    } else if (design === false && next.design && !next.design.endedAt) {
-      next = structuredClone(next);
-      endDesign(next, "author", startedAt);
-    }
-    // A run of the design that begins now (a review on request always does; a design that goes on does not) keeps the Synopsis as it was, for the author to compare its end with.
-    const goesOn = Boolean(design && !design.reviewOnly && state.design && !state.design.endedAt && state.design.startedAt === next.design?.startedAt);
-    // A design run that begins to resolve findings has the director review it at once: the simulated readers would read the design whose problems are known (they read it
-    // again after a rewrite when the design's policy gives them more reviews).
-    if (resolve && !goesOn && next.plan) next = { ...next, plan: { ...next.plan, readersDone: true } };
-    if (design && next.design && !goesOn) {
-      const version = await this.versionBeforeRun(startedAt);
-      if (version) designChanges.unshift(version);
-    }
-    // The editorial runs: asked now, they are the run; left by a start that was cut short, they are finished by a start that asks nothing else; any other start leaves
-    // them in the book (they can be started again), and a start after they are over takes their record away.
+    const outlineChapters = await this.outlineChapters();
+    const startChanges: BookFileChange[] = [];
+    // The editorial runs: asked now, they are the run; left by a start that was cut short, they are finished by this start; a start after they are over takes
+    // their record away.
     if (editorialStart) next = { ...next, editorial: { runs: editorialStart.runs, done: [], purpose: editorialStart.purpose, startedAt, cursor: 0 } };
-    else if (next.editorial && (!next.editorial.runs.length || asked !== undefined || merge || solutions || resolve)) {
+    else if (next.editorial && !next.editorial.runs.length) {
       next = structuredClone(next);
       delete next.editorial;
     }
-    if (overviewRun) {
-      // A delegated overview (§9.1): once it is adopted the design begins from it, as the start asked.
-      const asked = overviewRequest(brief, this.language, next).apply;
-      const delegated = overviewPurpose === "overview" && Boolean(design) && typeof design === "object" && !design.reviewOnly && (asked === "delegate" || asked === "replace");
-      next = { ...next, editorial: { runs: [overviewRun], done: [], purpose: overviewPurpose, startedAt, cursor: 0, ...(delegated && design && typeof design === "object" ? { continueDesign: design } : {}) } };
-    }
-    // The prompts of «Before and after»: asked now, they are the run; finished by a start, they go on; any other start leaves them.
-    if (merge) next = { ...next, merge: { ...merge, done: [], startedAt } };
-    else if (!finishesMerge && next.merge) {
-      next = structuredClone(next);
-      delete next.merge;
-    }
-    // The findings resolved together: to be fixed, each with the solution that stands and the run that applies it.
-    if (resolve && next.design?.coherence) next = { ...next, design: { ...next.design, coherence: { ...next.design.coherence, findings: resolvingFindings(next.design.coherence.findings, resolve.findings, next.design.startedAt, startedAt) } } };
-    // The solutions asked for findings: asked now, they are the run; finished by a start, they go on; any other start leaves them.
-    if (solutions && next.design) next = { ...next, design: { ...next.design, solving: { findings: solutions.findings, done: [], startedAt } } };
-    else if (!finishesSolving && next.design?.solving) {
-      next = structuredClone(next);
-      delete next.design!.solving;
-    }
-    // A review on request ends with its run: any other start leaves it, but one that still has chapters to judge, which that start finishes.
-    if (!(design && design.reviewOnly) && !finishesReview && next.design?.reviewing) {
-      next = structuredClone(next);
-      delete next.design!.reviewing;
+    // A book with no description, nothing written by the autopilot and no approved plan (§9.1, A09): the room proposes the overview of the work first (an
+    // editorial run), never written over the author's files. The author chooses it in the Studio; when the author delegated the first steps, the Director
+    // chooses, and the planning goes on from the description it applied.
+    if (!next.editorial && !brief.idea.trim() && !chaptersWrittenByAutopilot(next).length && !next.plan?.approved) {
+      const waiting = await proposedDescriptionRun(store);
+      if (waiting) {
+        // The description proposed before still waits for the author's choice: nothing is asked again, the run stops at once and says where it is.
+        next = { ...next, editorial: { runs: [], done: [{ runId: waiting.runId, status: waiting.status, at: startedAt }], purpose: "overview", startedAt, cursor: 0 } };
+      } else {
+        const language = await loadBookSnapshot(store, this.cache).then((snapshot) => languageCode(snapshot.book.language), () => this.language);
+        const request = overviewRequest(brief, language, next);
+        const prepared = await prepareEditorialRun(store, this.now(), request, { createdBy: "autopilot" });
+        if (!prepared.state) throw new AutopilotStartError("no_description", prepared.problems.join("; "));
+        startChanges.push(...prepared.changes);
+        const delegated = request.apply === "delegate" || request.apply === "replace";
+        next = { ...next, editorial: { runs: [prepared.state.config.runId], done: [], purpose: "overview", startedAt, cursor: 0, ...(delegated ? { continuePlanning: true as const } : {}) } };
+      }
     }
     state = extendPlanIfNeeded(next, outlineChapters);
     state = stampState(this.drainQueue(state, "start"), this.now());
-    await store.commit([...briefChanges, ...designChanges, stateChange(state, stored.stateHash)], "Autopilot: started");
+    await store.commit([...briefChanges, ...startChanges, stateChange(state, stored.stateHash)], "Autopilot: started");
     this.known = state;
     this.emit({ type: "run-started", runId: this.runId, host: this.config.host });
     this.emit({ type: "state", state: this.summarize(state) });
@@ -1529,13 +1381,8 @@ export class AutopilotRun {
             }, at);
           }
         }
-        let testingDesignStop: Extract<ReturnType<typeof nextStep>, { kind: "stop" }> | null = null;
         if (this.config.testingPlanning?.enabled) {
           let planningGate = pendingPlanningGate(state);
-          if (planningGate && this.config.testingPlanning.preserveDesignStop) {
-            const stop = nextStep(state, context.planner);
-            if (stop.kind === "stop") testingDesignStop = stop;
-          }
           while (planningGate) {
             state = acknowledgePlanningGate(state, {
               gate: planningGate.kind,
@@ -1546,23 +1393,20 @@ export class AutopilotRun {
           }
         }
         let step = nextStep(state, context.planner);
-        if (testingDesignStop) step = testingDesignStop;
         if (this.queue.length) {
           // Interventions recorded during the previous step steer the choice of this one.
           state = advanceState(this.drainQueue(state, step.kind === "task" ? step.task.title : step.message), context.planner);
           step = nextStep(state, context.planner);
         }
         if (step.kind === "stop" && step.code === "editorialReady" && overviewApplied(state.editorial)) {
-          // The overview the author delegated was adopted: the design begins from it in this run (§9.1).
-          const continued = await this.beginDesignAfterOverview(state);
+          // The overview the author delegated was applied: the ordinary planning goes on from it in this run (§9.1).
+          const continued = await this.continuePlanningAfterOverview(state);
           if (continued) {
             state = continued;
             continue;
           }
         }
         if (step.kind === "stop") {
-          // A review on request that is done says when: the Studio tells it from one that was cut short, which the next start finishes.
-          if (step.code === "designReviewed" && state.design?.reviewing && !state.design.reviewing.endedAt) state = { ...state, design: { ...state.design, reviewing: { ...state.design.reviewing, endedAt: this.now().toISOString() } } };
           state = await this.finish(state, step.status, step.message, step.code);
           break;
         }
@@ -1579,10 +1423,10 @@ export class AutopilotRun {
           break;
         }
         // A profile the autopilot cannot read as it is written (a typo in director.md, a ghostwriter with broken YAML) is the author's to correct: nothing is spent, and no file is replaced by the defaults.
-        const problems = await profileProblems({ store, snapshot, state, director: context.director, panel: context.panel, wildcardPanel: context.wildcardPanel, task: step.task, evaluationStyle: context.evaluationStyle, brainstormer: context.brainstormer });
+        const problems = await profileProblems({ store, snapshot, state, director: context.director, panel: context.panel, wildcardPanel: context.wildcardPanel, task: step.task, evaluationStyle: context.evaluationStyle });
         if (problems.length) {
           recordTaskParticipationProblems(state, step.task, problems, {
-            store, snapshot, director: context.director, brainstormer: context.brainstormer, evaluationStyle: context.evaluationStyle,
+            store, snapshot, director: context.director, evaluationStyle: context.evaluationStyle,
             readers: context.panel, wildcards: context.wildcardPanel, at: this.now().toISOString(),
           });
           this.emit({ type: "insight", tone: "warning", code: "profileProblems", title: profileProblemsTitle(problems, context.planner.language), detail: problems.join("\n") });
@@ -1783,7 +1627,6 @@ export class AutopilotRun {
             ...(extra?.figures ? { figures: extra.figures } : {}),
           }),
           evaluationStyle: context.evaluationStyle,
-          brainstormer: context.brainstormer,
           outline: context.outline,
           decisions: context.decisions,
           bibleAudience: context.bibleAudience,
@@ -1793,7 +1636,6 @@ export class AutopilotRun {
           store,
           snapshot,
           director: context.director,
-          brainstormer: context.brainstormer,
           evaluationStyle: context.evaluationStyle,
           readers: context.panel,
           wildcards: context.wildcardPanel,
@@ -2108,33 +1950,28 @@ export class AutopilotRun {
     if (status !== "running") this.calls.prune();
   }
 
-  /** The design a delegated overview leads to (§9.1): the brief read again (its description is the adopted one), the design begun, in one commit. */
-  private async beginDesignAfterOverview(state: AutopilotState): Promise<AutopilotState | null> {
-    const design = state.editorial?.continueDesign;
-    if (!design) return null;
+  /**
+   * The ordinary planning a delegated overview leads to (§9.1): the brief read again (its description is the one applied), the empty entries of the Synopsis when it has none
+   * (`DEFAULT_PLAN_CHAPTERS`), the record of the overview taken away, in one commit. `null` when there is nothing to go on from: the run stops for the author.
+   */
+  private async continuePlanningAfterOverview(state: AutopilotState): Promise<AutopilotState | null> {
+    if (!state.editorial?.continuePlanning) return null;
     const stored = await readStoredAutopilot(this.store);
     assertStoredStateReadable(stored);
     if (this.lostLease(stored)) return null;
     const { brief, changes: briefChanges } = await readBrief(this.store, stored.state);
     if (!brief.idea.trim()) return null;
     const outlineChapters = await this.outlineChapters();
-    const at = this.now().toISOString();
-    let next: AutopilotState = structuredClone({ ...state, brief });
+    const next: AutopilotState = structuredClone({ ...state, brief });
     delete next.editorial;
-    let begun: { state: AutopilotState; chapters: number };
-    try {
-      begun = beginDesign(next, design, { now: at, outlineChapters, idea: brief.idea, language: this.language });
-    } catch (error) {
-      if (error instanceof AutopilotDesignError) return null;
-      throw error;
-    }
-    next = stampState(extendPlanIfNeeded(begun.state, Math.max(outlineChapters, begun.chapters)), this.now());
-    await this.store.commit([...briefChanges, ...designPlaceholderChanges(outlineChapters, begun.chapters), stateChange(next, stored.stateHash)], "Autopilot: the design begins from the adopted description");
-    this.known = next;
+    const placeholders = outlineChapters ? [] : outlinePlaceholderChanges(0, DEFAULT_PLAN_CHAPTERS);
+    const saved = stampState(next, this.now());
+    await this.store.commit([...briefChanges, ...placeholders, stateChange(saved, stored.stateHash)], "Autopilot: the planning goes on from the adopted description");
+    this.known = saved;
     const italian = isItalian(this.language);
-    this.emit({ type: "insight", tone: "ok", code: "designContinued", title: italian ? "Il Direttore ha adottato la visione d'insieme: la progettazione comincia da lì." : "The Director adopted the overview: the design begins from it." });
-    this.emit({ type: "state", state: this.summarize(next) });
-    return next;
+    this.emit({ type: "insight", tone: "ok", code: "planningContinued", title: italian ? "Il Direttore ha adottato la visione d'insieme: la pianificazione prosegue da lì." : "The Director adopted the overview: the planning goes on from it." });
+    this.emit({ type: "state", state: this.summarize(saved) });
+    return saved;
   }
 
   private async finish(state: AutopilotState, status: AutopilotState["status"], message: string | null, code?: AutopilotMessageCode): Promise<AutopilotState> {

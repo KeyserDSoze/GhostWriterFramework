@@ -8,7 +8,7 @@ const { AiProviderError, AutopilotBusyError, AutopilotSession, BookConflictError
 
 const STATE = "autopilot/state.json";
 const ACTIVITY = "autopilot/activity.json";
-const FAST = { readers: false, readersOnPlan: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false };
 const ONE_CHAPTER = { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: FAST };
 
 function session(store, ai, extra = {}) {
@@ -280,7 +280,8 @@ test("a run never overwrites a state file that becomes unreadable while it runs"
 });
 
 test("a failing step never replaces an unreadable state file (persistFailure and finish)", async () => {
-  const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
+  // The book has a description, so the step that fails is the concept of the ordinary planning, not the overview.
+  const store = new MemoryBookStore({ ...seedBookFiles({ chapters: 1 }), "outline/book.md": "---\ntype: outline\nid: outline:book\n---\n\nx\n" });
   let corrupt = null;
   const ai = {
     calls: [],

@@ -12,7 +12,7 @@ const { AiProviderError, AiReplyRejectedError, AutopilotSession, parseAutopilotS
 // without a limit ("unlimited"). Every wait scales with `retryDelayMs` (the long one too), so these tests take milliseconds.
 
 const STATE = "autopilot/state.json";
-const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+const FAST = { readers: false, readersOnPlan: false, specialists: false };
 const BRIEF = { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 };
 
 /** The fake AI with some calls replaced: `script(request, seen)` returns undefined (default reply), an Error to throw or a response. */
