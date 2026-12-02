@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NarrariumServerClient, ServerRequestError, serverSupportsMcp, serverSupportsMcpOAuth } from "narrarium-engine";
+import { NarrariumServerClient, ServerRequestError } from "narrarium-engine";
 import { withServer } from "./helpers.mjs";
 import { TITLE, issueToken, mcpBook } from "./mcp-helpers.mjs";
 import { connectApp, setPublic } from "./oauth-helpers.mjs";
@@ -10,10 +10,8 @@ import { connectApp, setPublic } from "./oauth-helpers.mjs";
 
 const refusal = (status, code) => (error) => error instanceof ServerRequestError && error.status === status && error.code === code && typeof error.message === "string" && error.message.length > 0;
 
-test("S8: the engine's client reads the MCP features of the real server and the status of a book, before and after the owner gives the server a public address", async () => {
+test("S8: the engine's client reads the status of a book's MCP on the real server, before and after the owner gives the server a public address", async () => {
   await withServer(async (server, client) => {
-    const info = await client.info();
-    assert.deepEqual([serverSupportsMcp(info), serverSupportsMcpOAuth(info)], [true, true]);
     await mcpBook(client, "glass", TITLE);
 
     const first = await client.mcpStatus("glass");

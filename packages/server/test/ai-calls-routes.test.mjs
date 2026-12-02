@@ -12,7 +12,7 @@ import { adminLogin, noRelease, withServer } from "./helpers.mjs";
 import { READ_TOOLS, RUN_TOOLS, WRITE_TOOLS, mcpFixture } from "./mcp-helpers.mjs";
 import { connectApp } from "./oauth-helpers.mjs";
 
-// The routes of the AI call records of a personal server (the feature `autopilot-calls`), the engine's client that uses them, and what the server does around them: who may read and who may keep or delete,
+// The routes of the AI call records of a personal server, the engine's client that uses them, and what the server does around them: who may read and who may keep or delete,
 // the pieces of text cut at the end of a character, the trash a removed book goes to, a restart in the middle of a call, a disk that is full, and the bytes the admin panel is told. Every test seeds the
 // records through the server's own store (`server.calls`), the way the autopilot's recorder will, and reads them through the routes, the way a page does.
 
@@ -75,15 +75,12 @@ async function textOf(api, callId, query, limit) {
   throw new Error("the text does not end");
 }
 
-// ---- the feature
+// ---- the info
 
-test("AI calls (server): the server announces the feature, and the engine's client knows it from the info", async () => {
+test("AI calls (server): the info says nothing of what the records hold or where", async () => {
   await withServer(async (_server, client) => {
     const info = await client.info();
-    assert.equal(engine.SERVER_FEATURE_AUTOPILOT_CALLS, "autopilot-calls");
-    assert.ok(info.features.includes("autopilot-calls"));
-    assert.equal(engine.serverHasCalls(info), true);
-    assert.equal(JSON.stringify(info).toLowerCase().includes("ai-calls"), false, "and the info says nothing of what the records hold or where");
+    assert.equal(JSON.stringify(info).toLowerCase().includes("ai-calls"), false);
   }, FAST);
 });
 

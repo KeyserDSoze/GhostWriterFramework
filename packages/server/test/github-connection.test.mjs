@@ -38,13 +38,11 @@ async function connect({ server, api, world }, script = ["tokens"]) {
 const status = (server) => server.githubConnection.status();
 
 // ---------------------------------------------------------------------------------------------
-// The feature, the permissions, and the device flow
+// The permissions, and the device flow
 // ---------------------------------------------------------------------------------------------
 
-test("G1: the server announces server-github-connection, reads as disconnected, and asks for the right permission on each route", async () => {
+test("G1: the server reads as disconnected, and asks for the right permission on each route", async () => {
   await scenario(async ({ server, api }) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes("server-github-connection"), JSON.stringify(info.features));
     assert.deepEqual((await api("GET", ROUTE)).json, { state: "disconnected" });
     const reader = await rawApi(server, ["read"]);
     assert.equal((await reader("GET", ROUTE)).status, 200, "reading needs read");

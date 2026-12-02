@@ -496,14 +496,6 @@ test("C16: both layers agree in production: with the outbound guard installed, a
   }
 });
 
-test("S3: the server announces that it keeps a spending record, for clients that want to know before they ask", async () => {
-  await withServer(async (server) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes("spend"));
-    assert.ok(info.features.includes("autopilot"), "and nothing else was taken away");
-  });
-});
-
 test("C16: the panel's box of approved endpoints says that a path may follow the origin, in both languages", async () => {
   await withServer(async (server, client) => {
     await client.putAiConfig({ aiIntegrations: [openai()] });

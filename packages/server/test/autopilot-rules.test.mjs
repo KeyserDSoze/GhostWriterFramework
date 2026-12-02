@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { AUTOPILOT_RULE_ERROR_CODES, MAX_RULE_CHARACTERS, SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, isAutopilotRuleErrorCode, serverSupportsAutopilotRules } from "narrarium-engine";
+import { AUTOPILOT_RULE_ERROR_CODES, MAX_RULE_CHARACTERS, isAutopilotRuleErrorCode } from "narrarium-engine";
 import * as testing from "../dist/testing.mjs";
 import { until, withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
@@ -26,22 +26,6 @@ async function bookWithRules(client, rules = RULES, bookId = "b") {
   for (const text of rules) await client.intervene(bookId, { scope: "from_now", text });
   return bookId;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The flag
-// ---------------------------------------------------------------------------------------------
-
-test("S5: `info.features` announces `autopilot-rules`, next to the quick controls and what it announced before", async () => {
-  await withServer(async (server) => {
-    assert.equal(SERVER_FEATURE_AUTOPILOT_RULES, "autopilot-rules");
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_RULES), JSON.stringify(info.features));
-    assert.equal(serverSupportsAutopilotRules(info), true);
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_CONTROLS), "the quick controls are still announced");
-    for (const feature of ["autopilot", "director", "sync", "pairing", "updates", "spend"]) assert.ok(info.features.includes(feature), `${feature} is still announced`);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-  });
-});
 
 // ---------------------------------------------------------------------------------------------
 // Editing and removing

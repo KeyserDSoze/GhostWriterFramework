@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, parseAutopilotState, serverSupportsReviewTargets } from "narrarium-engine";
+import { parseAutopilotState } from "narrarium-engine";
 import { withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
 import { FAST, startOf } from "./hold.mjs";
 import { rawApi } from "./api-helpers.mjs";
 
-// The targets for the readers on the server (`autopilot-review-targets`): the feature is announced, the options of `start` and `configure` and a review of the book carry the
-// three fields, a request that is not what the fields say is refused, and the run of the server reviews the chapters as the engine does. The engine decides (its tests are
-// the proof of how); these tests are about what the server accepts, keeps, announces and carries out.
+// The targets for the readers on the server: the options of `start` and `configure` and a review of the book carry the three fields, a request that is not what the fields
+// say is refused, and the run of the server reviews the chapters as the engine does. The engine decides (its tests are the proof of how); these tests are about what the
+// server accepts, keeps and carries out.
 
 const reviewRoute = (bookId = "b") => `/api/v1/books/${bookId}/autopilot/review`;
 const GENERAL = "standard-general";
@@ -23,17 +23,6 @@ async function finishedBook(client, bookId = "b", chapters = 1) {
 }
 
 const optionsOf = async (client, bookId = "b") => (await client.autopilot(bookId)).state.options;
-
-test("`info.features` announces `autopilot-review-targets`, after the policy it extends, once", async () => {
-  await withServer(async (server) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.equal(SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, "autopilot-review-targets");
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS));
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY));
-    assert.equal(serverSupportsReviewTargets(info), true);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-  });
-});
 
 test("the options of `start` and `configure` keep the targets for the readers as the engine reads them, field by field, and `null` takes each back", async () => {
   await withServer(async (server, client) => {

@@ -1,8 +1,8 @@
 import {
   BIBLE_DECISIONS_FILE,
   BIBLE_THEMES_FILE,
-  BIBLE_THREADS_FILE,
   BIBLE_WORLD_FILE,
+  NARRATIVE_THREADS_FILE,
   OUTLINE_DESIGN_FIELDS,
   OutlineReader,
   askQuestion,
@@ -15,33 +15,29 @@ import {
   loadSpoilerSecretsOfBook,
   loadWrittenChapters,
   missingDesignFields,
-  nextThreadId,
   openQuestions,
   lockedDecisions,
   outlineDesignGaps,
   readBibleDecisions,
   readBibleThemes,
-  readThreadsView,
+  readNarrativeThreads,
   readBibleWorld,
-  serializeBibleDecisions,
   serializeBibleThemes,
-  serializeThreadsView,
   serializeBibleWorld,
   spoilerChecks,
   type AutopilotState,
-  type BibleThread,
   type BookFileChange,
   type DesignFinding,
-  type ThreadStatus,
 } from "narrarium-engine";
-import { asInteger, json, ToolError, type McpTool, type ToolContext } from "./mcp-kit.js";
-import { boolean, choice, integer, list, nullable, shape, string } from "./mcp-schema.js";
+import { asInteger, json, type McpTool, type ToolContext } from "./mcp-kit.js";
+import { boolean, choice, integer, list, shape, string } from "./mcp-schema.js";
 
 /**
- * The tools of the Bible: what the book has agreed (its decisions, the open questions, the threads of setup and payoff, the timeline, the tone and the audience, the rules of the
- * world), the design of every chapter with what the checks find in it, and the one tool that writes `bible/`. A decision is captured OPEN and a question is asked open: only the
- * author locks a decision and answers a question, in the app (a lock binds every agent, and an assistant must not give itself that power). `write_file` does not write this folder
- * (`mcp-policy.ts`): the engine writes it, with the formats it owns.
+ * The tools of the Bible: what the book has agreed (its decisions, the open questions, the threads with their points, the timeline, the tone and the audience, the rules of
+ * the world), the design of every chapter with what the checks find in it, and the tool that writes the decisions, the questions, the themes and the rules of `bible/`. A
+ * decision is captured OPEN and a question is asked open: only the author locks a decision and answers a question, in the app (a lock binds every agent, and an assistant
+ * must not give itself that power). The threads, like the rest of the narrative network, are written by `edit_network` (`mcp-graph.ts`). `write_file` does not write this
+ * folder (`mcp-policy.ts`): the engine writes it, with the formats it owns.
  */
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -60,7 +56,7 @@ async function autopilotState(context: ToolContext): Promise<AutopilotState | nu
 const readBibleTool: McpTool = {
   name: "read_bible",
   title: "Read the Bible",
-  description: "Reads what the book has agreed, from the files of `bible/` and the timeline: the decisions (the log, with the ones the author LOCKED: they bind every agent, so never propose what contradicts one), the open questions (not yours to settle), the threads of setup and payoff, the events of the timeline with their date and chapter, the themes, the tone and the audience, and the rules of the world. `part` reads one of them.",
+  description: "Reads what the book has agreed, from the files of `bible/` and the timeline: the decisions (the log, with the ones the author LOCKED: they bind every agent, so never propose what contradicts one), the open questions (not yours to settle), the threads (mysteries, promises, subplots… each with its points: setups, clues, payoffs, reveals on chapters and scenes), the events of the timeline with their date and chapter, the themes, the tone and the audience, and the rules of the world. `part` reads one of them. read_network gives the threads as a reader at a chapter knows them; edit_network changes them.",
   scope: "read",
   annotations: READ_ONLY,
   inputSchema: shape({
@@ -70,13 +66,16 @@ const readBibleTool: McpTool = {
     const part = (typeof args.part === "string" ? args.part : undefined) as BiblePart | undefined;
     const wants = (name: BiblePart) => !part || part === name;
     const { store } = context.runtime;
-    context.touch(BIBLE_DECISIONS_FILE, BIBLE_THREADS_FILE, BIBLE_THEMES_FILE, BIBLE_WORLD_FILE);
-    const [decisionsFile, threadsFile, themesFile, worldFile] = await Promise.all([store.read(BIBLE_DECISIONS_FILE), store.read(BIBLE_THREADS_FILE), store.read(BIBLE_THEMES_FILE), store.read(BIBLE_WORLD_FILE)]);
+    context.touch(BIBLE_DECISIONS_FILE, NARRATIVE_THREADS_FILE, BIBLE_THEMES_FILE, BIBLE_WORLD_FILE);
+    const [decisionsFile, threadsFile, themesFile, worldFile] = await Promise.all([store.read(BIBLE_DECISIONS_FILE), store.read(NARRATIVE_THREADS_FILE), store.read(BIBLE_THEMES_FILE), store.read(BIBLE_WORLD_FILE)]);
     const decisions = readBibleDecisions(decisionsFile?.content);
     const result: Record<string, unknown> = {};
     if (wants("decisions")) result.decisions = { locked: lockedDecisions(decisions.value).length, hash: decisionsFile?.hash ?? null, items: decisions.value.decisions, ...(decisions.problems.length ? { problems: decisions.problems } : {}) };
     if (wants("questions")) result.questions = { open: openQuestions(decisions.value).length, items: decisions.value.questions };
-    if (wants("threads")) result.threads = { hash: threadsFile?.hash ?? null, items: readThreadsView(threadsFile?.content).value.threads };
+    if (wants("threads")) {
+      const threads = readNarrativeThreads(threadsFile?.content);
+      result.threads = { hash: threadsFile?.hash ?? null, items: threads.value.threads, ...(threads.problems.length ? { problems: threads.problems } : {}) };
+    }
     if (wants("themes")) {
       const themes = readBibleThemes(themesFile?.content);
       result.themes = { themes: themes.themes, tone: themes.tone, audience: themes.audience, hash: themesFile?.hash ?? null };
@@ -110,7 +109,7 @@ const findingView = (finding: DesignFinding, language: string): FindingView => (
 const readDesign: McpTool = {
   name: "read_design",
   title: "Read the design of the chapters",
-  description: `Reads the design of the chapters of the Synopsis (their \`design:\`: ${FIELD_KEYS.join(", ")}) with the fields each lacks, and what the deterministic checks of the design find: a secret told too early, a clue that names the secret, a character acting on a secret before learning it, a thread without a payoff, a date or a place that contradicts another, a name the canon does not have. They are findings, never blockers. With \`written\` it also reads the chapters already written and lists the sentences that state a secret before its reveal.`,
+  description: `Reads the design of the chapters of the Synopsis (their \`design:\`: ${FIELD_KEYS.join(", ")}) with the fields each lacks, and what the deterministic checks of the design find: a secret told too early, a clue that names the secret, a character acting on a secret before learning it, a date or a place that contradicts another, a name the canon does not have (the threads are check_network's). They are findings, never blockers. With \`written\` it also reads the chapters already written and lists the sentences that state a secret before its reveal.`,
   scope: "read",
   annotations: READ_ONLY,
   inputSchema: shape({
@@ -153,7 +152,7 @@ const readDesign: McpTool = {
   },
 };
 
-// ─── The one tool that writes `bible/` ──────────────────────────────────────
+// ─── The tool that writes the decisions, the questions, the themes and the rules of `bible/` ───────
 
 const decisionShape = shape({
   decision: string("What was decided, in a sentence.", { minLength: 1, maxLength: 1200 }),
@@ -169,24 +168,15 @@ const questionShape = shape({
   chapters: list("The chapters it is about.", integer("A chapter number.", 1, 1_000_000), 40),
 }, ["question"]);
 
-const threadShape = shape({
-  id: string("An existing thread to change (`t-001`); without it a new thread is made.", { maxLength: 20 }),
-  title: string("What is planted.", { maxLength: 300 }),
-  setupChapter: nullable(integer("The chapter that plants it.", 1, 1_000_000)),
-  payoffChapter: nullable(integer("The chapter that pays it off.", 1, 1_000_000)),
-  status: choice("`open`, `paid` or `dropped` (given up on purpose).", ["open", "paid", "dropped"]),
-}, []);
-
 const editBible: McpTool = {
   name: "edit_bible",
   title: "Edit the Bible",
-  description: "Writes `bible/` as ONE commit: captures decisions (ALWAYS open: only the author locks one, in the app, and a lock is what binds every agent), adds open questions (only the author answers them), adds or changes threads of setup and payoff, and sets the themes, the tone, the audience and the rules of the world. Nothing is overwritten that the call does not name; a decision or a question is added at the end of the log, never rewritten. Read the Bible first (`read_bible`) so as not to repeat what it says.",
+  description: "Writes `bible/` as ONE commit: captures decisions (ALWAYS open: only the author locks one, in the app, and a lock is what binds every agent), adds open questions (only the author answers them), and sets the themes, the tone, the audience and the rules of the world. Nothing is overwritten that the call does not name; a decision or a question is added at the end of the log, never rewritten. The threads are changed with edit_network, with the rest of the narrative network. Read the Bible first (`read_bible`) so as not to repeat what it says.",
   scope: "write",
   annotations: EDIT,
   inputSchema: shape({
     decisions: list("Decisions to capture, open.", decisionShape, 20),
     questions: list("Open questions to add.", questionShape, 20),
-    threads: list("Threads to add or change.", threadShape, 30),
     themes: list("The themes of the book, replacing the ones it has.", string("A theme.", { maxLength: 300 }), 30),
     tone: string("The tone of the book, replacing the one it has.", { maxLength: 600 }),
     audience: string("The audience of the book, replacing the one it has.", { maxLength: 600 }),
@@ -194,8 +184,8 @@ const editBible: McpTool = {
   }),
   async run(context, args) {
     const { store } = context.runtime;
-    context.touch(BIBLE_DECISIONS_FILE, BIBLE_THREADS_FILE, BIBLE_THEMES_FILE, BIBLE_WORLD_FILE);
-    const [decisionsFile, threadsFile, themesFile, worldFile] = await Promise.all([store.read(BIBLE_DECISIONS_FILE), store.read(BIBLE_THREADS_FILE), store.read(BIBLE_THEMES_FILE), store.read(BIBLE_WORLD_FILE)]);
+    context.touch(BIBLE_DECISIONS_FILE, BIBLE_THEMES_FILE, BIBLE_WORLD_FILE);
+    const [decisionsFile, themesFile, worldFile] = await Promise.all([store.read(BIBLE_DECISIONS_FILE), store.read(BIBLE_THEMES_FILE), store.read(BIBLE_WORLD_FILE)]);
     const changes: BookFileChange[] = [];
     const applied: string[] = [];
     const now = new Date();
@@ -224,30 +214,6 @@ const editBible: McpTool = {
       if (added && content !== null) changes.push({ path: BIBLE_DECISIONS_FILE, content, expectedHash: decisionsFile?.hash ?? null });
     }
 
-    const threadEdits = Array.isArray(args.threads) ? (args.threads as Array<Record<string, unknown>>) : [];
-    if (threadEdits.length) {
-      const current = readThreadsView(threadsFile?.content).value;
-      const threads: BibleThread[] = current.threads.map((thread) => ({ ...thread }));
-      for (const edit of threadEdits) {
-        const id = text(edit.id);
-        const existing = id ? threads.find((thread) => thread.id === id) : undefined;
-        if (id && !existing) throw new ToolError("not_found", `There is no thread ${id}: read the Bible (read_bible) for the ids.`);
-        const target: BibleThread = existing ?? { id: nextThreadId(threads), title: text(edit.title), status: "open" };
-        if (!existing) {
-          if (!target.title) throw new ToolError("invalid_input", "A new thread needs a title.");
-          threads.push(target);
-        }
-        if (typeof edit.title === "string" && text(edit.title)) target.title = text(edit.title);
-        if (edit.setupChapter === null) delete target.setup;
-        else if (typeof edit.setupChapter === "number") target.setup = { chapter: edit.setupChapter, note: target.setup?.note ?? "" };
-        if (edit.payoffChapter === null) delete target.payoff;
-        else if (typeof edit.payoffChapter === "number") target.payoff = { chapter: edit.payoffChapter, note: target.payoff?.note ?? "" };
-        if (edit.status === "open" || edit.status === "paid" || edit.status === "dropped") target.status = edit.status as ThreadStatus;
-        applied.push(`thread ${target.id} ${existing ? "changed" : "added"}`);
-      }
-      changes.push({ path: BIBLE_THREADS_FILE, content: serializeThreadsView({ threads, notes: current.notes }, threadsFile?.content), expectedHash: threadsFile?.hash ?? null });
-    }
-
     if (Array.isArray(args.themes) || typeof args.tone === "string" || typeof args.audience === "string") {
       const current = readBibleThemes(themesFile?.content);
       const themes = Array.isArray(args.themes) ? (args.themes as unknown[]).filter((item): item is string => typeof item === "string") : current.themes;
@@ -263,7 +229,7 @@ const editBible: McpTool = {
       changes.push({ path: BIBLE_WORLD_FILE, content: serializeBibleWorld({ rules: (args.rules as unknown[]).filter((item): item is string => typeof item === "string"), notes: current.notes }, worldFile?.content), expectedHash: worldFile?.hash ?? null });
       applied.push("rules of the world set");
     }
-    if (!changes.length) return json({ edited: false, message: "Nothing to change: the call named no decision, question, thread, theme, tone, audience or rule." });
+    if (!changes.length) return json({ edited: false, message: "Nothing to change: the call named no decision, question, theme, tone, audience or rule." });
     context.touch(...changes.map((change) => change.path));
     const commit = await context.commit(changes, `edit bible: ${applied.join("; ")}`.slice(0, 200));
     return json({ edited: true, applied, files: changes.map((change) => change.path), ...(commit ? { commit } : {}) });

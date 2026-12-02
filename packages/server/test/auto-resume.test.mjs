@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { NarrariumServerClient, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, serverSupportsAutopilotAutoResume } from "narrarium-engine";
+import { NarrariumServerClient } from "narrarium-engine";
 import { createFakeAutopilotAi } from "narrarium-engine/testing";
 import { startNarrariumServer } from "../dist/testing.mjs";
 import { noRelease, until, withServer } from "./helpers.mjs";
@@ -333,15 +333,9 @@ test("R6: the window is rolling: resumes older than 24 hours do not count, and a
   }
 });
 
-test("R7: info announces autopilot-auto-resume; PUT …/autopilot/options takes resumeAfterRestart true or false, also while a run goes on, and refuses anything else", async () => {
+test("R7: PUT …/autopilot/options takes resumeAfterRestart true or false, also while a run goes on, and refuses anything else", async () => {
   const ai = holdingAi(HELD);
   await withServer(async (server, client) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.equal(SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, "autopilot-auto-resume");
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_AUTO_RESUME), JSON.stringify(info.features));
-    assert.equal(serverSupportsAutopilotAutoResume(info), true);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-
     await seededBook(client, "b");
     await client.startAutopilot("b", { brief: brief(2), options: FAST });
     await until(() => ai.isHeld());

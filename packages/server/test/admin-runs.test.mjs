@@ -365,7 +365,7 @@ test("P12 runs: the engine's own fake AI, run to the end, leaves a book that is 
   await withServer(async (server, client) => {
     const owner = await adminLogin(server);
     await seededBook(client, "done", { chapters: 2 });
-    await client.startAutopilot("done", { ...startOf(2), options: { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false } });
+    await client.startAutopilot("done", { ...startOf(2), options: { readers: false, readersOnPlan: false, specialists: false } });
     await finishedRun(client, "done");
     const view = viewOf(await runs(owner), "done");
     assert.ok(["completed", "waiting"].includes(view.state), view.state);

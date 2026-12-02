@@ -341,7 +341,7 @@ test("S5: no key, in any answer, event, log line, file or change of the book, th
 test("S5: a book that never ran, and a state from an engine that knew none of this, read as they always did: nothing is made up and nothing is added", async () => {
   await withServer(async (server, client) => {
     await seededBook(client, BOOK);
-    const fresh = await client.configureAutopilot(BOOK, { options: { pauseAfterPlan: false } });
+    const fresh = await client.configureAutopilot(BOOK, { options: { pauseAfterEachChapter: false } });
     assert.equal(fresh.state.finalReview, undefined);
     assert.ok(!("workedMs" in fresh.state.stats), "not zero, not NaN: nothing");
     assert.ok(!("finalReview" in fresh.summary) && !("retry" in fresh.summary) && !("workedMs" in fresh.summary.stats));

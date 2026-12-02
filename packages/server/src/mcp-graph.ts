@@ -18,7 +18,6 @@ import {
   NARRATIVE_THREAD_PRIORITIES,
   NARRATIVE_THREAD_STATUSES,
   NARRATIVE_THREADS_FILE,
-  NARRATIVE_THREADS_SCHEMA_VERSION,
   THREAD_POINT_ROLES,
   analyzeNarrativeImpact,
   applyGraphDelta,
@@ -34,7 +33,6 @@ import {
   incomingOutgoing,
   isGraphVisible,
   loadGraphSources,
-  migrateThreadsFile,
   newArcStage,
   newCausalLink,
   newNarrativeArc,
@@ -43,7 +41,6 @@ import {
   newThreadPoint,
   projectGraph,
   projectGraphText,
-  readNarrativeThreads,
   readRef,
   sceneObligations,
   validateChangeSet,
@@ -80,7 +77,6 @@ import {
   type NarrativeThreadStatus,
   type ThreadPointPatch,
   type ThreadPointRole,
-  type ThreadsMigrationReport,
 } from "narrarium-engine";
 import { asInteger, asString, conflictError, DEFAULT_PAGE_CHARACTERS, expectedHashOf, json, offsetProperty, pageList, pageProperty, pageText, shorten, ToolError, withText, type McpTool, type ToolContext } from "./mcp-kit.js";
 import { boolean, choice, integer, list, nullable, shape, string, type JsonSchema } from "./mcp-schema.js";
@@ -700,13 +696,20 @@ function deltaOf(args: Raw, sources: GraphSources, client: string): { delta: Gra
   return { delta, applied };
 }
 
-/** Whether a delta changes threads or points (`bible/threads.md`). */
-const touchesThreads = (delta: GraphDelta): boolean => Boolean(delta.addThreads?.length || delta.updateThreads?.length || delta.addPoints?.length || delta.updatePoints?.length || delta.removePoints?.length);
+/** The files of the network a delta writes, as the engine read them: `bible/threads.md` for its threads and points, and one file for each other kind of thing it adds. */
+function writtenSources(sources: GraphSources, delta: GraphDelta): Array<{ path: string; problems: string[] }> {
+  return [
+    ...(delta.addThreads?.length || delta.updateThreads?.length || delta.addPoints?.length || delta.updatePoints?.length || delta.removePoints?.length ? [sources.threads] : []),
+    ...(delta.addArcs?.length ? [sources.arcs] : []),
+    ...(delta.addLinks?.length ? [sources.causality] : []),
+    ...(delta.addPropositions?.length ? [sources.knowledge] : []),
+  ];
+}
 
 const editNetwork: McpTool = {
   name: "edit_network",
   title: "Edit the narrative network",
-  description: "Changes the narrative network as ONE commit: adds threads and points, changes or removes points, changes threads, adds arcs, causal links and propositions (who knows what). The change is the engine's delta: validated against the book (ids that exist, references that name something of it) and written into bible/threads.md, bible/arcs.md, bible/causality.md and bible/knowledge.md, each expecting the file as it was read, keeping every key the engine does not know. A point or a stage you add is `proposed` (it waits for the author) unless you say `approved`, which you do only when the author asked for it; to change or remove what is there, pass the hashes read_network gave (`expectedHashes`). It is refused, and nothing is written, when the engine finds the delta wrong, when a locked decision of the author covers what it changes, or when bible/threads.md is still of version 1 (say `migrate: true` to migrate it in the same commit, keeping every id, note and key). Read the network first (read_network, secrets: \"author\") so as not to repeat it.",
+  description: "Changes the narrative network as ONE commit: adds threads and points, changes or removes points, changes threads, adds arcs, causal links and propositions (who knows what). The change is the engine's delta: validated against the book (ids that exist, references that name something of it) and written into bible/threads.md, bible/arcs.md, bible/causality.md and bible/knowledge.md, each expecting the file as it was read, keeping every key the engine does not know. A point or a stage you add is `proposed` (it waits for the author) unless you say `approved`, which you do only when the author asked for it; to change or remove what is there, pass the hashes read_network gave (`expectedHashes`). It is refused, and nothing is written, when the engine finds the delta wrong, when a locked decision of the author covers what it changes, or when a file of the network cannot be read as the engine writes it (read_network lists its problems). Read the network first (read_network, secrets: \"author\") so as not to repeat it.",
   scope: "write",
   annotations: EDIT,
   inputSchema: shape({
@@ -719,13 +722,17 @@ const editNetwork: McpTool = {
     addLinks: list("Causal links to add.", linkShape, 30),
     addPropositions: list("Propositions to add: what is true or false, and who knows it from where.", propositionShape, 30),
     expectedHashes: shape({ threads: nullable(HASH), arcs: nullable(HASH), causality: nullable(HASH), knowledge: nullable(HASH) }, [], "The hashes read_network gave for the files of the network, by file: needed to change or remove what is there."),
-    migrate: boolean("bible/threads.md is of version 1: migrate it to version 2 in the same commit (every id, note and key is kept)."),
   }),
   async run(context, args) {
     const { store } = context.runtime;
     const network = await loadNetwork(context);
     const { delta, applied } = deltaOf(args, network.sources, context.principal.label);
     if (!applied.length) return json({ edited: false, message: "Nothing to change: the call named no thread, point, arc, link or proposition." });
+    // A file the engine cannot read as it writes it (a threads file that is not of version 2 is one) is never rewritten: the change is refused with what is wrong in it.
+    const unreadable = writtenSources(network.sources, delta).filter((source) => source.problems.length);
+    if (unreadable.length) {
+      throw new ToolError("frontmatter_invalid", `${unreadable.map((source) => `${source.path} cannot be rewritten as it is: ${source.problems.slice(0, 5).join("; ")}`).join(". ")}. Nothing was written: read_network lists the problems of the network's files.`);
+    }
 
     const files: GraphDeltaFiles = {};
     for (const [key, path] of DELTA_FILES) {
@@ -740,18 +747,6 @@ const editNetwork: McpTool = {
     }
     if ((delta.updateThreads?.length || delta.updatePoints?.length || delta.removePoints?.length) && expected.threads === undefined) {
       throw new ToolError("expected_hash_required", `A change or a removal of what the network has is made only by someone who read it: pass the hash that read_network gave for ${NARRATIVE_THREADS_FILE} as expectedHashes.threads, so that a change made meanwhile is never overwritten.`);
-    }
-
-    let migrated: ThreadsMigrationReport | undefined;
-    const threadsFile = files.threads;
-    if (touchesThreads(delta) && threadsFile && readNarrativeThreads(threadsFile.content).value.schemaVersion < NARRATIVE_THREADS_SCHEMA_VERSION) {
-      if (args.migrate !== true) {
-        throw new ToolError("migration_needed", `${NARRATIVE_THREADS_FILE} is still of version 1 (one setup and one payoff for each thread): the network's points need version 2, and it is never upgraded silently. Ask the author, or pass migrate: true to migrate it in this same commit (every id, note and key the file has is kept). Nothing was written.`);
-      }
-      const migration = migrateThreadsFile(threadsFile.content);
-      files.threads = { content: migration.content, hash: threadsFile.hash };
-      migrated = migration.report;
-      applied.unshift(`${NARRATIVE_THREADS_FILE} migrated to version ${NARRATIVE_THREADS_SCHEMA_VERSION}`);
     }
 
     const validation = validateGraphDelta(network.sources, delta);
@@ -781,7 +776,6 @@ const editNetwork: McpTool = {
       edited: true,
       applied,
       files: changes.map((change) => change.path),
-      ...(migrated ? { migrated: { threads: migrated.threads, points: migrated.points, converted: migrated.converted } } : {}),
       ...(impact && impact.items.length ? { impact: { items: impact.items.slice(0, NETWORK_EDIT_IMPACT_MAX), total: impact.total, affectedChapters: impact.affectedChapters } } : {}),
       ...(commit ? { commit } : {}),
     });

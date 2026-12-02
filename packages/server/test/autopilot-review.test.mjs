@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, parseAutopilotState, serverSupportsReviewBook, serverSupportsReviewPolicy } from "narrarium-engine";
+import { parseAutopilotState } from "narrarium-engine";
 import * as testing from "../dist/testing.mjs";
 import { withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
 import { startOf } from "./hold.mjs";
 import { rawApi } from "./api-helpers.mjs";
 
-// The review of a finished book on the server (`review-target`): `POST …/autopilot/review` records it, the engine's refusals are kept as they are, the next start carries
-// it out to its end, and the server announces the two features that say so. With the engine's fake AI the director never votes a chapter over 8 and judges the book 7:
+// The review of a finished book on the server (`review-target`): `POST …/autopilot/review` records it, the engine's refusals are kept as they are, and the next start carries
+// it out to its end. With the engine's fake AI the director never votes a chapter over 8 and judges the book 7:
 // a review to 9 ends on a plateau. The engine decides and carries it out; these tests are about what the route accepts and answers.
 
 const reviewRoute = (bookId = "b") => `/api/v1/books/${bookId}/autopilot/review`;
@@ -21,13 +21,7 @@ async function finishedBook(client, bookId = "b") {
   return done;
 }
 
-test("#107: `info.features` announces `autopilot-review-book` and `autopilot-review-policy`, and the new refusals of the engine are 409s", async () => {
-  await withServer(async (server) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    for (const feature of [SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY]) assert.ok(info.features.includes(feature), feature);
-    assert.deepEqual([serverSupportsReviewBook(info), serverSupportsReviewPolicy(info)], [true, true]);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-  });
+test("#107: the refusals of the engine about a review of the book are 409s", () => {
   for (const code of ["not_finished", "nothing_to_review"]) {
     const mapped = testing.errorStatus(new testing.RevisionCampaignError(code, `Message of ${code}.`));
     assert.deepEqual([mapped.status, mapped.code], [409, code]);

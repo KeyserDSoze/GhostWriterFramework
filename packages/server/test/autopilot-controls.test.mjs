@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { SERVER_FEATURE_AUTOPILOT_CONTROLS, serverSupportsAutopilotControls } from "narrarium-engine";
 import * as testing from "../dist/testing.mjs";
 import { until, withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
@@ -327,7 +326,7 @@ test("S4-1: a number that is not a whole number above zero is no limit, and is n
       const bookId = `u${index}`;
       await seededBook(client, bookId, { chapters: 1 });
       // The run stops by itself when the plan is ready (three steps): a limit of one step would have stopped it after the first.
-      await client.startAutopilot(bookId, { brief: brief(1), options: { ...FAST, pauseAfterPlan: true }, limits });
+      await client.startAutopilot(bookId, { brief: brief(1), options: FAST, limits });
       const snapshot = await finished(client, bookId);
       assert.equal(snapshot.state.status, "paused", JSON.stringify(limits));
       assert.equal(snapshot.state.planning.gates["synopsis-consolidated"].status, "waiting-author", `${JSON.stringify(limits)}: the Synopsis waits for the author`);
@@ -335,7 +334,7 @@ test("S4-1: a number that is not a whole number above zero is no limit, and is n
       assert.match(snapshot.state.message, /author review|intentionally continue/i, `${JSON.stringify(limits)}: the run was not cut short`);
       assert.equal(snapshot.state.stats.tasks, 3, JSON.stringify(limits));
     }
-  }, { ai: fakeAi(1) });
+  }, { ai: fakeAi(1), manualPlanning: true });
 });
 
 test("S4-1: a limit that is large but real is kept, shown, never reached, and the run completes", async () => {
@@ -397,7 +396,7 @@ test("S4-1: on a book with no autopilot state the options route creates it, as `
     assert.equal(answer.summary.publish, "off");
     assert.equal(JSON.parse(await readState(server, "b")).options.publishEvery, "off", "it is saved in the book");
 
-    const configured = await client.configureAutopilot("c", { options: { pauseAfterPlan: false } });
+    const configured = await client.configureAutopilot("c", { options: { pauseAfterEachChapter: false } });
     assert.equal(configured.state.status, answer.state.status, "the same kind of state as the one `configure` creates");
     assert.equal(configured.state.phase, answer.state.phase);
     const later = await client.updateAutopilotOptions("b", { pauseAfterEachChapter: true });
@@ -571,22 +570,11 @@ test("S4-1: a state file that cannot be read is a 409 state_corrupt, a commit th
 // S4-3: what a client sees
 // ---------------------------------------------------------------------------------------------
 
-test("S4-3: `info.features` announces `autopilot-controls`: after-chapter, cancel, limits and the options route are understood", async () => {
-  await withServer(async (server) => {
-    assert.equal(SERVER_FEATURE_AUTOPILOT_CONTROLS, "autopilot-controls");
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_CONTROLS), JSON.stringify(info.features));
-    assert.equal(serverSupportsAutopilotControls(info), true);
-    for (const feature of ["autopilot", "director", "sync", "pairing", "updates", "spend"]) assert.ok(info.features.includes(feature), `${feature} is still announced`);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-  });
-});
-
 test("S4-3: the list of books says where a book is published, like the summary of its autopilot: after every step, for a server, unless the author chose", async () => {
   await withServer(async (_server, client) => {
     await seededBook(client, "b", { chapters: 2 });
     assert.equal((await client.listBooks())[0].autopilot, null, "a book that never ran has no summary");
-    await client.configureAutopilot("b", { options: { pauseAfterPlan: false } });
+    await client.configureAutopilot("b", { options: { pauseAfterEachChapter: false } });
     const idle = (await client.listBooks())[0].autopilot;
     assert.equal(idle.publish, "step", "the option of the browser (`syncAfterChapter`) does not decide for a server");
     assert.equal(idle.pausePending, null);

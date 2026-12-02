@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, parseAutopilotState, serverSupportsAnnotations } from "narrarium-engine";
+import { parseAutopilotState } from "narrarium-engine";
 import { liveAnnotations, parseChapterAnnotations, serializeChapterAnnotations } from "narrarium-engine/annotations";
 import * as testing from "../dist/testing.mjs";
 import { withServer } from "./helpers.mjs";
@@ -8,22 +8,11 @@ import { finished, seededBook } from "./fake-provider.mjs";
 import { startOf } from "./hold.mjs";
 import { rawApi } from "./api-helpers.mjs";
 
-// The notes of the author on the server (`annotations`): `POST …/autopilot/annotations` records the campaign, the engine's refusals are kept as they are, the next start
-// rewrites the passages, closes the notes as handled by the autopilot, and the server announces the feature that says so. The engine decides; these tests are about what the
-// route accepts and answers.
+// The notes of the author on the server (`annotations`): `POST …/autopilot/annotations` records the campaign, the engine's refusals are kept as they are, and the next start
+// rewrites the passages and closes the notes as handled by the autopilot. The engine decides; these tests are about what the route accepts and answers.
 
 const route = (bookId = "b") => `/api/v1/books/${bookId}/autopilot/annotations`;
 const AT = "2026-01-01T00:00:00.000Z";
-
-test("`info.features` announces `autopilot-annotations`, each feature once, and the client says what an older server cannot do before it sends", async () => {
-  await withServer(async (server, client) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_ANNOTATIONS));
-    assert.equal(serverSupportsAnnotations(info), true);
-    assert.equal(new Set(info.features).size, info.features.length);
-    void client;
-  });
-});
 
 test("a request to rewrite the notes is refused for what is no request, and for a book without a plan; it is recorded, carried out by the next run, and the notes are closed", async () => {
   await withServer(async (server, client) => {

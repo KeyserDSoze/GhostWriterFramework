@@ -24,7 +24,7 @@ const FOLDERS: ReadonlySet<string> = new Set([
  * conversations (a record of what was said) and the outline, which has a tool of its own.
  */
 const READ_ONLY_FOLDERS: Readonly<Record<string, string>> = {
-  bible: "the Bible (`bible/`: decisions, questions, threads, themes, rules of the world) is changed with edit_bible, which captures a decision open (only the author locks it, in the app) and writes the formats the engine owns.",
+  bible: "the Bible (`bible/`) is changed with its tools, which write the formats the engine owns: edit_bible for the decisions, the questions, the themes and the rules of the world (it captures a decision open: only the author locks it, in the app), and edit_network for the threads and the rest of the narrative network (arcs, knowledge, causes).",
   autopilot: "the autopilot's files change only through the autopilot tools.",
   conversations: "the exports of conversations are a record.",
   outline: "the synopsis (the outline, `outline/`) is changed with edit_outline, which makes every change as the author's, with the numbering and the checks of the engine: a file written by hand could break them, or name the autopilot as its author. read_outline and read_outline_entry read it, and give the hash that edit_outline needs.",

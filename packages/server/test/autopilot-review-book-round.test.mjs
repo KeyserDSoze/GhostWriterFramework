@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFakeAutopilotAi } from "narrarium-engine/testing";
-import { SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, parseAutopilotState, serverSupportsReviewBookRound } from "narrarium-engine";
+import { parseAutopilotState } from "narrarium-engine";
 import { withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
 import { startOf } from "./hold.mjs";
 import { rawApi } from "./api-helpers.mjs";
 
-// The book-level round of a review on the server (`autopilot-review-book-round`): the feature is announced, the options and a review of the book carry `bookRound`, the decision about
-// the corrections that wait for the author has its route, and the run of the server asks the director, carries the corrections out and records what it did. The engine decides (its tests
-// are the proof of how); these tests are about what the server accepts, keeps, announces and carries out. The director here approves every chapter at 8 and judges the book 7.
+// The book-level round of a review on the server: the options and a review of the book carry `bookRound`, the decision about the corrections that wait for the author has its route,
+// and the run of the server asks the director, carries the corrections out and records what it did. The engine decides (its tests are the proof of how); these tests are about what the
+// server accepts, keeps and carries out. The director here approves every chapter at 8 and judges the book 7.
 
 /** The server's own AI: the engine's fake, with a director who approves a chapter at its first round. */
 const approving = () => ({ ai: createFakeAutopilotAi({ reviewVerdict: () => "approve" }) });
@@ -26,17 +26,6 @@ async function finishedBook(client, bookId = "b", chapters = 1) {
 }
 
 const stateOf = async (client, bookId = "b") => parseAutopilotState((await client.readFiles(bookId, ["autopilot/state.json"]))[0].content);
-
-test("`info.features` announces `autopilot-review-book-round`, once", async () => {
-  await withServer(async (server) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.equal(SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, "autopilot-review-book-round");
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND));
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS));
-    assert.equal(serverSupportsReviewBookRound(info), true);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-  });
-});
 
 test("the options keep the book-level round as the engine reads it, and `null` takes it back", async () => {
   await withServer(async (server, client) => {

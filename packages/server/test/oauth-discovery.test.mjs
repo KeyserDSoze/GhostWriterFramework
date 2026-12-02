@@ -147,13 +147,8 @@ test("S7B: a refusal for a missing permission says which permission is needed an
   });
 });
 
-test("S7B: the server announces `mcp-oauth`, and the status of a book's MCP says where its OAuth server is and how many apps are connected", async () => {
+test("S7B: the status of a book's MCP says where its OAuth server is and how many apps are connected", async () => {
   await withServer(async (server, client) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes("mcp-oauth"), JSON.stringify(info.features));
-    assert.ok(info.features.includes("mcp"), "next to the one it already announced");
-    assert.equal(new Set(info.features).size, info.features.length);
-
     const { slug } = await mcpFixture(server, client);
     const route = await mcpRoute(server);
     const before = (await route.get()).json;

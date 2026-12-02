@@ -2,7 +2,7 @@
 
 A GitHub book run by the personal server needs a token to clone, pull and push. Until now the server kept a **copy** of a token that the browser sent: a GitHub App user token, which lasts eight hours and which the server cannot renew (it has no client secret, and it never receives the refresh token). A personal access token has no such limit, but it is broad and the author has to create it. The server's own GitHub connection removes the limit instead of warning about it: the server connects to GitHub **by itself**, once, and keeps that connection alive with no browser open.
 
-It is **opt-in**. A book that does not ask for it keeps what it had, and an old client or an old server is unaffected (feature `server-github-connection`, field `githubAuth`).
+It is **opt-in**: a book that does not ask for it keeps the way it proves itself to GitHub (field `githubAuth`).
 
 ## Design
 
@@ -52,7 +52,7 @@ The Client ID and the broker come **from the browser**, and the broker receives 
 1. In the GitHub App (Settings → Developer settings → GitHub Apps → the app → General): **Enable Device Flow** on, and **Expire user authorization tokens** on. The owner's guide for the Worker creates the app with Device Flow off.
 2. The Worker (`src/auth-proxy`) deployed with the same app's client id and secret (`/oauth/status` says `"github": true`), and with the route `github/revoke-token` for a clean *Disconnect* (this release of the Worker).
 3. The app installed on the repositories of the books.
-4. A server release that announces `server-github-connection`, and Narrarium's side (the site) that starts the connection, shows the status and offers *Disconnect*; the admin panel's card already shows the state and disconnects.
+4. A server release with the connection, and Narrarium's side (the site) that starts the connection, shows the status and offers *Disconnect*; the admin panel's card already shows the state and disconnects.
 5. Optionally, `githubConnection.allowedBrokerOrigins` in the server's `config.json`.
 
 ## What has not been verified against the real GitHub

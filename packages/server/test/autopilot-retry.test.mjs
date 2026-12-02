@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_RULES, serverSupportsAutopilotRetry } from "narrarium-engine";
 import { createFakeAutopilotAi } from "narrarium-engine/testing";
 // The engine's copy inside the server, the one its `instanceof` checks see.
 import { AiProviderError } from "../dist/testing.mjs";
@@ -37,17 +36,6 @@ function failingAi(times) {
     },
   };
 }
-
-test("A1: `info.features` announces `autopilot-retry`, next to what it announced before", async () => {
-  await withServer(async (server) => {
-    assert.equal(SERVER_FEATURE_AUTOPILOT_RETRY, "autopilot-retry");
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_RETRY), JSON.stringify(info.features));
-    assert.equal(serverSupportsAutopilotRetry(info), true);
-    for (const feature of [SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, "autopilot", "mcp"]) assert.ok(info.features.includes(feature), `${feature} is still announced`);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-  });
-});
 
 test("A1: PUT …/autopilot/options turns «Retry later» on, changes it and turns it off (null); a value that is not a policy is a 400 that says why, and nothing is written", async () => {
   await withServer(async (server, client) => {

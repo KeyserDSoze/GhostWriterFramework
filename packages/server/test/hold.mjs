@@ -3,7 +3,7 @@ import { createFakeAutopilotAi } from "narrarium-engine/testing";
 // What the tests of the autopilot's quick controls share: a small fake book, and an AI that can be held in the middle of a step.
 
 /** The options that keep the run to the director's plan and the prose: no readers, no specialists, no stop after the plan. */
-export const FAST = { readers: false, readersOnPlan: false, specialists: false, pauseAfterPlan: false };
+export const FAST = { readers: false, readersOnPlan: false, specialists: false };
 
 export const brief = (chapters) => ({ idea: "A harbor of glass", targetChapters: chapters, scenesPerChapter: 1, wordsPerScene: 300 });
 

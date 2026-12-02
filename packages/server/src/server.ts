@@ -33,15 +33,8 @@ import {
 import {
   DEFAULT_ADMIN_PORT,
   SERVER_API_VERSION,
-  SERVER_FEATURE_AUTOPILOT_AUTO_RESUME,
-  SERVER_FEATURE_AUTOPILOT_CALLS,
-  SERVER_FEATURE_AUTOPILOT_CONTROLS,
-  SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF,
-  SERVER_FEATURE_AUTOPILOT_PLANNING_GATES,
-  SERVER_FEATURE_AUTOPILOT_RETRY,
-  SERVER_FEATURE_AUTOPILOT_RULES,
+  SERVER_FEATURE_GITHUB,
   SERVER_FEATURE_GITHUB_CONFLICTS,
-  SERVER_FEATURE_GITHUB_CONNECTION,
   SERVER_PACKAGE_NAME,
   encodeServerSentEvent,
   type ServerAiStatus,
@@ -87,13 +80,12 @@ import { CloudflareTunnelManager, type CloudflareTunnelManagerOptions } from "./
 import { ADMIN_CSS, ADMIN_HTML, ADMIN_JS } from "./ui.js";
 import { FAVICON_ICO_BASE64, FAVICON_SVG } from "./favicon.js";
 import { SERVER_VERSION } from "./version.js";
-import { OutlineTextLimitError, SERVER_FEATURE_EDITORIAL_RUNS, SERVER_FEATURE_FINAL_DECISION_IN_ROUNDS, readEditorialStart } from "narrarium-engine";
-import { FROZEN_ACTIONS, FROZEN_EDITS_MODES, FrozenChapterError, SERVER_FEATURE_AUTOPILOT_FROZEN, type FrozenAction, type FrozenChangeKind, type FrozenEditsMode } from "narrarium-engine";
-import { REVISION_CHAPTER_MODES, REVISION_REASONS, RevisionCampaignError, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, type ReviseChaptersInput } from "narrarium-engine";
-import { SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, type ReviseAnnotationsInput } from "narrarium-engine";
-import { BOOK_ROUND_MODES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, type BookCorrectionsDecision, type ReviewBookInput } from "narrarium-engine";
-import { AutopilotDesignError, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_SYNOPSIS_MERGE, normalizeDesignStart, readMergeStart, readResolveStart, readSolutionsStart, type DesignFindingRequest, type DesignPitchRequest, type DesignProposalsDecision } from "narrarium-engine";
-import { SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, registerWildcardsPlateauBreaker } from "narrarium-engine";
+import { OutlineTextLimitError, readEditorialStart } from "narrarium-engine";
+import { FROZEN_ACTIONS, FROZEN_EDITS_MODES, FrozenChapterError, type FrozenAction, type FrozenChangeKind, type FrozenEditsMode } from "narrarium-engine";
+import { REVISION_CHAPTER_MODES, REVISION_REASONS, RevisionCampaignError, type ReviseChaptersInput } from "narrarium-engine";
+import type { ReviseAnnotationsInput } from "narrarium-engine";
+import { BOOK_ROUND_MODES, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, type BookCorrectionsDecision, type ReviewBookInput } from "narrarium-engine";
+import { AutopilotStartError, registerWildcardsPlateauBreaker } from "narrarium-engine";
 
 /** Tuning of the server's own limits (the defaults are the ones to run with; tests shorten them). */
 export interface ServerLimits {
@@ -321,25 +313,10 @@ const FROZEN_ERROR_STATUS: Record<string, number> = { chapter_not_found: 404, no
 const CAMPAIGN_ERROR_STATUS: Record<string, number> = { invalid_request: 400, campaign_active: 409, not_changed: 409, stale: 409, not_finished: 409, nothing_to_review: 409, no_proposal: 409 };
 
 /**
- * A design that cannot begin: what was asked is not one (400), the autopilot has written chapters of the book, or the book has no description to design it from (409). A choice or a
- * decision that cannot be made: what names nothing (400), or what the state does not allow (409: no pitches or findings yet, the pitch is locked, a design goes on, a finding the
- * autopilot cannot fix, a Synopsis with no chapter to review, proposals of «Review and complete» that none waits for or that are another run's).
+ * A start that cannot begin: what was asked is not one (400: an `editorial` that names a run the book does not have…), or the book has no description and the overview
+ * that would propose one cannot be prepared (409).
  */
-const DESIGN_ERROR_STATUS: Record<string, number> = {
-  invalid_request: 400,
-  design_written: 409,
-  design_no_description: 409,
-  unknown_pitch: 400,
-  unknown_finding: 400,
-  no_pitches: 409,
-  pitch_locked: 409,
-  design_active: 409,
-  design_no_chapters: 409,
-  no_findings: 409,
-  not_fixable: 409,
-  no_proposals: 409,
-  stale: 409,
-};
+const START_ERROR_STATUS: Record<string, number> = { invalid_request: 400, no_description: 409 };
 
 /**
  * What a failure is answered with. Only errors this server knows keep their meaning: its own HttpError, the engine's
@@ -356,7 +333,7 @@ export function errorStatus(error: unknown): MappedError {
   if (error instanceof AutopilotRuleError) return { status: RULE_ERROR_STATUS[error.code] ?? 400, code: error.code, message: error.message };
   if (error instanceof FrozenChapterError) return { status: FROZEN_ERROR_STATUS[error.code] ?? 400, code: error.code, message: error.message };
   if (error instanceof RevisionCampaignError) return { status: CAMPAIGN_ERROR_STATUS[error.code] ?? 400, code: error.code, message: error.message };
-  if (error instanceof AutopilotDesignError) return { status: DESIGN_ERROR_STATUS[error.code] ?? 400, code: error.code, message: error.message };
+  if (error instanceof AutopilotStartError) return { status: START_ERROR_STATUS[error.code] ?? 400, code: error.code, message: error.message };
   if (error instanceof FrontmatterError) return { status: 422, code: "frontmatter_invalid", message: error.message };
   // A text longer than the outline takes is refused whole, with nothing written: the idea of the book is never cut.
   if (error instanceof OutlineTextLimitError) return { status: 413, code: "text_too_long", message: error.message };
@@ -413,6 +390,15 @@ function wholeNumber(query: URLSearchParams, name: string, fallback: number | un
   if (text === null) return fallback;
   if (!/^\d{1,12}$/.test(text) || Number(text) < from) throw new HttpError(400, "invalid_request", `\`${name}\` must be a whole number from ${from}.`);
   return Number(text);
+}
+
+/** The keys of a start (`POST …/autopilot/start`): what the engine's `StartOptions` takes from a request (`afterRestart` is the server's own, never a request's). */
+const START_KEYS = ["brief", "options", "limits", "force", "editorial", "acknowledgePlanningGate", "continueQualityReview"];
+
+/** A start carries the keys of a start and nothing else: a key it would not read is refused, never dropped in silence (the run would be another one than the one asked). */
+function assertStartKeys(body: Record<string, unknown>): void {
+  const unknown = Object.keys(body).filter((key) => !START_KEYS.includes(key));
+  if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).map(named).join(", ")} cannot be sent here. A start is { ${START_KEYS.map((key) => `"${key}"?`).join(", ")} }.`);
 }
 
 /** What a start may carry to bound its run: an object (`{ steps?, chapters? }`) or nothing. The engine reads the numbers: only a whole number above zero is a limit. */
@@ -604,8 +590,8 @@ const REVIEW_BOOK_KEYS = ["targetScore", "maxRounds", "readerRounds", "campaignM
 
 /**
  * The body of a review of the book, `{ targetScore, maxRounds?, readerRounds?, campaignMaxRounds?, budgetLimit?, budgetTokens?, include?, note?, readersTarget?, readerTargets?,
- * readersExcluded? }` (the last three are the targets for the readers, `autopilot-review-targets`): the shape, which is checked here (a misspelt key is refused, not ignored:
- * the review would run without it), and what it asks, which the engine judges (its `RevisionCampaignError`).
+ * readersExcluded?, bookRound? }` (`readersTarget`, `readerTargets` and `readersExcluded` are the targets for the readers): the shape, which is checked here (a misspelt key is refused,
+ * not ignored: the review would run without it), and what it asks, which the engine judges (its `RevisionCampaignError`).
  */
 function asReviewBook(body: Record<string, unknown>): ReviewBookInput {
   const refuse = (problem: string): never => {
@@ -635,8 +621,8 @@ function asReviewBook(body: Record<string, unknown>): ReviewBookInput {
 }
 
 /**
- * The body of a decision about the corrections of the whole book, `{ round, action: "apply" | "decline", chosen? }` (`autopilot-review-book-round`): the shape, which is checked here (a
- * misspelt key is refused, not ignored: the author would decide something else), and what it asks, which the engine judges (its `RevisionCampaignError`: `no_proposal`, `stale`).
+ * The body of a decision about the corrections of the whole book (the book-level round of a review), `{ round, action: "apply" | "decline", chosen? }`: the shape, which is checked
+ * here (a misspelt key is refused, not ignored: the author would decide something else), and what it asks, which the engine judges (its `RevisionCampaignError`: `no_proposal`, `stale`).
  */
 function asBookCorrectionsDecision(body: Record<string, unknown>): BookCorrectionsDecision {
   const refuse = (problem: string): never => {
@@ -680,86 +666,6 @@ function asReviseAnnotations(body: Record<string, unknown>): ReviseAnnotationsIn
     ...(typeof body.language === "string" ? { language: body.language.slice(0, 20) } : {}),
     ...(typeof body.note === "string" ? { note: body.note.slice(0, MAX_CAMPAIGN_NOTE_CHARACTERS) } : {}),
   };
-}
-
-/**
- * The body of the author's choice of a pitch, `{ id, reason? }` (`autopilot-design-review`): the shape, which is checked here (a misspelt key is refused, not ignored: the author would
- * choose something else), and what it asks, which the engine judges (its `AutopilotDesignError`: `no_pitches`, `unknown_pitch`, `pitch_locked`).
- */
-function asDesignPitchRequest(body: Record<string, unknown>): DesignPitchRequest {
-  const refuse = (problem: string): never => {
-    throw new HttpError(400, "invalid_request", `${problem} A choice is { "id": the id of the pitch (p1, p2…), "reason"?: why, in a few words }.`);
-  };
-  const unknown = Object.keys(body).filter((key) => key !== "id" && key !== "reason");
-  if (unknown.length) refuse(`${unknown.slice(0, 3).map(named).join(", ")} cannot be sent here.`);
-  if (typeof body.id !== "string" || !body.id.trim() || body.id.length > 20) refuse("`id` is the id of the pitch, a short text.");
-  if (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > 2000)) refuse("`reason` is a text of at most 2000 characters.");
-  return { id: body.id as string, ...(typeof body.reason === "string" ? { reason: body.reason } : {}) };
-}
-
-/**
- * The body of the author's decision about a finding, `{ id, action, reason? }` (`autopilot-design-review`): the shape, checked here, and what it asks, which the engine judges (its
- * `AutopilotDesignError`: `no_findings`, `unknown_finding`, `not_fixable`).
- */
-function asDesignFindingRequest(body: Record<string, unknown>): DesignFindingRequest {
-  const refuse = (problem: string): never => {
-    throw new HttpError(400, "invalid_request", `${problem} A decision is { "id": the id of the finding, "action": "fix", "mine", "dismiss", "reopen" or "choose", "reason"?: why, in a few words, and for "choose" "solution": the id of one of its solutions or "text": your own }.`);
-  };
-  const unknown = Object.keys(body).filter((key) => key !== "id" && key !== "action" && key !== "reason" && key !== "solution" && key !== "text");
-  if (unknown.length) refuse(`${unknown.slice(0, 3).map(named).join(", ")} cannot be sent here.`);
-  if (typeof body.id !== "string" || !body.id.trim() || body.id.length > 40) refuse("`id` is the id of the finding, a short text.");
-  if (body.action !== "fix" && body.action !== "mine" && body.action !== "dismiss" && body.action !== "reopen" && body.action !== "choose") refuse("`action` is `fix`, `mine`, `dismiss`, `reopen` or `choose`.");
-  if (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > 2000)) refuse("`reason` is a text of at most 2000 characters.");
-  // The solution that stands (#134): one the finding has, or the author's own words; only with `choose`, and one of the two.
-  if ((body.solution !== undefined || body.text !== undefined) && body.action !== "choose") refuse("`solution` and `text` go with `choose`.");
-  if (body.action === "choose" && (body.solution === undefined) === (body.text === undefined)) refuse("`choose` takes `solution` or `text`.");
-  if (body.solution !== undefined && (typeof body.solution !== "string" || !body.solution.trim() || body.solution.length > 40)) refuse("`solution` is the id of one of the solutions of the finding.");
-  if (body.text !== undefined && (typeof body.text !== "string" || body.text.length > 2000)) refuse("`text` is a solution of at most 2000 characters.");
-  return {
-    id: body.id as string,
-    action: body.action as DesignFindingRequest["action"],
-    ...(typeof body.reason === "string" ? { reason: body.reason } : {}),
-    ...(typeof body.solution === "string" ? { solution: body.solution } : {}),
-    ...(typeof body.text === "string" ? { text: body.text } : {}),
-  };
-}
-
-/** The solutions a start asks for findings, or the findings it resolves together (#134, `StartOptions.solutions`, `resolve`), checked by the engine's rule: `400 invalid_request`. */
-function asFindingsStart<T>(value: unknown, read: (value: unknown) => T): T | undefined {
-  if (value === undefined) return undefined;
-  try {
-    return read(value);
-  } catch (error) {
-    throw new HttpError(400, "invalid_request", error instanceof Error ? error.message : "It must be { findings }.");
-  }
-}
-
-/** The proposals of «Review and complete» a decision may name at most (fields, findings and canon of every chapter of a long book). */
-const MAX_DESIGN_PROPOSALS = 20_000;
-
-/**
- * The body of a decision about the proposals of «Review and complete», `{ run, apply: [ids] }` (`autopilot-design-complete`): the shape, which is checked here (a misspelt key
- * is refused, not ignored), and what it asks, which the engine judges (its `AutopilotDesignError`: `no_proposals`, `stale`, an id that is not a proposal that waits).
- */
-function asDesignProposalsDecision(body: Record<string, unknown>): DesignProposalsDecision {
-  const refuse = (problem: string): never => {
-    throw new HttpError(400, "invalid_request", `${problem} A decision is { "run": the design run looked at, "apply": the ids of the proposals to apply }.`);
-  };
-  const unknown = Object.keys(body).filter((key) => key !== "run" && key !== "apply");
-  if (unknown.length) refuse(`${unknown.slice(0, 3).map(named).join(", ")} cannot be sent here.`);
-  if (typeof body.run !== "string" || !body.run || body.run.length > 64) refuse("`run` is when the design run looked at began, as the state says it.");
-  if (!Array.isArray(body.apply) || body.apply.length > MAX_DESIGN_PROPOSALS || body.apply.some((id) => typeof id !== "string" || !id || id.length > 200)) refuse(`\`apply\` is a list of at most ${MAX_DESIGN_PROPOSALS} ids.`);
-  return { run: body.run as string, apply: body.apply as string[] };
-}
-
-/** The prompts of «Before and after» a start asks to carry out (`merge`, #131), checked by the engine's own rule: a request that is not one is refused, never guessed. */
-function asMergeStart(value: unknown): { version: string; chapters: number[] } | undefined {
-  if (value === undefined) return undefined;
-  try {
-    return readMergeStart(value);
-  } catch (error) {
-    throw new HttpError(400, "invalid_request", error instanceof Error ? error.message : "merge must be { version, chapters }.");
-  }
 }
 
 /** The folder of a chapter in the address (`…/chapters/:slug/freeze`): a name in `chapters/`, not a path (no separator, no control character), and short. */
@@ -881,7 +787,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
     // Nothing below the highest version ever installed here is offered (the supervisor refuses it as well).
     const checkRelease = options.checkRelease ?? ((version: string) => checkNpmServerRelease(version, undefined, { highestInstalled: () => installer.highestVersion() }));
     const gitAvailable = Boolean(await gitVersion());
-    // The room of the wildcards takes on the plateaus of the reviews whose policy turns it on (`autopilot-wildcards`); the others end as they always did.
+    // The room of the wildcards takes on the plateaus of the reviews whose policy turns it on (`ReviewPolicy.wildcards.plateau`); the others end as they always did.
     closers.push(registerWildcardsPlateauBreaker());
 
     const bodyIdleMs = typeof options.limits?.bodyIdleMs === "number" && options.limits.bodyIdleMs > 0 ? options.limits.bodyIdleMs : BODY_IDLE_MS;
@@ -1069,7 +975,8 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       serverId: data.config.serverId,
       label: publicLabel(data.config.label),
       git: gitAvailable,
-      features: ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_PLANNING_GATES, SERVER_FEATURE_AUTOPILOT_RULES, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_OUTLINE_APPLY, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK, SERVER_FEATURE_AUTOPILOT_REVIEW_POLICY, SERVER_FEATURE_AUTOPILOT_REVIEW_TARGETS, SERVER_FEATURE_AUTOPILOT_ANNOTATIONS, SERVER_FEATURE_AUTOPILOT_REVIEW_BOOK_ROUND, SERVER_FEATURE_AUTOPILOT_WILDCARDS, SERVER_FEATURE_AUTOPILOT_WILDCARDS_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN, SERVER_FEATURE_AUTOPILOT_DESIGN_REVIEW, SERVER_FEATURE_AUTOPILOT_DESIGN_FINAL_DECISION, SERVER_FEATURE_AUTOPILOT_DESIGN_COMPLETE, SERVER_FEATURE_SYNOPSIS_MERGE, SERVER_FEATURE_DESIGN_REVIEW_REWRITE, SERVER_FEATURE_DESIGN_FINDINGS_SOLUTIONS, SERVER_FEATURE_DESIGN_FINDINGS_RESOLVE, SERVER_FEATURE_BIBLE_DECISIONS, SERVER_FEATURE_AUTOPILOT_RETRY, SERVER_FEATURE_AUTOPILOT_AUTO_RESUME, SERVER_FEATURE_AUTOPILOT_OUTLINE_BRIEF, SERVER_FEATURE_AUTOPILOT_CALLS, SERVER_FEATURE_EDITORIAL_RUNS, SERVER_FEATURE_FINAL_DECISION_IN_ROUNDS, "mcp", "mcp-oauth", SERVER_FEATURE_GITHUB_CONNECTION, ...(gitAvailable ? ["github", SERVER_FEATURE_GITHUB_CONFLICTS] : [])],
+      // Only what a server may lack: the books on GitHub, and the resolution of their conflicts with GitHub, need git on this computer.
+      features: gitAvailable ? [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] : [],
       publicKey: data.publicKey,
       fingerprint: data.fingerprint,
       supervised,
@@ -1449,12 +1356,9 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
         method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/start$/, scope: "run", handler: async ({ request, params }) => {
           const runtime = books.get(params[0]);
           const body = asObject(await readBody(request, SMALL_BODY));
-          // A request that is wrong in itself is refused before anything else is asked of the server, and starts nothing: a design that is not one too (the engine's words).
+          // A request that is wrong in itself is refused before anything else is asked of the server, and starts nothing: an editorial start that is not one too (the engine's words).
+          assertStartKeys(body);
           const limits = asLimits(body.limits);
-          const design = normalizeDesignStart(body.design);
-          const merge = asMergeStart(body.merge);
-          const solutions = asFindingsStart(body.solutions, readSolutionsStart);
-          const resolve = asFindingsStart(body.resolve, readResolveStart);
           let editorial: ReturnType<typeof readEditorialStart> | undefined;
           try {
             editorial = body.editorial === undefined ? undefined : readEditorialStart(body.editorial);
@@ -1468,10 +1372,6 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
             force: body.force === true,
             ...(body.acknowledgePlanningGate ? { acknowledgePlanningGate: body.acknowledgePlanningGate as AcknowledgePlanningGateInput } : {}),
             ...(body.continueQualityReview ? { continueQualityReview: body.continueQualityReview as ContinueQualityReviewInput } : {}),
-            ...(design !== undefined ? { design } : {}),
-            ...(merge ? { merge } : {}),
-            ...(solutions ? { solutions } : {}),
-            ...(resolve ? { resolve } : {}),
             ...(editorial ? { editorial } : {}),
           });
           return runtime.session.snapshot();
@@ -1600,31 +1500,6 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           return runtime.session.reviseAnnotations(asReviseAnnotations(asObject(await readBody(request, SMALL_BODY))));
           },
         },
-      // The author's decision about the proposals of «Review and complete»: the ones chosen are written in one commit, nothing is started.
-      {
-        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/design\/proposals$/, scope: "run", handler: async ({ request, params }) => {
-          books.assertNotInMaintenance();
-          const runtime = books.get(params[0]);
-          return runtime.session.applyDesignProposals(asDesignProposalsDecision(asObject(await readBody(request, SMALL_BODY))));
-        },
-      },
-      // The author's choice of the pitch the book is designed from, and her decisions about the findings of the analysis of the design: saved at once, nothing is started.
-      {
-        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/design\/pitch$/, scope: "run", handler: async ({ request, params }) => {
-          books.assertNotInMaintenance();
-          const runtime = books.get(params[0]);
-          await runtime.session.chooseDesignPitch(asDesignPitchRequest(asObject(await readBody(request, SMALL_BODY))));
-          return runtime.session.snapshot();
-        },
-      },
-      {
-        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/design\/finding$/, scope: "run", handler: async ({ request, params }) => {
-          books.assertNotInMaintenance();
-          const runtime = books.get(params[0]);
-          await runtime.session.decideDesignFinding(asDesignFindingRequest(asObject(await readBody(request, SMALL_BODY))));
-          return runtime.session.snapshot();
-        },
-      },
       {
         method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/chapters\/([^/]+)\/freeze$/, scope: "write", handler: async ({ request, params }) => {
           books.assertNotInMaintenance();
@@ -1692,7 +1567,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           return { events: runtime.session.recentEvents(Number.isFinite(since) ? since : 0), lastSeq: runtime.session.lastSeq };
         },
       },
-      // The records of the AI calls of the autopilot (the feature `autopilot-calls`): what was sent to the AI and what came back. They hold the book's text, its notes and the author's words to the
+      // The records of the AI calls of the autopilot: what was sent to the AI and what came back. They hold the book's text, its notes and the author's words to the
       // director, so they are for the clients that may read the book (`read`) and, to keep a task or to delete them, the ones that may run its autopilot (`run`); an app that connected through MCP
       // has no token for this API and no tool that reaches them.
       {

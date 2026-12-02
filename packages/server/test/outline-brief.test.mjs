@@ -33,7 +33,7 @@ test("the configure route without a brief keeps the brief the file has, and a se
   await withServer(async (server, client) => {
     const bookId = await seededBook(client, "b");
     await client.configureAutopilot(bookId, { brief: BRIEF });
-    const kept = await client.configureAutopilot(bookId, { options: { pauseAfterPlan: false } });
+    const kept = await client.configureAutopilot(bookId, { options: { pauseAfterEachChapter: false } });
     assert.equal(kept.state.brief.idea, BRIEF.idea);
     const merged = await client.configureAutopilot(bookId, { brief: { genre: "Thriller" } });
     assert.equal(merged.state.brief.genre, "Thriller");
@@ -128,7 +128,7 @@ test("the start route accepts the brief too, and writes it before the run starts
   await withServer(async (server, client) => {
     const bookId = await seededBook(client, "b");
     await client.commitFiles(bookId, [entryFile(1, { title: "Arrival", body: "Mira arrives at dusk." })], "the outline");
-    await client.startAutopilot(bookId, { brief: { ...BRIEF }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: true, specialists: false } });
+    await client.startAutopilot(bookId, { brief: { ...BRIEF }, options: { readers: false, readersOnPlan: false, specialists: false } });
     await finished(client, bookId);
     assert.equal(parseMarkdown(await onDisk(server, "outline/book.md", bookId)).body, BRIEF.idea, "the idea is in the description of the book, not only in the state");
   });

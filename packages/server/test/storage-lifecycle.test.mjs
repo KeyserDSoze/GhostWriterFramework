@@ -116,7 +116,7 @@ test("C5: a running GitHub book is not cloned or synced again when it is re-regi
   try {
     await withServer(async (server, client) => {
       await client.registerBook("gh", { title: "Remote", storage: GITHUB, githubToken: "ghp_first" });
-      await client.startAutopilot("gh", { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+      await client.startAutopilot("gh", { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
       await slow.started;
       // The remote disappears: a pull would now fail, so a re-registration that synced would be refused.
       await remove(seeded.origin);

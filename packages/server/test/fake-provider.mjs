@@ -10,7 +10,7 @@ export const seedBookFilesWithChapters = (chapters = 1) => ({ ...seedBookFiles()
 export const seedChanges = (chapters = 1) => Object.entries({ ...seedBookFiles(), ...outlineEntryFiles(chapters) }).map(([file, content]) => ({ path: file, content }));
 
 /** A short book that the autopilot writes in one run, and a brief that does not stop after the plan. */
-export const ONE_CHAPTER = { brief: { idea: "A harbor of glass", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } };
+export const ONE_CHAPTER = { brief: { idea: "A harbor of glass", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } };
 
 /**
  * A stand-in for an OpenAI-compatible provider on 127.0.0.1. It answers what the autopilot asks (through the engine's own fake AI) and

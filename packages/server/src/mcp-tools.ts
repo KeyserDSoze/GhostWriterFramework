@@ -16,10 +16,10 @@ import { EDITORIAL_READ_TOOLS, EDITORIAL_RUN_TOOLS } from "./mcp-editorial.js";
  * Adding, renaming or changing a tool: run `npm run docs:tools -w narrarium-server`, which writes `mcp-tools.json` (what the public /mcp page of the site is made
  * from; `test/mcp-tools-docs.test.mjs` fails until you have), and give the tool its short line in English and in Italian in the site's `mcpBookTools.*.ts`.
  *
- * The tools of the Bible (`read_bible`, `read_design`, and `edit_bible`, the only tool that writes `bible/`) are `mcp-bible.ts`'s. The tools of the outline (the Scaletta, the `outline/` folder) are `mcp-outline.ts`'s, and each comes after the tools of its permission: `read_outline` and
+ * The tools of the Bible (`read_bible`, `read_design`, and `edit_bible`, which writes its decisions, questions, themes and rules) are `mcp-bible.ts`'s. The tools of the outline (the Scaletta, the `outline/` folder) are `mcp-outline.ts`'s, and each comes after the tools of its permission: `read_outline` and
  * `read_outline_entry` read it, `edit_outline` is the only tool that writes it (`write_file` refuses the folder: see `mcp-policy.ts`).
  *
- * The narrative network (`mcp-graph.ts`: `read_network`, `check_network`, `network_impact`, and `edit_network`, the only tool that writes it), the editorial memory
+ * The narrative network (`mcp-graph.ts`: `read_network`, `check_network`, `network_impact`, and `edit_network`, the only tool that writes it, the threads of `bible/` included), the editorial memory
  * (`mcp-memory.ts`: `read_memory`, and `propose_idea`, which records a proposal and never decides one) and the quality engine (`mcp-quality.ts`: `list_auditors`,
  * `read_findings`, and `decide_finding`) come after the tools of their permission too.
  */

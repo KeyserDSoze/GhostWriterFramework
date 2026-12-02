@@ -14,15 +14,6 @@ import { enableMcp, issueToken, mcpBook, mcpClient, mcpFixture, mcpRoute } from 
 
 const PING = { jsonrpc: "2.0", id: 1, method: "ping" };
 
-test("S7: `info.features` announces `mcp`, next to everything it announced before", async () => {
-  await withServer(async (server) => {
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes("mcp"), JSON.stringify(info.features));
-    for (const feature of ["autopilot", "director", "sync", "pairing", "updates", "spend", "autopilot-controls", "autopilot-rules"]) assert.ok(info.features.includes(feature), `${feature} is still announced`);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-  });
-});
-
 test("S7: a book's MCP is off until the owner switches it on, and its status says where it would be: a slug made from the title, the local address while the server knows no public one", async () => {
   await withServer(async (server, client) => {
     await mcpBook(client, "jungle", "Il Grande Libro della Giungla — Èdizione Città");

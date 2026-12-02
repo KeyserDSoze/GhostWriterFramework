@@ -149,7 +149,7 @@ test("a GitHub book is cloned, written step by step and pushed; its token stays 
       assert.equal(summary.hasGithubToken, true);
       assert.equal(summary.lastSync.ok, true);
       assert.equal((await readFile(path.join(server.data.root, "private", "book-tokens.json"), "utf8")).includes("ghp_test_secret"), false);
-      await client.startAutopilot("gh-book", { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false, pauseAfterPlan: false } });
+      await client.startAutopilot("gh-book", { brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1 }, options: { readers: false, readersOnPlan: false } });
       await waitForStream(client, (message) => message.event === "autopilot" && message.data.type === "run-ended");
       const snapshot = await client.autopilot("gh-book");
       assert.equal(snapshot.state.status, "completed");

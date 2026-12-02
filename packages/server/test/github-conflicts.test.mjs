@@ -100,13 +100,14 @@ async function scenario(run, { files = { ...seedBookFilesWithChapters(), ...BASE
 const stateFile = (updatedAt, note = "") => `${JSON.stringify({ schemaVersion: 1, status: "paused", phase: "write", brief: { idea: note || "x" }, options: {}, runner: null, version: 3, updatedAt, createdAt: "2026-01-01T00:00:00.000Z" }, null, 2)}\n`;
 
 // ---------------------------------------------------------------------------------------------
-// The feature, and the conflicts as the server lists them
+// The capability, and the conflicts as the server lists them
 // ---------------------------------------------------------------------------------------------
 
-test("J5: a server with git announces github-conflicts", async () => {
+test("J5: a server with git announces its capabilities and nothing else: github and github-conflicts", async () => {
   await withServer(async (server) => {
     const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes("github-conflicts"), JSON.stringify(info.features));
+    assert.equal(info.git, true, "git is installed where the tests run");
+    assert.deepEqual(info.features, ["github", "github-conflicts"]);
   });
 });
 

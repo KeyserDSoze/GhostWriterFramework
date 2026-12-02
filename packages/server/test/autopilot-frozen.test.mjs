@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { FROZEN_CHAPTER_ERROR_CODES, FROZEN_EDITS_MODES, SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_FROZEN, SERVER_FEATURE_AUTOPILOT_RULES, serverSupportsFrozenChapters } from "narrarium-engine";
+import { FROZEN_CHAPTER_ERROR_CODES, FROZEN_EDITS_MODES } from "narrarium-engine";
 import * as testing from "../dist/testing.mjs";
 import { until, withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
@@ -34,19 +34,8 @@ async function changedBook(client, bookId = "b") {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The feature, and the errors of the engine
+// The errors of the engine
 // ---------------------------------------------------------------------------------------------
-
-test("E4b: `info.features` announces `autopilot-frozen`, next to what it announced before", async () => {
-  await withServer(async (server) => {
-    assert.equal(SERVER_FEATURE_AUTOPILOT_FROZEN, "autopilot-frozen");
-    const info = await (await fetch(`${server.url}/api/v1/info`)).json();
-    assert.ok(info.features.includes(SERVER_FEATURE_AUTOPILOT_FROZEN), JSON.stringify(info.features));
-    assert.equal(serverSupportsFrozenChapters(info), true);
-    for (const feature of ["autopilot", "director", "sync", "pairing", "updates", "spend", SERVER_FEATURE_AUTOPILOT_CONTROLS, SERVER_FEATURE_AUTOPILOT_RULES]) assert.ok(info.features.includes(feature), `${feature} is still announced`);
-    assert.equal(new Set(info.features).size, info.features.length, "each feature once");
-  });
-});
 
 test("E4b: errorStatus maps every code of the engine's frozen-chapter errors to a refusal, never to a 500", () => {
   const expected = { chapter_not_found: 404, not_changed: 409, invalid_action: 400 };

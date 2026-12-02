@@ -1,9 +1,19 @@
 /** Test entry (bundled to dist/testing.mjs, never published). */
+import type { AutopilotSessionConfig } from "narrarium-engine";
 import { TestingAutopilotSession } from "narrarium-engine/testing";
 import { startNarrariumServer as startServer, type NarrariumServerOptions } from "./server.js";
 
-export async function startNarrariumServer(options: NarrariumServerOptions) {
-  return startServer({ ...options, autopilotSession: options.autopilotSession ?? TestingAutopilotSession });
+/** The testing session that keeps the Planning gates for the author, for a test of the real planning contract (a start request cannot ask for it). */
+class ManualPlanningSession extends TestingAutopilotSession {
+  constructor(config: AutopilotSessionConfig) {
+    super({ ...config, manualPlanning: true });
+  }
+}
+
+/** The server with the engine's testing session; `manualPlanning` keeps the Planning gates of every book for the author, as a real author would see them. */
+export async function startNarrariumServer(options: NarrariumServerOptions & { manualPlanning?: boolean }) {
+  const { manualPlanning, ...server } = options;
+  return startServer({ ...server, autopilotSession: server.autopilotSession ?? (manualPlanning ? ManualPlanningSession : TestingAutopilotSession) });
 }
 export { errorStatus, type NarrariumServerOptions, type RunningNarrariumServer } from "./server.js";
 export { DataDirectory, DEFAULT_ORIGINS, aiCallsSettingsOf, loadServerConfig, normalizeOrigin, parseAiCallsSettings, publicLabel } from "./config.js";
@@ -54,8 +64,8 @@ export {
   AiProviderError,
   AiReplyRejectedError,
   AiRoutingBudgetError,
-  AutopilotDesignError,
   AutopilotRuleError,
+  AutopilotStartError,
   AutopilotStateCorruptError,
   FrontmatterError,
   FrozenChapterError,
