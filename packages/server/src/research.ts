@@ -17,6 +17,8 @@ import {
   pickAiRuntimeConfig,
   researchUrlProblem,
   RESEARCH_AI_CAPABILITY,
+  RESEARCH_PROVIDER_IDS,
+  RESEARCH_ROUTABLE_INTENTS,
   runResearch,
   withoutBrowsingModels,
   type AiPort,
@@ -30,6 +32,9 @@ import {
   type ResearchMode,
   type ResearchOriginKind,
   type ResearchKeys,
+  type ResearchProviderId,
+  type ResearchRoutableIntent,
+  type ResearchRoutes,
   type ResearchNetwork,
   type ResearchPort,
   type ResearchPorts,
@@ -133,6 +138,8 @@ export interface ServerResearchRequest {
   maxMs?: number;
   /** The most model calls it may make (what the run that asks it has left; the researcher's own limit when it is lower). */
   maxCalls?: number;
+  /** The author's order of the providers for each kind of source (the web app's Settings › Deep Search). */
+  routes?: ResearchRoutes;
 }
 
 export class ServerResearch {
@@ -177,6 +184,7 @@ export class ServerResearch {
       internal: bookInternalSources(request.store),
       archive: request.archive ?? bookStoreResearchArchive(request.store),
       keys: (this.options.keys ?? serverResearchKeys)(),
+      ...(request.routes ? { routes: request.routes } : {}),
       pacer: createResearchPacer(),
       approved: request.approved !== false,
       ...(request.signal ? { signal: request.signal } : {}),
@@ -399,6 +407,28 @@ export function researchEntrySummary(entry: ResearchArchiveEntry): ResearchArchi
   };
 }
 
+/**
+ * The author's order of the providers a client sends with a research (`routes`: for each kind of source, the primary and the fallbacks), checked: only
+ * the kinds and the providers the research has. It orders the providers a researcher allows; it never adds one.
+ */
+export function readResearchRoutes(value: unknown): ResearchRoutes | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "invalid_request", "`routes` gives, for each kind of source, `{ primary, fallbacks }`.");
+  const routes: ResearchRoutes = {};
+  for (const [intent, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!(RESEARCH_ROUTABLE_INTENTS as readonly string[]).includes(intent)) throw new HttpError(400, "invalid_request", `\`routes\` has no kind of source «${intent.slice(0, 40)}».`);
+    const route = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as { primary?: unknown; fallbacks?: unknown } : null;
+    const provider = (entry: unknown): ResearchProviderId => {
+      if (typeof entry !== "string" || !(RESEARCH_PROVIDER_IDS as readonly string[]).includes(entry)) throw new HttpError(400, "invalid_request", `\`routes.${intent}\` names a provider the research does not have.`);
+      return entry as ResearchProviderId;
+    };
+    if (!route) throw new HttpError(400, "invalid_request", `\`routes.${intent}\` is \`{ primary, fallbacks }\`.`);
+    const fallbacks = Array.isArray(route.fallbacks) ? route.fallbacks.slice(0, RESEARCH_PROVIDER_IDS.length).map(provider) : [];
+    routes[intent as ResearchRoutableIntent] = { ...(route.primary !== undefined ? { primary: provider(route.primary) } : {}), fallbacks };
+  }
+  return routes;
+}
+
 /** The longest researcher file a client may send with a research. */
 const RESEARCHER_FILE_MAX_CHARS = 32_000;
 
@@ -462,7 +492,8 @@ export async function researchFromApi(research: ServerResearch, books: BookRegis
     const maxCalls = Number.isSafeInteger(budget) && budget >= 0 ? budget : undefined;
     if (maxCalls === 0) return { status: "failed", mode: read.ask.mode ?? "deep", requestId: id, errorKind: "budget", problem: "the run has no model calls left for this research", sources: [], providers: [], calls: 0, cost: 0 };
     const given = researcherOfFile(body.researcherFile, read.researcher ?? DEFAULT_RESEARCHER_ID);
-    const result = await research.run({ bookId: runtime.book.bookId, store, archive: bookStoreResearchArchive(archive), language, approved: who.origin.kind !== "director", ...(context.signal ? { signal: context.signal } : {}), maxMs: RESEARCH_API_MAX_MS, ...(maxCalls !== undefined ? { maxCalls } : {}) }, { ...read.ask, id, language, origin: who.origin }, read.researcher, given);
+    const routes = readResearchRoutes(body.routes);
+    const result = await research.run({ bookId: runtime.book.bookId, store, archive: bookStoreResearchArchive(archive), language, approved: who.origin.kind !== "director", ...(context.signal ? { signal: context.signal } : {}), maxMs: RESEARCH_API_MAX_MS, ...(maxCalls !== undefined ? { maxCalls } : {}), ...(routes ? { routes } : {}) }, { ...read.ask, id, language, origin: who.origin }, read.researcher, given);
     return { ...researchAnswer(result), requestId: id, ...(result.markdown ? { markdown: result.markdown } : {}) };
   } finally {
     leave();

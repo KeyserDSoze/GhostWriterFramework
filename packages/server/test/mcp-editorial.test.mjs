@@ -85,3 +85,37 @@ test("editorial_start with an idempotency key creates the run once: the same req
     invalid(await rpc.call("editorial_start", { preset: "brainstorm", idempotencyKey: "short" }), /idempotencyKey/);
   });
 });
+
+test("editorial_start lists and starts the Scripting presets: a chapter's Scripts, and one scene's Script (or prose) named by `scene`; a scene the book does not have is said", async () => {
+  await withServer(async (server, client) => {
+    const { rpc, bookId } = await mcpFixture(server, client);
+    const listed = (await rpc.request("tools/list", {})).json.result.tools.find((tool) => tool.name === "editorial_start");
+    assert.ok(listed.inputSchema.properties.preset.enum.includes("scene-scripting") && listed.inputSchema.properties.preset.enum.includes("chapter-scripting"));
+    assert.match(listed.description, /chapter-scripting, scene-scripting/);
+    assert.equal(listed.inputSchema.properties.scene.type, "string");
+
+    const scene = done(await rpc.call("editorial_start", { preset: "scene-scripting", scene: "001-arrival#002-the-letter", mode: "evaluate", readers: ["standard-general"], maxCalls: 2 }));
+    let { config } = await runFile(server, scene.started);
+    assert.equal(config.preset, "scene-scripting");
+    assert.deepEqual([config.scope.kind, config.scope.ref, config.scope.chapter], ["scene", "scene:001-arrival#002-the-letter", 1]);
+    assert.match(config.scope.label, /The Letter/);
+    await finished(client, bookId);
+
+    const chapter = done(await rpc.call("editorial_start", { preset: "chapter-scripting", chapter: 2, mode: "evaluate", maxCalls: 2 }));
+    ({ config } = await runFile(server, chapter.started));
+    assert.deepEqual([config.preset, config.scope.kind, config.scope.ref, config.scope.chapter], ["chapter-scripting", "chapter", "chapter:2", 2]);
+    await finished(client, bookId);
+
+    // A scene of prose too: `scene` is the scope of every preset about a scene.
+    const prose = done(await rpc.call("editorial_start", { preset: "scene-writing", scene: "001-arrival#001-the-quay", mode: "review", maxCalls: 1 }));
+    ({ config } = await runFile(server, prose.started));
+    assert.deepEqual([config.preset, config.scope.kind, config.scope.ref], ["scene-writing", "scene", "scene:001-arrival#001-the-quay"]);
+    await finished(client, bookId);
+
+    const commits = commitCount(server);
+    refused(await rpc.call("editorial_start", { preset: "scene-scripting", scene: "001-arrival#009-nowhere" }), "not_found", /009-nowhere/);
+    refused(await rpc.call("editorial_start", { preset: "scene-scripting", scene: "001-arrival" }), "invalid_input", /chapter's folder and the scene/);
+    refused(await rpc.call("editorial_start", { preset: "scene-scripting", chapter: 1 }), "invalid_input", /does not work on a chapter/);
+    assert.equal(commitCount(server), commits, "nothing is created for a request that is refused");
+  });
+});

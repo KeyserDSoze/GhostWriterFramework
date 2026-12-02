@@ -13,8 +13,9 @@ import { done, onDisk, refused, sha } from "./mcp-outline-helpers.mjs";
 const ENTRY = serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira reaches the harbor at dawn and finds the boats gone.", origin: "author" });
 const C_BODY = "Mira reaches the harbor at night and finds the boats gone.";
 
-function versionsAi() {
+function versionsAi(options = {}) {
   return createFakeAutopilotAi({
+    ...options,
     answer: (request) => {
       switch (request.json?.name) {
         case "merge_director_instructions":
@@ -105,5 +106,42 @@ test("the tools refuse what cannot be done, before any AI call", async () => {
     refused(await rpc.call("version_merge", { level: "writing", b: "candidate:cand-mcpdraft0001", prompt: "x" }), "invalid_arguments");
     refused(await rpc.call("version_merge", { level: "design", chapter: "7", b: "candidate:cand-mcpdraft0001", prompt: "x" }), "invalid_input");
     assert.equal(ai.calls.length, calls);
+  }, { ai });
+});
+
+test("version_continue goes on with a merge that stopped from its next step (the Director's instructions not asked again); version_operations lists it as pending first", async () => {
+  // The Ghostwriter's call (the second of the merge) fails once: the Director's instructions are saved.
+  const ai = versionsAi({ failOn: { call: 2, error: new Error("The provider is down.") } });
+  await withServer(async (server, client) => {
+    const { rpc, bookId } = await mcpFixture(server, client);
+    await withDraft(server, client, bookId);
+    const stopped = done(await rpc.call("version_merge", { level: "design", chapter: "1", b: "candidate:cand-mcpdraft0001", prompt: "The night of B, the boats of A." }));
+    assert.equal(stopped.status, "failed", JSON.stringify(stopped));
+    const listed = done(await rpc.call("version_operations", {}));
+    assert.deepEqual(listed.pending.map((entry) => [entry.kind, entry.id, entry.saved, entry.resumable]), [["merge", stopped.merge, 1, true]]);
+    const before = ai.calls.length;
+    const continued = done(await rpc.call("version_continue", { kind: "merge", id: stopped.merge }));
+    assert.equal(continued.status, "completed", JSON.stringify(continued));
+    assert.deepEqual(ai.calls.slice(before).map((call) => call.json?.name), ["merge_version", "merge_validation"]);
+    assert.deepEqual(done(await rpc.call("version_operations", {})).pending, []);
+    refused(await rpc.call("version_continue", { kind: "comparison", id: "cmp-0000000000000000" }), "not_found");
+  }, { ai });
+});
+
+test("version_brainstorm_choose adopts an alternative of a Brainstorming run into the memory (no AI), once, and refuses to set aside a version of the run", async () => {
+  const ai = versionsAi();
+  const run = "run-brainstorm001";
+  const version = JSON.stringify({ type: "editorial-candidate", id: "c-1", run, round: 1, origin: "round", payload: { kind: "proposal", title: "One", summary: "The keeper lies.", proposals: [{ target: "chapter 1", change: "The keeper lies about the boats.", why: "Tension." }] } }, null, 2);
+  await withServer(async (server, client) => {
+    const { rpc, bookId } = await mcpFixture(server, client);
+    await client.commitFiles(bookId, [{ path: `editorial/runs/${run}/c-1.json`, content: version }], "a run's version");
+    const calls = ai.calls.length;
+    const adopted = done(await rpc.call("version_brainstorm_choose", { run, version: `run:${run}/c-1`, action: "adopt" }));
+    assert.equal(adopted.changed, true);
+    assert.equal(adopted.ideas.length, 1);
+    assert.match(await onDisk(server, "bible/ideas.yml"), /The keeper lies about the boats\./);
+    assert.equal(done(await rpc.call("version_brainstorm_choose", { run, version: `run:${run}/c-1`, action: "adopt" })).changed, false);
+    refused(await rpc.call("version_brainstorm_choose", { run, version: `run:${run}/c-1`, action: "set_aside" }), "invalid_input");
+    assert.equal(ai.calls.length, calls, "no AI");
   }, { ai });
 });

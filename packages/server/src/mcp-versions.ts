@@ -1,7 +1,11 @@
 import {
   VERSION_LEVELS,
   VersionOperationError,
+  adoptBrainstormVersion,
   askReadersAboutVersions,
+  continueVersionOperation,
+  loadPendingVersionOperations,
+  setAsideBrainstormCandidate,
   isVersionOperationId,
   listVersionComparisons,
   listVersionMerges,
@@ -38,6 +42,7 @@ import { asInteger, asString, json, mcpStore, shorten, ToolError, type McpTool }
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const RUN = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
 const unitProperties = {
   level: choice("What the versions are: design (an entry of the Synopsis, or the description of the book), scripting (the Scripts of a chapter), writing (a chapter's prose), brainstorming (the alternatives of a run).", VERSION_LEVELS),
@@ -125,7 +130,7 @@ function comparisonSummary(record: VersionComparisonRecord): Record<string, unkn
 const versionOperations: McpTool = {
   name: "version_operations",
   title: "List the merges, regenerations and comparisons",
-  description: "Lists the operations of the universal comparison of the book (newest first) — the merges with a prompt (their status, the proposal C they made, the Director's instructions and validation), the regenerations and the readers' (or the Director's) comparisons of two versions —, or reads one in full by its id (merge-…, regen-…, cmp-…).",
+  description: "Lists the operations of the universal comparison of the book (newest first) — the merges with a prompt (their status, the proposal C they made, the Director's instructions and validation), the regenerations and the readers' (or the Director's) comparisons of two versions, and first those that stopped half-way (`pending`: what each saved, and whether version_continue can go on with it now) —, or reads one in full by its id (merge-…, regen-…, cmp-…).",
   scope: "read",
   annotations: READ,
   inputSchema: shape({ id: string("The id of one operation (merge-…, regen-…, cmp-…) to read in full.", { minLength: 6, maxLength: 60 }), limit: integer("How many of each to list (default 20).", 1, 200) }),
@@ -146,7 +151,9 @@ const versionOperations: McpTool = {
     const files = (await Promise.all(paths.map((path) => store.read(path)))).filter((file): file is NonNullable<typeof file> => Boolean(file));
     const limit = asInteger(args.limit, 20);
     const regenerations = files.filter((file) => file.path.startsWith(`${VERSION_REGENERATIONS_DIRECTORY}/`)).map((file) => readVersionRegeneration(file.content)).filter((record) => Boolean(record)).sort((left, right) => right!.created_at.localeCompare(left!.created_at));
+    const pending = await loadPendingVersionOperations(store, { now: new Date() });
     return json({
+      pending: pending.map((operation) => ({ kind: operation.kind, id: operation.id, level: operation.level, status: operation.status, refs: operation.refs, ...(operation.prompt ? { prompt: operation.prompt } : {}), saved: operation.saved, ...(operation.error ? { error: operation.error } : {}), updatedAt: operation.updatedAt, resumable: operation.resumable })),
       merges: listVersionMerges(files).slice(0, limit).map(mergeSummary),
       regenerations: regenerations.slice(0, limit).map((record) => ({ regeneration: record!.id, level: record!.level, status: record!.status, previous: record!.previous.ref, ...(record!.result ? { candidate: record!.result.candidate } : {}), prompt: record!.prompt, problems: record!.problems, createdAt: record!.created_at })),
       comparisons: listVersionComparisons(files).slice(0, limit).map(comparisonSummary),
@@ -262,5 +269,69 @@ const versionAskReaders: McpTool = {
   },
 };
 
+const versionContinue: McpTool = {
+  name: "version_continue",
+  title: "Continue a merge, a regeneration or a reading that stopped",
+  description: "Continues an operation of the universal comparison that stopped half-way (a failure of the AI, a closed tab, a restart) from its next step, as the app's «Continue» does: what it saved — the Director's instructions, a scene, a reader's judgement — is never asked again. One whose versions changed since is not continued on the new ones: it is kept, marked stale. One saved less than a minute and a half ago that did not fail may still be running elsewhere: it is refused as a conflict, nothing asked. version_operations lists them (`pending`). It spends the owner's AI credits.",
+  scope: "run",
+  annotations: RUN,
+  inputSchema: shape({
+    kind: choice("What it is.", ["merge", "regeneration", "comparison"]),
+    id: string("Its id (merge-…, regen-…, cmp-…).", { minLength: 6, maxLength: 60 }),
+  }, ["kind", "id"]),
+  async run(context, args) {
+    context.books.assertNotInMaintenance();
+    const kind = asString(args.kind) === "regeneration" ? "regeneration" : asString(args.kind) === "comparison" ? "comparison" : "merge";
+    const snapshot = await context.snapshot();
+    context.touch(`${VERSION_MERGES_DIRECTORY}/`, `${VERSION_REGENERATIONS_DIRECTORY}/`, `${VERSION_COMPARISONS_DIRECTORY}/`);
+    try {
+      const continued = await continueVersionOperation({ store: mcpStore(context), ai: (request) => context.books.aiFor(context.bookId).complete(request), now: () => new Date(), language: snapshot.book.language || "en" }, { kind, id: asString(args.id) ?? "" });
+      if (continued.kind === "merge") return json(mergeSummary(continued.result.record));
+      if (continued.kind === "comparison") return json(comparisonSummary(continued.record));
+      const result = continued.result;
+      return json({ regeneration: result.id, status: result.status, ...(result.candidate ? { candidate: result.candidate.id, path: result.candidate.path } : {}), problems: result.problems, ...(result.error ? { error: result.error } : {}), calls: result.usage.calls });
+    } catch (error) {
+      if (error instanceof VersionOperationError && error.code === "busy") throw new ToolError("conflict", error.message);
+      return refused(error);
+    }
+  },
+};
+
+const versionBrainstormChoose: McpTool = {
+  name: "version_brainstorm_choose",
+  title: "Adopt or set aside an alternative of a Brainstorming run",
+  description: "Relays the author's choice about an alternative of a Brainstorming run, only when the author made it, as the app does (no AI): `adopt` makes its proposals ideas of the book's editorial memory (bible/ideas.yml), accepted by the author, in one entry that names the run and the alternative — never a change of the Synopsis or the prose, which a run never writes; adopting it again changes nothing —; `set_aside` marks a proposal made by a merge or a regeneration as set aside (it stays readable, comparable and adoptable; a version of the run itself stays in the run).",
+  scope: "write",
+  annotations: WRITE,
+  inputSchema: shape({
+    run: string("The Brainstorming run (run-…).", { minLength: 4, maxLength: 60 }),
+    version: string("The alternative: `run:<run>/<version>` (a version of the run) or `candidate:<id>` (a proposal made by a merge or a regeneration).", { minLength: 7, maxLength: 160 }),
+    action: choice("adopt or set_aside.", ["adopt", "set_aside"]),
+    reason: string("Why, in a sentence (kept with the ideas adopted).", { maxLength: 1200 }),
+  }, ["run", "version", "action"]),
+  async run(context, args) {
+    const unit = unitOf({ level: "brainstorming", run: args.run });
+    const ref = refOf(args.version, "version");
+    const snapshot = await context.snapshot();
+    const ports = { store: mcpStore(context), now: () => new Date(), language: snapshot.book.language || "en" };
+    if (asString(args.action) === "set_aside") {
+      if (ref.kind !== "candidate") throw new ToolError("invalid_input", "Only a proposal made by a merge or a regeneration is set aside: a version of the run stays in the run.");
+      try {
+        return json({ setAside: true, ...(await setAsideBrainstormCandidate(ports, { unit, id: ref.id, by: "author" })) });
+      } catch (error) {
+        return refused(error);
+      }
+    }
+    const reason = asString(args.reason)?.trim();
+    try {
+      const adopted = await adoptBrainstormVersion(ports, { unit, ref, by: "author", ...(reason ? { reason } : {}) });
+      return json({ adopted: true, entry: adopted.entry, ideas: adopted.ideas, ...(adopted.candidate ? { candidate: adopted.candidate } : {}), changed: adopted.changed });
+    } catch (error) {
+      return refused(error);
+    }
+  },
+};
+
 export const VERSION_READ_TOOLS: readonly McpTool[] = [versionOperations];
-export const VERSION_RUN_TOOLS: readonly McpTool[] = [versionMerge, versionRegenerate, versionAskReaders];
+export const VERSION_WRITE_TOOLS: readonly McpTool[] = [versionBrainstormChoose];
+export const VERSION_RUN_TOOLS: readonly McpTool[] = [versionMerge, versionRegenerate, versionAskReaders, versionContinue];

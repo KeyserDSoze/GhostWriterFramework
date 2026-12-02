@@ -5,6 +5,9 @@ import {
   EDITORIAL_FEEDBACK_QUOTE_MAX_CHARS,
   EDITORIAL_FINAL_STATUSES,
   EDITORIAL_PRESETS,
+  editorialPreset,
+  editorialRoundCriteria,
+  editorialPresetWorkflow,
   editorialRunIdOf,
   editorialRunIds,
   isBookConflictError,
@@ -13,9 +16,11 @@ import {
   type EditorialPresetId,
   type EditorialRunRequest,
   type EditorialRunState,
+  type EditorialScope,
 } from "narrarium-engine";
-import { boolean, choice, integer, list, shape, string } from "./mcp-schema.js";
-import { asInteger, asString, json, ToolError, type McpTool } from "./mcp-kit.js";
+import { loadScriptingChapter } from "narrarium-engine/script";
+import { boolean, choice, free, integer, list, shape, string } from "./mcp-schema.js";
+import { asInteger, asString, json, shorten, ToolError, type McpTool, type ToolContext } from "./mcp-kit.js";
 
 /**
  * The tools of the editorial engine on a book's MCP: list the editorial runs and read one (what each round produced, what the Director decided, what
@@ -72,7 +77,7 @@ const editorialRuns: McpTool = {
 const editorialRun: McpTool = {
   name: "editorial_run",
   title: "Read an editorial run",
-  description: "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped, the version it proposes, and what it was given to work from (the author's notes and feedback, the drafts it assumes).",
+  description: "Reads one editorial run: its configuration, every round (the version made and why, the ideas and findings with their authors, the simulated readers' readings with their score of each criterion of the level's rubric, the rubric against the run's targets, the Director's decision on each idea with the reason, what the next version must do), the research it asked, the steps skipped or failed with their reason, how it stopped, the version it proposes, and what it was given to work from (the author's notes and feedback, the drafts it assumes).",
   scope: "read",
   annotations: READ,
   inputSchema: shape({ runId: string("The id of the run (run-…), as editorial_runs lists it.") }, ["runId"]),
@@ -90,6 +95,7 @@ const editorialRun: McpTool = {
     return json({
       ...runSummary(state),
       objective: state.config.objective,
+      targets: state.config.targets,
       participants: state.config.participants,
       apply: state.config.apply,
       rounds: state.rounds.map((round) => ({
@@ -97,7 +103,12 @@ const editorialRun: McpTool = {
         version: round.candidate,
         ideas: round.ideas.map((idea) => ({ id: idea.id, by: `${idea.by.name} (${idea.by.role})`, kind: idea.kind, title: idea.title, idea: idea.idea })),
         findings: round.findings.map((idea) => ({ id: idea.id, by: `${idea.by.name} (${idea.by.role})`, severity: idea.severity, title: idea.title, problem: idea.idea })),
-        readers: round.judgements.map((judgement) => ({ reader: judgement.name, kind: judgement.kind, score: judgement.score, reaction: judgement.reaction })),
+        readers: round.judgements.map((judgement) => ({ reader: judgement.name, kind: judgement.kind, score: judgement.score, reaction: judgement.reaction, ...(judgement.criteria?.length ? { criteria: judgement.criteria } : {}) })),
+        // The rubric of the level against the run's targets: the readers' average, the Director's score, the target and whether it is reached.
+        ...(() => {
+          const criteria = editorialRoundCriteria(state, round.round).filter((measure) => measure.readers !== null || measure.director !== null || measure.target !== undefined);
+          return criteria.length ? { criteria } : {};
+        })(),
         ...(round.decision ? { decision: round.decision } : {}),
         ...(round.final ? { final: round.final } : {}),
       })),
@@ -124,15 +135,38 @@ const feedbackShape = shape({
   protect: boolean("The quoted passage must stay as it is: a version that loses it is refused (it needs `quote`)."),
 }, ["text", "source"]);
 
+/**
+ * The scope of a scene (`<chapter folder>#<scene file>`, or the scene's uid after the `#`): among the written scenes, or — for the Scripting, which works on
+ * chapters not written yet too — among the scenes of the chapter's Scripts and of its Synopsis entry. A scene the book does not have is said.
+ */
+async function sceneScope(context: ToolContext, preset: EditorialPresetId, reference: string): Promise<EditorialScope> {
+  const separator = reference.indexOf("#");
+  const folder = separator > 0 ? reference.slice(0, separator).trim() : "";
+  const wanted = separator > 0 ? reference.slice(separator + 1).trim() : "";
+  if (!folder || !wanted) throw new ToolError("invalid_input", "`scene` names the chapter's folder and the scene's file, joined by #: `001-arrival#002-the-letter`.");
+  const missing = () => new ToolError("not_found", `There is no scene ${shorten(wanted, 80)} in the chapter ${shorten(folder, 80)}: list_chapters (and, for the Scripts, scripting_chapter) lists the scenes.`);
+  if (editorialPresetWorkflow(editorialPreset(preset)) === "scripting") {
+    const chapter = await loadScriptingChapter(context.runtime.store, { slug: folder });
+    const scene = chapter?.scenes.find((entry) => entry.slot === wanted || entry.sceneUid === wanted);
+    if (!chapter || !scene) throw missing();
+    return { kind: "scene", ref: `scene:${chapter.slug}#${scene.slot}`, chapter: chapter.number, label: `Chapter ${chapter.number}, scene «${scene.title || scene.slot}»` };
+  }
+  const chapter = (await context.snapshot()).chapters.find((entry) => entry.slug === folder);
+  const scene = chapter?.paragraphs.find((entry) => entry.slug === wanted || entry.uid === wanted);
+  if (!chapter || !scene) throw missing();
+  return { kind: "scene", ref: `scene:${chapter.slug}#${scene.slug}`, chapter: chapter.number, label: `Chapter ${chapter.number}, scene «${scene.title || scene.slug}»` };
+}
+
 const editorialStart: McpTool = {
   name: "editorial_start",
   title: "Start an editorial run",
-  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
+  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-scripting, scene-scripting, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. A preset about a chapter works on `chapter` (one planned in the Synopsis too, for the design and the Scripts); one about a scene (scene-scripting, scene-writing) on `scene`. The Scripting presets make a proposal of the Scripts, compared and chosen with scripting_proposal and scripting_choose; in `evaluate` mode the readers and the Director judge the Scripts and nothing is written. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
   scope: "run",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: shape({
     preset: choice("What kind of work.", EDITORIAL_PRESETS),
-    chapter: integer("The chapter (for the presets about a chapter or a scene).", 1, 100_000),
+    chapter: integer("The chapter, by number (for the presets about a chapter).", 1, 100_000),
+    scene: string("The scene (for the presets about a scene): the chapter's folder and the scene's file, joined by # (`001-arrival#002-the-letter`).", { minLength: 3, maxLength: 300 }),
     objective: string("What the author wants from this run, in words.", { maxLength: 4000 }),
     mode: choice("create, complete, review, refine, rewrite, evaluate (judges only), compare, resolve.", ["create", "complete", "review", "refine", "rewrite", "evaluate", "compare", "resolve"]),
     rounds: integer("How many rounds (default the preset's).", 1, 10),
@@ -151,6 +185,8 @@ const editorialStart: McpTool = {
     apply: choice("What happens to the result: never (default: a proposal for the author), ask, delegate (the Director chooses within the mandate), replace (only with confirmReplace).", ["never", "ask", "delegate", "replace"]),
     confirmReplace: boolean("Required with apply: replace — the author authorised the final valid version to replace the active one (the original is archived)."),
     maxCalls: integer("The most model calls the run may make (default 200).", 1, 5000),
+    targetScore: { type: "number", description: "The vote the Director's approval must reach, 1-10 (default 8).", minimum: 1, maximum: 10 },
+    targetCriteria: free("Targets of the criteria of the level's rubric, 1-10, by criterion (`{\"voice\": 7, \"show_dont_tell\": 6}`): the readers' average of a round's version must reach each — a criterion no reader scores, the Director's score — or the Director's approval does not count. editorial_run shows the rubric of each round against them."),
     idempotencyKey: string("A key of the client for this request, the same when it sends the request again (after an answer that was lost): the same key finds the run it created instead of creating and paying for a second one.", { minLength: 8, maxLength: 200 }),
   }, ["preset"]),
   async run(context, args) {
@@ -160,9 +196,12 @@ const editorialStart: McpTool = {
     const chapter = typeof args.chapter === "number" ? args.chapter : undefined;
     const apply = asString(args.apply) as EditorialRunRequest["apply"] | undefined;
     if (apply === "replace" && args.confirmReplace !== true) throw new ToolError("invalid_input", "apply: replace needs confirmReplace: true — the author's explicit authorisation to replace the active version.");
-    const scope = chapter !== undefined
-      ? { kind: "chapter" as const, ref: `chapter:${chapter}`, chapter, label: `Chapter ${chapter}` }
-      : { kind: (preset.startsWith("saga-") ? "saga" : "book") as "saga" | "book", ref: preset.startsWith("saga-") ? "saga:self" : "book:self", label: preset.startsWith("saga-") ? "The saga" : "The book" };
+    const scene = asString(args.scene)?.trim();
+    const scope: EditorialScope = scene
+      ? await sceneScope(context, preset, scene)
+      : chapter !== undefined
+        ? { kind: "chapter" as const, ref: `chapter:${chapter}`, chapter, label: `Chapter ${chapter}` }
+        : { kind: (preset.startsWith("saga-") ? "saga" : "book") as "saga" | "book", ref: preset.startsWith("saga-") ? "saga:self" : "book:self", label: preset.startsWith("saga-") ? "The saga" : "The book" };
     // The feedback as the engine's request takes it: the engine checks it (a protected passage needs its quote, the lengths, the ids).
     const feedback: FeedbackItem[] | undefined = Array.isArray(args.feedback)
       ? (args.feedback as Array<Record<string, unknown>>).map((item) => ({
@@ -194,6 +233,11 @@ const editorialStart: McpTool = {
       ...(Array.isArray(args.assumes) ? { assumes: args.assumes.map(String) } : {}),
       ...(apply ? { apply } : {}),
       ...(typeof args.maxCalls === "number" ? { limits: { maxCalls: args.maxCalls } } : {}),
+      // The targets as the engine's request takes them: the engine checks them (a vote and each criterion from 1 to 10, the criteria keyed as the rubrics are).
+      ...(typeof args.targetScore === "number" || (args.targetCriteria && typeof args.targetCriteria === "object") ? { targets: {
+        ...(typeof args.targetScore === "number" ? { score: args.targetScore } : {}),
+        ...(args.targetCriteria && typeof args.targetCriteria === "object" && !Array.isArray(args.targetCriteria) ? { criteria: Object.fromEntries(Object.entries(args.targetCriteria as Record<string, unknown>).map(([criterion, value]) => [criterion, typeof value === "number" ? value : Number.NaN])) } : {}),
+      } } : {}),
     };
     // A request sent again with the same idempotency key finds the run it created (D13, F-C4): nothing is created, started or paid again.
     const idempotencyKey = asString(args.idempotencyKey);

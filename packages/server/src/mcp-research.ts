@@ -106,6 +106,11 @@ const researchRun: McpTool = {
     query: string("The question: facts of the world (or of the book, for an internal research).", { minLength: 1, maxLength: 600 }),
     questions: list("Sub-questions.", string("A sub-question.", { minLength: 1, maxLength: 600 }), 6),
     context: string("Period, place, social context of the question (no plot, no secrets).", { maxLength: 800 }),
+    reason: string("The purpose: why the fact matters to the work.", { maxLength: 800 }),
+    period: string("The period the question is about (say the convention: never assume a year zero).", { maxLength: 300 }),
+    place: string("The place or the area.", { maxLength: 300 }),
+    constraints: list("Spoiler and privacy constraints the research keeps: what it must not ask about or reveal.", string("A constraint.", { minLength: 1, maxLength: 300 }), 6),
+    output: string("The output wanted (e.g. the facts with their evidence and their uncertainty).", { maxLength: 800 }),
     mode: choice("deep (external sources, the default of most researchers), ai-only (the model alone, never the web), internal (the book's own sources).", RESEARCH_MODES),
     researcher: string("The researcher, by id (`researcher:deep-research`, `researcher:historian`, `researcher:custom:<slug>`)."),
     depth: choice("low, medium or high (never deeper than the researcher allows).", ["low", "medium", "high"]),
@@ -116,11 +121,12 @@ const researchRun: McpTool = {
     if (!research) throw new ToolError("unavailable", "This server has no research.");
     const read = readResearchQuestion(args);
     if ("problem" in read) throw new ToolError("invalid_arguments", read.problem);
-    const { query, questions = [], context: contextText = "", mode } = read.ask;
+    const { query, questions = [], context: contextText = "", mode, reason = "", period, place, constraints, output } = read.ask;
     const snapshot = await context.snapshot();
     const language = snapshot.book.language || "en";
     if (mode !== "internal" && mode !== "ai-only") {
-      const leaks = researchRequestLeaks({ query, questions, context: contextText, reason: "" }, { secretFragments: await secretFragments(context) });
+      // Every field may reach a provider (the researcher plans its queries from all of them): every one is checked.
+      const leaks = researchRequestLeaks({ query, questions, context: contextText, reason, ...(period ? { period } : {}), ...(place ? { place } : {}), ...(constraints ? { constraints } : {}), ...(output ? { output } : {}) }, { secretFragments: await secretFragments(context) });
       if (leaks.length) return json({ status: "refused", problem: `The research was not sent: ${leaks.join("; ")}.` });
     }
     const store = context.runtime.store;

@@ -179,3 +179,17 @@ test("B44: a researcher the book on the server does not have (one of the author'
     assert.equal((await api("POST", ROUTE, { ...ASK, researcher: "researcher:custom:roads", researcherFile: "---\ntype: researcher\nid: researcher:custom:roads\nmodes: [nonsense]\n---\n" })).status, 400, "a file with problems is refused");
   }, { ai: ai(), research: { fetch: providers.fetch, keys: () => ({}) } });
 });
+
+test("the author's order of the providers travels with the request and orders them on the server too; a route that names no provider of the research is refused", async () => {
+  const providers = network();
+  await withServer(async (server, client) => {
+    await mcpBook(client, "glass");
+    const api = await rawApi(server);
+    const made = await api("POST", ROUTE, { ...ASK, routes: { internet: { primary: "duckduckgo_instant", fallbacks: ["brave"] } } });
+    assert.equal(made.status, 200, made.text);
+    const order = providers.requests.map((request) => request.host).filter((host) => host === "api.duckduckgo.com" || host === "api.search.brave.com");
+    assert.deepEqual(order.slice(0, 2), ["api.duckduckgo.com", "api.search.brave.com"], "her primary first");
+    assert.equal((await api("POST", ROUTE, { ...ASK, routes: { internet: { primary: "https://evil.example.net" } } })).status, 400);
+    assert.equal((await api("POST", ROUTE, { ...ASK, routes: { weather: { primary: "brave" } } })).status, 400);
+  }, { ai: ai(), research: { fetch: providers.fetch, keys: () => ({ brave: "BSA-server-key" }) } });
+});
