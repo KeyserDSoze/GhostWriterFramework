@@ -306,6 +306,21 @@ describe("the dialog", () => {
     expect(within(shown).getByText(t("autopilot.resolve.dialog.usage", { count: 6 }), { exact: false })).toBeInTheDocument();
   });
 
+  it("says whether the choices of the Director were published to GitHub, so that the author knows the other devices see them; and why not when they were not", async () => {
+    seedReady();
+    show();
+    const shown = await openDialog();
+    setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: { ...DRAFTS, publication: { published: true } } });
+    expect(await within(shown).findByText(t("autopilot.resolve.dialog.published"))).toBeInTheDocument();
+    setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: { ...DRAFTS, publication: { published: false, error: "GitHub is down" } } });
+    expect(await within(shown).findByText(t("autopilot.resolve.dialog.notPublished", { error: "GitHub is down" }))).toBeInTheDocument();
+    expect(within(shown).queryByText(t("autopilot.resolve.dialog.published"))).toBeNull();
+    setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: DRAFTS });
+    await within(shown).findByText(t("autopilot.resolve.dialog.usage", { count: 6 }), { exact: false });
+    expect(within(shown).queryByText(t("autopilot.resolve.dialog.published"))).toBeNull();
+    expect(within(shown).queryByText(t("autopilot.resolve.dialog.notPublished", { error: "" }), { exact: false })).toBeNull();
+  });
+
   it("says in the words of the app what the engine said in another language, and the rest as it was said", async () => {
     seedReady();
     show();

@@ -130,6 +130,8 @@ const autopilotIt = {
         restRuns_one: "{{count}} giro in coda ora ha il risultato deciso dal Direttore.",
         restRuns_other: "{{count}} giri in coda ora hanno il risultato deciso dal Direttore.",
         restDone: "Da ora in poi il Direttore decide il resto, come hai chiesto.",
+        published: "Le scelte sono pubblicate su GitHub: gli altri tuoi dispositivi le vedranno.",
+        notPublished: "Le scelte sono salvate su questo dispositivo, ma non si sono potute pubblicare su GitHub ({{error}}). Sincronizza dalla barra in alto per pubblicarle.",
         problems: "Non si è potuto leggere:",
         resumeHint: "L'autopilot resta in pausa finché non lo riprendi.",
       },
@@ -151,6 +153,10 @@ const autopilotIt = {
       intervene: "Intervieni",
     },
     stopHint: "«Ferma subito» abbandona la richiesta in corso: il provider potrebbe comunque addebitarla.",
+    publish: {
+      noCredential: "Questo browser non ha una credenziale GitHub per il libro, quindi ciò che il giro ha salvato resta su questo dispositivo. Aggiungi la credenziale nelle impostazioni del libro, poi sincronizza dalla barra in alto e gli altri dispositivi lo vedranno.",
+      offline: "Questo browser è offline, quindi ciò che il giro ha salvato resta su questo dispositivo. Sincronizza dalla barra in alto quando torna online e gli altri dispositivi lo vedranno.",
+    },
     quick: {
       groupLabel: "Comandi rapidi — {{context}}",
       named: "{{label}} — {{context}}",

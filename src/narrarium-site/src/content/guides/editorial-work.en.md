@@ -46,6 +46,8 @@ In **Studio**, the section **Editorial runs** lists the runs of the book. **New 
 
 **Start the run** saves the run in the book and lets the autopilot drive it. Other pages open the launcher already filled in: on a chapter's page, **Work on it in rounds**; on a card of the Synopsis, **Work on chapter N in rounds with the room**; on an issue of the **Narrative network**, **Start a loop** or **Propose a solution**; on a record of the **Editorial memory**, **Make it a run objective**.
 
+**On GitHub.** A book kept on GitHub has the proposals of a run published when the run ends (and after every step if you chose «every step» in the autopilot settings), so that you see them from another device: open the book there and the proposals are next to the current version. If the book is not published (the autopilot setting is «never»), this browser has no GitHub credential for the book or it is offline, the proposals stay on this device and the run says why in its activity; **Sync** in the top bar publishes them whenever you want.
+
 **Details** shows the run as it goes:
 
 - your notes and the real readers' feedback;

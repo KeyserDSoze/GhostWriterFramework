@@ -130,6 +130,8 @@ const autopilotEn = {
         restRuns_one: "{{count}} queued run now has its result decided by the Director.",
         restRuns_other: "{{count}} queued runs now have their result decided by the Director.",
         restDone: "From now on the Director decides the rest, as you asked.",
+        published: "The choices are published to GitHub: your other devices will see them.",
+        notPublished: "The choices are saved on this device, but could not be published to GitHub ({{error}}). Sync from the top bar to publish them.",
         problems: "Could not be read:",
         resumeHint: "The autopilot stays paused until you resume it.",
       },
@@ -151,6 +153,10 @@ const autopilotEn = {
       intervene: "Intervene",
     },
     stopHint: "Stop now abandons the request in flight: the provider may still bill it.",
+    publish: {
+      noCredential: "This browser has no GitHub credential for the book, so what the run saved stays on this device. Add the credential in the book's settings, then sync from the top bar, and the other devices will see it.",
+      offline: "This browser is offline, so what the run saved stays on this device. Sync from the top bar when it is back online, and the other devices will see it.",
+    },
     quick: {
       groupLabel: "Quick commands — {{context}}",
       named: "{{label}} — {{context}}",

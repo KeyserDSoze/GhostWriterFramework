@@ -46,6 +46,8 @@ Nello **Studio**, la sezione **Giri editoriali** elenca i giri del libro. **Nuov
 
 **Avvia il giro** salva il giro nel libro e lo fa guidare all'autopilot. Altre pagine aprono la finestra di avvio già compilata: nella pagina di un capitolo, **Lavoraci a giri**; su una scheda della Sinossi, **Lavora sul capitolo N a giri con la stanza**; su un problema della **Rete narrativa**, **Avvia un giro editoriale** o **Proponi una soluzione**; su una voce della **Memoria editoriale**, **Rendila l'obiettivo di un giro**.
 
+**Su GitHub.** Un libro tenuto su GitHub ha le proposte di un giro pubblicate quando il giro finisce (e dopo ogni passo se nelle impostazioni dell'autopilot hai scelto «ogni passo»), così le vedi da un altro dispositivo: apri il libro lì e le proposte sono accanto alla versione attuale. Se il libro non è pubblicato (nelle impostazioni dell'autopilot è «mai»), questo browser non ha una credenziale GitHub per il libro o è offline, le proposte restano su questo dispositivo e il giro dice perché nella sua attività; **Sincronizza** nella barra in alto le pubblica quando vuoi.
+
 **Dettagli** mostra il giro mentre procede:
 
 - le tue note e i pareri dei lettori veri;

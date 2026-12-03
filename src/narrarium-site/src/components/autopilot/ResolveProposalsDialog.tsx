@@ -185,6 +185,7 @@ function Result({ bookId, onClose, resume }: { bookId: string; onClose: () => vo
       {result && (
         <div className="space-y-1 text-xs text-muted-foreground">
           <p>{t("autopilot.resolve.dialog.usage", { count: result.usage.calls })}</p>
+          {result.publication && <p>{result.publication.published ? t("autopilot.resolve.dialog.published") : t("autopilot.resolve.dialog.notPublished", { error: result.publication.error ?? "" })}</p>}
           {(job.rest || result.rest) && <p>{t("autopilot.resolve.dialog.restDone")}{restRuns > 0 ? ` ${t("autopilot.resolve.dialog.restRuns", { count: restRuns })}` : ""}</p>}
         </div>
       )}

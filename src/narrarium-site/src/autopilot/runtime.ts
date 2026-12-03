@@ -588,6 +588,8 @@ export class BrowserAutopilotRuntime {
       hooks: bookStorageMode(book) === "github" ? {
         afterCommit: () => this.publishFromBrowser(book, branch),
         afterChapter: () => this.publishFromBrowser(book, branch),
+        // The end of a run that saved editorial work (a review's proposals close no chapter): said when it cannot be published, so that the author knows it stays on this device.
+        afterRun: () => this.publishFromBrowser(book, branch, { told: true }),
       } : undefined,
       // The messages and the response of every AI call of this book's tasks, kept on this device (`autopilot/calls/wire.ts`): the engine's `calls`, `callsSecrets` and `callsAccountScope`,
       // none of them when the author turned the recording off for this book on this device or this browser keeps no IndexedDB (the run is the same either way).
@@ -615,11 +617,17 @@ export class BrowserAutopilotRuntime {
 
   /**
    * Publish the book's commits of this browser to GitHub: what the engine asks for after a step or a chapter, as the author chose. Without GitHub (no credential,
-   * one GitHub refused, offline) the commits wait in the working copy for the next step, chapter or sync, and the run goes on.
+   * one GitHub refused, offline) the commits wait in the working copy for the next step, chapter or sync, and the run goes on; `told`: and the author is told why (the engine
+   * reports the error as the run's own warning), for the publication that nothing else would try again soon.
    */
-  private async publishFromBrowser(book: BookEntry, branch: string): Promise<void> {
+  private async publishFromBrowser(book: BookEntry, branch: string, options: { told?: boolean } = {}): Promise<void> {
     const token = resolveGitHubRemoteToken(book, settings());
-    if (githubRemoteAvailability(book, token) !== "ready") return;
+    const availability = githubRemoteAvailability(book, token);
+    if (availability !== "ready") {
+      if (options.told && availability === "no-credential") throw new Error(i18n.t("autopilot.publish.noCredential"));
+      if (options.told && availability === "offline") throw new Error(i18n.t("autopilot.publish.offline"));
+      return;
+    }
     try {
       await syncFullRepository({ bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity(), token });
     } catch (error) {
