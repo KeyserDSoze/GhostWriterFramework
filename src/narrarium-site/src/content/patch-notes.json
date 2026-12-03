@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.168.3",
+    "date": "2026-12-03",
+    "en": {
+      "title": "Leaving a Writing page while it loads is now clean",
+      "summary": "A small internal fix: the Writing pages no longer try to update themselves after you have left them.",
+      "changes": [
+        "Writing: if you leave a Writing page (the hub, a chapter, a scene) before it has finished reading the book, the late answer is ignored instead of updating a page that is no longer there."
+      ]
+    },
+    "it": {
+      "title": "Lasciare una pagina di Scrittura mentre carica ora è pulito",
+      "summary": "Una piccola correzione interna: le pagine di Scrittura non cercano più di aggiornarsi dopo che le hai lasciate.",
+      "changes": [
+        "Scrittura: se lasci una pagina di Scrittura (la pagina dell'ambiente, un capitolo, una scena) prima che abbia finito di leggere il libro, la risposta in ritardo viene ignorata invece di aggiornare una pagina che non c'è più."
+      ]
+    }
+  },
+  {
     "version": "0.168.2",
     "date": "2026-12-03",
     "en": {
