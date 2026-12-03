@@ -610,8 +610,8 @@ export interface ListMcpClientsResponse {
   clients: ServerMcpClient[];
 }
 
-/** The `mode`s of `POST /api/v1/books/:id/autopilot/pause`: `now`, `after-step` and `after-chapter` pause (see `AutopilotPauseMode`); `cancel` takes back a pause that waits. */
-export const PAUSE_AUTOPILOT_MODES = ["now", "after-step", "after-chapter", "cancel"] as const;
+/** The `mode`s of `POST /api/v1/books/:id/autopilot/pause`: `now`, `after-call`, `after-step` and `after-chapter` pause (see `AutopilotPauseMode`); `cancel` takes back a pause that waits. */
+export const PAUSE_AUTOPILOT_MODES = ["now", "after-call", "after-step", "after-chapter", "cancel"] as const;
 
 /** How a client asks the server to pause (one of `PAUSE_AUTOPILOT_MODES`). */
 export type PauseAutopilotMode = AutopilotPauseMode | "cancel";

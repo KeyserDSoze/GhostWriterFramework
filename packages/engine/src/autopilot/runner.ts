@@ -867,6 +867,8 @@ export class AutopilotRun {
   private stopRequested = false;
   /** A pause at the end of the chapter was asked for: the run goes on until the chapter in progress is closed and published. */
   private chapterStopRequested = false;
+  /** A pause after the call was asked for: no AI call starts once the ones in flight have answered (and are saved); the step is left as a stop leaves it, with its replies kept. */
+  private callBoundary = false;
   /** The stop came from the server that is stopping (`stopForShutdown`), not from the author: the paused state says so. */
   private shutdown = false;
   /** The step in flight, or waiting to be retried, is part of a chapter in progress: a pause at the end of the chapter does not cut its wait. */
@@ -1000,6 +1002,17 @@ export class AutopilotRun {
     this.controller.abort(abortError("Paused because the server is stopping."));
   }
 
+  /**
+   * Pause at the first safe moment: the AI calls in flight are let to answer and their replies are saved, no other call starts, and the step is left as a stop leaves it (it is done again,
+   * with the saved replies given back, by the run that goes on). A wait before a retry ends at once.
+   */
+  stopAfterCall(): void {
+    this.shutdown = false;
+    this.stopRequested = true;
+    this.callBoundary = true;
+    this.waiting?.abort();
+  }
+
   /** Finish and save the current step, then pause. A wait before a retry ends at once. */
   stopAfterStep(): void {
     this.shutdown = false;
@@ -1028,6 +1041,7 @@ export class AutopilotRun {
     const waiting = this.stopRequested || this.chapterStopRequested;
     this.stopRequested = false;
     this.chapterStopRequested = false;
+    this.callBoundary = false;
     return waiting;
   }
 
@@ -1671,6 +1685,17 @@ export class AutopilotRun {
             throw error;
           }
           stepController.signal.throwIfAborted();
+          // The first safe moment of a pause after the call: the calls in flight answer and are saved, and this one, and every other, is not made.
+          if (this.callBoundary) {
+            while (inFlight.size > 0 && !stepController.signal.aborted) await new Promise<void>((resolve) => setTimeout(resolve, 20));
+            try {
+              await stepJournal.settle();
+            } catch (error) {
+              if (error && typeof error === "object") storeFailures.add(error);
+            }
+            if (!this.controller.signal.aborted) this.controller.abort(abortError("Paused after the call in flight."));
+            stepController.signal.throwIfAborted();
+          }
           // A call made again after a process died before its reply was saved, or after a stop left it on its way: it may be billed twice.
           if ((firstExecution && !answered) || abandonedBefore.has(identity.requestId)) {
             uncertain.push({ requestId: identity.requestId, label: request.label });

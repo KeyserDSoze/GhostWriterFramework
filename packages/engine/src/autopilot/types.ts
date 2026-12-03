@@ -1632,10 +1632,11 @@ export interface AutopilotProgress {
 export type AutopilotPausePending = "after-step" | "after-chapter";
 
 /**
- * How a run is asked to pause: `now` abandons the request in flight; `after-step` lets the step finish and save, then pauses;
- * `after-chapter` goes on to the end of the chapter in progress (its closing and its publishing included), then pauses.
+ * How a run is asked to pause: `now` abandons the request in flight; `after-call` stops at the first safe moment, when the AI call in flight has answered (and is saved) and before any other
+ * starts, so that the run that goes on asks again nothing it already has; `after-step` lets the step finish and save, then pauses;
+ * `after-chapter` goes on to the end of the chapter in progress (its closing and its publishing included), then pauses. A pause after the call that waits is shown as a pause after the step.
  */
-export type AutopilotPauseMode = "now" | AutopilotPausePending;
+export type AutopilotPauseMode = "now" | "after-call" | AutopilotPausePending;
 
 /** What bounds one run. Not saved: it is for this run only. A value that is not a whole number above zero is no limit. */
 export interface AutopilotRunLimits {

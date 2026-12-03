@@ -355,7 +355,7 @@ export class AutopilotSession {
   /** The summary of a state as a client of this session sees it: with the pause that waits, the limits of the run, the retry it waits for, and where the book is published. */
   private summarize(state: AutopilotState): AutopilotStateSummary {
     const runtime = this.run?.runtime();
-    const waiting: AutopilotPausePending | null = this.pendingPause === "after-step" || this.pendingPause === "after-chapter" ? this.pendingPause : null;
+    const waiting: AutopilotPausePending | null = this.pendingPause === "after-step" || this.pendingPause === "after-call" ? "after-step" : this.pendingPause === "after-chapter" ? this.pendingPause : null;
     const summary = summarizeAutopilotState(state, {
       pausePending: runtime ? runtime.pausePending : this.starting ? waiting : null,
       limits: runtime?.limits ?? null,
@@ -510,7 +510,8 @@ export class AutopilotSession {
     if (pause === "now") {
       if (shutdown) run.stopForShutdown();
       else run.stop();
-    } else if (pause === "after-step") run.stopAfterStep();
+    } else if (pause === "after-call") run.stopAfterCall();
+    else if (pause === "after-step") run.stopAfterStep();
     else if (pause === "after-chapter") run.stopAfterChapter();
     await started;
   }
@@ -523,11 +524,12 @@ export class AutopilotSession {
    * pauses nothing and answers `false` (a host whose author paused then calls `forgetStopCause`).
    */
   pause(mode: AutopilotPauseMode = "after-step"): boolean {
-    const asked: AutopilotPauseMode = mode === "now" || mode === "after-chapter" ? mode : "after-step";
+    const asked: AutopilotPauseMode = mode === "now" || mode === "after-call" || mode === "after-chapter" ? mode : "after-step";
     const run = this.run;
     if (run) {
       const before = run.pausePending;
       if (asked === "now") run.stop();
+      else if (asked === "after-call") run.stopAfterCall();
       else if (asked === "after-chapter") run.stopAfterChapter();
       else run.stopAfterStep();
       if (run.pausePending !== before) this.announcePause(run);
@@ -535,7 +537,7 @@ export class AutopilotSession {
     }
     if (!this.starting) return false;
     const strictest = (left: AutopilotPauseMode | null, right: AutopilotPauseMode): AutopilotPauseMode => {
-      const rank = { "after-chapter": 1, "after-step": 2, now: 3 };
+      const rank = { "after-chapter": 1, "after-step": 2, "after-call": 3, now: 4 };
       return left && rank[left] > rank[right] ? left : right;
     };
     this.pendingPause = strictest(this.pendingPause, asked);

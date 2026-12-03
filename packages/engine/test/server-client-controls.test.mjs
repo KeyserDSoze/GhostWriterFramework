@@ -42,13 +42,13 @@ const OPTIONS = "PUT /api/v1/books/my-book/autopilot/options";
 // ─── Q4: pause, limits and options through the client ───────────────────────
 
 test("pauseAutopilot sends every mode, among them the pause at the end of the chapter and the cancel of a pause that is waiting", async () => {
-  assert.deepEqual([...PAUSE_AUTOPILOT_MODES], ["now", "after-step", "after-chapter", "cancel"], "the modes a server accepts, in one list");
+  assert.deepEqual([...PAUSE_AUTOPILOT_MODES], ["now", "after-call", "after-step", "after-chapter", "cancel"], "the modes a server accepts, in one list");
   const server = fakeServer({ [PAUSE]: () => Response.json(snapshot()) });
   const answers = [];
   for (const mode of PAUSE_AUTOPILOT_MODES) answers.push(await client(server).pauseAutopilot("my-book", mode));
-  assert.deepEqual(server.log.map((entry) => [entry.method, entry.path, entry.body]), ["now", "after-step", "after-chapter", "cancel"].map((mode) => ["POST", "/api/v1/books/my-book/autopilot/pause", { mode }]));
+  assert.deepEqual(server.log.map((entry) => [entry.method, entry.path, entry.body]), ["now", "after-call", "after-step", "after-chapter", "cancel"].map((mode) => ["POST", "/api/v1/books/my-book/autopilot/pause", { mode }]));
   assert.ok(server.log.every((entry) => entry.authorization === "Bearer nrs_me" && entry.contentType === "application/json"));
-  assert.equal(answers[2].summary.pausePending, "after-chapter", "the answer is the snapshot, with its summary");
+  assert.equal(answers[3].summary.pausePending, "after-chapter", "the answer is the snapshot, with its summary");
   assert.deepEqual(answers[0], snapshot(), "and nothing is taken out of it");
 });
 
