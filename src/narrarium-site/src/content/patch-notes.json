@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.168.14",
+    "date": "2026-12-03",
+    "en": {
+      "title": "Choose your own colours: Settings › Appearance",
+      "summary": "Pick a primary and a secondary colour for the app, for your whole account or only for this device. The light and the dark theme stay.",
+      "changes": [
+        "New page, Settings › Appearance (and in the menu): choose a primary colour (buttons, links and the focus ring) and a secondary colour (what is selected, hovered or highlighted) with a colour picker: sliders for hue, saturation and lightness, a hex code, twelve ready-made colours and the system picker.",
+        "Any colour works. The app moves only the lightness of a colour, and only as much as it must, so that text stays readable in the light and in the dark theme (a pale yellow is shown as a darker olive in the light theme, a dark blue lighter in the dark one). A preview shows both themes before you apply, and says when a colour is shown differently from the one you chose.",
+        "Where the colours apply: «Default colours», «My account's colours» (saved with your settings: every device of your account) or «Colours for this device only» (kept only in this browser, never synced). You can go back to the default whenever you want.",
+        "The colours are on the page from the first moment, with no flash of the default ones, and the loading screen wears them too. Error, success and annotation colours do not change."
+      ]
+    },
+    "it": {
+      "title": "Scegli i tuoi colori: Impostazioni › Aspetto",
+      "summary": "Scegli un colore primario e uno secondario per l'app, per tutto il tuo account o solo per questo dispositivo. Il tema chiaro e quello scuro restano.",
+      "changes": [
+        "Nuova pagina, Impostazioni › Aspetto (e nel menu): scegli un colore primario (pulsanti, link e anello del focus) e un colore secondario (ciò che è selezionato, in hover o evidenziato) con un selettore: cursori per tinta, saturazione e luminosità, un codice esadecimale, dodici colori già pronti e il selettore di sistema.",
+        "Qualsiasi colore va bene. L'app sposta solo la luminosità di un colore, e solo quanto serve, perché il testo resti leggibile nel tema chiaro e in quello scuro (un giallo pallido nel tema chiaro è mostrato come un oliva più scuro, un blu scuro nel tema scuro più chiaro). Un'anteprima mostra i due temi prima di applicare, e dice quando un colore è mostrato diverso da quello che hai scelto.",
+        "Dove valgono i colori: «Colori predefiniti», «I colori del mio account» (salvati con le tue impostazioni: ogni dispositivo del tuo account) oppure «Colori solo per questo dispositivo» (tenuti solo in questo browser, mai sincronizzati). Puoi tornare ai colori predefiniti quando vuoi.",
+        "I colori sono sulla pagina fin dal primo istante, senza il lampo di quelli predefiniti, e li indossa anche la schermata di caricamento. I colori di errore, di successo e delle annotazioni non cambiano."
+      ]
+    }
+  },
+  {
     "version": "0.168.13",
     "date": "2026-12-03",
     "en": {

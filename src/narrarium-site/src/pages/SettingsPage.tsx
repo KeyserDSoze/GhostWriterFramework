@@ -6,7 +6,7 @@ import { DEFAULT_MAX_INPUT_TOKENS } from "@/assistant/promptBudget";
 import { formatMoney } from "@/costs/money";
 import { useTranslation } from "react-i18next";
 import "@/i18n/pwaUpdate";
-import { ArrowRight, Bot, Smartphone, ChevronRight, Cloud, CloudOff, Coins, Download, Gauge, Github, Highlighter, Loader2, Mic, Plug, Plus, Route, Search, Server, Trash2, Volume2, Wand2 } from "lucide-react";
+import { ArrowRight, Bot, Smartphone, ChevronRight, Cloud, CloudOff, Coins, Download, Gauge, Github, Highlighter, Loader2, Mic, Palette, Plug, Plus, Route, Search, Server, Trash2, Volume2, Wand2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,6 +56,7 @@ import "@/i18n/costs";
 import { AnnotationTagsSettingsBody } from "@/components/settings/AnnotationTagsSettingsBody";
 import "@/i18n/annotations";
 import "@/i18n/settings";
+import "@/i18n/appearance";
 
 /** How long the bar of the settings says that a save is done before it goes away. */
 const SAVED_NOTICE_MS = 4000;
@@ -216,7 +217,7 @@ export function SettingsPage() {
   const sectionMeta = settingsSectionMeta(t, section);
   const busy = saving || isSaving;
   const barState = busy ? "saving" : saveError ? "failed" : changed ? "unsaved" : "saved";
-  const showBar = section !== "home" && section !== "app" && (changed || busy || Boolean(saveError) || justSaved);
+  const showBar = section !== "home" && section !== "app" && section !== "appearance" && (changed || busy || Boolean(saveError) || justSaved);
 
   return (
     <div ref={setColumn} className="mx-auto max-w-5xl space-y-6">
@@ -239,7 +240,7 @@ export function SettingsPage() {
             {t("settings.syncFromDrive")}
           </Button>}
           <Button asChild variant="outline" size="sm"><Link to="/app/account-sync">{t("nav.accountSync")}</Link></Button>
-          {section !== "home" && section !== "app" && (
+          {section !== "home" && section !== "app" && section !== "appearance" && (
             <Button size="sm" onClick={() => void handleSave()} disabled={isSaving || brokenRoutes.length > 0 || Boolean(offlineConflict)}>
               {isSaving ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
               {t("settings.save")}
@@ -274,6 +275,7 @@ export function SettingsPage() {
           <SettingsCard href="/app/settings/server" title={t("personalServer.title")} description={t("personalServer.description")} icon={<Server className="h-5 w-5" />} />
           <SettingsCard href="/app/settings/costs" title={t("settings.costSettings.title")} description={t("settings.costSettings.description")} icon={<Coins className="h-5 w-5" />} />
           <SettingsCard href="/app/settings/annotations" title={t("annotations.settings.cardTitle")} description={t("annotations.settings.cardDescription")} icon={<Highlighter className="h-5 w-5" />} />
+          <SettingsCard href="/app/settings/appearance" title={t("nav.appearance")} description={t("appearance.description")} icon={<Palette className="h-5 w-5" />} />
           <SettingsCard href="/app/settings/app" title={t("pwaUpdate.title")} description={t("pwaUpdate.description")} icon={<Smartphone className="h-5 w-5" />} />
         </div>
       ) : section === "ai-integrations" ? (
@@ -351,6 +353,8 @@ export function SettingsPage() {
         </fieldset>
       ) : section === "app" ? (
         <Section title={t("pwaUpdate.title")} description={t("pwaUpdate.description")} icon={<Smartphone className="h-4 w-4 shrink-0" />} defaultOpen><Suspense fallback={<Loader2 className="h-4 w-4 animate-spin" aria-label={t("common.loading")} />}><AppUpdateSettingsBody /></Suspense></Section>
+      ) : section === "appearance" ? (
+        <Section title={t("nav.appearance")} description={t("appearance.description")} icon={<Palette className="h-4 w-4 shrink-0" />} defaultOpen><Suspense fallback={<Loader2 className="h-4 w-4 animate-spin" aria-label={t("common.loading")} />}><AppearanceSettingsBody /></Suspense></Section>
       ) : section === "annotations" ? (
         <Section title={t("annotations.settings.cardTitle")} description={t("annotations.settings.cardDescription")} icon={<Highlighter className="h-4 w-4 shrink-0" />} defaultOpen><AnnotationTagsSettingsBody settings={settings} patchSettings={patchSettings} /></Section>
       ) : (
@@ -371,8 +375,10 @@ export function SettingsPage() {
 
 /** «App and updates» travels apart: it is opened rarely, and what it needs of the service worker is not part of the other settings. */
 const AppUpdateSettingsBody = lazy(() => import("@/components/pwa/AppUpdateSettingsBody").then((module) => ({ default: module.AppUpdateSettingsBody })));
+/** The colours of the app, their picker and their preview travel apart too: the page of a setting that is chosen once. */
+const AppearanceSettingsBody = lazy(() => import("@/components/settings/AppearanceSettingsBody").then((module) => ({ default: module.AppearanceSettingsBody })));
 
-function currentSettingsSection(pathname: string): "home" | "ai-integrations" | "ai-router" | "deep-search" | "tools" | "github" | "speech" | "repository" | "server" | "costs" | "annotations" | "app" {
+function currentSettingsSection(pathname: string): "home" | "ai-integrations" | "ai-router" | "deep-search" | "tools" | "github" | "speech" | "repository" | "server" | "costs" | "annotations" | "appearance" | "app" {
   if (/\/app\/settings\/ai-integrations$/.test(pathname)) return "ai-integrations";
   if (/\/app\/settings\/ai-router$/.test(pathname)) return "ai-router";
   if (/\/app\/settings\/deep-search$/.test(pathname)) return "deep-search";
@@ -383,6 +389,7 @@ function currentSettingsSection(pathname: string): "home" | "ai-integrations" | 
   if (/\/app\/settings\/server$/.test(pathname)) return "server";
   if (/\/app\/settings\/costs$/.test(pathname)) return "costs";
   if (/\/app\/settings\/annotations$/.test(pathname)) return "annotations";
+  if (/\/app\/settings\/appearance$/.test(pathname)) return "appearance";
   if (/\/app\/settings\/app$/.test(pathname)) return "app";
   return "home";
 }
@@ -398,6 +405,7 @@ function settingsSectionMeta(t: ReturnType<typeof useTranslation>["t"], section:
   if (section === "server") return { title: t("personalServer.title"), description: t("personalServer.description") };
   if (section === "costs") return { title: t("settings.costSettings.title"), description: t("settings.costSettings.description") };
   if (section === "app") return { title: t("pwaUpdate.title"), description: t("pwaUpdate.description") };
+  if (section === "appearance") return { title: t("nav.appearance"), description: t("appearance.description") };
   if (section === "annotations") return { title: t("annotations.settings.cardTitle"), description: t("annotations.settings.cardDescription") };
   return { title: t("settings.title"), description: t("settings.description") };
 }

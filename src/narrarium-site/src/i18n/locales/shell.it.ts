@@ -20,6 +20,7 @@ const shellIt = {
   nav: {
     annotations: "Annotazioni",
     annotationTags: "Etichette delle annotazioni",
+    appearance: "Aspetto",
     bookAnnotations: "Appunti",
   },
   shell: {

@@ -62,6 +62,7 @@ describe("Settings home", () => {
       "/app/settings/server",
       "/app/settings/costs",
       "/app/settings/annotations",
+      "/app/settings/appearance",
       "/app/settings/app",
     ]);
   });

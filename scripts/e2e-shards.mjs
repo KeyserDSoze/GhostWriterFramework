@@ -62,6 +62,8 @@ export const E2E_SECONDS = {
   "e2e/saga-written-volume.spec.ts": 30,
   "e2e/resolve-proposals.spec.ts": 50,
   "e2e/boot-splash.spec.ts": 40,
+  "e2e/appearance-first-paint.spec.ts": 30,
+  "e2e/appearance-settings.spec.ts": 30,
 };
 export const DEFAULT_SECONDS = 15;
 

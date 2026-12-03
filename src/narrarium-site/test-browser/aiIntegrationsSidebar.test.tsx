@@ -23,6 +23,7 @@ const SETTINGS_ENTRIES = [
   "/app/settings/server",
   "/app/settings/costs",
   "/app/settings/annotations",
+  "/app/settings/appearance",
   "/app/settings/app",
 ];
 
