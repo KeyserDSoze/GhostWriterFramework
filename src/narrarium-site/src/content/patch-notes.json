@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.168.13",
+    "date": "2026-12-03",
+    "en": {
+      "title": "The proposals of a review reach GitHub, so your other devices see them",
+      "summary": "A review of the Synopsis (and every editorial run) is now published to GitHub when it ends, instead of staying on the device that ran it.",
+      "changes": [
+        "Fixed: the proposals of an editorial run (the review of the Synopsis with the chapters side by side, a design, a rewrite) stayed in the working copy of the browser that ran it, because an editorial run closes no chapter and the default was to publish only when a chapter closes. On another device the book looked up to date and the proposals were not there. Now the run publishes to GitHub when it ends; with «Every step» it does after each step, and with «Never» it still publishes nothing.",
+        "If the proposals cannot be published (this browser has no GitHub credential for the book, it is offline, or GitHub refuses) the run's activity says so in words, and «Sync» in the top bar publishes them whenever you want. A review you already ran on a device is published by one «Sync» there.",
+        "«Resolve with the Director» (and with the Director and the Brainstormer) also publishes what it decided, and its result says whether it reached GitHub.",
+        "Personal server 0.1.52: the same for a book the server runs when it publishes by chapter (by step it already did)."
+      ]
+    },
+    "it": {
+      "title": "Le proposte di una revisione arrivano su GitHub, così le vedono gli altri tuoi dispositivi",
+      "summary": "Una revisione della Sinossi (e ogni giro editoriale) ora viene pubblicata su GitHub quando finisce, invece di restare sul dispositivo che l'ha fatta.",
+      "changes": [
+        "Corretto: le proposte di un giro editoriale (la revisione della Sinossi con i capitoli a confronto, una progettazione, una riscrittura) restavano nella copia di lavoro del browser che le aveva fatte, perché un giro editoriale non chiude nessun capitolo e il predefinito era pubblicare solo quando si chiude un capitolo. Su un altro dispositivo il libro sembrava aggiornato e le proposte non c'erano. Ora il giro pubblica su GitHub quando finisce; con «Ogni passo» lo fa dopo ogni passo, e con «Mai» continua a non pubblicare niente.",
+        "Se le proposte non si possono pubblicare (questo browser non ha una credenziale GitHub per il libro, è offline, o GitHub rifiuta) l'attività del giro lo dice a parole, e «Sincronizza» nella barra in alto le pubblica quando vuoi. Una revisione che hai già fatto su un dispositivo si pubblica con un solo «Sincronizza» lì.",
+        "«Risolvi con il Direttore» (e con Direttore e Brainstormer) pubblica anche ciò che ha deciso, e il suo risultato dice se è arrivato su GitHub.",
+        "Server personale 0.1.52: lo stesso per un libro che gira sul server quando pubblica a capitolo (a passo lo faceva già)."
+      ]
+    }
+  },
+  {
     "version": "0.168.12",
     "date": "2026-12-03",
     "en": {
