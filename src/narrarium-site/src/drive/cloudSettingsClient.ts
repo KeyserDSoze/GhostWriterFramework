@@ -1,3 +1,4 @@
+import { sanitizePalette } from "@/theme/palette";
 import { CHAT_CAPABILITIES, CONTEXT_THRESHOLD_MAX, CONTEXT_THRESHOLD_MIN, DEFAULT_CONTEXT_COMPACTION, DEFAULT_SETTINGS, type AIIntegration, type AppSettings, type ChatCapability, type ChatModel, type ContextCompactionSettings, type CustomAction, type RoutingTarget } from "@/types/settings";
 import type { AuthProvider } from "@/store/authStore";
 import { BROWSER_ROUTING_ID, sanitizeTaskRouting } from "@/assistant/router";
@@ -380,10 +381,7 @@ export function migrateSettingsWithDiagnostics(raw: unknown): { settings: AppSet
     aiIntegrations,
     defaultWritingIntegrationId: aiIntegrations.some((entry) => entry.id === source.defaultWritingIntegrationId) ? source.defaultWritingIntegrationId : aiIntegrations[0]?.id,
     defaultReviewIntegrationId: aiIntegrations.some((entry) => entry.id === source.defaultReviewIntegrationId) ? source.defaultReviewIntegrationId : aiIntegrations[0]?.id,
-    ui: {
-      ...DEFAULT_SETTINGS.ui,
-      ...(typeof source.ui === "object" && source.ui ? source.ui : {}),
-    },
+    ui: normalizeUi(source.ui),
     speech: {
       ...DEFAULT_SETTINGS.speech,
       ...(typeof source.speech === "object" && source.speech ? source.speech : {}),
@@ -435,6 +433,14 @@ export function normalizeContextCompaction(raw: unknown): ContextCompactionSetti
     ? Math.min(CONTEXT_THRESHOLD_MAX, Math.max(CONTEXT_THRESHOLD_MIN, Math.round(source.threshold)))
     : DEFAULT_CONTEXT_COMPACTION.threshold;
   return { auto: typeof source.auto === "boolean" ? source.auto : DEFAULT_CONTEXT_COMPACTION.auto, threshold };
+}
+
+/** The interface settings of the account. The colours chosen for the app come from the cloud (or another client): only valid colours are kept, and none at all means the default colours. */
+function normalizeUi(raw: unknown): AppSettings["ui"] {
+  const source = typeof raw === "object" && raw ? (raw as Record<string, unknown>) : {};
+  const { palette: stored, ...rest } = source;
+  const palette = sanitizePalette(stored);
+  return { ...DEFAULT_SETTINGS.ui, ...rest, ...(palette ? { palette } : {}) } as AppSettings["ui"];
 }
 
 function normalizePersonalServer(raw: unknown): AppSettings["personalServer"] {

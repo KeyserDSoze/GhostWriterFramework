@@ -31,6 +31,52 @@
         } catch {}
       })();
     </script>
+    <script id="narrarium-palette-script">
+      // The colours the author chose for the app (Settings › Appearance), kept by the app as the tokens of both themes: put on the page before its first paint, so that nothing shows in
+      // the default colours for a moment. Only the five tokens and only values of the form "H S% L%" are used; the same sheet is written by `paletteCss` (src/theme/palette.ts).
+      (function () {
+        try {
+          var raw = localStorage.getItem("narrarium-palette-css");
+          if (!raw) return;
+          var mirror = JSON.parse(raw);
+          if (!mirror || mirror.v !== 1) return;
+          var names = ["primary", "primary-foreground", "ring", "accent", "accent-foreground"];
+          var triplet = /^\d{1,3}(\.\d{1,2})? \d{1,3}(\.\d{1,2})?% \d{1,3}(\.\d{1,2})?%$/;
+          function clean(tokens) {
+            var kept = {};
+            if (!tokens || typeof tokens !== "object") return kept;
+            for (var index = 0; index < names.length; index += 1) {
+              var value = tokens[names[index]];
+              if (typeof value === "string" && triplet.test(value)) kept[names[index]] = value;
+            }
+            return kept;
+          }
+          function declarations(tokens) {
+            var list = [];
+            for (var index = 0; index < names.length; index += 1) if (tokens[names[index]]) list.push("--" + names[index] + ":" + tokens[names[index]]);
+            return list.join(";");
+          }
+          function boot(tokens) {
+            var list = [];
+            if (tokens.primary) list.push("--boot-primary:" + tokens.primary);
+            if (tokens["primary-foreground"]) list.push("--boot-primary-fg:" + tokens["primary-foreground"]);
+            return list.join(";");
+          }
+          var light = clean(mirror.light);
+          var dark = clean(mirror.dark);
+          var rules = [];
+          if (declarations(light)) rules.push("html:root{" + declarations(light) + "}");
+          if (declarations(dark)) rules.push("html:root.dark{" + declarations(dark) + "}");
+          if (boot(light)) rules.push("html #boot-splash{" + boot(light) + "}");
+          if (boot(dark)) rules.push("html:root.dark #boot-splash{" + boot(dark) + "}");
+          if (!rules.length) return;
+          var style = document.createElement("style");
+          style.id = "narrarium-palette";
+          style.textContent = rules.join("");
+          document.head.appendChild(style);
+        } catch (error) {}
+      })();
+    </script>
   </head>
   <body>
     %NARRARIUM_BOOT_SPLASH%

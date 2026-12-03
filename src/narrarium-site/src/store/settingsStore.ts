@@ -5,6 +5,7 @@ import { SETTINGS_CACHE_SCHEMA_VERSION, assertOfflineSettingsReplacementAllowed 
 import { noteAiSettingsSaved, resetAiSettingsBaseline } from "@/store/aiSettingsBaseline";
 import { adoptRememberedBranches } from "@/branches/memory";
 import { openBook } from "@/branches/openBook";
+import { publishAccountPalette } from "@/theme/accountPalette";
 
 export const CLOUD_SETTINGS_SOURCE_SCHEMA_VERSION = 1;
 export const LOCAL_SETTINGS_SOURCE_SCHEMA_VERSION = 1;
@@ -103,3 +104,7 @@ export const useSettingsStore = create<SettingsState>()(
     },
   ),
 );
+
+// The page wears the colours the account chose (`@/theme/paletteStore`), and it starts before this store is loaded: what the store holds of them is told to a small module that is.
+publishAccountPalette(useSettingsStore.getState().settings.ui?.palette, useSettingsStore.getState().cloudLoaded);
+useSettingsStore.subscribe((state) => publishAccountPalette(state.settings.ui?.palette, state.cloudLoaded));

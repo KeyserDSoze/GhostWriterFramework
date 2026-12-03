@@ -859,6 +859,8 @@ export interface AppSettings {
   ui: {
     language: "en" | "it";
     theme: "light" | "dark" | "system";
+    /** The colours the author chose for the app, for every device of the account (Settings › Appearance): `#rrggbb`. Absent: the default colours. A device can have its own (`@/theme/paletteStore`). */
+    palette?: { primary?: string; secondary?: string };
   };
   speech: SpeechSettings;
   repository: RepositorySettings;
