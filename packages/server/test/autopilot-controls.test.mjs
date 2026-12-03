@@ -152,6 +152,24 @@ test("S4-1: `cancel` takes back the pause that waits (after the chapter or after
   }
 });
 
+test("`after-call` pauses at the first safe moment: it is told as a pause after the step, it is not weakened by a milder one, and `cancel` takes it back", async () => {
+  const ai = holdingAi();
+  try {
+    await withServer(async (_server, client) => {
+      await startHeld(client, ai);
+      assert.equal((await client.pauseAutopilot("b", "after-call")).summary.pausePending, "after-step");
+      assert.equal((await client.pauseAutopilot("b", "after-chapter")).summary.pausePending, "after-step", "a pause after the chapter does not weaken it");
+      assert.equal((await client.pauseAutopilot("b", "cancel")).summary.pausePending, null, "and cancel takes it back");
+      assert.equal((await client.pauseAutopilot("b", "after-call")).summary.pausePending, "after-step");
+      ai.release();
+      const done = await finished(client, "b");
+      assert.equal(done.state.status, "paused");
+    }, { ai });
+  } finally {
+    ai.release();
+  }
+});
+
 test("S4-1: no mode means `after-step`; the stricter pause stays when a milder one follows", async () => {
   const ai = holdingAi();
   try {

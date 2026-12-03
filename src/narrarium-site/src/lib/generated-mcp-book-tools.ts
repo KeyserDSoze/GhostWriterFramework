@@ -1644,7 +1644,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "autopilot_pause",
     "permission": "run",
     "title": "Pause the autopilot",
-    "description": "Asks the book's autopilot to pause: `after-step` (the default: the step in flight finishes and is saved, then it pauses), `after-chapter` (it goes on to the end of the chapter in progress, then pauses), `now` (the request in flight is abandoned) or `cancel` (take back a pause that is still waiting). Answers the autopilot's status; with nothing to pause it changes nothing.",
+    "description": "Asks the book's autopilot to pause: `after-call` (the first safe moment: the request in flight to the model is answered and its reply saved, nothing else is asked, then it pauses), `after-step` (the default: the step in flight finishes and is saved, then it pauses), `after-chapter` (it goes on to the end of the chapter in progress, then pauses), `now` (the request in flight is abandoned) or `cancel` (take back a pause that is still waiting). Answers the autopilot's status; with nothing to pause it changes nothing.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
