@@ -138,20 +138,21 @@ describe("the quality targets of the run", () => {
     for (const criterion of ["engagement", "voice", "clarity", "rhythm", "dialogue", "show_dont_tell", "emotion", "consistency", "constitution"]) {
       expect(within(group).getByLabelText(t(`editorialRuns.criterion.${criterion}`))).toBeInTheDocument();
     }
-    // The targets are chosen from a list of 1 to 10, the first entry being «none» (the default for the score).
+    // The targets are chosen from a list from 1 to 10 in steps of half a mark (the Director scores with halves), the first entry being «none» (the default for the score).
+    const marks = ["1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9", "9.5", "10"];
     const score = field(t("editorialRuns.dialog.targets.score")) as unknown as HTMLSelectElement;
     const voice = within(group).getByLabelText(t("editorialRuns.criterion.voice")) as HTMLSelectElement;
     expect(score.tagName).toBe("SELECT");
-    expect([...score.options].map((option) => option.value)).toEqual(["", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-    expect([...voice.options].map((option) => option.textContent)).toEqual([t("editorialRuns.dialog.targets.none"), "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    expect([...score.options].map((option) => option.value)).toEqual(["", ...marks]);
+    expect([...voice.options].map((option) => option.textContent)).toEqual([t("editorialRuns.dialog.targets.none"), ...marks]);
     expect(voice).toHaveValue("");
     type(score, "9");
-    type(voice, "7");
+    type(voice, "7.5");
     type(within(group).getByLabelText(t("editorialRuns.criterion.show_dont_tell")), "6");
     expect(startButton()).toBeEnabled();
     fireEvent.click(startButton());
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    expect(onStart.mock.calls[0][0].targets).toEqual({ score: 9, criteria: { voice: 7, show_dont_tell: 6 } });
+    expect(onStart.mock.calls[0][0].targets).toEqual({ score: 9, criteria: { voice: 7.5, show_dont_tell: 6 } });
 
     // A design's rubric is another; a review of the whole book reads summaries with no rubric: only the vote.
     fireEvent.click(presetRadio("chapter-design"));
@@ -159,6 +160,23 @@ describe("the quality targets of the run", () => {
     fireEvent.click(presetRadio("book-review"));
     expect(screen.queryByRole("group", { name: t("editorialRuns.dialog.targets.criteria") })).toBeNull();
     expect(screen.getByText(t("editorialRuns.dialog.targets.noRubric"))).toBeInTheDocument();
+  });
+
+  it("shows the half marks with the decimal sign of the language but keeps the value a number the engine reads; the rounds stay whole numbers", async () => {
+    await act(async () => { await i18n.changeLanguage("it"); });
+    const { onStart } = show();
+    fireEvent.click(presetRadio("chapter-writing"));
+    type(screen.getByLabelText(t("editorialRuns.dialog.scope.chapter")), "1");
+    const score = field(t("editorialRuns.dialog.targets.score")) as unknown as HTMLSelectElement;
+    expect([...score.options].map((option) => option.textContent).slice(0, 4)).toEqual([t("editorialRuns.dialog.targets.scorePlaceholder", { score: 8 }), "1", "1,5", "2"]);
+    expect([...score.options].map((option) => option.value).slice(0, 4)).toEqual(["", "1", "1.5", "2"]);
+    type(score, "7.5");
+    expect(score).toHaveValue("7.5");
+    expect([...(field(t("editorialRuns.dialog.rounds.count")) as unknown as HTMLSelectElement).options].map((option) => option.value)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    expect(startButton()).toBeEnabled();
+    fireEvent.click(startButton());
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart.mock.calls[0][0].targets).toEqual({ score: 7.5 });
   });
 
   it("says in words why the engine refused a run whose Brainstormer profile cannot be read", async () => {

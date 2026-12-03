@@ -139,16 +139,24 @@ function TextField({ id, label, value, hint, problem, placeholder, disabled = fa
   );
 }
 
-/** A whole number from `min` to `max` chosen from a list, with a first entry for "none" (the empty value) when `emptyLabel` is given. A value that is not in the list (a saved one) is kept, so that it is seen and refused like any other. */
-function NumberSelect({ id, label, value, min, max, emptyLabel, hint, problem, disabled = false, onChange }: { id: string; label: string; value: string; min: number; max: number; emptyLabel?: string; hint?: string; problem: string | null; disabled?: boolean; onChange: (value: string) => void }) {
-  const numbers = Array.from({ length: max - min + 1 }, (_unused, index) => String(min + index));
-  const extra = value.trim() !== "" && !numbers.includes(value.trim()) ? value.trim() : null;
+/**
+ * A number from `min` to `max` chosen from a list (whole numbers, or in steps of `step`: half marks for a vote), with a first entry for "none" (the empty value) when `emptyLabel`
+ * is given. The value is always written with a point (what the engine reads); the entries show the decimal sign of the language. A value that is not in the list (a saved one) is
+ * kept, so that it is seen and refused like any other.
+ */
+function NumberSelect({ id, label, value, min, max, step = 1, emptyLabel, hint, problem, disabled = false, onChange }: { id: string; label: string; value: string; min: number; max: number; step?: number; emptyLabel?: string; hint?: string; problem: string | null; disabled?: boolean; onChange: (value: string) => void }) {
+  const { i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language || "en";
+  const numbers = Array.from({ length: Math.floor((max - min) / step + 1e-9) + 1 }, (_unused, index) => String(min + index * step));
+  const shown = (number: string) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(number));
+  const typed = value.trim().replace(",", ".");
+  const extra = typed !== "" && !numbers.includes(typed) ? value.trim() : null;
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
       <select
         id={id}
-        value={extra ?? (value.trim() === "" && emptyLabel === undefined ? String(min) : value.trim())}
+        value={extra ?? (typed === "" && emptyLabel === undefined ? String(min) : typed)}
         disabled={disabled}
         aria-invalid={problem ? true : undefined}
         aria-describedby={describedBy(hint && `${id}-hint`, problem && `${id}-problem`)}
@@ -157,7 +165,7 @@ function NumberSelect({ id, label, value, min, max, emptyLabel, hint, problem, d
       >
         {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
         {extra !== null && <option value={extra}>{extra}</option>}
-        {numbers.map((number) => <option key={number} value={number}>{number}</option>)}
+        {numbers.map((number) => <option key={number} value={number}>{shown(number)}</option>)}
       </select>
       {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
       <Problem id={`${id}-problem`} text={problem} />
@@ -513,7 +521,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
           <Section legend={t("editorialRuns.dialog.targets.legend")}>
             <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.targets.hint")}</p>
             <div className="sm:max-w-sm">
-              <NumberSelect id={`${uid}-target-score`} label={t("editorialRuns.dialog.targets.score")} value={form.targetScore} min={1} max={10} emptyLabel={t("editorialRuns.dialog.targets.scorePlaceholder", { score: resolved.config.targets.score })} hint={t("editorialRuns.dialog.targets.scoreHint")} problem={targetProblem("targetScore")} onChange={(value) => change({ targetScore: value })} />
+              <NumberSelect id={`${uid}-target-score`} label={t("editorialRuns.dialog.targets.score")} value={form.targetScore} min={1} max={10} step={0.5} emptyLabel={t("editorialRuns.dialog.targets.scorePlaceholder", { score: resolved.config.targets.score })} hint={t("editorialRuns.dialog.targets.scoreHint")} problem={targetProblem("targetScore")} onChange={(value) => change({ targetScore: value })} />
             </div>
             {rubric.length > 0 ? (
               <fieldset data-editorial-criteria-targets="" className="min-w-0 space-y-1">
@@ -528,6 +536,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                       value={form.criteriaTargets[criterion] ?? ""}
                       min={1}
                       max={10}
+                      step={0.5}
                       emptyLabel={t("editorialRuns.dialog.targets.none")}
                       problem={criterionProblem(criterion)}
                       onChange={(value) => change({ criteriaTargets: { ...form.criteriaTargets, [criterion]: value } })}
