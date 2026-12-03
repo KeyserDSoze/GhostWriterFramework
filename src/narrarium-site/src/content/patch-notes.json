@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.168.9",
+    "date": "2026-12-03",
+    "en": {
+      "title": "After an editorial run: a link to the Studio and «Resolve» with the Director",
+      "summary": "When the autopilot pauses because an editorial run is over, you can go straight to the Studio, or have the Director decide the proposals for you.",
+      "changes": [
+        "Autopilot: the card «Proposals to decide» (shown when the autopilot is paused because an editorial run is over) has «Open the Studio», and the same link is in the «More» menu of the quick bar and in the floating actions at the bottom right.",
+        "«Resolve with the Director»: for each proposal of the Synopsis that waits, the Director compares the entry and the proposal without knowing which is which, and chooses; the choice goes through the same checks as yours, and the book records that the Director decided it. «Resolve with Director and Brainstormer» does the same, and when the Director says that neither is right as it is, the Director and the Brainstormer make a version from both, which the Director adopts only if it is valid.",
+        "«Do the same for all the next rounds»: from now on what the autopilot does with what already exists becomes «the Director decides», and the queued runs you had left to yourself are decided by the Director (never those on consolidated units). Decisions you locked, frozen chapters and deletions always stay for you, and every proposal gets its outcome and the Director's reason. Only proposals of the Synopsis are resolved; those of Scripts and prose stay in the Studio.",
+        "Personal server 0.1.51: it does the work on its own copy of the book (you can close the dialog and come back); an older server asks to be updated."
+      ]
+    },
+    "it": {
+      "title": "Dopo un giro editoriale: un link allo Studio e «Risolvi» con il Direttore",
+      "summary": "Quando l'autopilot si ferma perché un giro editoriale è finito, puoi andare dritto allo Studio, oppure far decidere le proposte al Direttore.",
+      "changes": [
+        "Autopilot: la scheda «Proposte da decidere» (compare quando l'autopilot è in pausa perché un giro editoriale è finito) ha «Apri lo Studio», e lo stesso link è nel menu «Altro» della barra veloce e nelle azioni flottanti in basso a destra.",
+        "«Risolvi con il Direttore»: per ogni proposta della Sinossi in attesa, il Direttore confronta la voce e la proposta senza sapere quale è quale, e sceglie; la scelta passa dagli stessi controlli che farei tu, e il libro registra che l'ha decisa il Direttore. «Risolvi con Direttore e Brainstormer» fa lo stesso, e quando il Direttore dice che nessuna delle due va bene così com'è, il Direttore e il Brainstormer ne fanno una nuova da entrambe, che il Direttore adotta solo se è valida.",
+        "«Fai così anche per tutti i prossimi giri»: da ora ciò che l'autopilot fa con ciò che esiste già diventa «decide il Direttore», e i giri in coda che avevi lasciato a te li decide il Direttore (mai quelli su unità consolidate). Le decisioni che hai bloccato, i capitoli congelati e le cancellazioni restano sempre a te, e ogni proposta ha il suo esito e il motivo del Direttore. Si risolvono solo le proposte della Sinossi; quelle di Script e prosa restano nello Studio.",
+        "Server personale 0.1.51: fa il lavoro sulla sua copia del libro (puoi chiudere la finestra e tornare); un server più vecchio chiede di essere aggiornato."
+      ]
+    }
+  },
+  {
     "version": "0.168.8",
     "date": "2026-12-03",
     "en": {
