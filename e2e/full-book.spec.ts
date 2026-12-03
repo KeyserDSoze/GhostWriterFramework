@@ -319,7 +319,7 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   await expect(launcher).toBeVisible({ timeout: 30_000 });
   await launcher.getByRole("radio", { name: "Scripts of a chapter", exact: true }).check();
   await launcher.getByLabel("Chapter", { exact: true }).selectOption("1");
-  await launcher.getByLabel("Number of rounds", { exact: true }).fill("2");
+  await launcher.getByLabel("Number of rounds", { exact: true }).selectOption("2");
   await launcher.getByRole("radio", { name: "Exactly this many", exact: true }).check();
   await launcher.getByRole("radio", { name: "Ask me", exact: true }).check();
   expect(await editorialRuns(page), "nothing is created before the confirmation").toEqual([]);
@@ -483,7 +483,7 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   await launcher.getByLabel("How", { exact: true }).selectOption("evaluate");
   await launcher.getByLabel("Chapter", { exact: true }).selectOption("1");
   await expect(launcher.getByLabel("Chapter", { exact: true }).locator("option:checked")).toHaveText(/\(written\)$/);
-  await launcher.getByLabel("Number of rounds", { exact: true }).fill("1");
+  await launcher.getByLabel("Number of rounds", { exact: true }).selectOption("1");
   await launcher.getByRole("radio", { name: "Exactly this many", exact: true }).check();
   await launcher.getByRole("group", { name: "Simulated readers", exact: true }).getByRole("checkbox").first().check();
   asked = ai.asked.length;

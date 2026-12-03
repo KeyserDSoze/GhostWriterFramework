@@ -116,7 +116,7 @@ async function openLauncher(page: Page): Promise<Locator> {
 
 /** One round, exactly; the result left to the author; and no simulated reader in the room. */
 async function oneRoundAskMe(dialog: Locator): Promise<void> {
-  await dialog.getByLabel("Number of rounds", { exact: true }).fill("1");
+  await dialog.getByLabel("Number of rounds", { exact: true }).selectOption("1");
   await dialog.getByRole("radio", { name: "Exactly this many", exact: true }).check();
   await dialog.getByRole("radio", { name: "Ask me", exact: true }).check();
   for (const reader of await dialog.getByRole("group", { name: "Simulated readers", exact: true }).getByRole("checkbox").all()) await expect(reader).not.toBeChecked();

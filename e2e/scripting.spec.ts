@@ -184,7 +184,7 @@ test("a Scripting run started from the Studio's launcher leaves a proposal of th
   await expect(dialog).toBeVisible({ timeout: 30_000 });
   await dialog.getByRole("radio", { name: "Scripts of a chapter", exact: true }).check();
   await dialog.getByLabel("Chapter", { exact: true }).selectOption("1");
-  await dialog.getByLabel("Number of rounds", { exact: true }).fill("1");
+  await dialog.getByLabel("Number of rounds", { exact: true }).selectOption("1");
   await dialog.getByRole("radio", { name: "Exactly this many", exact: true }).check();
   await dialog.locator("[data-editorial-start]").click();
   await expect(dialog, "the run started: the launcher closed").toBeHidden({ timeout: 30_000 });

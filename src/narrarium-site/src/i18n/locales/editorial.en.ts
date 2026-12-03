@@ -257,7 +257,7 @@ const editorialEn = {
         finalHint: "In the last round the Director decides every open proposal, and the final version is made and checked inside that same round: never an extra round.",
         finalNone: "This run makes no version, so there is no final version to decide.",
         readerRounds: "Rounds in which the readers read",
-        readerRoundsHint: "The first rounds, from 0 to {{max}}; empty: every round. One reading per reader per round.",
+        readerRoundsHint: "The first rounds, from 0 to {{max}}; «Every round» is the default. One reading per reader per round.",
         readerRoundsPlaceholder: "Every round",
       },
       participants: {
@@ -328,7 +328,7 @@ const editorialEn = {
         scorePlaceholder: "{{score}} (default)",
         scoreHint: "The Director's vote of the version.",
         criteria: "Targets of the criteria (1–10)",
-        criteriaHint: "Leave a criterion empty for no target.",
+        criteriaHint: "Choose «No target» for a criterion that needs none.",
         none: "No target",
         noRubric: "The readers of this work give one reaction, without a rubric: only the vote can have a target.",
       },

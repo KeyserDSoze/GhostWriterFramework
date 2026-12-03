@@ -138,18 +138,20 @@ describe("the quality targets of the run", () => {
     for (const criterion of ["engagement", "voice", "clarity", "rhythm", "dialogue", "show_dont_tell", "emotion", "consistency", "constitution"]) {
       expect(within(group).getByLabelText(t(`editorialRuns.criterion.${criterion}`))).toBeInTheDocument();
     }
-    type(field(t("editorialRuns.dialog.targets.score")), "8,5");
-    const voice = within(group).getByLabelText(t("editorialRuns.criterion.voice"));
-    type(voice, "12");
-    expect(voice).toHaveAttribute("aria-invalid", "true");
-    expect(voice).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.problems.criterionTarget")));
-    expect(startButton()).toBeDisabled();
+    // The targets are chosen from a list of 1 to 10, the first entry being «none» (the default for the score).
+    const score = field(t("editorialRuns.dialog.targets.score")) as unknown as HTMLSelectElement;
+    const voice = within(group).getByLabelText(t("editorialRuns.criterion.voice")) as HTMLSelectElement;
+    expect(score.tagName).toBe("SELECT");
+    expect([...score.options].map((option) => option.value)).toEqual(["", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    expect([...voice.options].map((option) => option.textContent)).toEqual([t("editorialRuns.dialog.targets.none"), "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    expect(voice).toHaveValue("");
+    type(score, "9");
     type(voice, "7");
-    type(within(group).getByLabelText(t("editorialRuns.criterion.show_dont_tell")), "6.5");
+    type(within(group).getByLabelText(t("editorialRuns.criterion.show_dont_tell")), "6");
     expect(startButton()).toBeEnabled();
     fireEvent.click(startButton());
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    expect(onStart.mock.calls[0][0].targets).toEqual({ score: 8.5, criteria: { voice: 7, show_dont_tell: 6.5 } });
+    expect(onStart.mock.calls[0][0].targets).toEqual({ score: 9, criteria: { voice: 7, show_dont_tell: 6 } });
 
     // A design's rubric is another; a review of the whole book reads summaries with no rubric: only the vote.
     fireEvent.click(presetRadio("chapter-design"));

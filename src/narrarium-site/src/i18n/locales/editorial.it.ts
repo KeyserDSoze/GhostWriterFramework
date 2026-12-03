@@ -257,7 +257,7 @@ const editorialIt = {
         finalHint: "Nell'ultimo turno il Direttore decide ogni proposta aperta, e la versione finale viene fatta e verificata dentro quello stesso turno: mai un turno in più.",
         finalNone: "Questo giro non fa versioni, quindi non c'è una versione finale da decidere.",
         readerRounds: "Turni in cui leggono i lettori",
-        readerRoundsHint: "I primi turni, da 0 a {{max}}; vuoto: tutti i turni. Una lettura per lettore a ogni turno.",
+        readerRoundsHint: "I primi turni, da 0 a {{max}}; «Tutti i turni» è il valore predefinito. Una lettura per lettore a ogni turno.",
         readerRoundsPlaceholder: "Tutti i turni",
       },
       participants: {
@@ -328,7 +328,7 @@ const editorialIt = {
         scorePlaceholder: "{{score}} (predefinito)",
         scoreHint: "Il voto del Direttore alla versione.",
         criteria: "Obiettivi dei criteri (1–10)",
-        criteriaHint: "Lascia vuoto un criterio per non dargli un obiettivo.",
+        criteriaHint: "Scegli «Nessun obiettivo» per un criterio che non ne ha bisogno.",
         none: "Nessun obiettivo",
         noRubric: "I lettori di questo lavoro danno una reazione, senza rubrica: solo il voto può avere un obiettivo.",
       },

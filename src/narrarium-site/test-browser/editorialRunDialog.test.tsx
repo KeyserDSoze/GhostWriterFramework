@@ -90,12 +90,9 @@ describe.each(["en", "it"] as const)("the launcher of an editorial run (%s)", (l
     fireEvent.click(presetRadio("book-review"));
     expect(startButton()).toBeEnabled();
 
-    const rounds = field(t("editorialRuns.dialog.rounds.count"));
-    type(rounds, "11");
-    expect(rounds).toHaveAttribute("aria-invalid", "true");
-    expect(rounds).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.problems.rounds", { min: 1, max: 10 })));
-    expect(startButton()).toBeDisabled();
-    expect(screen.getByText(t("editorialRuns.dialog.problems"))).toBeInTheDocument();
+    // The numbers of a run are chosen from a list, so a number out of range cannot be typed; a saved one that is out of range is kept in the list and refused.
+    const rounds = field(t("editorialRuns.dialog.rounds.count")) as unknown as HTMLSelectElement;
+    expect(optionValues(rounds)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     type(rounds, "2");
     expect(rounds).not.toHaveAttribute("aria-invalid");
     expect(startButton()).toBeEnabled();

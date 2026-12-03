@@ -139,6 +139,32 @@ function TextField({ id, label, value, hint, problem, placeholder, disabled = fa
   );
 }
 
+/** A whole number from `min` to `max` chosen from a list, with a first entry for "none" (the empty value) when `emptyLabel` is given. A value that is not in the list (a saved one) is kept, so that it is seen and refused like any other. */
+function NumberSelect({ id, label, value, min, max, emptyLabel, hint, problem, disabled = false, onChange }: { id: string; label: string; value: string; min: number; max: number; emptyLabel?: string; hint?: string; problem: string | null; disabled?: boolean; onChange: (value: string) => void }) {
+  const numbers = Array.from({ length: max - min + 1 }, (_unused, index) => String(min + index));
+  const extra = value.trim() !== "" && !numbers.includes(value.trim()) ? value.trim() : null;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
+      <select
+        id={id}
+        value={extra ?? (value.trim() === "" && emptyLabel === undefined ? String(min) : value.trim())}
+        disabled={disabled}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={describedBy(hint && `${id}-hint`, problem && `${id}-problem`)}
+        className={FIELD_CLASS}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
+        {extra !== null && <option value={extra}>{extra}</option>}
+        {numbers.map((number) => <option key={number} value={number}>{number}</option>)}
+      </select>
+      {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
+      <Problem id={`${id}-problem`} text={problem} />
+    </div>
+  );
+}
+
 function CheckRow({ id, label, hint, note, checked, disabled = false, onChange }: { id: string; label: string; hint?: string; note?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (
     <div className="flex min-h-11 items-start gap-2 text-sm">
@@ -454,7 +480,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
 
           <Section legend={t("editorialRuns.dialog.rounds.legend")}>
             <div className="grid gap-3 sm:grid-cols-2">
-              <TextField id={`${uid}-rounds`} label={t("editorialRuns.dialog.rounds.count")} value={form.rounds} hint={t("editorialRuns.dialog.rounds.countHint", { max: EDITORIAL_MAX_ROUNDS })} problem={problemOf("rounds")} onChange={(value) => change({ rounds: value })} />
+              <NumberSelect id={`${uid}-rounds`} label={t("editorialRuns.dialog.rounds.count")} value={form.rounds} min={1} max={EDITORIAL_MAX_ROUNDS} hint={t("editorialRuns.dialog.rounds.countHint", { max: EDITORIAL_MAX_ROUNDS })} problem={problemOf("rounds")} onChange={(value) => change({ rounds: value })} />
               <div className="grid gap-2">
                 <RadioCard id={`${uid}-round-up-to`} name={`${uid}-round-mode`} checked={form.roundMode === "up-to"} label={t("editorialRuns.dialog.rounds.upTo")} hint={t("editorialRuns.dialog.rounds.upToHint")} onChange={() => change({ roundMode: "up-to" })} />
                 <RadioCard id={`${uid}-round-exact`} name={`${uid}-round-mode`} checked={form.roundMode === "exact"} label={t("editorialRuns.dialog.rounds.exact")} hint={t("editorialRuns.dialog.rounds.exactHint")} onChange={() => change({ roundMode: "exact" })} />
@@ -469,11 +495,13 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               onChange={(checked) => change({ forceFinalDecision: checked })}
             />
             <div className="sm:max-w-sm">
-              <TextField
+              <NumberSelect
                 id={`${uid}-reader-rounds`}
                 label={t("editorialRuns.dialog.rounds.readerRounds")}
                 value={form.readerRounds}
-                placeholder={t("editorialRuns.dialog.rounds.readerRoundsPlaceholder")}
+                min={0}
+                max={EDITORIAL_MAX_ROUNDS}
+                emptyLabel={t("editorialRuns.dialog.rounds.readerRoundsPlaceholder")}
                 hint={readersOn ? t("editorialRuns.dialog.rounds.readerRoundsHint", { max: EDITORIAL_MAX_ROUNDS }) : t("editorialRuns.dialog.participants.noReaders")}
                 disabled={!readersOn}
                 problem={problemOf("readerRounds")}
@@ -485,7 +513,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
           <Section legend={t("editorialRuns.dialog.targets.legend")}>
             <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.targets.hint")}</p>
             <div className="sm:max-w-sm">
-              <TextField id={`${uid}-target-score`} label={t("editorialRuns.dialog.targets.score")} value={form.targetScore} placeholder={t("editorialRuns.dialog.targets.scorePlaceholder", { score: resolved.config.targets.score })} hint={t("editorialRuns.dialog.targets.scoreHint")} problem={targetProblem("targetScore")} onChange={(value) => change({ targetScore: value })} />
+              <NumberSelect id={`${uid}-target-score`} label={t("editorialRuns.dialog.targets.score")} value={form.targetScore} min={1} max={10} emptyLabel={t("editorialRuns.dialog.targets.scorePlaceholder", { score: resolved.config.targets.score })} hint={t("editorialRuns.dialog.targets.scoreHint")} problem={targetProblem("targetScore")} onChange={(value) => change({ targetScore: value })} />
             </div>
             {rubric.length > 0 ? (
               <fieldset data-editorial-criteria-targets="" className="min-w-0 space-y-1">
@@ -493,12 +521,14 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                 <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.targets.criteriaHint")}</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {rubric.map((criterion) => (
-                    <TextField
+                    <NumberSelect
                       key={criterion}
                       id={`${uid}-target-${criterion}`}
                       label={t(`editorialRuns.criterion.${criterion}`, { defaultValue: criterion.replace(/_/g, " ") })}
                       value={form.criteriaTargets[criterion] ?? ""}
-                      placeholder={t("editorialRuns.dialog.targets.none")}
+                      min={1}
+                      max={10}
+                      emptyLabel={t("editorialRuns.dialog.targets.none")}
                       problem={criterionProblem(criterion)}
                       onChange={(value) => change({ criteriaTargets: { ...form.criteriaTargets, [criterion]: value } })}
                     />
@@ -571,7 +601,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             <CheckRow id={`${uid}-researcher`} label={t("editorialRuns.dialog.participants.researcher")} hint={t("editorialRuns.dialog.participants.researcherHint")} checked={form.researcher} onChange={(checked) => change({ researcher: checked })} />
             {form.researcher && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <TextField id={`${uid}-research-max`} label={t("editorialRuns.dialog.participants.researchMax")} value={form.researchMax} hint={t("editorialRuns.dialog.participants.researchMaxHint", { max: EDITORIAL_MAX_RESEARCH })} problem={problemOf("research")} onChange={(value) => change({ researchMax: value })} />
+                <NumberSelect id={`${uid}-research-max`} label={t("editorialRuns.dialog.participants.researchMax")} value={form.researchMax} min={0} max={EDITORIAL_MAX_RESEARCH} hint={t("editorialRuns.dialog.participants.researchMaxHint", { max: EDITORIAL_MAX_RESEARCH })} problem={problemOf("research")} onChange={(value) => change({ researchMax: value })} />
                 <div className="flex min-w-0 flex-col gap-1">
                   <Label htmlFor={`${uid}-depth`} className="text-sm font-medium">{t("editorialRuns.dialog.participants.depth")}</Label>
                   <select id={`${uid}-depth`} value={form.researchDepth} className={FIELD_CLASS} onChange={(event) => change({ researchDepth: event.target.value as EditorialRunForm["researchDepth"] })}>

@@ -114,7 +114,7 @@ test("the Provocateurs and the Guardians: two sections, the old voice moved once
   await dialog.getByRole("radio", { name: "Write a chapter", exact: true }).check();
   await dialog.getByLabel("How", { exact: true }).selectOption("review");
   await dialog.getByLabel("Chapter", { exact: true }).selectOption("1");
-  await dialog.getByLabel("Number of rounds", { exact: true }).fill("1");
+  await dialog.getByLabel("Number of rounds", { exact: true }).selectOption("1");
   await dialog.getByRole("radio", { name: "Exactly this many", exact: true }).check();
   await dialog.getByRole("radio", { name: "Ask me", exact: true }).check();
   const provocateurs = dialog.locator("[data-editorial-family='provocateur']");
