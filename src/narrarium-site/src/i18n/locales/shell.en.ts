@@ -31,6 +31,7 @@ const shellEn = {
     moreRepository: "Repository",
     morePanels: "Panels and tools",
     tools: "Tools: book actions, autopilot, Copilot",
+    openStudio: "Open the Studio",
   },
   settingsBar: {
     label: "Saving the settings",

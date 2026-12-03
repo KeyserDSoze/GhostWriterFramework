@@ -60,6 +60,7 @@ export const E2E_SECONDS = {
   // pages); a saga's written volume reopened, researched and changed by one proposal (no run).
   "e2e/full-book.spec.ts": 60,
   "e2e/saga-written-volume.spec.ts": 30,
+  "e2e/resolve-proposals.spec.ts": 50,
 };
 export const DEFAULT_SECONDS = 15;
 

@@ -1,6 +1,6 @@
 import { createElement, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AutopilotLiveOptions, AutopilotPublishMode } from "narrarium-engine";
+import type { AutopilotLiveOptions, AutopilotPublishMode, ResolveProposalsRequest } from "narrarium-engine";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/components/ui/use-toast";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
@@ -11,7 +11,7 @@ import type { AutopilotRuntime } from "@/autopilot/runtime";
 import { useAutopilotStore } from "@/autopilot/store";
 import type { SyncOutcome } from "@/autopilot/store";
 
-export type AutopilotActionName = "start" | "pause" | "stop" | "intervene" | "answer" | "configure" | "reset" | "move" | "sync" | "refresh" | "cancel-pause" | "options" | "publish" | "handover" | "retry-now" | "conflicts";
+export type AutopilotActionName = "start" | "pause" | "stop" | "intervene" | "answer" | "configure" | "reset" | "move" | "sync" | "refresh" | "cancel-pause" | "options" | "publish" | "handover" | "retry-now" | "conflicts" | "resolve";
 
 /** How long the outcome of «Retry now» stays on the screen, once said. */
 const RETRY_OUTCOME_MS = 10_000;
@@ -39,6 +39,8 @@ const ACTION_OF_OPERATION: Record<AutopilotOperationKind, AutopilotActionName> =
   campaign: "answer",
   // The author is settling the conflicts with GitHub: nothing else holds the book, and no other button reads as busy for it.
   githubConflicts: "conflicts",
+  // The Director (or the Director and the Brainstormer) is deciding the proposals of the Synopsis: the autopilot is not started on the book meanwhile.
+  resolveProposals: "resolve",
 };
 
 /** What a person asks of the autopilot with one click: each returns whether it was done (a failure is already said in a toast). */
@@ -67,6 +69,16 @@ export interface AutopilotCommands {
    * that `onError` handles (it answers `true`: a consent that is missing opens the flow that asks for it) is not said in a toast.
    */
   handover: (request: HandoverRequest, options?: { saveSettings?: () => Promise<unknown>; onError?: (error: unknown) => boolean }) => Promise<boolean>;
+  /**
+   * «Resolve the proposals»: the Director, or the Director and the Brainstormer, decide the drafts of the Synopsis that wait for a choice (`rest`: and the ones to come). It answers once the
+   * work is under way; where it is, and what it did, is the job of the book (`useProposalsResolution`). A refusal that `onError` handles (it answers `true`: the dialog says it in words) is
+   * not said in a toast.
+   */
+  resolveProposals: (request: ResolveProposalsRequest, options?: { onError?: (error: unknown) => boolean }) => Promise<boolean>;
+  /** Stop the resolution that goes on: what was decided stays decided. */
+  cancelResolveProposals: () => Promise<boolean>;
+  /** Look at what the personal server says of the resolution (a job that goes on, or one that ended while the page was away): it is only a look, so nothing is held and nothing is said. */
+  readResolveProposals: () => Promise<void>;
 }
 
 /**
@@ -137,8 +149,15 @@ export function useAutopilotActions(bookId: string | undefined, reach: { unreach
       cancelHandover: () => run("handover", (runtime, id) => runtime.cancelHandover(id)),
       dismissHandover: () => run("handover", async (runtime, id) => runtime.dismissHandover(id)),
       handover: (request, options = {}) => reached("handover", (runtime, id) => runtime.armHandover(id, request, { saveSettings: options.saveSettings }), undefined, options.onError),
+      resolveProposals: (request, options = {}) => reached("resolve", (runtime, id) => runtime.resolveProposals(id, request), undefined, options.onError),
+      cancelResolveProposals: () => reached("resolve", (runtime, id) => runtime.cancelProposalsResolution(id)),
+      readResolveProposals: async () => {
+        if (!bookId) return;
+        const runtime = await loadAutopilotRuntime().catch(() => null);
+        await runtime?.readProposalsResolution(bookId).catch(() => undefined);
+      },
     };
-  }, [reachable, run, t]);
+  }, [bookId, reachable, run, t]);
 
   return { busy: busy ?? (operation ? ACTION_OF_OPERATION[operation.kind] : null), run, operation, commands, retried };
 }

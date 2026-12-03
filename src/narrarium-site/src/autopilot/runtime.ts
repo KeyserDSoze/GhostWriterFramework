@@ -38,6 +38,8 @@ import {
   type RevisionCampaignResult,
   type ResolveGithubConflictsRequest,
   type ResolveGithubConflictsResponse,
+  type ResolveProposalsRequest,
+  type ResolveProposalsStatus,
   type ServerBookStorage,
   type ServerBookSummary,
   type ServerGitHubConnection,
@@ -63,6 +65,7 @@ import { AutopilotOperationBusyError, BookOperations, type AutopilotOperationKin
 import { copyServerCalls, ensureCallsHost } from "@/autopilot/calls/host";
 import { isRecording } from "@/autopilot/calls/recording";
 import { pageEnding, setLocalRuns } from "@/autopilot/localRuns";
+import { ProposalsResolveError, dismissProposalsJob, resultWasSeen, useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { autoResumeOn, decideResume, forgetRun, interruptedRuns, noteResume, recentResumes, rememberRun, rememberStep, type ResumeDecision, type ResumeIntent } from "@/autopilot/resume";
 import { wireBrowserCalls } from "@/autopilot/calls/wire";
 import { PLAN_FULL_LIST_LIMIT } from "@/autopilot/planWindow";
@@ -269,6 +272,10 @@ function browserLabel(): string {
   return `Browser · ${platform}`;
 }
 
+/** How often the job «Resolve the proposals» of the server is asked for, and how many answers in a row may fail before the following is given up. */
+const RESOLUTION_POLL_MS = 1500;
+const RESOLUTION_POLL_FAILURES = 5;
+
 /** The autopilot's saved state is damaged: raised by the engine here, answered as `state_corrupt` by the personal server. */
 function isStateCorrupt(error: unknown): boolean {
   return error instanceof Error && (error as { code?: unknown }).code === "state_corrupt";
@@ -304,6 +311,14 @@ export function describeAutopilotError(error: unknown): string {
   if (error instanceof Error && error.name === "AiUnavailableError") return i18n.t("autopilot.errors.aiMissing");
   if (isRepositoryError(error)) return repositoryErrorDescription(error, (key, options) => i18n.t(key, options));
   return error instanceof Error ? error.message : String(error);
+}
+
+/** What the server's refusal of «Resolve the proposals» says: `404 not_found` is a server that does not have the route yet, `409 busy` one that is working on the book. */
+function proposalsRefusal(error: unknown): unknown {
+  if (!(error instanceof ServerRequestError)) return error;
+  if (error.status === 404 && error.code === "not_found") return new ProposalsResolveError("server-old");
+  if (error.status === 409 && error.code === "busy") return new ProposalsResolveError("busy");
+  return error;
 }
 
 function bookTitle(bookId: string): string {
@@ -400,6 +415,8 @@ export interface RuntimeEnvironment {
   handover?: HandoverOptions & { pollMs?: number };
   /** The base delay of the engine before it retries a failed step, which the waits of «Retry later» scale with too (a test makes them long or short). */
   retryDelayMs?: number;
+  /** How often the job «Resolve the proposals» of the personal server is asked for while it goes on (a test shortens it). */
+  resolutionPollMs?: number;
 }
 
 interface LocalSessionEntry {
@@ -445,6 +462,10 @@ export class BrowserAutopilotRuntime {
   private readonly handoverSavers = new Map<string, () => Promise<unknown>>();
   /** The books whose next start goes on past the budgets (`allowBudgetOverrun`). */
   private readonly budgetOverrun = new Set<string>();
+  /** «Resolve the proposals» of the books this browser hosts that goes on: what stops it. */
+  private readonly resolutions = new Map<string, AbortController>();
+  /** The books whose «Resolve the proposals» on the personal server is being followed (asked for until it ends). */
+  private readonly resolutionFollows = new Set<string>();
 
   constructor(private readonly env: RuntimeEnvironment = {}) {
     this.channel()?.addEventListener("message", (message: MessageEvent<AutopilotChannelMessage>) => this.onChannelMessage(message.data));
@@ -1343,6 +1364,165 @@ export class BrowserAutopilotRuntime {
     const result = await this.localSession(book, resolveBookBranch(book)).askDirector(input);
     if (input.save) this.debounce(`structure:${bookId}`, 300, () => void this.reloadStructure(bookId));
     return result;
+  }
+
+  /**
+   * «Resolve the proposals»: the Director, or the Director and the Brainstormer, decide the drafts of the Synopsis that wait for a choice, with the checks of the author's own choice
+   * (see `resolveSynopsisDrafts`); with `rest` the ones to come are decided the same way. It answers once the work is under way: where it is, and what happened to each draft, is the
+   * job of the book (`useProposalsResolution`), and the book is held for as long as it goes on, so that nothing else is started on it meanwhile. A book of this browser is resolved
+   * by the engine's own session over the working copy; a book of the personal server, by the server, which is followed until it is over. Refused (and nothing is started) while the
+   * autopilot works: `ProposalsResolveError` for the server, `AutopilotBusyError` here; and by a server that does not have the route (`ProposalsResolveError`, `server-old`).
+   */
+  async resolveProposals(bookId: string, request: ResolveProposalsRequest): Promise<void> {
+    const book = findBook(bookId);
+    const input: ResolveProposalsRequest = { by: request.by, ...(request.rest ? { rest: true } : {}) };
+    const jobs = useProposalsResolution.getState();
+    if (autopilotHostOf(book) === "server") {
+      return this.holdForResolution(bookId, async (started) => {
+        const { client } = await this.requireServer();
+        let status: ResolveProposalsStatus;
+        try {
+          status = await client.resolveProposals(book.id, input);
+        } catch (error) {
+          const refusal = proposalsRefusal(error);
+          // The server is at it already (asked from another device, or by an earlier visit of this page): what it does is shown, not refused.
+          const current = refusal instanceof ProposalsResolveError && refusal.code === "busy" ? await client.resolveProposalsStatus(book.id).catch(() => null) : null;
+          if (current?.state !== "running") throw refusal;
+          status = current;
+        }
+        jobs.set(bookId, status);
+        started();
+        await this.followResolution(bookId);
+      });
+    }
+    return this.holdForResolution(bookId, async (started) => {
+      const session = this.localSession(book, resolveBookBranch(book));
+      if (session.running || await this.lockHeldElsewhere(book.id)) throw new AutopilotBusyError(browserLabel());
+      const controller = new AbortController();
+      this.resolutions.set(book.id, controller);
+      jobs.set(bookId, { state: "running", by: input.by, ...(input.rest ? { rest: true } : {}), startedAt: new Date().toISOString() });
+      started();
+      try {
+        const result = await session.resolveProposals({
+          ...input,
+          signal: controller.signal,
+          onDraft: (event) => {
+            const current = useProposalsResolution.getState().jobs[bookId];
+            if (event.status === "started" && current) jobs.set(bookId, { ...current, progress: { index: event.index, total: event.total } });
+          },
+        });
+        const current = useProposalsResolution.getState().jobs[bookId];
+        jobs.set(bookId, { ...(current ?? { state: "done" }), state: "done", finishedAt: new Date().toISOString(), result });
+      } catch (error) {
+        const current = useProposalsResolution.getState().jobs[bookId];
+        const cancelled = controller.signal.aborted;
+        jobs.set(bookId, { ...(current ?? { state: "failed" }), state: cancelled ? "cancelled" : "failed", finishedAt: new Date().toISOString(), ...(cancelled ? {} : { error: describeAutopilotError(error) }) });
+      } finally {
+        if (this.resolutions.get(book.id) === controller) this.resolutions.delete(book.id);
+        await this.afterResolution(bookId);
+      }
+    });
+  }
+
+  /** Stops the resolution that goes on: what was decided stays decided, and the job says it was cancelled. */
+  async cancelProposalsResolution(bookId: string): Promise<void> {
+    const book = findBook(bookId);
+    if (autopilotHostOf(book) === "server") {
+      const { client } = await this.requireServer();
+      useProposalsResolution.getState().set(bookId, await client.cancelResolveProposals(book.id));
+      this.followProposalsInBackground(bookId);
+      return;
+    }
+    this.resolutions.get(book.id)?.abort();
+  }
+
+  /**
+   * What the personal server says of «Resolve the proposals» for the book, when a page opens or the dialog does: a job that goes on is shown and followed to its end, and one that ended
+   * while the page was away is shown once (not again after the author closed it). A server that has no such route, or cannot be reached, says nothing. A book of this browser has nothing
+   * to read: its job is in this page.
+   */
+  async readProposalsResolution(bookId: string): Promise<void> {
+    let book: BookEntry;
+    try {
+      book = findBook(bookId);
+    } catch {
+      return;
+    }
+    if (autopilotHostOf(book) !== "server") return;
+    let status: ResolveProposalsStatus;
+    try {
+      status = await (await this.requireServer()).client.resolveProposalsStatus(book.id);
+    } catch {
+      return;
+    }
+    if (status.state === "idle") return;
+    if (status.state === "running") {
+      useProposalsResolution.getState().set(bookId, status);
+      this.followProposalsInBackground(bookId);
+    } else if (!resultWasSeen(bookId, status)) useProposalsResolution.getState().set(bookId, status);
+  }
+
+  /** The author closed the result of the resolution: it goes from the page, and the same one is not shown again. */
+  dismissProposalsResolution(bookId: string): void {
+    dismissProposalsJob(bookId);
+  }
+
+  /** Holds the book for the work of a resolution; the caller says (`started`) when the work is under way, and what refuses it before is thrown to whoever asked. */
+  private holdForResolution(bookId: string, work: (started: () => void) => Promise<void>): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      void this.operations.run(bookId, "resolveProposals", () => work(resolve)).then(resolve, reject);
+    });
+  }
+
+  /** Follows the job of the server that goes on, holding the book when it is free (when it is not, the job is followed all the same). */
+  private followProposalsInBackground(bookId: string): void {
+    if (this.resolutionFollows.has(bookId)) return;
+    void this.holdForResolution(bookId, async (started) => {
+      started();
+      await this.followResolution(bookId);
+    }).catch(() => void this.followResolution(bookId));
+  }
+
+  /** Asks the server for the job until it is not going on any more, then reads the book again. A server that cannot be reached for a while ends the following, with the reason. */
+  private async followResolution(bookId: string): Promise<void> {
+    if (this.resolutionFollows.has(bookId)) return;
+    this.resolutionFollows.add(bookId);
+    const delay = this.env.resolutionPollMs ?? RESOLUTION_POLL_MS;
+    let failures = 0;
+    try {
+      for (;;) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, delay));
+        try {
+          const { client } = await this.requireServer();
+          const status = await client.resolveProposalsStatus(findBook(bookId).id);
+          failures = 0;
+          useProposalsResolution.getState().set(bookId, status);
+          if (status.state !== "running") break;
+        } catch (error) {
+          failures += 1;
+          if (failures < RESOLUTION_POLL_FAILURES) continue;
+          const current = useProposalsResolution.getState().jobs[bookId];
+          useProposalsResolution.getState().set(bookId, { ...(current ?? { state: "failed" }), state: "failed", finishedAt: new Date().toISOString(), error: describeAutopilotError(error) });
+          break;
+        }
+      }
+    } finally {
+      this.resolutionFollows.delete(bookId);
+    }
+    await this.afterResolution(bookId);
+  }
+
+  /** What the book shows once a resolution ended: its autopilot (the policies of «for all the next ones»), and its files, which the Studio and the Synopsis read. */
+  private async afterResolution(bookId: string): Promise<void> {
+    await this.refresh(bookId).catch(() => undefined);
+    let hosted: "browser" | "server";
+    try {
+      hosted = autopilotHostOf(findBook(bookId));
+    } catch {
+      return;
+    }
+    if (hosted === "server") this.debounce(`server-sync:${bookId}`, 300, () => void this.syncInBackground(bookId));
+    else this.debounce(`structure:${bookId}`, 300, () => void this.reloadStructure(bookId));
   }
 
   /** The connection the runtime follows: an address typed in the settings counts only once `ensureServerStream` picked it up. */

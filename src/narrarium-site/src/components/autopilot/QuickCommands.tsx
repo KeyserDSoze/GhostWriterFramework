@@ -6,6 +6,7 @@ import { RemoteRunNotice } from "@/components/autopilot/RemoteRunNotice";
 import { useQuickModel, type QuickVariant } from "@/components/autopilot/quick/model";
 import { PublishGroup } from "@/components/autopilot/quick/PublishGroup";
 import { RunGroup } from "@/components/autopilot/quick/RunGroup";
+import { StudioLink } from "@/components/autopilot/quick/StudioLink";
 import { HandoverFailure, StatusChips } from "@/components/autopilot/quick/Status";
 import { WhereGroup } from "@/components/autopilot/quick/WhereGroup";
 import { cn } from "@/lib/utils";
@@ -32,7 +33,7 @@ const OWN_ACTIONS = new Set(["pause", "stop", "cancel-pause", "start", "options"
 /**
  * The quick commands of the autopilot of one book: pause after this step or at the end of the chapter (and take the pause back), stop now,
  * run one step or one chapter, where the book is published to GitHub, and where the autopilot runs (this browser or the personal server,
- * and when it passes to the other). On the autopilot page, in the "This book" tab of the live panel, and above the live feed.
+ * and when it passes to the other), and the way to the Studio, where the proposals of an editorial run wait. On the autopilot page, in the "This book" tab of the live panel, and above the live feed.
  *
  * It reads everything it needs by itself and shows nothing for a book whose autopilot has not started. A control that is not available says
  * why in words next to it, and the control points at the words; every control has a name that says which book it commands and from which bar
@@ -73,6 +74,7 @@ export function QuickCommands({ bookId, variant, profileHintId, heading, framed,
         <div id={model.ids.more} className="grid grid-cols-2 items-stretch gap-2 sm:flex sm:flex-wrap sm:items-start max-sm:[&>*:only-child]:col-span-2 max-sm:[&_button]:h-auto max-sm:[&_button]:min-h-9 max-sm:[&_button]:w-full max-sm:[&_button]:justify-start max-sm:[&_button]:whitespace-normal max-sm:[&_button]:text-left">
           <PublishGroup model={model} />
           <WhereGroup model={model} />
+          <StudioLink model={model} />
         </div>
       )}
       {own && (

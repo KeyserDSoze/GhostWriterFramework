@@ -55,6 +55,7 @@ import { ServerUpdateNotice } from "@/components/autopilot/ServerUpdateNotice";
 import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
 import { isHandoverConsentError, type HandoverRequest } from "@/autopilot/handover";
 import { activePlan, radiosBlocker, syncBlocker, whereMove, type WhereMode } from "@/autopilot/whereModel";
+import { EditorialReadyCard } from "@/components/autopilot/EditorialReadyCard";
 import { ErrorPanel } from "@/components/autopilot/ErrorPanel";
 import { LearnedModelNotices } from "@/components/autopilot/LearnedModelNotices";
 import { GithubConflictsAction } from "@/components/autopilot/GithubConflictsAction";
@@ -219,6 +220,7 @@ export function AutopilotPage() {
       {summary?.question && <QuestionCard bookId={bookId} question={summary.question} disabled={busy !== null || running} run={run} />}
       <PendingReviews reviews={state?.pendingReviews} running={running} />
       <BookRoundSlot bookId={bookId} state={state} linkedSlugs={linkedChapters} />
+      <EditorialReadyCard bookId={bookId} />
       <ErrorPanel bookId={bookId} />
       <LearnedModelNotices />
       {profileStop && <ProfileProblemsNotice bookId={bookId} message={summary?.message} hintId={PROFILE_HINT_ID} />}

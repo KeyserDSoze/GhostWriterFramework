@@ -31,6 +31,7 @@ const shellIt = {
     moreRepository: "Repository",
     morePanels: "Pannelli e strumenti",
     tools: "Strumenti: azioni del libro, autopilot, Copilot",
+    openStudio: "Apri lo Studio",
   },
   settingsBar: {
     label: "Salvataggio delle impostazioni",

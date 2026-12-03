@@ -26,6 +26,8 @@ import {
   type PauseAutopilotMode,
   type ResolveGithubConflictsRequest,
   type ResolveGithubConflictsResponse,
+  type ResolveProposalsRequest,
+  type ResolveProposalsStatus,
   type ServerAiStatus,
   type ServerBookSummary,
   type ServerBookSync,
@@ -130,6 +132,14 @@ export class FakeBookServer {
   /** The book is not published (`publishEvery: off`): a resolution pushes nothing. A push that fails (`pushError`) leaves the resolution on the server. */
   publishOff = false;
   pushError: string | null = null;
+  /**
+   * «Resolve the proposals» as narrarium-server keeps it (`ResolutionJob`): the job in memory, the requests it received, and a server older than the route (it answers
+   * `404 not_found`, as every endpoint it does not know). A test moves the job with `resolveProgress`, `resolveDone`, `resolveFail`; a cancellation ends it as `cancelled`
+   * a moment after it answered (what the server answers is the status as it was).
+   */
+  resolveJob: ResolveProposalsStatus = { state: "idle" };
+  readonly resolveRequests: ResolveProposalsRequest[] = [];
+  resolveRouteMissing = false;
   /** The server cannot be reached: every request of the conflicts fails as a request that did not get there. */
   offline = false;
   /** What the server remembers of how the last sync went (`lastSync` of the book's summary). */
@@ -584,6 +594,28 @@ export class FakeBookServer {
       async resolveGithubConflicts(bookId: string, request: ResolveGithubConflictsRequest) {
         return server.githubClient().resolveGithubConflicts(bookId, request);
       },
+      // «Resolve the proposals», with the rules of narrarium-server: nothing while the autopilot runs or a job goes on (`409 busy`), and `404 not_found` from a server that does not have the route.
+      async resolveProposals(_bookId: string, input: ResolveProposalsRequest) {
+        await server.serve("resolveProposals");
+        if (server.resolveRouteMissing) throw new ServerRequestError("Unknown endpoint.", 404, "not_found");
+        if (server.running) throw new ServerRequestError("The autopilot of this book is running: pause it first, then resolve the proposals.", 409, "busy");
+        if (server.resolveJob.state === "running") throw new ServerRequestError("The proposals of this book are being resolved already.", 409, "busy");
+        server.resolveRequests.push(input);
+        server.resolveJob = { state: "running", by: input.by, ...(input.rest ? { rest: true } : {}), startedAt: "2026-12-03T10:00:00.000Z" };
+        return structuredClone(server.resolveJob);
+      },
+      async resolveProposalsStatus(_bookId: string) {
+        await server.serve("resolveProposalsStatus");
+        if (server.resolveRouteMissing) throw new ServerRequestError("Unknown endpoint.", 404, "not_found");
+        return structuredClone(server.resolveJob);
+      },
+      async cancelResolveProposals(_bookId: string) {
+        await server.serve("cancelResolveProposals");
+        if (server.resolveRouteMissing) throw new ServerRequestError("Unknown endpoint.", 404, "not_found");
+        const answered = structuredClone(server.resolveJob);
+        if (server.resolveJob.state === "running") queueMicrotask(() => { server.resolveJob = { ...server.resolveJob, state: "cancelled", finishedAt: "2026-12-03T10:03:00.000Z" }; });
+        return answered;
+      },
       async updates() {
         return { packageName: "narrarium-server", installedVersion: "0.1.0", available: false, canRequest: false, signed: true, supervised: false, hasUpdateScope: false, message: "Up to date." };
       },
@@ -618,6 +650,20 @@ export class FakeBookServer {
       },
     };
     return fake as unknown as NarrariumServerClient;
+  }
+
+  /** The draft the Director is on now (`index` of `total`), as the status of the job says it. */
+  resolveProgress(index: number, total: number): void {
+    this.resolveJob = { ...this.resolveJob, progress: { index, total } };
+  }
+
+  /** The job ends with what it did for each draft. */
+  resolveDone(result: NonNullable<ResolveProposalsStatus["result"]>): void {
+    this.resolveJob = { ...this.resolveJob, state: "done", finishedAt: "2026-12-03T10:05:00.000Z", result };
+  }
+
+  resolveFail(error: string): void {
+    this.resolveJob = { ...this.resolveJob, state: "failed", finishedAt: "2026-12-03T10:05:00.000Z", error };
   }
 
   /** What `startAutopilot` was called with. */

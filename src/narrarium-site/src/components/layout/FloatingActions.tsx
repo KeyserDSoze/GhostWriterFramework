@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronUp, ClipboardCheck, FileEdit, FileText, NotebookText, Network, Save, Sparkles, Wand2, X } from "lucide-react";
+import { BookOpen, ChevronUp, ClipboardCheck, FileEdit, FileText, NotebookText, Network, Save, Sparkles, Wand2, X } from "lucide-react";
 import { useUiStore } from "@/store/uiStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useBooksStore } from "@/store/booksStore";
@@ -17,8 +17,10 @@ import { useSaveStore } from "@/store/saveStore";
 import { usePageActionsStore } from "@/store/pageActionsStore";
 import { useContextualActions } from "@/hooks/useContextualActions";
 import { chapterNumberFromSlug } from "@/lib/chapterSlug";
+import { planningHref } from "@/autopilot/pageRoute";
 import { useGitHubRemoteAvailability } from "@/github/remoteAvailability";
 import "@/i18n/localFirst";
+import "@/i18n/shell";
 import { lazy, Suspense } from "react";
 
 const BookExportDialog = lazy(() => import("@/components/book/BookExportDialog").then((module) => ({ default: module.BookExportDialog })));
@@ -135,6 +137,8 @@ export function FloatingActions() {
     rows.push({ label: chapter.hasEvaluation ? t("chapter.openEvaluation") : t("chapter.createEvaluation"), onClick: () => void openOrCreateChapter("evaluation"), icon: <ClipboardCheck className="h-4 w-4" /> });
   } else if (bookId) {
     rows.push({ label: t("ghostwriters.title"), to: `/app/books/${bookId}/ghostwriters`, icon: <Wand2 className="h-4 w-4" /> });
+    // The pages of the autopilot: the Studio is where the proposals of an editorial run wait (always offered there, whether or not a run just ended).
+    if (route.kind === "book-autopilot" || route.kind === "book-autopilot-settings") rows.push({ label: t("shell.openStudio"), to: planningHref(bookId, "studio"), icon: <BookOpen className="h-4 w-4" /> });
   }
 
   if (floatingHidden || rows.length === 0) return null;
