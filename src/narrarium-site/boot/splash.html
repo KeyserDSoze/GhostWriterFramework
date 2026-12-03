@@ -1,0 +1,23 @@
+<div id="boot-splash" lang="en" role="region" aria-label="Loading Narrarium" data-boot-aria="region" data-boot-state="waiting" data-ghost="0">
+  <div class="boot-card">
+    <button type="button" id="boot-ghost" class="boot-ghost" aria-label="Change the ghost's colour" data-boot-aria="ghost">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg>
+    </button>
+    <p id="boot-title" class="boot-title" data-boot-text="title">Loading</p>
+    <p id="boot-lead" class="boot-lead" data-boot-text="lead">The first opening is the slowest: the next ones will be faster.</p>
+    <ol id="boot-steps" class="boot-steps">
+      <li data-step="download" data-state="current"><span class="boot-mark" aria-hidden="true"></span><span class="boot-step-text" data-boot-text="stepDownload">Downloading the app</span></li>
+      <li data-step="prepare" data-state="pending"><span class="boot-mark" aria-hidden="true"></span><span class="boot-step-text" data-boot-text="stepPrepare">Getting the app ready</span></li>
+      <li data-step="open" data-state="pending"><span class="boot-mark" aria-hidden="true"></span><span class="boot-step-text" data-boot-text="stepOpen">Opening the page</span></li>
+    </ol>
+    <div class="boot-bar" role="progressbar" aria-label="Loading progress" data-boot-aria="progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="boot-fill" class="boot-fill"></div></div>
+    <p id="boot-percent" class="boot-percent" aria-hidden="true">0%</p>
+    <p id="boot-hint" class="boot-hint" data-boot-text="hint">Tap the ghost while you wait.</p>
+    <p id="boot-slow" class="boot-note" data-boot-text="slow" hidden>This is taking longer than usual: check your connection.</p>
+    <div id="boot-failed" class="boot-note" hidden>
+      <p data-boot-text="failed">Could not download the app. Check your connection and try again.</p>
+      <button type="button" id="boot-retry" class="boot-retry" data-boot-text="retry">Try again</button>
+    </div>
+    <p id="boot-status" class="boot-sr" role="status" aria-live="polite"></p>
+  </div>
+</div>

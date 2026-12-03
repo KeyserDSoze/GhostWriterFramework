@@ -4,6 +4,7 @@ import path from "path";
 import { createRequire } from "module";
 import tailwindcss from "tailwindcss";
 import autoprefixer from "autoprefixer";
+import { BOOT_SCRIPT_PLACEHOLDER, BOOT_SPLASH_PLACEHOLDER, bootSplashMarkup, bootSplashScript } from "./boot/compose.ts";
 import { APP_CONTENT_SECURITY_POLICY, CSP_PLACEHOLDER } from "./csp.ts";
 
 const require = createRequire(import.meta.url);
@@ -96,6 +97,13 @@ export default defineConfig({
       transformIndexHtml: {
         order: "pre",
         handler: (html) => html.replaceAll(CSP_PLACEHOLDER, APP_CONTENT_SECURITY_POLICY),
+      },
+    },
+    {
+      name: "narrarium-boot-splash",
+      transformIndexHtml: {
+        order: "pre",
+        handler: (html) => html.replaceAll(BOOT_SPLASH_PLACEHOLDER, () => bootSplashMarkup()).replaceAll(BOOT_SCRIPT_PLACEHOLDER, () => bootSplashScript()),
       },
     },
     {
