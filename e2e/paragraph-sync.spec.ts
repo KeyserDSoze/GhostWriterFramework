@@ -126,6 +126,12 @@ function installDeterministicNetworkMocks(page: Page, options: { credential?: bo
       await route.fulfill({ json: { files: [], nextPageToken: null } });
       return;
     }
+    // The account's own data file (the first sync of an account with an empty Narrarium folder makes it, when the page has settled or a moment before: the check of the route must not depend on which):
+    // it is taken, never something that is unexpected, and what the pages read does not come from it.
+    if (request.method() !== "GET" && /^\/upload\/drive\/v3\/files(\/e2e-account-data)?$/.test(url.pathname) && (url.pathname.endsWith("e2e-account-data") || (request.postData() ?? "").includes('"name":"account-data.json"'))) {
+      await route.fulfill({ json: { id: "e2e-account-data" } });
+      return;
+    }
     // A write says what it was about (the name of the file in its metadata), so that a request that no one expected can be found.
     unexpected.push({ method: request.method(), url: request.url(), status: 500, ...(request.method() === "GET" ? {} : { body: (request.postData() ?? "").replace(/\s+/g, " ").slice(0, 240) }) });
     await route.fulfill({ status: 500, json: { error: "Unexpected Google request in deterministic E2E" } });
