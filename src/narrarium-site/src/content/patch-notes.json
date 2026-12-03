@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.168.7",
+    "date": "2026-12-03",
+    "en": {
+      "title": "A splash with a ghost when you update the app",
+      "summary": "After you press «Update», the app now tells you what it is doing instead of staying silent.",
+      "changes": [
+        "Update: pressing «Update» covers the app with a splash with a ghost, «Updating the app». It lists the steps — saving what you were editing, downloading the pages of the new version, switching to it, restarting — and shows how many files of the new version are in. It says that every page is downloaded now, so that afterwards each page opens at once, even without a connection.",
+        "The new version's files are now downloaded eight at a time while you wait (they were three), and if the update cannot finish, the splash goes away and says so, instead of leaving the app looking frozen but clickable."
+      ]
+    },
+    "it": {
+      "title": "Una schermata con un fantasmino quando aggiorni l'app",
+      "summary": "Dopo che premi «Aggiorna», l'app ora ti dice cosa sta facendo invece di restare in silenzio.",
+      "changes": [
+        "Aggiornamento: premendo «Aggiorna» l'app si copre con una schermata con un fantasmino, «Sto aggiornando l'app». Elenca i passi — salvo ciò che stavi modificando, scarico le pagine della nuova versione, passo alla nuova versione, riavvio — e mostra quanti file della nuova versione sono arrivati. Dice che tutte le pagine vengono scaricate ora, così dopo ogni pagina si apre subito, anche senza connessione.",
+        "I file della nuova versione ora si scaricano otto alla volta mentre aspetti (prima erano tre), e se l'aggiornamento non riesce a finire la schermata sparisce e lo dice, invece di lasciare l'app che sembra bloccata ma resta cliccabile."
+      ]
+    }
+  },
+  {
     "version": "0.168.6",
     "date": "2026-12-03",
     "en": {
