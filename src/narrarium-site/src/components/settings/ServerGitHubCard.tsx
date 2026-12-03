@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Copy, ExternalLink, Github, Loader2, TriangleAlert } from "lucide-react";
 import "@/i18n/serverGitHub";
@@ -45,6 +45,12 @@ export default function ServerGitHubCard() {
   const books = useAutopilotStore((state) => state.server.books.filter((book) => book.githubAuth === "connection").length);
   const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
+  // «Copied» is said for a moment and goes by itself; a card that is gone does not say it (the timer goes with it).
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   // Nothing to say while the server is not online: the status above says why. A build without the app gets one calm line.
   if (offer === "unavailable") return null;
@@ -55,7 +61,6 @@ export default function ServerGitHubCard() {
     try {
       await navigator.clipboard.writeText(connection?.pending?.userCode ?? "");
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
       toast({ title: t("serverGitHub.pending.copied") });
     } catch {
       toast({ title: t("serverGitHub.pending.copyFailed"), variant: "destructive" });

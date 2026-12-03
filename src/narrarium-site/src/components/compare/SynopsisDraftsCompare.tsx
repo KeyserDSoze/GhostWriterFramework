@@ -143,6 +143,9 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     void load();
   }, [load, refreshKey]);
 
+  // A reading that ends after the panel is gone changes nothing (it would only set the state of a panel that is not there).
+  useEffect(() => () => { sequence.current += 1; }, []);
+
   const counts = useMemo(() => filterCounts(view?.items ?? []), [view]);
   const groups = useMemo(() => (view ? visibleGroups(view.groups, filter) : []), [view, filter]);
   const shown = useMemo(() => groups.flatMap((group) => group.items), [groups]);

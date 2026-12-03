@@ -96,6 +96,9 @@ export function useBookUnits(source: OutlineSource | null, options: { outline?: 
     void reload();
   }, [reload, options.refreshKey]);
 
+  // A reading that ends after the page is gone changes nothing (it would only set the state of a page that is not there).
+  useEffect(() => () => { generation.current += 1; }, []);
+
   /** Consolidates units of an environment (one commit), then reads the files again. */
   const consolidate = useCallback(async (level: ConsolidationLevel, units: readonly ConsolidationUnit[], held?: ReadonlyMap<string, string>): Promise<ConsolidationOutcome[]> => {
     if (!source) return [];

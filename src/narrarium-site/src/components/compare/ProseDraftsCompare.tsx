@@ -176,6 +176,9 @@ export default function ProseDraftsCompare(props: ProseDraftsCompareProps) {
     void load();
   }, [load, refreshKey]);
 
+  // A reading that ends after the panel is gone changes nothing (it would only set the state of a panel that is not there).
+  useEffect(() => () => { sequence.current += 1; }, []);
+
   const moveOut = async () => {
     setLegacy("moving");
     try {

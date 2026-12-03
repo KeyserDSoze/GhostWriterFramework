@@ -277,7 +277,9 @@ describe("browser → server", () => {
     let letGo: () => void = () => undefined;
     void registry.forTab("other-tab").request(`narrarium:autopilot:${BOOK.id}`, () => new Promise<void>((resolve) => { letGo = resolve; }));
     await runtime.armHandover(BOOK.id, { to: "server" }, { saveSettings: mocks.save });
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    // It is moving (asking for the lock) once the plan says so, and it goes on waiting through more than one poll while the other tab holds it.
+    await untilPhase("moving");
+    await new Promise((resolve) => setTimeout(resolve, 120));
     expect(plan()?.phase).toBe("moving");
     letGo();
     await untilPhase("done");

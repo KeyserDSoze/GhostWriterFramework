@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Request, type Route } from "@playwright/test";
 
 test.use({ serviceWorkers: "block" });
 
@@ -50,7 +50,7 @@ function requestPath(event: RequestEvent): string {
   return decodeURIComponent(new URL(event.url).pathname);
 }
 
-function installDeterministicNetworkMocks(page: Page, options: { credential?: boolean } = {}): { events: RequestEvent[]; headRequests: string[]; headRequestsByPhase: Record<RequestPhase, string[]>; branchLists: Array<{ ifNoneMatch?: string; status: number }>; otherRefs: Map<string, string>; blobDownloads: string[]; contentDownloads: string[]; unexpected: UnexpectedRequest[]; setPhase: (phase: RequestPhase) => void; setSettingsStalled: (stalled: boolean) => void; setCredential: (credential: boolean) => void } {
+function installDeterministicNetworkMocks(page: Page, options: { credential?: boolean } = {}): { events: RequestEvent[]; headRequests: string[]; headRequestsByPhase: Record<RequestPhase, string[]>; branchLists: Array<{ ifNoneMatch?: string; status: number }>; otherRefs: Map<string, string>; blobDownloads: string[]; contentDownloads: string[]; stalledSettingsRequests: Request[]; unexpected: UnexpectedRequest[]; setPhase: (phase: RequestPhase) => void; setSettingsStalled: (stalled: boolean) => void; setCredential: (credential: boolean) => void } {
   let credential = options.credential ?? true;
   const events: RequestEvent[] = [];
   const headRequests: string[] = [];
@@ -59,6 +59,8 @@ function installDeterministicNetworkMocks(page: Page, options: { credential?: bo
   const blobDownloads: string[] = [];
   const contentDownloads: string[] = [];
   const unexpected: UnexpectedRequest[] = [];
+  /** The requests for the account's settings that were held unanswered (see `setSettingsStalled`): none of them ever ends unless the app gives it up. */
+  const stalledSettingsRequests: Request[] = [];
   let phase: RequestPhase = "opening";
   let remoteHead = INITIAL_HEAD;
   /** The branches made by the app during a test (the switcher's new branches), by name. */
@@ -105,7 +107,7 @@ function installDeterministicNetworkMocks(page: Page, options: { credential?: bo
       return;
     }
     if (url.pathname === "/drive/v3/files/e2e-settings" && url.searchParams.has("alt")) {
-      if (settingsStalled) await stalledSettings;
+      if (settingsStalled) { stalledSettingsRequests.push(request); await stalledSettings; }
       const token = credential ? "e2e-github-token" : "";
       await route.fulfill({ json: { version: 2, defaultGitHubToken: token, extraGitHubTokens: [], repository: { autoFetchOnOpen: true, autoFetchIntervalMinutes: 0, autoPullWhenClean: false }, ui: { language: "en", theme: "light" }, books: [{ id: BOOK_ID, owner: "KeyserDSoze", repo: "Jesus", name: "Jesus", tokenIndex: null, ...(credential ? { bookToken: token } : {}), activeBranch: "test2", addedAt: "2024-01-01T00:00:00.000Z" }] } });
       return;
@@ -126,10 +128,17 @@ function installDeterministicNetworkMocks(page: Page, options: { credential?: bo
       await route.fulfill({ json: { files: [], nextPageToken: null } });
       return;
     }
-    // The account's own data file (the first sync of an account with an empty Narrarium folder makes it, when the page has settled or a moment before: the check of the route must not depend on which):
-    // it is taken, never something that is unexpected, and what the pages read does not come from it.
-    if (request.method() !== "GET" && /^\/upload\/drive\/v3\/files(\/e2e-account-data)?$/.test(url.pathname) && (url.pathname.endsWith("e2e-account-data") || (request.postData() ?? "").includes('"name":"account-data.json"'))) {
-      await route.fulfill({ json: { id: "e2e-account-data" } });
+    // The account's own sync files, `account-data.json` and its `manifest.json` (the first sync of an account with an empty Narrarium folder makes both, and after each upload asks for the version of the
+    // file it made: that is a request of its own, a few milliseconds after the upload). The sync may do any of this before or after a test looks at what was unexpected, so every step is taken, never
+    // something that is unexpected; and what the pages read does not come from these files (the lists of the folder stay empty).
+    const accountSyncFile = /^\/(?:upload\/)?drive\/v3\/files\/(e2e-account-data|e2e-manifest)$/.exec(url.pathname)?.[1];
+    if (accountSyncFile) {
+      await route.fulfill({ json: { id: accountSyncFile, version: "1" } });
+      return;
+    }
+    const createdSyncFile = request.method() === "POST" && url.pathname === "/upload/drive/v3/files" ? /"name":"(account-data|manifest)\.json"/.exec(request.postData() ?? "")?.[1] : undefined;
+    if (createdSyncFile) {
+      await route.fulfill({ json: { id: `e2e-${createdSyncFile}` } });
       return;
     }
     // A write says what it was about (the name of the file in its metadata), so that a request that no one expected can be found.
@@ -242,7 +251,7 @@ function installDeterministicNetworkMocks(page: Page, options: { credential?: bo
     await route.fulfill({ status: 500, json: { message: `Unexpected GitHub request: ${method} ${path}` } });
   });
 
-  return { events, headRequests, headRequestsByPhase, branchLists, otherRefs, blobDownloads, contentDownloads, unexpected, setPhase: (next) => { phase = next; }, setSettingsStalled: (stalled) => { settingsStalled = stalled; }, setCredential: (next) => { credential = next; } };
+  return { events, headRequests, headRequestsByPhase, branchLists, otherRefs, blobDownloads, contentDownloads, stalledSettingsRequests, unexpected, setPhase: (next) => { phase = next; }, setSettingsStalled: (stalled) => { settingsStalled = stalled; }, setCredential: (next) => { credential = next; } };
 }
 
 async function installSeed(page: Page, options: { credential?: boolean; workingCopy?: boolean } = {}): Promise<void> {
@@ -431,12 +440,7 @@ test("edits a locally cloned paragraph and full-syncs it to test2", async ({ pag
   await page.getByRole("menuitem", { name: "View status" }).click();
   const statusDialog = page.getByRole("dialog");
   await expect(statusDialog.getByRole("heading", { name: "Repository status" })).toBeVisible();
-  if (!(await statusDialog.getByRole("button", { name: "Full sync" }).isEnabled())) {
-    await statusDialog.getByRole("button", { name: "Close" }).click();
-    await statusButton.click();
-    await page.getByRole("menuitem", { name: "View status" }).click();
-  }
-  await expect(statusDialog.getByRole("heading", { name: "Repository status" })).toBeVisible();
+  // The dialog reads the maintenance state of the repository after it is shown: «Full sync» is enabled when that has arrived, which is awaited below, not asked once.
   await page.setViewportSize({ width: 375, height: 812 });
   const forceConfirmation = statusDialog.getByRole("textbox", { name: "Type the FORCE RECLONE phrase shown above" });
   const forceReclone = statusDialog.getByRole("button", { name: "Force re-clone from GitHub" });
@@ -528,87 +532,86 @@ test("recovers an evicted browser working copy with an explicit verified outcome
   expect(network.unexpected).toEqual([]);
 });
 
-test("authenticated route families survive direct navigation and refresh", async ({ browser }) => {
-  test.setTimeout(90_000);
-  const routes: Array<[string, string]> = [
-    ["app", "BooksPage"],
-    ["app/books", "BooksPage"],
-    ["app/books/add", "AddBookPage"],
-    ["app/chats", "AssistantChatsPage"],
-    ["app/patch-notes", "PatchNotesPage"],
-    ["app/autopilot", "AutopilotHubPage"],
-    [`app/books/${BOOK_ID}`, "BookPage"],
-    [`app/books/${BOOK_ID}/dashboard`, "BookDashboardPage"],
-    [`app/books/${BOOK_ID}/autopilot`, "AutopilotPage"],
-    [`app/books/${BOOK_ID}/director`, "DirectorPage"],
-    [`app/books/${BOOK_ID}/assets`, "AssetGalleryPage"],
-    [`app/books/${BOOK_ID}/reader`, "ReaderPreviewPage"],
-    [`app/books/${BOOK_ID}/export`, "BookExportPage"],
-    [`app/books/${BOOK_ID}/research`, "DeepResearchPage"],
-    [`app/books/${BOOK_ID}/research/example-research`, "DeepResearchPage"],
-    [`app/books/${BOOK_ID}/ghostwriters`, "GhostwritersPage"],
-    [`app/books/${BOOK_ID}/evaluation-style`, "EvaluationStylePage"],
-    [`app/books/${BOOK_ID}/simulated-readers`, "ReaderPersonasPage"],
-    [`app/books/${BOOK_ID}/settings`, "BookSettingsPage"],
-    [`app/books/${BOOK_ID}/audit`, "AuditPage"],
-    [`app/books/${BOOK_ID}/canon/characters/example-character`, "CanonEntityPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/workspace/draft`, "WorkspaceDocPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/drafts`, "DraftStageRoute"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/scripts`, "ScriptingChapterPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001/workspace/draft`, "WorkspaceDocPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/reader-evaluations`, "ReaderEvaluationsPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001/reader-evaluations`, "ReaderEvaluationsPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/audit`, "AuditPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001/audit`, "AuditPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001/split`, "ParagraphSplitPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival`, "ChapterPage"],
-    [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`, "ParagraphPage"],
-    ["app/settings", "SettingsPage"],
-    ["app/settings/ai-integrations", "SettingsPage"],
-    ["app/settings/ai-router", "SettingsPage"],
-    ["app/settings/deep-search", "SettingsPage"],
-    ["app/settings/tools", "SettingsPage"],
-    ["app/settings/github", "SettingsPage"],
-    ["app/settings/speech", "SettingsPage"],
-    ["app/settings/repository", "SettingsPage"],
-    ["app/settings/server", "SettingsPage"],
-    ["app/settings/costs", "SettingsPage"],
-    ["app/reader-settings", "ReaderSettingsPage"],
-    ["app/custom-actions", "CustomActionsPage"],
-    ["app/migrate", "MigratePage"],
-    ["app/costs", "CostsPage"],
-    ["app/docs", "AppDocsIndexPage"],
-    ["app/docs/dependency-security", "AppDocPage"],
-    ["app/not-a-real-route", "AppNotFoundPage"],
-  ];
-  for (const [route, componentName] of routes) {
-    const context = await browser.newContext({ baseURL, serviceWorkers: "block" });
-    const routePage = await context.newPage();
-    const network = installDeterministicNetworkMocks(routePage);
-    await installSeed(routePage);
-    await routePage.goto(route);
-    await expect(routePage.locator(`[data-route-ready="${componentName}"]`), route).toBeAttached({ timeout: 15000 });
-    if (route === "app/docs/dependency-security") await expect(routePage.getByRole("heading", { name: "Dependency security policy" }).first()).toBeVisible();
-    await expect(routePage.getByRole("alert").filter({ hasText: "Load failed" })).toHaveCount(0);
+// One test per route: a route that is slow or wrong is the one that fails, with its own budget, and the number of routes can grow without the whole loop running out of one timeout
+// (53 contexts in a single test took 30-40 s on a runner and about 80 s on a machine three times slower, against the 90 s the test had).
+const routeFamilies: Array<[string, string]> = [
+  ["app", "BooksPage"],
+  ["app/books", "BooksPage"],
+  ["app/books/add", "AddBookPage"],
+  ["app/chats", "AssistantChatsPage"],
+  ["app/patch-notes", "PatchNotesPage"],
+  ["app/autopilot", "AutopilotHubPage"],
+  [`app/books/${BOOK_ID}`, "BookPage"],
+  [`app/books/${BOOK_ID}/dashboard`, "BookDashboardPage"],
+  [`app/books/${BOOK_ID}/autopilot`, "AutopilotPage"],
+  [`app/books/${BOOK_ID}/director`, "DirectorPage"],
+  [`app/books/${BOOK_ID}/assets`, "AssetGalleryPage"],
+  [`app/books/${BOOK_ID}/reader`, "ReaderPreviewPage"],
+  [`app/books/${BOOK_ID}/export`, "BookExportPage"],
+  [`app/books/${BOOK_ID}/research`, "DeepResearchPage"],
+  [`app/books/${BOOK_ID}/research/example-research`, "DeepResearchPage"],
+  [`app/books/${BOOK_ID}/ghostwriters`, "GhostwritersPage"],
+  [`app/books/${BOOK_ID}/evaluation-style`, "EvaluationStylePage"],
+  [`app/books/${BOOK_ID}/simulated-readers`, "ReaderPersonasPage"],
+  [`app/books/${BOOK_ID}/settings`, "BookSettingsPage"],
+  [`app/books/${BOOK_ID}/audit`, "AuditPage"],
+  [`app/books/${BOOK_ID}/canon/characters/example-character`, "CanonEntityPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/workspace/draft`, "WorkspaceDocPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/drafts`, "DraftStageRoute"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/scripts`, "ScriptingChapterPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001/workspace/draft`, "WorkspaceDocPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/reader-evaluations`, "ReaderEvaluationsPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001/reader-evaluations`, "ReaderEvaluationsPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/audit`, "AuditPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001/audit`, "AuditPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001/split`, "ParagraphSplitPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival`, "ChapterPage"],
+  [`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`, "ParagraphPage"],
+  ["app/settings", "SettingsPage"],
+  ["app/settings/ai-integrations", "SettingsPage"],
+  ["app/settings/ai-router", "SettingsPage"],
+  ["app/settings/deep-search", "SettingsPage"],
+  ["app/settings/tools", "SettingsPage"],
+  ["app/settings/github", "SettingsPage"],
+  ["app/settings/speech", "SettingsPage"],
+  ["app/settings/repository", "SettingsPage"],
+  ["app/settings/server", "SettingsPage"],
+  ["app/settings/costs", "SettingsPage"],
+  ["app/reader-settings", "ReaderSettingsPage"],
+  ["app/custom-actions", "CustomActionsPage"],
+  ["app/migrate", "MigratePage"],
+  ["app/costs", "CostsPage"],
+  ["app/docs", "AppDocsIndexPage"],
+  ["app/docs/dependency-security", "AppDocPage"],
+  ["app/not-a-real-route", "AppNotFoundPage"],
+];
+
+for (const [route, componentName] of routeFamilies) {
+  test(`authenticated route families survive direct navigation: ${route}`, async ({ page }) => {
+    const network = installDeterministicNetworkMocks(page);
+    await installSeed(page);
+    await page.goto(route);
+    await expect(page.locator(`[data-route-ready="${componentName}"]`), route).toBeAttached({ timeout: 15000 });
+    if (route === "app/docs/dependency-security") await expect(page.getByRole("heading", { name: "Dependency security policy" }).first()).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Load failed" })).toHaveCount(0);
     expect(network.unexpected, route).toEqual([]);
     // The working copy answers every read of a page: a file it does not hold is absent, and no page reads the contents of GitHub.
     expect(network.contentDownloads, route).toEqual([]);
-    await context.close();
-  }
-  for (const route of ["app/books", `app/books/${BOOK_ID}`, `app/books/${BOOK_ID}/chapters/001-the-arrival`, `app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`, "app/settings", "app/docs"]) {
-    const context = await browser.newContext({ baseURL, serviceWorkers: "block" });
-    const routePage = await context.newPage();
-    const network = installDeterministicNetworkMocks(routePage);
-    await installSeed(routePage);
-    await routePage.goto(route);
-    await routePage.reload();
-    await expect(routePage.locator("[data-route-ready]").last()).toBeAttached({ timeout: 15000 });
-    await expect(routePage.getByRole("alert").filter({ hasText: "Load failed" })).toHaveCount(0);
+  });
+}
+
+for (const route of ["app/books", `app/books/${BOOK_ID}`, `app/books/${BOOK_ID}/chapters/001-the-arrival`, `app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`, "app/settings", "app/docs"]) {
+  test(`authenticated route families survive refresh: ${route}`, async ({ page }) => {
+    const network = installDeterministicNetworkMocks(page);
+    await installSeed(page);
+    await page.goto(route);
+    await page.reload();
+    await expect(page.locator("[data-route-ready]").last()).toBeAttached({ timeout: 15000 });
+    await expect(page.getByRole("alert").filter({ hasText: "Load failed" })).toHaveCount(0);
     expect(network.unexpected, route).toEqual([]);
     expect(network.contentDownloads, route).toEqual([]);
-    await context.close();
-  }
-});
+  });
+}
 
 test("the automatic sync lists the branches of GitHub once when a linked book is opened, asks again with the ETag, and reads no content", async ({ page }) => {
   // The seeded settings are those of an older version ("Auto-fetch on open", no periodic check): the automatic sync runs on opening and on focus.
@@ -896,12 +899,15 @@ test("refreshes from cached settings and IndexedDB while the cloud settings requ
   });
   network.blobDownloads.length = 0;
   network.contentDownloads.length = 0;
-  const startedAt = Date.now();
+  // Only the requests of the document that is opened now count: one of the page that is left would end with the navigation.
+  const heldBefore = network.stalledSettingsRequests.length;
   await page.goto(`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("button", { name: "Edit paragraph" })).toBeVisible({ timeout: 2_000 });
+  await expect(page.getByRole("button", { name: "Edit paragraph" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Edit paragraph" }).click();
-  await expect(page.getByRole("textbox", { name: "Start writing…" })).toHaveValue(`${INITIAL_BODY}\n`, { timeout: 2_000 });
-  expect(Date.now() - startedAt).toBeLessThan(2_000);
+  await expect(page.getByRole("textbox", { name: "Start writing…" })).toHaveValue(`${INITIAL_BODY}\n`, { timeout: 15_000 });
+  // The page did not wait for the settings of the account: nothing answers that request and the app has no deadline of its own for it, so one that was made is still unanswered now
+  // (not given up, not failed). That is what «while the request is stalled» says, and it does not depend on how fast the machine is.
+  for (const request of network.stalledSettingsRequests.slice(heldBefore)) expect(request.failure(), `${request.url()} was given up before the page was ready`).toBeNull();
   expect(network.blobDownloads).toEqual([]);
   expect(network.contentDownloads).toEqual([]);
   expect(network.unexpected).toEqual([]);

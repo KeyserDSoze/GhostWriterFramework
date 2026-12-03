@@ -111,6 +111,9 @@ export default function BrainstormVersionsCompare({ book, branch, state }: Brain
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A reading that ends after the panel is gone changes nothing (it would only set the state of a panel that is not there).
+  useEffect(() => () => { sequence.current += 1; }, []);
   useEffect(() => {
     if (outcome) outcomeRef.current?.focus();
   }, [outcome]);

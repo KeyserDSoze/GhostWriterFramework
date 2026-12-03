@@ -89,6 +89,12 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
   const [testing, setTesting] = useState(false);
   const [sending, setSending] = useState(false);
   const [copied, setCopied] = useState(false);
+  // «Copied» is said for a moment and goes by itself; a page that is gone does not say it (the timer goes with it).
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   const [aiStatus, setAiStatus] = useState<ServerAiStatus | null>(null);
   const [session, setSession] = useState<ServerSession | null>(null);
   const [pairCode, setPairCode] = useState("");
@@ -165,7 +171,6 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
     try {
       await navigator.clipboard.writeText(START_COMMAND);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
       toast({ title: t("personalServer.copied") });
     } catch {
       toast({ title: t("secretInput.copyFailed"), variant: "destructive" });

@@ -195,6 +195,8 @@ describe("checking the connection", () => {
     expect(button).toHaveFocus();
     fireEvent.click(button);
     fireEvent.click(button);
+    // The one request is on its way (awaited), and the clicks above did not make another.
+    await waitFor(() => expect(gw.calls).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(gw.calls).toHaveLength(1);
   });
