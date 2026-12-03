@@ -52,5 +52,8 @@ export function useWritingBook(book: BookEntry | null | undefined, branch: strin
     void reload();
   }, [reload, bookKey, refreshKey]);
 
+  // A reading that ends after the page is gone changes nothing (it would only set the state of a page that is not there).
+  useEffect(() => () => { generation.current += 1; }, []);
+
   return { data, loading, error, missingCopy, reload };
 }
