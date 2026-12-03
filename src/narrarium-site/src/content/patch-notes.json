@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.168.5",
+    "date": "2026-12-03",
+    "en": {
+      "title": "Steadier checks of the personal server's sync",
+      "summary": "No change in what you see: the checks of the sync with the personal server no longer depend on how fast the machine is.",
+      "changes": [
+        "Personal server: no change in behavior. The automated check of the sync that is made again when the connection returns now waits for the status to be shown, so it no longer fails on a slow machine."
+      ]
+    },
+    "it": {
+      "title": "Verifiche più stabili della sincronizzazione del server personale",
+      "summary": "Nessun cambiamento in ciò che vedi: le verifiche della sincronizzazione con il server personale non dipendono più dalla velocità della macchina.",
+      "changes": [
+        "Server personale: nessun cambiamento di comportamento. La verifica automatica della sincronizzazione rifatta quando torna la connessione ora aspetta che lo stato sia mostrato, così non fallisce più su una macchina lenta."
+      ]
+    }
+  },
+  {
     "version": "0.168.4",
     "date": "2026-12-03",
     "en": {
