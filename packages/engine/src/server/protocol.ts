@@ -5,6 +5,7 @@ import type { DirectorOpinion } from "../director/opinion.js";
 import type { FrozenChapterResult, FrozenStatus } from "../autopilot/frozen.js";
 import type { BookCorrectionsDecision, ReviewBookInput, ReviseChaptersInput, RevisionCampaignResult } from "../autopilot/campaign.js";
 import type { ReviseAnnotationsInput } from "../autopilot/annotations.js";
+import type { SynopsisResolveBy, SynopsisResolveResult } from "../editorial/versions/synopsis-resolve.js";
 import type { AutopilotEvent, AutopilotLiveOptions, AutopilotPauseMode, AutopilotSnapshot, AutopilotStateSummary, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import type { AiCallField } from "../autopilot/calls/types.js";
 import type { AiRetryPolicyOverride } from "../ai/retry.js";
@@ -608,6 +609,30 @@ export interface ServerMcpClient {
 /** What `GET /api/v1/books/:id/mcp/clients` answers: `listMcpClients` returns the list. */
 export interface ListMcpClientsResponse {
   clients: ServerMcpClient[];
+}
+
+/**
+ * «Resolve the proposals» on the server: `POST /api/v1/books/:id/autopilot/resolve` with `{ by, rest? }` starts the Director (or the Director and the Brainstormer) on the drafts of the
+ * Synopsis that wait for a choice, and answers at once with the status; the work goes on in the server and is read with `GET` (`ResolveProposalsStatus`) until it is `done`, and stopped
+ * with `DELETE`. Only with no run active (`409 busy`). With `rest` the proposals that come later are decided the same way (see `AutopilotSession.resolveProposals`).
+ */
+export interface ResolveProposalsRequest {
+  by: SynopsisResolveBy;
+  rest?: boolean;
+}
+
+export interface ResolveProposalsStatus {
+  state: "idle" | "running" | "done" | "failed" | "cancelled";
+  by?: SynopsisResolveBy;
+  rest?: boolean;
+  startedAt?: string;
+  finishedAt?: string;
+  /** The draft the Director is on now (`index` of `total`). */
+  progress?: { index: number; total: number };
+  /** What happened to each draft, once it is `done` (and what a cancelled or failed one had done so far is in the book). */
+  result?: SynopsisResolveResult & { rest?: { runs: number } };
+  /** Why it `failed`, in a sentence. */
+  error?: string;
 }
 
 /** The `mode`s of `POST /api/v1/books/:id/autopilot/pause`: `now`, `after-call`, `after-step` and `after-chapter` pause (see `AutopilotPauseMode`); `cancel` takes back a pause that waits. */

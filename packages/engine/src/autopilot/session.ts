@@ -11,6 +11,9 @@ import { AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE, AUTOPILOT_STATE_FILE, typ
 import { SnapshotCache, loadBookSnapshot, type BookSnapshot } from "../book/snapshot.js";
 import { isBookConflictError, type BookFileChange, type BookStore } from "../book/store.js";
 import { askDirector, type AskDirectorResult } from "../director/opinion.js";
+import { resolveSynopsisDrafts, type SynopsisResolveBy, type SynopsisResolvePorts, type SynopsisResolveResult } from "../editorial/versions/synopsis-resolve.js";
+import { normalizeExistingContentPolicy } from "./existing-content.js";
+import { delegateQueuedEditorialRuns } from "./resolve.js";
 import { parseMarkdown } from "../markdown/frontmatter.js";
 import { defaultDirector } from "../profiles/director.js";
 import { randomId } from "../util/hash.js";
@@ -1041,6 +1044,32 @@ export class AutopilotSession {
     const run = this.run;
     if (run && state?.status === "cancelled" && run.worksOnEditorialRun(runId)) run.interrupt("The author cancelled the editorial run.");
     return state;
+  }
+
+  /**
+   * «Resolve the proposals»: the Director (`director`), or the Director and the Brainstormer (`director-brainstormer`), decide the drafts of the Synopsis that wait for a
+   * choice (see `resolveSynopsisDrafts`), with the checks of the author's own choice. With `rest` the author also says that the ones to come are decided the same way:
+   * the autopilot's policy for what exists becomes «the Director decides», the selection's final decision is the Director's, and the runs already queued that left their
+   * result to the author have it decided by the Director. Only with no run active (`AutopilotBusyError`: pause it first); the calls are the host's own AI, with the
+   * usual accounting. Answers what happened to each draft, what it cost, and what `rest` changed.
+   */
+  async resolveProposals(input: { by: SynopsisResolveBy; rest?: boolean; signal?: AbortSignal; onDraft?: SynopsisResolvePorts["onDraft"] }): Promise<SynopsisResolveResult & { rest?: { runs: number } }> {
+    if (this.running || this.starting) throw new AutopilotBusyError(this.config.hostLabel);
+    const snapshot = await loadBookSnapshot(this.config.store, this.bookCache);
+    const language = languageCode(snapshot.book.language) || "en";
+    const result = await resolveSynopsisDrafts({ store: this.config.store, ai: (request) => this.config.ai.complete(request), now: this.now, language, ...(input.signal ? { signal: input.signal } : {}), ...(input.onDraft ? { onDraft: input.onDraft } : {}) }, { by: input.by });
+    if (!input.rest) return result;
+    const saved = await this.mutate("Autopilot: the Director decides the rest", (state) => {
+      const existing = normalizeExistingContentPolicy({ ...(state.options.existing ?? {}), synopsis: "delegate", prose: "delegate", script: "delegate" }, state.options.existing);
+      const selection = state.editorial?.selection;
+      return {
+        ...state,
+        options: { ...state.options, existing },
+        ...(selection ? { editorial: { ...state.editorial!, selection: { ...selection, input: { ...selection.input, decision: "director" as const } } } } : {}),
+      };
+    });
+    const runs = await delegateQueuedEditorialRuns(this.config.store, saved, this.now());
+    return { ...result, rest: { runs } };
   }
 
   /** "What does the director think?" on the book, a chapter or a scene. */

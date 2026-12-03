@@ -29,6 +29,8 @@ import {
   type PairingRequest,
   type PairingResult,
   type PauseAutopilotMode,
+  type ResolveProposalsRequest,
+  type ResolveProposalsStatus,
   type ReadFilesResponse,
   type RegisterBookRequest,
   type ResolveGithubConflictsRequest,
@@ -239,6 +241,21 @@ export class NarrariumServerClient {
    */
   startAutopilot(bookId: string, options: StartOptions & { force?: boolean } = {}): Promise<AutopilotSnapshot> {
     return this.request("POST", bookRoute(bookId, "/autopilot/start"), options, { timeoutMs: 300_000 });
+  }
+
+  /** Ask the Director (or the Director and the Brainstormer) to resolve the drafts of the Synopsis that wait: `POST …/autopilot/resolve`, answers at once with the status; `409 busy` while a run is active. */
+  resolveProposals(bookId: string, input: ResolveProposalsRequest): Promise<ResolveProposalsStatus> {
+    return this.request("POST", bookRoute(bookId, "/autopilot/resolve"), input);
+  }
+
+  /** Where the resolution of the proposals is (`GET …/autopilot/resolve`): idle, running with its progress, done with what happened to each draft, failed or cancelled. */
+  resolveProposalsStatus(bookId: string): Promise<ResolveProposalsStatus> {
+    return this.request("GET", bookRoute(bookId, "/autopilot/resolve"));
+  }
+
+  /** Stop the resolution that goes on (`DELETE …/autopilot/resolve`): what was decided stays decided. */
+  cancelResolveProposals(bookId: string): Promise<ResolveProposalsStatus> {
+    return this.request("DELETE", bookRoute(bookId, "/autopilot/resolve"));
   }
 
   /** Pause the autopilot (`now`, `after-step`, `after-chapter`), or take back a pause that waits (`cancel`): `POST …/autopilot/pause`. */

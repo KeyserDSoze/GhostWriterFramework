@@ -1,6 +1,7 @@
 export * from "./synopsis.js";
 // The author's choice about a draft of the Synopsis as a service every host calls (keep the current entry, use the draft with the app's checks).
 export * from "./synopsis-choice.js";
+export * from "./synopsis-resolve.js";
 export * from "./prose.js";
 export * from "./choices.js";
 export * from "./director-choice.js";

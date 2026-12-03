@@ -58,6 +58,10 @@ export interface SynopsisDraftChoiceRequest {
   approveFrozen?: boolean;
   /** Who relays the choice, for the journal of the Synopsis (default the author). */
   journalBy?: OutlineJournalAuthor;
+  /** Who made the choice, in the book's records of it (default the author: `director` when the author delegated it to the Director). */
+  decidedBy?: "author" | "director";
+  /** The author delegated the choice to the Director (they asked for it): an entry the author wrote may then be replaced by the draft the Director chose. */
+  authorDelegated?: boolean;
 }
 
 /** The active entry (or the description of the book) a draft is about, as the engine reads it. */
@@ -89,8 +93,8 @@ async function designFiles(store: BookStore): Promise<Array<{ path: string; cont
 }
 
 /** The locks a draft would contradict if it were used now (none when it cannot be used), and why it cannot when it cannot. */
-async function draftUse(candidate: SynopsisCandidate, active: SynopsisActiveEntry | null, input: { files: ReadonlyArray<{ path: string; content: string }>; outline: ParsedOutline; decisions: ReturnType<typeof readBibleDecisions>["value"]; language: string; now: Date; approveDelete?: boolean; rationale?: string }): Promise<{ changes: BookFileChange[]; warnings: string[]; locks: DecisionConflict[] }> {
-  const used = await useDraftChanges(candidate, active, { by: "author", now: input.now, language: input.language, files: input.files.map(({ path, content }) => ({ path, content })), outline: input.outline, ...(input.approveDelete ? { approveDelete: true } : {}), ...(input.rationale ? { rationale: input.rationale } : {}) });
+async function draftUse(candidate: SynopsisCandidate, active: SynopsisActiveEntry | null, input: { files: ReadonlyArray<{ path: string; content: string }>; outline: ParsedOutline; decisions: ReturnType<typeof readBibleDecisions>["value"]; language: string; now: Date; approveDelete?: boolean; rationale?: string; by?: "author" | "director"; authorDelegated?: boolean }): Promise<{ changes: BookFileChange[]; warnings: string[]; locks: DecisionConflict[] }> {
+  const used = await useDraftChanges(candidate, active, { by: input.by ?? "author", ...(input.authorDelegated ? { authorDelegated: true } : {}), now: input.now, language: input.language, files: input.files.map(({ path, content }) => ({ path, content })), outline: input.outline, ...(input.approveDelete ? { approveDelete: true } : {}), ...(input.rationale ? { rationale: input.rationale } : {}) });
   const before = new Map(input.files.map((file) => [file.path, file.content]));
   const locks = decisionConflicts(used.changes.filter((change) => change.path.startsWith("outline/")).map((change) => ({ path: change.path, before: before.get(change.path) ?? null, after: change.content })), input.decisions);
   return { ...used, locks };
@@ -155,7 +159,7 @@ export async function chooseSynopsisDraft(ports: { store: BookStore; now: () => 
 
   if (request.action === "keep_current") {
     if (state === "kept_current") return refused(id, { kind: "kept", message: `The current entry was already kept over the draft ${id}.` });
-    await store.commit(keepCurrentChanges(candidate, "author", now, request.rationale), `Synopsis: keep the current entry over the draft ${id}`);
+    await store.commit(keepCurrentChanges(candidate, request.decidedBy ?? "author", now, request.rationale), `Synopsis: keep the current entry over the draft ${id}`);
     return { status: "kept_current", candidate: id };
   }
 
@@ -173,7 +177,7 @@ export async function chooseSynopsisDraft(ports: { store: BookStore; now: () => 
   }
   let use: Awaited<ReturnType<typeof draftUse>>;
   try {
-    use = await draftUse(candidate, active, { files, outline, decisions: decisions.value, language: ports.language, now, ...(request.approveDelete ? { approveDelete: true } : {}), ...(request.rationale ? { rationale: request.rationale } : {}) });
+    use = await draftUse(candidate, active, { files, outline, decisions: decisions.value, language: ports.language, now, ...(request.decidedBy ? { by: request.decidedBy } : {}), ...(request.authorDelegated ? { authorDelegated: true } : {}), ...(request.approveDelete ? { approveDelete: true } : {}), ...(request.rationale ? { rationale: request.rationale } : {}) });
   } catch (error) {
     if (!(error instanceof EditorialVersionError)) throw error;
     const kind = error.code === "stale" || error.code === "applied" || error.code === "needs_approval" || error.code === "author_entry" ? error.code : "invalid";
@@ -183,7 +187,7 @@ export async function chooseSynopsisDraft(ports: { store: BookStore; now: () => 
   const where = number === undefined ? "the description of the book" : `chapter ${number}`;
   const title = `Synopsis: ${where} takes the draft ${id}`;
   // The ChangeSet that undoes it, and the series of the journal of the Synopsis, in the same commit (as the app's choice writes them).
-  const recorded = await recordAppliedChangeSet({ read: (path) => store.read(path) }, use.changes, { title, reason: request.rationale?.trim() || title, by: "author", now, draftRefs: [id] });
+  const recorded = await recordAppliedChangeSet({ read: (path) => store.read(path) }, use.changes, { title, reason: request.rationale?.trim() || title, by: request.decidedBy ?? "author", now, draftRefs: [id] });
   const before = new Map(files.map((entry) => [entry.path, entry.content]));
   const journalFile = await store.read(OUTLINE_CHANGES_FILE);
   const journal = await outlineJournalChange({ journal: journalFile ? { content: journalFile.content, hash: journalFile.hash } : null, before, changes: recorded, by: request.journalBy ?? "author", language: ports.language, ...(candidate.note ? { note: candidate.note } : {}), now });
