@@ -323,7 +323,8 @@ export class BookRegistry {
         callsAccountScope: null,
         // Git's own work on the working copy (a pull may rewrite files) takes its turn among the commits and the syncs of the book. The engine decides
         // when to publish (`publishEvery`, read at the end of every step and chapter): `afterCommit` is called after a step when the book is published
-        // after every step, `afterChapter` when a chapter is closed and the book is published by chapter or by step, and neither when it is not published.
+        // after every step, `afterChapter` when a chapter is closed and the book is published by chapter or by step, `afterRun` when a run ends that saved the proposals of an editorial
+        // run not published yet, and none of them when it is not published.
         hooks: book.storage.kind === "github" && git ? {
           beforeStep: async () => {
             await this.refreshToken(book.bookId);
@@ -342,6 +343,8 @@ export class BookRegistry {
           },
           afterCommit: () => this.publish(runtime, git),
           afterChapter: () => this.publish(runtime, git),
+          // The end of a run that saved editorial work (the proposals of a review close no chapter): published when the book is published by chapter (by step it was, after each step).
+          afterRun: () => this.publish(runtime, git),
         } : undefined,
       }),
       lastSync: null,

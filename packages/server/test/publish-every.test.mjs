@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createEditorialRun, remoteBookStore } from "narrarium-engine";
 import { seedBookFiles } from "narrarium-engine/testing";
 import * as testing from "../dist/testing.mjs";
 import { until, withServer } from "./helpers.mjs";
@@ -399,4 +400,63 @@ test("S4-2: with `off`, a change on GitHub to a file the server also changed sto
     assert.doesNotThrow(() => git(folder, "merge-base", "--is-ancestor", settledHead, "HEAD"), "the settled version is under the server's commits");
     assert.equal(git(folder, "status", "--porcelain"), "");
   }, { ai });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The proposals of an editorial run
+// ---------------------------------------------------------------------------------------------
+
+/** The room of a review of the Synopsis: a version, ideas, and the Director's approval (what the engine's own tests answer). */
+function editorialAi() {
+  return {
+    async complete(request) {
+      const round = Number(/Round (\d+) of/.exec(request.user)?.[1] ?? "1");
+      const json = {
+        editorial_version: { unchanged: false, rationale: `Round ${round}.`, version: { chapters: [1].map((number) => ({ number, title: `Chapter ${number}`, text: `Round ${round}: chapter ${number} turns.` })) } },
+        editorial_ideas: { ideas: [{ title: "A twist", idea: "The keeper lies.", why: "Tension.", impact: "Chapter 1." }] },
+        editorial_decision: { verdict: "approve", score: 9, summary: `Round ${round} decided.`, decisions: [], instructions: [], preserve: [] },
+      }[request.json?.name];
+      if (!json) throw new Error(`unexpected ${request.json?.name}`);
+      return { text: "", json, usage: { inputTokens: 50, outputTokens: 20, cachedInputTokens: 0 }, usageKnown: true, cost: 0.002, costKnown: true, currency: "USD" };
+    },
+  };
+}
+
+async function review(client) {
+  const created = await createEditorialRun({ store: remoteBookStore(client, "gh"), now: () => new Date() }, {
+    preset: "synopsis",
+    scope: { kind: "book", ref: "book:self", label: "The Synopsis" },
+    rounds: { count: 1, mode: "exact" },
+    participants: { provocateurs: ["devils-advocate"], guardians: [], readers: [], auditors: [] },
+  }, { createdBy: "author" });
+  assert.deepEqual(created.problems, []);
+  await client.startAutopilot("gh", { editorial: { runs: [created.state.config.runId] }, options: { readers: false, readersOnPlan: false, specialists: false } });
+  return settled(client);
+}
+
+/** The proposals of the run (the run\'s own files are made by the author\'s commit, which the server publishes by itself): the drafts it wrote beside the Synopsis. */
+const proposalsOn = (origin) => originFiles(origin).filter((file) => file.startsWith("editorial/candidates/"));
+
+test("S4-2: the proposals of an editorial run reach GitHub when the book is published by chapter (a review closes no chapter), so that the other devices see them", async () => {
+  await scenario(async ({ client, seeded }) => {
+    await client.updateAutopilotOptions("gh", { publishEvery: "chapter" });
+    assert.deepEqual(proposalsOn(seeded.origin), []);
+    const done = await review(client);
+    assert.equal(done.state.status, "paused", done.state.message ?? "");
+    assert.ok(proposalsOn(seeded.origin).length > 0, "the run's proposals are on GitHub");
+    assert.ok(originFiles(seeded.origin).includes("autopilot/state.json"), "and the state in which the run ended");
+    assert.equal((await client.listBooks())[0].lastSync.ok, true);
+  }, { ai: editorialAi() });
+});
+
+test("S4-2: with `off` the proposals of an editorial run stay on the server, and by default (every step) they are on GitHub too", async () => {
+  await scenario(async ({ client, seeded }) => {
+    await client.updateAutopilotOptions("gh", { publishEvery: "off" });
+    await review(client);
+    assert.deepEqual(proposalsOn(seeded.origin), [], "nothing is published when the author said so");
+  }, { ai: editorialAi() });
+  await scenario(async ({ client, seeded }) => {
+    await review(client);
+    assert.ok(proposalsOn(seeded.origin).length > 0);
+  }, { ai: editorialAi() });
 });
