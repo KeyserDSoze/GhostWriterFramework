@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.168.2",
+    "date": "2026-12-03",
+    "en": {
+      "title": "The autopilot page catches up when it missed an update from the server",
+      "summary": "A fix for a run on your personal server: the status shown on the autopilot page now catches up with what the server says when an update was missed.",
+      "changes": [
+        "Autopilot on the personal server: if a live update of the run is missed (a dropped connection, a busy moment), the page shows the real state — a stopped run, its error and the way to settle it — as soon as it reloads the server's state, instead of staying on «running»."
+      ]
+    },
+    "it": {
+      "title": "La pagina dell'autopilot si aggiorna anche se perde un aggiornamento dal server",
+      "summary": "Una correzione per un giro sul tuo server personale: lo stato mostrato nella pagina dell'autopilot ora si allinea a ciò che dice il server quando un aggiornamento è andato perso.",
+      "changes": [
+        "Autopilot sul server personale: se un aggiornamento in diretta del giro va perso (una connessione caduta, un momento di carico), la pagina mostra lo stato reale — un giro fermo, il suo errore e come risolverlo — appena ricarica lo stato del server, invece di restare su «in corso»."
+      ]
+    }
+  },
+  {
     "version": "0.168.1",
     "date": "2026-12-03",
     "en": {
