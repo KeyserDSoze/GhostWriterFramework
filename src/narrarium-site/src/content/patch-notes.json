@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.168.4",
+    "date": "2026-12-03",
+    "en": {
+      "title": "Fix a note with the AI: «Apply the changes» is ready at once",
+      "summary": "A small fix to «Fix with the AI» on the notes.",
+      "changes": [
+        "Notes: in «Fix with the AI», the «Apply the changes» button is ready as soon as the proposal is shown, with every change kept, instead of a moment later."
+      ]
+    },
+    "it": {
+      "title": "Correggi una nota con l'AI: «Applica le modifiche» è subito pronto",
+      "summary": "Una piccola correzione a «Correggi con l'AI» sulle note.",
+      "changes": [
+        "Note: in «Correggi con l'AI», il pulsante «Applica le modifiche» è pronto appena la proposta è mostrata, con ogni modifica mantenuta, invece di un attimo dopo."
+      ]
+    }
+  },
+  {
     "version": "0.168.3",
     "date": "2026-12-03",
     "en": {
