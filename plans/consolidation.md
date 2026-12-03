@@ -184,12 +184,12 @@ Prior status = the first run's claim (targeted local tests only, never a full ru
 | A70 | P | narrative-graph-storage (idempotent), saga, editorial-memory | Sync of saga books relies on the book machinery | WS1/WS10 | G — idempotent migrations (threads, drafts, prose candidates, team, runs schema 2) |
 | A71 | G | reader-editorial-privacy (reader) | Reader shows finals and canon only | WS10 | G — reader privacy test extended (consolidation, instructions, candidates, history, checkpoints, researchers) |
 | A72 | G | server mcp-editorial, mcp-graph, mcp-memory, mcp-quality | Same engine contracts; the SDK (core-based) is unchanged | WS10 | G — MCP parity tests (writing, scripting, versions, environments, synopsis, research) |
-| A73 | T | e2e/editorial-path.spec.ts | Written; first run on GitHub | WS10/WS11 | G — e2e/editorial-path passes (product bug fixed: in-place refresh) |
-| A74 | T | e2e/editorial-written-book.spec.ts | Written; first run on GitHub | WS10/WS11 | G — e2e/editorial-written-book passes |
-| A75 | — | CI (component tests, E2E, basename, bundle budgets) |  | WS11 | — final verification (i18n tests, a11y helper, budgets, basename) |
+| A73 | G | e2e/editorial-path.spec.ts | Written; first run on GitHub | WS10/WS11 | G — e2e/editorial-path passes (product bug fixed: in-place refresh) |
+| A74 | G | e2e/editorial-written-book.spec.ts | Written; first run on GitHub | WS10/WS11 | G — e2e/editorial-written-book passes |
+| A75 | G | CI (component tests, E2E, basename, bundle budgets) |  | WS11 | G — build, typecheck, unit, component (coverage gate), E2E, basename and bundle budgets green on GitHub (Deploy 5621597b, CI 5621597b) |
 | A76 | G | vision, editorial-memory, narrative-graph, saga, quality (fail-closed readers) |  | WS1/WS6 | G — corrupt Script/threads/brainstormer.md refused, never overwritten |
 | A77 | G | narrative-graph (visibility), editorial-providers (readers), editorial-sandbox, sandboxAlternatives, mcp-graph (default projection) | Sandboxes never searched as the book | WS10 | G — full suites green, prior evidence holds |
-| A78 | — | CI release gate |  | WS12 | — full CI on the exact SHA after the push |
+| A78 | G | CI release gate |  | WS12 | G — full CI on the exact SHA 5621597b green (Deploy full lane, CI by dispatch, Personal server, npm packages) |
 
 ### 4.2 B01–B72
 
@@ -265,8 +265,8 @@ Prior status = the first run's claim (targeted local tests only, never a full ru
 | B68 | Test legacy validi adattati, test eliminati motivati, discovery CI dei nuovi test e coverage non indebolita | Test/CI | WS10 | G | §6.2 classification of deleted tests, coverage on 94 files (thresholds unchanged), forbidOnly |
 | B69 | E2E libro completo: sinossi manuale+AI, Script loop, merge, draft manuale, consolidato Ghostwriter, scelta … | E2E | WS10/WS11 | G | e2e/full-book.spec.ts — single spec, passes on 81367fd9 build |
 | B70 | E2E saga con libro già scritto: riapertura selettiva, ricerca, proposte e controllo d'impatto senza perdita | E2E | WS10/WS11 | G | e2e/saga-written-volume.spec.ts — single spec, passes |
-| B71 | Build, typecheck, unit/integration/browser/E2E/server/MCP, security, coverage e bundle budget pre-push | Release | WS11 | — | full local verification running on 81367fd9 (/tmp/opencode/final-*.log) |
-| B72 | Full CI sullo SHA esatto e pubblicazione soltanto dopo tutti i gate; smoke finale e versione verificata | CI/Release | WS12 | — | after the push |
+| B71 | Build, typecheck, unit/integration/browser/E2E/server/MCP, security, coverage e bundle budget pre-push | Release | WS11 | G | full local verification on 81367fd9 (release:check, publish-base build, E2E 183/186, basename) then the full lanes on GitHub: Deploy, CI, Personal server and npm packages green on 5621597b; site 0.168.5 live; narrarium-server 0.1.49 published |
+| B72 | Full CI sullo SHA esatto e pubblicazione soltanto dopo tutti i gate; smoke finale e versione verificata | CI/Release | WS12 | G | pushed to main; full CI on the exact SHA green before publication; live version checked (narrarium.net/version.json = 0.168.5); live smoke limited to public pages (no authorised test accounts) |
 
 ## 5. Findings (P0–P3)
 
@@ -397,7 +397,7 @@ started a chapter design instead of a scene design.
 
 ## 7. Research matrix (provider × environment × operation)
 
-(filled during WS4)
+The full matrix, with its evidence, is in `plans/research-matrix.md` (copied from the review of this run). Summary: keyless providers (Wikipedia, Wikidata, DuckDuckGo IA, GDELT) work in every browser environment and on the personal server; Brave works only through the personal server; Tavily works with a key in the browser and on the server; no Cloudflare component (D17); Brave and Tavily were never contacted live (no keys).
 
 ## 8. Log
 
@@ -643,3 +643,5 @@ started a chapter design instead of a scene design.
   ws3-team (ses_dc975da5dffeISn2vWLXyp5K4M), ws9-checkpoints (ses_dc975bb06ffel4cxflQ2XIl7le), ws5-environments
   (ses_dc975997effetu0v3pnG32gvnT), ws10-tests (ses_dc9757e52ffe6lBlupxsgmviia). WS1 implementation agent (D10 migrations + server
   upgrade gate): ses_dc9742adeffeGJ1QR1JmYZa8d3.
+
+- 2026-12-03: RELEASE: pushed; site 0.168.0 → 0.168.5 (0.168.1–0.168.5 are fixes found by the CI on GitHub: «Follow along» race, the autopilot summary after a missed stream event, Apply of a note's fix, a Writing page left while loading, a sync view awaited); packages narrarium 0.1.63, engine 0.1.61, mcp-server 0.1.60, create-narrarium-book 0.1.63, server 0.1.49 (tag). Unstable tests fixed at the cause where reproduced (see the report); `paragraph-sync` (unexpected Drive write, F-P1?) still intermittent.
