@@ -36,6 +36,7 @@ import { FileBookStore, KeyedMutex } from "./fs-store.js";
 import { GitRepository } from "./git.js";
 import { GithubConflictError } from "./github-conflicts.js";
 import type { GitHubTokenSource } from "./github-connection.js";
+import { ResolutionJob } from "./resolution.js";
 import { spendSettingsOf, type SpendLedger, type SpendScope, type SpendSettings } from "./spend.js";
 
 export { HttpError };
@@ -45,6 +46,8 @@ export interface BookRuntime {
   store: FileBookStore;
   git: GitRepository | null;
   session: AutopilotSession;
+  /** «Resolve the proposals» (the Director decides the drafts that wait), in memory. */
+  resolution: ResolutionJob;
   lastSync: ServerBookSync | null;
   error?: string;
   unsubscribe: () => void;
@@ -300,6 +303,7 @@ export class BookRegistry {
       book,
       store,
       git,
+      resolution: new ResolutionJob(),
       session: new (this.options.autopilotSession ?? AutopilotSession)({
         bookId: book.bookId,
         store,

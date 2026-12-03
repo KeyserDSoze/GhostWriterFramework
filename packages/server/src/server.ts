@@ -1438,6 +1438,31 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
         },
       },
       {
+        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/resolve$/, scope: "run", handler: async ({ request, params }) => {
+          // It asks the AI like a run does: refused while an update is about to start, and while the autopilot runs on this book (pause it first).
+          books.assertNotInMaintenance();
+          const runtime = books.get(params[0]);
+          const body = asObject(await readBody(request, SMALL_BODY));
+          const unknown = Object.keys(body).filter((key) => key !== "by" && key !== "rest");
+          if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).join(", ")} cannot be sent here. The body is { "by": "director" | "director-brainstormer", "rest"?: true }.`);
+          if (body.by !== "director" && body.by !== "director-brainstormer") throw new HttpError(400, "invalid_request", "`by` must be \"director\" or \"director-brainstormer\".");
+          if (body.rest !== undefined && typeof body.rest !== "boolean") throw new HttpError(400, "invalid_request", "`rest` must be true or false.");
+          if (runtime.session.running) throw new HttpError(409, "busy", "The autopilot of this book is running: pause it first, then resolve the proposals.");
+          try {
+            return runtime.resolution.start(runtime.session, { by: body.by, ...(body.rest ? { rest: true } : {}) });
+          } catch (error) {
+            if ((error as { code?: string }).code === "busy") throw new HttpError(409, "busy", (error as Error).message);
+            throw error;
+          }
+        },
+      },
+      {
+        method: "GET", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/resolve$/, scope: "read", handler: async ({ params }) => books.get(params[0]).resolution.current,
+      },
+      {
+        method: "DELETE", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/resolve$/, scope: "run", handler: async ({ params }) => books.get(params[0]).resolution.cancel(),
+      },
+      {
         method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/retry-now$/, scope: "run", handler: async ({ request, params }) => {
           // It sets the run going again at once: while an update is about to start it is refused, like every command that makes the autopilot work (a pause is not).
           books.assertNotInMaintenance();
