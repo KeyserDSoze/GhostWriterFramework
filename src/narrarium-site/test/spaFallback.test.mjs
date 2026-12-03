@@ -181,7 +181,7 @@ test("the install of a release is told to the pages, tolerates a slow connection
   assert.match(source, /__NARRARIUM_CRITICAL__/);
   assert.match(source, /CACHE_REMAINING/);
   // A release takes over the pages only when its precache is whole; one that cannot be completed is refused, and the page is told.
-  assert.match(source, /event\.data\?\.type === "SKIP_WAITING"[\s\S]*cacheRemaining\(\)[\s\S]*failed === 0\) await self\.skipWaiting\(\)[\s\S]*event: "activate-refused"/);
+  assert.match(source, /event\.data\?\.type === "SKIP_WAITING"[\s\S]*cacheRemaining\(\{ waiting: true \}\)[\s\S]*failed === 0\) \{[\s\S]*event: "update-activating"[\s\S]*await self\.skipWaiting\(\)[\s\S]*event: "activate-refused"/);
   assert.match(source, /PRECACHE\.filter\(\(path\) => !held\.has\(path\)\)/, "the rest of the precache is fetched after the install");
   assert.doesNotMatch(source, /cache\.addAll/, "no longer all or nothing for the whole precache");
 });

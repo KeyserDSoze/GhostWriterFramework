@@ -30,7 +30,7 @@ beforeEach(async () => {
   await i18n.changeLanguage("en");
   reload.mockReset();
   mocks.toast.mockReset();
-  useAppUpdateStore.setState({ worker: null, version: null, promptOpen: false, stale: false });
+  useAppUpdateStore.setState({ updating: undefined, updateProgress: undefined, worker: null, version: null, promptOpen: false, stale: false });
   localStorage.clear();
 });
 

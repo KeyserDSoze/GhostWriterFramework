@@ -118,23 +118,41 @@ async function pool(items, task, width) {
   if (failure) throw failure;
 }
 
-/** The part of the precache that the install did not wait for: fetched one file at a time, the ones already held skipped, and never failing the release. Answers the first file it could not have. */
-async function cacheRemaining() {
+/**
+ * The part of the precache that the install did not wait for: fetched a few files at a time, the ones already held skipped, and never failing the release. Answers the first file it could not have.
+ * `waiting`: the author asked for the update and waits for it: more files at once, and the pages are told how many of the release's files are held (`update-progress`).
+ */
+async function cacheRemaining({ waiting = false } = {}) {
   // A worker whose precache is gone (the app files were taken away, `reinstallAppFiles`) does not make it again: it owns nothing and is on its way out.
   if (retired || !(await caches.has(PRECACHE_NAME))) return { failed: 0, first: null, absent: true };
   const cache = await caches.open(PRECACHE_NAME);
   const held = new Set(CRITICAL);
   let failed = 0;
   let first = null;
-  await pool(PRECACHE.filter((path) => !held.has(path)).map(scopedUrl), async (url) => {
-    if (await cache.match(url)) return;
+  const urls = PRECACHE.filter((path) => !held.has(path)).map(scopedUrl);
+  const total = PRECACHE.length;
+  let done = total - urls.length;
+  let last = 0;
+  const tell = (force) => {
+    if (!waiting) return;
+    const now = Date.now();
+    if (!force && now - last < 120) return;
+    last = now;
+    report({ event: "update-progress", done, total });
+  };
+  tell(true);
+  await pool(urls, async (url) => {
+    if (await cache.match(url)) { done += 1; tell(false); return; }
     try {
       await fetchInto(cache, url);
+      done += 1;
+      tell(false);
     } catch (error) {
       failed += 1;
       first ??= error;
     }
-  }, 3);
+  }, waiting ? 8 : 3);
+  tell(true);
   report({ event: "background-done", failed, ...(first ? { url: first.url, status: first.status, reason: first.reason } : {}) });
   return { failed, first };
 }
@@ -185,9 +203,12 @@ self.addEventListener("message", (event) => {
         retired = false;
         await precacheCritical();
       }
-      const { failed, first, absent } = await cacheRemaining();
+      const { failed, first, absent } = await cacheRemaining({ waiting: true });
       if (absent) report({ event: "activate-refused", failed: -1, reason: "absent" });
-      else if (failed === 0) await self.skipWaiting();
+      else if (failed === 0) {
+        report({ event: "update-activating" });
+        await self.skipWaiting();
+      }
       else report({ event: "activate-refused", failed, url: first?.url, status: first?.status, reason: first?.reason });
     })().catch(() => report({ event: "activate-refused", failed: -1 })));
   }

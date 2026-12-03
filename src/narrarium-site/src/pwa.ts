@@ -37,14 +37,42 @@ function blockOnSave(): false {
 export async function activateAvailableUpdate(openPatchNotes: boolean, options: { force?: boolean } = {}): Promise<boolean> {
   const { worker, version } = useAppUpdateStore.getState();
   if (!worker) return false;
-  if (!options.force && !await triggerCurrentSave()) return blockOnSave();
+  // The splash opens at once: what is edited is saved first, and the author sees that it is.
+  const store = useAppUpdateStore;
+  if (!options.force) {
+    store.setState({ updating: "working", updateProgress: { stage: "saving", at: Date.now() } });
+    if (!await triggerCurrentSave()) {
+      store.setState({ updating: undefined, updateProgress: undefined });
+      return blockOnSave();
+    }
+  }
   const targetVersion = version ?? workerVersion(worker, APP_VERSION);
   if (openPatchNotes) createUpdateDestinationIntent(targetVersion);
   else clearUpdateDestinationIntentThrough(targetVersion);
-  useAppUpdateStore.setState({ updateRequested: true, blocked: null });
+  store.setState({ updateRequested: true, blocked: null, promptOpen: false, updating: "working", updateProgress: { stage: "downloading", at: Date.now() } });
   markUpdateAttempt();
   worker.postMessage({ type: "SKIP_WAITING" });
+  watchTheUpdate();
   return true;
+}
+
+/** How long the update that was asked for may go without a word of the worker before the page stops waiting for it. */
+const UPDATE_STALL_MS = 90_000;
+let updateWatch: number | undefined;
+
+/**
+ * A worker that says nothing (it was stopped, the connection is gone) must not leave the author in front of the splash: after a while without a word the update is said not to have
+ * finished, in the prompt, and the app can be used and tried again.
+ */
+function watchTheUpdate(): void {
+  window.clearInterval(updateWatch);
+  updateWatch = window.setInterval(() => {
+    const { updating, updateProgress, updateRequested } = useAppUpdateStore.getState();
+    if (updating !== "working" || !updateRequested) { window.clearInterval(updateWatch); return; }
+    if (Date.now() - (updateProgress?.at ?? 0) < UPDATE_STALL_MS) return;
+    window.clearInterval(updateWatch);
+    useAppUpdateStore.setState({ updating: undefined, updateProgress: undefined, updateRequested: false, blocked: { reason: "incomplete" }, promptOpen: true });
+  }, 5_000);
 }
 
 /**
@@ -113,6 +141,7 @@ export function handleServiceWorkerControllerChange(
     useAppUpdateStore.getState().setStale();
     return "deferred";
   }
+  if (useAppUpdateStore.getState().updating === "working") useAppUpdateStore.setState({ updateProgress: { stage: "restarting", at: Date.now() } });
   const intent = migrateLegacyUpdateDestinationIntent(targetVersion, Date.now(), tabStorage);
   if (intent) {
     if (!beginUpdateDestinationNavigation(tabStorage)) return "ignored";

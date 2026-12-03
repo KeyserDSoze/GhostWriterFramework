@@ -120,6 +120,39 @@ test("the check by hand finds the new version, which waits in a chip and a promp
   expect(github, "GitHub was blocked and was not asked for anything").toEqual([]);
 });
 
+test("after «Update» a splash with a ghost says what the app is doing and how many files of the new version are in, covers the page, and the app restarts by itself", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openInstalled(page, "narrarium-e2e-pwa-update-splash");
+  // A slow connection: the files of the new version that follow the install are not all in when the author presses «Update».
+  site.slow(250);
+  site.serve(next);
+  await checkNow(page);
+  await expect(result(page)).toHaveAttribute("data-check-result", "waiting", { timeout: 120_000 });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-update-splash]")).toHaveCount(0);
+  await page.getByRole("button", { name: `Update to v${NEXT_VERSION}` }).click();
+
+  const splash = page.getByRole("dialog", { name: "Updating the app" });
+  await expect(splash).toBeVisible();
+  await expect(splash.locator("[data-update-ghost]")).toBeVisible();
+  await expect(splash).toContainText("downloads every page of the new version now");
+  const bar = splash.getByRole("progressbar", { name: "Files of the new version" });
+  await expect(bar).toBeVisible();
+  const seen: number[] = [];
+  await expect.poll(async () => {
+    const now = Number(await bar.getAttribute("aria-valuenow").catch(() => null));
+    if (Number.isFinite(now) && now > 0) seen.push(now);
+    return seen.length > 0;
+  }, { timeout: 60_000, message: "the splash counts the files that are in" }).toBe(true);
+  expect(seen, "never backwards").toEqual([...seen].sort((a, b) => a - b));
+  await capture(page, "update-splash", "[data-update-splash]");
+  // The page behind it cannot be clicked while the new version takes over, and it restarts by itself.
+  const box = await splash.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1);
+  await expect(page.locator("[data-app-version]")).toHaveText(`v${NEXT_VERSION}`, { timeout: 120_000 });
+  await expect(page.locator("[data-update-splash]")).toHaveCount(0);
+});
+
 test("a file of the new version that the site does not serve fails the install, says which one, and the install tries again by itself and recovers", async ({ page }) => {
   test.setTimeout(240_000);
   const github = watchGitHub(page);

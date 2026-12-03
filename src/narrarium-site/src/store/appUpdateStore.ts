@@ -13,6 +13,9 @@ export interface UpdateBlock {
   detail?: string;
 }
 
+/** The steps of an update that the author asked for, in order. */
+export type UpdateStage = "saving" | "downloading" | "activating" | "restarting";
+
 /** The newest service worker of the registration, as the page sees it. */
 export type WorkerPhase = "none" | "installing" | "waiting" | "active" | "redundant";
 
@@ -31,6 +34,8 @@ interface AppUpdateState {
   updateRequested?: boolean;
   /** What the app is doing about an update the author asked for, in words: getting the new version, reinstalling its files, or that it is offline and changed nothing. */
   updating?: "working" | "reinstalling" | "offline";
+  /** Where the update the author asked for is: saving what is being edited, downloading the files of the new version (`done` of `total` once the worker says it), switching to it, restarting. `at`: when it last moved. */
+  updateProgress?: { stage: UpdateStage; done?: number; total?: number; at: number };
   /** An update that was asked for and did not start, and why. */
   blocked: UpdateBlock | null;
   /** The last check: when, what the site said it serves, what it found. */

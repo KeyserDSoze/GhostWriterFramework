@@ -401,6 +401,24 @@ describe("a new version on the site", () => {
     expect(asked(), "a newer release may be on the site: it asks").toBe(before + 1);
   });
 
+  it("follows the files of the new version while the author waits: how many are held, then that it takes over", async () => {
+    manager.startUpdateManager();
+    await flush();
+    report({ event: "update-progress", version: NEWER, done: 5, total: 20 });
+    expect(useAppUpdateStore.getState().updateProgress, "nothing to say when no update was asked for").toBeUndefined();
+    useAppUpdateStore.setState({ updating: "working", updateRequested: true });
+    report({ event: "update-progress", version: NEWER, done: 5, total: 20 });
+    expect(useAppUpdateStore.getState().updateProgress).toMatchObject({ stage: "downloading", done: 5, total: 20 });
+    report({ event: "update-progress", version: NEWER, done: 20, total: 20 });
+    expect(useAppUpdateStore.getState().updateProgress).toMatchObject({ stage: "downloading", done: 20, total: 20 });
+    report({ event: "update-activating", version: NEWER });
+    expect(useAppUpdateStore.getState().updateProgress?.stage).toBe("activating");
+    report({ event: "activate-refused", version: NEWER, url: "https://x.test/assets/a.js", status: 404, reason: "http", failed: 1 });
+    // The newest release is looked for next (`moveToNewest`), which says it is working again, without a count.
+    expect(useAppUpdateStore.getState().updateProgress).toBeUndefined();
+    expect(useAppUpdateStore.getState().blocked).toMatchObject({ reason: "incomplete" });
+  });
+
   it("forgets the retries when the install worked", async () => {
     manager.startUpdateManager();
     await flush();

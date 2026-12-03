@@ -72,7 +72,7 @@ function scheduleRetry(): void {
 }
 
 function onReport(data: unknown): void {
-  const message = data as { type?: string; event?: string; version?: string; url?: string; status?: number; reason?: InstallReport["reason"] } | null;
+  const message = data as { type?: string; event?: string; version?: string; url?: string; status?: number; reason?: InstallReport["reason"]; done?: number; total?: number } | null;
   if (!message || message.type !== "NARRARIUM_SW" || typeof message.version !== "string") return;
   const version = message.version;
   if (message.event === "install-started") store().setState({ install: { version, phase: "installing" } });
@@ -84,9 +84,14 @@ function onReport(data: unknown): void {
     // What the page says follows what the service worker reports, also after the check that started the install has answered.
     store().setState({ install: { version, phase: "failed", ...detail }, phase: "redundant", result: { kind: "install-failed", siteVersion: version, ...detail } });
     scheduleRetry();
+  } else if (message.event === "update-progress") {
+    // The files of the release held so far, said while the author waits for it: the splash shows them.
+    if (store().getState().updating === "working" && typeof message.done === "number" && typeof message.total === "number") store().setState({ updateProgress: { stage: "downloading", done: message.done, total: message.total, at: Date.now() } });
+  } else if (message.event === "update-activating") {
+    if (store().getState().updating === "working") store().setState({ updateProgress: { stage: "activating", at: Date.now() } });
   } else if (message.event === "activate-refused") {
     // The release that waits was not put over this one: it had not finished downloading. A newer one may be on the site: look, and go to it (`moveToNewest`).
-    store().setState({ blocked: { reason: "incomplete", ...(message.url ? { detail: message.url } : {}) }, promptOpen: true, updateRequested: false });
+    store().setState({ blocked: { reason: "incomplete", ...(message.url ? { detail: message.url } : {}) }, promptOpen: true, updateRequested: false, updating: undefined, updateProgress: undefined });
     if (!moving) void moveToNewest();
   }
 }
@@ -277,12 +282,12 @@ export async function moveToNewest(): Promise<boolean> {
       return true;
     }
     if (found.kind === "waiting" && store().getState().worker) {
-      if (!await activateAvailableUpdate(false)) { store().setState({ updating: undefined }); return true; }
+      if (!await activateAvailableUpdate(false)) { store().setState({ updating: undefined, updateProgress: undefined }); return true; }
       // The page reloads when the new version takes over; if it does not, or the version was refused, the files are replaced.
       await untilStore(() => store().getState().blocked?.reason === "incomplete", TAKE_OVER_MS);
     }
     if (await healStalePage(false)) return true;
-    store().setState({ updating: undefined });
+    store().setState({ updating: undefined, updateProgress: undefined });
     return false;
   } finally {
     moving = false;

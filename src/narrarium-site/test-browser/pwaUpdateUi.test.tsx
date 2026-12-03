@@ -40,7 +40,7 @@ beforeEach(async () => {
   mocks.save.mockReset().mockResolvedValue(true);
   mocks.sync.mockReset().mockResolvedValue(true);
   mocks.failure = null;
-  useAppUpdateStore.setState({ worker: null, version: null, promptOpen: false, stale: false, blocked: null, phase: "none", updateRequested: false, result: undefined, install: undefined, lastCheckAt: undefined, siteVersion: undefined, checking: false, retry: { made: 0, at: null } });
+  useAppUpdateStore.setState({ updating: undefined, updateProgress: undefined, worker: null, version: null, promptOpen: false, stale: false, blocked: null, phase: "none", updateRequested: false, result: undefined, install: undefined, lastCheckAt: undefined, siteVersion: undefined, checking: false, retry: { made: 0, at: null } });
   localStorage.clear();
 });
 

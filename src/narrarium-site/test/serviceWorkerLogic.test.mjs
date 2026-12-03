@@ -149,6 +149,29 @@ test("a release that waits takes over only when it holds every file of its preca
   assert.deepEqual(heldBy(worker, "narrarium-precache-0.5.0").sort(), ["/", ...CRITICAL, ...REST].sort());
 });
 
+test("while the author waits for the update it says how many files of the release it holds, all of them are fetched at once, and it says it takes over before it does", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0" });
+  await worker.dispatch("install");
+  worker.reports.length = 0;
+  await worker.dispatch("message", { data: { type: "SKIP_WAITING" } });
+  const progress = worker.reports.filter((report) => report.event === "update-progress");
+  assert.deepEqual(progress[0] && { done: progress[0].done, total: progress[0].total }, { done: CRITICAL.length, total: CRITICAL.length + REST.length }, "it starts from what the install holds");
+  const finished = progress[progress.length - 1];
+  assert.deepEqual({ done: finished.done, total: finished.total }, { done: CRITICAL.length + REST.length, total: CRITICAL.length + REST.length }, "and ends with every file");
+  assert.deepEqual(progress.map((report) => report.done), [...progress.map((report) => report.done)].sort((a, b) => a - b), "never backwards");
+  const events = worker.reports.map((report) => report.event);
+  assert.ok(events.indexOf("update-activating") > events.lastIndexOf("update-progress"), "it takes over after the last file");
+  assert.equal(worker.skipped(), 1);
+});
+
+test("a release that cannot be completed never says it takes over", async () => {
+  const worker = boot({ requested: "0.5.0", manifest: "0.5.0", site: (url) => (url.endsWith("docs/index.html") ? 404 : 200) });
+  await worker.dispatch("install");
+  await worker.dispatch("message", { data: { type: "SKIP_WAITING" } });
+  assert.equal(worker.reports.some((report) => report.event === "update-activating"), false);
+  assert.ok(worker.reports.some((report) => report.event === "activate-refused"));
+});
+
 test("a release that cannot be completed is not put over the one that works, and the page is told which file is missing", async () => {
   const worker = boot({ requested: "0.5.0", manifest: "0.5.0", site: (url) => (url.endsWith("docs/index.html") ? 404 : 200) });
   await worker.dispatch("install");

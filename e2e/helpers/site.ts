@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
@@ -18,6 +18,8 @@ export interface StubSite {
   /** Answer `status` (or drop the connection, `0`) for the requests of this path until `clear`. */
   fail(pathname: string, status: number): void;
   clear(): void;
+  /** Answer every request after `ms` (a slow connection), until `clear`. */
+  slow(ms: number): void;
   /**
    * Serve the worker of `version` (`/sw.js?v=<version>` and the manifest it imports) from `root` whatever build the site serves now. A real site serves its newest `sw.js` for every query, and a worker registered with an
    * old address then migrates to the newest release by itself (#133): the page that is being healed can be taken over by that migration before its own healing runs. A spec that is about the
@@ -34,7 +36,12 @@ export async function startSite(initial: string): Promise<StubSite> {
   const faults = new Map<string, number>();
   const pinned = new Map<string, string>();
   const requests: string[] = [];
+  let delay = 0;
   const server: Server = createServer((request, response) => {
+    if (delay > 0) { setTimeout(() => respond(request, response), delay); return; }
+    respond(request, response);
+  });
+  function respond(request: IncomingMessage, response: ServerResponse): void {
     const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
     requests.push(`${request.method} ${pathname}`);
     const fault = faults.get(pathname);
@@ -53,13 +60,14 @@ export async function startSite(initial: string): Promise<StubSite> {
     const gzip = /\.(js|css|html|json|svg|webmanifest)$/.test(file) && String(request.headers["accept-encoding"] ?? "").includes("gzip");
     response.writeHead(status, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", ...(gzip ? { "content-encoding": "gzip" } : {}), "cache-control": "max-age=600" });
     response.end(gzip ? gzipSync(body) : body);
-  });
+  }
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     serve: (next) => { root = next; },
     fail: (pathname, status) => { faults.set(pathname, status); },
-    clear: () => { faults.clear(); pinned.clear(); },
+    clear: () => { faults.clear(); pinned.clear(); delay = 0; },
+    slow: (ms) => { delay = ms; },
     pinWorker: (version, pinnedRoot) => { pinned.set(version, pinnedRoot); },
     requests,
     close: () => new Promise<void>((closed) => { server.closeAllConnections(); server.close(() => closed()); }),
