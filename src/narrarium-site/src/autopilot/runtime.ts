@@ -730,6 +730,9 @@ export class BrowserAutopilotRuntime {
           const { client } = await this.requireServer(own.signal);
           const snapshot = await client.autopilot(book.id);
           useAutopilotStore.getState().patchView(bookId, { snapshot, loading: false, error: null, busyInAnotherTab: false });
+          // The summary the page follows comes from the stream's `state` events: one that was missed must not leave it behind what the server just said.
+          const summary = snapshot.summary;
+          if (summary) useAutopilotStore.setState((state) => ({ summaries: { ...state.summaries, [bookId]: summary } }));
           return snapshot;
         } catch (error) {
           // Given up because the connection it was sent on is dead (`abandonServerDownloads`): the download that takes its place says what the view shows.

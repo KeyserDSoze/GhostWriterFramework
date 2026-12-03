@@ -207,6 +207,15 @@ describe("a run of the server that stops on a conflict with GitHub, from the err
     expect(calls).toBe(0);
   });
 
+  it("brings the summary the page follows up to date when the server's snapshot is downloaded, even if the stream's event for it was missed", async () => {
+    await autopilotRuntime.start(CONFLICT_BOOK.id);
+    await server.engineIdle();
+    const stale = { ...(useAutopilotStore.getState().summaries[CONFLICT_BOOK.id] ?? ({} as never)), status: "running" } as never;
+    useAutopilotStore.setState((state) => ({ summaries: { ...state.summaries, [CONFLICT_BOOK.id]: stale } }));
+    await autopilotRuntime.refresh(CONFLICT_BOOK.id);
+    expect(useAutopilotStore.getState().summaries[CONFLICT_BOOK.id]?.status).toBe("error");
+  });
+
   it("is told to a screen reader once: the alert of the panel is the only alert on the page", async () => {
     await autopilotRuntime.start(CONFLICT_BOOK.id);
     await server.engineIdle();
