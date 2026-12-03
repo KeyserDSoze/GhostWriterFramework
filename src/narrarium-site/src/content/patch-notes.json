@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.168.8",
+    "date": "2026-12-03",
+    "en": {
+      "title": "Passing to the server at the first safe moment, and a status card that does not jump",
+      "summary": "«Pass to the server» no longer waits for the end of a step, and the autopilot card keeps its place for the model's reply.",
+      "changes": [
+        "Autopilot, Where it runs: «Pass to the server as soon as the current AI call ends» (and the same towards this browser). The call in progress is let to answer and its reply is saved, nothing else is asked, and the autopilot goes on on the other side from the replies already saved: it no longer waits for the end of the whole step or round, and nothing is asked twice. If the run went on without the pause that was asked for, it is asked again by itself instead of staying «planned» while steps go by.",
+        "Autopilot card: the line of the model's reply keeps its place all the time. When nothing has arrived it says «The model's reply will show here», then the size of the reply, then its text: the card no longer grows and shrinks while a reply comes.",
+        "Personal server 0.1.50: it accepts the new pause (an older server still works: the app then waits for the end of the step, as before). The MCP tool «autopilot_pause» has the new «after-call» choice."
+      ]
+    },
+    "it": {
+      "title": "Passaggio al server al primo momento utile, e una scheda di stato che non salta",
+      "summary": "«Passa al server» non aspetta più la fine di un passo, e la scheda dell'autopilot tiene il suo posto per la risposta del modello.",
+      "changes": [
+        "Autopilot, Dove gira: «Passa al server appena finisce la chiamata all'AI in corso» (e lo stesso verso questo browser). La chiamata in corso fa in tempo a rispondere e la risposta viene salvata, non se ne fa nessun'altra, e l'autopilot continua dall'altra parte dalle risposte già salvate: non aspetta più la fine dell'intero passo o giro, e niente viene chiesto due volte. Se la corsa è andata avanti senza la pausa richiesta, viene richiesta di nuovo da sola, invece di restare «in programma» mentre i passi scorrono.",
+        "Scheda dell'autopilot: la riga della risposta del modello tiene sempre il suo posto. Quando non è arrivato nulla dice «Qui comparirà la risposta del modello», poi la dimensione della risposta, poi il suo testo: la scheda non si allunga e non si accorcia più mentre arriva una risposta.",
+        "Server personale 0.1.50: accetta la nuova pausa (un server più vecchio funziona lo stesso: l'app allora aspetta la fine del passo, come prima). Lo strumento MCP «autopilot_pause» ha la nuova scelta «after-call»."
+      ]
+    }
+  },
+  {
     "version": "0.168.7",
     "date": "2026-12-03",
     "en": {
