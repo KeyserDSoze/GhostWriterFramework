@@ -274,6 +274,10 @@ describe("fixing a note with the AI", () => {
     expect(text.querySelector("ins")).toHaveTextContent(/like wet slate/);
     expect(await sceneOf(book)).toBe(original);
 
+    // The review hands its text over in an effect: the button is enabled a moment after the review is shown.
+
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.apply") })).toBeEnabled());
+
     fireEvent.click(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.apply") }));
     await within(dialog()).findByText(t("annotationsPage.fix.applied"));
     const written = await sceneOf(book);
@@ -315,6 +319,8 @@ describe("fixing a note with the AI", () => {
     const original = await sceneOf(book);
     fireEvent.click(within(card(IDS.steel)).getByRole("button", { name: t("annotationsPage.fixWithAi") }));
     await within(dialog()).findByText(t("annotationsPage.fix.reviewTitle"));
+    // The review hands its text over in an effect: the button is enabled a moment after the review is shown.
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.apply") })).toBeEnabled());
     fireEvent.click(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.apply") }));
     await within(dialog()).findByText(t("annotationsPage.fix.applied"));
     fireEvent.click(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.undo") }));
@@ -332,6 +338,8 @@ describe("fixing a note with the AI", () => {
     const { updateFile } = await import("@/github/githubClient");
     const current = await getLocalFile(book.meta.id, `chapters/${GATE}/001-opening.md`, captureRepositoryOperationScope());
     await updateFile(book.token, book.book.owner, book.book.repo, book.branch, `chapters/${GATE}/001-opening.md`, current!.currentHash, `${current!.text}\nAn edit by hand.\n`, "Edit");
+    // The review hands its text over in an effect: the button is enabled a moment after the review is shown.
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.apply") })).toBeEnabled());
     fireEvent.click(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.apply") }));
     expect(await within(dialog()).findByRole("alert")).toHaveTextContent(t("annotationsPage.fix.problem.stale"));
     expect((await notesOf(book, GATE)).find((note) => note.id === IDS.steel)).toMatchObject({ status: "open" });

@@ -43,15 +43,17 @@ export function AnnotationFixDialog({ bookId, request, catalog, sceneNumber, onC
   const base = useId();
   const fix = useAnnotationFix(bookId);
   const [instruction, setInstruction] = useState("");
-  const [final, setFinal] = useState("");
+  // What the review decided; until it says (an effect, a moment after it is shown) every change of the proposal counts as kept, which is how it starts.
+  const [decided, setFinal] = useState<string | null>(null);
   const statusRef = useRef<HTMLParagraphElement | null>(null);
   const annotation = request?.annotation ?? null;
   const { state } = fix;
+  const final = decided ?? state.proposal ?? "";
 
   // A new request starts from nothing and asks at once: the author pressed «Fix with the AI».
   useEffect(() => {
     fix.reset();
-    setFinal("");
+    setFinal(null);
     setInstruction(request?.instruction ?? "");
     if (request) void fix.ask(request.annotation, request.instruction);
     // eslint-disable-next-line react-hooks/exhaustive-deps

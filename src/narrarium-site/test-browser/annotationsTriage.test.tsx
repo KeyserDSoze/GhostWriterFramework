@@ -179,6 +179,8 @@ describe("the triage of the notes", () => {
     press("f");
     const dialog = await screen.findByRole("dialog", { name: t("annotationsPage.fix.title") });
     await within(dialog).findByText(t("annotationsPage.fix.reviewTitle"));
+    // The review hands its text over in an effect: the button is enabled a moment after the review is shown.
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: t("annotationsPage.fix.apply") })).toBeEnabled());
     fireEvent.click(within(dialog).getByRole("button", { name: t("annotationsPage.fix.apply") }));
     await within(dialog).findByText(t("annotationsPage.fix.applied"));
     fireEvent.click(within(dialog).getAllByRole("button").find((button) => button.textContent?.trim() === t("annotationsPage.fix.close"))!);
