@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.168.11",
+    "version": "0.168.12",
     "date": "2026-12-03",
     "en": {
       "title": "A loading screen with a ghost for the first opening",
@@ -9,6 +9,7 @@
         "First opening: if the page takes more than a moment to load (the first time on a device, or after a new version) a screen appears at once with a ghost, three steps — «Downloading the app», «Getting the app ready» and «Opening the page» — each ticked when the page reports that it is done, and a progress bar with its percentage. The bar never says 100% before the first page is on screen. A page that opens at once never shows it.",
         "Tap the ghost to change its colour while you wait (seven colours, then it goes round). It is a real button, reachable with the keyboard, and it stays still when you ask your device for reduced motion. The screen follows the language and the dark theme of the app, and has no text under 12 px.",
         "If the app's own file cannot be downloaded (a weak or lost connection) the screen says so and «Try again» reloads the page; after fifteen seconds it says that loading is taking longer than usual, and a page that fails to load gets the screen out of the way of its own message.",
+        "As soon as the first page is there the screen stops taking touches (the page can be used) while it finishes its last ticks and fades away.",
         "Fewer random errors: the «Copied» notices (personal server and its GitHub card) and the panels that compare drafts or read the units of a book no longer change a page you have already left."
       ]
     },
@@ -19,6 +20,7 @@
         "Prima apertura: se la pagina ci mette più di un attimo a caricarsi (la prima volta su un dispositivo, o dopo una nuova versione) compare subito una schermata con un fantasma, tre passi — «Scarico l'app», «Preparo l'app» e «Apro la pagina» — ciascuno spuntato quando la pagina dice che è fatto, e una barra con la percentuale. La barra non dice mai 100% prima che la prima pagina sia sullo schermo. Una pagina che si apre subito non la mostra mai.",
         "Tocca il fantasma per cambiargli colore mentre aspetti (sette colori, poi ricomincia). È un vero pulsante, raggiungibile con la tastiera, e sta fermo se chiedi al dispositivo di ridurre il movimento. La schermata segue la lingua e il tema scuro dell'app e non ha testo sotto i 12 px.",
         "Se il file principale dell'app non si riesce a scaricare (connessione debole o persa) la schermata lo dice e «Riprova» ricarica la pagina; dopo quindici secondi dice che il caricamento sta andando più lento del solito, e una pagina che non si carica lascia libero il posto al suo messaggio.",
+        "Appena la prima pagina è pronta la schermata smette di prendere i tocchi (la pagina si può usare) mentre finisce le ultime spunte e svanisce.",
         "Meno errori casuali: gli avvisi «Copiato» (server personale e la sua scheda GitHub) e i pannelli che confrontano le bozze o leggono le unità di un libro non cambiano più una pagina che hai già lasciato."
       ]
     }

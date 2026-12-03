@@ -1,7 +1,9 @@
 #boot-splash{--boot-bg:40 33% 95%;--boot-fg:120 4% 12%;--boot-muted:120 4% 38%;--boot-primary:174 76% 24%;--boot-primary-fg:0 0% 98%;--boot-track:120 4% 92%;--boot-field:120 4% 50%;--boot-border:120 4% 85%;--boot-amber:26 90% 37%;--boot-rose:345 83% 41%;--boot-violet:263 70% 50%;--boot-sky:201 96% 32%;--boot-emerald:163 94% 24%;--boot-orange:17 88% 40%;position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:1rem;overflow-y:auto;background:hsl(var(--boot-bg));color:hsl(var(--boot-fg));font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;visibility:hidden;opacity:0;transition:opacity .2s ease,visibility 0s linear .2s}
 html.dark #boot-splash{--boot-bg:186 18% 8%;--boot-fg:150 20% 92%;--boot-muted:150 10% 64%;--boot-primary:174 55% 60%;--boot-primary-fg:174 76% 12%;--boot-track:186 10% 16%;--boot-field:186 10% 44%;--boot-border:186 10% 20%;--boot-amber:43 96% 56%;--boot-rose:351 95% 71%;--boot-violet:255 92% 76%;--boot-sky:198 93% 60%;--boot-emerald:158 64% 52%;--boot-orange:27 96% 61%}
 #boot-splash[data-boot-state="shown"],#boot-splash[data-boot-state="failed"]{visibility:visible;opacity:1;transition:opacity .25s ease}
+#boot-splash[data-boot-state="finishing"]{visibility:visible;opacity:1;transition:none}
 #boot-splash[data-boot-state="leaving"]{visibility:visible;opacity:0;transition:opacity .2s ease,visibility 0s linear .2s}
+#boot-splash[data-boot-state="finishing"],#boot-splash[data-boot-state="leaving"]{pointer-events:none}
 #boot-splash[data-ghost="0"]{--boot-ghost:var(--boot-primary)}
 #boot-splash[data-ghost="1"]{--boot-ghost:var(--boot-amber)}
 #boot-splash[data-ghost="2"]{--boot-ghost:var(--boot-rose)}

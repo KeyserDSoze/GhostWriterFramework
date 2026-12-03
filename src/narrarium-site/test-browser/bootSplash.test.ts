@@ -100,7 +100,7 @@ describe("when it shows", () => {
     await routeReady();
     advance(300);
     expect(splash()).not.toBeNull();
-    expect(state()).toBe("shown");
+    expect(state(), "the page is there and can be used: the screen finishes without taking the touches").toBe("finishing");
     advance(1500);
     expect(splash()).toBeNull();
     expect(document.documentElement.getAttribute("data-boot-splash")).toBe("shown");

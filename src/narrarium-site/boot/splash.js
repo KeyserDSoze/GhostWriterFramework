@@ -6,7 +6,7 @@
 
   // How it behaves: it shows only if the page is still loading after SHOW_AFTER ms (a page that is ready at once never flashes it) and then stays at least MIN_SHOWN ms; the
   // three steps tick from what the page really reports, one at a time (TICK_EVERY ms apart, so that none is skipped past); the bar moves with the files that are in and, between
-  // two reports, by an estimate that never reaches the end of its step; it gives way to an error at once, says so after SLOW_AFTER ms and gives up its place after GIVE_UP ms.
+  // two reports, by an estimate that never reaches the end of its step; once the page is there it stops taking touches (the page can be used) while it finishes; it gives way to an error at once, says so after SLOW_AFTER ms and gives up its place after GIVE_UP ms.
   var SHOW_AFTER = 400;
   var MIN_SHOWN = 600;
   var TICK_EVERY = 250;
@@ -206,6 +206,8 @@
       var now = elapsed();
       if (document.querySelector("#root [data-route-error]")) { giveWay(); return; }
       if (realStage === 3 && !visible && now < SHOW_AFTER) { skip(); return; }
+      // The page is there: it can be used already, so the screen no longer takes the touches that are meant for it while it finishes its last ticks and fades.
+      if (realStage === 3 && visible && splash.getAttribute("data-boot-state") === "shown") splash.setAttribute("data-boot-state", "finishing");
       if (realStage > shownStage) {
         if (!visible) {
           shownStage = Math.min(realStage, 2);

@@ -26,6 +26,8 @@ function watchGitHub(page: Page): string[] {
 }
 
 async function createLocalBook(page: Page, title: string): Promise<string> {
+  // The welcome tour opens a modal a moment after the page loads (later on a slow machine), and a modal covers the form: it is seen already.
+  await page.addInitScript(() => localStorage.setItem("narrarium-onboarding-completed", "1"));
   await page.goto("app/books/add");
   await page.getByPlaceholder("The Clockmaker's Daughter").fill(title);
   await page.getByRole("button", { name: "Create local book" }).click();
