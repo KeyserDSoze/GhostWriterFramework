@@ -179,6 +179,9 @@ test("a save that fails before the update is said, with what it said, and the up
   site.serve(next);
   await checkNow(page);
   await expect(result(page)).toHaveAttribute("data-check-result", "waiting", { timeout: 60_000 });
+  // The new files are all on the device before the author updates: on a slow machine «waiting» comes before the last of them is cached.
+  const precache = JSON.parse(/__NARRARIUM_PRECACHE__=(\[[^;]*\])/.exec(await page.evaluate(async () => await (await fetch("/precache-manifest.js", { cache: "no-store" })).text()) ?? "")?.[1] ?? "[]") as string[];
+  await expect.poll(() => cachedFiles(page, NEXT_VERSION), { timeout: 60_000 }).toBeGreaterThanOrEqual(precache.length);
   await page.keyboard.press("Escape");
   // What is being edited cannot be saved.
   await page.evaluate(() => window.__narrariumE2e!.failNextSave("The commit was rejected"));

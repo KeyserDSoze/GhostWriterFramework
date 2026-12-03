@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { autopilotFacts, bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
+import { autopilotFacts, bookFiles, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
 
 // A book of this browser runs against a fake AI provider whose model has a price: every call of the run is a row of the costs ledger in the account data of this
 // device (IndexedDB `narrarium-local-account`), for the book's autopilot, its integration and its model, in the currency of the settings; the band says what the
@@ -26,7 +26,7 @@ const money = (value: number, currency: string) => new Intl.NumberFormat("en", {
 
 let ai: StubProvider;
 
-test.beforeAll(async () => { ai = await startProvider({ delayMs: 300 }); });
+test.beforeAll(async () => { ai = await startProvider({ delayMs: 1500 }); });
 test.afterAll(async () => { await ai.close(); });
 
 interface LedgerRow { period: string; bookId: string; source: string; capability: string; integrationId: string; model: string; currency: string; calls: number; tasks: number; inputTokens: number; outputTokens: number; cost: number }
@@ -87,7 +87,14 @@ test("a run of this browser writes its calls in the costs ledger, the band says 
   await waitForAiSettings(page, ai.url);
 
   // The run: started from its configuration, it goes on until the band has said what a step spent while it ran; then it pauses after the step of the moment.
-  await startAutopilot(page, BOOK_ID);
+  // Started by hand, without the helper that answers the planning gates in the background: it would resume the pause below when this lands on a gate.
+  await page.goto(`app/books/${BOOK_ID}/autopilot/settings`, { waitUntil: "domcontentloaded" });
+  await page.locator("#autopilot-tab-review").click();
+  for (const name of [/Simulated readers read every chapter/, /Simulated readers react to the plan/, /Specialists check continuity/]) {
+    const toggle = page.getByRole("switch", { name });
+    if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
+  }
+  await page.getByRole("button", { name: "Start autopilot" }).click();
   await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["running"]);
   if (!(await page.locator("[data-autopilot-band]").first().isVisible().catch(() => false))) await page.getByRole("link", { name: "Live" }).first().click();
   await expect.poll(() => stepCosts(page), { timeout: 90_000, message: "the band said what the step that runs has spent so far" }).toContainEqual(expect.stringMatching(/^\(this step \$0\.\d{2,4} · \d+ calls?\)$/));
@@ -120,7 +127,7 @@ test("a run of this browser writes its calls in the costs ledger, the band says 
   const runCalls = steps.reduce((sum, step) => sum + step.calls, 0);
   expect(runCalls, "every call of the run belongs to a step").toBe(requests);
   const bookCosts = page.locator("[data-band-book-costs]").first();
-  await expect(bookCosts).toContainText(`This run${money(run, "USD")}${runCalls} calls`);
+  await expect(bookCosts).toContainText(`This run${money(run, "USD")}${runCalls} ${runCalls === 1 ? "call" : "calls"}`);
   await expect(bookCosts).toContainText(`Book to date${money(spent, "USD")}`);
 
   // A new currency, chosen in Settings › Costs: reached through the app, so that the document is the same one (a reload would forget the mark set here).
