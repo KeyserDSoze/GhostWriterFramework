@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.168.1",
+    "date": "2026-12-03",
+    "en": {
+      "title": "Follow along stays with the autopilot when it moves on as you arrive",
+      "summary": "A small fix to «Follow along»: it no longer stops by itself when the autopilot goes on to the next step just as you reach the page of the previous one.",
+      "changes": [
+        "«Follow along»: taking the «Follow» link of the panel to the page of a step that the autopilot has just left, because it moved on while the page was changing (more likely on a phone, where the panel closes first), no longer counts as going elsewhere; the strip keeps following and takes the page to the step that runs now."
+      ]
+    },
+    "it": {
+      "title": "«Segui» resta con l'autopilot quando va avanti mentre arrivi",
+      "summary": "Una piccola correzione a «Segui»: non si ferma più da solo quando l'autopilot passa al passo successivo proprio mentre raggiungi la pagina di quello precedente.",
+      "changes": [
+        "«Segui»: aprire il link «Segui» del pannello verso la pagina di un passo che l'autopilot ha appena lasciato, perché è andato avanti mentre la pagina cambiava (più probabile su un telefono, dove il pannello si chiude prima), non conta più come andare altrove; la barra continua a seguire e porta la pagina al passo in corso."
+      ]
+    }
+  },
+  {
     "version": "0.168.0",
     "date": "2026-12-02",
     "en": {
