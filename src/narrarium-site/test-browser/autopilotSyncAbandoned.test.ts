@@ -107,7 +107,8 @@ describe("a sync nobody asked for, when the connection it was sent on dies", () 
     reconnect();
     await vi.waitFor(() => expect(local.files.get("chapters/001/a.md")).toBe("written while the phone slept"), { timeout: 5_000 });
     expect(server.count("manifest")).toBe(2);
-    expect(view().sync).toMatchObject({ ok: true, kind: "synced", downloaded: 1 });
+    // The files are written before the view says so.
+    await vi.waitFor(() => expect(view().sync).toMatchObject({ ok: true, kind: "synced", downloaded: 1 }), { timeout: 5_000 });
   });
 
   it("is made again only for the books whose sync was given up, once", async () => {
