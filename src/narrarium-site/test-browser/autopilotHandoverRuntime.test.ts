@@ -43,7 +43,7 @@ const OPTIONS = { readers: false, readersOnPlan: false, specialists: false, revi
 let runtime: BrowserAutopilotRuntime;
 let server: FakeBookServer;
 let local: MemoryBookStore;
-let gate: { hold: Promise<void> | null; release: () => void };
+let gate: { hold: Promise<void> | null; release: () => void; reached: Promise<void>; reach: () => void };
 let seq = 0;
 
 function gatedAi(): AiPort {
@@ -51,6 +51,7 @@ function gatedAi(): AiPort {
   return { async complete(request: AiRequest) {
     const held = gate.hold;
     if (held) {
+      gate.reach();
       await new Promise<void>((resolve, reject) => {
         void held.then(resolve);
         const abandon = () => reject(request.signal?.reason instanceof Error ? request.signal.reason : new DOMException("Aborted", "AbortError"));
@@ -67,6 +68,7 @@ function hold(): () => void {
   let release: () => void = () => undefined;
   const promise = new Promise<void>((resolve) => { release = resolve; });
   gate.hold = promise;
+  gate.reached = new Promise<void>((resolve) => { gate.reach = resolve; });
   gate.release = () => { gate.hold = null; release(); };
   return gate.release;
 }
@@ -107,7 +109,7 @@ beforeEach(async () => {
   seq = 0;
   server = new FakeBookServer();
   local = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  gate = { hold: null, release: () => undefined };
+  gate = { hold: null, release: () => undefined, reached: Promise.resolve(), reach: () => undefined };
   mocks.server = server;
   mocks.local = local;
   mocks.ai = gatedAi();
@@ -165,6 +167,31 @@ describe("browser → server", () => {
     expect(hostOf()).toBe("server");
     expect(server.started).toEqual([{}]);
     expect(server.running).toBe(true);
+  });
+
+  it("asks for the first safe moment, the end of the AI call in flight, not the end of the step", async () => {
+    const release = await startLocalRun();
+    const asked = vi.spyOn(runtime, "pause");
+    await runtime.armHandover(BOOK.id, { to: "server" }, { saveSettings: mocks.save });
+    expect(asked).toHaveBeenCalledWith(BOOK.id, "after-call");
+    expect(asked).not.toHaveBeenCalledWith(BOOK.id, "after-step");
+    release();
+    await untilPhase("done");
+    expect(server.started).toEqual([{}]);
+  });
+
+  it("asks again for the pause when the run goes on without it: a book is not left running while the plan waits", async () => {
+    const release = await startLocalRun();
+    await gate.reached;
+    await runtime.armHandover(BOOK.id, { to: "server" }, { saveSettings: mocks.save });
+    expect(useAutopilotStore.getState().summaries[BOOK.id]?.pausePending).toBe("after-step");
+    // The pause is taken away from under the plan (a new run began, a command of another tab): the plan does not stay armed on a run that nothing stops.
+    (runtime as unknown as { sessions: Map<string, { session: { cancelPause(): boolean } }> }).sessions.get(BOOK.id)?.session.cancelPause();
+    await vi.waitFor(() => expect(useAutopilotStore.getState().summaries[BOOK.id]?.pausePending).toBe("after-step"), { timeout: 10_000 });
+    release();
+    await untilPhase("done");
+    expect(hostOf()).toBe("server");
+    expect(server.started).toEqual([{}]);
   });
 
   it("now: abandons the request in flight, and goes on on the server with the step done again there", async () => {
@@ -482,7 +509,7 @@ describe("server → browser", () => {
     server.store.write("chapters/001/001-scene.md", "written by the autopilot on the server");
     await runtime.armHandover(BOOK.id, { to: "browser" }, { saveSettings: mocks.save });
     expect(plan()).toMatchObject({ to: "browser", phase: "armed" });
-    expect(server.paused).toEqual(["after-step"]);
+    expect(server.paused).toEqual(["after-call"]);
     // The server is still running its step: the book stays where it is.
     expect(server.count("readFiles")).toBe(0);
 
@@ -498,7 +525,7 @@ describe("server → browser", () => {
 
   it("goes on here when the run ended by the pause that was asked, even if the download of that moment calls the stop an interruption", async () => {
     await runtime.armHandover(BOOK.id, { to: "browser" }, { saveSettings: mocks.save });
-    expect(server.paused).toEqual(["after-step"]);
+    expect(server.paused).toEqual(["after-call"]);
     hold();
     // A server that reads its state while the run ends can call the stop an interruption in what it answers (the engine that fixed it is 0.1.6);
     // the event the run announced as it ended says how it ended.

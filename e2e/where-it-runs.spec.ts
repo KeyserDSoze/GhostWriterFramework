@@ -4,7 +4,7 @@ import { bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, wa
 import { startPersonalServer, type TestPersonalServer } from "./helpers/personal-server";
 
 // «Where it runs», for the case of the owner's report: a book of GitHub on the GitHub app's token, its autopilot running in this browser, GitHub out of reach, and a real personal
-// server (in this process) that has nothing of this device yet. «Pass to the server after this step» in the band cannot make its plan without the author's consent, so it opens
+// server (in this process) that has nothing of this device yet. «Pass to the server as soon as the current AI call ends» in the band cannot make its plan without the author's consent, so it opens
 // the card; the card finishes it (the consents, the plan, the sentence that says where it is, the way to take it back) instead of leaving every action disabled, and the amber notice about
 // the app's token has the fix at hand.
 
@@ -60,13 +60,13 @@ async function shots(page: Page, name: string, target: Locator | "card" | "none"
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
-/** The live band of a book that runs: «Runs on: This browser» is under «More», and «Pass to the server after this step» in its menu. */
+/** The live band of a book that runs: «Runs on: This browser» is under «More», and «Pass to the server as soon as the current AI call ends» in its menu. */
 async function askToPassAfterTheStep(page: Page) {
   await page.getByRole("button", { name: "More — The Glass Harbor", exact: true }).click();
   const menu = page.getByRole("button", { name: /^Runs on: This browser/ }).first();
   await expect(menu).toBeEnabled({ timeout: 30_000 });
   await menu.click();
-  await page.getByRole("menuitem", { name: "Pass to the server after this step" }).click();
+  await page.getByRole("menuitem", { name: "Pass to the server as soon as the current AI call ends" }).click();
 }
 
 async function runningWithTheCardOpen(page: Page, viewport?: { width: number; height: number }) {
@@ -87,7 +87,7 @@ test("the author sent to «Where it runs» by «after this step» finds the cons
   const { card, github } = await runningWithTheCardOpen(page, { width: 390, height: 844 });
   const server_ = card.getByRole("radio", { name: "My personal server" });
   const browser_ = card.getByRole("radio", { name: "This browser" });
-  const pass = card.getByRole("button", { name: "Pass to the server after this step" });
+  const pass = card.getByRole("button", { name: "Pass to the server as soon as the current AI call ends" });
 
   // What was a dead end: the radios are free, the button is the command itself, and the focus is on it.
   await expect(server_).toHaveAttribute("aria-checked", "true");
@@ -97,7 +97,7 @@ test("the author sent to «Where it runs» by «after this step» finds the cons
   await expect(pass).toBeFocused();
   await expect(card.getByLabel(/^Send my AI configuration/)).toBeChecked();
   await expect(card.getByLabel(/^Send this book's GitHub token/)).toBeChecked();
-  await expect(card).toContainText("The autopilot is running in this browser. The book passes to the server when the step in progress ends");
+  await expect(card).toContainText("The autopilot is running in this browser. The book passes to the server as soon as the AI call in progress ends");
   await expect(card.getByTestId("github-server-token-notice").getByRole("button", { name: "Use a personal access token for this book" })).toBeVisible();
   const view = await pass.evaluate((element) => {
     const box = element.getBoundingClientRect();
@@ -119,7 +119,7 @@ test("the author sent to «Where it runs» by «after this step» finds the cons
   // The plan: its sentence, its button to take it back; nothing was sent to the server, and GitHub was not asked for anything by this page.
   await pass.click();
   const plan = card.locator("[data-where-plan]");
-  await expect(plan).toContainText("The book will pass to the server when the current step ends");
+  await expect(plan).toContainText("The book will pass to the server as soon as the current AI call ends");
   await expect(plan).toBeFocused();
   await expect(card.getByRole("button", { name: "Cancel the switch to the server" })).toBeEnabled();
   expect(await server.aiConfigured(), "the consent is held by the plan: nothing was sent while the step runs").toBe(false);
@@ -140,8 +140,8 @@ test("the author sent to «Where it runs» by «after this step» finds the cons
 test("the plan goes on when the step ends: the consent is sent by the move, and with GitHub out of reach the move says so and leaves the book stopped where it was", async ({ page }) => {
   ai.delayMs = 6000;
   const { card, github } = await runningWithTheCardOpen(page);
-  await card.getByRole("button", { name: "Pass to the server after this step" }).click();
-  await expect(card.locator("[data-where-plan]")).toContainText("The book will pass to the server when the current step ends");
+  await card.getByRole("button", { name: "Pass to the server as soon as the current AI call ends" }).click();
+  await expect(card.locator("[data-where-plan]")).toContainText("The book will pass to the server as soon as the current AI call ends");
   expect(await server.aiConfigured()).toBe(false);
 
   // The step ends, the run stops, the plan moves the book: the AI configuration the author consented to goes first, then the book is published, which GitHub being out of reach refuses.
@@ -151,7 +151,7 @@ test("the plan goes on when the step ends: the consent is sent by the move, and 
   // Nothing was lost and nothing is half done: the book is not on the server, and runs nowhere.
   expect(await server.books()).toEqual([]);
   expect((await waitForAutopilot(page, CLONE, ["paused"], 30_000)).status).toBe("paused");
-  await expect(card.getByRole("button", { name: "Pass to the server after this step" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Pass to the server as soon as the current AI call ends" })).toHaveCount(0);
   await expect(card.getByRole("radio", { name: "This browser" })).toBeEnabled();
 });
 

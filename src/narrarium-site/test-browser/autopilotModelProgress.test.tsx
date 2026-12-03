@@ -175,6 +175,54 @@ describe("the line «the model is answering» in the row of what happens now", (
   });
 });
 
+describe("the place of the line is kept, so that the row does not jump when the reply comes", () => {
+  const slot = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-band-answer-slot]");
+  const placeholder = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-band-answer-placeholder]");
+
+  it("keeps one line while the step has said nothing, with words that say that the reply will show there", async () => {
+    const { container } = band();
+    expect(slot(container)).not.toBeNull();
+    expect(slot(container)?.className).toMatch(/\bmin-h-4\b/);
+    expect(placeholder(container)).toHaveTextContent(t("autopilot.band.answerPlaceholder"));
+    expect(placeholder(container)).toHaveTextContent("The model's reply will show here");
+    expect(progressLine(container)).toBeNull();
+  });
+
+  it("puts the figures in the same place when they come, and the text of the reply after them: the slot is the same element all along", async () => {
+    const { container } = band();
+    const before = slot(container);
+    await ingest(structured(1, 12_288));
+    expect(slot(container)).toBe(before);
+    expect(placeholder(container)).toBeNull();
+    expect(slot(container)).toContainElement(progressLine(container));
+    await ingest(prose(2));
+    expect(slot(container)).toBe(before);
+    expect(slot(container)?.querySelector("[data-band-preview]")).toHaveTextContent(PROSE);
+    expect(placeholder(container)).toBeNull();
+  });
+
+  it("keeps the place, and says nothing in it, in the short band while a text streams that it does not show", async () => {
+    const { container } = band(true);
+    await ingest(prose(1));
+    expect(slot(container)).not.toBeNull();
+    expect(slot(container)?.textContent).toBe("");
+    expect(placeholder(container)).toBeNull();
+  });
+
+  it("says it in Italian, and in no live region", async () => {
+    await i18n.changeLanguage("it");
+    const { container } = band();
+    expect(placeholder(container)).toHaveTextContent("Qui comparirà la risposta del modello");
+    expect((placeholder(container) as HTMLElement).closest("[aria-live], [role=status]")).toBeNull();
+    expect((placeholder(container) as HTMLElement).className).toMatch(/\btext-xs\b/);
+  });
+
+  it("is not drawn while the run waits to try a step again: the wait has its own line", async () => {
+    const { container } = render(<MemoryRouter><StepNow bookId="book-1" wait={{ kind: "retry", at: new Date(Date.now() + 5000).toISOString(), long: false } as never} /></MemoryRouter>);
+    expect(slot(container)).toBeNull();
+  });
+});
+
 describe("the short state in the mini-player of the dock", () => {
   it("is a few words, and the figure: it has no room for the sentence", async () => {
     const { container } = band(true);

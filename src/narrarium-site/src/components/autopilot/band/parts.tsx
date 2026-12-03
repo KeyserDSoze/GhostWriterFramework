@@ -138,12 +138,20 @@ export function PreviewLine({ bookId }: { bookId: string }) {
  * «The model is answering… (12 KB)», for a step that answers with a value and has no text to show yet: the bytes of the reply that have arrived. Once its JSON streams, the
  * text takes its place. It follows the store by itself and is never read out: the one status of the row says the step and only the step, and a number that changes every second is not announced.
  */
-export function ModelAnswering({ bookId, short = false }: { bookId: string; short?: boolean }) {
+export function ModelAnswering({ bookId, short = false, reserve }: { bookId: string; short?: boolean; reserve?: boolean }) {
   const { t } = useTranslation();
   const bytes = useAutopilotStore((state) => (state.live[bookId]?.preview ? undefined : state.live[bookId]?.bytes));
-  if (bytes === undefined) return null;
-  const size = formatBytes(bytes);
-  return <p data-band-progress className="truncate text-xs text-muted-foreground">{short ? t("autopilot.band.answeringShort", { size }) : t("autopilot.band.answering", { size })}</p>;
+  const hasText = useAutopilotStore((state) => Boolean(state.live[bookId]?.preview));
+  const line = (value: number) => {
+    const size = formatBytes(value);
+    return <p data-band-progress className="truncate text-xs text-muted-foreground">{short ? t("autopilot.band.answeringShort", { size }) : t("autopilot.band.answering", { size })}</p>;
+  };
+  if (bytes !== undefined) return line(bytes);
+  if (!reserve) return null;
+  // The place of the line is kept while nothing has arrived: the page does not jump when the figures come, and says what will show there.
+  if (!hasText) return <p data-band-answer-placeholder className="truncate text-xs text-muted-foreground">{t("autopilot.band.answerPlaceholder")}</p>;
+  // A text is streaming: it is drawn by the line of the text (or, in the short band, not at all), and the place stays as it is.
+  return null;
 }
 
 export function whereOf(t: (key: string, options?: Record<string, unknown>) => string, activity: Pick<AutopilotActivity, "chapterNumber" | "sceneNumber">): string | null {
@@ -202,8 +210,13 @@ export const StepNow = memo(function StepNow({ bookId, compact = false, showPrev
         {wait && countdown && !wait.long && <WaitLeft at={wait.at} />}
       </div>
       {model && !wait && <AttemptNow bookId={bookId} compact={compact} />}
-      {!compact && showPreview && !wait && <NowText bookId={bookId} />}
-      {!wait && <ModelAnswering bookId={bookId} short={compact} />}
+      {!wait && (
+        // One line is kept for what the model's reply is doing (its text, its size, or what will show there), so that the row does not grow and shrink as the reply comes.
+        <div data-band-answer-slot className="min-h-4 min-w-0">
+          {!compact && showPreview && <NowText bookId={bookId} />}
+          <ModelAnswering bookId={bookId} short={compact} reserve />
+        </div>
+      )}
     </div>
   );
 });

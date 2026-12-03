@@ -984,7 +984,13 @@ export class BrowserAutopilotRuntime {
     if ((mode === "now" || mode === "cancel") && this.handovers.plan(bookId)?.phase === "armed") await this.handovers.cancel(bookId);
     if (autopilotHostOf(book) === "server") {
       const { client } = await this.requireServer();
-      this.applySnapshot(bookId, await client.pauseAutopilot(book.id, mode));
+      try {
+        this.applySnapshot(bookId, await client.pauseAutopilot(book.id, mode));
+      } catch (error) {
+        // A server older than this way of pausing refuses it as a mode it does not know: it pauses after the step, as it always did.
+        if (mode !== "after-call" || !(error instanceof ServerRequestError) || error.status !== 400) throw error;
+        this.applySnapshot(bookId, await client.pauseAutopilot(book.id, "after-step"));
+      }
       return;
     }
     const session = this.sessions.get(book.id)?.session;
@@ -2056,7 +2062,7 @@ export class BrowserAutopilotRuntime {
       inspect: (bookId) => this.inspectRun(bookId),
       prepareMove: (bookId, to, options) => this.prepareHandoverMove(bookId, to, options.consent),
       pause: (bookId, mode) => this.pause(bookId, mode),
-      waitUntilStopped: (bookId, signal, since) => this.waitUntilStopped(bookId, signal, since),
+      waitUntilStopped: (bookId, signal, since, options) => this.waitUntilStopped(bookId, signal, since, options?.keepPaused),
       move: (bookId, to, consent) => this.moveForHandover(bookId, to, consent),
       start: (bookId, options) => (options?.limits ? this.start(bookId, { limits: options.limits }) : this.start(bookId)),
       publish: (bookId, plan) => useAutopilotStore.getState().patchView(bookId, { handover: plan }),
@@ -2129,7 +2135,7 @@ export class BrowserAutopilotRuntime {
    * idle, and, in case an event was lost, when a download of the book (every few seconds) says so. Rejects when `signal` aborts, or when the
    * book cannot be seen for several downloads in a row (a server that went away). `since` is when the plan began asking for the end of the run.
    */
-  private waitUntilStopped(bookId: string, signal: AbortSignal, since: number): Promise<RunOutcome> {
+  private waitUntilStopped(bookId: string, signal: AbortSignal, since: number, keepPaused?: PauseCommand): Promise<RunOutcome> {
     const pollMs = this.env.handover?.pollMs ?? HANDOVER_POLL_MS;
     return new Promise<RunOutcome>((resolve, reject) => {
       let over = false;
@@ -2173,6 +2179,12 @@ export class BrowserAutopilotRuntime {
               return finish(() => resolve(heard
                 ? { status: heard.status, message: heard.message, ...(heard.code ? { code: heard.code } : {}) }
                 : { status: snapshot.state?.status ?? null, message: snapshot.state?.message ?? null }));
+            }
+            // The pause that was asked for is still the run's: when it is not (taken away, or a new run began), it is asked again, so that the book is not left running while the plan waits.
+            if (keepPaused && snapshot.running && !view.busyInAnotherTab) {
+              const known = useAutopilotStore.getState();
+              const summary = latestSummary(snapshot.state, known.summaries[bookId], snapshot.summary);
+              if (!summary?.pausePending) await this.pause(bookId, keepPaused).catch(() => undefined);
             }
           } while (again);
         } finally {

@@ -110,7 +110,7 @@ describe("the card that a quick command opens for a run that goes on: «after th
     } finally { vi.useRealTimers(); }
   });
 
-  it("records the consents in the plan and queues it: «The book will pass to the server when the current step ends», with a button to cancel", async () => {
+  it("records the consents in the plan and queues it: «The book will pass to the server as soon as the current AI call ends», with a button to cancel", async () => {
     open({ running: true, intent: { side: "server" } });
     fireEvent.click(screen.getByLabelText(t("autopilot.where.consentAi")));
     fireEvent.click(screen.getByLabelText(t("autopilot.where.consentAi")));
@@ -120,7 +120,7 @@ describe("the card that a quick command opens for a run that goes on: «after th
     const status = await screen.findByText(t("autopilot.quick.handover.armed.server"));
     expect(status.closest("[role=status]")).toHaveAttribute("data-where-plan", "armed");
     expect(status.closest("[role=status]")).toHaveFocus();
-    expect(t("autopilot.quick.handover.armed.server")).toBe("The book will pass to the server when the current step ends");
+    expect(t("autopilot.quick.handover.armed.server")).toBe("The book will pass to the server as soon as the current AI call ends");
     expect(screen.queryByRole("button", { name: quick("toServerAfterStep") })).not.toBeInTheDocument();
     // Nothing was moved here: the runtime moves the book when the step ends.
     expect(mocks.moveToServer).not.toHaveBeenCalled();

@@ -303,7 +303,7 @@ export function latestFeedEntry(feed: FeedEntry[], bookId?: string): FeedEntry |
 // follow it through this channel and relay pause/intervention commands to it.
 
 export type RelayedCommand =
-  | { type: "pause"; mode: "now" | "after-step" | "after-chapter" }
+  | { type: "pause"; mode: "now" | "after-call" | "after-step" | "after-chapter" }
   | { type: "cancel-pause" }
   | { type: "retry-now" }
   | { type: "update-options"; options: AutopilotLiveOptions }

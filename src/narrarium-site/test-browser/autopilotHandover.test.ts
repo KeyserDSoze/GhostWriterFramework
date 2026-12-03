@@ -111,11 +111,11 @@ describe("the plan to move a running autopilot to the other side", () => {
     await coordinator.arm(BOOK, { to: "server" });
     expect(coordinator.plan(BOOK)).toMatchObject({ to: "server", when: "after-step", phase: "armed" });
     expect(isHandoverCancellable(coordinator.plan(BOOK))).toBe(true);
-    expect(fake.log).toEqual(["inspect", "prepare:server", "pause:after-step", "wait"]);
+    expect(fake.log).toEqual(["inspect", "prepare:server", "pause:after-call", "wait"]);
 
     fake.endRun();
     await coordinator.finished(BOOK);
-    expect(fake.log).toEqual(["inspect", "prepare:server", "pause:after-step", "wait", "move:server", "start"]);
+    expect(fake.log).toEqual(["inspect", "prepare:server", "pause:after-call", "wait", "move:server", "start"]);
     expect(fake.phases()).toEqual(["armed", "moving", "starting", "done"]);
     expect(fake.script).toMatchObject({ host: "server", running: true });
   });
@@ -182,7 +182,7 @@ describe("the plan to move a running autopilot to the other side", () => {
     const fake = fakePorts({ host: "server", running: true });
     const coordinator = new HandoverCoordinator(fake.ports);
     await coordinator.arm(BOOK, { to: "browser" });
-    expect(fake.log).toEqual(["inspect", "prepare:browser", "pause:after-step", "wait"]);
+    expect(fake.log).toEqual(["inspect", "prepare:browser", "pause:after-call", "wait"]);
     fake.endRun();
     await coordinator.finished(BOOK);
     expect(fake.log.slice(-2)).toEqual(["move:browser", "start"]);
@@ -223,7 +223,7 @@ describe("one step on the other side, and back", () => {
     const fake = fakePorts({ host: "browser", running: true });
     const coordinator = new HandoverCoordinator(fake.ports);
     await coordinator.arm(BOOK, { to: "server", returnAfterSteps: 1 });
-    expect(fake.log).toEqual(["inspect", "prepare:server", "prepare:browser", "pause:after-step", "wait"]);
+    expect(fake.log).toEqual(["inspect", "prepare:server", "prepare:browser", "pause:after-call", "wait"]);
     expect(coordinator.plan(BOOK)).toMatchObject({ to: "server", returnAfterSteps: 1, phase: "armed" });
 
     fake.endRun();
@@ -282,7 +282,7 @@ describe("one step on the other side, and back", () => {
     await coordinator.arm(BOOK, { to: "server", returnAfterSteps: 1 });
     await vi.waitFor(() => expect(fake.log).toContain("start:steps=1"));
     expect(fake.log.slice(0, 5)).toEqual(["inspect", "prepare:server", "prepare:browser", "move:server", "start:steps=1"]);
-    expect(fake.log).not.toContain("pause:after-step");
+    expect(fake.log).not.toContain("pause:after-call");
     fake.endRun(STEP_LIMIT);
     await coordinator.finished(BOOK);
     expect(fake.log.slice(-2)).toEqual(["wait", "move:browser"]);
@@ -497,7 +497,8 @@ describe("taking the plan back", () => {
     const fake = fakePorts({ host: "browser", running: true, pausePending: "after-step" });
     const coordinator = new HandoverCoordinator(fake.ports);
     await coordinator.arm(BOOK, { to: "server" });
-    expect(fake.log).not.toContain("pause:after-step");
+    // The plan asks for the stricter pause (the first safe moment), and what it did not ask for from nothing is not its to take back.
+    expect(fake.log).toContain("pause:after-call");
     await coordinator.cancel(BOOK);
     expect(fake.log).not.toContain("pause:cancel");
   });
@@ -536,7 +537,7 @@ describe("the pause the author asked for at the end of the chapter", () => {
     const fake = fakePorts({ host: "browser", running: true, pausePending: "after-chapter" });
     const coordinator = new HandoverCoordinator(fake.ports);
     await coordinator.arm(BOOK, { to: "server" });
-    expect(fake.log).toContain("pause:after-step");
+    expect(fake.log).toContain("pause:after-call");
     fake.endRun();
     await coordinator.finished(BOOK);
     expect(fake.log.slice(-2)).toEqual(["start", "pause:after-chapter"]);

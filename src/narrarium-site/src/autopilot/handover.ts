@@ -5,7 +5,10 @@ import type { PauseCommand } from "@/autopilot/quickControls";
 /** The two places the autopilot of a book can run. */
 export type HandoverSide = "browser" | "server";
 
-/** When the book changes hands: after the step that is running (the default), or now (the step in flight is abandoned and done again on the other side). */
+/**
+ * When the book changes hands: at the first safe moment (the default: the AI call in flight answers and is saved, no other starts, and the run goes on on the other side from the
+ * replies it has), or now (the call in flight is abandoned and asked again on the other side). The name `after-step` is the first one's, from when it waited for the end of the step.
+ */
 export type HandoverWhen = "after-step" | "now";
 
 /**
@@ -115,8 +118,11 @@ export interface HandoverPorts {
    */
   prepareMove(bookId: string, to: HandoverSide, options: { consent?: HandoverConsent }): Promise<void>;
   pause(bookId: string, mode: PauseCommand): Promise<void>;
-  /** Resolves when the run of the book has ended, however it ended; `since` is when the plan began asking for it. Rejects when `signal` aborts, or when the run cannot be watched. */
-  waitUntilStopped(bookId: string, signal: AbortSignal, since: number): Promise<RunOutcome>;
+  /**
+   * Resolves when the run of the book has ended, however it ended; `since` is when the plan began asking for it. Rejects when `signal` aborts, or when the run cannot be watched.
+   * `keepPaused`: while the run goes on without the pause that was asked for (it was taken away, or a new run began), it is asked again.
+   */
+  waitUntilStopped(bookId: string, signal: AbortSignal, since: number, options?: { keepPaused?: PauseCommand }): Promise<RunOutcome>;
   /** Move the files of the book and make `to` its host, sending what the author consented to. It throws, and the book stays where it was, when it cannot. */
   move(bookId: string, to: HandoverSide, consent?: HandoverConsent): Promise<void>;
   start(bookId: string, options?: { limits?: { steps: number } }): Promise<void>;
@@ -207,9 +213,10 @@ export class HandoverCoordinator {
       if (inspection.running) {
         if (when === "now") {
           await this.ports.pause(bookId, "now");
-        } else if (inspection.pausePending !== "after-step") {
-          await this.ports.pause(bookId, "after-step");
-          askedPause = true;
+        } else {
+          // The first safe moment: after the call in flight. A pause after the step that the author asked for is made stricter, and is not the plan's to take back.
+          await this.ports.pause(bookId, "after-call");
+          askedPause = inspection.pausePending !== "after-step";
         }
       }
       if (existing) this.forget(bookId, existing);
@@ -271,7 +278,7 @@ export class HandoverCoordinator {
       // Whether the autopilot goes on on the other side: it does only if the author's pause is what stopped it here.
       let resume = false;
       if (context.wasRunning) {
-        const outcome = await this.ports.waitUntilStopped(bookId, signal, context.since);
+        const outcome = await this.ports.waitUntilStopped(bookId, signal, context.since, entry.plan.when === "now" ? {} : { keepPaused: "after-call" });
         if (signal.aborted) return entry.plan;
         resume = endedByRequestedPause(outcome);
       }

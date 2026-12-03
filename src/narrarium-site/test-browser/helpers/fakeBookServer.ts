@@ -532,7 +532,7 @@ export class FakeBookServer {
           if (mode === "cancel") server.pausePending = null;
           else if (mode === "after-step" || mode === "after-chapter") server.pausePending = server.pausePending === "after-step" ? "after-step" : mode;
           // A pause after the step ends a wait at once, as the engine does: there is no step in progress to finish.
-          if (server.waiting && (mode === "now" || mode === "after-step")) server.stop("paused");
+          if (server.waiting && (mode === "now" || mode === "after-call" || mode === "after-step")) server.stop("paused");
         }
         server.onPause?.(mode);
         return server.snapshot(bookId);
