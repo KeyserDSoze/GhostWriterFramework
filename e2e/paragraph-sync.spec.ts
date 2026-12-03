@@ -43,7 +43,7 @@ const seededFiles = [
 ];
 
 type RequestEvent = { method: string; url: string; body: string | undefined };
-type UnexpectedRequest = { method: string; url: string; status: number };
+type UnexpectedRequest = { method: string; url: string; status: number; body?: string };
 type RequestPhase = "opening" | "sync" | "reload";
 
 function requestPath(event: RequestEvent): string {
@@ -126,7 +126,8 @@ function installDeterministicNetworkMocks(page: Page, options: { credential?: bo
       await route.fulfill({ json: { files: [], nextPageToken: null } });
       return;
     }
-    unexpected.push({ method: request.method(), url: request.url(), status: 500 });
+    // A write says what it was about (the name of the file in its metadata), so that a request that no one expected can be found.
+    unexpected.push({ method: request.method(), url: request.url(), status: 500, ...(request.method() === "GET" ? {} : { body: (request.postData() ?? "").replace(/\s+/g, " ").slice(0, 240) }) });
     await route.fulfill({ status: 500, json: { error: "Unexpected Google request in deterministic E2E" } });
   });
 

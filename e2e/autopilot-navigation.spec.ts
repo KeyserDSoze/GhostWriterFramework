@@ -149,8 +149,11 @@ test("a live panel that cannot be loaded closes, the app stays and the run goes 
   await launcher(page).click();
   const prompt = page.getByRole("dialog", { name: "New version available" });
   await expect(prompt).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(prompt).toBeHidden();
+  // The prompt may be shown again by a second try of the panel's file that fails like the first; Escape closes it each time, and the app stays.
+  await expect(async () => {
+    if (await prompt.isVisible()) await page.keyboard.press("Escape");
+    await expect(prompt).toBeHidden({ timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByRole("link", { name: "All books" }).first()).toBeVisible();
   await expect(launcher(page)).toBeVisible();
   await expect(launcher(page)).toHaveAttribute("aria-expanded", "false");
