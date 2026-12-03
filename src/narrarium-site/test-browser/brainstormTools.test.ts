@@ -196,7 +196,8 @@ describe("Ask the room", () => {
     const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What would make chapter 2 unforgettable?" } }, { ...(await env()), room });
     const calls = (mocks.ai as Calls).calls;
     // The creative room without the Poet, whom the book turned off.
-    expect(calls.map((call) => call.label)).toEqual(["team:provocateur:subversive", "team:provocateur:cliche-hunter", "team:provocateur:twist-engineer"]);
+    // The voices are asked together: the order their calls start in is not the order they are shown in.
+    expect(calls.map((call) => call.label).sort()).toEqual(["team:provocateur:subversive", "team:provocateur:cliche-hunter", "team:provocateur:twist-engineer"].sort());
     for (const call of calls) {
       expect(call.capability).toBe("provocateurs");
       expect(call.cacheKey).toBe("book/team");
@@ -225,7 +226,7 @@ describe("Ask the room", () => {
     // Named by their names, the voices are found too.
     const named = await runBrainstormTool({ tool: "ask_the_room", args: { question: "Why would it fail?", voices: ["The Naive", "antagonist"] } }, await env());
     expect(named.kind).toBe("data");
-    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["team:provocateur:naive", "team:provocateur:antagonist"]);
+    expect((mocks.ai as Calls).calls.map((call) => call.label).sort()).toEqual(["team:provocateur:naive", "team:provocateur:antagonist"].sort());
   });
 
   it("reads one chapter of the Synopsis with the entries beside it, the Synopsis in a line per entry around it, and no secret", async () => {
@@ -268,7 +269,7 @@ describe("Ask the room", () => {
   it("asks the defence of what works (the old quality check) without the voice that knows the secrets", async () => {
     const outcome = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What does not hold?", preset: "defence" } }, await env());
     expect(outcome.kind).toBe("data");
-    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["team:guardian:authors-advocate", "team:guardian:continuity-keeper", "team:guardian:ledger-keeper"]);
+    expect((mocks.ai as Calls).calls.map((call) => call.label).sort()).toEqual(["team:guardian:authors-advocate", "team:guardian:continuity-keeper", "team:guardian:ledger-keeper"].sort());
     const old = await runBrainstormTool({ tool: "ask_the_room", args: { question: "What does not hold?", preset: "quality-check" } }, await env());
     expect(old.kind).toBe("data");
   });
@@ -320,7 +321,7 @@ describe("Ask the room", () => {
     const room = message.text.indexOf("**The editorial team: 4 voices**");
     expect(room).toBe(0);
     expect(message.text.indexOf("They agree on one thing")).toBeGreaterThan(message.text.indexOf("> **The Naive** · Provocateur"));
-    expect((mocks.ai as Calls).calls.map((call) => call.label)).toEqual(["team:provocateur:devils-advocate", "team:provocateur:naive", "team:provocateur:antagonist", "team:guardian:ledger-keeper"]);
+    expect((mocks.ai as Calls).calls.map((call) => call.label).sort()).toEqual(["team:provocateur:devils-advocate", "team:provocateur:naive", "team:provocateur:antagonist", "team:guardian:ledger-keeper"].sort());
     expect(message.text).toContain("> **The Ledger Keeper** · Guardian");
     expect(message.action).toBeUndefined();
   });

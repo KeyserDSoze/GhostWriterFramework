@@ -125,7 +125,8 @@ describe("a proposal of the Copilot held by a locked decision", () => {
 
     fireEvent.click(within(hold).getByRole("button", { name: t("bibleStudio.hold.apply") }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
-    expect(mocks.files.get("outline/chapters/005.md")).toBe(FIVE_NEW);
+    // The save is called before it has written (the mock hashes the files first): wait for the write, not for the call.
+    await waitFor(() => expect(mocks.files.get("outline/chapters/005.md")).toBe(FIVE_NEW));
     await waitFor(() => expect(screen.queryByRole("group", { name: t("bibleStudio.hold.region") })).toBeNull());
   });
 

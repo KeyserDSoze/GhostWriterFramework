@@ -319,6 +319,17 @@ describe("«Follow along»", () => {
     expect(at()).toBe(SCENE_2_1);
   });
 
+  it("goes on when the link «Follow» lands on the page of a step the run has just left: the run moved on while the page was changing", async () => {
+    await follow(`/app/books/${BOOK}/planning`, null);
+    fireEvent.keyDown(document.body, { key: "a" });
+    await running(WRITING_1);
+    await running(WRITING_2);
+    fireEvent.click(screen.getByRole("button", { name: "Go to the page of the step" }));
+    await settle();
+    expect(at()).toBe(SCENE_1);
+    expect(useAutopilotStore.getState().follow).toEqual({ bookId: BOOK });
+  });
+
   it("stops by itself when the run is over, and what says it goes by itself after a while", async () => {
     await follow();
     act(() => { useAutopilotStore.setState((state) => ({ summaries: { ...state.summaries, [BOOK]: { ...state.summaries[BOOK], status: "completed" } } })); });

@@ -11,6 +11,9 @@ import { describeTarget, useCurrentStep, useFollowTarget } from "@/autopilot/use
 import { TOUCH_TARGET } from "@/components/autopilot/live/touchTarget";
 import { cn } from "@/lib/utils";
 
+/** How many of the pages the autopilot worked on last count as «where it works» for a link that was taken just as it moved on. */
+const RECENT_TARGETS = 3;
+
 /** How long the strip that says why it stopped stays, when nobody is in it. */
 const STOPPED_FOR_MS = 10_000;
 /** What the author's hands do to the page: the moment of the last of these is how long it has been left alone. */
@@ -48,6 +51,9 @@ export function FollowAlong({ bookId }: { bookId: string }) {
   const seen = useRef(here);
   const targetRef = useRef(target);
   targetRef.current = target;
+  // The pages the autopilot worked on a moment ago: a link of the panel can land on one after the run has moved on to the next, and that is not going elsewhere.
+  const recent = useRef<string[]>([]);
+  if (target && recent.current[recent.current.length - 1] !== target.href) recent.current = [...recent.current, target.href].slice(-RECENT_TARGETS);
   const strip = useRef<HTMLDivElement>(null);
   // Set the moment it stops, before the render that shows it: an effect of the same render that stopped it must not move the page once more.
   const halted = useRef(false);
@@ -80,7 +86,7 @@ export function FollowAlong({ bookId }: { bookId: string }) {
   useEffect(() => {
     if (!following || here === seen.current) return;
     // Where the autopilot works is not elsewhere: «Follow» (the link of the panel) takes the author there too.
-    const arrived = (expected.current !== null && here === expected.current) || (targetRef.current !== null && samePage(targetRef.current.href, here));
+    const arrived = (expected.current !== null && here === expected.current) || (targetRef.current !== null && samePage(targetRef.current.href, here)) || recent.current.some((href) => samePage(href, here));
     seen.current = here;
     if (arrived) expected.current = null;
     else stop("moved-away");
