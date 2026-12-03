@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.168.6",
+    "date": "2026-12-03",
+    "en": {
+      "title": "Editorial runs: numbers are chosen from a list",
+      "summary": "In the window where you choose the run, the numbers are no longer typed by hand: each has a list of values.",
+      "changes": [
+        "Editorial run: «Number of rounds» (1–10), «Rounds in which the readers read» (Every round, or 0–10), «Vote to reach» (the default, or 1–10), the target of each criterion («No target», or 1–10) and «Research requests at most» (0–10) are lists to pick from, so there is nothing to type and nothing out of range.",
+        "The cost limits («Calls at most», «Cost at most») stay typed, because their range is wide. A target set with a decimal (such as 8.5) now takes a whole number; one saved earlier is still shown."
+      ]
+    },
+    "it": {
+      "title": "Giri editoriali: i numeri si scelgono da una lista",
+      "summary": "Nella finestra in cui scegli il giro, i numeri non si scrivono più a mano: ognuno ha una lista di valori.",
+      "changes": [
+        "Giro editoriale: «Numero di turni» (1–10), «Turni in cui leggono i lettori» (Tutti i turni, oppure 0–10), «Voto da raggiungere» (il predefinito, oppure 1–10), l'obiettivo di ogni criterio («Nessun obiettivo», oppure 1–10) e «Richieste di ricerca al massimo» (0–10) sono liste da cui scegliere, così non c'è niente da scrivere e niente fuori intervallo.",
+        "I limiti di spesa («Chiamate al massimo», «Costo massimo») restano da scrivere, perché hanno un intervallo ampio. Un obiettivo con decimali (come 8,5) ora prende un numero intero; quello salvato prima resta visibile."
+      ]
+    }
+  },
+  {
     "version": "0.168.5",
     "date": "2026-12-03",
     "en": {
