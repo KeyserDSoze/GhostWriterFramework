@@ -116,6 +116,12 @@ export interface AutopilotHooks {
   afterCommit?(info: { task: TaskDescriptor; message: string; paths: string[] }): Promise<void>;
   /** After a chapter is approved, when the book is published after every chapter or every step: e.g. publish the local commits to GitHub (browser). */
   afterChapter?(info: { chapterNumber: number; title: string }): Promise<void>;
+  /**
+   * When a run ends (paused, done or stopped) that saved the work of an editorial run (the proposals of the Synopsis, of a design, of a rewrite) not yet published, and the book is
+   * published (after every chapter or every step): an editorial run closes no chapter, so without this its proposals would stay on the device that ran it. Called once, after the
+   * final state of the run is saved, with the book as the run leaves it; not called when every step was published already, nor when the book is not published.
+   */
+  afterRun?(info: { status: AutopilotState["status"]; code?: AutopilotMessageCode }): Promise<void>;
 }
 
 export interface AutopilotRunConfig {
@@ -886,6 +892,8 @@ export class AutopilotRun {
   private readonly calls: RunCalls | null;
   /** Steps this run saved, and chapters it closed: what the limits of the run count. A step that failed or was abandoned is not one. */
   private stepsThisRun = 0;
+  /** An editorial step saved its work and no publication has taken it since: what the end of the run publishes (`afterRun`). */
+  private editorialUnpublished = false;
   private chaptersThisRun = 0;
   /** The limits of this run, as `StartOptions.limits` gave them. They are not saved. */
   private limits: AutopilotRunLimits = {};
@@ -1962,15 +1970,16 @@ export class AutopilotRun {
         this.emit({ type: "state", state: this.summarize(state) });
         // Where the book is published is read from the state this step saved, which holds what the author changed while it ran: a change takes hold at the end of the step that is running.
         const publish = effectivePublish(state.options, this.defaultPublish);
+        if (task.kind === "editorial") this.editorialUnpublished = true;
         if (publish === "step") {
-          await this.config.hooks?.afterCommit?.({ task, message, paths: done.changedPaths ?? [] }).catch((error) => {
+          await this.config.hooks?.afterCommit?.({ task, message, paths: done.changedPaths ?? [] }).then(() => { this.editorialUnpublished = false; }, (error) => {
             this.emit({ type: "sync", activityId: done.id, tone: "warning", code: "syncFailed", title: italian ? "Sincronizzazione dopo il passo non riuscita." : "Sync after the step failed.", detail: describeError(error) });
           });
         }
         if (task.kind === "consolidate") {
           const chapter = state.plan?.chapters.find((entry) => entry.number === task!.chapterNumber);
           if (chapter && publish !== "off" && this.config.hooks?.afterChapter) {
-            await this.config.hooks.afterChapter({ chapterNumber: chapter.number, title: chapter.title }).catch((error) => {
+            await this.config.hooks.afterChapter({ chapterNumber: chapter.number, title: chapter.title }).then(() => { this.editorialUnpublished = false; }, (error) => {
               this.emit({ type: "sync", activityId: done.id, tone: "warning", code: "publishFailed", title: italian ? "Pubblicazione del capitolo non riuscita." : "Publishing the chapter failed.", detail: describeError(error) });
             });
           }
@@ -2148,8 +2157,20 @@ export class AutopilotRun {
     }
     if (this.leaseLost) state = { ...state, status: "paused", message: TAKEN_OVER, runner: null };
     const code: AutopilotMessageCode | undefined = this.leaseLost ? "takenOver" : this.endCode;
+    if (this.editorialUnpublished && !this.leaseLost) await this.publishEditorialWork(state, code);
     this.emit({ type: "run-ended", runId: this.runId, status: state.status, message: state.message, ...(code ? { code } : {}) });
     return state;
+  }
+
+  /** The end of a run that saved editorial work that is not published yet: the host publishes the book as the run leaves it, when the book is published at all. A failure is told, never raised. */
+  private async publishEditorialWork(state: AutopilotState, code: AutopilotMessageCode | undefined): Promise<void> {
+    this.editorialUnpublished = false;
+    const hook = this.config.hooks?.afterRun;
+    if (!hook || effectivePublish(state.options, this.defaultPublish) === "off") return;
+    const italian = isItalian(this.language);
+    await hook({ status: state.status, ...(code ? { code } : {}) }).catch((error) => {
+      this.emit({ type: "sync", tone: "warning", code: "publishFailed", title: italian ? "Pubblicazione delle proposte non riuscita." : "Publishing the proposals failed.", detail: describeError(error) });
+    });
   }
 
   /**

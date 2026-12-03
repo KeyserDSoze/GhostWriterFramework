@@ -53,7 +53,7 @@ import {
   type AutopilotHooks,
   type StoredAutopilot,
 } from "./runner.js";
-import { AutopilotRuleError, DEFAULT_OPTIONS, createAutopilotState, hostDefaultPublish, normalizeOptions, normalizeRuleText, summarizeAutopilotState, withoutStopCause } from "./state.js";
+import { AutopilotRuleError, DEFAULT_OPTIONS, createAutopilotState, effectivePublish, hostDefaultPublish, normalizeOptions, normalizeRuleText, summarizeAutopilotState, withoutStopCause } from "./state.js";
 import {
   FROZEN_ACTIONS,
   FROZEN_CHANGE_ACTIONS,
@@ -1058,7 +1058,8 @@ export class AutopilotSession {
     const snapshot = await loadBookSnapshot(this.config.store, this.bookCache);
     const language = languageCode(snapshot.book.language) || "en";
     const result = await resolveSynopsisDrafts({ store: this.config.store, ai: (request) => this.config.ai.complete(request), now: this.now, language, ...(input.signal ? { signal: input.signal } : {}), ...(input.onDraft ? { onDraft: input.onDraft } : {}) }, { by: input.by });
-    if (!input.rest) return result;
+    const decided = result.drafts.some((draft) => draft.outcome !== "left");
+    if (!input.rest) return this.withPublication(result, decided);
     const saved = await this.mutate("Autopilot: the Director decides the rest", (state) => {
       const existing = normalizeExistingContentPolicy({ ...(state.options.existing ?? {}), synopsis: "delegate", prose: "delegate", script: "delegate" }, state.options.existing);
       const selection = state.editorial?.selection;
@@ -1069,7 +1070,24 @@ export class AutopilotSession {
       };
     });
     const runs = await delegateQueuedEditorialRuns(this.config.store, saved, this.now());
-    return { ...result, rest: { runs } };
+    return this.withPublication({ ...result, rest: { runs } }, true);
+  }
+
+  /**
+   * What the Director decided is in the book of this device: it is published like the work of an editorial run (`hooks.afterRun`, when the book is published and the host has
+   * the hook), so that the other devices of the author see it. A failure is told in the result and never raised: the choices stand.
+   */
+  private async withPublication<T extends SynopsisResolveResult>(result: T, changed: boolean): Promise<T> {
+    const hook = this.config.hooks?.afterRun;
+    if (!changed || !hook) return result;
+    const stored = await readStoredAutopilot(this.config.store).catch(() => null);
+    if (effectivePublish(stored?.state?.options, hostDefaultPublish(this.config.host, this.config.defaultPublish)) === "off") return result;
+    try {
+      await hook({ status: stored?.state?.status ?? "paused" });
+      return { ...result, publication: { published: true } };
+    } catch (error) {
+      return { ...result, publication: { published: false, error: redactSecrets(error instanceof Error ? error.message : String(error)) } };
+    }
   }
 
   /** "What does the director think?" on the book, a chapter or a scene. */

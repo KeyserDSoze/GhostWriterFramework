@@ -52,8 +52,17 @@ export interface SynopsisResolvePorts {
   onDraft?: (event: { id: string; index: number; total: number; status: "started" | "done" }) => void;
 }
 
+/** What the host did with the choices the Director made (set by the autopilot session, which knows how the book is published): present only when it tried to publish. */
+export interface SynopsisResolvePublication {
+  published: boolean;
+  /** Why it could not be published, in the host's own words. */
+  error?: string;
+}
+
 export interface SynopsisResolveResult {
   drafts: SynopsisResolved[];
+  /** Whether the choices were published to where the book is kept; absent when nothing was decided or the book is not published. */
+  publication?: SynopsisResolvePublication;
   /** What could not be read in the Synopsis' drafts (said, never silent). */
   problems: string[];
   /** The calls made and what they cost (`cost` is absent when a call's price is unknown). */
