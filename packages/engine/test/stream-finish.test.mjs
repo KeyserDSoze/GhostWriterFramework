@@ -49,7 +49,7 @@ const DONE = "data: [DONE]\n\n";
 
 function client(integrations = 1) {
   // The timeout below is under the 30 s minimum of a real call: the tests lower the minimum to keep their seconds.
-  return createFetchAi(pickAiRuntimeConfig({
+  return createFetchAi({ ...pickAiRuntimeConfig({
     costCurrency: "EUR",
     // Each request once: how a stream ends is the subject here; how a candidate is asked again is ai-retry-policy.test.mjs's.
     aiRetryPolicy: { retries: 0 },
@@ -59,11 +59,9 @@ function client(integrations = 1) {
       provider: "openai",
       endpoint: `http://127.0.0.1:${port}/v1`,
       apiKey: "",
-      // A client that wrongly waits for a stream that never ends fails in seconds instead of minutes.
-      requestTimeoutMs: 4000,
       chatModels: [{ id: `m${index}`, name: `m${index}`, capabilities: ["default"], pricing: { inputPerMTok: 1, outputPerMTok: 2 } }],
     })),
-  }), { minimumTimeoutMs: 1 });
+  }), timeouts: { startMs: 4000 } }, { minimumTimeoutMs: 1 }); // A client that wrongly waits for a stream that never ends fails in seconds instead of minutes.
 }
 
 /** Serves `chunks` as the reply and returns what `complete()` produced: `value` or `error`. */

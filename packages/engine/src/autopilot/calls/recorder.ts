@@ -24,8 +24,8 @@ import {
 } from "./types.js";
 
 /** Why an attempt was made and why it was not followed by a retry, as a record keeps them: the known words only. */
-const ATTEMPT_CAUSES = new Set<AiAttemptCause>(["first", "retry", "fallback", "repair"]);
-const NO_RETRY_REASONS = new Set<AiNoRetryReason>(["exhausted", "disabled", "permanent", "rejected", "streamed", "retry-after-beyond-deadline", "out-of-time"]);
+const ATTEMPT_CAUSES = new Set<AiAttemptCause>(["first", "retry", "fallback", "repair", "loop"]);
+const NO_RETRY_REASONS = new Set<AiNoRetryReason>(["exhausted", "disabled", "permanent", "rejected", "streamed", "retry-after-too-long"]);
 
 /** Where a call belongs beyond its run, as the runner says it (see `AiCallRecord`). */
 export interface AiCallTrace {
@@ -119,6 +119,13 @@ function clip(text: string, characters: number): string {
 
 function number(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+const CALL_TIERS = new Set(["extended", "compact", "minimal"]);
+const CALL_TIER_WHY = new Set(["default", "window", "learned", "escalated"]);
+
+function isCallTier(value: AiCallAttempt["tier"]): value is NonNullable<AiCallAttempt["tier"]> {
+  return Boolean(value) && CALL_TIERS.has(String(value!.tier)) && CALL_TIER_WHY.has(String(value!.why));
 }
 
 /** The window of an attempt as it is kept: a whole number of tokens over zero, and whose it is; anything else is not a window. */
@@ -464,6 +471,7 @@ export class CallRecorder {
       ...(typeof attempt.apiVersion === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(attempt.apiVersion) ? { apiVersion: attempt.apiVersion } : {}),
       ...(windowOf(attempt.window) ? { window: windowOf(attempt.window)! } : {}),
       ...(attempt.protocol === "responses" ? { protocol: "responses" as const } : {}),
+      ...(isCallTier(attempt.tier) ? { tier: { tier: attempt.tier.tier, why: attempt.tier.why, reduced: attempt.tier.reduced === true, ...(number(attempt.tier.tokens) !== null ? { tokens: number(attempt.tier.tokens)! } : {}) } } : {}),
       stream: attempt.stream === true,
       tools: attempt.tools === true,
       firstByteMs: number(attempt.firstByteMs),

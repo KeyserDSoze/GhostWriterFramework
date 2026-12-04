@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import "@/i18n/aiRouter";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENGINE_VERSION, summarizeAutopilotState, type AutopilotActivity, type AutopilotErrorDetail, type AutopilotErrorKind, type AutopilotEvent, type AutopilotStateSummary } from "narrarium-engine";
@@ -395,11 +396,11 @@ describe("a timeout says which limit ran out", () => {
   const note = () => panel()?.querySelector<HTMLElement>("[data-error-timeout]") ?? null;
 
   it.each([
-    ["en", "start", 30_000, "Time limit reached: waiting for the response to begin (30 s)", "Provider timeout"],
+    ["en", "start", 30_000, "Time limit reached: waiting for the response to begin (30 s)", "Start timeout"],
     ["en", "idle", 600_000, "Time limit reached: silence between two pieces of the response (600 s)", "Idle timeout"],
     ["en", "total", 14_400_000, "Time limit reached: overall limit of one request (4 h)", ""],
-    ["it", "start", 30_000, "Limite scaduto: attesa dell'inizio della risposta (30 s)", "Timeout provider"],
-    ["it", "idle", 600_000, "Limite scaduto: silenzio tra due pezzi (600 s)", "Inattività massima"],
+    ["it", "start", 30_000, "Limite scaduto: attesa dell'inizio della risposta (30 s)", "Timeout di avvio"],
+    ["it", "idle", 600_000, "Limite scaduto: silenzio tra due pezzi (600 s)", "Timeout di inattività"],
     ["it", "total", 14_400_000, "Limite scaduto: tetto totale (4 h)", ""],
   ] as const)("says it in %s for the %s deadline, with how long it was, and where to change it", async (language, phase, ms, words, field) => {
     await i18n.changeLanguage(language);
@@ -410,8 +411,7 @@ describe("a timeout says which limit ran out", () => {
     if (field) {
       expect(note()).toHaveTextContent(t("autopilot.failure.timeout.change", { field }));
       // The name is the one of the field on the card of the integration, so that a person finds it by what the panel says.
-      expect(t(phase === "start" ? "settings.requestTimeoutMs" : "settings.idleTimeoutMs")).toContain(field);
-      expect(screen.getByRole("link", { name: t("autopilot.failure.actions.integrations") })).toHaveAttribute("href", "/app/settings/ai-integrations");
+      expect(t(phase === "start" ? "routing.policy.timeouts.start" : "routing.policy.timeouts.idle")).toContain(field);
     } else {
       expect(note()).toHaveTextContent(t("autopilot.failure.timeout.fixed"));
       expect(note()).not.toHaveTextContent(t("autopilot.failure.timeout.change", { field: "" }).slice(0, 12));

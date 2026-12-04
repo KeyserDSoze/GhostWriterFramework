@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
 import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles, TestingAutopilotSession } from "../dist/testing/index.js";
 
-const { AiProviderError, AutopilotSession, createFetchAi, pickAiRuntimeConfig } = engine;
+const { AiProviderError, AutopilotSession, pickAiRuntimeConfig } = engine;
 
 const SCHEMA = { name: "result", description: "A result", parameters: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } };
 /** These tests follow the fallbacks of a route: each candidate is asked once. How a candidate is asked again before its fallback is the subject of ai-retry-policy.test.mjs. */
 const NO_RETRIES = { retries: 0 };
+// The parity tests follow one request of a model: every client asks once unless the configuration says another policy.
+const createFetchAi = (config, options) => engine.createFetchAi({ retryPolicy: NO_RETRIES, ...config }, options);
 
 const encoder = new TextEncoder();
 function sse(chunks) {
@@ -27,7 +29,7 @@ const toolReply = (value) => Response.json({ choices: [{ message: { tool_calls: 
 const fail = (status, message = "failed", headers = {}) => new Response(JSON.stringify({ error: { message } }), { status, headers: { "content-type": "application/json", ...headers } });
 
 function integration(id, extra = {}) {
-  return { id, name: id.toUpperCase(), provider: "openai", endpoint: `http://${id}.test/v1`, apiKey: `key-${id}`, chatModels: [{ id: `m-${id}`, name: `model-${id}`, capabilities: ["default"] }], retryPolicy: NO_RETRIES, ...extra };
+  return { id, name: id.toUpperCase(), provider: "openai", endpoint: `http://${id}.test/v1`, apiKey: `key-${id}`, chatModels: [{ id: `m-${id}`, name: `model-${id}`, capabilities: ["default"] }], ...extra };
 }
 
 /** A fetch that answers by host: `handlers.local(call)`, and records every call. */
@@ -318,7 +320,7 @@ test("an aborted attempt ends as cancelled and a timed out one as a timeout", as
   const hang = (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
   const controller = new AbortController();
   // A timeout under 30 s is raised to 30 s when a call is made: these tests lower the minimum to count in milliseconds.
-  const cfg = pickAiRuntimeConfig({ aiIntegrations: [integration("a", { requestTimeoutMs: 5000 })] });
+  const cfg = { ...pickAiRuntimeConfig({ aiIntegrations: [integration("a")] }), timeouts: { startMs: 5000 } };
   const pending = createFetchAi(cfg, { fetch: hang, minimumTimeoutMs: 1, onAttemptEnd: (end) => ends.push(end) }).complete({ ...ASK, signal: controller.signal }).then(() => null, (error) => error);
   setTimeout(() => controller.abort(), 20);
   const aborted = await pending;
@@ -326,10 +328,10 @@ test("an aborted attempt ends as cancelled and a timed out one as a timeout", as
   assert.equal(ends[0].outcome, "cancelled");
   assert.equal(ends[0].failureKind, "cancelled");
 
-  const slow = pickAiRuntimeConfig({ aiIntegrations: [integration("a", { requestTimeoutMs: 30 })] });
+  const slow = { ...pickAiRuntimeConfig({ aiIntegrations: [integration("a")] }), timeouts: { startMs: 30 } };
   const timedOut = await createFetchAi(slow, { fetch: hang, minimumTimeoutMs: 1, onAttemptEnd: (end) => ends.push(end) }).complete(ASK).then(() => null, (error) => error);
   assert.ok(timedOut instanceof AiProviderError);
-  assert.match(timedOut.message, /the provider did not start answering within 30 ms/, "the message says which deadline ran out");
+  assert.match(timedOut.message, /did not start answering within 30 ms/, "the message says which deadline ran out");
   assert.equal(timedOut.retryable, true);
   assert.equal(ends[1].outcome, "failed");
   assert.equal(ends[1].failureKind, "timeout");
@@ -364,14 +366,13 @@ test("a hook that throws never breaks the call", async () => {
   assert.equal((await ai.complete(ASK)).text, "fine");
 });
 
-test("the default request timeout is the engine's 600 s for every host, and an integration or the host can change it", async () => {
+test("the default start timeout is the engine's 600 s for every host, and the AI Router's setting changes it", async () => {
   assert.equal(engine.DEFAULT_REQUEST_TIMEOUT_MS, 600_000);
   const timeouts = [];
   const attempt = (cfg, options = {}) => createFetchAi(cfg, { fetch: async () => ok(), onAttempt: (info) => timeouts.push(info.timeoutMs), ...options }).complete(ASK);
   await attempt(pickAiRuntimeConfig({ aiIntegrations: [integration("a")] }));
-  await attempt(pickAiRuntimeConfig({ aiIntegrations: [integration("a", { requestTimeoutMs: 45_000 })] }));
-  await attempt(pickAiRuntimeConfig({ aiIntegrations: [integration("a")] }), { defaultTimeoutMs: 90_000 });
-  assert.deepEqual(timeouts, [600_000, 45_000, 90_000]);
+  await attempt(pickAiRuntimeConfig({ aiIntegrations: [integration("a")], aiTimeouts: { startMs: 45_000 } }));
+  assert.deepEqual(timeouts, [600_000, 45_000]);
 });
 
 // ─── M3: the routing policy reaches every host ──────────────────────────────
@@ -380,32 +381,31 @@ test("pickAiRuntimeConfig carries the privacy policy and the routing limits with
   const full = pickAiRuntimeConfig({
     aiIntegrations: [],
     fallbackDisclosure: { sameBoundaryOnly: true, requireAcknowledgement: false },
-    routingExecution: { maxCandidates: 99, maxTotalDurationMs: 5, maxTokenAttempts: 10, maxEstimatedCost: 0 },
+    routingExecution: { maxCandidates: 99, maxTokenAttempts: 10, maxEstimatedCost: 0 },
   });
   assert.deepEqual(full.fallbackDisclosure, { sameBoundaryOnly: true, requireAcknowledgement: false });
-  assert.deepEqual(full.routingExecution, { maxCandidates: 8, maxTotalDurationMs: 1_000, maxTokenAttempts: 1_000, maxEstimatedCost: 0.01 });
-  assert.equal(full.maxCandidates, 8, "the older top-level field keeps working");
+  assert.deepEqual(full.routingExecution, { maxCandidates: 8, maxTokenAttempts: 1_000, maxEstimatedCost: 0.01 });
 
-  const wide = pickAiRuntimeConfig({ aiIntegrations: [], routingExecution: { maxCandidates: 2.7, maxTotalDurationMs: 9_999_999, maxTokenAttempts: 99_999_999, maxEstimatedCost: 99_999 } });
-  assert.deepEqual(wide.routingExecution, { maxCandidates: 2, maxTotalDurationMs: 600_000, maxTokenAttempts: 2_000_000, maxEstimatedCost: 1_000 });
+  const wide = pickAiRuntimeConfig({ aiIntegrations: [], routingExecution: { maxCandidates: 2.7, maxTokenAttempts: 99_999_999, maxEstimatedCost: 99_999 } });
+  assert.deepEqual(wide.routingExecution, { maxCandidates: 2, maxTokenAttempts: 2_000_000, maxEstimatedCost: 1_000 });
 
   const defaults = pickAiRuntimeConfig({ aiIntegrations: [], routingExecution: {}, fallbackDisclosure: {} });
-  assert.deepEqual(defaults.routingExecution, { maxCandidates: 4, maxTotalDurationMs: 180_000, maxTokenAttempts: 200_000, maxEstimatedCost: 5 });
+  assert.deepEqual(defaults.routingExecution, { maxCandidates: 4, maxTokenAttempts: 200_000, maxEstimatedCost: 5 });
   assert.deepEqual(defaults.fallbackDisclosure, { sameBoundaryOnly: false, requireAcknowledgement: false });
-  assert.deepEqual(engine.DEFAULT_ROUTING_EXECUTION, { maxCandidates: 4, maxTotalDurationMs: 180_000, maxTokenAttempts: 200_000, maxEstimatedCost: 5 });
+  assert.deepEqual(engine.DEFAULT_ROUTING_EXECUTION, { maxCandidates: 4, maxTokenAttempts: 200_000, maxEstimatedCost: 5 });
 
-  const garbage = pickAiRuntimeConfig({ aiIntegrations: [], routingExecution: { maxCandidates: "many", maxTotalDurationMs: null, maxTokenAttempts: Number.NaN }, fallbackDisclosure: { sameBoundaryOnly: "yes", requireAcknowledgement: 1 } });
-  assert.deepEqual(garbage.routingExecution, { maxCandidates: 4, maxTotalDurationMs: 180_000, maxTokenAttempts: 200_000, maxEstimatedCost: 5 });
+  const garbage = pickAiRuntimeConfig({ aiIntegrations: [], routingExecution: { maxCandidates: "many", maxTokenAttempts: Number.NaN }, fallbackDisclosure: { sameBoundaryOnly: "yes", requireAcknowledgement: 1 } });
+  assert.deepEqual(garbage.routingExecution, { maxCandidates: 4, maxTokenAttempts: 200_000, maxEstimatedCost: 5 });
   assert.deepEqual(garbage.fallbackDisclosure, { sameBoundaryOnly: false, requireAcknowledgement: false });
 
   assert.deepEqual(pickAiRuntimeConfig(full), full, "picking again changes nothing (a server stores and reloads it)");
 });
 
 test("a configuration without the new fields keeps today's behavior: no policy, no total limits", () => {
-  const legacy = pickAiRuntimeConfig({ aiIntegrations: [integration("a")], maxCandidates: 6 });
+  const legacy = pickAiRuntimeConfig({ aiIntegrations: [integration("a")] });
   assert.equal(legacy.fallbackDisclosure, undefined);
   assert.equal(legacy.routingExecution, undefined);
-  assert.equal(legacy.maxCandidates, 6);
+  assert.equal("maxCandidates" in legacy, false, "there is no top-level limit of the route: it is `routingExecution.maxCandidates`");
   assert.equal(pickAiRuntimeConfig({}).routingExecution, undefined);
   const redacted = engine.redactAiRuntimeConfig(pickAiRuntimeConfig({ aiIntegrations: [integration("a")], fallbackDisclosure: { sameBoundaryOnly: true }, routingExecution: {} }));
   assert.deepEqual(redacted.fallbackDisclosure, { sameBoundaryOnly: true, requireAcknowledgement: false });
@@ -549,45 +549,7 @@ function chain(count, execution, handler, models = {}) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test("maxTotalDurationMs never interrupts the first candidate before its own timeout", async () => {
-  const { cfg, fetch, calls } = chain(2, { maxTotalDurationMs: 40 }, async () => {
-    await sleep(200);
-    return ok("a slow, long scene");
-  });
-  const response = await createFetchAi(cfg, { fetch }).complete(ASK);
-  assert.equal(response.text, "a slow, long scene", "5x the total limit and the first candidate still finishes");
-  assert.deepEqual(calls, [0]);
-});
-
-test("later candidates start only while time remains in the total budget", async () => {
-  const { cfg, fetch, calls } = chain(3, { maxTotalDurationMs: 80 }, async (index) => {
-    await sleep(120);
-    return fail(503, `n${index} overloaded`);
-  });
-  const error = await createFetchAi(cfg, { fetch }).complete(ASK).then(() => null, (failure) => failure);
-  assert.deepEqual(calls, [0], "the first candidate used up the total time: no fallback starts");
-  assert.match(error.message, /n0 overloaded/);
-  assert.equal(error.retryable, true);
-});
-
-test("a later candidate runs only for the time that remains", async () => {
-  const { cfg, fetch, calls } = chain(2, { maxTotalDurationMs: 150 }, async (index, init) => {
-    if (index === 0) return fail(503, "first down");
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(resolve, 2_000);
-      init.signal.addEventListener("abort", () => (clearTimeout(timer), reject(init.signal.reason)), { once: true });
-    });
-    return ok("too late");
-  });
-  const started = Date.now();
-  const error = await createFetchAi(cfg, { fetch }).complete(ASK).then(() => null, (failure) => failure);
-  assert.deepEqual(calls, [0, 1]);
-  assert.ok(Date.now() - started < 1_500, "the second candidate was cut at the total limit");
-  assert.ok(error instanceof AiProviderError);
-  assert.match(error.message, /timed out/);
-});
-
-test("without routing limits (an older configuration) there is no total time limit", async () => {
+test("there is no total time limit: a slow chain is not cut", async () => {
   const { cfg, fetch, calls } = chain(2, undefined, async (index) => {
     await sleep(60);
     return index === 0 ? fail(503, "down") : ok("second");
@@ -617,7 +579,7 @@ test("maxEstimatedCost bounds what the fallbacks add after the first attempt, ne
   assert.equal(error.budget.limit, "cost");
   assert.equal(error.budget.allowed, 0.5);
   assert.ok(error.budget.estimated > 0.8 && error.budget.estimated < 0.85, String(error.budget.estimated));
-  assert.match(error.message, /Not tried: "m2" in "N2": the fallbacks after the first attempt would be estimated at 0\.82\d USD together, and the limit is 0\.500 USD \(maxEstimatedCost: "Maximum estimated route cost" in Settings > AI Router > Routing options\)\.$/);
+  assert.match(error.message, /Not tried: "m2" in "N2": the fallbacks after the first attempt would be estimated at 0\.82\d USD together, and the limit is 0\.500 USD \(maxEstimatedCost: "Estimated cost of all fallbacks" in Settings > AI Router > Timeouts, retries and fallback\)\./);
   assert.deepEqual(engine.routingBudgetOf(JSON.parse(JSON.stringify({ ...error, budget: error.budget }))), error.budget, "the fields cross a boundary as plain data");
   assert.equal(engine.routingBudgetOf(new engine.AiRoutingBudgetError("an older engine's refusal")), null, "an error without them is still one");
 
@@ -784,34 +746,12 @@ test("requireAcknowledgement: a primary that cannot hold the prompt is skipped, 
   assert.equal(calls.length, 1, "nothing was sent to either account");
 });
 
-test("a total time that ran out says that fallbacks were not tried", async () => {
-  const { cfg, fetch } = chain(2, { maxTotalDurationMs: 30 }, async () => {
-    await sleep(80);
-    return fail(503, "first down");
-  });
-  const error = await createFetchAi(cfg, { fetch }).complete(ASK).then(() => null, (failure) => failure);
-  assert.match(error.message, /first down/);
-  assert.match(error.message, /maxTotalDurationMs/);
-});
-
 test("the policy never changes the call when there is nothing to protect: one candidate, same account", async () => {
   const cfg = pickAiRuntimeConfig({ aiIntegrations: [integration("a")], fallbackDisclosure: { sameBoundaryOnly: true, requireAcknowledgement: true }, routingExecution: {} });
   const response = await createFetchAi(cfg, { fetch: async () => ok("fine") }).complete(ASK);
   assert.equal(response.text, "fine");
   const failing = await createFetchAi(cfg, { fetch: async () => fail(503, "down") }).complete(ASK).then(() => null, (error) => error);
   assert.doesNotMatch(failing.message, /sameBoundaryOnly|requireAcknowledgement/, "no fallback was excluded or blocked: no note");
-});
-
-test("the time a person takes to answer the acknowledgement does not count against the total time", async () => {
-  const cfg = {
-    aiIntegrations: [integration("a"), integration("b")],
-    fallbackDisclosure: { sameBoundaryOnly: false, requireAcknowledgement: true },
-    routingExecution: { maxTotalDurationMs: 100 },
-  };
-  const { fetch, calls } = byHost({ a: () => fail(503, "a down"), b: () => ok("b answered") });
-  const response = await createFetchAi(cfg, { fetch, acknowledgeFallback: async () => { await sleep(250); return true; } }).complete(ASK);
-  assert.equal(response.text, "b answered", "the dialog took 2.5 times the total, and the fallback still ran");
-  assert.equal(calls.length, 2);
 });
 
 test("a whole book runs through the client with the site's defaults for the privacy policy and the routing limits, and every request carries what the server always sent", async () => {
@@ -829,7 +769,7 @@ test("a whole book runs through the client with the site's defaults for the priv
   const cfg = pickAiRuntimeConfig({
     aiIntegrations: [integration("a", { chatModels: [{ id: "1", name: "gpt-4o", capabilities: ["default"], maxInputTokens: 128_000, maxOutputTokens: 16_384, pricing: { inputPerMTok: 2.5, outputPerMTok: 10 } }] })],
     fallbackDisclosure: { sameBoundaryOnly: true, requireAcknowledgement: true },
-    routingExecution: { maxCandidates: 4, maxTotalDurationMs: 180_000, maxTokenAttempts: 200_000, maxEstimatedCost: 5 },
+    routingExecution: { maxCandidates: 4, maxTokenAttempts: 200_000, maxEstimatedCost: 5 },
   });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const session = new TestingAutopilotSession({ bookId: "book", store, ai: createFetchAi(cfg, { fetch }), host: "browser", hostLabel: "test", retryDelayMs: 0 });

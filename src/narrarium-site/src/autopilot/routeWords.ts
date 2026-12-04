@@ -13,7 +13,7 @@ export interface LeftOutInfo {
   windowDefault?: boolean;
 }
 
-const WORDS: ReadonlySet<string> = new Set(["no-tool-calls", "boundary", "budget", "not-acknowledged", "out-of-time"]);
+const WORDS: ReadonlySet<string> = new Set(["no-tool-calls", "boundary", "budget", "not-acknowledged", "context-ladder"]);
 const UNUSABLE: ReadonlySet<string> = new Set(["integration-missing", "provider-unsupported", "model-missing", "task-not-allowed"]);
 
 /** The reason a candidate was left out, in the words of the page: what the engine knows of it, and the figures when it says them. */

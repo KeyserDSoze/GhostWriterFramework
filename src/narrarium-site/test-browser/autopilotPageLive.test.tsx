@@ -102,13 +102,20 @@ afterEach(() => {
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
 });
 
+/** The progress dots read the title of every chapter each time they are computed (the same number of reads for all of them); only the chapters of the window are drawn as rows, so only those are read more. */
+const windowReads = (reads: Map<number, number>) => {
+  const counts = [...reads.values()];
+  const base = Math.min(...counts);
+  return counts.filter((count) => count > base).length;
+};
+
 describe("a long plan while the autopilot streams its text", () => {
   it("is not drawn again for the live preview, that updates three times a second", async () => {
     const reads = new Map<number, number>();
     seed(stateOf(countTitleReads(longPlan(2000, 999), reads)));
     render(<Page />);
     await ingest(started);
-    expect(reads.size).toBe(21);
+    expect(windowReads(reads)).toBe(21);
     const drawn = total(reads);
 
     for (let step = 1; step <= 60; step += 1) await ingest(progress(step));
@@ -147,13 +154,12 @@ describe("a long plan while the autopilot streams its text", () => {
     const first = new Map<number, number>();
     seed(stateOf(countTitleReads(longPlan(2000, 999), first)));
     render(<Page />);
-    expect(first.size).toBe(21);
+    expect(windowReads(first)).toBe(21);
 
     const second = new Map<number, number>();
     act(() => { seed(stateOf(countTitleReads(longPlan(2000, 1000), second), { updatedAt: at(90) })); });
-    expect(second.size).toBe(21);
-    expect(total(second)).toBe(21);
-    expect(screen.getByText("Title 1001")).toBeInTheDocument();
+    expect(windowReads(second)).toBe(21);
+        expect(screen.getByText("Title 1001")).toBeInTheDocument();
   });
 });
 
@@ -185,7 +191,7 @@ describe("the status and the statistics of a run", () => {
 
     const question = { id: "question-1", kind: "director" as const, question: "Keep the ending open?", context: "", options: ["Yes", "No"], askedAt: at(70) };
     await ingest(stateEvent(summary({ status: "waiting-author", question }, 70), 6));
-    expect(screen.getByText("Waiting for you")).toBeInTheDocument();
+    expect(bandOf().getByText("Waiting for you")).toBeInTheDocument();
     expect(screen.getByText("Keep the ending open?")).toBeInTheDocument();
   });
 

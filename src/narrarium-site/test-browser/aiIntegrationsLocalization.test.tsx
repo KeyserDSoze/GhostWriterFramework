@@ -48,7 +48,7 @@ function visibleStrings(root: HTMLElement): string[] {
   return strings;
 }
 
-const ENGLISH_ONLY = ["Maximum candidates", "Total routing time", "Maximum token attempts", "Maximum estimated route cost", "Forced tool calls", " or deployment", "Max output tokens", "Browser / local device", "Account & Sync"];
+const ENGLISH_ONLY = ["Longest route (models)", "Estimated tokens of all fallbacks", "Estimated cost of all fallbacks", "Forced tool calls", " or deployment", "Max output tokens", "Browser / local device", "Account & Sync"];
 
 vi.setConfig({ testTimeout: 60_000 });
 beforeAll(() => i18n.changeLanguage("en"));
@@ -62,7 +62,7 @@ afterEach(async () => {
 describe("the labels that used to be hard-coded English", () => {
   it.each(LANGUAGES)("AI Router: the four execution limits and the browser boundary are translated (%s)", async (language) => {
     await show("/app/settings/ai-router", language);
-    for (const key of ["routing.maxCandidates", "routing.maxTotalDuration", "routing.maxTokenAttempts", "routing.maxEstimatedCost"]) {
+    for (const key of ["routing.maxCandidates", "routing.maxTokenAttempts", "routing.maxEstimatedCost"]) {
       expect(i18n.exists(key, { lng: language }), `${key} (${language})`).toBe(true);
       expect(screen.getByText(t(key)), `${key} (${language})`).toBeInTheDocument();
     }
@@ -95,7 +95,7 @@ describe("the labels that used to be hard-coded English", () => {
   });
 
   it("the Italian texts are translated, not copied from English", () => {
-    for (const key of ["routing.maxCandidates", "routing.maxTotalDuration", "routing.maxTokenAttempts", "routing.maxEstimatedCost", "routing.browserBoundary", "routing.cell.endpoint", "routing.cell.model", "settings.forcedToolCalls", "settings.modelOrDeployment", "settings.maxOutputTokens", "nav.accountSync"]) {
+    for (const key of ["routing.maxCandidates", "routing.maxTokenAttempts", "routing.maxEstimatedCost", "routing.browserBoundary", "routing.cell.endpoint", "routing.cell.model", "settings.forcedToolCalls", "settings.modelOrDeployment", "settings.maxOutputTokens", "nav.accountSync"]) {
       expect(i18n.t(key, { lng: "it" }), key).not.toBe(i18n.t(key, { lng: "en" }));
       expect(i18n.t(key, { lng: "it" }), key).not.toBe(key);
     }

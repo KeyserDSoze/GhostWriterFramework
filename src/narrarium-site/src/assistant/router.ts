@@ -8,9 +8,10 @@ import { DEFAULT_MAX_INPUT_TOKENS, UPPER_BOUND_MEASURE, budgetLlmMessages, likel
 import { recordTokenUsage, requestShape, shapeTotal, tokenRatio } from "@/assistant/contextBudget";
 import { announceTurnRequest, announceTurnUsage } from "@/assistant/turnContext";
 import { announceRetry } from "@/assistant/retryNotice";
+import { loopRoute } from "@/assistant/routeLoop";
 import { announcePromptCut, promptCutOf } from "@/assistant/promptCut";
 import { usageTaskOf } from "@/costs/usageTasks";
-import { engineOutputLimit, jsonInstructionTokens, requestedOutput, runCopilotAttempt, runMetadata, startRoutingClock, toolsOnly, toolsRequiredError, toolTokens, usageReport, type ChatCandidate, type SkippedModels } from "@/assistant/copilotAi";
+import { engineOutputLimit, jsonInstructionTokens, requestedOutput, runCopilotAttempt, runMetadata, toolsOnly, toolsRequiredError, toolTokens, usageReport, type ChatCandidate, type SkippedModels } from "@/assistant/copilotAi";
 import { acknowledgeCrossBoundaryFallback, applySameBoundaryPolicy } from "@/assistant/fallbackDisclosure";
 import { beginAccountScopedAiOperation } from "@/assistant/accountScopedOperation";
 import { currentRequest } from "@/assistant/promptTrust";
@@ -343,16 +344,22 @@ function legacyMediaCandidates(settings: AppSettings, task: "tts" | "stt" | "ima
  * Ordered list of {integration, model} candidates to try for a task:
  * router primary+fallbacks first (if configured), then the legacy resolution as a safety net.
  */
+/** The longest route a call may have, `undefined` for «No limit» (`routingExecution.maxCandidates` is `null`): four when the settings say nothing. */
+function routeLength(settings: AppSettings): number | undefined {
+  const written = settings.routingExecution?.maxCandidates;
+  return written === null ? undefined : written ?? 4;
+}
+
 export function resolveTaskCandidates(settings: AppSettings, task: RoutingTaskKind): TaskCandidate[] {
   const router = routerCandidates(settings, task);
   // If the user explicitly configured a route for this task, use only that
   // route and its explicit fallbacks. Falling through to legacy integrations
   // would make the router feel ignored and can spend tokens on the wrong model.
-  if (hasConfiguredRoute(settings, task)) return dedupe(router).slice(0, settings.routingExecution?.maxCandidates ?? 4);
+  if (hasConfiguredRoute(settings, task)) return dedupe(router).slice(0, routeLength(settings));
   const legacy = isChatTask(task)
     ? legacyChatCandidates(settings, task)
     : legacyMediaCandidates(settings, task as "tts" | "stt" | "image");
-  return dedupe([...router, ...legacy]).slice(0, settings.routingExecution?.maxCandidates ?? 4);
+  return dedupe([...router, ...legacy]).slice(0, routeLength(settings));
 }
 
 /** The candidates execution can actually use after disclosure policy is applied. */
@@ -379,13 +386,13 @@ interface BoundedCandidates {
 }
 
 /**
- * The candidates a call may try within the router's limits (Settings > AI Router > Routing options), with the engine's rule: the first is bounded by its model's window alone
+ * The candidates a call may try within the router's limits (Settings > AI Router > Timeouts, retries and fallback), with the engine's rule: the first is bounded by its model's window alone
  * (whether the prompt fits it, or what is cut to fit it), and the limits are a safety for what the fallbacks after it add together, `maxTokenAttempts` for their tokens and
  * `maxEstimatedCost` for their cost, each fallback estimated for this request (`estimate`, never the whole window of its model).
  */
 function boundedCandidates(settings: AppSettings, candidates: TaskCandidate[], estimate: (candidate: TaskCandidate) => RoutingAttemptEstimate & { inputTokens: number }, requireTools = false): BoundedCandidates {
-  const limits = settings.routingExecution ?? { maxCandidates: 4, maxTotalDurationMs: 180_000, maxTokenAttempts: 200_000, maxEstimatedCost: 5 };
-  const pool = candidates.slice(0, limits.maxCandidates).filter((candidate) => !(requireTools && candidate.supportsToolCalls === false));
+  const limits = settings.routingExecution ?? { maxCandidates: 4, maxTokenAttempts: 200_000, maxEstimatedCost: 5 };
+  const pool = candidates.slice(0, limits.maxCandidates ?? undefined).filter((candidate) => !(requireTools && candidate.supportsToolCalls === false));
   const out: TaskCandidate[] = [];
   let fallbackTokens = 0;
   let fallbackCost = 0;
@@ -394,9 +401,10 @@ function boundedCandidates(settings: AppSettings, candidates: TaskCandidate[], e
       const next = estimate(candidate);
       const tokens = fallbackTokens + next.tokens;
       const cost = fallbackCost + next.cost;
-      const overCost = cost > limits.maxEstimatedCost;
-      if (overCost || tokens > limits.maxTokenAttempts) {
-        return { candidates: out, leftOut: { candidates: pool.slice(at), budget: overCost ? { limit: "cost", estimated: cost, allowed: limits.maxEstimatedCost } : { limit: "tokens", estimated: tokens, allowed: limits.maxTokenAttempts } } };
+      const overCost = limits.maxEstimatedCost !== null && cost > limits.maxEstimatedCost;
+      const overTokens = limits.maxTokenAttempts !== null && tokens > limits.maxTokenAttempts;
+      if (overCost || overTokens) {
+        return { candidates: out, leftOut: { candidates: pool.slice(at), budget: overCost ? { limit: "cost", estimated: cost, allowed: limits.maxEstimatedCost! } : { limit: "tokens", estimated: tokens, allowed: limits.maxTokenAttempts! } } };
       }
       fallbackTokens = tokens;
       fallbackCost = cost;
@@ -430,26 +438,25 @@ function cutReply(error: unknown, partial: string): string | undefined {
   return reply.trim() ? reply : undefined;
 }
 
-/** The notes that the engine adds to the end of a call that failed, for what it did not ask: the models "Tools only" left out, and the fallbacks the routing time did not allow. */
-function addNotes(error: unknown, skipped: SkippedModels, candidates: ChatCandidate[], stopped: string | undefined): void {
+/** The notes that the engine adds to the end of a call that failed, for what it did not ask: the models "Tools only" left out. */
+function addNotes(error: unknown, skipped: SkippedModels, candidates: ChatCandidate[]): void {
   if (!(error instanceof AiProviderError)) return;
   const notes = [
     ...skipped.map(({ model }) => {
       const owner = candidates.find((candidate) => candidate.model === model)?.integration.name;
       return `Skipped "${model}"${owner ? ` in "${owner}"` : ""}: it is marked as without tool calls and "Tools only" is on.`;
     }),
-    ...(stopped ? [stopped] : []),
   ];
   if (notes.length) error.message = `${error.message}${/[.!?]$/.test(error.message) ? "" : "."} ${notes.join(" ")}`;
 }
 
 /**
- * Run a chat completion for a capability using the configured router (primary + fallbacks),
+ * Run a chat completion for a capability using the configured router (primary + fallbacks, then the loop over the whole route when the author turned it on),
  * then the legacy resolution, trying each candidate in order until one succeeds. Each attempt is a call of the engine's client to one candidate (see `copilotAi.ts`):
  * its request, its streaming, its three deadlines and its reading of the reply are the engine's, and what the Copilot decides is the route, the prompt of each candidate and
  * which replies it accepts.
  */
-export async function completeTextRouted(
+async function completeTextOnce(
   settings: AppSettings,
   messages: LlmMessage[],
   capability: ChatCapability,
@@ -476,7 +483,6 @@ export async function completeTextRouted(
   const fits = (candidate: RoutableCandidate) => estimated <= room(candidate);
   const executable = options.overflow === "fail" ? routable.filter(fits) : routable;
   if (!executable.length) throw new PromptBudgetExceededError(estimated, Math.max(...routable.map(room)), routable.some((candidate) => modelWindow(candidate).source === "default"));
-  const clock = startRoutingClock(settings);
   /** The last text that arrived of the candidate that is being asked: the engine clears the listener when a candidate fails, and a reply that was cut is still the reply. */
   let partial = "";
   let shown: string | undefined;
@@ -489,13 +495,8 @@ export async function completeTextRouted(
   return await executeCompletionFallback({
     candidates: executable,
     signal: operation.signal,
-    stopBefore: () => clock.usedUp(),
     beforeCandidate: (candidate, index) => {
-      if (index > 0) {
-        const asked = Date.now();
-        acknowledgeCrossBoundaryFallback({ settings, kind: "text", from: executable[index - 1], to: candidate, accountScope: operation.accountScope });
-        clock.excuse(Date.now() - asked);
-      }
+      if (index > 0) acknowledgeCrossBoundaryFallback({ settings, kind: "text", from: executable[index - 1], to: candidate, accountScope: operation.accountScope });
       options.onAttempt?.(candidate.routeCandidateIndex);
     },
     resetPartial: () => {
@@ -530,7 +531,6 @@ export async function completeTextRouted(
             options.onUsage?.(report);
             options.onFinish?.({ ...report, finishReason: end.finishReason, replyCharacters: end.replyCharacters ?? 0, reasoningCharacters: end.reasoningCharacters ?? 0 });
           },
-          clock,
           onRestart: () => {
             partial = "";
           },
@@ -555,7 +555,12 @@ export async function completeTextRouted(
   }
 }
 
-export async function completeToolRouted<T>(
+export function completeTextRouted(...args: Parameters<typeof completeTextOnce>): Promise<string> {
+  const options = args[3];
+  return loopRoute(args[0], options?.signal, () => completeTextOnce(...args), (notice) => announceRetry(options?.signal, notice));
+}
+
+async function completeToolOnce<T>(
   settings: AppSettings,
   messages: LlmMessage[],
   capability: ChatCapability,
@@ -585,10 +590,8 @@ export async function completeToolRouted<T>(
   let skippedForBudget = false;
   let largestBudget = 0;
   let assumedDefault = false;
-  let stopped: string | undefined;
   const estimated = likelyMessageTokens(messages);
   const schema = toolTokens(tool);
-  const clock = startRoutingClock(settings);
   for (const [listIndex, candidate] of candidates.entries()) {
     operation.signal.throwIfAborted();
     if (!candidate.integration || !candidate.model) continue;
@@ -607,13 +610,7 @@ export async function completeToolRouted<T>(
         continue;
       }
     }
-    stopped = clock.usedUp();
-    if (stopped) break;
-    if (listIndex > 0) {
-      const asked = Date.now();
-      acknowledgeCrossBoundaryFallback({ settings, kind: "text", from: candidates[listIndex - 1], to: candidate, accountScope: operation.accountScope });
-      clock.excuse(Date.now() - asked);
-    }
+    if (listIndex > 0) acknowledgeCrossBoundaryFallback({ settings, kind: "text", from: candidates[listIndex - 1], to: candidate, accountScope: operation.accountScope });
     const position = resolved.indexOf(candidate);
     options.onAttempt?.(position);
     try {
@@ -640,7 +637,6 @@ export async function completeToolRouted<T>(
           tellUsage(options.signal, capability, report, likely);
           options.onFinish?.({ ...report, finishReason: end.finishReason, replyCharacters: end.replyCharacters ?? 0, reasoningCharacters: end.reasoningCharacters ?? 0 });
         },
-        clock,
         onRetry: (notice) => announceRetry(options?.signal, notice),
         usageTask: usageTaskOf(options?.signal),
       });
@@ -654,11 +650,17 @@ export async function completeToolRouted<T>(
       lastError = err;
     }
   }
-  addNotes(lastError, skipped, chatOf(resolved), stopped);
+  addNotes(lastError, skipped, chatOf(resolved));
   throw withFallbackBudget(lastError ?? (skippedForBudget ? new PromptBudgetExceededError(estimated, largestBudget, assumedDefault) : new Error("All AI candidates failed for this task.")), bounded.leftOut, settings);
   } finally {
     operation.dispose();
   }
+}
+
+/** `completeToolOnce` over the loop of the AI Router: when every model of the route failed with a failure of the moment, the route starts again after the pause the author set. */
+export function completeToolRouted<T>(...args: Parameters<typeof completeToolOnce<T>>): ReturnType<typeof completeToolOnce<T>> {
+  const options = args[4];
+  return loopRoute(args[0], options?.signal, () => completeToolOnce<T>(...args), (notice) => announceRetry(options?.signal, notice));
 }
 
 /** True when TTS should use the browser engine as the first candidate. */
@@ -696,17 +698,11 @@ export async function classifyConfirmationRouted(settings: AppSettings, utteranc
   const utteranceTokens = likelyMessageTokens([{ role: "user", content: currentRequest(utterance) }]) + toolTokens(CONFIRMATION_TOOL_DEFINITION).about;
   const { candidates } = boundedCandidates(settings, resolved, (candidate) => attemptEstimate(candidate, utteranceTokens, candidate.integration && candidate.model ? engineOutputLimit(settings, candidate as ChatCandidate, "simple-tasks", 32, true) : 0), strict);
   const skipped: SkippedModels = strict ? resolved.filter((candidate) => candidate.supportsToolCalls === false && candidate.model).map((candidate) => ({ model: candidate.model!, reason: "no-tool-calls" as const })) : [];
-  const clock = startRoutingClock(settings);
   for (const [listIndex, candidate] of candidates.entries()) {
     operation.signal.throwIfAborted();
     if (!candidate.integration || !candidate.model) continue;
     const chat = candidate as ChatCandidate;
-    if (clock.usedUp()) break;
-    if (listIndex > 0) {
-      const asked = Date.now();
-      acknowledgeCrossBoundaryFallback({ settings, kind: "text", from: candidates[listIndex - 1], to: candidate, accountScope: operation.accountScope });
-      clock.excuse(Date.now() - asked);
-    }
+    if (listIndex > 0) acknowledgeCrossBoundaryFallback({ settings, kind: "text", from: candidates[listIndex - 1], to: candidate, accountScope: operation.accountScope });
     try {
       const requested = Math.min(32, resolveModelTokenBudgets(chat.maxInputTokens, chat.maxOutputTokens).outputTokens);
       const limit = engineOutputLimit(settings, chat, "simple-tasks", requested, true);
@@ -725,7 +721,6 @@ export async function classifyConfirmationRouted(settings: AppSettings, utteranc
         messages: [{ role: "user", content: budgetedUtterance }],
         json: CONFIRMATION_TOOL_DEFINITION,
         maxOutputTokens: requested,
-        clock,
         onRetry: (notice) => announceRetry(operationSignal, notice),
         usageTask: usageTaskOf(operationSignal),
       });

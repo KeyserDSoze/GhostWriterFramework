@@ -1,7 +1,8 @@
 import type { FetchAiAttempt, FetchAiAttemptEnd } from "./fetch-client.js";
 import type { AiModelLearning, AiModelMemory } from "./memory.js";
 import type { AiErrorBody } from "./provider-error.js";
-import type { AiNoRetryReason, AiRequestTrace, AiRetryNotice } from "./retry.js";
+import type { AiPromptTiers, PromptTier } from "./tiers.js";
+import type { AiLoopNotice, AiNoRetryReason, AiRequestTrace, AiRetryNotice } from "./retry.js";
 
 /** Function-calling schema used to request structured output. */
 export interface AiJsonSchema {
@@ -115,6 +116,33 @@ export interface AiRequest {
   restartableStream?: boolean;
   /** A wait before a retry of this call begins (the client's `onRetry`, for this call only). Never part of what is sent. */
   onRetry?: (notice: AiRetryNotice) => void;
+  /** A pause before the whole route is started again (the client's `onLoop`, for this call only). Never part of what is sent. */
+  onLoop?: (notice: AiLoopNotice) => void;
+  /**
+   * What the router does when a reply is cut by the output limit (`finish_reason: length`): `fail` (the default) ends the call with an `AiOutputTruncatedError`, so that the caller can ask again
+   * with less to say or more room; `next-model` goes on to the next model of the route as for any other failure of a model. Never a retry of the same model, never part of what is sent.
+   */
+  onTruncated?: "fail" | "next-model";
+  /**
+   * The prompt as a function of the tier of the context ladder (see `AiPromptTiers`). When it is there, `system` and `user` are the extended prompt, and the router chooses the tier of every attempt
+   * from the window of the model it is about to ask, from what the host learned of that model (`AiModelMemory.contextTier`, the model's `learnedContextTiers`) and from `startTier`: a fallback with a
+   * smaller window is asked a smaller prompt. Never part of what is sent.
+   */
+  tiers?: AiPromptTiers;
+  /** The largest tier this call may start from (a caller whose reply was cut asks again from the one below). Absent: the biggest. */
+  startTier?: PromptTier;
+  /** A shorter answer is asked (`AiPromptShape.concise`) and the output limit is `AiPromptTiers.conciseOutputTokens`. */
+  concise?: boolean;
+  /**
+   * The thinking level of this call is at most this one, for a model that takes a level (a model that is declared as not reasoning, or whose thinking parameter is `none`, is sent none, as always).
+   * It never raises a level the author set lower.
+   */
+  reasoning?: "low";
+  /**
+   * The models whose reply to this call was cut by the output limit, when it is asked again after that (`AiPromptTiers`): the model that answers one of them is learned the tier it answered at
+   * (`AiContextTierLearning`). Never part of what is sent.
+   */
+  cutOn?: ReadonlyArray<{ integrationId: string; model: string; exhausted?: boolean }>;
 }
 
 export interface AiResponse {
@@ -136,6 +164,8 @@ export interface AiResponse {
   requestId?: string;
   /** How many requests the call made, the failed ones (retries, fallbacks, repairs) included. Set by the engine's client. */
   attempts?: number;
+  /** The tier of the context ladder the answering attempt was asked at, when the call had tiers (`AiRequest.tiers`). */
+  tier?: PromptTier;
 }
 
 /** The engine's only door to language models. Hosts adapt their own routing to it. */
@@ -180,21 +210,14 @@ export interface AiTimeoutDetails {
   phase: AiTimeoutPhase;
   /** The limit that ran out, in milliseconds. */
   ms: number;
-  /** The provider timeout the integration asked for, when the call raised it to the minimum (`MIN_REQUEST_TIMEOUT_MS`). */
-  raisedFrom?: number;
-  /**
-   * The limit was not the call's own but the routing time that was left (`maxTotalDurationMs`, the author's «Maximum total duration», less what the earlier candidates of the call took):
-   * only a candidate after the first is held to it, and only it makes the deadline `total` shorter than the four hours that no call may pass.
-   */
-  routing?: boolean;
 }
 
 /**
  * Why a candidate of a route was not asked: its target cannot be called at all (`unusable`), "Tools only" skips a model without tool calls (`no-tool-calls`), the privacy policy keeps content in the
  * primary's account (`boundary`), the prompt does not fit the model's context window (`context-window`), the routing limits of tokens or cost were reached (`budget`), the author did not acknowledge
- * sending content to another account (`not-acknowledged`) or the routing time was used up (`out-of-time`).
+ * sending content to another account (`not-acknowledged`), the model already cut its reply at every tier of the context ladder (`context-ladder`).
  */
-export type AiLeftOutReason = "unusable" | "no-tool-calls" | "boundary" | "context-window" | "budget" | "not-acknowledged" | "out-of-time";
+export type AiLeftOutReason = "unusable" | "no-tool-calls" | "boundary" | "context-window" | "budget" | "not-acknowledged" | "context-ladder";
 
 /** Why a target the author wrote in a route cannot be called: its integration is gone, its provider cannot run chat here, its model is not in the integration, or the model is not allowed this task. */
 export type AiUnusableWhy = "integration-missing" | "provider-unsupported" | "model-missing" | "task-not-allowed";
@@ -227,10 +250,9 @@ export interface AiRouteStep {
   message?: string;
   /** What the provider answered, in its own words (message, type, param, code and the status), when it refused the request: the whole of what `message` shortens. */
   body?: AiErrorBody;
-  /** For a timeout: which deadline ran out and how long it was, and whether it was the routing time that was left. */
+  /** For a timeout: which deadline ran out and how long it was. */
   timeoutPhase?: AiTimeoutPhase;
   timeoutMs?: number;
-  routing?: boolean;
   /** For a candidate that was left out: why, and the numbers that say it. */
   leftOut?: AiLeftOutReason;
   why?: AiUnusableWhy;
@@ -244,9 +266,9 @@ export interface AiRouteStep {
   waitedMs?: number;
   /**
    * Why the candidate was not asked again after this request although its policy has retries: they were all made (`exhausted`), part of the reply had streamed to the caller
-   * (`streamed`), or the wait would not fit the routing time (`out-of-time`, `retry-after-beyond-deadline`). Absent when it was asked again, or the failure was not one to retry.
+   * (`streamed`), or the provider asked for a wait longer than the policy allows (`retry-after-too-long`). Absent when it was asked again, or the failure was not one to retry.
    */
-  noRetry?: Extract<AiNoRetryReason, "exhausted" | "streamed" | "out-of-time" | "retry-after-beyond-deadline">;
+  noRetry?: Extract<AiNoRetryReason, "exhausted" | "streamed" | "retry-after-too-long">;
 }
 
 /**
@@ -367,6 +389,20 @@ export class AiProviderError extends Error {
     super(message);
     this.name = "AiProviderError";
     Object.assign(this, details);
+  }
+}
+
+/**
+ * A reply was cut by the output limit (`finish_reason: length`): asking the same model the same way would end the same way, so it is not retried and, unless the call said `onTruncated: "next-model"`,
+ * not sent to another model either. It is the caller's to act on (ask again smaller, or with more room): it says which model answered, how many tokens the request used and how the provider ended the reply.
+ */
+export class AiOutputTruncatedError extends AiProviderError {
+  /** How the provider ended the reply (`length`, `max_tokens`...). */
+  readonly finishReason: string;
+  constructor(message: string, readonly modelName: string, readonly tokensUsed: AiUsage | undefined, finishReason: string, details: AiProviderErrorDetails = {}) {
+    super(message, undefined, false, { ...details, truncated: true });
+    this.name = "AiOutputTruncatedError";
+    this.finishReason = finishReason;
   }
 }
 

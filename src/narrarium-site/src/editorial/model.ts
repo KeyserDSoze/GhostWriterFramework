@@ -69,6 +69,14 @@ export function unfinishedSteps(state: EditorialRunState, round: number): Editor
   return (Array.isArray(state.steps) ? state.steps : []).filter((step) => step.round === round && step.status !== "done");
 }
 
+/**
+ * The steps of a round whose call read less than the whole material (the compact or the minimal tier of the context ladder) or was asked for less (the thinking lowered, a shorter answer), in the order they
+ * were recorded: what the run view says apart, so that the author knows which contributions were made from a smaller prompt and why.
+ */
+export function reducedContextSteps(state: EditorialRunState, round: number): EditorialStepRecord[] {
+  return (Array.isArray(state.steps) ? state.steps : []).filter((step) => step.round === round && step.status === "done" && step.context !== undefined && (step.context.tier !== "extended" || step.context.reduced));
+}
+
 /** The versions a round made (the version of the round, and the final one when the round has it). */
 export function roundCandidates(state: EditorialRunState, round: number): EditorialCandidate[] {
   return (Array.isArray(state.candidates) ? state.candidates : []).filter((candidate) => candidate.round === round && candidate.origin !== "base");

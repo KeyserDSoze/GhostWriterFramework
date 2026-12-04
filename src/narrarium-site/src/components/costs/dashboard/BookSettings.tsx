@@ -15,7 +15,7 @@ import type { AIIntegration, BookEntry } from "@/types/settings";
 
 /**
  * The settings of a book at a glance, under its row (spec point 4): where it lives (GitHub or this device only), where its autopilot runs, its state and
- * where it publishes, the models of the period, «Retry later», the resume after a restart (this browser's, or the server's option), whether this device
+ * where it publishes, the models of the period, the resume after a restart (this browser's, or the server's option), whether this device
  * keeps the calls of its autopilot, and its budget, which is set here (spec point 5; the money cap of its autopilot is the engine's own, in the autopilot's configuration). The
  * rest is read-only: the link leads to the autopilot, where it is changed.
  */
@@ -27,7 +27,6 @@ export function BookSettings({ book, autopilot, models, integrations, budgetLine
   const onOff = (value: boolean) => t(value ? "costs.dashboard.settings.on" : "costs.dashboard.settings.off");
   const status = autopilot?.read ? (autopilot.status ?? "never") : null;
   const unavailable = autopilot?.unavailable === true;
-  const retry = options?.longRetry;
   const resume = server ? Boolean(options?.resumeAfterRestart) : autoResumeOn(book.id);
   const integrationName = (id: string) => integrations.find((entry) => entry.id === id)?.name ?? id;
   const tokens = new Intl.NumberFormat(i18n.resolvedLanguage || i18n.language || "en", { notation: "compact", maximumFractionDigits: 1 });
@@ -51,7 +50,6 @@ export function BookSettings({ book, autopilot, models, integrations, budgetLine
     [t("costs.dashboard.settings.host"), t(server ? "costs.dashboard.settings.hostServer" : "costs.dashboard.settings.hostBrowser")],
     [t("costs.dashboard.settings.autopilot"), unavailable ? t("costs.dashboard.budget.unavailable") : status === null ? t("costs.dashboard.budget.notRead") : [t(`costs.dashboard.settings.status.${status}`), autopilot?.limitReached ? t(`costs.dashboard.settings.limit.${autopilot.limitReached.kind}`) : "", autopilot?.publish ? t(`costs.dashboard.settings.publish.${autopilot.publish}`) : ""].filter(Boolean).join(" · ")],
     [t("costs.dashboard.settings.models"), models.length ? models.map((entry) => (entry.integrationId ? `${entry.model} (${integrationName(entry.integrationId)})` : entry.model)).join(", ") : t("costs.dashboard.settings.noModels")],
-    [t("costs.dashboard.settings.retry"), retry ? t(retry.cycles === "unlimited" ? "costs.dashboard.settings.retryUnlimited" : "costs.dashboard.settings.retryEvery", { minutes: retry.everyMinutes, cycles: retry.cycles }) : onOff(false)],
     [t("costs.dashboard.settings.resume"), onOff(resume)],
     [t("costs.dashboard.settings.recording"), onOff(isRecording(book.id))],
     [t("costs.dashboard.settings.budget"), ownText || (unavailable ? t("costs.dashboard.budget.unavailable") : !autopilot?.read ? t("costs.dashboard.budget.notRead") : cap || t("costs.dashboard.budget.none"))],

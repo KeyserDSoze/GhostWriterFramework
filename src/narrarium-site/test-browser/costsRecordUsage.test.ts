@@ -160,7 +160,7 @@ describe("the browser's AI port records every attempt through the one recorder",
     const a = compatible("a");
     const b = compatible("b");
     useProvider([a, b], routed([a, b]), (call) => (call.url.includes("a.example.test") ? textReply("Half", { prompt_tokens: 800, completion_tokens: 4000 }, "length") : textReply("Whole.", { prompt_tokens: 800, completion_tokens: 300 })));
-    await createBrowserAi({ usage: () => ({ bookId: "book-run", bookName: "Run", origin: "autopilot", task: "activity_42" }) }).complete({ ...ASK, capability: "director" });
+    await createBrowserAi({ usage: () => ({ bookId: "book-run", bookName: "Run", origin: "autopilot", task: "activity_42" }) }).complete({ ...ASK, capability: "director", onTruncated: "next-model" });
     await flushPendingUsage();
     const stored = await storedRows();
     expect(stored).toHaveLength(2);

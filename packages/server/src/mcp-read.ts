@@ -26,8 +26,6 @@ export function describeAutopilot(snapshot: AutopilotSnapshot, full: boolean): R
     pendingNotes: summary.pendingNotes,
     rules: summary.constraints,
     publish: summary.publish,
-    // «Retry later», as the author set it (`null`: off), next to how the book is published.
-    longRetry: snapshot.state?.options.longRetry ?? null,
     pausePending: summary.pausePending ?? null,
     limits: summary.limits ?? null,
     retry: summary.retry ?? null,
@@ -395,7 +393,7 @@ const readFileTool: McpTool = {
 const autopilotStatus: McpTool = {
   name: "autopilot_status",
   title: "Autopilot status",
-  description: "Says what the book's autopilot is doing: running, paused or waiting for the author, where it is (phase, progress), the question it waits an answer to (with the id that autopilot_answer needs), a pause that waits, a failed step it waits to try again (retry), its limits and rules, \"Retry later\" (longRetry), and its last error. Look here before you steer it.",
+  description: "Says what the book's autopilot is doing: running, paused or waiting for the author, where it is (phase, progress), the question it waits an answer to (with the id that autopilot_answer needs), a pause that waits, a failed step it waits to try again (retry), its limits and rules, and its last error. Look here before you steer it.",
   scope: "read",
   annotations: READ_ONLY,
   inputSchema: shape({}),

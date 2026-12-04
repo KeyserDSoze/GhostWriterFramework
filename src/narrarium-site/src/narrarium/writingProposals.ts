@@ -139,6 +139,7 @@ export function refreshWritingBook(input: { book: BookEntry; branch: string; lan
     store,
     ai: (request) => ai.complete({ ...request, ...(input.signal ? { signal: input.signal } : {}) }),
     now: () => new Date(),
+    bookMemory: true,
     ...(input.language ? { language: input.language } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });

@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  BOOK_MEMORY_FILE,
   IDEAS_ARCHIVE_FILE,
+  applyMemoryPatch,
+  emptyBookMemory,
+  memorySecretRule,
+  serializeBookMemory,
   IDEAS_JOURNAL_FILE,
   captureDecision,
   ideaFingerprint,
@@ -150,5 +155,30 @@ test("read_memory says when the journal cannot be read, instead of an empty memo
     const broken = done(await rpc.call("read_memory"));
     assert.ok(broken.problems.some((problem) => /bible\/ideas\.yml/.test(problem)), JSON.stringify(broken.problems));
     refused(await rpc.call("propose_idea", { idea: "Anything." }), "unreadable", /bible\/ideas\.yml/);
+  });
+});
+
+test("book_memory reads the memory of the book: the author's view, and the view at a chapter, which never carries a secret before its threshold", async () => {
+  await withServer(async (server, client) => {
+    const { rpc, bookId } = await mcpFixture(server, client);
+    const empty = done(await rpc.call("book_memory", {}));
+    assert.equal(empty.entries, 0);
+    const memory = applyMemoryPatch(emptyBookMemory(), [
+      { op: "add", section: "facts", text: "Mira keeps the brass key.", refs: ["chapter:1"] },
+      { op: "add", section: "facts", text: "The keeper built the lighthouse to hide a debt: SECRET-TRUTH-7731.", refs: ["chapter:1", "secret:the-keeper"], secret: "the-keeper" },
+      { op: "add", section: "timeline", text: "The wave comes before the bell.", refs: ["chapter:2"] },
+    ], { now: NOW, secrets: [memorySecretRule({ slug: "the-keeper", title: "The Keeper's Debt", revealIn: 2 })], lastChapter: 2 }).memory;
+    await client.commitFiles(bookId, [{ path: BOOK_MEMORY_FILE, content: serializeBookMemory(memory, "en") }], "the book memory");
+
+    const author = done(await rpc.call("book_memory", { size: "extended" }));
+    assert.equal(author.view, "author");
+    assert.match(author.memory, /SECRET-TRUTH-7731/);
+    assert.match(author.notice, /secret/i);
+    const first = done(await rpc.call("book_memory", { chapter: 1 }));
+    assert.equal(first.view, "chapter 1");
+    assert.match(first.memory, /brass key/);
+    assert.doesNotMatch(JSON.stringify(first), /SECRET-TRUTH-7731|debt|the-keeper|bell/i, "no secret before its threshold, nothing from a later chapter");
+    assert.match(done(await rpc.call("book_memory", { chapter: 2 })).memory, /SECRET-TRUTH-7731/);
+    invalid(await rpc.call("book_memory", { chapter: 0 }), /chapter/);
   });
 });

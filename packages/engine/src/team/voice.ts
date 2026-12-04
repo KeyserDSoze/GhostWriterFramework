@@ -2,8 +2,10 @@ import type { AiRequest, AiResponse } from "../ai/types.js";
 import { currentRequest, untrustedData } from "../prompt/trust.js";
 import { languageName } from "../util/text.js";
 import { callWithRepair, type EditorialCallAi } from "../editorial/repair.js";
+import { conciseAsk, contextOfLadder, outputCapOf } from "../editorial/ladder.js";
+import type { PromptTier } from "../ai/tiers.js";
 import { EDITORIAL_GUARDIAN_TOOL, EDITORIAL_IDEAS_TOOL, EDITORIAL_WEAVE_TOOL, ideasBlock, readGuardianReply, readIdeasReply, readWeaveReply } from "../editorial/roles.js";
-import type { EditorialIdea, EditorialRole, EditorialUsage } from "../editorial/types.js";
+import type { EditorialIdea, EditorialRole, EditorialStepContext, EditorialUsage } from "../editorial/types.js";
 import { teamCapabilityOf, teamPersonaPrompt, teamProfileFingerprint, teamTemperatureOf, type TeamProfile } from "./profiles.js";
 
 /**
@@ -26,8 +28,11 @@ export const TEAM_VOICE_SYSTEM = [
 
 export interface TeamVoiceInput {
   profile: TeamProfile;
-  /** What every voice shares and that does not change while it works: the book, the canon, the material. Text; wrapped as data here. */
-  stable: ReadonlyArray<string | false | null | undefined>;
+  /**
+   * What every voice shares and that does not change while it works: the book, the canon, the material. Text; wrapped as data here. A function of the tier of the context ladder gives the material at
+   * each tier (the request then carries the prompt as a function of the tier, `AiRequest.tiers`); a list is the same at every tier.
+   */
+  stable: ReadonlyArray<string | false | null | undefined> | ((tier: PromptTier) => ReadonlyArray<string | false | null | undefined>);
   /** What changes (the round, the version under review, the memory, the rejected ideas). Text; wrapped as data here. */
   changing?: ReadonlyArray<string | false | null | undefined>;
   /** What the voice may know of the secrets, when it differs between voices (a consultation): said after what is shared. */
@@ -44,6 +49,8 @@ export interface TeamVoiceInput {
   /** The role the contributions say (the family by default). */
   role?: EditorialRole;
   label: string;
+  /** What the call is, the key of what a host learns of a model for it (`provocateur:ideate`); absent: the family. */
+  kind?: string;
   cacheKey?: string;
   maxOutputTokens?: number;
 }
@@ -62,8 +69,29 @@ export function teamVoiceTool(profile: Pick<TeamProfile, "family" | "outputForma
 /** The request of a voice, as the AI port takes it (without the signal). */
 export function teamVoiceRequest(input: TeamVoiceInput): Omit<AiRequest, "signal"> {
   const { profile } = input;
+  const extended = voicePrompt(input, "extended", false);
+  const cap = outputCapOf(profile.family);
+  return {
+    capability: teamCapabilityOf(profile),
+    label: input.label,
+    system: `${TEAM_VOICE_SYSTEM}\nWrite everything in ${languageName(input.language)}, the language of the book.`,
+    user: extended.user,
+    cacheBreak: extended.cacheBreak,
+    ...(input.cacheKey ? { cacheKey: input.cacheKey } : {}),
+    json: teamVoiceTool(profile),
+    temperature: teamTemperatureOf(profile),
+    maxOutputTokens: input.maxOutputTokens ?? cap.normal,
+    ...(typeof input.stable === "function"
+      ? { tiers: { kind: input.kind ?? profile.family, advisory: true, build: (tier: PromptTier, shape: { concise: boolean }) => voicePrompt(input, tier, shape.concise), ...(cap.concise !== undefined ? { conciseOutputTokens: cap.concise } : {}) } }
+      : {}),
+  };
+}
+
+/** The user message of a voice at a tier of the context ladder, and where its shared start ends. */
+function voicePrompt(input: TeamVoiceInput, tier: PromptTier, concise: boolean): { user: string; cacheBreak: number } {
+  const { profile } = input;
   const guardian = profile.family === "guardian";
-  const shared = wrap("repository_content", input.stable);
+  const shared = wrap("repository_content", typeof input.stable === "function" ? input.stable(tier) : input.stable);
   const own = [
     wrap("metadata", [`WHO YOU ARE:\n${teamPersonaPrompt(profile)}`], "This describes your role in the editorial team."),
     wrap("repository_content", [
@@ -73,23 +101,14 @@ export function teamVoiceRequest(input: TeamVoiceInput): Omit<AiRequest, "signal
       guardian && input.counter?.length ? `THE PROPOSALS OF THIS ROUND YOU ANSWER (contest them by id when they would make the work worse; adopt and improve the ones that work):\n${ideasBlock(input.counter)}` : "",
     ]),
   ].filter(Boolean).join("\n\n");
-  const asked = input.asked?.trim() || (guardian
+  const base = input.asked?.trim() || (guardian
     ? input.counter?.length
       ? "Answer the proposals as the Guardian you are: what must stay, what you contest (by id, or «version»), and the coherent improvements you propose."
       : "Review this version as the Guardian you are: what must stay, what you contest, and the coherent improvements you propose."
     : "Give your contributions about this version, as the Provocateur you are.");
+  const asked = concise ? `${base}\n${conciseAsk(profile.family)}` : base;
   const user = [shared, own, currentRequest(`${asked}\nAnswer as «${profile.name}», in ${languageName(input.language)}.`)].filter(Boolean).join("\n\n");
-  return {
-    capability: teamCapabilityOf(profile),
-    label: input.label,
-    system: `${TEAM_VOICE_SYSTEM}\nWrite everything in ${languageName(input.language)}, the language of the book.`,
-    user,
-    cacheBreak: shared.length,
-    ...(input.cacheKey ? { cacheKey: input.cacheKey } : {}),
-    json: teamVoiceTool(profile),
-    temperature: teamTemperatureOf(profile),
-    maxOutputTokens: input.maxOutputTokens ?? 3000,
-  };
+  return { user, cacheBreak: shared.length };
 }
 
 /** The contributions of a voice's reply, read strictly (a reply that cannot be used is rejected with the reason, and asked again). */
@@ -112,6 +131,8 @@ export interface TeamVoiceResult {
   /** The profile the voice was asked with, as a run records it. */
   profile: { id: string; version: number; hash: string };
   capability: string;
+  /** The context the call was answered with (the tier of the ladder), when it had tiers. */
+  context?: EditorialStepContext;
 }
 
 /**
@@ -128,5 +149,6 @@ export async function askTeamVoice(ports: { ai: EditorialCallAi; signal?: AbortS
     last = response;
     ideas = readTeamVoiceReply(response.json, input);
   });
-  return { ideas, usage: result.usage, attempts: result.attempts, ...(result.error ? { error: result.error } : {}), ...(last ? { response: last } : {}), profile, capability: request.capability ?? teamCapabilityOf(input.profile) };
+  const context = contextOfLadder(result.ladder);
+  return { ideas, usage: result.usage, attempts: result.attempts, ...(result.error ? { error: result.error } : {}), ...(last ? { response: last } : {}), profile, capability: request.capability ?? teamCapabilityOf(input.profile), ...(context ? { context } : {}) };
 }

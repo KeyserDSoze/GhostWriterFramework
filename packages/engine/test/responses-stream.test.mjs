@@ -63,8 +63,8 @@ const pieces = (text, size) => Array.from({ length: Math.ceil(text.length / size
 
 const model = (extra = {}) => ({ id: "m", name: "gpt-5.2", capabilities: ["default"], apiProtocol: "responses", ...extra });
 // Each request once: how the Responses API is read is the subject here; how a candidate is asked again is ai-retry-policy.test.mjs's.
-const integrationOf = (extra = {}, modelExtra = {}) => ({ id: "az", name: "oai-gw-002", provider: "azure_openai", endpoint: "https://oai-gw-002.openai.azure.com", apiKey: KEY, chatModels: [model(modelExtra)], retryPolicy: { retries: 0 }, ...extra });
-const configOf = (extra = {}, modelExtra = {}, more = {}) => ({ aiIntegrations: [integrationOf(extra, modelExtra)], taskRouting: { autopilot: { primary: { integrationId: "az", model: "gpt-5.2" }, fallbacks: [] } }, ...more });
+const integrationOf = (extra = {}, modelExtra = {}) => ({ id: "az", name: "oai-gw-002", provider: "azure_openai", endpoint: "https://oai-gw-002.openai.azure.com", apiKey: KEY, chatModels: [model(modelExtra)], ...extra });
+const configOf = (extra = {}, modelExtra = {}, more = {}) => ({ aiIntegrations: [integrationOf(extra, modelExtra)], taskRouting: { autopilot: { primary: { integrationId: "az", model: "gpt-5.2" }, fallbacks: [] } }, retryPolicy: { retries: 0 }, ...more });
 
 /** Runs one call against a stream (or any answer of a fake fetch) and keeps what the hooks heard. */
 async function call(answer, { request = ASK, config = configOf(), options = {} } = {}) {
@@ -391,7 +391,7 @@ test("a refusal of function tools with a thinking level is not asked again witho
 
 test("a stream that goes silent is ended by the idle deadline, with what had arrived kept", async () => {
   const stream = live();
-  const config = configOf({ idleTimeoutMs: 60 });
+  const config = configOf({}, {}, { timeouts: { idleMs: 60 } });
   const answered = call(async () => eventStream(stream.body), { config, options: { minimumTimeoutMs: 1 } });
   stream.send(...textStream(["Some words"]).slice(0, 7));
   await settle();

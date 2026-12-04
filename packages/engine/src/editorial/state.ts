@@ -1,4 +1,4 @@
-import { emptyUsage, type EditorialCandidate, type EditorialDirectorDecision, type EditorialIdea, type EditorialPhase, type EditorialReaderJudgement, type EditorialRole, type EditorialRoundRecord, type EditorialRunConfig, type EditorialRunState, type EditorialRunStatus, type EditorialStep, type EditorialStepRecord, type EditorialUsage, addUsage, sumUsage } from "./types.js";
+import { emptyUsage, type EditorialCandidate, type EditorialDirectorDecision, type EditorialIdea, type EditorialPhase, type EditorialReaderJudgement, type EditorialRole, type EditorialRoundRecord, type EditorialRunConfig, type EditorialRunState, type EditorialRunStatus, type EditorialStep, type EditorialStepContext, type EditorialStepRecord, type EditorialUsage, addUsage, sumUsage } from "./types.js";
 
 /**
  * The pure reducers of an editorial run: the state a run begins with, and how the result of a step is recorded in it. Nothing here calls a
@@ -63,6 +63,8 @@ export interface EditorialStepOutcome {
   /** The profile a voice of the team used (its id, version and hash), and the router's task it was asked through. */
   profile?: { id: string; version: number; hash: string };
   capability?: string;
+  /** The context the step's call was answered with (the tier of the ladder). */
+  context?: EditorialStepContext;
 }
 
 /** The state with the outcome of `step` recorded (a copy: the input is never changed). A step already recorded as done is never recorded twice. */
@@ -83,6 +85,7 @@ export function recordStep(input: EditorialRunState, step: EditorialStep, outcom
     ...(outcome.usage ? { usage: outcome.usage } : {}),
     ...(outcome.profile ? { profile: outcome.profile } : {}),
     ...(outcome.capability ? { capability: outcome.capability } : {}),
+    ...(outcome.context ? { context: outcome.context } : {}),
   };
   state.steps = [...state.steps.filter((entry) => entry.key !== step.key), record];
   if (outcome.usage) state.usage = sumUsage(state.usage, outcome.usage);

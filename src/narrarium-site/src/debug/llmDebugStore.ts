@@ -68,14 +68,16 @@ export interface LlmDebugEntry {
   thinking?: "low" | "medium" | "high" | "xhigh" | "none";
   /** Why a level that was chosen was not sent, when the request is what decided it: it carried function tools and the model refuses a level with them. */
   thinkingWhy?: "tools";
+  /** The tier of the context ladder the attempt was asked at, and why (the engine's `FetchAiAttempt.tier`): how much of the book the model read, and whether the window, what was learned of the model or a reply that was cut decided it. */
+  tier?: { tier: "extended" | "compact" | "minimal"; why: "default" | "window" | "learned" | "escalated"; reduced: boolean };
   /** Where the level went, only when it went as the argument of the chat template (the model's "Thinking parameter"); absent: it went as `reasoning_effort`, or no level was sent. */
   reasoningParameter?: "chat_template_kwargs.reasoning_strength";
   /** «Tools only» was in force for the call. */
   toolsOnly?: boolean;
   /** The models of the route that the call did not ask, and why. */
   skipped?: Array<{ model: string; reason: "no-tool-calls" }>;
-  /** The deadlines the attempt ran with, in milliseconds; `raisedFrom` is the provider timeout the minimum lifted. */
-  timeouts?: { startMs: number; idleMs: number; capMs: number; raisedFrom?: number };
+  /** The deadlines the attempt ran with, in milliseconds: the start and idle timeouts of the AI Router, and the four hours no attempt may pass. */
+  timeouts?: { startMs: number; idleMs: number; capMs: number };
   /** At the end: the reply was read as a stream. */
   streamed?: boolean;
   /** At the end: milliseconds to the first byte of the reply. */
@@ -172,6 +174,16 @@ function redactError(value: unknown): string | undefined {
 const THINKING = new Set(["low", "medium", "high", "xhigh", "none"]);
 const TASKS: ReadonlySet<string> = new Set(CHAT_CAPABILITIES);
 const THINKING_WHY = new Set(["tools"]);
+const TIER_NAMES = new Set(["extended", "compact", "minimal"]);
+const TIER_WHY = new Set(["default", "window", "learned", "escalated"]);
+
+function tierFields(value: unknown): LlmDebugEntry["tier"] | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const source = value as Record<string, unknown>;
+  const tier = word(source.tier, TIER_NAMES);
+  const why = word(source.why, TIER_WHY);
+  return tier && why ? { tier, why, reduced: source.reduced === true } as LlmDebugEntry["tier"] : undefined;
+}
 /** An identifier of a provider's error (a type, a parameter, a code): letters, digits and the signs of a name or a path, and no space, so that it can never be a sentence. */
 const PROVIDER_WORD = /^[A-Za-z0-9_.:/[\]-]{1,80}$/;
 /** The engine says where the level went only when it went as the argument of the chat template: the other two ways say nothing, so nothing else is kept. */
@@ -203,13 +215,12 @@ function skippedModels(value: unknown): LlmDebugEntry["skipped"] {
 
 function deadlines(value: unknown): LlmDebugEntry["timeouts"] {
   if (!value || typeof value !== "object") return undefined;
-  const { startMs, idleMs, capMs, raisedFrom } = value as Record<string, unknown>;
+  const { startMs, idleMs, capMs } = value as Record<string, unknown>;
   const start = milliseconds(startMs);
   const idle = milliseconds(idleMs);
   const cap = milliseconds(capMs);
   if (start === undefined || idle === undefined || cap === undefined) return undefined;
-  const raised = milliseconds(raisedFrom);
-  return { startMs: start, idleMs: idle, capMs: cap, ...(raised !== undefined ? { raisedFrom: raised } : {}) };
+  return { startMs: start, idleMs: idle, capMs: cap };
 }
 
 const count = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1e12 ? Math.round(value) : undefined);
@@ -259,6 +270,7 @@ function attemptFields(entry: LlmDebugEntry): Partial<LlmDebugEntry> {
     protocol: word(entry.protocol, PROTOCOLS),
     thinking: word(entry.thinking, THINKING),
     thinkingWhy: word(entry.thinkingWhy, THINKING_WHY),
+    tier: tierFields(entry.tier),
     reasoningParameter: word(entry.reasoningParameter, REASONING_PARAMETERS),
     toolsOnly: flag(entry.toolsOnly),
     skipped: skippedModels(entry.skipped),
@@ -279,7 +291,7 @@ function storageErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function redactLlmDebugEntry(entry: LlmDebugEntry): LlmDebugEntry {
-  const { task: _k, structured: _s, tools: _t, stream: _st, streamMode: _sm, apiVersion: _av, protocol: _pr, thinking: _th, thinkingWhy: _tw, reasoningParameter: _rp, toolsOnly: _to, skipped: _sk, timeouts: _ti, streamed: _sd, firstByteMs: _fb, toolCalled: _tc, timeoutPhase: _tp, providerError: _pe, transport: _tr, ...rest } = entry;
+  const { task: _k, structured: _s, tools: _t, stream: _st, streamMode: _sm, apiVersion: _av, protocol: _pr, thinking: _th, thinkingWhy: _tw, tier: _ti2, reasoningParameter: _rp, toolsOnly: _to, skipped: _sk, timeouts: _ti, streamed: _sd, firstByteMs: _fb, toolCalled: _tc, timeoutPhase: _tp, providerError: _pe, transport: _tr, ...rest } = entry;
   return {
     ...rest,
     ...attemptFields(entry),

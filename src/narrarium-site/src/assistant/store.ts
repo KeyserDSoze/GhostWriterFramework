@@ -132,7 +132,7 @@ export type AssistantAction = (
     }
   | {
       /**
-       * A call whose fallbacks the routing limits left out (Settings > AI Router > Routing options): the author can raise `key` from `from` to `to` (what the fallbacks needed,
+       * A call whose fallbacks the routing limits left out (Settings > AI Router > Timeouts, retries and fallback): the author can raise `key` from `from` to `to` (what the fallbacks needed,
        * `estimated`, with room) and send the request again, in one click. `raised` once it is: the message then offers to put `from` back.
        */
       kind: "raise-routing-limit";

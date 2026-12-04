@@ -96,7 +96,7 @@ function Page({ path = SETTINGS }: { path?: string }) {
 }
 
 // «Chosen units» (the selective autopilot, B04/B34) comes after the review: what the autopilot works on, then how it retries and publishes.
-const TABS = ["overview", "review", "selective", "retries", "publishing", "calls", "rules", "profiles", "danger"] as const;
+const TABS = ["overview", "review", "selective", "resume", "publishing", "calls", "rules", "profiles", "danger"] as const;
 const tabLabel = (key: string) => t(key === "calls" ? "autopilot.callsSettings.tab" : `autopilot.config.tabs.${key}`);
 const tab = (key: string) => screen.getByRole("tab", { name: tabLabel(key) });
 const choose = (key: string) => fireEvent.click(tab(key));
@@ -712,7 +712,7 @@ it("is in Italian when the app is", async () => {
   seedRun({ book: GITHUB_BOOK, status: "paused" });
   render(<Page />);
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Configurazione dell'autopilot");
-  expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((element) => element.textContent)).toEqual(["Panoramica", "Revisione", "Unità scelte", "Nuovi tentativi", "Pubblicazione", "Chiamate AI", "Regole", "Profili", "Zona pericolosa"]);
+  expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((element) => element.textContent)).toEqual(["Panoramica", "Revisione", "Unità scelte", "Ripartenza", "Pubblicazione", "Chiamate AI", "Regole", "Profili", "Zona pericolosa"]);
   expect(screen.getAllByRole("link", { name: "In diretta" })[0]).toBeInTheDocument();
   expect(within(bar()).getByRole("button", { name: "Salva" })).toBeInTheDocument();
   expect(within(bar()).getByRole("button", { name: "Azzera" })).toBeInTheDocument();

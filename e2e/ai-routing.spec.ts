@@ -24,8 +24,8 @@ interface Providers {
   delayMs?: number;
   /** The context window of the model of A, in tokens. */
   windowA?: number;
-  /** The routing time a fallback has. */
-  maxTotalDurationMs?: number;
+  /** The start timeout of the AI Router, in milliseconds (at least 30 000): the same for every model. */
+  startMs?: number;
   /** The thinking level of the integration of A and of B: absent, none is chosen. */
   thinkingA?: string;
   thinkingB?: string;
@@ -53,7 +53,7 @@ async function begin(page: Page, options: Providers = {}): Promise<Run> {
   const b = await startProvider({ name: "B", timeline, delayMs, ...(options.b ? { behavior: options.b } : {}) });
   open.push(a, b);
   const books: SeedBook[] = [{ ...BOOK, files: await bookFiles(IDEA) }];
-  const settings = routedSettingsOf({ ...FIRST, url: a.url, window: options.windowA, thinking: options.thinkingA }, { ...SECOND, url: b.url, thinking: options.thinkingB }, books, { maxTotalDurationMs: options.maxTotalDurationMs });
+  const settings = routedSettingsOf({ ...FIRST, url: a.url, window: options.windowA, thinking: options.thinkingA }, { ...SECOND, url: b.url, thinking: options.thinkingB }, books, { startMs: options.startMs });
   // The context seeds every page of the spec: the run's tab and the second tab of the specs that open one.
   const { openAi } = await seed(page.context(), settings, books);
   // Leaving a page whose autopilot runs asks first: the reload of the spec is accepted, as the author would.
@@ -182,14 +182,15 @@ test("a swap saved in another tab of the same browser decides the next call of t
   expect(order(run)).toMatch(/^A+B+$/);
 });
 
-test("a step that failed says every attempt in the order it was made: the primary that failed at once, then the fallback that ran out of time", async ({ page }) => {
+test("a step that failed says every attempt in the order it was made: the primary that failed at once, then the fallback that did not start answering in time", async ({ page }) => {
+  test.setTimeout(120_000);
   const run = await begin(page, {
     a: { kind: "error", status: 404, message: "The model `model-a` does not exist or you do not have access to it." },
-    b: { kind: "slow", ms: 30_000 },
-    maxTotalDurationMs: 3000,
+    b: { kind: "slow", ms: 120_000 },
+    startMs: 30_000,
   });
   const panel = page.locator("[data-autopilot-error][data-kind=\"timeout\"]");
-  await expect(panel).toBeVisible({ timeout: 30_000 });
+  await expect(panel).toBeVisible({ timeout: 75_000 });
   expect(order(run).startsWith("AB"), "the primary is asked first, then the fallback").toBe(true);
 
   const attempts = panel.locator("[data-error-route] li");
@@ -200,9 +201,9 @@ test("a step that failed says every attempt in the order it was made: the primar
   await expect(attempts.nth(1)).toContainText(SECOND.name);
   await expect(attempts.nth(1)).toContainText(SECOND.model);
   await expect(attempts.nth(1)).toContainText("timed out");
-  // The 3 s of the second attempt are what was left of the routing time, which is the author's («Total routing time»): the page says where it is changed, not that it cannot be.
+  // The 30 s are the start timeout of the AI Router, the same for every model: the page says where it is changed, not that it cannot be.
   const limit = panel.locator("[data-error-timeout]");
-  await expect(limit).toContainText("Total routing time");
+  await expect(limit).toContainText("Start timeout");
   await expect(limit).not.toContainText("cannot be changed");
 
   // The records of the step say the same, with the names of the integrations.
@@ -358,7 +359,7 @@ test("a failure says what each provider answered, as labelled fields in its own 
     b: { kind: "error", status: 400, message: "The deployment is out of credits.", type: "billing_error", code: "insufficient_quota" },
   });
   const panel = page.locator("[data-autopilot-error][data-kind=\"provider\"]");
-  await expect(panel).toBeVisible({ timeout: 30_000 });
+  await expect(panel).toBeVisible({ timeout: 75_000 });
   expect(order(run).startsWith("AB"), "the primary is asked, then the fallback").toBe(true);
 
   // The trail says each candidate's own answer as fields.

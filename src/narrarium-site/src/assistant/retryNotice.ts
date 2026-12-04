@@ -5,6 +5,8 @@ export interface RetryNotice {
   attempt: number;
   of: number;
   waitMs: number;
+  /** A pause of the loop (every model of the route failed): the round that failed and how many rounds there may be (`null`: unlimited), instead of an attempt. */
+  loop?: { round: number; of: number | null };
 }
 
 type Listener = (notice: RetryNotice) => void;
@@ -42,5 +44,6 @@ export function announceRetry(signal: AbortSignal | undefined, notice: RetryNoti
 
 /** The sentence of the chat for a notice, in the author's language: once for each retry, rounded to the second, never a countdown. */
 export function retryNoticeText(notice: RetryNotice, t: TFunction): string {
+  if (notice.loop) return t("autopilot.copilotRetry.loop", { seconds: Math.max(1, Math.round(notice.waitMs / 1000)), round: notice.loop.round, context: notice.loop.of === null ? "unlimited" : undefined, of: notice.loop.of ?? 0 });
   return t("autopilot.copilotRetry.notice", { seconds: Math.max(1, Math.round(notice.waitMs / 1000)), attempt: notice.attempt, of: notice.of });
 }

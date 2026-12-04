@@ -209,7 +209,7 @@ export class CallRecording {
 
   /**
    * The attempts of the call with the candidates it left out, in the place each has in the route and numbered from 1 in that order. The error of a call that failed has the whole route (what
-   * was left out after the last attempt began too: the routing time that ran out); a call that worked has what its last attempt knew.
+   * was left out after the last attempt began too); a call that worked has what its last attempt knew.
    */
   private withLeftOut(asked: ReadonlyArray<{ position: number; report: AttemptReport }>, error: unknown): AttemptReport[] {
     const route = error && typeof error === "object" ? (error as { route?: unknown }).route : undefined;
@@ -344,6 +344,7 @@ function reportOf(index: number, start: FetchAiAttempt, end: FetchAiAttemptEnd, 
     ...(start.apiVersion ? { apiVersion: start.apiVersion } : {}),
     ...(start.window ? { window: { tokens: start.window.tokens, source: start.window.source } } : {}),
     ...(start.protocol ? { protocol: start.protocol } : {}),
+    ...(start.tier ? { tier: { tier: start.tier.tier, why: start.tier.why, reduced: start.tier.reduced, ...(start.tier.tokens !== undefined ? { tokens: start.tier.tokens } : {}) } } : {}),
     stream: start.stream,
     tools: start.tools,
     firstByteMs: end.firstByteMs ?? null,

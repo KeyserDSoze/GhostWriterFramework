@@ -22,11 +22,11 @@ after(async () => {
   await fake.close();
 });
 
-function clientFor(scenario, { idle = 5000, start = 5000, extra = {}, options = {} } = {}) {
+function clientFor(scenario, { idle = 5000, start = 5000, extra = {}, config = {}, options = {} } = {}) {
   const ends = [];
-  // Each request once unless a test says otherwise (`extra.retryPolicy`): how a candidate is asked again is the subject of ai-retry-policy.test.mjs.
-  const integration = { id: "p", name: "LlmProxy", provider: "openai", endpoint: fake.base(scenario), apiKey: KEY, chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], idleTimeoutMs: idle, requestTimeoutMs: start, retryPolicy: { retries: 0 }, ...extra };
-  const ai = engine.createFetchAi({ aiIntegrations: [integration] }, { minimumTimeoutMs: 1, onAttemptEnd: (end) => ends.push(end), ...options });
+  // Each request once unless a test says otherwise (`config.retryPolicy`): how a candidate is asked again is the subject of ai-retry-policy.test.mjs.
+  const integration = { id: "p", name: "LlmProxy", provider: "openai", endpoint: fake.base(scenario), apiKey: KEY, chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], ...extra };
+  const ai = engine.createFetchAi({ aiIntegrations: [integration], timeouts: { startMs: start, idleMs: idle }, retryPolicy: { retries: 0 }, ...config }, { minimumTimeoutMs: 1, onAttemptEnd: (end) => ends.push(end), ...options });
   return { ai, ends };
 }
 
@@ -235,7 +235,6 @@ for (const [scenario, [how, end, partial, finish, counted = false]] of Object.en
     assert.equal(record.partialText, partial);
     assert.deepEqual(record.transport, transport);
     assert.equal(record.usageKnown, counted);
-    assert.deepEqual(engine.classifyRetry(error), { short: "transient", long: true });
     // A connection that was lost, or a stream that ended early, is a connection problem; a failure the runtime reports has its status, or its words (overloaded), to say what it is.
     const kind = engine.classifyAutopilotError(error).kind;
     if (how === "lost" || how === "ended") assert.equal(kind, "network");
@@ -375,7 +374,7 @@ for (const [scenario, [status, retryable, transient, retryAfterMs]] of Object.en
   test(`the gateway answers ${scenario} (${status}): ${retryable ? (transient ? "retried, as a failure of the moment" : "retried") : "final"}`, async () => {
     // One retry in the policy: a failure of the moment is asked again of the gateway (unless it asks to wait longer than any wait), a final one is not.
     const clock = instantClock();
-    const { error, ends, requests } = await call(scenario, { extra: { retryPolicy: { retries: 1 } }, options: { retryClock: clock } });
+    const { error, ends, requests } = await call(scenario, { config: { retryPolicy: { retries: 1 } }, options: { retryClock: clock } });
     assert.ok(error instanceof engine.AiProviderError);
     assert.equal(error.status, status);
     assert.equal(error.retryable, retryable);
@@ -396,7 +395,6 @@ test("a gateway's own error page is said as what it is, not as its markup", asyn
   const { error } = await call("cloudflare-524");
   assert.match(error.message, /HTTP 524 — an HTML page from a gateway or a proxy \("llm\.example\.com \| 524: A timeout occurred"\)/);
   assert.doesNotMatch(error.message, /<|DOCTYPE/);
-  assert.deepEqual(engine.classifyRetry(error), { short: "transient", long: true });
 });
 
 // ─── `stream_options`: asked of every provider, and not asked again of one that refuses it ───

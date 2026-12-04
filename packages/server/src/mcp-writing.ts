@@ -242,7 +242,7 @@ const writingRefreshTool: McpTool = {
   inputSchema: shape({}),
   async run(context) {
     const snapshot = await context.snapshot();
-    const result = await refreshWritingMaintenance({ store: mcpStore(context), ai: (request) => context.books.aiFor(context.bookId).complete(request), now: () => new Date(), language: snapshot.book.language || "en" });
+    const result = await refreshWritingMaintenance({ store: mcpStore(context), ai: (request) => context.books.aiFor(context.bookId).complete(request), now: () => new Date(), language: snapshot.book.language || "en", bookMemory: true });
     return json(result);
   },
 };

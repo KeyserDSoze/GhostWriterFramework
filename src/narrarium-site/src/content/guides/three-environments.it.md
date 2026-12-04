@@ -4,7 +4,7 @@ Un libro si lavora in tre ambienti, ognuno con le sue pagine, i suoi stati e il 
 
 ## Dove sono
 
-Il menu di un libro ha un gruppo per ogni ambiente: **Progettazione** (**Sinossi**, **Bibbia**, **Studio**, **Rete narrativa**, **Memoria editoriale**), **Scripting** (**Script per capitolo**) e **Scrittura** (**Manoscritto**). La pagina dello Scripting e quella della Scrittura elencano ogni capitolo del libro, le voci della Sinossi come i capitoli già scritti, con il suo stato nei tre ambienti e la via verso i suoi Script o la sua prosa, la sua voce della Sinossi e le sue istruzioni persistenti. Ogni pagina di un capitolo appartiene alla Scrittura.
+Il menu di un libro ha un gruppo per ogni ambiente: **Progettazione** (**Sinossi**, **Bibbia**, **Studio**, **Rete narrativa**), **Scripting** (**Script per capitolo**) e **Scrittura** (**Manoscritto**). Accanto a loro c'è il gruppo **Memoria**: la **Memoria del libro** e il **Registro delle decisioni** (vedi la guida *La memoria del libro*). La pagina dello Scripting e quella della Scrittura elencano ogni capitolo del libro, le voci della Sinossi come i capitoli già scritti, con il suo stato nei tre ambienti e la via verso i suoi Script o la sua prosa, la sua voce della Sinossi e le sue istruzioni persistenti. Ogni pagina di un capitolo appartiene alla Scrittura.
 
 In cima a ogni pagina di un ambiente il selettore (**Progettazione**, **Scripting**, **Scrittura**) ti porta allo stesso capitolo in un altro ambiente: dagli Script del capitolo 3 alla sua prosa, dalla sua prosa alla sua voce della Sinossi. Sul telefono sono tre pulsanti uguali, larghi quanto lo schermo.
 

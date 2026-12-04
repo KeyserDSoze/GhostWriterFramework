@@ -35,7 +35,7 @@ const NEW_ROUTER = [
 const NEW_DEBUG = [
   "debug.attempt.title", "debug.attempt.tools", "debug.attempt.json", "debug.attempt.streaming", "debug.attempt.notStreaming", "debug.attempt.thinking",
   "debug.attempt.calledYes", "debug.attempt.calledNo", "debug.attempt.skipped", "debug.attempt.firstByte", "debug.attempt.toolsOnlyOn", "debug.attempt.toolsOnlyOff",
-  "debug.attempt.limits", "debug.attempt.limitsRaised",
+  "debug.attempt.limits",
 ];
 
 test("every new text of the autopilot pages exists in English and in Italian, and the Italian is not the English", () => {
@@ -92,14 +92,14 @@ test("none of the new texts is in the catalogue the app entry carries: they are 
   }
 });
 
-test("the field names the timeout notice quotes are the ones on the card of the integration", () => {
+test("the field names the timeout notice quotes are the ones of the AI Router section", () => {
   // The fields of the card are texts of the settings pages, which travel with them (`@/i18n/settings`).
-  for (const [name, autopilot, settings] of [["en", autopilotEn, settingsEn], ["it", autopilotIt, settingsIt]]) {
-    assert.ok(lookup(settings, "settings.requestTimeoutMs").startsWith(lookup(autopilot, "autopilot.failure.timeout.field.start")), `provider timeout (${name})`);
-    assert.ok(lookup(settings, "settings.idleTimeoutMs").startsWith(lookup(autopilot, "autopilot.failure.timeout.field.idle")), `idle timeout (${name})`);
+  for (const [name, autopilot, settings] of [["en", autopilotEn, aiRouterEn], ["it", autopilotIt, aiRouterIt]]) {
+    assert.ok(lookup(settings, "routing.policy.timeouts.start").startsWith(lookup(autopilot, "autopilot.failure.timeout.field.start")), `start timeout (${name})`);
+    assert.ok(lookup(settings, "routing.policy.timeouts.idle").startsWith(lookup(autopilot, "autopilot.failure.timeout.field.idle")), `idle timeout (${name})`);
   }
-  assert.equal(lookup(autopilotIt, "autopilot.failure.timeout.field.start"), "Timeout provider");
-  assert.equal(lookup(autopilotIt, "autopilot.failure.timeout.field.idle"), "Inattività massima");
+  assert.equal(lookup(autopilotIt, "autopilot.failure.timeout.field.start"), "Timeout di avvio");
+  assert.equal(lookup(autopilotIt, "autopilot.failure.timeout.field.idle"), "Timeout di inattività");
 });
 
 test("the words of the design are in the Italian texts as the owner wrote them", () => {

@@ -28,7 +28,7 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, option
 
 const ASKED = (position: number, name: string, model: string, patch: Partial<AutopilotRouteStep> = {}): AutopilotRouteStep => ({ position, integrationId: `ai-${name.toLowerCase()}`, integrationName: name, provider: "openai", model, outcome: "failed", endpoint: `https://${name.toLowerCase()}.example.test`, ...patch });
 const FAILED_FAST = ASKED(0, "Alpha", "alpha-model", { status: 404, durationMs: 212, message: "openai alpha-model: HTTP 404 — The model `alpha-model` does not exist." });
-const TIMED_OUT = ASKED(1, "Beta", "beta-model", { outcome: "timeout", timeoutPhase: "total", timeoutMs: 179_800, durationMs: 179_800, routing: true, message: "openai beta-model: request timed out" });
+const TIMED_OUT = ASKED(1, "Beta", "beta-model", { outcome: "timeout", timeoutPhase: "total", timeoutMs: 179_800, durationMs: 179_800, message: "openai beta-model: request timed out" });
 const DETAIL: AutopilotErrorDetail = { endpoint: "https://beta.example.test", model: "beta-model", provider: "openai", integration: "ai-beta", timeoutPhase: "total", timeoutMs: 179_800, route: [FAILED_FAST, TIMED_OUT] };
 
 function failing(detail: AutopilotErrorDetail = DETAIL, kind: "timeout" | "refused" | "unknown" = "timeout", book = LOCAL_BOOK) {
@@ -75,7 +75,7 @@ describe("the route of a step that failed", () => {
     expect(steps()[0]).toHaveTextContent("212 ms");
     expect(steps()[0]).toHaveTextContent("The model `alpha-model` does not exist.");
     expect(steps()[1]).toHaveTextContent("Beta · beta-model");
-    expect(steps()[1]).toHaveTextContent(t("autopilot.route.outcome.timeoutRouting", { time: "179.8 s" }));
+    expect(steps()[1]).toHaveTextContent(t("autopilot.route.outcome.timeoutAfter", { time: "179.8 s" }));
     expect(steps().map((step) => step.getAttribute("data-route-step"))).toEqual(["failed", "timeout"]);
   });
 
@@ -84,7 +84,7 @@ describe("the route of a step that failed", () => {
     failing({ ...DETAIL, route: [
       ASKED(0, "Alpha", "alpha-model", { status: 503, durationMs: 40 }),
       ASKED(0, "Alpha", "alpha-model", { status: 503, durationMs: 40, retry: 1, waitedMs: 5_000, noRetry: "exhausted" }),
-      ASKED(1, "Beta", "beta-model", { status: 503, durationMs: 40, noRetry: "out-of-time" }),
+      ASKED(1, "Beta", "beta-model", { status: 503, durationMs: 40, noRetry: "retry-after-too-long" }),
     ] });
     show();
     expect(steps()).toHaveLength(3);
@@ -93,8 +93,8 @@ describe("the route of a step that failed", () => {
     expect(steps()[0]).not.toHaveTextContent(t("autopilot.route.noRetry.exhausted"));
     expect(steps()[1]).toHaveTextContent(retry);
     expect(steps()[1]).toHaveTextContent(t("autopilot.route.noRetry.exhausted"));
-    expect(steps()[2]).toHaveTextContent(t("autopilot.route.noRetry.out-of-time"));
-    for (const reason of ["exhausted", "streamed", "out-of-time", "retry-after-beyond-deadline"]) expect(i18n.exists(`autopilot.route.noRetry.${reason}`, { lng: language }), reason).toBe(true);
+    expect(steps()[2]).toHaveTextContent(t("autopilot.route.noRetry.retry-after-too-long"));
+    for (const reason of ["exhausted", "streamed", "retry-after-too-long"]) expect(i18n.exists(`autopilot.route.noRetry.${reason}`, { lng: language }), reason).toBe(true);
   });
 
   it("names an integration this browser does not have by the name the engine kept, and says no model or integration as the one that failed (the list is where they are)", () => {
@@ -105,16 +105,6 @@ describe("the route of a step that failed", () => {
     for (const gone of ["model", "provider", "integration", "endpoint"]) expect(labels, gone).not.toContain(t(`autopilot.failure.facts.${gone}`));
   });
 
-  it("says the time of the second attempt was the routing time that was left, which can be raised, and not the limit that cannot be changed", () => {
-    failing();
-    show();
-    const notice = panel().querySelector("[data-error-timeout]") as HTMLElement;
-    expect(notice).toHaveAttribute("data-error-timeout-routing");
-    expect(notice).toHaveTextContent(t("autopilot.failure.timeout.limitRouting", { time: "179.8 s" }));
-    expect(notice).toHaveTextContent("Total routing time");
-    expect(notice).not.toHaveTextContent(t("autopilot.failure.timeout.fixed"));
-    expect(within(notice).getByRole("link", { name: t("autopilot.failure.timeout.openRouter") })).toHaveAttribute("href", "/app/settings/ai-router");
-  });
 
   it("keeps the old words for the longest one request may take, when no route says the time was the routing's", () => {
     failing({ ...DETAIL, route: [ASKED(0, "Beta", "beta-model", { outcome: "timeout", timeoutPhase: "total", timeoutMs: 14_400_000 })] });
@@ -143,7 +133,6 @@ describe("the route of a step that failed", () => {
     ["boundary", {}, "autopilot.route.reason.boundary"],
     ["budget", {}, "autopilot.route.reason.budget"],
     ["not-acknowledged", {}, "autopilot.route.reason.not-acknowledged"],
-    ["out-of-time", {}, "autopilot.route.reason.out-of-time"],
     ["context-window", {}, "autopilot.route.reason.context-window-unknown"],
   ] as const)("says in words why a candidate was left out for %s %j", (reason, extra, key) => {
     const left: AutopilotRouteStep = { position: 1, integrationId: "ai-beta", integrationName: "Beta", provider: "openai", model: "beta-model", outcome: "left-out", leftOut: reason, ...extra };
@@ -152,13 +141,6 @@ describe("the route of a step that failed", () => {
     expect(steps()[1]).toHaveTextContent(t(key));
   });
 
-  it("is told in Italian as well, with the same figures", async () => {
-    await i18n.changeLanguage("it");
-    failing();
-    show();
-    expect(steps()[1]).toHaveTextContent("tempo scaduto: il tempo di routing rimasto è finito");
-    expect(panel().querySelector("[data-error-timeout]")).toHaveTextContent("Tempo totale di routing");
-  });
 
   it("is in the text that is copied, with no key and in English", async () => {
     const writeText = vi.fn(async () => undefined);
@@ -170,7 +152,7 @@ describe("the route of a step that failed", () => {
     const text = (writeText.mock.calls as unknown as string[][])[0][0];
     expect(text).toContain("Route, in the order of the router:");
     expect(text).toContain("1. Alpha (ai-alpha) alpha-model: failed, HTTP 404, 212 ms");
-    expect(text).toContain("2. Beta (ai-beta) beta-model: timed out (total, the routing time that was left, 179800 ms)");
+    expect(text).toContain("2. Beta (ai-beta) beta-model: timed out (total, 179800 ms)");
     expect(text).toContain("3. Gamma (ai-gamma) gamma-model: left out, context-window (the prompt is about 9000 tokens, the window leaves about 4000)");
     expect(text).not.toContain("sk-abcdefghijklmnopqrstuvwxyz0123");
     Reflect.deleteProperty(navigator, "clipboard");

@@ -9,7 +9,7 @@ import { ConfigTabs, type ConfigTab } from "@/components/autopilot/config/Config
 import { NumberField } from "@/components/autopilot/config/NumberField";
 import { BookRunPreview } from "@/components/autopilot/config/RunPreview";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
-import { RetryLaterCard, readRetryLater, retryLaterForm, sameLongRetry, type RetryLaterCardHandle, type RetryLaterForm } from "@/components/autopilot/config/RetryLaterCard";
+import { ResumeCard } from "@/components/autopilot/config/ResumeCard";
 import type { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import type { OutlineBrief } from "@/autopilot/outlineBrief";
 import type { OutlineBriefOfBook } from "@/autopilot/useOutlineBrief";
@@ -62,8 +62,6 @@ export interface SetupCardProps {
   asking?: boolean;
   /** The autopilot runs on a personal server, which resumes a run by itself after it restarts: the switch «Resume after a restart» is shown, and sent. */
   autoResume?: boolean;
-  /** The run waits for a restart of «Retry later» now: turning it off would stop it, and the card says so beforehand. */
-  waitingLong?: boolean;
   run: RunAction;
   /** Once the autopilot has started: the page opens the live page. */
   onStarted?: () => void;
@@ -85,13 +83,13 @@ export interface SetupCardProps {
 
 /**
  * The configuration of the autopilot, in tabs: the overview (the state, and the Scaletta's brief and chapters, read only), the review (the simulated
- * readers, the specialists, the pauses, the sessions and the budgets, the frozen chapters), the retries («Retry later», and «Resume after a restart» for
- * a book a personal server runs), publishing (on GitHub, every step, every chapter or never), the rules, the profiles and the danger zone. The options are saved
+ * readers, the specialists, the pauses, the sessions and the budgets, the frozen chapters), the resume after a restart (for
+ * a book a personal server runs, and for a run in this browser), publishing (on GitHub, every step, every chapter or never), the rules, the profiles and the danger zone. The options are saved
  * with the bar at the top («Salva»: `configure` while the autopilot is stopped, `updateOptions` for what can change during a run); «Azzera» is the reset.
  * The start button at the bottom starts the autopilot with the brief of the Scaletta (for a book that never started) or resumes it, and `onStarted`
- * takes the author to the live page. Values of «Retry later» the server would refuse are never sent: the card says what is wrong instead.
+ * takes the author to the live page.
  */
-export function SetupCard({ book, state, running, busy, disabled, asking = false, autoResume = false, waitingLong = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
+export function SetupCard({ book, state, running, busy, disabled, asking = false, autoResume = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
   const { t, i18n } = useTranslation();
   const github = bookStorageMode(book) === "github";
   const host = book.autopilotHost === "server" ? "server" : "browser";
@@ -103,16 +101,13 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
     ? state.options
     : { ...DEFAULT_OPTIONS, syncAfterChapter: github, ...(book.startPreset ? autopilotPresetSkeleton(book.startPreset)?.options : {}) }, [state, github, book.startPreset]);
   const [options, setOptions] = useState<AutopilotOptions>(initial);
-  const [retry, setRetry] = useState<RetryLaterForm>(() => retryLaterForm(initial.longRetry));
   // The review and the caps as the author types them: read when they are saved, as the engine reads them.
   const [review, setReview] = useState<ReviewForm>(() => reviewFormOf(initial));
   const [dirty, setDirty] = useState(false);
-  const retryCard = useRef<RetryLaterCardHandle>(null);
   const reviewCard = useRef<ReviewCardHandle>(null);
   useEffect(() => {
     if (dirty) return;
     setOptions(initial);
-    setRetry(retryLaterForm(initial.longRetry));
     setReview(reviewFormOf(initial));
   }, [initial, dirty]);
 
@@ -136,22 +131,18 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
 
   const patchOptions = (patch: Partial<AutopilotOptions>) => { setOptions((current) => ({ ...current, ...patch })); setDirty(true); };
   const existingChapters = useMemo(() => (structure?.chapters ?? []).map((entry) => ({ number: chapterNumberFromSlug(entry.slug) ?? 0, title: entry.title })).filter((entry) => entry.number > 0), [structure]);
-  const retryChange = (next: RetryLaterForm) => { setRetry(next); setDirty(true); };
   const reviewChange = (next: ReviewForm) => { setReview(next); setDirty(true); };
   const reviewReading = readReviewForm(review);
   // The policy changed when it is not the one the state has.
   const policyChanged = !samePolicy(reviewReading.policy, initial.review);
   const reviewChanged = policyChanged || reviewReading.budgetLimit !== initial.budgetLimit || reviewReading.budgetTokens !== (initial.budgetTokens ?? 0);
-  // While a run goes on, only where the book is published, the pause after every chapter, the frozen chapters and the retries can change.
+  // While a run goes on, only where the book is published, the pause after every chapter, the frozen chapters and the resume after a restart can change.
   const locked = running || busy;
   const liveLocked = busy;
   // Asked every time unless the author chose otherwise: a state written before the option existed has none.
   const frozenEdits = options.frozenEdits ?? "ask";
   // What the host does when the author has not chosen: a server publishes after every step, this browser as the older switch says.
   const publish = effectivePublish(options, host === "server" ? "step" : undefined);
-  const retryReading = readRetryLater(retry);
-  // «Retry later» changed when the policy is not the one the state has.
-  const retryChanged = !sameLongRetry(retryReading.policy, initial.longRetry);
   // «Resume after a restart»: off unless the author turned it on, and sent only for a book a personal server runs.
   const resumeOn = options.resumeAfterRestart === true;
   const resumeChanged = autoResume && resumeOn !== (initial.resumeAfterRestart === true);
@@ -161,20 +152,15 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
     ...(options.publishEvery !== undefined && options.publishEvery !== initial.publishEvery ? { publishEvery: options.publishEvery } : {}),
     ...(options.pauseAfterEachChapter !== initial.pauseAfterEachChapter ? { pauseAfterEachChapter: options.pauseAfterEachChapter } : {}),
     ...(options.frozenEdits !== undefined && options.frozenEdits !== initial.frozenEdits ? { frozenEdits: options.frozenEdits } : {}),
-    ...(retryChanged ? { longRetry: retryReading.policy } : {}),
     ...(resumeChanged ? { resumeAfterRestart: resumeOn } : {}),
   });
 
-  /**
-   * The options with «Retry later» as the card says (the policy, `null` to turn off one the book had, as `StartOptions` takes it, and nothing
-   * when it stays off) and «Resume after a restart» as the switch says, `true` or `false`, for a book a personal server runs and for no other host.
-   */
+  /** The options with «Resume after a restart» as the switch says, `true` or `false`, for a book a personal server runs and for no other host. */
   const sentOptions = (): StartOptions["options"] => {
-    const { longRetry: _saved, resumeAfterRestart: _resume, review: _review, ...plain } = options;
+    const { resumeAfterRestart: _resume, review: _review, ...plain } = options;
     // The caps as the review card says them, and the policy only when it changed (field by field: a value left blank goes back to the director's).
     const capped = { ...plain, budgetLimit: reviewReading.budgetLimit, budgetTokens: reviewReading.budgetTokens, ...(policyChanged ? { review: policyUpdate(reviewReading.policy, initial.review) } : {}) };
-    const rest = autoResume ? { ...capped, resumeAfterRestart: resumeOn } : capped;
-    return retryReading.policy ? { ...rest, longRetry: retryReading.policy } : initial.longRetry ? { ...rest, longRetry: null } : rest;
+    return autoResume ? { ...capped, resumeAfterRestart: resumeOn } : capped;
   };
 
   /** Whether the review and the caps can be sent as they are; when they cannot, the card shows what is wrong and takes the focus there. */
@@ -186,16 +172,8 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
     return false;
   };
 
-  /** Whether «Retry later» can be sent as it is; when it cannot, the card shows what is wrong and takes the focus there. */
-  const retryReady = (): boolean => {
-    if (retryReading.valid) return true;
-    retryCard.current?.showProblems();
-    return false;
-  };
-
   const save = async (): Promise<boolean> => {
     if (!running && !ready) return false;
-    if (!retryReady()) return false;
     if (!running && !reviewReady()) return false;
     const changes = liveChanges();
     // During a run only the settings that can change are sent, and nothing when they are as they were (a server refuses an empty change).
@@ -227,7 +205,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
           : t("autopilot.actions.resume");
   const canStart = !running && !asking && (fresh || !completed || extending);
   const start = () => {
-    if (!ready || !retryReady() || !reviewReady()) return;
+    if (!ready || !reviewReady()) return;
     void run("start", async (runtime, id) => {
       if (fresh) {
         await runtime.start(id, { brief, options: sentOptions() });
@@ -352,16 +330,11 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
       ) : null,
     },
     {
-      key: "retries",
-      label: t("autopilot.config.tabs.retries"),
+      key: "resume",
+      label: t("autopilot.config.tabs.resume"),
       panel: (
-        <RetryLaterCard
-          ref={retryCard}
-          form={retry}
-          onChange={retryChange}
+        <ResumeCard
           locked={liveLocked}
-          running={running}
-          waitingLong={waitingLong}
           autoResume={autoResume ? { on: resumeOn, onChange: (on) => patchOptions({ resumeAfterRestart: on }) } : undefined}
           browserResume={host === "browser" ? { on: browserResume, onChange: (on) => { setAutoResume(book.id, on); setBrowserResume(on); } } : undefined}
         />

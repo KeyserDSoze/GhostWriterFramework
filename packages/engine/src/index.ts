@@ -57,6 +57,7 @@ export * from "./ai/responses.js";
 export * from "./ai/routing.js";
 export * from "./ai/fetch-client.js";
 export * from "./ai/memory.js";
+export * from "./ai/tiers.js";
 export * from "./ai/prompt-cache.js";
 export * from "./ai/provider-error.js";
 export * from "./ai/catalog.js";
@@ -106,6 +107,7 @@ export * from "./autopilot/speed.js";
 
 // The editorial, narrative and multi-book refactoring: stable references, the Author Vision and the editorial loop engine.
 export * from "./refs/index.js";
+export * from "./book-memory/index.js";
 export * from "./vision/index.js";
 export * from "./saga/index.js";
 export * from "./graph/index.js";

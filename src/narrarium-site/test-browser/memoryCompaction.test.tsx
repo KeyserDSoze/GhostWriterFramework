@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   IDEAS_ARCHIVE_FILE,
@@ -100,7 +101,7 @@ describe.each(["en", "it"] as const)("the archive of the editorial memory (%s)",
 
   it("moves the decisions of old consultations to the archive in one commit; they stay listed under «Archived» with their decisions (A39)", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor", [{ path: IDEAS_JOURNAL_FILE, content: JOURNAL }]);
-    render(<MemoryView book={book.book} branch={book.branch} language="en" />);
+    render(<MemoryRouter><MemoryView book={book.book} branch={book.branch} language="en" /></MemoryRouter>);
     await findItem("Tide");
     expect(panel()).toHaveTextContent(t("editorialMemory.compaction.waiting", { count: 2 }));
     fireEvent.click(within(panel()).getByRole("button", { name: t("editorialMemory.compaction.archive") }));
@@ -142,7 +143,7 @@ describe.each(["en", "it"] as const)("the archive of the editorial memory (%s)",
       { path: IDEAS_ARCHIVE_FILE, content: serializeIdeasArchive(archived.archive) },
     ]);
     const archive = serializeIdeasArchive(archived.archive);
-    render(<MemoryView book={book.book} branch={book.branch} language="en" />);
+    render(<MemoryRouter><MemoryView book={book.book} branch={book.branch} language="en" /></MemoryRouter>);
     const backwards = await findItem("Backwards");
     fireEvent.click(within(backwards).getByRole("button", { name: named("reopen", "Backwards") }));
     const form = within(backwards).getByRole("form", { name: named("reopen", "Backwards") });
@@ -165,7 +166,7 @@ describe.each(["en", "it"] as const)("the archive of the editorial memory (%s)",
       { path: IDEAS_JOURNAL_FILE, content: broken },
       { path: IDEAS_ARCHIVE_FILE, content: archive },
     ]);
-    render(<MemoryView book={book.book} branch={book.branch} language="en" />);
+    render(<MemoryRouter><MemoryView book={book.book} branch={book.branch} language="en" /></MemoryRouter>);
     await waitFor(() => expect(document.querySelector("[data-memory-journal-unreadable]")).not.toBeNull());
     const alert = document.querySelector("[data-memory-journal-unreadable]") as HTMLElement;
     expect(alert).toHaveAttribute("role", "alert");
@@ -193,7 +194,7 @@ describe.each(["en", "it"] as const)("the archive of the editorial memory (%s)",
       { path: IDEAS_JOURNAL_FILE, content: JOURNAL },
       { path: IDEAS_ARCHIVE_FILE, content: broken },
     ]);
-    render(<MemoryView book={book.book} branch={book.branch} language="en" />);
+    render(<MemoryRouter><MemoryView book={book.book} branch={book.branch} language="en" /></MemoryRouter>);
     const tide = await findItem("Tide");
     const alert = document.querySelector("[data-memory-archive-unreadable]") as HTMLElement;
     expect(alert).toHaveAttribute("role", "alert");

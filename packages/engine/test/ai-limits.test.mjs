@@ -288,7 +288,7 @@ test("what fallbacks cost keeps its flags: one unknown attempt makes the total u
   const fetch = async (url) => String(url).includes("a.test")
     ? Response.json({ choices: [{ message: { content: "x" }, finish_reason: "length" }] })
     : Response.json({ choices: [{ message: { content: "answer" }, finish_reason: "stop" }], usage: { prompt_tokens: 50, completion_tokens: 5 } });
-  const response = await createFetchAi(cfg, { fetch }).complete({ ...ASK, user: "x".repeat(400) });
+  const response = await createFetchAi(cfg, { fetch }).complete({ ...ASK, user: "x".repeat(400), onTruncated: "next-model" });
   assert.equal(response.text, "answer");
   assert.equal(response.usageKnown, false, "the first attempt's usage was estimated");
   assert.ok(response.usage.inputTokens > 50);

@@ -92,7 +92,7 @@ export function useTokenRefresh() {
           setAuth(result.accessToken, upgradedUser, Math.max(120, Math.round((expiresAt - Date.now()) / 1000)));
         })
         .catch((err) => {
-          // Never clear auth in the background. Retry later instead.
+          // Never clear auth in the background. Try again later instead.
           console.warn("Background token refresh failed; will retry", err);
         });
     };

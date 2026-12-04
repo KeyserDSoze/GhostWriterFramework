@@ -263,7 +263,7 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   }
   // The independent calls of the phase run at the same time, within the run's `limits.concurrency`, through the autopilot's own client (its route, its
   // records, its costs and its budget; the step's signal stops a call on a pause). Each reply is saved by the autopilot as it completes, so when one call
-  // fails the others are not lost: the failure (a stop first) is the autopilot's to handle — its retries, «Retry later», a pause — and the step executed
+  // fails the others are not lost: the failure (a stop first) is the autopilot's to handle — its retries, a pause — and the step executed
   // again takes the saved replies and asks only the call that failed (B57, B59).
   const stepPorts = { ai: ctx.ai, now: ctx.now, signal: ctx.signal, ...(services.research ? { research: services.research } : {}), ...(services.auditors ? { auditors: services.auditors(run, material) } : defaults.auditors ? { auditors: defaults.auditors } : {}), providers: { graph: graphContextProvider(ctx.store), ...services.providers } };
   // The run waits for its research (§12): written before anything is asked, so that the run says so while it waits, and a step executed again

@@ -1,8 +1,9 @@
 /** I testi della memoria editoriale (la vista di pianificazione «Memoria») e dei ChangeSet applicati al libro (nello Studio). */
 const memoryIt = {
   editorialMemory: {
-    title: "Memoria editoriale",
+    title: "Registro delle decisioni",
     intro: "Ciò che ogni agente del libro ha proposto e trovato — il Direttore, i lettori simulati, i Provocatori e i Guardiani, il Brainstormer… — con chi lo ha dato, quando, in quale giro e in quale turno, che cosa se ne è deciso e perché. Gli agenti ricevono questa memoria prima di proporre di nuovo: un'idea scartata non torna, a meno che qualcuno la riapra.",
+    bookMemoryLink: "Apri la memoria del libro",
     refresh: "Rileggi",
     loading: "Lettura della memoria del libro…",
     loadFailed: "Non è stato possibile leggere la memoria del libro: {{detail}}",
@@ -261,7 +262,7 @@ const memoryIt = {
       decisionsUnreadable: "Le decisioni della Bibbia non si leggono: sono lasciate fuori da questa anteprima.",
     },
     export: {
-      title: "Memoria editoriale — {{book}}",
+      title: "Registro delle decisioni — {{book}}",
       exported: "Esportata {{date}}",
       status: "Stato",
       by: "Data da",

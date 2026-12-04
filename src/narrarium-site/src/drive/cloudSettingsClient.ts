@@ -1,3 +1,4 @@
+import { normalizeAiLoopPolicy, normalizeAiTimeouts } from "narrarium-engine";
 import { sanitizePalette } from "@/theme/palette";
 import { CHAT_CAPABILITIES, CONTEXT_THRESHOLD_MAX, CONTEXT_THRESHOLD_MIN, DEFAULT_CONTEXT_COMPACTION, DEFAULT_SETTINGS, type AIIntegration, type AppSettings, type ChatCapability, type ChatModel, type ContextCompactionSettings, type CustomAction, type RoutingTarget } from "@/types/settings";
 import type { AuthProvider } from "@/store/authStore";
@@ -415,6 +416,11 @@ export function migrateSettingsWithDiagnostics(raw: unknown): { settings: AppSet
     diagnostics.push("The retries before the fallback were not readable and use the defaults again.");
     delete settings.aiRetryPolicy;
   }
+  // The timeouts and the loop of the AI Router: the valid values the engine keeps, and no key at all without them (the defaults).
+  const aiTimeouts = normalizeAiTimeouts(source.aiTimeouts);
+  if (aiTimeouts) settings.aiTimeouts = aiTimeouts; else delete settings.aiTimeouts;
+  const aiLoop = normalizeAiLoopPolicy(source.aiLoop);
+  if (aiLoop) settings.aiLoop = aiLoop; else delete settings.aiLoop;
   if (typeof settings.githubPreferConnection !== "boolean") delete settings.githubPreferConnection;
   // The exchange rates for the display of costs: the valid ones, and no key at all without them (settings that never had any read as they were).
   const costRates = normalizeRates(source.costRates);
@@ -457,10 +463,13 @@ function normalizePersonalServer(raw: unknown): AppSettings["personalServer"] {
 
 function normalizeRoutingExecution(raw: unknown): AppSettings["routingExecution"] {
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  const bounded = (key: "maxCandidates" | "maxTotalDurationMs" | "maxTokenAttempts" | "maxEstimatedCost", min: number, max: number) => {
+  // A number within the bounds, `null` for «No limit», the default for what is missing or is neither.
+  const bounded = (key: "maxCandidates" | "maxTokenAttempts" | "maxEstimatedCost", min: number, max: number): number | null => {
     const value = source[key];
+    if (value === null) return null;
     return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_SETTINGS.routingExecution[key];
   };
+  const whole = (value: number | null): number | null => (value === null ? null : Math.floor(value));
   const raised = source.raisedFrom && typeof source.raisedFrom === "object" && !Array.isArray(source.raisedFrom) ? source.raisedFrom as Record<string, unknown> : null;
   const previous = (key: "maxTokenAttempts" | "maxEstimatedCost", min: number, max: number) => {
     const value = raised?.[key];
@@ -468,9 +477,8 @@ function normalizeRoutingExecution(raw: unknown): AppSettings["routingExecution"
   };
   const raisedFrom = raised && typeof raised.at === "string" && !Number.isNaN(Date.parse(raised.at)) ? { ...previous("maxTokenAttempts", 1_000, 2_000_000), ...previous("maxEstimatedCost", 0.01, 1_000), at: raised.at } : null;
   return {
-    maxCandidates: Math.floor(bounded("maxCandidates", 1, 8)),
-    maxTotalDurationMs: Math.floor(bounded("maxTotalDurationMs", 1_000, 600_000)),
-    maxTokenAttempts: Math.floor(bounded("maxTokenAttempts", 1_000, 2_000_000)),
+    maxCandidates: whole(bounded("maxCandidates", 1, 8)),
+    maxTokenAttempts: whole(bounded("maxTokenAttempts", 1_000, 2_000_000)),
     maxEstimatedCost: bounded("maxEstimatedCost", 0.01, 1_000),
     ...(raisedFrom && Object.keys(raisedFrom).length > 1 ? { raisedFrom } : {}),
   };
@@ -604,10 +612,8 @@ function normalizeTaskRouting(
 
 /** The thinking level of an integration is one of the five values, or it is not there. */
 function sanitizeIntegrationThinking(integration: AIIntegration): AIIntegration {
-  // An integration's own retries are an object, or nothing (it inherits the AI Router's).
-  const retried = "retryPolicy" in integration && !isPlainObject(integration.retryPolicy) ? (({ retryPolicy: _dropped, ...rest }) => rest)(integration) : integration;
-  if (!("thinking" in retried)) return retried;
-  const { thinking, ...rest } = retried;
+  if (!("thinking" in integration)) return integration;
+  const { thinking, ...rest } = integration;
   const level = normalizeThinking(thinking);
   return level ? { ...rest, thinking: level } : rest;
 }

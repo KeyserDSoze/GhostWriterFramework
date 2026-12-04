@@ -8,7 +8,7 @@ const LEGACY_UNSAFE_CACHE_PREFIX = "narrarium-settings-cache-v1:";
 
 export const SAFE_SETTINGS_KEYS = [
   "azureOpenAI", "aiIntegrations", "defaultWritingIntegrationId", "defaultReviewIntegrationId", "taskRouting", "fallbackDisclosure",
-  "routingExecution", "aiToolsOnly", "aiRetryPolicy", "costCurrency", "costRates", "costRelabels", "costBudgets", "ui", "speech", "repository", "deepSearch", "copilotTools", "contextCompaction", "reader", "customActionsSchemaVersion",
+  "routingExecution", "aiToolsOnly", "aiRetryPolicy", "aiTimeouts", "aiLoop", "costCurrency", "costRates", "costRelabels", "costBudgets", "ui", "speech", "repository", "deepSearch", "copilotTools", "contextCompaction", "reader", "customActionsSchemaVersion",
   "customActions", "books", "branchMemory", "annotations", "wildcards", "researchers", "team",
 ] as const;
 
@@ -158,6 +158,9 @@ export function projectSafeSettings(settings: AppSettings): SafeSettingsProjecti
     fallbackDisclosure: settings.fallbackDisclosure,
     routingExecution: settings.routingExecution,
     ...(settings.aiToolsOnly !== undefined ? { aiToolsOnly: settings.aiToolsOnly } : {}),
+    ...(settings.aiRetryPolicy ? { aiRetryPolicy: settings.aiRetryPolicy } : {}),
+    ...(settings.aiTimeouts ? { aiTimeouts: settings.aiTimeouts } : {}),
+    ...(settings.aiLoop ? { aiLoop: settings.aiLoop } : {}),
     costCurrency: settings.costCurrency,
     ...(settings.costRates ? { costRates: settings.costRates } : {}),
     ...(settings.costRelabels ? { costRelabels: settings.costRelabels } : {}),

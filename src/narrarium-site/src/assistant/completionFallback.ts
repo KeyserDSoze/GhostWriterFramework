@@ -1,4 +1,4 @@
-import type { AiErrorBody } from "narrarium-engine";
+import { classifyAiFailure, type AiErrorBody } from "narrarium-engine";
 
 export interface CompletionCandidate { label: string; }
 
@@ -39,17 +39,16 @@ export class CompletionFallbackError extends Error {
   readonly failures: string[];
   /** One entry per failed candidate, in order, for callers that classify the failure. */
   readonly causes: CompletionFailureCause[];
-  /** What stopped the candidates that were not tried (the routing time was used up). */
-  readonly notes: string[];
+  /** Whether some candidate failed with a failure of the moment (the network, a timeout, 408, 429, a 5xx) that its retries did not cure: what the loop of the router starts the route again for. */
+  readonly transient: boolean;
   /** The label of each failed candidate and what its provider answered, when it answered something (in the order of `failures`): the fields a reply can show beside the sentence. */
   readonly answers: Array<{ label: string; body?: AiErrorBody }>;
-  constructor(failures: string[], causes: CompletionFailureCause[] = [], notes: string[] = [], answers: Array<{ label: string; body?: AiErrorBody }> = []) {
-    const list = failures.join("; ");
-    super(`All configured completion candidates failed: ${list}${notes.length ? `${/[.!?]$/.test(list) ? "" : "."} ${notes.join(" ")}` : ""}`);
+  constructor(failures: string[], causes: CompletionFailureCause[] = [], answers: Array<{ label: string; body?: AiErrorBody }> = [], transient = false) {
+    super(`All configured completion candidates failed: ${failures.join("; ")}`);
     this.name = "CompletionFallbackError";
     this.failures = failures;
     this.causes = causes;
-    this.notes = notes;
+    this.transient = transient;
     this.answers = answers;
   }
 }
@@ -78,25 +77,16 @@ export async function executeCompletionFallback<T extends CompletionCandidate>(i
   beforeCandidate?: (candidate: T, index: number) => void;
   resetPartial?: () => void;
   signal?: AbortSignal;
-  /** Asked before every candidate after the first: a text says that the others are not tried, and why. */
-  stopBefore?: (candidate: T, index: number) => string | undefined;
   /** What a failed candidate is reported as, when the client wrote a sentence of its own that says which candidate it is (default: the label, then what the error said). */
   describe?: (candidate: T, error: unknown) => string | undefined;
 }): Promise<string> {
   input.signal?.throwIfAborted();
   const failures: string[] = [];
   const causes: CompletionFailureCause[] = [];
-  const notes: string[] = [];
+  let transient = false;
   const answers: Array<{ label: string; body?: AiErrorBody }> = [];
   for (const [index, candidate] of input.candidates.entries()) {
     input.signal?.throwIfAborted();
-    if (index > 0) {
-      const reason = input.stopBefore?.(candidate, index);
-      if (reason) {
-        notes.push(reason);
-        break;
-      }
-    }
     input.beforeCandidate?.(candidate, index);
     input.resetPartial?.();
     try {
@@ -110,9 +100,10 @@ export async function executeCompletionFallback<T extends CompletionCandidate>(i
       const sentence = input.describe?.(candidate, error);
       failures.push(sentence !== undefined ? diagnostic(sentence, MAX_SENTENCE_CHARACTERS) : `${diagnostic(candidate.label)}: ${diagnostic(error)}`);
       causes.push(failureCause(error));
+      if (classifyAiFailure(error) === "transient") transient = true;
       const body = bodyOf(error);
       answers.push({ label: diagnostic(candidate.label), ...(body ? { body } : {}) });
     }
   }
-  throw new CompletionFallbackError(failures.length ? failures : ["no executable candidates"], causes, notes, answers);
+  throw new CompletionFallbackError(failures.length ? failures : ["no executable candidates"], causes, answers, transient);
 }

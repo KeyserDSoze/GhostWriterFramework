@@ -3,9 +3,9 @@ import { randomId } from "../util/hash.js";
 import { AiProviderError, AiReplyRejectedError, type AiProviderErrorDetails } from "./types.js";
 
 /**
- * The retry policy of the shared client (mandate §16): a failure of the moment (the network, a timeout that may not happen again, 408, 429, a 5xx) is asked again of the
- * SAME integration, after a wait, up to the policy of that integration; only then does the next integration of the route the author wrote get the request, with its own
- * policy. A permanent failure (credentials, a request the provider refuses, a capability the model does not have) is never asked again of the same integration, and a cancel
+ * The one retry policy of the shared client (mandate §16): a failure of the moment (the network, a timeout that may not happen again, 408, 429, a 5xx) is asked again of the
+ * SAME model, after a wait, as many times as the global policy says; only then does the next model of the route the author wrote get the request, with the SAME policy; and when the
+ * whole route failed, the loop (`AiLoopPolicy`) may wait and start it again from the first model. A permanent failure (credentials, a request the provider refuses, a capability the model does not have) is never asked again of the same integration, and a cancel
  * or a pause is never followed by anything. It is the one retry layer of every host: the Copilot, the autopilot, the editorial engine and the personal server ask the client,
  * and none of them repeats what the client already repeated.
  */
@@ -15,7 +15,7 @@ export type AiRetryStrategy = "fixed" | "exponential";
 
 export const AI_RETRY_STRATEGIES: readonly AiRetryStrategy[] = ["fixed", "exponential"];
 
-/** How one integration is asked again after a failure of the moment. */
+/** How one model is asked again after a failure of the moment: the same for every model of every route. */
 export interface AiRetryPolicy {
   /** The requests after the first one to the same integration: 3 makes at most 4 requests there; 0 turns the retries off. */
   retries: number;
@@ -28,24 +28,14 @@ export interface AiRetryPolicy {
   jitter: boolean;
 }
 
-/** A policy that overrides only some values: the global one of the settings, or an integration's own. What it does not say is inherited. */
+/** The policy as the settings say it: only the values it says, the others are the defaults (`DEFAULT_AI_RETRY_POLICY`). */
 export type AiRetryPolicyOverride = Partial<AiRetryPolicy>;
 
 /** The defaults of the mandate: three retries, five seconds apart, fixed. A configuration that says nothing gets them (no settings migration is needed). */
 export const DEFAULT_AI_RETRY_POLICY: Readonly<AiRetryPolicy> = Object.freeze({ retries: 3, waitMs: 5000, strategy: "fixed", maxWaitMs: 60_000, jitter: false });
 
-/** The limits of a policy: at most ten retries, and no wait longer than two minutes (the Retry-After of a provider included, unless the routing time allows more). */
+/** The limits of a policy: at most ten retries, and no wait longer than two minutes (the Retry-After of a provider included). */
 export const AI_RETRY_LIMITS: Readonly<{ maxRetries: number; maxWaitMs: number }> = Object.freeze({ maxRetries: 10, maxWaitMs: 120_000 });
-
-/** Where a value of an effective policy comes from: the defaults, the global policy of the settings, or the integration's own override. */
-export type AiRetryPolicySource = "default" | "global" | "integration";
-
-/** The policy an integration is asked with, and where each of its values comes from. */
-export interface AiEffectiveRetryPolicy extends AiRetryPolicy {
-  source: Record<keyof AiRetryPolicy, AiRetryPolicySource>;
-}
-
-const POLICY_KEYS = ["retries", "waitMs", "strategy", "maxWaitMs", "jitter"] as const;
 
 function finite(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -76,21 +66,18 @@ export function normalizeAiRetryPolicy(raw: unknown): AiRetryPolicyOverride | un
 
 /** What is wrong with a value the author typed for a policy, for a page that says it before anything is saved. */
 export interface AiRetryPolicyProblem {
-  field: keyof AiRetryPolicy | "total";
-  /** `range`: outside its limits (`min`/`max`); `whole`: not a whole number; `below-wait`: a cap shorter than the first wait; `beyond-routing-time`: the waits of every retry together do not fit the routing time. */
-  problem: "range" | "whole" | "below-wait" | "beyond-routing-time";
+  field: keyof AiRetryPolicy;
+  /** `range`: outside its limits (`min`/`max`); `whole`: not a whole number; `below-wait`: a cap shorter than the first wait. */
+  problem: "range" | "whole" | "below-wait";
   min?: number;
   max?: number;
-  /** `beyond-routing-time`: the waits of all the retries together, and the routing time (`maxTotalDurationMs`). */
-  totalWaitMs?: number;
-  routingMs?: number;
 }
 
 /**
  * The problems of a policy as the author typed it (before it is normalized): a number of retries that is not a whole number from 0 to 10, a wait outside 0–120 s, a cap shorter
- * than the first wait, and, given the routing time (`maxTotalDurationMs`), waits that together cannot fit it (the retries would be cut). Empty when there is nothing to say.
+ * than the first wait. Empty when there is nothing to say.
  */
-export function aiRetryPolicyProblems(policy: AiRetryPolicyOverride, routingMs?: number): AiRetryPolicyProblem[] {
+export function aiRetryPolicyProblems(policy: AiRetryPolicyOverride): AiRetryPolicyProblem[] {
   const problems: AiRetryPolicyProblem[] = [];
   const retries = finite(policy.retries);
   if (retries !== undefined) {
@@ -105,35 +92,15 @@ export function aiRetryPolicyProblems(policy: AiRetryPolicyOverride, routingMs?:
   if (full.strategy === "exponential" && finite(policy.maxWaitMs) !== undefined && full.maxWaitMs < full.waitMs && !problems.some((problem) => problem.field === "maxWaitMs")) {
     problems.push({ field: "maxWaitMs", problem: "below-wait", min: full.waitMs });
   }
-  if (!problems.length && routingMs !== undefined && Number.isFinite(routingMs) && routingMs > 0) {
-    let totalWaitMs = 0;
-    for (let retry = 1; retry <= full.retries; retry += 1) totalWaitMs += aiRetryWaitMs({ ...full, jitter: false }, retry);
-    if (full.retries > 0 && totalWaitMs >= routingMs) problems.push({ field: "total", problem: "beyond-routing-time", totalWaitMs, routingMs });
-  }
   return problems;
 }
 
 /**
- * The policy an integration is asked with: the defaults, then the global policy of the configuration (`AiRuntimeConfig.retryPolicy`, the settings' `aiRetryPolicy`), then the
- * integration's own (`retryPolicy`), each overriding only the values it says. The one place the client, the settings page, the safe view of a personal server and the docs read.
+ * The retry policy of a configuration: the defaults, overridden by what the global policy (`AiRuntimeConfig.retryPolicy`, the settings' `aiRetryPolicy`) says. The one place the client,
+ * the settings page, the safe view of a personal server and the docs read: there is no policy of an integration.
  */
-export function effectiveAiRetryPolicy(config: { retryPolicy?: unknown }, integration?: { retryPolicy?: unknown } | null): AiEffectiveRetryPolicy {
-  const global = normalizeAiRetryPolicy(config.retryPolicy) ?? {};
-  const own = normalizeAiRetryPolicy(integration?.retryPolicy) ?? {};
-  const policy: Record<string, unknown> = { ...DEFAULT_AI_RETRY_POLICY };
-  const source = {} as Record<keyof AiRetryPolicy, AiRetryPolicySource>;
-  for (const key of POLICY_KEYS) {
-    if (own[key] !== undefined) {
-      policy[key] = own[key];
-      source[key] = "integration";
-    } else if (global[key] !== undefined) {
-      policy[key] = global[key];
-      source[key] = "global";
-    } else {
-      source[key] = "default";
-    }
-  }
-  return { ...(policy as unknown as AiRetryPolicy), source };
+export function effectiveAiRetryPolicy(config: { retryPolicy?: unknown }): AiRetryPolicy {
+  return { ...DEFAULT_AI_RETRY_POLICY, ...(normalizeAiRetryPolicy(config.retryPolicy) ?? {}) };
 }
 
 /**
@@ -160,29 +127,97 @@ export type AiNoRetryReason =
   | "rejected"
   /** Part of the reply had been delivered to the caller while it streamed: it is not asked again (a caller whose listeners take a restart says `restartableStream`). */
   | "streamed"
-  /** The provider asked to wait (Retry-After) longer than the routing time leaves, or than the longest wait without one. */
-  | "retry-after-beyond-deadline"
-  /** The wait would end after the routing time (`maxTotalDurationMs`). */
-  | "out-of-time";
+  /** The provider asked to wait (Retry-After) longer than the longest wait the policy allows. */
+  | "retry-after-too-long";
 
 /** The wait before the next retry, or why there is none. */
-export type AiRetryWaitPlan = { waitMs: number } | { skip: Extract<AiNoRetryReason, "retry-after-beyond-deadline" | "out-of-time"> };
+export type AiRetryWaitPlan = { waitMs: number } | { skip: Extract<AiNoRetryReason, "retry-after-too-long"> };
 
 /**
- * The wait before retry `retry` of a policy: the policy's own (`aiRetryWaitMs`), never shorter than what the provider asked (`retryAfterMs`). When the routing time is known
- * (`routingLeftMs`: what is left of `maxTotalDurationMs`), a wait that would use all of it is not made (the retry could not run): `retry-after-beyond-deadline` when it is the
- * provider's wait that does not fit, `out-of-time` otherwise. Without a routing time, a Retry-After longer than `AI_RETRY_LIMITS.maxWaitMs` is not waited for either.
+ * The wait before retry `retry` of a policy: the policy's own (`aiRetryWaitMs`), never shorter than what the provider asked (`retryAfterMs`). A Retry-After longer than
+ * `AI_RETRY_LIMITS.maxWaitMs` (and than the policy's own wait) is not waited for: the model is not asked again (`retry-after-too-long`), the next one is.
  */
-export function planAiRetryWait(input: { policy: AiRetryPolicy; retry: number; retryAfterMs?: number; routingLeftMs?: number; random?: () => number }): AiRetryWaitPlan {
+export function planAiRetryWait(input: { policy: AiRetryPolicy; retry: number; retryAfterMs?: number; random?: () => number }): AiRetryWaitPlan {
   const own = aiRetryWaitMs(input.policy, input.retry, input.random);
   const asked = finite(input.retryAfterMs) !== undefined && input.retryAfterMs! > 0 ? Math.round(input.retryAfterMs!) : 0;
-  const waitMs = Math.max(own, asked);
-  if (input.routingLeftMs !== undefined) {
-    if (waitMs >= input.routingLeftMs) return { skip: asked > own ? "retry-after-beyond-deadline" : "out-of-time" };
-    return { waitMs };
+  if (asked > Math.max(own, AI_RETRY_LIMITS.maxWaitMs)) return { skip: "retry-after-too-long" };
+  return { waitMs: Math.max(own, asked) };
+}
+
+/** The most rounds a loop can be given, when it is not unlimited. */
+export const AI_LOOP_LIMITS: Readonly<{ maxRounds: number; minPauseMs: number; maxPauseMs: number }> = Object.freeze({ maxRounds: 1000, minPauseMs: 1000, maxPauseMs: 86_400_000 });
+
+/**
+ * The loop: when the whole route (every model, each with all its retries) failed with a failure of the moment, the client waits and starts the route again from the first model, round after round,
+ * until a model answers, the author stops it, or `maxRounds` rounds were made. Off: the call ends with the error of the route.
+ */
+export interface AiLoopPolicy {
+  enabled: boolean;
+  /** How many rounds the route is run in all (1 is the route once, with no loop); `null`: unlimited. */
+  maxRounds: number | null;
+  /** The pause before the second round (`fixed`), or before the second round and then growing (`exponential`), in milliseconds. */
+  pauseMs: number;
+  pauseStrategy: AiRetryStrategy;
+  /** The longest pause of the exponential strategy, in milliseconds. */
+  pauseMaxMs: number;
+}
+
+/** The loop is off unless the author turns it on; once on, it pauses a minute (fixed), with no round limit. */
+export const DEFAULT_AI_LOOP_POLICY: Readonly<AiLoopPolicy> = Object.freeze({ enabled: false, maxRounds: null, pauseMs: 60_000, pauseStrategy: "fixed", pauseMaxMs: 900_000 });
+
+/** The loop as the settings say it (`maxRounds: null` is unlimited, a missing value is the default), with the valid fields only; `undefined` when nothing valid is there. */
+export function normalizeAiLoopPolicy(raw: unknown): AiLoopPolicy | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const source = raw as Record<string, unknown>;
+  const output: AiLoopPolicy = { ...DEFAULT_AI_LOOP_POLICY };
+  let seen = false;
+  if (typeof source.enabled === "boolean") {
+    output.enabled = source.enabled;
+    seen = true;
   }
-  if (asked > Math.max(own, AI_RETRY_LIMITS.maxWaitMs)) return { skip: "retry-after-beyond-deadline" };
-  return { waitMs };
+  if (source.maxRounds === null) {
+    output.maxRounds = null;
+    seen = true;
+  } else if (finite(source.maxRounds) !== undefined) {
+    output.maxRounds = clampWhole(source.maxRounds as number, 1, AI_LOOP_LIMITS.maxRounds);
+    seen = true;
+  }
+  const pauseMs = finite(source.pauseMs);
+  if (pauseMs !== undefined) {
+    output.pauseMs = clampWhole(pauseMs, AI_LOOP_LIMITS.minPauseMs, AI_LOOP_LIMITS.maxPauseMs);
+    seen = true;
+  }
+  if (source.pauseStrategy === "fixed" || source.pauseStrategy === "exponential") {
+    output.pauseStrategy = source.pauseStrategy;
+    seen = true;
+  }
+  const pauseMaxMs = finite(source.pauseMaxMs);
+  if (pauseMaxMs !== undefined) {
+    output.pauseMaxMs = clampWhole(pauseMaxMs, AI_LOOP_LIMITS.minPauseMs, AI_LOOP_LIMITS.maxPauseMs);
+    seen = true;
+  }
+  return seen ? output : undefined;
+}
+
+/** The pause before round `round` (from 2) of a loop, in milliseconds: `pauseMs` every time for `fixed`; `pauseMs · 2^(round-2)` up to `pauseMaxMs` for `exponential`. */
+export function aiLoopPauseMs(policy: Pick<AiLoopPolicy, "pauseMs" | "pauseStrategy" | "pauseMaxMs">, round: number): number {
+  const base = Math.max(0, policy.pauseMs);
+  if (policy.pauseStrategy !== "exponential") return base;
+  return Math.min(Math.max(base, policy.pauseMaxMs), base * 2 ** Math.max(0, round - 2));
+}
+
+/** A pause before the route is started again is about to begin: what a host shows («all the models failed: next round in 60 s») and keeps. Never a word of the provider. */
+export interface AiLoopNotice {
+  requestId: string;
+  label: string;
+  capability: string;
+  /** The round that just failed (from 1), and how many there may be (`null`: unlimited). */
+  round: number;
+  of: number | null;
+  /** The pause before the next round, in milliseconds. */
+  waitMs: number;
+  /** Why the last model failed: see `aiFailureReason`. */
+  reason: string;
 }
 
 /** What a failure of an attempt is to the retry policy: of the moment (`transient`), not (`permanent`), a reply the client refused (`rejected`), or a cancel (`cancelled`). */
@@ -198,7 +233,7 @@ function statusOf(error: unknown): number | undefined {
 /**
  * How the retry policy reads a failure. A cancel (an `AbortError`) is `cancelled`. A reply the client refused (`AiReplyRejectedError`) is `rejected`. By status: 408, 429 and
  * every 5xx but 501 and 505 are `transient`; any other status is `permanent`. Without a status: a timeout of the start or of the silence of a stream is `transient`, one of the
- * routing time or of the four hours no request may pass is `permanent`; a reply that the output limit cut is `permanent`; a failure the client marks `transient` (the network, a
+ * four hours no request may pass is `permanent`; a reply that the output limit cut is `permanent`; a failure the client marks `transient` (the network, a
  * stream that stopped, a reply that could not be read) is `transient`; anything else is `permanent` (an empty reply depends on the prompt, not on the moment).
  */
 export function classifyAiFailure(error: unknown): AiFailureClass {
@@ -214,8 +249,7 @@ export function classifyAiFailure(error: unknown): AiFailureClass {
   if (!source) return "permanent";
   if (source.truncated === true) return "permanent";
   if (source.timedOut === true) {
-    const phase = source.timeout?.phase;
-    return source.timeout?.routing === true || phase === "total" ? "permanent" : "transient";
+    return source.timeout?.phase === "total" ? "permanent" : "transient";
   }
   if (source.transient === true) return "transient";
   const name = (error as { name?: unknown }).name;
@@ -268,8 +302,8 @@ export interface AiRetryNotice {
   reason: string;
 }
 
-/** Why an attempt of a call is made: the first of the call, a retry of the same candidate, the first of a fallback, or the same candidate asked again with a repaired request. */
-export type AiAttemptCause = "first" | "retry" | "fallback" | "repair";
+/** Why an attempt of a call is made: the first of the call, a retry of the same candidate, the first of a fallback, the same candidate asked again with a repaired request, or the first of a new round of the loop. */
+export type AiAttemptCause = "first" | "retry" | "fallback" | "repair" | "loop";
 
 /** One request of a chain that failed, as the typed error of an exhausted chain lists it. */
 export interface AiChainAttempt {
@@ -287,6 +321,8 @@ export interface AiChainAttempt {
   reason: string;
   /** The wait before this request, when it was a retry. */
   waitedMs?: number;
+  /** The round of the loop this request belongs to, from 1 (the route is started again after every pause of the loop). */
+  round: number;
   durationMs: number;
 }
 
@@ -425,12 +461,11 @@ function retryAfterOf(error: unknown): number | undefined {
 
 /**
  * The same policy for a request that does not go through the chat client (an image, a voice): `run(attempt)` is called, and called again after a failure of the moment
- * (`classifyAiFailure`) as the policy allows, after the wait it says (never shorter than a `Retry-After` the error carries, and none that would pass `deadlineMs` from the start).
+ * (`classifyAiFailure`) as the policy allows, after the wait it says (never shorter than a `Retry-After` the error carries).
  * A permanent failure, a refused reply, or the last failure is thrown as it is (the caller's fallback goes on to its next candidate); an abort of `signal` ends a wait at once.
  */
-export async function retryWithPolicy<T>(run: (attempt: number) => Promise<T>, options: { policy: AiRetryPolicy; signal?: AbortSignal; clock?: AiRetryClock; deadlineMs?: number; onRetry?: (notice: AiPolicyRetryNotice) => void }): Promise<T> {
+export async function retryWithPolicy<T>(run: (attempt: number) => Promise<T>, options: { policy: AiRetryPolicy; signal?: AbortSignal; clock?: AiRetryClock; onRetry?: (notice: AiPolicyRetryNotice) => void }): Promise<T> {
   const clock = options.clock ?? SYSTEM_AI_RETRY_CLOCK;
-  const started = clock.now();
   for (let attempt = 1; ; attempt += 1) {
     options.signal?.throwIfAborted();
     try {
@@ -439,8 +474,7 @@ export async function retryWithPolicy<T>(run: (attempt: number) => Promise<T>, o
       if (options.signal?.aborted) throw options.signal.reason instanceof Error ? options.signal.reason : abortError();
       const retry = attempt;
       if (classifyAiFailure(error) !== "transient" || retry > options.policy.retries) throw error;
-      const left = options.deadlineMs !== undefined ? options.deadlineMs - (clock.now() - started) : undefined;
-      const plan = planAiRetryWait({ policy: options.policy, retry, retryAfterMs: retryAfterOf(error), routingLeftMs: left, random: clock.random });
+      const plan = planAiRetryWait({ policy: options.policy, retry, retryAfterMs: retryAfterOf(error), random: clock.random });
       if ("skip" in plan) throw error;
       try {
         options.onRetry?.({ retry, of: options.policy.retries, waitMs: plan.waitMs, reason: aiFailureReason(error) });

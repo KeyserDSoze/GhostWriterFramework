@@ -3375,7 +3375,7 @@ export function AssistantPanel() {
                 ) : (
                   <>
                     <Button size="sm" onClick={() => raiseRoutingLimitAndSend(message)} disabled={busy}>{t("autopilot.failure.routingLimit.raiseAndSend", { value: routingLimitValue(message.action.key, message.action.to) })}</Button>
-                    <Button asChild size="sm" variant="outline"><Link to="/app/settings/ai-router#routing-options">{t("autopilot.failure.routingLimit.open")}</Link></Button>
+                    <Button asChild size="sm" variant="outline"><Link to="/app/settings/ai-router#timeouts-retries-fallback">{t("autopilot.failure.routingLimit.open")}</Link></Button>
                     <p className="w-full text-xs text-muted-foreground">{t("autopilot.failure.routingLimit.raiseHint", { from: routingLimitValue(message.action.key, message.action.from) })}</p>
                   </>
                 )}

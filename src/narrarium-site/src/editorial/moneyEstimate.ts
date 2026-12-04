@@ -15,6 +15,7 @@ import {
   type EstimateModel,
   type OutlineChapterEntry,
 } from "narrarium-engine";
+import type { EditorialCostEstimate, EditorialRoleEstimate } from "narrarium-engine";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
 
 /**
@@ -88,4 +89,17 @@ export function editorialEstimateSizes(config: Pick<EditorialRunConfig, "preset"
     ...(contextChars !== undefined ? { contextChars } : {}),
     auditWindows: payload === "synopsis" ? synopsisAuditWindowCount(book.entries.length) : 1,
   };
+}
+
+/** The tokens as the estimate says them to a person: «about 10k» from ten thousand, one decimal below, whole numbers under a thousand. */
+export function approximateTokens(tokens: number, locale = "en"): string {
+  const value = Math.max(0, tokens);
+  if (value < 1_000) return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.round(value / 10) * 10);
+  const thousands = value / 1_000;
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: thousands >= 10 ? 0 : 1 }).format(thousands)}k`;
+}
+
+/** The kinds of participant of the run that make calls, each with what it reads (the engine's `EditorialRoleEstimate`), in the order of the run: what the launcher says before the run starts. */
+export function editorialReadsLines(estimate: Pick<EditorialCostEstimate, "roles">): EditorialRoleEstimate[] {
+  return estimate.roles.filter((entry) => entry.participants > 0 && entry.calls.max > 0 && entry.role !== "research");
 }

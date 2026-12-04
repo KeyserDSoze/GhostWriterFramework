@@ -112,12 +112,15 @@ test("a model on the Responses API is asked at the address built from its integr
   expect([...starts.values()].some((values) => new Set(values).size >= 2), "one reply was seen at two moments: its JSON grew").toBe(true);
 
   // What the run counted: the tokens the provider reported for every call, and what they cost at the price of the model (the 20 tokens of reasoning are inside the 50 of the output).
-  expect(facts?.stats?.aiCalls).toBe(run.a.requests);
-  expect(facts?.stats?.inputTokens).toBe(100 * run.a.requests);
-  expect(facts?.stats?.outputTokens).toBe(50 * run.a.requests);
+  // The calls of the book memory (an update after each approved chapter) are kept in the memory's own log and limits, not in the run's statistics: the run counts the others.
+  const counted = run.a.requests - run.a.calls.filter((call) => call.tool === "book_memory_patch").length;
+  expect(counted).toBeGreaterThanOrEqual(4);
+  expect(facts?.stats?.aiCalls).toBe(counted);
+  expect(facts?.stats?.inputTokens).toBe(100 * counted);
+  expect(facts?.stats?.outputTokens).toBe(50 * counted);
   expect(facts?.stats?.usageUnknownCalls ?? 0).toBe(0);
   expect(facts?.stats?.costUnknownCalls ?? 0).toBe(0);
-  expect(facts?.stats?.cost).toBeCloseTo(run.a.requests * (100 / 1e6 * PRICE.inputPerMTok + 50 / 1e6 * PRICE.outputPerMTok), 9);
+  expect(facts?.stats?.cost).toBeCloseTo(counted * (100 / 1e6 * PRICE.inputPerMTok + 50 / 1e6 * PRICE.outputPerMTok), 9);
 });
 
 test("the address that a model has of its own is used exactly as it was written, with the key of its integration, and the trail of a failure says its host and its path, never its query", async ({ page }) => {

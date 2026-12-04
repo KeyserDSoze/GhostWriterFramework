@@ -6,7 +6,13 @@ The rules live once in the engine's client (`packages/engine/src/ai/retry.ts`, `
 
 ## The policy
 
-A failure of the moment is asked again of the **same integration**, after a wait, as its retry policy says. Only then does the next candidate of the route the author wrote get the request, with its own policy.
+There is **one** policy, global, set in the AI Router (Settings → AI Router → **Timeouts, retries and fallback**), the same for every model of every route. In order:
+
+1. The first model of the route is asked. A failure of the moment is asked again of the **same model**, after a wait, as many times as `retries` says.
+2. Then the next model of the route gets the **same** retries and waits, and so on to the end of the route. A refusal (credentials, an invalid request) goes to the next model at once.
+3. When the **whole route** failed with failures of the moment and the **loop** is on, the client waits the pause of the loop and starts again from the first model, until a model answers, the caller stops it, or `maxRounds` rounds were made.
+
+There is no limit of time for a whole call: it follows the router to the end. The only other bound is the four hours (`TOTAL_REQUEST_CAP_MS`) that one attempt may last against requests that hang for good: it is not configurable.
 
 | Value | Default | Limits | Meaning |
 |---|---|---|---|
@@ -17,10 +23,22 @@ A failure of the moment is asked again of the **same integration**, after a wait
 | `jitter` | `false` | | Each wait moves by up to a quarter either way, so that clients that failed together do not come back together. |
 
 - `DEFAULT_AI_RETRY_POLICY` and `AI_RETRY_LIMITS` hold these numbers. A configuration that says nothing gets the defaults, so no settings migration is needed.
-- **Where it is set.** The global policy is `aiRetryPolicy` in the app settings (`AiRuntimeConfig.retryPolicy` for the engine). An integration may override some of the values with its own `retryPolicy`, whether it is a primary or a fallback. `effectiveAiRetryPolicy(config, integration)` resolves the policy one value at a time and says where each value comes from (`default`, `global`, `integration`).
-- **In the app.** AI Router → routing options → **Retries before the fallback**: retries, wait, strategy, longest wait, jitter, **Reset to defaults**. It warns when the waits cannot fit the total routing time (`aiRetryPolicyProblems`, problem `beyond-routing-time`). Each integration of AI Integrations has **A retry policy of its own**: off, it inherits the AI Router's policy; on, the values written there win for that integration.
+- **Where it is set.** `aiRetryPolicy` in the app settings (`AiRuntimeConfig.retryPolicy` for the engine). There is no policy of an integration. `effectiveAiRetryPolicy(config)` gives the defaults overridden by what the configuration says.
+- **In the app.** AI Router → **Timeouts, retries and fallback**: retries, wait, strategy, longest wait, jitter, **Reset to defaults** (`aiRetryPolicyProblems` says what is out of its limits). The integrations have no timeout and no retry field.
 - **Normalisation.** `normalizeAiRetryPolicy` keeps only valid values: whole numbers clamped to the limits, a known strategy, a boolean jitter. Anything else is dropped, so the value is inherited.
-- **On the personal server.** The policy travels with the AI configuration the app sends (`pickAiRuntimeConfig` keeps `retryPolicy` and each integration's override), and the server's runs use the same client.
+- **On the personal server.** The policy travels with the AI configuration the app sends (`pickAiRuntimeConfig` keeps `retryPolicy`, `timeouts` and `loop`), and the server's runs use the same client.
+
+## Timeouts
+
+Two timeouts, global like the policy and applied to every attempt of every model, whatever its integration: `aiTimeouts` in the settings (`AiRuntimeConfig.timeouts`, `AiTimeouts`): `startMs` (how long the provider has to begin answering: the connection and the first byte; 30 s to 1 h, default 10 min) and `idleMs` (the longest silence between two pieces of a streamed reply; 30 s to 1 h, default 10 min). A call has no total time.
+
+## The loop
+
+`aiLoop` in the settings (`AiRuntimeConfig.loop`, `AiLoopPolicy`): `{ enabled, maxRounds, pauseMs, pauseStrategy, pauseMaxMs }`. Off unless `enabled`. `maxRounds` is the rounds in all (`null`: unlimited); the pause before round *n* is `pauseMs` (`fixed`) or `pauseMs · 2^(n−2)` up to `pauseMaxMs` (`exponential`, `aiLoopPauseMs`). Only a route that failed with a failure of the moment loops; a refusal, a reply cut by the output limit, a reply the client refused and a cancel never do. «Stop» ends a pause at once. The hook `onLoop` (`AiLoopNotice`) says the round that failed and the pause before the next. Every request of the log says its `round`, and the first of a round after the first has `cause: "loop"`. The autopilot has no waiting setting of its own: it uses this one.
+
+## A reply cut by the output limit
+
+`finish_reason: length` is **not** a failure of the moment: asking the same model the same way would end the same way. The client throws `AiOutputTruncatedError` (`modelName`, `tokensUsed`, `finishReason`, `truncated: true`): it does not use the retry budget, is not sent to the next model and does not loop. The call may say `onTruncated: "next-model"` to go on to the next model as for any other failure; the default is `"fail"`, so that the caller can ask again with less.
 
 ## What is retried
 
@@ -29,7 +47,7 @@ A failure of the moment is asked again of the **same integration**, after a wait
 | Class | Failures | What happens |
 |---|---|---|
 | `transient` | HTTP 408, 429 and every 5xx except 501 and 505; a timeout of the start or of the silence of a stream; a failure the client marks `transient` (the network, a stream that stopped, a reply that could not be read); a connection the SDK or `fetch` could not make | Asked again of the same integration, as its policy allows. |
-| `permanent` | Any other status (400, 401, 403, 404, 422…); a reply cut by its output limit; a timeout of the routing time or of the total time of a request; an empty reply; anything unclassified | Never asked again of the same integration. The next candidate of the route gets it. |
+| `permanent` | Any other status (400, 401, 403, 404, 422…); a reply cut by its output limit; a timeout of the total time of a request (four hours); an empty reply; anything unclassified | Never asked again of the same integration. The next candidate of the route gets it. |
 | `rejected` | A reply the client refused (`AiReplyRejectedError`) | Never a technical retry: repairing it is the caller's work (`cause: "repair"`). |
 | `cancelled` | An abort: the author's Stop, a pause, a cancel | Nothing follows: no retry, no fallback. |
 
@@ -39,8 +57,7 @@ A permanent failure goes to the next integration because the author configured t
 
 - `aiRetryWaitMs(policy, retry)`: `waitMs` for `fixed`; `waitMs · 2^(retry−1)` up to `maxWaitMs` for `exponential`; with `jitter`, a factor between 0.75 and 1.25.
 - `planAiRetryWait` never waits less than the provider's `Retry-After` (`retryAfterMs`).
-- The first attempt of a call is never cut. Retries and fallbacks are bounded by the routing time (`maxTotalDurationMs` of the routing options): a wait that would use all of what is left is not made.
-- Without a routing time, a `Retry-After` longer than 120 s (`AI_RETRY_LIMITS.maxWaitMs`) is not waited for.
+- A `Retry-After` longer than 120 s (`AI_RETRY_LIMITS.maxWaitMs`) is not waited for: the model is not asked again (`retry-after-too-long`) and the next one is.
 
 ### Why a candidate is not asked again
 
@@ -53,16 +70,15 @@ Every failed attempt that its candidate does not repeat says why (`noRetry`, `Ai
 | `permanent` | The failure is not of the moment. |
 | `rejected` | The client refused the reply. |
 | `streamed` | Part of the reply had already reached the caller (`onText`, `onStructuredText`). A caller whose listeners can take a restart says `restartableStream: true`, and then the text so far is replaced, never added to. |
-| `retry-after-beyond-deadline` | The provider asked to wait longer than the routing time leaves (or longer than 120 s without one). |
-| `out-of-time` | The wait would end after the routing time. |
+| `retry-after-too-long` | The provider asked to wait longer than 120 s. |
 
 ## When every candidate failed
 
-When every integration of the route was asked, and asked again as its policy allows, the client throws the **last** provider error of the chain, keeping its class and everything it says, marked with `chainExhausted: true`, `attempts` (every request, `AiChainAttempt`) and `requestId` (`markAiChainExhausted`). `isAiChainExhausted(error)` and `error instanceof AiChainExhaustedError` recognise it, also after it crossed a boundary such as the personal server. A refused reply, a cut reply and a cancel are never marked: the first two are the caller's to repair, the last one is the author's.
+When every model of the route was asked, and asked again as the policy allows (and the loop, when on, was used up), the client throws the **last** provider error of the chain, keeping its class and everything it says (its message ends with the attempt log: every request with its round, model, reason and wait), marked with `chainExhausted: true`, `attempts` (every request, `AiChainAttempt`) and `requestId` (`markAiChainExhausted`). `isAiChainExhausted(error)` and `error instanceof AiChainExhaustedError` recognise it, also after it crossed a boundary such as the personal server. A refused reply, a cut reply and a cancel are never marked: the first two are the caller's to repair, the last one is the author's.
 
 What each host does with it:
 
-- **The autopilot** pauses in a recoverable state: run-ended code and `lastError.code` `aiExhausted`. The step keeps the replies it already saved, and **Resume** goes on from the call that failed (see [Checkpoints](checkpoints.md)). With «Retry later» on (`options.longRetry`, see [Autopilot spec](autopilot-spec.md#retries)), a transient failure waits for it instead.
+- **The autopilot** pauses in a recoverable state: run-ended code and `lastError.code` `aiExhausted`. The step keeps the replies it already saved, and **Resume** goes on from the call that failed (see [Checkpoints](checkpoints.md)). With the loop of the AI Router on, a transient failure of the whole route waits and starts again instead (see *The loop*); the autopilot has no waiting setting of its own.
 - **An editorial run** waits for the agent: status `awaiting_agent`, stop code `agent_unavailable`. It is never failed for it; driving it again (or `resumeEditorialRun`) asks only that participant again.
 - **The Copilot** shows the error to the author.
 
@@ -86,7 +102,7 @@ Every call carries a logical request id, the same on every attempt of the call (
 - **The id.** `resolveAiRequestId`: the id the trace gives (when it is safe for a file name), else `aiRequestIdOf(requestKey)` (`req_` and 16 hex digits, the same for the same key in every host, so that a resumed request keeps its id), else a new one.
 - **Each attempt** (`onAttempt`, `onAttemptEnd`, and the records of the calls) carries:
   - `requestId`;
-  - `cause`: `first`, `retry`, `fallback` or `repair`;
+  - `cause`: `first`, `retry`, `fallback`, `repair` or `loop`; `round`: the round of the loop, from 1;
   - `candidateAttempt`: which request to this candidate it is, from 1;
   - for a retry, `retry: { number, of, reason, waitedMs, after }`;
   - for a failure, `failure` (the class above), `retryWaitMs` when the candidate is asked again, `noRetry` when it is not;
@@ -121,7 +137,7 @@ In the app the AI Router shows `brainstormer`, `ghostwriter`, `provocateurs`, `g
 
 ## FAQ
 
-**Why does a failing model take 15 seconds before the fallback answers?** The default policy asks the same integration three more times, five seconds apart. Lower `retries` or `waitMs` in **Retries before the fallback**, or give the integration a policy of its own.
+**Why does a failing model take 15 seconds before the fallback answers?** The default policy asks the same model three more times, five seconds apart. Lower the **Number of retries** or the wait in **Timeouts, retries and fallback**.
 
 **A 401 is not retried. Is that a bug?** No. Credentials, invalid requests and capabilities a model does not have are permanent: the same integration would refuse again, so the next one of the route is asked at once.
 

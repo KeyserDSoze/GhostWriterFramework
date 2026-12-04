@@ -13,8 +13,8 @@ vi.mock("openai", () => {
 import { generateAssetImage } from "@/assets/assetImages";
 import { useLlmDebugStore } from "@/debug/llmDebugStore";
 
-function integration(id: string, model: string, timeout = 5): AIIntegration {
-  return { id, name: id, provider: "openai", apiKey: "key", requestTimeoutMs: timeout, modelImageGeneration: model, chatModels: [] };
+function integration(id: string, model: string): AIIntegration {
+  return { id, name: id, provider: "openai", apiKey: "key", modelImageGeneration: model, chatModels: [] };
 }
 
 /** The route of the images, each candidate asked once unless the test gives a policy of its own: the deadline of one request and the fallback are the subject here. */
@@ -26,6 +26,7 @@ function settings(retryPolicy: AppSettings["aiRetryPolicy"] = { retries: 0 }): A
     aiIntegrations: [primary, fallback],
     taskRouting: { image: { primary: { integrationId: primary.id, model: primary.modelImageGeneration! }, fallbacks: [{ integrationId: fallback.id, model: fallback.modelImageGeneration! }] } },
     aiRetryPolicy: retryPolicy,
+    aiTimeouts: { startMs: 5 },
   };
 }
 
@@ -86,17 +87,4 @@ describe("image provider timeouts", () => {
     expect(imageGenerate).toHaveBeenCalledTimes(1);
   });
 
-  it("applies one operation-wide deadline to image fallbacks", async () => {
-    vi.useFakeTimers();
-    imageGenerate.mockImplementation((_request, options) => new Promise((_resolve, reject) => {
-      options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
-    }));
-    const limited = { ...settings(), routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxTotalDurationMs: 5 } };
-    const pending = generateAssetImage({ settings: limited, prompt: "prompt", orientation: "portrait", accountScope: null });
-    const assertion = expect(pending).rejects.toMatchObject({ name: "RoutingExecutionBudgetError" });
-    await vi.advanceTimersByTimeAsync(5);
-    await assertion;
-    expect(imageGenerate).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
-  });
 });

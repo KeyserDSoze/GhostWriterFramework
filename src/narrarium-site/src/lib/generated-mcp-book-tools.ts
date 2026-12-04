@@ -245,7 +245,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "autopilot_status",
     "permission": "read",
     "title": "Autopilot status",
-    "description": "Says what the book's autopilot is doing: running, paused or waiting for the author, where it is (phase, progress), the question it waits an answer to (with the id that autopilot_answer needs), a pause that waits, a failed step it waits to try again (retry), its limits and rules, \"Retry later\" (longRetry), and its last error. Look here before you steer it.",
+    "description": "Says what the book's autopilot is doing: running, paused or waiting for the author, where it is (phase, progress), the question it waits an answer to (with the id that autopilot_answer needs), a pause that waits, a failed step it waits to try again (retry), its limits and rules, and its last error. Look here before you steer it.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -559,6 +559,27 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "limit",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "book_memory",
+    "permission": "read",
+    "title": "Read the book memory",
+    "description": "Reads the memory of the BOOK: the compact, machine-kept state of its facts (premise, characters as they are now, open threads, established facts, timeline, style rules, locked decisions), each entry with its sources. It is not the description of the book (the author's) nor the register of ideas and decisions (read_memory). Without `chapter` it is the author's view (everything now, secrets included, marked with the chapter from which a reader may know them); with `chapter` it is what a reader knows at the end of that chapter, and no secret before its known_from / reveal_in. `size`: compact (about 2 000 tokens, default) or extended.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "size",
+        "required": false
+      },
+      {
+        "name": "chapter",
         "required": false
       }
     ]
@@ -1661,7 +1682,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "autopilot_retry_now",
     "permission": "run",
     "title": "Retry the failed step now",
-    "description": "When the autopilot waits to try a failed step again (a quick retry, or a wait of \"Retry later\" after a provider failure that lasted), ends the wait so that it tries at once, as the app's Retry now does. It uses up nothing: the retries and the cycles already made stay counted. Answers the autopilot's status with `skipped`: false when it was not waiting, and nothing happened.",
+    "description": "When the autopilot waits to try a failed step again (a quick retry), ends the wait so that it tries at once, as the app's Retry now does. It uses up nothing: the retries and the cycles already made stay counted. Answers the autopilot's status with `skipped`: false when it was not waiting, and nothing happened.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,

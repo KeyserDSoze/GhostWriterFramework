@@ -312,6 +312,8 @@ export class BookRegistry {
         hostLabel: publicLabel(this.data.config.label),
         hostId: this.data.config.serverId,
         defaultPublish: DEFAULT_PUBLISH,
+        // The memory of the book is kept up to date after the events of a run: always on, it has no switch.
+        bookMemory: true,
         ...this.options.autopilot,
         // The records of the AI calls of its runs. The engine asks for the store when a run starts, so the owner's switch holds for the next run (a run that is going on is stopped by the store itself,
         // which asks the switch at every write); the secrets come from memory, a server has no accounts, and the budget is the server's, not the browser's.

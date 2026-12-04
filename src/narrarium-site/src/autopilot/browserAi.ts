@@ -23,7 +23,7 @@ import { cachedSaving } from "@/costs/cacheSavings";
 import { useCostsStore } from "@/costs/costsStore";
 import { recordUsage } from "@/costs/recordUsage";
 import { ownCallTask } from "@/costs/usageTasks";
-import { inputOfLearning, rememberLearnedModel } from "@/autopilot/learnedModels";
+import { inputOfLearning, rememberLearnedContextTier, rememberLearnedModel } from "@/autopilot/learnedModels";
 import { flattenLlmContent, useLlmDebugStore } from "@/debug/llmDebugStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { ForcedToolDefinition } from "@/assistant/llm";
@@ -92,9 +92,10 @@ function openDebugEntry(attempt: FetchAiAttempt, structured: boolean, route?: Br
     toolsOnly: attempt.toolsOnly,
     ...(attempt.thinking ? { thinking: attempt.thinking } : {}),
     ...(attempt.thinkingWhy ? { thinkingWhy: attempt.thinkingWhy } : {}),
+    ...(attempt.tier ? { tier: { tier: attempt.tier.tier, why: attempt.tier.why, reduced: attempt.tier.reduced } } : {}),
     ...(attempt.reasoningParameter ? { reasoningParameter: attempt.reasoningParameter } : {}),
     ...(skipped.length ? { skipped } : {}),
-    timeouts: { startMs: attempt.timeouts.startMs, idleMs: attempt.timeouts.idleMs, capMs: attempt.timeouts.capMs, ...(attempt.timeouts.raised ? { raisedFrom: attempt.timeouts.raised.from } : {}) },
+    timeouts: { startMs: attempt.timeouts.startMs, idleMs: attempt.timeouts.idleMs, capMs: attempt.timeouts.capMs },
   });
 }
 
@@ -230,7 +231,10 @@ export function createBrowserAi(options: BrowserAiOptions = {}): AiPort {
           },
           // A provider that refuses a thinking level because the request carries tools teaches the model's flag: kept in the settings of this browser, and said (a run says it as an event first, and the
           // page keeps it once). The next call reads the settings, so it needs no memory of its own.
-          onLearned: (learning) => { if (learning.kind !== "prompt-caching") rememberLearnedModel(inputOfLearning(learning), { announce: true }); },
+          onLearned: (learning) => {
+            if (learning.kind === "context-tier") rememberLearnedContextTier(learning);
+            else if (learning.kind !== "prompt-caching") rememberLearnedModel(inputOfLearning(learning), { announce: true });
+          },
           memory: pageMemory,
           // The author refusing cancels the call (an AbortError: the run pauses); the engine only asks when the policy requires it.
           acknowledgeFallback: (from, to) => {

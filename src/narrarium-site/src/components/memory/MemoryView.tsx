@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { BrainCircuit, ChevronLeft, ChevronRight, Download, Loader2, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { IDEA_ROLES, IDEAS_ARCHIVE_FILE, IDEAS_JOURNAL_FILE } from "narrarium-engine";
 import "@/i18n/memory";
@@ -297,6 +298,7 @@ export function MemoryView({ book, branch, refreshKey = "", language, onOpenRun,
         <div className="min-w-0 space-y-1">
           <h2 id={`${id}-title`} className="flex items-center gap-2 text-lg font-semibold"><BrainCircuit className="h-5 w-5 text-primary" aria-hidden="true" />{t("editorialMemory.title")}</h2>
           <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialMemory.intro")}</p>
+          <Link to={`/app/books/${encodeURIComponent(book.id)}/memory`} data-book-memory-link="" className="inline-flex min-h-9 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11"><BrainCircuit className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.bookMemoryLink")}</Link>
         </div>
         <Button type="button" size="sm" variant="outline" className="sm:shrink-0" disabled={loading} onClick={() => { setOutcome(null); void load(); }}>
           {loading && snapshot ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />}{t("editorialMemory.refresh")}

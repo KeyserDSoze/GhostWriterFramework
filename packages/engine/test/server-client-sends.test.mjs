@@ -33,7 +33,7 @@ const REVIEW = {
 };
 const START = {
   brief: { idea: "A lighthouse keeper." },
-  options: { pauseAfterEachChapter: false, longRetry: { everyMinutes: 15, cycles: 3 }, resumeAfterRestart: true, review: REVIEW },
+  options: { pauseAfterEachChapter: false, resumeAfterRestart: true, review: REVIEW },
   limits: { steps: 2, chapters: 1 },
   force: true,
   editorial: { runs: ["run-1"] },
@@ -47,9 +47,9 @@ const QUALITY = { requestId: "quality-2", action: "override", revision: 4, conte
 const CALLS = [
   ["startAutopilot with every option", (api) => api.startAutopilot("b", START), "POST", "/api/v1/books/b/autopilot/start", START],
   ["a plain startAutopilot", (api) => api.startAutopilot("b"), "POST", "/api/v1/books/b/autopilot/start", {}],
-  ["configureAutopilot", (api) => api.configureAutopilot("b", { options: { longRetry: null, resumeAfterRestart: false, review: { bookRound: "apply", readersTarget: 7 } } }), "POST", "/api/v1/books/b/autopilot/configure", { options: { longRetry: null, resumeAfterRestart: false, review: { bookRound: "apply", readersTarget: 7 } } }],
-  ["updateAutopilotOptions", (api) => api.updateAutopilotOptions("b", { longRetry: { everyMinutes: 60, cycles: "unlimited" }, resumeAfterRestart: true }), "PUT", "/api/v1/books/b/autopilot/options", { longRetry: { everyMinutes: 60, cycles: "unlimited" }, resumeAfterRestart: true }],
-  ["updateOptions", (api) => api.updateOptions("b", { longRetry: null }), "PUT", "/api/v1/books/b/autopilot/options", { longRetry: null }],
+  ["configureAutopilot", (api) => api.configureAutopilot("b", { options: { resumeAfterRestart: false, review: { bookRound: "apply", readersTarget: 7 } } }), "POST", "/api/v1/books/b/autopilot/configure", { options: { resumeAfterRestart: false, review: { bookRound: "apply", readersTarget: 7 } } }],
+  ["updateAutopilotOptions", (api) => api.updateAutopilotOptions("b", { resumeAfterRestart: true }), "PUT", "/api/v1/books/b/autopilot/options", { resumeAfterRestart: true }],
+  ["updateOptions", (api) => api.updateOptions("b", { resumeAfterRestart: false }), "PUT", "/api/v1/books/b/autopilot/options", { resumeAfterRestart: false }],
   ["acknowledgeAutopilotPlanningGate", (api) => api.acknowledgeAutopilotPlanningGate("b", GATE), "POST", "/api/v1/books/b/autopilot/planning/acknowledge", GATE],
   ["continueAutopilotQualityReview", (api) => api.continueAutopilotQualityReview("b", QUALITY), "POST", "/api/v1/books/b/autopilot/review/continue", QUALITY],
   ["reviseChapters for a change of the Synopsis", (api) => api.reviseChapters("b", { reason: "outline-change", chapters: [{ number: 2, mode: "follow" }] }), "POST", "/api/v1/books/b/autopilot/campaign", { reason: "outline-change", chapters: [{ number: 2, mode: "follow" }] }],

@@ -27,6 +27,8 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { AutopilotFeed } from "@/components/autopilot/AutopilotFeed";
 import { useBandModel } from "@/components/autopilot/AutopilotControlBand";
 import { CampaignChip, FrozenChangesChip, HostChip, NextStepLine, ProgressBars, StatusMessage, StatusPill, StepNow } from "@/components/autopilot/band/parts";
+import { DotsStrip } from "@/components/autopilot/progress/ProgressDots";
+import { useProgressDots } from "@/autopilot/useProgressDots";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
 import { QuickCommands } from "@/components/autopilot/QuickCommands";
 import { ProfileProblemsNotice, RunErrorNotice } from "@/components/autopilot/StopNotices";
@@ -311,6 +313,7 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
   const view = useBookAutopilotView(bookId);
   const bookName = useSettingsStore((state) => state.settings.books.find((book) => book.id === bookId)?.name);
   const model = useBandModel(bookId);
+  const dots = useProgressDots(bookId, { status: model?.status });
   const pageHref = `/app/books/${encodeURIComponent(bookId)}/autopilot`;
   const summary = model?.summary ?? null;
   // A run that waits for the author without a question has a profile file with problems; one that ended with an error says why.
@@ -331,6 +334,7 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
       {model && <FollowActions bookId={bookId} />}
       {text && model?.running && !model.wait && <StreamLines bookId={bookId} />}
       {model && !compact && <ProgressBars summary={model.summary} scenes={false} context={t("autopilot.dockTitle")} />}
+      {model && !compact && dots && <DotsStrip dots={dots} />}
       {text && <LastDone bookId={bookId} />}
       {announce && <LiveAnnouncer bookIds={[bookId]} />}
       {profileStop && <ProfileProblemsNotice bookId={bookId} message={summary?.message} compact hintId={profileHintId} />}

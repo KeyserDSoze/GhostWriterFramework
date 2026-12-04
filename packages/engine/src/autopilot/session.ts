@@ -166,6 +166,8 @@ export interface AutopilotSessionConfig {
   callsBudgetBytes?: number;
   /** The account the book belongs to, when the store is fenced by it (a browser); null otherwise. */
   callsAccountScope?: string | null;
+  /** Keep the book memory up to date after the events of a run (see `AutopilotRunConfig.bookMemory`). The app and the server set it; it has no switch for the author. */
+  bookMemory?: boolean;
 }
 
 export type AutopilotListener = (event: AutopilotEvent) => void;
@@ -479,6 +481,7 @@ export class AutopilotSession {
       callsSecrets: this.config.callsSecrets,
       callsBudgetBytes: this.config.callsBudgetBytes,
       callsAccountScope: this.config.callsAccountScope,
+      bookMemory: this.config.bookMemory,
       testingPlanning: this.config[TESTING_PLANNING_CONTROL],
       emit: (event) => {
         if (event.type === "run-started" && !didStart) {
@@ -646,9 +649,9 @@ export class AutopilotSession {
   }
 
   /**
-   * «Retry now»: end the wait before the next attempt of a failed step (a quick retry, or a cycle of «Retry later», `options.longRetry`), so that
+   * «Retry now»: end the wait before the next attempt of a failed step (a quick retry), so that
    * the attempt starts at once. `true` when the run was waiting; `false` when there is no run or it is not waiting (nothing happens, and it is no
-   * error). It uses up nothing more: the retry, or the cycle, the wait belonged to stays counted. Told with a `retrySkipped` insight and, at once, a
+   * error). It uses up nothing more: the retry the wait belonged to stays counted. Told with a `retrySkipped` insight and, at once, a
    * `state` event without `retry`. It is not a pause: a pause asked before or after it works as always.
    */
   retryNow(): boolean {
@@ -991,12 +994,9 @@ export class AutopilotSession {
   /**
    * Change the options, also while a run goes on, for the settings that can (`LIVE_AUTOPILOT_OPTIONS`): where the book is published
    * (`publishEvery`; `null` takes the choice back, so that the host decides again), whether to pause after every chapter
-   * (`pauseAfterEachChapter`), what to do with a change of a frozen chapter (`frozenEdits`), «Retry later» (`longRetry`; `null` turns it
-   * off) and «Resume after a restart» (`resumeAfterRestart`, which the server reads when it starts again). They are saved at once with a
+   * (`pauseAfterEachChapter`), what to do with a change of a frozen chapter (`frozenEdits`), and «Resume after a restart» (`resumeAfterRestart`, which the server reads when it starts again). They are saved at once with a
    * compare-and-swap commit, as an intervention is: the step that is running neither fails nor is
-   * repeated, and the run reads the new value at the end of that step (or of the chapter); `longRetry` when a step has failed, and turning it
-   * off while the run waits for it ends the wait (the run stops with the failure it waited to try again), while new minutes or cycles count from
-   * the next cycle. Any other option is refused while a run is active, as `configure` refuses it (`AutopilotBusyError`), and nothing of such a
+   * repeated, and the run reads the new value at the end of that step (or of the chapter). Any other option is refused while a run is active, as `configure` refuses it (`AutopilotBusyError`), and nothing of such a
    * request is applied; with no run active any option can change. A value nobody knows changes nothing, and a request that changes nothing
    * writes nothing. Answers the saved state.
    */
@@ -1004,14 +1004,14 @@ export class AutopilotSession {
     const source: Record<string, unknown> = input && typeof input === "object" ? { ...input } : {};
     if (this.running) {
       const live = new Set<string>(LIVE_AUTOPILOT_OPTIONS);
-      const options = new Set<string>([...Object.keys(DEFAULT_OPTIONS), "publishEvery", "longRetry", "review"]);
+      const options = new Set<string>([...Object.keys(DEFAULT_OPTIONS), "publishEvery", "review"]);
       if (Object.keys(source).some((key) => options.has(key) && !live.has(key) && source[key] !== undefined)) throw new AutopilotBusyError(this.config.hostLabel);
       for (const key of Object.keys(source)) if (!live.has(key)) delete source[key];
     }
     const saved = await this.mutate("Autopilot: options", (state) => {
       const options = normalizeOptions(source, state.options);
       const keys = new Set<keyof AutopilotOptions>([...Object.keys(state.options), ...Object.keys(options)] as Array<keyof AutopilotOptions>);
-      // Compared by value: «Retry later» is an object.
+      // Compared by value: an option may be an object.
       return [...keys].every((key) => JSON.stringify(options[key]) === JSON.stringify(state.options[key])) ? state : { ...state, options };
     });
     this.run?.optionsChanged(saved);

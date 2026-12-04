@@ -1,4 +1,5 @@
-import { normalizeApiProtocol, normalizeEndpointUrl, normalizePromptCaching, normalizeReasoningParameter, normalizeThinking, type AiChatModelConfig, type AiNoThinkingWithTools, type AiPromptCaching, type AiIntegrationConfig, type AiPricingConfig, type AiReasoningParameter, type AiRouteTarget, type AiRuntimeConfig, type AiTaskRoute, type AiThinking } from "./config.js";
+import { DEFAULT_ROUTING_EXECUTION, normalizeApiProtocol, normalizeEndpointUrl, normalizePromptCaching, normalizeReasoningParameter, normalizeThinking, type AiChatModelConfig, type AiNoThinkingWithTools, type AiPromptCaching, type AiIntegrationConfig, type AiPricingConfig, type AiReasoningParameter, type AiRouteTarget, type AiRuntimeConfig, type AiTaskRoute, type AiThinking } from "./config.js";
+import type { AiLearnedContextTiers } from "./tiers.js";
 import { aiCapabilityChain, type AiUnusableWhy } from "./types.js";
 
 export interface AiCandidate {
@@ -21,6 +22,8 @@ export interface AiCandidate {
   promptCaching?: Exclude<AiPromptCaching, "unknown">;
   /** The provider refused the cache hints for this model, as far as this host has learned (`AiModelMemory`): none is sent again. */
   promptCacheHintsRefused?: boolean;
+  /** The tiers of the context ladder learned for the model, by the kind of call (see `AiChatModelConfig.learnedContextTiers`). */
+  learnedContextTiers?: AiLearnedContextTiers;
   /** The model's own API version (see `AiChatModelConfig.apiVersion`); absent: its integration's. `effectiveApiVersion(candidate.integration, candidate)` says which is used. */
   apiVersion?: string;
   /** The model is asked through the Responses API (see `AiChatModelConfig.apiProtocol`); absent: Chat Completions. */
@@ -73,6 +76,7 @@ function candidate(integration: AiIntegrationConfig, model: AiChatModelConfig, t
     maxOutputTokens: model.maxOutputTokens,
     underlyingModel: model.underlyingModel,
     supportsToolCalls: model.supportsToolCalls,
+    ...(model.learnedContextTiers ? { learnedContextTiers: model.learnedContextTiers } : {}),
     ...(typeof model.supportsStreaming === "boolean" ? { supportsStreaming: model.supportsStreaming } : {}),
     ...(typeof model.supportsReasoning === "boolean" ? { supportsReasoning: model.supportsReasoning } : {}),
     ...(typeof model.supportsVision === "boolean" ? { supportsVision: model.supportsVision } : {}),
@@ -129,11 +133,12 @@ export interface AiRouteEntry {
  * The route of a task place by place, with the rules of the web app's router: an explicit route (primary + fallbacks) is used alone, and a target of it that cannot
  * be called keeps its place with the reason (`unusable`), so that the one that is called instead is never taken for the primary; a task with no route of its own that
  * follows another (`AI_CAPABILITY_FOLLOWS`: Brainstorming the Copilot) uses the route of that one; otherwise models tagged with the capability, then those tagged with
- * the one it follows, then the default writing integration, then any `default` model. At most `maxCandidates` candidates (the same one twice counts once), and the entries
+ * the one it follows, then the default writing integration, then any `default` model. At most `maxCandidates` candidates (none when it is `null`) (the same one twice counts once), and the entries
  * that cannot be called do not count.
  */
 export function describeAiRoute(config: AiRuntimeConfig, capability: string): AiRouteEntry[] {
-  const limit = Math.max(1, Math.min(8, config.routingExecution?.maxCandidates ?? config.maxCandidates ?? 4));
+  const written = config.routingExecution?.maxCandidates;
+  const limit = written === null ? Number.POSITIVE_INFINITY : Math.max(1, Math.min(8, written ?? DEFAULT_ROUTING_EXECUTION.maxCandidates ?? 4));
   const route = routeOf(config, capability);
   const seen = new Set<string>();
   const entries: AiRouteEntry[] = [];

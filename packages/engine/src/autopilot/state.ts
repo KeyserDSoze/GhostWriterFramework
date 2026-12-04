@@ -8,7 +8,7 @@ import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { authorReviewRequest, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
-import { AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, LONG_RETRY_MAX_CYCLES, LONG_RETRY_MAX_MINUTES, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
+import { AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
 import type {
   AutopilotActivity,
   AutopilotBrief,
@@ -21,7 +21,6 @@ import type {
   AutopilotLastErrorCode,
   AutopilotLastErrorSummary,
   AutopilotLimitsSummary,
-  AutopilotLongRetry,
   AutopilotOptions,
   AutopilotPausePending,
   AutopilotPhase,
@@ -232,37 +231,6 @@ export function normalizeRunLimits(value: unknown): AutopilotRunLimits | undefin
   return steps || chapters ? { ...(steps ? { steps } : {}), ...(chapters ? { chapters } : {}) } : undefined;
 }
 
-const isWholeIn = (value: unknown, min: number, max: number): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
-
-/**
- * «Retry later» as the engine reads it (`options.longRetry`): an object with `everyMinutes` (a whole number from 1 to `LONG_RETRY_MAX_MINUTES`)
- * and `cycles` (a whole number from 1 to `LONG_RETRY_MAX_CYCLES`, or the word `unlimited`, in any case and with spaces around, as every word of the
- * options is read). Other fields are left out. `undefined` for anything else: a value that is not a policy is never made into one, nor cut to fit.
- */
-export function readLongRetry(value: unknown): AutopilotLongRetry | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const source = value as Record<string, unknown>;
-  if (!isWholeIn(source.everyMinutes, 1, LONG_RETRY_MAX_MINUTES)) return undefined;
-  const unlimited = typeof source.cycles === "string" && source.cycles.trim().toLowerCase() === "unlimited";
-  if (!unlimited && !isWholeIn(source.cycles, 1, LONG_RETRY_MAX_CYCLES)) return undefined;
-  return { everyMinutes: source.everyMinutes, cycles: unlimited ? "unlimited" : source.cycles as number };
-}
-
-/**
- * Why a value a host is about to send is not «Retry later» as it must be written: `null` when it is one (an object with exactly `everyMinutes` and
- * `cycles`, `cycles` a number or exactly `"unlimited"`), and `null` for `null` too, which turns it off. The words are for the person who sent it.
- */
-export function longRetryProblem(value: unknown): string | null {
-  if (value === null) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return "longRetry must be an object { everyMinutes, cycles }, or null to turn it off.";
-  const source = value as Record<string, unknown>;
-  const extra = Object.keys(source).filter((key) => key !== "everyMinutes" && key !== "cycles");
-  if (extra.length) return `longRetry takes only everyMinutes and cycles, not ${extra.slice(0, 3).map((key) => key.slice(0, 40)).join(", ")}.`;
-  if (!isWholeIn(source.everyMinutes, 1, LONG_RETRY_MAX_MINUTES)) return `longRetry.everyMinutes must be a whole number of minutes from 1 to ${LONG_RETRY_MAX_MINUTES} (a week).`;
-  if (source.cycles !== "unlimited" && !isWholeIn(source.cycles, 1, LONG_RETRY_MAX_CYCLES)) return `longRetry.cycles must be a whole number from 1 to ${LONG_RETRY_MAX_CYCLES}, or "unlimited".`;
-  return null;
-}
-
 /** The account's profiles of the team as the options keep them: at most 64, each with an id of a family, a slug and the text of its file. */
 function readTeamAccount(value: unknown): AutopilotOptions["teamAccount"] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -277,8 +245,6 @@ export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAUL
   const source = asRecord(value);
   // `null` takes the author's choice back, so that the host decides again; a value nobody knows leaves it as it was.
   const publishEvery = source.publishEvery === null ? undefined : publishModeOf(source.publishEvery) ?? base.publishEvery;
-  // `null` turns «Retry later» off; a value that is not a policy leaves it as it was (off, for a file read on its own).
-  const longRetry = source.longRetry === null ? undefined : readLongRetry(source.longRetry) ?? readLongRetry(base.longRetry);
   // Off unless the author turned it on: what is not true or false leaves it as it was (off, for a file read on its own).
   const resumeAfterRestart = asBoolean(source.resumeAfterRestart, base.resumeAfterRestart === true);
   // `null` takes the review policy back (the director's again); a field that is not a number keeps what it was.
@@ -302,7 +268,6 @@ export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAUL
     fillOutline: asBoolean(source.fillOutline, base.fillOutline ?? true),
     frozenEdits: frozenEditsModeOf(source.frozenEdits) ?? base.frozenEdits ?? "ask",
     ...(publishEvery ? { publishEvery } : {}),
-    ...(longRetry ? { longRetry } : {}),
     ...(resumeAfterRestart ? { resumeAfterRestart: true } : {}),
     ...(review ? { review } : {}),
   };

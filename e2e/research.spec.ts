@@ -131,7 +131,7 @@ test("a research of the author and one the Director asks in an editorial run lan
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  const canon = Object.fromEntries((await filesUnder(page, BOOK.repo, "")).filter((file) => !/^(research|editorial|autopilot)\//.test(file.path)).map((file) => [file.path, file.text]));
+  const canon = Object.fromEntries((await filesUnder(page, BOOK.repo, "")).filter((file) => !/^(research|editorial|autopilot|memory)\//.test(file.path)).map((file) => [file.path, file.text]));
 
   // 1. The author's research, from the Deep Research page: the General researcher, with the encyclopedia.
   await page.goto(`app/books/${BOOK.id}/research`, { waitUntil: "domcontentloaded" });
@@ -167,7 +167,7 @@ test("a research of the author and one the Director asks in an editorial run lan
   expect([director.field("run_id"), director.field("round"), director.field("request_id"), director.field("step"), director.field("researcher"), director.field("period")]).toEqual([run.config.runId, "1", asked.id, `r1:research:researcher:${asked.id}`, "researcher:deep-research", "first century AD"]);
   expect(director.text).toContain(ARTICLE);
   expect(new Set(providers), "only the encyclopedia was asked").toEqual(new Set(["en.wikipedia.org", "www.wikidata.org"]));
-  const after = Object.fromEntries((await filesUnder(page, BOOK.repo, "")).filter((file) => !/^(research|editorial|autopilot)\//.test(file.path)).map((file) => [file.path, file.text]));
+  const after = Object.fromEntries((await filesUnder(page, BOOK.repo, "")).filter((file) => !/^(research|editorial|autopilot|memory)\//.test(file.path)).map((file) => [file.path, file.text]));
   expect(after, "nothing of the research reached the canon or the Synopsis").toEqual(canon);
 
   // 4. The Deep Research page lists both; «Who asked: the Director» keeps the run's; its provenance links to the run, which opens in the Studio.

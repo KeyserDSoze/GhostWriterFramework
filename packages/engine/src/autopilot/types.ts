@@ -4,6 +4,7 @@ import type { EnvironmentSelection } from "./environment-runs.js";
 import type { AiRouteStep, AiRoutingBudgetDetail, AiStreamEnd, AiTimeoutPhase, AiUsage } from "../ai/types.js";
 import type { AiStreamMode } from "../ai/config.js";
 import type { AiModelLearning, AiNoThinkingLearning, AiPromptCachingLearning } from "../ai/memory.js";
+import type { PromptTier } from "../ai/tiers.js";
 import type { AiErrorBody } from "../ai/provider-error.js";
 import type { AiAttemptThinking, AiThinkingWhy } from "../ai/request.js";
 import type { AiCallDropReason, AiCallStatus } from "./calls/types.js";
@@ -464,12 +465,6 @@ export interface AutopilotOptions {
    */
   frozenEdits?: FrozenEditsMode;
   /**
-   * «Retry later»: when a step keeps failing with a transient provider failure after the quick retries, wait `everyMinutes` and try it
-   * again with a new group of quick retries, up to `cycles` times (see `AutopilotLongRetry`). Absent: off, the default (also for the books
-   * of older engines). Saved with the other options, and it can change while a run goes on, also while the run waits.
-   */
-  longRetry?: AutopilotLongRetry;
-  /**
    * «Resume after a restart»: a personal server that stopped while the run went on (Ctrl+C, a service stop: the run was paused with
    * `stoppedBy: "server-shutdown"`), or that ended without pausing it, resumes it by itself when it starts again, at most three times a day.
    * A run the author paused is never resumed. Absent: off, the default (also for the books of older engines); only a server reads it. Saved
@@ -610,42 +605,24 @@ export interface ReviewPolicyUpdate {
   quality?: ReviewQualityPolicyUpdate | null;
 }
 
-/** The longest wait of «Retry later», in minutes (a week), and the most cycles that are not "unlimited". */
-export const LONG_RETRY_MAX_MINUTES = 10_080;
-export const LONG_RETRY_MAX_CYCLES = 1000;
-
 /**
- * «Retry later» (`options.longRetry`). After the quick retries of a step that failed with a transient provider failure (rate limit, overload,
- * a server error, the network, an empty or broken reply) the run waits `everyMinutes` (a whole number from 1 to `LONG_RETRY_MAX_MINUTES`) and
- * tries the step again, as the book is then, with all its quick retries; `cycles` is how many times (a whole number from 1 to
- * `LONG_RETRY_MAX_CYCLES`), or `"unlimited"`, said in words: a policy without it is no policy. The cycles start from zero again after
- * every step that works.
+ * The options that can change while a run goes on: the run reads them again at the end of every step and of every chapter;
+ * `resumeAfterRestart` is read by the server when it starts again.
  */
-export interface AutopilotLongRetry {
-  everyMinutes: number;
-  cycles: number | "unlimited";
-}
+export const LIVE_AUTOPILOT_OPTIONS = ["publishEvery", "pauseAfterEachChapter", "frozenEdits", "resumeAfterRestart"] as const;
 
 /**
- * The options that can change while a run goes on: the run reads them again at the end of every step and of every chapter (and `longRetry` when
- * a step has failed); `resumeAfterRestart` is read by the server when it starts again.
- */
-export const LIVE_AUTOPILOT_OPTIONS = ["publishEvery", "pauseAfterEachChapter", "frozenEdits", "longRetry", "resumeAfterRestart"] as const;
-
-/**
- * What the author can change while a run goes on. `publishEvery: null` takes the choice back, so that the host decides again; `longRetry: null`
- * turns «Retry later» off (a run that is waiting for it stops, with the failure it was waiting to try again).
+ * What the author can change while a run goes on. `publishEvery: null` takes the choice back, so that the host decides again.
  */
 export interface AutopilotLiveOptions {
   publishEvery?: AutopilotPublishMode | null;
   pauseAfterEachChapter?: boolean;
   frozenEdits?: FrozenEditsMode;
-  longRetry?: AutopilotLongRetry | null;
   resumeAfterRestart?: boolean;
 }
 
 /** What `AutopilotSession.updateOptions` takes: the settings above at any time, and any other option when no run is active. */
-export type AutopilotOptionsUpdate = Partial<Omit<AutopilotOptions, "publishEvery" | "longRetry">> & AutopilotLiveOptions;
+export type AutopilotOptionsUpdate = Partial<Omit<AutopilotOptions, "publishEvery">> & AutopilotLiveOptions;
 
 export type SceneStatus = "planned" | "written" | "reviewed";
 export type ChapterStatus = "planned" | "writing" | "review" | "done";
@@ -1148,13 +1125,13 @@ export interface AutopilotErrorDetail {
 }
 
 /**
- * The codes that say, in the state, why a run ended with an error: the `code` of its `run-ended` event, when that code is one of these. «Retry later»
- * stopped the run after its last cycle (`longRetryExhausted`), or was turned off while the run waited for it (`longRetryOff`). Two codes say why a run
- * PAUSED by itself with its `lastError`, recoverable, its saved replies kept (D12, D13): every integration of a call's route was tried as its policy
- * allows and none answered (`aiExhausted`), or the book's store could not save the step or its replies (`persistenceFailed`). A closed list: a code
+ * The codes that say, in the state, why a run ended with an error: the `code` of its `run-ended` event, when that code is one of these.
+ * Two codes say why a run
+ * PAUSED by itself with its `lastError`, recoverable, its saved replies kept (D12, D13): every model of a call's route was tried as the AI Router's policy
+ * allows (and its loop, when on, was used up) and none answered (`aiExhausted`), or the book's store could not save the step or its replies (`persistenceFailed`). A closed list: a code
  * that is not in it is dropped when a file is read.
  */
-export const LAST_ERROR_CODES = ["longRetryExhausted", "longRetryOff", "aiExhausted", "persistenceFailed"] as const satisfies readonly AutopilotMessageCode[];
+export const LAST_ERROR_CODES = ["aiExhausted", "persistenceFailed"] as const satisfies readonly AutopilotMessageCode[];
 export type AutopilotLastErrorCode = (typeof LAST_ERROR_CODES)[number];
 
 /** A failure the run could not get past: what it said, when, in which step, and what kind it was. */
@@ -1167,7 +1144,7 @@ export interface AutopilotLastError {
   errorKind?: AutopilotErrorKind;
   errorDetail?: AutopilotErrorDetail;
   /**
-   * Why the run ended, when «Retry later» did it, or why it paused by itself on a failure it keeps what it received of (see `LAST_ERROR_CODES`): what the
+   * Why the run paused by itself on a failure it keeps what it received of (see `LAST_ERROR_CODES`): what the
    * `run-ended` event said, kept in the state so that a page opened after the run, or another device, can say it too. Absent for any other failure, and for an
    * error saved by an engine that did not say it.
    */
@@ -1184,14 +1161,9 @@ export interface AutopilotLastErrorSummary extends AutopilotLastError {
 export interface AutopilotRetryInfo {
   /** ISO time of the next attempt. */
   at: string;
-  /** The quick retries: the one about to happen (or, in a wait of «Retry later», the last one made) and how many there are. */
+  /** The quick retries: the one about to happen and how many there are. */
   attempt: number;
   retries: number;
-  /**
-   * Only in a wait of «Retry later» (`options.longRetry`): which cycle it is, from 1, and how many there are (`null`: no limit). When it is over
-   * the step is tried again with all its quick retries.
-   */
-  longTerm?: { cycle: number; cycles: number | null };
 }
 
 /**
@@ -1502,9 +1474,6 @@ export type AutopilotMessageCode =
   | "readersTargetMissed"
   | "budgetReached"
   | "tokenBudgetReached"
-  | "longRetryWait"
-  | "longRetryExhausted"
-  | "longRetryOff"
   | "retrySkipped"
   | "serverShutdown"
   | "resumedAfterRestart"
@@ -1554,21 +1523,20 @@ export interface AutopilotAttemptInfo {
   thinkingWhy?: AiThinkingWhy;
   /** What the integration says about streaming. */
   streamMode: AiStreamMode;
+  /** The tier of the context ladder the request is asked at and why (`FetchAiAttempt.tier`), for a call with tiers: how much of the book the model reads. Absent from a host that does not say it. */
+  tier?: { tier: PromptTier; why: "default" | "window" | "learned" | "escalated"; reduced: boolean };
 }
 
 /**
  * Live events: everything the autopilot does, as it happens. `run-ended` carries a `code` when the run ended for a
  * reason a client can translate (`takenOver`: another runner owns the book now, so this run stopped without saving;
  * `chapterPause`: the author asked to pause at the end of the chapter and the chapter is closed; `stepLimit` and
- * `chapterLimit`: the steps or the chapters the run was limited to are done; `longRetryExhausted`: the step failed again after
- * every cycle of «Retry later»; `longRetryOff`: «Retry later» was turned off while the run waited for it; `serverShutdown`: the
+ * `chapterLimit`: the steps or the chapters the run was limited to are done; `serverShutdown`: the
  * server that ran it was stopping, and the state says so in `stoppedBy`). A `resumedAfterRestart` insight, right after `run-started`,
  * says that the server resumed the run by itself when it started again (`options.resumeAfterRestart`).
  * A `failureRetry` insight carries `attempt` (the retry about to happen), `retries` (how many this kind of failure
  * allows) and `waitMs` (how long the runner waits first); while it waits, the `state` events carry the same in `summary.retry`
- * (with the time of the next attempt), and one more `state` event says that nothing waits any more. A `longRetryWait` insight (a wait of
- * «Retry later») carries `cycle` (from 1), `cycles` (`null`: no limit) and `waitMs`, and `summary.retry.longTerm` says the same while it
- * waits; `longRetryExhausted` carries the last `cycle` and `cycles`. A `retrySkipped` insight («Retry now» ended a wait) carries the `waitMs`
+ * (with the time of the next attempt), and one more `state` event says that nothing waits any more. A `retrySkipped` insight («Retry now» ended a wait) carries the `waitMs`
  * that was left, and is followed at once by a `state` event without `retry`.
  * `task-progress` says that the model of the running step is answering. A step that writes prose says it with its text so far (`preview`,
  * the tail of it, and the `characters` so far, at most about three times a second); a step that answers with a structured value says it with
@@ -1604,12 +1572,13 @@ export type AutopilotEventBody =
   | { type: "task-started"; activity: AutopilotActivity }
   | { type: "task-progress"; activityId: string; characters: number; preview: string; bytes?: number; callId?: string; callSeq?: number; kind?: "json" }
   | { type: "model-learned"; activityId?: string; learned: AiNoThinkingLearning["kind"]; integrationId: string; integrationName: string; model: string; off: AiNoThinkingLearning["off"]; body: AiErrorBody; responses: boolean }
+  | { type: "context-tier-learned"; activityId?: string; integrationId: string; integrationName: string; model: string; step: string; tier: PromptTier; reduced: boolean }
   | { type: "prompt-caching-learned"; activityId?: string; integrationId: string; integrationName: string; model: string; learned: AiPromptCachingLearning["learned"]; inputTokens?: number; cachedInputTokens?: number; hint?: AiPromptCachingLearning["hint"]; body?: AiErrorBody }
   | { type: "call-started"; activityId: string; callId: string; seq: number; label: string; capability: string; structured: boolean; systemBytes: number; userBytes: number }
   | ({ type: "call-attempt"; activityId: string; callId?: string; callSeq?: number } & AutopilotAttemptInfo)
   | { type: "call-ended"; activityId: string; callId: string; status: AiCallStatus; attempts: number; characters: number; storedBytes: number; partial: boolean; durationMs: number; dropped: AiCallDropReason | null }
   | { type: "task-finished"; activity: AutopilotActivity }
-  | { type: "insight"; activityId?: string; tone: InsightTone; title: string; detail?: string; code?: AutopilotMessageCode; attempt?: number; retries?: number; waitMs?: number; cycle?: number; cycles?: number | null; chapterNumber?: number; ghostwriter?: string; model?: string; figures?: AutopilotInsightFigures }
+  | { type: "insight"; activityId?: string; tone: InsightTone; title: string; detail?: string; code?: AutopilotMessageCode; attempt?: number; retries?: number; waitMs?: number; chapterNumber?: number; ghostwriter?: string; model?: string; figures?: AutopilotInsightFigures }
   | { type: "state"; state: AutopilotStateSummary }
   | { type: "sync"; activityId?: string; tone: InsightTone; title: string; detail?: string; code?: AutopilotMessageCode }
   /**
@@ -1694,7 +1663,7 @@ export interface AutopilotStateSummary {
   /**
    * Not saved, and absent when nothing waits: while the run waits to try a failed step again, when the next attempt is and which retry it
    * is, so that a client can count down. Every change of it is a `state` event: it appears when the wait begins and goes when the attempt
-   * starts (or the run ends, or «Retry now» ends the wait). In a wait of «Retry later» it has `longTerm` (the cycle, and how many). Absent
+   * starts (or the run ends, or «Retry now» ends the wait). Absent
    * from a summary made from the state file alone.
    */
   retry?: AutopilotRetryInfo;
@@ -1853,10 +1822,9 @@ export interface StartOptions {
    */
   continueQualityReview?: ContinueQualityReviewInput;
   /**
-   * `longRetry: null` turns «Retry later» off, as the engine has always read it (the policy the book had is taken back: `normalizeOptions`); `review` changes the review
-   * policy field by field (`ReviewPolicyUpdate`), and `null` takes it back.
+   * `review` changes the review policy field by field (`ReviewPolicyUpdate`), and `null` takes it back.
    */
-  options?: Partial<Omit<AutopilotOptions, "longRetry" | "review">> & { longRetry?: AutopilotLongRetry | null; review?: ReviewPolicyUpdate | null };
+  options?: Partial<Omit<AutopilotOptions, "review">> & { review?: ReviewPolicyUpdate | null };
   /** Limits of this run only: they are not saved. See `AutopilotRunLimits`. */
   limits?: AutopilotRunLimits;
   /**

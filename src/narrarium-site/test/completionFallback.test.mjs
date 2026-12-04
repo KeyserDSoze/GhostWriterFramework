@@ -69,24 +69,6 @@ test("a call that nobody can stop gets a signal that never aborts", async () => 
   assert.equal(received[0].aborted, false);
 });
 
-test("the candidates after the first are not asked once the routing time says it is used up, and the error says why", async () => {
-  const asked = [];
-  const stops = [];
-  await assert.rejects(executeCompletionFallback({
-    candidates: [{ label: "one" }, { label: "two" }, { label: "three" }],
-    stopBefore: (candidate, index) => { stops.push(`${candidate.label}:${index}`); return index === 1 ? "Fallbacks were not tried: the total routing time (maxTotalDurationMs, 60 s) was used up." : undefined; },
-    run: async (candidate) => { asked.push(candidate.label); throw new Error("busy"); },
-  }), (error) => {
-    assert.ok(error instanceof CompletionFallbackError);
-    assert.deepEqual(error.failures, ["one: busy"]);
-    assert.deepEqual(error.notes, ["Fallbacks were not tried: the total routing time (maxTotalDurationMs, 60 s) was used up."]);
-    assert.equal(error.message, "All configured completion candidates failed: one: busy. Fallbacks were not tried: the total routing time (maxTotalDurationMs, 60 s) was used up.");
-    return true;
-  });
-  assert.deepEqual(asked, ["one"]);
-  assert.deepEqual(stops, ["two:1"], "the first candidate is never asked about: it runs whatever the total");
-});
-
 test("a failure is reported in the sentence the client wrote when it wrote one, whole up to 2400 characters, and as label and message otherwise (240); what is cut ends with an ellipsis", async () => {
   const sentence = `openai muse-glimmer-30b: the provider did not start answering within 30 s (${"the Provider timeout of the integration ".repeat(8)})`;
   assert.ok(sentence.length > 240 && sentence.length < 600);
@@ -142,4 +124,15 @@ test("user cancellation settles immediately even when a provider ignores AbortSi
   });
   controller.abort(new DOMException("cancelled", "AbortError"));
   await assert.rejects(pending, (error) => error instanceof Error && error.name === "AbortError");
+});
+
+test("a failure of the moment that the retries did not cure is said on the error, so that the loop of the router may start the route again; a refusal is not", async () => {
+  const transient = Object.assign(new Error("busy"), { status: 503 });
+  const refusal = Object.assign(new Error("bad key"), { status: 401 });
+  await assert.rejects(executeCompletionFallback({ candidates: [{ label: "one" }, { label: "two" }], run: async (candidate) => { throw candidate.label === "one" ? transient : refusal; } }), (error) => {
+    assert.ok(error instanceof CompletionFallbackError);
+    assert.equal(error.transient, true);
+    return true;
+  });
+  await assert.rejects(executeCompletionFallback({ candidates: [{ label: "one" }], run: async () => { throw refusal; } }), (error) => (error instanceof CompletionFallbackError) && error.transient === false);
 });

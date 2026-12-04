@@ -1,3 +1,4 @@
+import { updateBookMemory } from "../book-memory/update.js";
 import { AI_CAPABILITIES, type AiRequest, type AiResponse } from "../ai/types.js";
 import { CHAPTER_SUMMARY_TOOL, SCENE_SUMMARY_TOOL, continuitySystemPrompt } from "../autopilot/prompts.js";
 import { parseTotalResume } from "../autopilot/story-so-far.js";
@@ -39,6 +40,8 @@ export interface WritingMaintenancePorts {
   now: () => Date;
   language?: string;
   signal?: AbortSignal;
+  /** Bring the book memory up to date when a refresh rewrote summaries (see `AutopilotRunConfig.bookMemory`). The app and the server set it. */
+  bookMemory?: boolean;
 }
 
 const SCENE_TEXT_MAX = 12_000;
@@ -281,6 +284,10 @@ export async function refreshWritingMaintenance(ports: WritingMaintenancePorts, 
     if (!plot.unreadable && plot.change && result.done.length + done.length) changes.push(plot.change);
     for (const item of pending.filter((entry) => entry.kind === "story-state")) leave(item, "story-state", "The story state is rebuilt from the chapters' resumes by sync_story_state (the MCP tool or the CLI): run it when you want it refreshed.");
     if (changes.length || done.length) await commit(changes, done, "Maintenance: the total resume and the plot from the refreshed summaries");
+    // The summaries are what the memory of the book is made from: a refresh that rewrote some brings it up to date (it never blocks, nor fails the refresh).
+    if (ports.bookMemory && result.done.some((item) => item.kind === "chapter-resume")) {
+      await updateBookMemory({ store, ai: { complete: (request) => ports.ai(request) }, now: ports.now, ...(ports.language ? { language: ports.language } : {}), ...(ports.signal ? { signal: ports.signal } : {}) }, { kind: "summary-refreshed" }).catch(() => undefined);
+    }
     return finish();
   } catch (error) {
     return finish(error);

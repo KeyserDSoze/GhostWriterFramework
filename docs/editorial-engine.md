@@ -352,6 +352,32 @@ Frozen chapters are held and listed. **Show the plan** lists the runs and the ra
   - When the overview run cannot be prepared, the start is refused before anything is written (`AutopilotStartError` with the code `no_description`); editorial runs that are not ones, or that the book does not have, are refused the same way with `invalid_request`.
 - **The Synopsis of written chapters.** «Work on what exists» makes the `chapter-design` run of an entry whose chapter is already written say, in its objective, that a change of that entry stays an alternative in the drafts beside the active Synopsis, and that adopting it leaves the chapter's prose to rewrite (in the drafts, never overwritten).
 
+## The context ladder
+
+The prompt of a step is not one text: it is a function of a **tier** (`AiPromptTiers`, `packages/engine/src/ai/tiers.ts`), built lazily from the material already loaded (`EditorialMaterial.tiers`).
+
+| Tier | What the agent reads |
+|---|---|
+| `extended` | The material as it always was (Constitution, locked decisions, instructions, saga, canon, secrets for the roles that may know them, the scope up to 40 000 characters, the network) plus the **extended book memory**. |
+| `compact` | The Constitution, the locked decisions and the instructions of the scope, the **compact book memory** in place of the canon and of the long summaries (the canon is kept, shortened, only when the book has no memory), the scope in full (its entry, its neighbours in full, the others in one line; the last two chapter summaries instead of the whole story), the secrets shortened for the roles that may know them, the network at most 3 000 characters. |
+| `minimal` | The compact memory trimmed (about 1 500 characters), the locked decisions and the instructions, and the scope alone (the entry of the chapter and the Script or prose being worked on). |
+
+**Secrets.** The memory is read through its views in every tier: `author` for the roles with the author's access (the Director, the Brainstormer, the Ghostwriter, the Guardians and auditors whose profile says `secrets: author`), `{ threshold: scope chapter }` for the Provocateurs, the Guardians and auditors without that access, and for the simulated readers the view of the chapters **before** the scope (their story, never the plan). `editorial-context-ladder.test.mjs` proves, over a book with a secret and a memory that marks it, that no tier and no shape of the prompt of a non-author role contains the secret or the memory entry that depends on it.
+
+**Where a call starts.** The router (`planAttempts`) chooses the tier **per attempt**, from the model it is about to ask: the largest tier at or below the one the call allows (`AiRequest.startTier`, and what the host learned of that model) whose estimated tokens (`likelyMessageTokens`, the same estimate that rejects a prompt that does not fit) stay within half of the model's input budget (its window after the output reserve and the 5 % margin). A model with a window of 1 050 000 tokens starts at `extended`; a model with 32 000 at `compact`; one with 8 000 at `minimal`. A fallback with a smaller window is asked a smaller tier in the same call. The attempt says which tier and why (`FetchAiAttempt.tier`: `default`, `window`, `learned`, `escalated`), and so do the call record and the live attempt.
+
+**When a reply is cut** (`AiOutputTruncatedError`, `finish_reason: length`) the call goes down the ladder (`callWithRepair`, `editorial/ladder.ts`): one tier down; for the advisory roles (Provocateurs, Guardians, readers, auditors) also the thinking lowered (`AiRequest.reasoning: "low"`: only for a model that takes a level, never raised above what the author set) and a shorter answer asked (an explicit line: at most 3 ideas, each field at most 300 characters, and so on, by role) with a lower output limit; the Director, the Brainstormer's version and the Ghostwriter go one tier down only. When the smallest tier has failed too, the next model of the route is asked (`onTruncated: "next-model"`; a model that already cut its reply at every tier is not asked again: `leftOut: "context-ladder"`), and when there is none the call ends as the truncation it is.
+
+**Output limits per role** (`EDITORIAL_OUTPUT_CAPS`): provocateur, guardian, brainstormer and auditor 4 000 tokens (2 000 when asked to be short), reader 2 000 (1 200), reader's vote on ideas 1 200 (800), Director 6 000, materializer 8 000 (16 000 for prose and Scripts).
+
+**Learning.** When the model that cut its reply answers at a smaller tier, the engine learns it (`AiContextTierLearning`, once, for the model and the kind of call: `provocateur:ideate`, `director:decide`...): `AiModelMemory.contextTier`, the `context-tier-learned` event of the autopilot, and, in the web app, the model's settings (`learnedContextTiers`, listed in the model's row under «Learned prompt size», with **Forget** for each kind of call and **Forget all**). The next call of that kind starts there and does not pay the failed attempt again. A model that did not cut its reply is learned nothing of.
+
+**The run says it.** A step's record has `context` (tier, why, whether the thinking was lowered, how many replies were cut before); the run's detail lists the steps that read a smaller prompt under **Smaller prompts**; the debug panel and the autopilot band say the tier of each attempt.
+
+**Cost.** The stable start of the prompt of the voices of a round is the same, byte for byte, in every tier (`editorial-context-ladder.test.mjs`), and goes first with the same `cacheKey`, so a provider that caches prompts serves it to every participant; the tokens the provider says it served from its cache are in the usage of the call (`cachedInputTokens`) and in the record of the call.
+
+**The estimate** (`estimateEditorialCost`) uses the same rule: for each kind of participant, the tier its calls start at with the model its task is routed to, the input of one call at that tier, the participants and the rounds (`EditorialCostEstimate.roles`), and the total. The launcher says it: «Each Provocateur reads about 10k tokens per call × 16 participants × 3 rounds».
+
 ## Limits
 
 - A run changes the Synopsis (`outline/`) and the final text (`chapters/`) only through its policy and its guards. In `bible/` it only adds to the memory (`bible/ideas.yml`) and adds proposals to the Constitution (`bible/vision.md`).

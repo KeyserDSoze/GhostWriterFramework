@@ -93,12 +93,13 @@ afterEach(async () => {
 });
 
 describe("R1 — the page: the options, then one table per kind of task", () => {
-  it.each(LANGUAGES)("keeps the privacy switches and the limits in a collapsible box, followed by four sections with their own tabs (%s)", async (language) => {
+  it.each(LANGUAGES)("keeps the privacy switches and the limits in the one policy section, followed by four sections with their own tabs (%s)", async (language) => {
     await show(language);
-    const options = screen.getByText(t("routing.options.title")).closest("details") as HTMLDetailsElement;
+    const options = document.querySelector("[data-router-policy]") as HTMLElement;
     expect(options).not.toBeNull();
-    expect(within(options).getAllByRole("switch")).toHaveLength(2);
-    expect(within(options).getAllByRole("spinbutton")).toHaveLength(4);
+    expect(within(options).getByRole("heading", { name: t("routing.policy.title") })).toBeInTheDocument();
+    expect(within(options).getAllByRole("switch")).toHaveLength(6);
+    expect(options.querySelectorAll("[data-limit-field]")).toHaveLength(3);
     expect(within(options).getByText(t("routing.sameBoundaryOnly"))).toBeInTheDocument();
 
     const regions = (["text", "tts", "stt", "image"] as const).map((id) => screen.getByRole("region", { name: sectionTitle(id) }));
@@ -771,8 +772,8 @@ describe("R7 — accessibility and texts", () => {
     expect(new Set(accessible).size).toBe(accessible.length);
     for (const task of TEXT_TASK_ORDER) expect(accessible.some((name) => name?.includes(label(task)))).toBe(true);
     expect(view.container.querySelectorAll("[aria-live]")).toHaveLength(0);
-    // The four sections have one status each, and the «Tools only» switch has the one of its notes (there from the start, so that a change is said once).
-    expect(view.container.querySelectorAll("[role=status]")).toHaveLength(5);
+    // The four sections and the summary of the policy have one status each, and the «Tools only» switch has the one of its notes (there from the start, so that a change is said once).
+    expect(view.container.querySelectorAll("[role=status]")).toHaveLength(6);
     expect(view.container.querySelectorAll("[role=alert]")).toHaveLength(0);
     // no two controls of the page share a name inside the same table
     for (const id of ["text", "tts", "stt", "image"] as const) {

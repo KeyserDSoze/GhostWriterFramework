@@ -1,4 +1,5 @@
 import { AUTOPILOT_STATE_FILE, normalizeAutopilotState, type AutopilotState, type BookFileChange, type BookStore } from "narrarium-engine";
+import { noteBookCommit } from "@/memory/bookMemoryRequest";
 import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
 import { getLocalRepository, listLocalFilesUnder } from "@/repository/localRepository";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
@@ -93,6 +94,8 @@ export function browserOutlineSource(book: BookEntry, branch: string): OutlineSo
     },
     async commit(changes, message) {
       await store.commit(changes, message);
+      // What the memory of the book is made from changed (a decision, the description, a draft of the Synopsis used): it is brought up to date, a few seconds later.
+      noteBookCommit(book, branch, changes.map((change) => change.path));
     },
     async readState() {
       return stateOf((await store.read(AUTOPILOT_STATE_FILE))?.content);

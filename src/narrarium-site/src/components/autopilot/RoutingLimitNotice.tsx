@@ -11,7 +11,7 @@ import { useSendAiConfiguration } from "@/autopilot/sendAiConfiguration";
 import { formatMoney } from "@/costs/money";
 import { useSettingsStore } from "@/store/settingsStore";
 
-export const ROUTING_OPTIONS_HREF = "/app/settings/ai-router#routing-options";
+export const ROUTING_OPTIONS_HREF = "/app/settings/ai-router#timeouts-retries-fallback";
 
 /**
  * A step whose first model failed and whose fallbacks a routing limit of the AI Router left out (`detail.budget`, whatever the kind of the failure): which limit, what the fallbacks
@@ -44,7 +44,7 @@ export function RoutingLimitNotice({ detail, ended, host, disabled, resume }: { 
   const value = (amount: number) => (budget.limit === "tokens" ? formatWhole(amount) : formatMoney(amount, settings.costCurrency || "USD"));
   const current = settings.routingExecution[key];
   const raise = ended ? raiseFor(budget, settings.routingExecution) : null;
-  const holds = current >= budget.estimated;
+  const holds = current === null || current >= budget.estimated;
 
   async function raiseAndResume() {
     if (!raise || working) return;
@@ -75,7 +75,7 @@ export function RoutingLimitNotice({ detail, ended, host, disabled, resume }: { 
         ))}
       </dl>
       {!raised && !raise && (holds
-        ? <p data-routing-limit-holds>{t("autopilot.failure.routingLimit.nowHolds", { value: value(current) })}</p>
+        ? <p data-routing-limit-holds>{t("autopilot.failure.routingLimit.nowHolds", { value: current === null ? t("routing.noLimit") : value(current) })}</p>
         : budget.estimated > ROUTING_LIMIT_BOUNDS[key].max && <p data-routing-limit-too-high>{t("autopilot.failure.routingLimit.tooHigh", { max: value(ROUTING_LIMIT_BOUNDS[key].max) })}</p>)}
       <div className="flex flex-wrap items-center gap-2">
         {raise && (

@@ -254,8 +254,8 @@ describe("the time a slow model is given", () => {
 
   beforeEach(() => vi.useFakeTimers());
 
-  it.each(["browser", "server"] as const)("%s: a provider timeout of 6000 ms, as the owner had it, is raised to 30 s, and the error names the setting", async (host) => {
-    const fixture = compatible("a", undefined, { requestTimeoutMs: 6000 });
+  it.each(["browser", "server"] as const)("%s: a start timeout of 6000 ms, as the owner had it, is kept at 30 s, and the error names the setting of the AI Router", async (host) => {
+    const fixture = compatible("a", undefined, { startMs: 6000 });
     const run = startHost(host, [fixture], settingsOf([fixture]), ASK, (call) => hang(call.signal));
     await vi.advanceTimersByTimeAsync(MIN_REQUEST_TIMEOUT_MS - 1000);
     expect(run.done, "not given up at 6 s, nor at 29 s").toBe(false);
@@ -263,33 +263,31 @@ describe("the time a slow model is given", () => {
     const error = errorOf(await run.outcome);
     expect(error).toMatchObject({ timedOut: true, retryable: true, transient: true });
     expect(error.message).toMatch(/did not start answering within 30 s/);
-    expect(error.message).toMatch(/"Provider timeout" of the integration "A" was 6 s and was raised to the 30 s minimum/);
-    expect(quoted(error.message)[0], "the English label of the page starts with the name the error quotes").toBe("Provider timeout");
-    expect(i18n.t("settings.requestTimeoutMs", { lng: "en" })).toMatch(/^Provider timeout\b/);
+    expect(error.message).toMatch(/the start timeout of the AI Router/);
+    expect(error.message).toContain("Timeouts, retries and fallback");
   });
 
-  it.each(["browser", "server"] as const)("%s: the idle timeout of the integration is the longest silence in a stream, and the error names the setting", async (host) => {
-    const fixture = compatible("a", undefined, { idleTimeoutMs: 45_000 });
+  it.each(["browser", "server"] as const)("%s: the idle timeout of the AI Router is the longest silence in a stream, and the error names the setting", async (host) => {
+    const fixture = compatible("a", undefined, { idleMs: 45_000 });
     const run = startHost(host, [fixture], settingsOf([fixture]), { ...ASK, onText: () => undefined }, goesSilent);
     await vi.advanceTimersByTimeAsync(44_000);
     expect(run.done, "a stream that has been quiet for 44 s is alive").toBe(false);
     await vi.advanceTimersByTimeAsync(1000);
     const error = errorOf(await run.outcome);
     expect(error).toMatchObject({ timedOut: true, retryable: true, transient: true });
-    expect(error.message).toMatch(/the provider sent nothing for 45 s while answering/);
-    expect(error.message).toMatch(/the "Idle timeout" of the integration "A"/);
-    expect(quoted(error.message)[0]).toBe("Idle timeout");
-    expect(i18n.t("settings.idleTimeoutMs", { lng: "en" })).toMatch(/^Idle timeout\b/);
+    expect(error.message).toMatch(/sent nothing for 45 s while answering/);
+    expect(error.message).toMatch(/the idle timeout of the AI Router/);
+    expect(error.message).toContain("Timeouts, retries and fallback");
   });
 
-  it.each(["browser", "server"] as const)("%s: an integration with no idle timeout waits ten minutes of silence", async (host) => {
+  it.each(["browser", "server"] as const)("%s: with no idle timeout set the router waits ten minutes of silence", async (host) => {
     const fixture = compatible("a");
     const run = startHost(host, [fixture], settingsOf([fixture]), ASK, goesSilent);
     await vi.advanceTimersByTimeAsync(DEFAULT_IDLE_TIMEOUT_MS - 1000);
     expect(run.done).toBe(false);
     await vi.advanceTimersByTimeAsync(1000);
     const error = errorOf(await run.outcome);
-    expect(error.message).toMatch(/the provider sent nothing for 600 s while answering/);
+    expect(error.message).toMatch(/sent nothing for 600 s while answering/);
   });
 
   it.each([
@@ -297,42 +295,47 @@ describe("the time a slow model is given", () => {
     ["a value over the maximum", 99_999_999, MAX_IDLE_TIMEOUT_MS, "1 h"],
   ])("keeps %s of a hand-edited settings file within the limits the page shows, in both hosts", async (_name, written, kept, said) => {
     for (const host of ["browser", "server"] as const) {
-      const fixture = compatible("a", undefined, { idleTimeoutMs: written });
+      const fixture = compatible("a", undefined, { idleMs: written });
       const run = startHost(host, [fixture], settingsOf([fixture]), ASK, goesSilent);
       await vi.advanceTimersByTimeAsync(kept - 1000);
       expect(run.done, `${host}: still waiting a second before ${kept} ms`).toBe(false);
       await vi.advanceTimersByTimeAsync(1000);
-      expect(errorOf(await run.outcome).message, host).toContain(`the provider sent nothing for ${said} while answering`);
+      expect(errorOf(await run.outcome).message, host).toContain(`sent nothing for ${said} while answering`);
     }
   });
 });
 
 // ─── The configuration the personal server receives ─────────────────────────
 
-describe("the router configuration carries the request settings of every integration", () => {
+describe("the router configuration carries the request settings and the one policy of the AI Router", () => {
   const settings = (): AppSettings => {
-    const slow = compatible("slow", undefined, { requestTimeoutMs: 6000, idleTimeoutMs: 45_000, streamMode: "off" });
+    const slow = compatible("slow", undefined, { startMs: 60_000, idleMs: 45_000, streamMode: "off" });
     const plain = compatible("plain");
-    return routed([slow, plain]);
+    return routed([slow, plain], { aiRetryPolicy: { retries: 1 }, aiLoop: { enabled: true, maxRounds: 2, pauseMs: 30_000, pauseStrategy: "fixed", pauseMaxMs: 60_000 } });
   };
 
-  it("pickAiRuntimeConfig keeps streamMode, idleTimeoutMs and requestTimeoutMs, and adds nothing to an integration that has none", () => {
+  it("pickAiRuntimeConfig keeps streamMode of an integration, the global timeouts, retries and loop, and no timeout or policy on an integration", () => {
     const config = pickAiRuntimeConfig(settings());
-    expect(config.aiIntegrations[0]).toMatchObject({ id: "slow", requestTimeoutMs: 6000, idleTimeoutMs: 45_000, streamMode: "off" });
-    expect(config.aiIntegrations[1]).toMatchObject({ id: "plain" });
-    expect(config.aiIntegrations[1]).not.toHaveProperty("idleTimeoutMs");
+    expect(config.aiIntegrations[0]).toMatchObject({ id: "slow", streamMode: "off" });
+    expect(config.aiIntegrations[0]).not.toHaveProperty("idleTimeoutMs");
+    expect(config.aiIntegrations[0]).not.toHaveProperty("requestTimeoutMs");
+    expect(config.aiIntegrations[0]).not.toHaveProperty("retryPolicy");
     expect(config.aiIntegrations[1]).not.toHaveProperty("streamMode");
+    expect(config.timeouts).toEqual({ startMs: 60_000, idleMs: 45_000 });
+    expect(config.retryPolicy).toEqual({ retries: 1 });
+    expect(config.loop).toMatchObject({ enabled: true, maxRounds: 2, pauseMs: 30_000 });
     expect(pickAiRuntimeConfig(JSON.parse(JSON.stringify(config))), "what the server picks again from the JSON it received is the same").toEqual(config);
   });
 
-  it("keeps a value inside the limits the page shows and drops one it does not understand", () => {
-    const pick = (extra: Record<string, unknown>) => pickAiRuntimeConfig(settingsOf([compatible("a", undefined, extra as Partial<AIIntegration>)])).aiIntegrations[0];
-    expect(pick({ idleTimeoutMs: 5 }).idleTimeoutMs).toBe(MIN_IDLE_TIMEOUT_MS);
-    expect(pick({ idleTimeoutMs: 99_999_999 }).idleTimeoutMs).toBe(MAX_IDLE_TIMEOUT_MS);
-    expect(pick({ idleTimeoutMs: 45_000.4 }).idleTimeoutMs).toBe(45_000);
-    expect(pick({ idleTimeoutMs: "soon" })).not.toHaveProperty("idleTimeoutMs");
-    expect(pick({ streamMode: "auto" }).streamMode).toBe("auto");
-    expect(pick({ streamMode: "turbo" })).not.toHaveProperty("streamMode");
+  it("keeps a timeout inside the limits the page shows and drops one it does not understand", () => {
+    const pick = (aiTimeouts: Record<string, unknown>) => pickAiRuntimeConfig({ ...settingsOf([compatible("a")]), aiTimeouts: aiTimeouts as AppSettings["aiTimeouts"] }).timeouts;
+    expect(pick({ idleMs: 5 })).toEqual({ idleMs: MIN_IDLE_TIMEOUT_MS });
+    expect(pick({ idleMs: 99_999_999 })).toEqual({ idleMs: MAX_IDLE_TIMEOUT_MS });
+    expect(pick({ idleMs: 45_000.4 })).toEqual({ idleMs: 45_000 });
+    expect(pick({ idleMs: "soon" })).toBeUndefined();
+    const streaming = (extra: Record<string, unknown>) => pickAiRuntimeConfig(settingsOf([compatible("a", undefined, extra as Partial<AIIntegration>)])).aiIntegrations[0];
+    expect(streaming({ streamMode: "auto" }).streamMode).toBe("auto");
+    expect(streaming({ streamMode: "turbo" })).not.toHaveProperty("streamMode");
   });
 
   describe("moving a book to the personal server", () => {
@@ -367,10 +370,11 @@ describe("the router configuration carries the request settings of every integra
       expect(puts).toHaveLength(1);
       const received = (puts[0].body as { config: { aiIntegrations: Array<Record<string, unknown>> } }).config;
       expect(received).toEqual(pickAiRuntimeConfig(sent));
-      expect(received.aiIntegrations[0]).toMatchObject({ id: "slow", requestTimeoutMs: 6000, idleTimeoutMs: 45_000, streamMode: "off" });
+      expect(received.aiIntegrations[0]).toMatchObject({ id: "slow", streamMode: "off" });
+      expect(received).toMatchObject({ timeouts: { startMs: 60_000, idleMs: 45_000 }, retryPolicy: { retries: 1 } });
       expect(server.aiConfig).toEqual(received);
 
-      const slow = compatible("slow", undefined, { requestTimeoutMs: 6000, idleTimeoutMs: 45_000, streamMode: "off" });
+      const slow = compatible("slow", undefined, { startMs: 60_000, idleMs: 45_000, streamMode: "off" });
       const plain = compatible("plain");
       const provider = createFakeProvider(endpointsOf([slow, plain]), answer);
       const ai = createFetchAi(pickAiRuntimeConfig(server.aiConfig), { fetch: provider.fetch });

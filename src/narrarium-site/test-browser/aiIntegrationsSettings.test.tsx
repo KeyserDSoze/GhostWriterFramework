@@ -161,7 +161,7 @@ describe("AI Router page", () => {
     for (const task of ROUTING_TASKS) expect(screen.getAllByText(task === "default" ? t("routing.table.defaultRow") : t(`routing.task.${task}`)).length, task).toBeGreaterThan(0);
     expect(screen.getByText(t("routing.sameBoundaryOnly"))).toBeInTheDocument();
     expect(screen.getByText(t("routing.requireAcknowledgement"))).toBeInTheDocument();
-    expect(screen.getAllByRole("spinbutton")).toHaveLength(4);
+    expect(document.querySelectorAll("[data-limit-field]")).toHaveLength(3);
 
     const source = screen.getByText(t("routing.modelsFromIntegrations"), { exact: false });
     const toIntegrations = within(source).getByRole("link", { name: t("settingsSection.aiIntegrationsTitle") });
@@ -196,7 +196,7 @@ describe("AI Router page", () => {
     fireEvent.click(acknowledgement);
     expect(useSettingsStore.getState().settings.fallbackDisclosure?.requireAcknowledgement).toBe(true);
 
-    const maxCandidates = screen.getAllByRole("spinbutton")[0];
+    const maxCandidates = screen.getByLabelText(t("routing.maxCandidates"));
     fireEvent.change(maxCandidates, { target: { value: "3" } });
     expect(useSettingsStore.getState().settings.routingExecution?.maxCandidates).toBe(3);
   });

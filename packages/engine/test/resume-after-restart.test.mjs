@@ -341,7 +341,7 @@ test("resumeAfterRestart, true or false, goes to the server as it was given, and
     [(api) => api.updateOptions("b", { resumeAfterRestart: false }), "PUT", "/api/v1/books/b/autopilot/options", { resumeAfterRestart: false }],
     [(api) => api.configureAutopilot("b", { options: { resumeAfterRestart: true } }), "POST", "/api/v1/books/b/autopilot/configure", { options: { resumeAfterRestart: true } }],
     [(api) => api.startAutopilot("b", { options: { pauseAfterEachChapter: false, resumeAfterRestart: false } }), "POST", "/api/v1/books/b/autopilot/start", { options: { pauseAfterEachChapter: false, resumeAfterRestart: false } }],
-    [(api) => api.updateAutopilotOptions("b", { longRetry: { everyMinutes: 15, cycles: 3 }, resumeAfterRestart: true }), "PUT", "/api/v1/books/b/autopilot/options", { longRetry: { everyMinutes: 15, cycles: 3 }, resumeAfterRestart: true }],
+    [(api) => api.updateAutopilotOptions("b", { resumeAfterRestart: true }), "PUT", "/api/v1/books/b/autopilot/options", { resumeAfterRestart: true }],
   ];
   for (const [call, method, path, body] of calls) {
     const server = fakeServer();

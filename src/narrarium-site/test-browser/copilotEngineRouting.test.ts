@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pickAiRuntimeConfig, resolveAiCandidates } from "narrarium-engine";
-import { runCopilotAttempt, startRoutingClock } from "@/assistant/copilotAi";
+import { runCopilotAttempt } from "@/assistant/copilotAi";
 import { CrossBoundaryFallbackCancelledError, setFallbackAcknowledgementAccountScope } from "@/assistant/fallbackDisclosure";
 import {
   classifyConfirmationRouted,
@@ -214,7 +214,7 @@ describe("the order in which the candidates are asked, and what stops the asking
 
     expect(hostsOf(fake)).toEqual(["x", "y"]);
     expect((error as RoutingExecutionBudgetError).budget).toMatchObject({ limit: "cost", allowed: 0.15 });
-    expect((error as Error).message).toMatch(/Not tried: "model-z" in "Z": the fallbacks after the first attempt would be estimated at 0\.2\d\d [A-Z]{3} together, and the limit is 0\.150 [A-Z]{3} \(maxEstimatedCost: "Maximum estimated route cost" in Settings > AI Router > Routing options\)\.$/);
+    expect((error as Error).message).toMatch(/Not tried: "model-z" in "Z": the fallbacks after the first attempt would be estimated at 0\.2\d\d [A-Z]{3} together, and the limit is 0\.150 [A-Z]{3} \(maxEstimatedCost: "Estimated cost of all fallbacks" in Settings > AI Router > Timeouts, retries and fallback\)\./);
   });
 });
 
@@ -263,7 +263,7 @@ describe("a candidate that is Microsoft 365 Copilot, if one ever reached the att
     const fake = provide([m365], speak("never"));
     const candidate = { integration: m365.integration, model: "model-m" };
     const settings = settingsOf([m365]);
-    const attempt = { settings, accountScope: null, signal: new AbortController().signal, capability: "copilot" as const, candidate, route: { index: 0 }, label: "copilot:chat", messages: MESSAGES, maxOutputTokens: 100, clock: startRoutingClock(settings) };
+    const attempt = { settings, accountScope: null, signal: new AbortController().signal, capability: "copilot" as const, candidate, route: { index: 0 }, label: "copilot:chat", messages: MESSAGES, maxOutputTokens: 100 };
 
     await expect(runCopilotAttempt(attempt)).rejects.toThrow("Microsoft 365 Copilot is not yet wired into the in-browser assistant.");
     await expect(runCopilotAttempt({ ...attempt, json: SCHEMA_RESULT })).rejects.toThrow("Microsoft 365 Copilot does not support browser tool calls.");

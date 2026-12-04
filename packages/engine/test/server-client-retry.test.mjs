@@ -24,7 +24,6 @@ function fakeServer(answer = () => Response.json(snapshot())) {
 
 const client = (server) => new NarrariumServerClient({ baseUrl: BASE, token: "nrs_me", fetch: server.fetch });
 const snapshot = (extra = {}) => ({ bookId: "my-book", state: { status: "running" }, summary: { status: "running" }, activities: [], live: null, running: true, host: "server", ...extra });
-const POLICY = { everyMinutes: 15, cycles: 3 };
 
 test("retryNow posts to …/autopilot/retry-now with no body and answers the snapshot with `skipped`", async () => {
   const server = fakeServer(() => Response.json({ ...snapshot(), skipped: true }));
@@ -34,16 +33,3 @@ test("retryNow posts to …/autopilot/retry-now with no body and answers the sna
   assert.deepEqual(server.log.map((request) => [request.method, request.path, request.body]), [["POST", "/api/v1/books/my%20book/autopilot/retry-now", undefined]]);
 });
 
-test("longRetry goes to the server as it was given, null included, and nothing is asked before it", async () => {
-  const calls = [
-    [(api) => api.updateAutopilotOptions("b", { longRetry: POLICY }), "PUT", "/api/v1/books/b/autopilot/options", { longRetry: POLICY }],
-    [(api) => api.updateOptions("b", { longRetry: null }), "PUT", "/api/v1/books/b/autopilot/options", { longRetry: null }],
-    [(api) => api.configureAutopilot("b", { options: { longRetry: POLICY } }), "POST", "/api/v1/books/b/autopilot/configure", { options: { longRetry: POLICY } }],
-    [(api) => api.startAutopilot("b", { options: { pauseAfterEachChapter: false, longRetry: { everyMinutes: 60, cycles: "unlimited" } } }), "POST", "/api/v1/books/b/autopilot/start", { options: { pauseAfterEachChapter: false, longRetry: { everyMinutes: 60, cycles: "unlimited" } } }],
-  ];
-  for (const [call, method, path, body] of calls) {
-    const server = fakeServer();
-    await call(client(server));
-    assert.deepEqual(server.log.map((request) => [request.method, request.path, request.body, request.contentType]), [[method, path, body, "application/json"]]);
-  }
-});

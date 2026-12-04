@@ -58,7 +58,6 @@ describe("AI Integrations: every field is found by its label", () => {
     change(screen.getByLabelText(t("settings.integrationName")), "Studio");
     change(screen.getByLabelText(t("settings.endpoint")), "https://studio.openai.azure.com");
     change(screen.getByLabelText(t("settings.apiKey")), "secret-key");
-    change(screen.getByLabelText(t("settings.requestTimeoutMs")), "45000");
     change(screen.getByLabelText(t("speech.sttModel")), "whisper-1");
     change(screen.getByLabelText(t("speech.ttsModel")), "tts-1");
     change(screen.getByLabelText(t("images.imageModel")), "gpt-image-2");
@@ -79,7 +78,6 @@ describe("AI Integrations: every field is found by its label", () => {
       name: "Studio",
       endpoint: "https://studio.openai.azure.com",
       apiKey: "secret-key",
-      requestTimeoutMs: 45000,
       modelSpeechToText: "whisper-1",
       modelTextToSpeech: "tts-1",
       modelImageGeneration: "gpt-image-2",
@@ -140,20 +138,18 @@ describe("AI Router: every control is found by its label", () => {
     const acknowledge = screen.getByRole("switch", { name: t("routing.requireAcknowledgement") });
     expect(acknowledge).toHaveAccessibleDescription(t("routing.requireAcknowledgementHint"));
 
-    expect(screen.getByLabelText(t("routing.maxCandidates"))).toHaveValue(4);
-    expect(screen.getByLabelText(t("routing.maxTotalDuration"))).toHaveValue(180000);
-    expect(screen.getByLabelText(t("routing.maxTokenAttempts"))).toHaveValue(200000);
-    expect(screen.getByLabelText(t("routing.maxEstimatedCost"))).toHaveValue(5);
+    expect(screen.getByLabelText(t("routing.maxCandidates"))).toHaveValue("4");
+    expect(screen.getByLabelText(t("routing.maxTokenAttempts"))).toHaveValue("200000");
+    expect(screen.getByLabelText(t("routing.maxEstimatedCost"))).toHaveValue("5");
     change(screen.getByLabelText(t("routing.maxCandidates")), "3");
     expect(useSettingsStore.getState().settings.routingExecution?.maxCandidates).toBe(3);
   });
 
-  it("opens the routing options for a link from a refusal, says the limit a refusal raised and the value it had, and puts it back", async () => {
+  it("brings «Timeouts, retries and fallback» into view for a link from a refusal, says the limit a refusal raised and the value it had, and puts it back", async () => {
     const raisedFrom = { maxEstimatedCost: 5, at: "2026-11-27T10:00:00.000Z" };
-    await show("/app/settings/ai-router#routing-options", { aiIntegrations: ALL, taskRouting: ROUTES, costCurrency: "USD", routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxEstimatedCost: 8, raisedFrom } });
-    const options = document.getElementById("routing-options") as HTMLDetailsElement;
-    await waitFor(() => expect(options.open).toBe(true));
-    expect(document.activeElement).toBe(options.querySelector("summary"));
+    await show("/app/settings/ai-router#timeouts-retries-fallback", { aiIntegrations: ALL, taskRouting: ROUTES, costCurrency: "USD", routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxEstimatedCost: 8, raisedFrom } });
+    const options = document.getElementById("timeouts-retries-fallback") as HTMLElement;
+    await waitFor(() => expect(document.activeElement).toBe(options.firstElementChild));
     const note = options.querySelector<HTMLElement>('[data-raised-limit="maxEstimatedCost"]')!;
     expect(note).toHaveTextContent(`${t("routing.maxEstimatedCost")}: raised from $5.00 on`);
     fireEvent.click(within(note).getByRole("button", { name: "Put back $5.00" }));

@@ -24,6 +24,7 @@ function twoModels({ primary = {}, fallback = {}, route, ...config } = {}) {
       integration({ id: "b", name: "Beta", endpoint: "http://b.test/v1", chatModels: [model("beta-model", fallback)] }),
     ],
     taskRouting: { autopilot: route ?? { primary: { integrationId: "a", model: "alpha-model" }, fallbacks: [{ integrationId: "b", model: "beta-model" }] } },
+    retryPolicy: { retries: 0 },
     ...config,
   };
 }
@@ -64,7 +65,7 @@ test("describeAiRoute and resolveAiCandidates are what they were for a task with
       integration({ id: "c", name: "Gamma", chatModels: [model("gamma-model")] }),
     ],
     defaultReviewIntegrationId: "c",
-    maxCandidates: 2,
+    routingExecution: { maxCandidates: 2 },
   };
   assert.deepEqual(resolveAiCandidates(config, "review").map((candidate) => candidate.model), ["gamma-model", "beta-model"]);
   assert.deepEqual(describeAiRoute(config, "review").map((entry) => entry.position), [0, 1]);
@@ -72,48 +73,6 @@ test("describeAiRoute and resolveAiCandidates are what they were for a task with
 });
 
 // ─── The route of a call that failed ────────────────────────────────────────
-
-test("a call whose primary fails at once and whose fallback runs out of the routing time ends with both: the primary first, the fallback last, and the time that was left says it is the routing's", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const cfg = twoModels({ routingExecution: { maxTotalDurationMs: 3000 } });
-  const { fetch, calls } = recording((entry) => (entry.url.includes("a.test") ? failing(404, "The model `alpha-model` does not exist.") : hang(entry.url, entry.init)));
-  const outcome = track(createFetchAi(cfg, { fetch }).complete(ASK));
-  await settle();
-  assert.equal(calls.length, 2, "the primary was asked, and then the fallback");
-  t.mock.timers.tick(3000);
-  await settle();
-  assert.equal(outcome.done, true);
-  const error = outcome.error;
-  assert.ok(error instanceof AiProviderError);
-  assert.equal(error.target.integrationId, "b", "the error's own target is the last candidate, as it always was");
-  assert.equal(error.route.length, 2);
-  const [first, second] = error.route;
-  assert.deepEqual([first.position, first.integrationName, first.model, first.outcome, first.status], [0, "Alpha", "alpha-model", "failed", 404]);
-  assert.match(first.message, /HTTP 404/);
-  assert.match(first.message, /does not exist/);
-  assert.deepEqual([second.position, second.integrationName, second.model, second.outcome, second.timeoutPhase, second.timeoutMs, second.routing], [1, "Beta", "beta-model", "timeout", "total", 3000, true]);
-  assert.equal(second.durationMs, 3000);
-  assert.equal(error.timeout.routing, true);
-  const { kind, detail } = classifyAutopilotError(error);
-  assert.equal(kind, "timeout");
-  assert.equal(detail.integration, "b");
-  assert.deepEqual(detail.route.map((step) => [step.position, step.outcome]), [[0, "failed"], [1, "timeout"]]);
-});
-
-test("the first candidate is not held to the routing time: its timeout is its own, and it is not the routing's", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const cfg = twoModels({ route: { primary: { integrationId: "a", model: "alpha-model" } }, routingExecution: { maxTotalDurationMs: 1000 } });
-  cfg.aiIntegrations[0].requestTimeoutMs = 31_000;
-  const { fetch } = recording((entry) => hang(entry.url, entry.init));
-  const outcome = track(createFetchAi(cfg, { fetch }).complete(ASK));
-  await settle();
-  t.mock.timers.tick(31_000);
-  await settle();
-  assert.equal(outcome.done, true);
-  assert.equal(outcome.error.timeout.phase, "start");
-  assert.equal("routing" in outcome.error.timeout, false);
-  assert.deepEqual(outcome.error.route.map((step) => [step.outcome, step.timeoutPhase, step.routing]), [["timeout", "start", undefined]]);
-});
 
 test("every candidate that failed is in the route, in order, and a call that works ends with no error and no route to say", async () => {
   const cfg = twoModels({ route: { primary: { integrationId: "a", model: "alpha-model" }, fallbacks: [{ integrationId: "b", model: "beta-model" }, { integrationId: "a", model: "alpha-model-2" }] } });
@@ -219,25 +178,6 @@ test("the privacy policy and the author who did not acknowledge a fallback leave
   assert.deepEqual(error.route.map((step) => [step.model, step.outcome, step.leftOut ?? step.status]), [["alpha-model", "failed", 500], ["beta-model", "left-out", "not-acknowledged"]]);
 });
 
-test("the routing time that is used up leaves the fallbacks after it out, in the route of the error", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const cfg = twoModels({ routingExecution: { maxTotalDurationMs: 50 } });
-  cfg.aiIntegrations[0].requestTimeoutMs = 30_000;
-  let now = 0;
-  const { fetch } = recording(async (entry) => {
-    if (entry.url.includes("a.test")) {
-      now += 60;
-      t.mock.timers.tick(60);
-      return failing(500, "slow failure");
-    }
-    return answer({ ok: true });
-  });
-  const error = await createFetchAi(cfg, { fetch }).complete(ASK).then(() => null, (failure) => failure);
-  assert.ok(now >= 60);
-  assert.deepEqual(error.route.map((step) => [step.model, step.outcome, step.leftOut ?? step.status]), [["alpha-model", "failed", 500], ["beta-model", "left-out", "out-of-time"]]);
-  assert.match(error.message, /Fallbacks were not tried: the total routing time/);
-});
-
 // ─── A page that ends ───────────────────────────────────────────────────────
 
 test("a request that fails while the host is ending is not the provider's failure: no other candidate is asked, and the attempt is closed as cancelled", async () => {
@@ -272,7 +212,7 @@ test("the detail of an error keeps the route, cleaned: valid steps only, no cred
       { position: 0, integrationId: "a", integrationName: `Alpha ${secret}`, provider: "openai", model: "alpha-model", outcome: "failed", endpoint: "https://api.example.com/v1/chat?key=1", status: 404, durationMs: 12.4, message: `HTTP 404 — ${secret} missing\n${"x".repeat(400)}` },
       { position: 1, integrationId: "b", integrationName: "Beta", provider: "openai", model: "beta-model", outcome: "left-out", leftOut: "context-window", promptTokens: 9000, windowTokens: 4000 },
       { position: 2, model: "no-outcome" },
-      { position: 3, integrationId: "c", integrationName: "Gamma", provider: "openai", model: "gamma-model", outcome: "timeout", timeoutPhase: "total", timeoutMs: 2800, routing: true, status: 99999, leftOut: "nonsense", why: "nonsense" },
+      { position: 3, integrationId: "c", integrationName: "Gamma", provider: "openai", model: "gamma-model", outcome: "timeout", timeoutPhase: "total", timeoutMs: 2800, status: 99999, leftOut: "nonsense", why: "nonsense" },
       "garbage",
     ],
   });
@@ -284,7 +224,7 @@ test("the detail of an error keeps the route, cleaned: valid steps only, no cred
   assert.ok(detail.route[0].message.length <= 240);
   assert.equal(detail.route[0].message.includes("\n"), false);
   assert.deepEqual(detail.route[1], { position: 1, integrationId: "b", integrationName: "Beta", provider: "openai", model: "beta-model", outcome: "left-out", leftOut: "context-window", promptTokens: 9000, windowTokens: 4000 });
-  assert.deepEqual([detail.route[2].timeoutPhase, detail.route[2].timeoutMs, detail.route[2].routing, "status" in detail.route[2], "leftOut" in detail.route[2], "why" in detail.route[2]], ["total", 2800, true, false, false, false]);
+  assert.deepEqual([detail.route[2].timeoutPhase, detail.route[2].timeoutMs, "status" in detail.route[2], "leftOut" in detail.route[2], "why" in detail.route[2]], ["total", 2800, false, false, false]);
   assert.deepEqual(normalizeErrorDetail(JSON.parse(JSON.stringify(detail))).route, detail.route, "what a file keeps is read back as it was");
   const many = Object.assign(new AiProviderError("boom"), { route: Array.from({ length: 30 }, (_, position) => ({ position, integrationId: "a", integrationName: "A", provider: "openai", model: `m${position}`, outcome: "failed" })) });
   assert.equal(classifyAutopilotError(many).detail.route.length, 12);

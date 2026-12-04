@@ -8,6 +8,8 @@ import { askTeamVoice } from "../team/voice.js";
 import { teamParticipantProfile } from "../team/run.js";
 import { teamProfileUnavailability } from "../team/profiles.js";
 import { callWithRepair } from "./repair.js";
+import { conciseAsk, contextOfLadder, isAdvisoryRole, outputCapOf, type LadderRole } from "./ladder.js";
+import type { PromptTier } from "../ai/tiers.js";
 import { currentRequest, untrustedData } from "../prompt/trust.js";
 import { sha256Hex } from "../util/hash.js";
 import { languageName, truncate } from "../util/text.js";
@@ -88,6 +90,31 @@ function stableFirst(stable: Array<string | false | undefined | null>, changing:
   return { user, cacheBreak: first.length };
 }
 
+type Parts = Array<string | false | undefined | null>;
+
+/**
+ * The request fields of a step whose prompt is a function of the tier of the context ladder (`AiRequest.tiers`): the extended prompt as `system` and `user` (what the run records and journals), the
+ * prompt at every tier for the router to choose from per attempt, the output limit of the role and, for a role that may be asked for a shorter answer, the limit and the line that asks for it.
+ */
+function tiered(input: { kind: string; role: LadderRole; cap?: string; system: string; stable: (tier: PromptTier) => Parts; changing: Parts; asked: string }): Pick<AiRequest, "system" | "user" | "cacheBreak" | "maxOutputTokens" | "tiers"> {
+  const cap = outputCapOf(input.cap ?? input.role);
+  const build = (tier: PromptTier, shape: { concise: boolean }) => stableFirst(input.stable(tier), input.changing, shape.concise && conciseAsk(input.role) ? `${input.asked}\n${conciseAsk(input.role)}` : input.asked);
+  const extended = build("extended", { concise: false });
+  return {
+    system: input.system,
+    user: extended.user,
+    cacheBreak: extended.cacheBreak,
+    maxOutputTokens: cap.normal,
+    tiers: { kind: input.kind, advisory: isAdvisoryRole(input.role), build, ...(cap.concise !== undefined && conciseAsk(input.role) ? { conciseOutputTokens: cap.concise } : {}) },
+  };
+}
+
+/** The context a call was answered with, to record on the step. */
+function contextOf(result: { ladder?: Parameters<typeof contextOfLadder>[0] }): { context?: NonNullable<ReturnType<typeof contextOfLadder>> } {
+  const context = contextOfLadder(result.ladder);
+  return context ? { context } : {};
+}
+
 function languageRule(material: EditorialMaterial): string {
   return `Write everything in ${languageName(material.language)}, the language of the book.`;
 }
@@ -153,20 +180,30 @@ async function providerText(ports: EditorialStepPorts, state: EditorialRunState,
   return { saga, graph, memory };
 }
 
-/** The stable material every agent that may know the book receives (not the readers of a first reading). */
-function stableMaterial(material: EditorialMaterial, extra: { saga: string; graph: string }, options: { secrets: boolean }): string[] {
-  return [
-    `THE BOOK: «${material.bookTitle}».`,
-    material.visionText,
-    material.freedom,
-    material.decisionsText,
-    material.instructionsText,
-    extra.saga,
-    `THE CANON:\n${options.secrets ? material.canonAuthor : material.canonPublic}`,
-    options.secrets ? material.secretsText : "",
-    material.scopeText,
-    extra.graph,
-  ];
+/**
+ * The stable material every agent that may know the book receives (not the readers of a first reading), at a tier of the context ladder. `extended` is the material as it always was, then the extended
+ * book memory; `compact` keeps the scope in full and lets the book memory (in the view of the agent's access) say the rest, in place of the canon and the summaries it replaces; `minimal` is the compact
+ * memory trimmed and the scope alone. The memory is the author's view for an agent that may know the secrets and the threshold view of the scope's chapter for the others, in every tier.
+ */
+function stableMaterial(material: EditorialMaterial, extra: { saga: string; graph: string }, options: { secrets: boolean; tier?: PromptTier }): string[] {
+  const tier = options.tier ?? "extended";
+  const { tiers } = material;
+  const canon = (options.secrets ? tiers.canonAuthor : tiers.canonPublic)[tier];
+  const memory = (options.secrets ? tiers.memory.author : tiers.memory.threshold)[tier];
+  const book = `THE BOOK: «${material.bookTitle}».`;
+  if (tier === "extended") {
+    return [book, material.visionText, material.freedom, material.decisionsText, material.instructionsText, extra.saga, `THE CANON:\n${canon}`, options.secrets ? tiers.secrets.extended : "", tiers.scope.extended, extra.graph, memory];
+  }
+  if (tier === "compact") {
+    return [book, material.visionText, material.freedom, material.decisionsText, material.instructionsText, truncate(extra.saga, 3_000), canon && `THE CANON:\n${canon}`, memory, options.secrets ? tiers.secrets.compact : "", tiers.scope.compact, truncate(extra.graph, 3_000)];
+  }
+  return [book, material.freedom, material.decisionsText, material.instructionsText, canon && `THE CANON:\n${canon}`, memory, options.secrets ? tiers.secrets.minimal : "", tiers.scope.minimal];
+}
+
+/** The material without the context of the scope, at every tier: for a call that brings the part of the scope it audits itself. */
+function withoutScope(material: EditorialMaterial): EditorialMaterial {
+  const none = { extended: "", compact: "", minimal: "" };
+  return { ...material, scopeText: "", tiers: { ...material.tiers, scope: none } };
 }
 
 function objectiveLine(state: EditorialRunState): string {
@@ -196,7 +233,7 @@ export function lostProtectedPassages(quotes: readonly string[], before: string,
  * One call of a step, with the repair of a reply that cannot be used (`callWithRepair`, the one every role of a run and the voices of the team use):
  * a reply that cannot be read is asked again with the reason, within `attempts`; a stop of the host and a failure of the provider are thrown as they are.
  */
-async function call(ports: EditorialStepPorts, request: Omit<AiRequest, "signal">, attempts: number, read: (response: AiResponse) => void): Promise<{ usage: EditorialUsage; attempts: number; error?: string }> {
+async function call(ports: EditorialStepPorts, request: Omit<AiRequest, "signal">, attempts: number, read: (response: AiResponse) => void): ReturnType<typeof callWithRepair> {
   return callWithRepair(ports, request, attempts, read);
 }
 
@@ -370,32 +407,41 @@ async function auditSynopsisInWindows(
   cacheKey: string,
 ): Promise<EditorialStepResult> {
   const { windows, payload } = reviewed;
-  const stable = stableMaterial({ ...material, scopeText: "" }, extra, { secrets: auditor.secrets === "author" });
+  const bare = withoutScope(material);
   const system = [auditor.system, languageRule(material)].join("\n\n");
   const parts: Array<{ findings: EditorialIdea[]; proposals: EditorialIdea[] }> = [];
   let usage = emptyUsage(state.config.limits.currency);
   let tries = 0;
+  let context: ReturnType<typeof contextOf> = {};
   for (const window of windows) {
     const first = window.chapters[0];
     const last = window.chapters[window.chapters.length - 1];
     const range = first === undefined ? "the description of the book" : first === last ? `chapter ${first}` : `chapters ${first}–${last}`;
     const others = payload.chapters.filter((chapter) => !window.chapters.includes(chapter.number)).map((chapter) => `${chapter.number}. ${chapter.title || "(no title)"}`);
-    const prompt = stableFirst(stable, [
-      objectiveLine(state),
-      `THE TEXT UNDER AUDIT (${reviewed.id}, part ${window.index + 1} of ${windows.length}: ${range}; quote only from here):\n${window.text}`,
-      others.length ? `THE OTHER CHAPTERS OF THE SYNOPSIS (titles only, for orientation: they are audited in the other parts):\n${others.join("\n")}` : "",
-    ], `Audit this part of the Synopsis with your mandate (part ${window.index + 1} of ${windows.length}). Quote the text exactly, or mark the finding as general.`);
+    const prompt = tiered({
+      kind: `auditor:${step.phase}`,
+      role: "auditor",
+      system,
+      stable: (tier) => stableMaterial(bare, extra, { secrets: auditor.secrets === "author", tier }),
+      changing: [
+        objectiveLine(state),
+        `THE TEXT UNDER AUDIT (${reviewed.id}, part ${window.index + 1} of ${windows.length}: ${range}; quote only from here):\n${window.text}`,
+        others.length ? `THE OTHER CHAPTERS OF THE SYNOPSIS (titles only, for orientation: they are audited in the other parts):\n${others.join("\n")}` : "",
+      ],
+      asked: `Audit this part of the Synopsis with your mandate (part ${window.index + 1} of ${windows.length}). Quote the text exactly, or mark the finding as general.`,
+    });
     let read: { findings: EditorialIdea[]; proposals: EditorialIdea[] } = { findings: [], proposals: [] };
-    const result = await call(ports, { capability: auditor.capability ?? AUDITORS_CAPABILITY, label: `editorial:auditor:${auditor.id}`, system, ...prompt, cacheKey, json: auditor.tool, maxOutputTokens: 4000 }, attempts, (response) => {
+    const result = await call(ports, { capability: auditor.capability ?? AUDITORS_CAPABILITY, label: `editorial:auditor:${auditor.id}`, ...prompt, cacheKey, json: auditor.tool }, attempts, (response) => {
       read = auditor.read(response.json, { text: window.text, stepKey: `${step.key}~w${window.index + 1}` });
     });
     usage = sumUsage(usage, result.usage);
     tries = Math.max(tries, result.attempts);
+    context = contextOf(result);
     if (result.error) return { outcome: { status: "failed", reason: `part ${window.index + 1} of ${windows.length} (${range}): ${result.error}`, attempts: tries, usage }, files: [] };
     parts.push(read);
   }
   const merged = mergeWindowContributions(parts, step.key);
-  return { outcome: { status: "done", attempts: tries, usage, findings: merged.findings, ideas: merged.proposals }, files: [] };
+  return { outcome: { status: "done", attempts: tries, usage, findings: merged.findings, ideas: merged.proposals, ...context }, files: [] };
 }
 
 /**
@@ -433,7 +479,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
       config.mode === "complete" ? "Complete only what is missing: keep every part that exists exactly as it is (the same titles, texts and fields) and add what lacks; never rewrite what the author has." : "",
       languageRule(material),
     ].filter(Boolean).join("\n\n");
-    const stable = [...stableMaterial(material, extra, { secrets: true }), working.id === "base" && working.payload ? `THE CURRENT VERSION (${working.id}):\n${renderPayload(working.payload)}` : ""];
+    const current = working.id === "base" && working.payload ? `THE CURRENT VERSION (${working.id}):\n${renderPayload(working.payload)}` : "";
     const changing = [
       objectiveLine(state),
       roundLine(state, step),
@@ -448,23 +494,23 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     const asked = working.payload
       ? `Make the ${isFinal ? "final " : ""}version of round ${step.round}: the whole version${prose ? " (every scene, each unchanged, edited or rewritten)" : ""}.`
       : `There is no version yet: make the first one from the material and the objective. Where the author said nothing, make proposals and list them as assumptions, never as the author's will.`;
-    const prompt = stableFirst(stable, changing, asked);
+    const prompt = tiered({ kind: `materializer:${step.phase}`, role: "materializer", cap: prose || script ? "materializer-prose" : "materializer", system, stable: (tier) => [...stableMaterial(material, extra, { secrets: true, tier }), current], changing, asked });
     let reply: ReturnType<typeof readMaterializerReply> | undefined;
-    const result = await call(ports, { capability: step.role === "brainstormer" ? BRAINSTORMER_CAPABILITY : script ? SCRIPT_CAPABILITY : GHOSTWRITER_CAPABILITY, label: `editorial:${config.preset}:${step.phase}`, system, ...prompt, cacheKey, json: materializerTool(preset.payload), maxOutputTokens: prose || script ? 16_000 : 8_000 }, attempts, (response) => {
+    const result = await call(ports, { capability: step.role === "brainstormer" ? BRAINSTORMER_CAPABILITY : script ? SCRIPT_CAPABILITY : GHOSTWRITER_CAPABILITY, label: `editorial:${config.preset}:${step.phase}`, ...prompt, cacheKey, json: materializerTool(preset.payload) }, attempts, (response) => {
       reply = readMaterializerReply(response.json, preset.payload, working.payload);
       if (prose && reply.payload) {
         const lost = lostProtectedPassages(material.protectedQuotes, working.payload ? renderPayload(working.payload, { forReaders: true }) : "", renderPayload(reply.payload, { forReaders: true }));
         if (lost.length) throw new AiReplyRejectedError(`the version loses passages the author protects; keep each exactly: ${lost.map((quote) => `«${quote.slice(0, 200)}»`).join("; ")}.`);
       }
     });
-    if (result.error || !reply?.payload) return { outcome: { status: "failed", reason: result.error ?? "no version", attempts: result.attempts, usage: result.usage }, files: [] };
+    if (result.error || !reply?.payload) return { outcome: { status: "failed", reason: result.error ?? "no version", attempts: result.attempts, usage: result.usage, ...contextOf(result) }, files: [] };
     const id = `cand-r${step.round}${isFinal ? "f" : ""}`;
     const body = serializeCandidateFile({ id, run: config.runId, round: step.round, origin: isFinal ? "final" : "round", ...(reply.unchanged ? { unchanged: true } : {}), rationale: reply.rationale, changes: reply.changes, integrated: reply.integrated, payload: reply.payload });
     const path = candidatePayloadPath(config.runId, id);
     const candidate: EditorialCandidate = { id, round: step.round, origin: isFinal ? "final" : "round", path, hash: await sha256Hex(JSON.stringify(reply.payload)), ...(reply.unchanged ? { unchanged: true } : {}), rationale: reply.rationale };
     // A version of Scripts comes with the deterministic checks of its syntax and of what it says (findings anchored to their blocks): no AI call.
     const checks = reply.payload.kind === "script" ? scriptCheckFindings(reply.payload, step.key) : [];
-    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, candidate, ...(checks.length ? { findings: checks } : {}) }, files: [{ path, content: body }] };
+    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, candidate, ...(checks.length ? { findings: checks } : {}), ...contextOf(result) }, files: [{ path, content: body }] };
   }
 
   // The discussion before the version (`ideate`, `provoke`, `guard`) is about the version the round starts from; the review, about the round's version.
@@ -484,7 +530,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     const counter = step.phase === "counter" || step.phase === "guard" ? (roundOf(state, step.round)?.ideas ?? []).filter((idea) => idea.by.role === "provocateur" || idea.by.role === "brainstormer") : undefined;
     const voice = await askTeamVoice(ports, {
       profile,
-      stable: stableMaterial(material, extra, { secrets: profile.secrets === "author" }),
+      stable: (tier) => stableMaterial(material, extra, { secrets: profile.secrets === "author", tier }),
       changing: [objectiveLine(state), roundLine(state, step), discussing ? SCRIPT_DISCUSSION_RULES : "", `${discussing ? "THE VERSION THE ROUND STARTS FROM" : "THE VERSION UNDER REVIEW"} (${reviewed.id}):\n${version}`, memory].filter(Boolean),
       ...(family === "guardian" && working.payload && working.id !== reviewed.id ? { previous: { id: working.id, text: renderPayload(working.payload) } } : {}),
       ...(counter ? { counter } : {}),
@@ -492,9 +538,10 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
       stepKey: step.key,
       role: family,
       label: `editorial:${family}:${profile.slug}`,
+      kind: `${family}:${step.phase}`,
       cacheKey,
     }, attempts);
-    const recorded = { profile: voice.profile, capability: voice.capability };
+    const recorded = { profile: voice.profile, capability: voice.capability, ...(voice.context ? { context: voice.context } : {}) };
     if (voice.error) return { outcome: { status: "failed", reason: voice.error, attempts: voice.attempts, usage: voice.usage, ...recorded }, files: [] };
     return { outcome: { status: "done", attempts: voice.attempts, usage: voice.usage, ideas: voice.ideas, ...recorded }, files: [] };
   }
@@ -507,13 +554,13 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
       discussing ? SCRIPT_DISCUSSION_RULES : "",
       languageRule(material),
     ].filter(Boolean).join("\n\n");
-    const prompt = stableFirst(stableMaterial(material, extra, { secrets: true }), [objectiveLine(state), roundLine(state, step), `${discussing ? "THE VERSION THE ROUND STARTS FROM" : "THE VERSION UNDER REVIEW"} (${reviewed.id}):\n${version}`, discussing ? decisionsText(state, step.round) : "", memory], discussing ? "Analyse the Synopsis, the network and the version, and propose how to develop the scenes in detail: events, turns, dialogues as intentions, connections." : "Propose your improvements of this version.");
+    const prompt = tiered({ kind: `brainstormer:${step.phase}`, role: "brainstormer", system, stable: (tier) => stableMaterial(material, extra, { secrets: true, tier }), changing: [objectiveLine(state), roundLine(state, step), `${discussing ? "THE VERSION THE ROUND STARTS FROM" : "THE VERSION UNDER REVIEW"} (${reviewed.id}):\n${version}`, discussing ? decisionsText(state, step.round) : "", memory], asked: discussing ? "Analyse the Synopsis, the network and the version, and propose how to develop the scenes in detail: events, turns, dialogues as intentions, connections." : "Propose your improvements of this version." });
     let ideas: EditorialIdea[] = [];
-    const result = await call(ports, { capability: BRAINSTORMER_CAPABILITY, label: `editorial:brainstormer:${step.phase}`, system, ...prompt, cacheKey, json: EDITORIAL_IDEAS_TOOL, maxOutputTokens: 3000 }, attempts, (response) => {
+    const result = await call(ports, { capability: BRAINSTORMER_CAPABILITY, label: `editorial:brainstormer:${step.phase}`, ...prompt, cacheKey, json: EDITORIAL_IDEAS_TOOL }, attempts, (response) => {
       ideas = readIdeasReply(response.json, { stepKey: step.key, role: "brainstormer", participant: step.participant, name: material.brainstormer.name || "Brainstormer" });
     });
-    if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage, capability: BRAINSTORMER_CAPABILITY }, files: [] };
-    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, ideas, capability: BRAINSTORMER_CAPABILITY }, files: [] };
+    if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage, capability: BRAINSTORMER_CAPABILITY, ...contextOf(result) }, files: [] };
+    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, ideas, capability: BRAINSTORMER_CAPABILITY, ...contextOf(result) }, files: [] };
   }
 
   if (step.role === "reader") {
@@ -525,14 +572,14 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     // The rubric of the level (§3.1): a plan and prose are read with their own criteria, each scored with a reason, as a Script is with the Scripting's.
     const rubric = scriptReading ? null : editorialRubricOf(preset.payload);
     const system = [readerPersonaSystemPrompt(profile, material.language, "normal"), scriptReading ? SCRIPT_READER_RULES : rubric ? rubricReaderRules(rubric) : "You are a simulated reader, reading on your own: you have not seen what anyone else thinks. Say what you felt, where you were lost, whether you want to go on."].join("\n\n");
-    const prompt = stableFirst([material.readerStory ? `WHAT YOU HAVE READ BEFORE:\n${material.readerStory}` : ""], [`${scriptReading ? "THE SCRIPT YOU READ NOW" : "WHAT YOU READ NOW"}:\n${forReaders}`], scriptReading ? "Give your reading of the Script, with every criterion." : rubric ? "Give your reading, with every criterion of the rubric." : "Give your reading.");
+    const prompt = tiered({ kind: `reader:${step.phase}`, role: "reader", system, stable: (tier) => [material.tiers.readerStory[tier] ? `WHAT YOU HAVE READ BEFORE:\n${material.tiers.readerStory[tier]}` : ""], changing: [`${scriptReading ? "THE SCRIPT YOU READ NOW" : "WHAT YOU READ NOW"}:\n${forReaders}`], asked: scriptReading ? "Give your reading of the Script, with every criterion." : rubric ? "Give your reading, with every criterion of the rubric." : "Give your reading." });
     let judgement: EditorialStepOutcome["judgement"];
-    const result = await call(ports, { capability: AI_CAPABILITIES.reader, label: `editorial:reader:${profile.slug}`, system, ...prompt, cacheKey: `${config.runId}/reader`, json: scriptReading ? EDITORIAL_SCRIPT_READING_TOOL : rubric ? rubricReadingTool(rubric) : EDITORIAL_READING_TOOL, maxOutputTokens: rubric ? 2000 : 1500 }, attempts, (response) => {
+    const result = await call(ports, { capability: AI_CAPABILITIES.reader, label: `editorial:reader:${profile.slug}`, ...prompt, cacheKey: `${config.runId}/reader`, json: scriptReading ? EDITORIAL_SCRIPT_READING_TOOL : rubric ? rubricReadingTool(rubric) : EDITORIAL_READING_TOOL }, attempts, (response) => {
       const reader = { slug: profile.slug, name: profile.name };
       judgement = scriptReading ? readScriptReadingReply(response.json, reader) : rubric ? readRubricReadingReply(response.json, reader, rubric) : readReadingReply(response.json, reader);
     });
-    if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage }, files: [] };
-    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, judgement }, files: [] };
+    if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage, ...contextOf(result) }, files: [] };
+    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, judgement, ...contextOf(result) }, files: [] };
   }
 
   if (step.role === "reader-ideas") {
@@ -540,13 +587,13 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     if (!profile) return { outcome: { status: "skipped", reason: `There is no reader «${step.participant}».` }, files: [] };
     const ideas = (roundOf(state, step.round)?.ideas ?? []).filter((idea) => idea.kind === "idea" || idea.kind === "connection" || idea.kind === "objection");
     const system = [readerPersonaSystemPrompt(profile, material.language, "brief"), "This is a separate review of ideas proposed for the book: say which you would like to read and why. It is not your reading of the text."].join("\n\n");
-    const prompt = stableFirst([material.readerStory ? `WHAT YOU HAVE READ SO FAR:\n${material.readerStory}` : ""], [`THE PROPOSED IDEAS:\n${ideasBlock(ideas, { withAuthors: false })}`], "Vote the ideas.");
+    const prompt = tiered({ kind: `reader-ideas:${step.phase}`, role: "reader-ideas", system, stable: (tier) => [material.tiers.readerStory[tier] ? `WHAT YOU HAVE READ SO FAR:\n${material.tiers.readerStory[tier]}` : ""], changing: [`THE PROPOSED IDEAS:\n${ideasBlock(ideas, { withAuthors: false })}`], asked: "Vote the ideas." });
     let votes: EditorialStepOutcome["ideaVotes"];
-    const result = await call(ports, { capability: AI_CAPABILITIES.reader, label: `editorial:reader-ideas:${profile.slug}`, system, ...prompt, cacheKey: `${config.runId}/reader-ideas`, json: EDITORIAL_IDEA_VOTES_TOOL, maxOutputTokens: 1200 }, attempts, (response) => {
+    const result = await call(ports, { capability: AI_CAPABILITIES.reader, label: `editorial:reader-ideas:${profile.slug}`, ...prompt, cacheKey: `${config.runId}/reader-ideas`, json: EDITORIAL_IDEA_VOTES_TOOL }, attempts, (response) => {
       votes = readIdeaVotesReply(response.json, { slug: profile.slug, name: profile.name }, new Set(ideas.map((idea) => idea.id)));
     });
-    if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage }, files: [] };
-    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, ideaVotes: votes }, files: [] };
+    if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage, ...contextOf(result) }, files: [] };
+    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, ideaVotes: votes, ...contextOf(result) }, files: [] };
   }
 
   if (step.role === "auditor") {
@@ -556,13 +603,13 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     const windows = reviewed.payload?.kind === "synopsis" ? synopsisAuditWindows(reviewed.payload) : [];
     if (reviewed.payload?.kind === "synopsis" && windows.length > 1) return auditSynopsisInWindows(ports, state, step, material, extra, auditor, { id: reviewed.id, payload: reviewed.payload, windows }, attempts, cacheKey);
     const plain = reviewed.payload ? renderPayload(reviewed.payload, { forReaders: preset.payload === "prose" || (preset.payload === "script" && auditor.secrets !== "author") }) : "";
-    const prompt = stableFirst(stableMaterial(material, extra, { secrets: auditor.secrets === "author" }), [objectiveLine(state), `THE TEXT UNDER AUDIT (${reviewed.id}):\n${plain}`], "Audit this text with your mandate. Quote the text exactly, or mark the finding as general.");
+    const prompt = tiered({ kind: `auditor:${step.phase}`, role: "auditor", system: [auditor.system, languageRule(material)].join("\n\n"), stable: (tier) => stableMaterial(material, extra, { secrets: auditor.secrets === "author", tier }), changing: [objectiveLine(state), `THE TEXT UNDER AUDIT (${reviewed.id}):\n${plain}`], asked: "Audit this text with your mandate. Quote the text exactly, or mark the finding as general." });
     let read: { findings: EditorialIdea[]; proposals: EditorialIdea[] } = { findings: [], proposals: [] };
-    const result = await call(ports, { capability: auditor.capability ?? AUDITORS_CAPABILITY, label: `editorial:auditor:${auditor.id}`, system: [auditor.system, languageRule(material)].join("\n\n"), ...prompt, cacheKey, json: auditor.tool, maxOutputTokens: 4000 }, attempts, (response) => {
+    const result = await call(ports, { capability: auditor.capability ?? AUDITORS_CAPABILITY, label: `editorial:auditor:${auditor.id}`, ...prompt, cacheKey, json: auditor.tool }, attempts, (response) => {
       read = auditor.read(response.json, { text: plain, stepKey: step.key });
     });
-    if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage }, files: [] };
-    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, findings: read.findings, ideas: read.proposals }, files: [] };
+    if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage, ...contextOf(result) }, files: [] };
+    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, findings: read.findings, ideas: read.proposals, ...contextOf(result) }, files: [] };
   }
 
   if (step.role === "researcher") return executeResearchStep(ports, state, step, material);
@@ -586,7 +633,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     final ? "This is the validation of the final version that was materialized from your final decision: judge THIS version as it is." : lastRound && config.rounds.forceFinalDecision ? "This is the last round and a final decision is required: decide every relevant proposal now; the final version will be materialized from your decision and you will validate it." : "",
     languageRule(material),
   ].filter(Boolean).join("\n\n");
-  const prompt = stableFirst(stableMaterial(material, extra, { secrets: true }), [
+  const prompt = tiered({ kind: `director:${step.phase}`, role: "director", system, stable: (tier) => stableMaterial(material, extra, { secrets: true, tier }), changing: [
     objectiveLine(state),
     roundLine(state, step),
     `THE TARGET: approve only a version that reaches ${config.targets.score}/10 with nothing blocking.`,
@@ -600,16 +647,16 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     researchOutcomesText(state),
     memory,
     `Calls of the run: ${state.usage.calls}${editorialCallsLimit(config.limits) === undefined ? " (no limit)" : ` of ${editorialCallsLimit(config.limits)}`}.`,
-  ], final ? "Validate the final version." : "Decide the round.");
+  ], asked: final ? "Validate the final version." : "Decide the round." });
   let decided: ReturnType<typeof readDecisionReply> | undefined;
-  const result = await call(ports, { capability: AI_CAPABILITIES.director, label: `editorial:director:${step.phase}`, system, ...prompt, cacheKey, json: EDITORIAL_DECISION_TOOL, maxOutputTokens: 6000 }, attempts, (response) => {
+  const result = await call(ports, { capability: AI_CAPABILITIES.director, label: `editorial:director:${step.phase}`, ...prompt, cacheKey, json: EDITORIAL_DECISION_TOOL }, attempts, (response) => {
     decided = readDecisionReply(response.json, { round: step.round, phase: step.phase === "final-validate" ? "final-validate" : step.phase === "redecide" ? "redecide" : "decide", ids: new Set(contributions.map((idea) => idea.id)), candidates });
   });
-  if (result.error || !decided) return { outcome: { status: "failed", reason: result.error ?? "no decision", attempts: result.attempts, usage: result.usage }, files: [] };
+  if (result.error || !decided) return { outcome: { status: "failed", reason: result.error ?? "no decision", attempts: result.attempts, usage: result.usage, ...contextOf(result) }, files: [] };
   const decision = decided.decision;
   const research = final ? [] : directorResearch(state, step, material, decided.research, researchers);
   for (const entry of research) decision.research.push(entry.id);
-  return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, decision, ...(research.length ? { research } : {}) }, files: [] };
+  return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, decision, ...(research.length ? { research } : {}), ...contextOf(result) }, files: [] };
 }
 
 /** The reply text of a step, truncated, for the activity of the run (never the whole prose). */

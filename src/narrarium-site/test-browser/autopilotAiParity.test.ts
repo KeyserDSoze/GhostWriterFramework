@@ -623,8 +623,8 @@ describe("autopilot calls end as they do on the personal server", () => {
       expect(errorOf(outcome).message).toMatch(/did not start answering within 600 s/);
     });
 
-    it.each(["browser", "server"] as const)("%s: the integration's own timeout wins", async (host) => {
-      const fixture = compatible("a", undefined, { requestTimeoutMs: 45_000 });
+    it.each(["browser", "server"] as const)("%s: the timeout of the AI Router is the start timeout of every integration", async (host) => {
+      const fixture = compatible("a", undefined, { startMs: 45_000 });
       const run = startHost(host, [fixture], settingsOf([fixture]), ASK, (call) => hang(call.signal));
       await vi.advanceTimersByTimeAsync(44_000);
       expect(run.done).toBe(false);
@@ -632,43 +632,8 @@ describe("autopilot calls end as they do on the personal server", () => {
       expect(errorOf(await run.outcome)).toMatchObject({ timedOut: true });
     });
 
-    it.each(["browser", "server"] as const)("%s: the total time never interrupts the first candidate before its own timeout", async (host) => {
-      const chain = [compatible("a"), compatible("b")];
-      const settings = routed(chain, { routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxTotalDurationMs: 1_000 } });
-      const run = startHost(host, chain, settings, ASK, async () => {
-        await new Promise((resolve) => setTimeout(resolve, 5_000));
-        return textReply("a slow, long scene");
-      });
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(responseOf(await run.outcome).text, "five times the total, and the first candidate still finishes").toBe("a slow, long scene");
-      expect(run.calls).toHaveLength(1);
-    });
 
-    it.each(["browser", "server"] as const)("%s: a fallback starts only while time remains in the total, and the error says so", async (host) => {
-      const chain = [compatible("a"), compatible("b")];
-      const settings = routed(chain, { routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxTotalDurationMs: 1_000 } });
-      const run = startHost(host, chain, settings, ASK, async () => {
-        await new Promise((resolve) => setTimeout(resolve, 1_500));
-        return failReply(503, "first down");
-      });
-      await vi.advanceTimersByTimeAsync(1_500);
-      const outcome = await run.outcome;
-      expect(run.calls).toHaveLength(1);
-      expect(errorOf(outcome).message).toMatch(/first down/);
-      expect(errorOf(outcome).message).toMatch(/maxTotalDurationMs/);
-    });
 
-    it.each(["browser", "server"] as const)("%s: a fallback runs only for the time that remains", async (host) => {
-      const chain = [compatible("a"), compatible("b")];
-      const settings = routed(chain, { routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxTotalDurationMs: 2_000 } });
-      const run = startHost(host, chain, settings, ASK, (call) => (call.url.includes("a.example.test") ? failReply(503, "first down") : hang(call.signal)));
-      await vi.advanceTimersByTimeAsync(1_999);
-      expect(run.done).toBe(false);
-      await vi.advanceTimersByTimeAsync(2);
-      const outcome = await run.outcome;
-      expect(run.calls).toHaveLength(2);
-      expect(errorOf(outcome).message).toMatch(/timed out/);
-    });
   });
 
   describe("streamed replies", () => {
@@ -714,7 +679,7 @@ describe("moving a book to the personal server sends the router configuration wi
   const ORIGIN = "http://127.0.0.1:24243";
   const TOKEN = "nrs_client_token_for_the_ai_parity_test";
   const BOOK: BookEntry = { id: "book-ai-parity", owner: "local", repo: "book-ai-parity", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
-  const EXECUTION = { maxCandidates: 3, maxTotalDurationMs: 120_000, maxTokenAttempts: 150_000, maxEstimatedCost: 2 };
+  const EXECUTION = { maxCandidates: 3, maxTokenAttempts: 150_000, maxEstimatedCost: 2 };
   const DISCLOSURE = { sameBoundaryOnly: true, requireAcknowledgement: true };
 
   async function move(settings: AppSettings, consent: { sendAiConfiguration: boolean }) {
@@ -748,7 +713,7 @@ describe("moving a book to the personal server sends the router configuration wi
     const received = (sent[0].body as { config: unknown }).config;
     expect(received).toEqual(pickAiRuntimeConfig(settings));
     expect(server.aiConfig).toEqual(received);
-    expect(received).toMatchObject({ fallbackDisclosure: DISCLOSURE, routingExecution: EXECUTION, maxCandidates: 3 });
+    expect(received).toMatchObject({ fallbackDisclosure: DISCLOSURE, routingExecution: EXECUTION });
     expect(pickAiRuntimeConfig(received), "the server picks it again before storing it: nothing changes").toEqual(received);
     expect(JSON.stringify(sent[0].body), "the AI keys go to the server the author chose; the rest of the settings does not").not.toContain(GITHUB_TOKEN);
   });

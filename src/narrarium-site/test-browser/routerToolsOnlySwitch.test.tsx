@@ -47,7 +47,7 @@ async function show(language: Language = "en", patch: Partial<AppSettings> = {},
 
 const toolsOnly = () => screen.getByRole("switch", { name: t("routing.toolsOnly.label") });
 const stored = () => useSettingsStore.getState().settings.aiToolsOnly;
-const optionsBox = () => screen.getByText(t("routing.options.title")).closest("details") as HTMLDetailsElement;
+const optionsBox = () => screen.getByText(t("routing.policy.title")).closest("section") as HTMLElement;
 const taskName = (task: string) => t(`routing.task.${task}`);
 
 vi.setConfig({ testTimeout: 60_000 });

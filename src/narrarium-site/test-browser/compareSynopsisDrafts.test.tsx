@@ -420,22 +420,6 @@ describe("«Let the Director choose»", () => {
     expect(store.toObject()).toEqual(before);
   });
 
-  it("says that the Director did not answer in time, and applies nothing", async () => {
-    const store = new MemoryBookStore(bookFiles());
-    await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
-    // The route of the Director: its primary is overloaded, its fallback never answers, and the routing time of the settings (one second, the least it
-    // can be) runs out while it waits.
-    ai = useRoutedProvider("director", ({ model, call }) => (model === ROUTED.model ? failReply(503, "overloaded") : hang(call.signal)), { routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxTotalDurationMs: 1_000 } }, { fallback: true });
-    open(store);
-    await section();
-    const before = store.toObject();
-    fireEvent.click(action("cand-one", "director"));
-    const panel = await present(() => card("cand-one").querySelector<HTMLElement>("[data-director-panel='failed']"));
-    expect(panel).toHaveTextContent(t("compare.director.timeout"));
-    expect(within(panel).getByRole("button", { name: t("compare.director.retry") })).toBeEnabled();
-    expect(store.toObject()).toEqual(before);
-    expect(ai.calls.map((call) => [call.integration, call.model, call.tool])).toEqual([[ROUTED.integration, ROUTED.model, "director_version_choice"], [ROUTED.integration, ROUTED.fallback, "director_version_choice"]]);
-  });
 
   it("does not ask the Director to choose between two identical versions, and says why", async () => {
     const store = new MemoryBookStore(bookFiles());

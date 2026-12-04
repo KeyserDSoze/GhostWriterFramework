@@ -29,6 +29,13 @@ export function thinkingWords(t: Say, thinking: AutopilotAttemptInfo["thinking"]
   return t("autopilot.band.attempt.thinking", { level: t(`autopilot.band.attempt.level.${thinking}`, { defaultValue: thinking }) });
 }
 
+/** «Context: compact», «Context: minimal, less thinking»: how much of the book the call reads, when it is not everything; nothing for the extended tier asked as it is, and for a host that does not say it. */
+export function tierWords(t: Say, trying: Pick<AutopilotAttemptInfo, "tier">): string | null {
+  const tier = trying.tier;
+  if (!tier || (tier.tier === "extended" && !tier.reduced)) return null;
+  return t(tier.reduced ? "autopilot.band.attempt.tierReduced" : "autopilot.band.attempt.tier", { tier: t(`autopilot.band.attempt.tiers.${tier.tier}`) });
+}
+
 /** «attempt 2/3», for a call that went on to another candidate of the route; nothing for the first. */
 export function attemptWords(t: Say, trying: Pick<AutopilotAttemptInfo, "attempt" | "attempts">): string | null {
   return trying.attempt > 1 ? t("autopilot.band.attempt.count", { attempt: trying.attempt, attempts: trying.attempts }) : null;

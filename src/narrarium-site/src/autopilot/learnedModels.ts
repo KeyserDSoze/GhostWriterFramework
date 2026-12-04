@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { create } from "zustand";
-import { suggestsResponsesApi, type AiErrorBody, type AiNoThinkingLearning } from "narrarium-engine";
+import { suggestsResponsesApi, type AiContextTierLearning, type AiErrorBody, type AiNoThinkingLearning } from "narrarium-engine";
 import { toast } from "@/components/ui/use-toast";
 import { saveSettingsNow } from "@/drive/useSettings";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
@@ -144,6 +144,78 @@ export function rememberLearnedModel(input: LearnedModelInput, options: { announ
   const notice: LearnedModelNotice = { key: learnedKey(input.integrationId, input.model), integrationId: input.integrationId, integrationName: input.integrationName, model: input.model, body: input.body, responses: input.responses ?? suggestsResponsesApi(input.body), off, at: Date.now() };
   useLearnedModelsStore.getState().add(notice);
   if (options.announce) void announce(notice);
+}
+
+/** The tiers learned of a model as its row keeps them, by the kind of call. */
+type LearnedContextTiers = NonNullable<AppSettings["aiIntegrations"][number]["chatModels"]>[number]["learnedContextTiers"];
+
+/**
+ * The settings with the tier that worked for a kind of call set on the model that the integration lists under that name (`tier: null`: forgotten, and with no `step` every kind of that model); `null` when there
+ * is no such model or nothing changes.
+ */
+export function withLearnedContextTier(settings: AppSettings, integrationId: string, model: string, step: string | null, tier: { tier: "extended" | "compact" | "minimal"; reduced: boolean } | null): AppSettings | null {
+  let changed = false;
+  const aiIntegrations = settings.aiIntegrations.map((integration) => {
+    if (integration.id !== integrationId) return integration;
+    let touched = false;
+    const chatModels = (integration.chatModels ?? []).map((entry) => {
+      if (entry.name !== model) return entry;
+      const current: NonNullable<LearnedContextTiers> = { ...(entry.learnedContextTiers ?? {}) };
+      if (tier && step !== null) {
+        const same = current[step]?.tier === tier.tier && (current[step]?.reduced === true) === tier.reduced;
+        if (same) return entry;
+        current[step] = { tier: tier.tier, ...(tier.reduced ? { reduced: true } : {}) };
+      } else if (step === null) {
+        if (!Object.keys(current).length) return entry;
+        for (const key of Object.keys(current)) delete current[key];
+      } else {
+        if (!(step in current)) return entry;
+        delete current[step];
+      }
+      touched = true;
+      const { learnedContextTiers: _previous, ...rest } = entry;
+      return Object.keys(current).length ? { ...rest, learnedContextTiers: current } : rest;
+    });
+    if (touched) changed = true;
+    return touched ? { ...integration, chatModels } : integration;
+  });
+  return changed ? { ...settings, aiIntegrations } : null;
+}
+
+function patchLearnedTiers(next: AppSettings | null): boolean {
+  if (!next) return false;
+  try {
+    useSettingsStore.getState().patchSettings({ aiIntegrations: next.aiIntegrations });
+  } catch {
+    return false;
+  }
+  void saveSettingsNow().catch(() => undefined);
+  return true;
+}
+
+/**
+ * Keeps the tier of the context ladder that worked for a model and a kind of call, in the settings of this browser (the model's row lists it, and the author may forget it), and says it in a message:
+ * the next call of that kind starts there instead of paying a reply that is cut again.
+ */
+export function rememberLearnedContextTier(learning: Pick<AiContextTierLearning, "integrationId" | "integrationName" | "model" | "step" | "tier" | "reduced">): void {
+  if (!patchLearnedTiers(withLearnedContextTier(useSettingsStore.getState().settings, learning.integrationId, learning.model, learning.step, { tier: learning.tier, reduced: learning.reduced }))) return;
+  void (async () => {
+    try {
+      await loadAutopilotTranslations();
+    } catch {
+      return;
+    }
+    toast({
+      title: i18next.t("autopilot.learned.tierTitle", { model: learning.model }),
+      description: i18next.t(learning.reduced ? "autopilot.learned.tierReduced" : "autopilot.learned.tier", { name: learning.integrationName, tier: i18next.t(`autopilot.learned.tiers.${learning.tier}`), step: learning.step }),
+      duration: 20_000,
+    });
+  })();
+}
+
+/** Forgets what was learned of the context of a model: of one kind of call, or of all of them. `false` when the model has nothing learned or is not in the settings. */
+export function forgetLearnedContextTiers(integrationId: string, model: string, step: string | null = null): boolean {
+  return patchLearnedTiers(withLearnedContextTier(useSettingsStore.getState().settings, integrationId, model, step, null));
 }
 
 /** The message of a call made outside the autopilot: the two ways out in plain words, for long enough to read them. */

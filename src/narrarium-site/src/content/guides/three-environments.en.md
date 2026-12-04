@@ -4,7 +4,7 @@ A book is worked in three environments, each with its own pages, its own states 
 
 ## Where they are
 
-The menu of a book has a group for each environment: **Design** (**Synopsis**, **Bible**, **Studio**, **Narrative network**, **Editorial memory**), **Scripting** (**Scripts by chapter**) and **Writing** (**Manuscript**). The page of the Scripting and the one of the Writing list every chapter of the book, the entries of the Synopsis and the chapters already written alike, with its state in the three environments and the way into its Scripts or its prose, its entry of the Synopsis and its persistent instructions. Every page of a chapter belongs to the Writing.
+The menu of a book has a group for each environment: **Design** (**Synopsis**, **Bible**, **Studio**, **Narrative network**), **Scripting** (**Scripts by chapter**) and **Writing** (**Manuscript**). The **Memory** group is beside them: the **Book memory** and the **Decision register** (see the guide *The book memory*). The page of the Scripting and the one of the Writing list every chapter of the book, the entries of the Synopsis and the chapters already written alike, with its state in the three environments and the way into its Scripts or its prose, its entry of the Synopsis and its persistent instructions. Every page of a chapter belongs to the Writing.
 
 At the top of every page of an environment the switcher (**Design**, **Scripting**, **Writing**) takes you to the same chapter in another environment: from the Scripts of chapter 3 to its prose, from its prose to its entry of the Synopsis. On a phone it is three equal buttons as wide as the screen.
 

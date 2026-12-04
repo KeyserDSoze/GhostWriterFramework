@@ -44,12 +44,14 @@ import { OperationNotice } from "@/components/autopilot/OperationNotice";
 import { PlanChapters, RemovedChapters, useGhostwriterName } from "@/components/autopilot/PlanChapters";
 import { PlanApproval } from "@/components/autopilot/plan/PlanApproval";
 import { ChapterMap } from "@/components/autopilot/map/ChapterMap";
+import { ProgressPanel } from "@/components/autopilot/progress/ProgressPanel";
 import { QuickCommands } from "@/components/autopilot/QuickCommands";
 import { ProfileProblemsNotice } from "@/components/autopilot/StopNotices";
 import { QuestionCard } from "@/components/autopilot/QuestionCard";
 import { PendingReviews } from "@/components/autopilot/PendingReviews";
 import { BookRoundSlot } from "@/components/autopilot/BookRoundSlot";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
+import { chapterNumberOfSlug } from "@/environment/routes";
 import { BlockedWhy, ToBrowserPanel, ToServerPanel, Why, type ConsentProblem, type GithubVia } from "@/components/autopilot/WherePanels";
 import { ServerUpdateNotice } from "@/components/autopilot/ServerUpdateNotice";
 import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
@@ -141,6 +143,8 @@ export function AutopilotPage() {
   const { summary, status, controllable, running } = control;
   const noAi = host === "browser" && settings.aiIntegrations.length === 0;
   const linkedChapters = useMemo(() => new Set(structure?.chapters.map((chapter) => chapter.slug) ?? []), [structure?.chapters]);
+  // The folder of each chapter that is written, by its number: where a dot of the writing leads.
+  const writtenSlugs = useMemo(() => new Map((structure?.chapters ?? []).flatMap((chapter) => { const number = chapterNumberOfSlug(chapter.slug); return number ? [[number, chapter.slug] as [number, string]] : []; })), [structure?.chapters]);
   const closedChapter = useMemo(() => closedChapterToRead(state, activities, status), [state, activities, status]);
   // The title of a chapter is looked up when a group asks for it: a plan has no maximum number of chapters, and the timeline shows a few.
   const planChapters = state?.plan?.chapters;
@@ -252,6 +256,8 @@ export function AutopilotPage() {
   const plan = state ? <PlanCard bookId={bookId} plan={state.plan} reviewNumber={state.review?.chapterNumber} linkedSlugs={linkedChapters} /> : null;
   const approval = state && planReview ? <PlanApproval bookId={bookId} mode={planReview} state={state} activities={activities} /> : null;
   // The map of the chapters goes with the plan, and both give way to the approval while the plan waits for the author.
+  // The dots of the plan, the scripting and the writing: where the book is, at a glance, one tab for each.
+  const dots = state ? <ProgressPanel book={book} status={status} slugs={writtenSlugs} /> : null;
   const map = state?.plan?.chapters.length ? <ChapterMap bookId={bookId} state={state} linkedSlugs={linkedChapters} /> : null;
   const rules = state ? <RulesCard state={state} editHref={`${settingsHref}#autopilot-rules`} /> : null;
   const where = <WhereCard book={book} running={running} quiet />;
@@ -308,6 +314,7 @@ export function AutopilotPage() {
           {/* A plan that waits takes the place of the history, which a link to one of its steps brings back under it. */}
           <div data-autopilot-main className="min-w-0 space-y-5">{approval ? <>{approval}{taskLink && timeline}</> : timeline}</div>
           <div data-autopilot-side className="min-w-0 space-y-4">
+            {dots}
             {approval ? null : <>{map}{plan}</>}
             {intervene}
             {rules}
@@ -321,11 +328,12 @@ export function AutopilotPage() {
           </TabsList>
           <TabsContent value="overview" className="space-y-4">
             {result}
+            {dots}
             <AutopilotBandDetails bookId={bookId} variant={compact ? "compact" : "slim"} />
             {intervene}
           </TabsContent>
           <TabsContent value="timeline" className="space-y-5">{timeline}</TabsContent>
-          <TabsContent value="plan" className="space-y-4">{approval ?? <>{map}{plan}</>}</TabsContent>
+          <TabsContent value="plan" className="space-y-4">{dots}{approval ?? <>{map}{plan}</>}</TabsContent>
           <TabsContent value="rules" className="space-y-4">
             {rules}
             {where}

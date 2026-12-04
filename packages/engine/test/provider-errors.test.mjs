@@ -21,8 +21,9 @@ const model = (name, extra = {}) => ({ id: name, name, capabilities: ["default"]
 const configOf = ({ models = ["gpt-6-luna", "gpt-6.2-sol"], thinking = "high", extra = {}, modelExtra = {} } = {}) => ({
   aiIntegrations: [integration({ id: "az", name: "AzureOpenAi-GW", endpoint: "http://gw.test/v1", thinking, chatModels: models.map((name) => model(name, modelExtra[name] ?? {})), ...extra })],
   taskRouting: { autopilot: { primary: { integrationId: "az", model: models[0] }, fallbacks: models.slice(1).map((name) => ({ integrationId: "az", model: name })) } },
+  retryPolicy: { retries: 0 },
 });
-const only = (name) => ({ aiIntegrations: configOf({ models: [name] }).aiIntegrations, taskRouting: { autopilot: { primary: { integrationId: "az", model: name }, fallbacks: [] } } });
+const only = (name) => ({ aiIntegrations: configOf({ models: [name] }).aiIntegrations, taskRouting: { autopilot: { primary: { integrationId: "az", model: name }, fallbacks: [] } }, retryPolicy: { retries: 0 } });
 
 // ─── The body of an error, read ─────────────────────────────────────────────
 
@@ -388,13 +389,6 @@ test("the same refusal from a fallback: the primary that fails, then the fallbac
   assert.deepEqual(calls.map((call) => [call.body.model, "reasoning_effort" in call.body]), [["gpt-6-luna", true], ["gpt-5.6-sol", true], ["gpt-5.6-sol", false]]);
   assert.deepEqual([memory.noThinkingWithTools("az", "gpt-6-luna"), memory.noThinkingWithTools("az", "gpt-5.6-sol")], [undefined, true]);
   assert.deepEqual(attempts.map((attempt) => [attempt.attempt, attempt.index, attempt.model, attempt.thinkingMode]), [[1, 0, "gpt-6-luna", "high"], [2, 1, "gpt-5.6-sol", "high"], [3, 1, "gpt-5.6-sol", "not-sent"]]);
-});
-
-test("the retries of a refusal run for the time their first request had: the routing time that was left to a fallback is not taken from a candidate that is asked again", async () => {
-  const { fetch } = provider();
-  const config = { ...only("gpt-6-luna"), routingExecution: { maxTotalDurationMs: 1 } };
-  const response = await createFetchAi(config, { fetch }).complete(SCHEMA_ASK);
-  assert.deepEqual(response.json, { ok: true });
 });
 
 test("the words of a provider that refuses are shown whole in the error whatever the status: a 502 page, a body with nothing in it, a text, a huge body and one with a key", async () => {

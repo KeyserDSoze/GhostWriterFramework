@@ -19,23 +19,24 @@ async function withProvider(run, providerOptions) {
   }
 }
 
-test("the global policy and an integration's own are kept by PUT /ai, survive the copy the server reads back, and GET /ai says the policy each integration is asked with", async () => {
+test("the one global policy is kept by PUT /ai, survives the copy the server reads back, and an integration has none of its own", async () => {
   await withProvider(async ({ client, provider }) => {
     const config = aiConfigFor(provider, { extra: { aiRetryPolicy: { retries: 1, waitMs: 2500, bogus: true } } });
     config.aiIntegrations[0].retryPolicy = { strategy: "exponential", maxWaitMs: 9000 };
+    config.aiTimeouts = { startMs: 90_000 };
+    config.aiLoop = { enabled: true, maxRounds: 4 };
     await client.putAiConfig(config);
     const status = await client.aiStatus();
     assert.deepEqual(status.retryPolicy, { retries: 1, waitMs: 2500 }, "only the valid values are kept");
     const [integration] = status.integrations;
-    assert.deepEqual(integration.retryPolicy, { strategy: "exponential", maxWaitMs: 9000 });
-    assert.deepEqual([integration.retry.retries, integration.retry.waitMs, integration.retry.strategy, integration.retry.maxWaitMs], [1, 2500, "exponential", 9000]);
-    assert.deepEqual([integration.retry.source.retries, integration.retry.source.strategy], ["global", "integration"]);
+    assert.deepEqual([status.timeouts, status.loop.enabled, status.loop.maxRounds], [{ startMs: 90_000 }, true, 4]);
+    for (const gone of ["retryPolicy", "retry", "idleTimeoutMs"]) assert.equal(gone in integration, false, `${gone}: an integration has no policy of its own`);
     assert.equal(JSON.stringify(status).includes("sk-test-key"), false, "never a key");
 
     await client.putAiConfig(aiConfigFor(provider));
     const plain = await client.aiStatus();
     assert.equal(plain.retryPolicy, undefined, "a configuration without a policy has the defaults");
-    assert.deepEqual([plain.integrations[0].retry.retries, plain.integrations[0].retry.waitMs, plain.integrations[0].retry.strategy], [3, 5000, "fixed"]);
+    assert.deepEqual([plain.timeouts, plain.loop], [undefined, undefined]);
   });
 });
 

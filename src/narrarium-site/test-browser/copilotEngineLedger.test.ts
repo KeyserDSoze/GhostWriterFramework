@@ -61,7 +61,7 @@ describe("every call appears once in the debug panel and once in the costs", () 
   });
 
   it("gives the Copilot's attempts the details of the autopilot's: how it asks, whether it streams, its thinking and its deadlines", async () => {
-    const a = compatible("a", [chatModel("model-a")], { thinking: "high", requestTimeoutMs: 45_000, idleTimeoutMs: 90_000 });
+    const a = compatible("a", [chatModel("model-a")], { thinking: "high", startMs: 45_000, idleMs: 90_000 });
     provide([a], speakCall({ ok: true }));
 
     await completeToolRouted(routeOf("copilot", [a]), MESSAGES, "copilot", SCHEMA, { accountScope: null });

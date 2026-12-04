@@ -19,14 +19,6 @@ describe("the route of a failure", () => {
     expect(routeTellsMore([step({ position: 1, outcome: "left-out", leftOut: "budget" })])).toBe(true);
   });
 
-  it("says the deadline that ran out was the routing time that was left only when the last candidate that was asked says it", () => {
-    const timeout = { timeoutPhase: "total" as const, timeoutMs: 179_800 };
-    expect(timeoutOf({ ...timeout })).toEqual({ phase: "total", ms: 179_800 });
-    expect(timeoutOf({ ...timeout, route: [step({ outcome: "timeout", routing: true })] })).toEqual({ phase: "total", ms: 179_800, routing: true });
-    expect(timeoutOf({ ...timeout, route: [step({ outcome: "timeout", routing: true }), step({ position: 1, outcome: "left-out", leftOut: "out-of-time" })] })).toEqual({ phase: "total", ms: 179_800, routing: true });
-    expect(timeoutOf({ ...timeout, route: [step({ outcome: "timeout", routing: true }), step({ position: 1, outcome: "timeout" })] })).toEqual({ phase: "total", ms: 179_800 });
-    expect(timeoutOf({})).toBeNull();
-  });
 
   it("leaves the endpoint, the model, the provider and the integration out of the facts when the route lists them all, and keeps the status and the retry", () => {
     const detail: AutopilotErrorDetail = { endpoint: "https://beta.example.test", model: "beta-model", provider: "openai", integration: "b", status: 503, attempt: 2, retries: 3 };

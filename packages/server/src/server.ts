@@ -15,7 +15,6 @@ import {
   LIVE_AUTOPILOT_OPTIONS,
   PAUSE_AUTOPILOT_MODES,
   isBookConflictError,
-  longRetryProblem,
   normalizeRuleText,
   pickAiRuntimeConfig,
   redactAiRuntimeConfig,
@@ -23,7 +22,6 @@ import {
   type AutopilotEvent,
   type AcknowledgePlanningGateInput,
   type AutopilotLiveOptions,
-  type AutopilotLongRetry,
   type AutopilotRunLimits,
   type ContinueQualityReviewInput,
   type BookFileContent,
@@ -425,12 +423,12 @@ function asPauseMode(value: unknown): PauseAutopilotMode {
  */
 function asLiveOptions(body: Record<string, unknown>): AutopilotLiveOptions {
   const refuse = (problem: string): never => {
-    throw new HttpError(400, "invalid_request", `${problem} Only these can change here: publishEvery (${[...AUTOPILOT_PUBLISH_MODES, "null"].join(", ")}), pauseAfterEachChapter (true or false), frozenEdits (${FROZEN_EDITS_MODES.join(", ")}), longRetry ({ "everyMinutes": 1 to 10080, "cycles": 1 to 1000 or "unlimited" }, or null to turn it off) and resumeAfterRestart (true or false).`);
+    throw new HttpError(400, "invalid_request", `${problem} Only these can change here: publishEvery (${[...AUTOPILOT_PUBLISH_MODES, "null"].join(", ")}), pauseAfterEachChapter (true or false), frozenEdits (${FROZEN_EDITS_MODES.join(", ")}) and resumeAfterRestart (true or false).`);
   };
   const keys = Object.keys(body);
   if (!keys.length) refuse("There is nothing to change.");
   // What the engine lets change during a run and this server checks: a setting it would not check is refused, never dropped in silence.
-  const checked = ["publishEvery", "pauseAfterEachChapter", "frozenEdits", "longRetry", "resumeAfterRestart"].filter((key) => (LIVE_AUTOPILOT_OPTIONS as readonly string[]).includes(key));
+  const checked = ["publishEvery", "pauseAfterEachChapter", "frozenEdits", "resumeAfterRestart"].filter((key) => (LIVE_AUTOPILOT_OPTIONS as readonly string[]).includes(key));
   const unknown = keys.filter((key) => !checked.includes(key));
   if (unknown.length) refuse(`${unknown.slice(0, 3).map((key) => key.slice(0, 40)).join(", ")} cannot be changed here.`);
   const options: AutopilotLiveOptions = {};
@@ -446,12 +444,6 @@ function asLiveOptions(body: Record<string, unknown>): AutopilotLiveOptions {
   if (Object.hasOwn(body, "frozenEdits")) {
     if (!(typeof body.frozenEdits === "string" && (FROZEN_EDITS_MODES as readonly string[]).includes(body.frozenEdits))) refuse("frozenEdits is not one of the ways to handle a change of a frozen chapter.");
     options.frozenEdits = body.frozenEdits as FrozenEditsMode;
-  }
-  if (Object.hasOwn(body, "longRetry")) {
-    // «Retry later» as the engine writes it, and nothing it would have to guess: a whole number of minutes, a whole number of cycles or the word "unlimited", and no other field.
-    const problem = longRetryProblem(body.longRetry);
-    if (problem) refuse(problem);
-    options.longRetry = body.longRetry as AutopilotLongRetry | null;
   }
   if (Object.hasOwn(body, "resumeAfterRestart")) {
     if (typeof body.resumeAfterRestart !== "boolean") refuse("resumeAfterRestart must be true or false.");
@@ -1013,7 +1005,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       const { config: aiConfig, updatedAt } = await data.aiConfig();
       const redacted = redactAiRuntimeConfig(aiConfig);
       const pending = unapprovedAiBases(aiConfig, data.config.allowedAiBases);
-      return { configured: options.ai ? true : aiConfig.aiIntegrations.length > 0, integrations: redacted.integrations, routedTasks: redacted.routedTasks, toolsOnly: redacted.toolsOnly, promptCacheHints: redacted.promptCacheHints, taskRouting: redacted.taskRouting, ...(redacted.retryPolicy ? { retryPolicy: redacted.retryPolicy } : {}), updatedAt, ...(pending.length && !options.ai ? { pendingApproval: pending } : {}), spend: spendStatus() };
+      return { configured: options.ai ? true : aiConfig.aiIntegrations.length > 0, integrations: redacted.integrations, routedTasks: redacted.routedTasks, toolsOnly: redacted.toolsOnly, promptCacheHints: redacted.promptCacheHints, taskRouting: redacted.taskRouting, ...(redacted.retryPolicy ? { retryPolicy: redacted.retryPolicy } : {}), ...(redacted.timeouts ? { timeouts: redacted.timeouts } : {}), ...(redacted.loop ? { loop: redacted.loop } : {}), updatedAt, ...(pending.length && !options.ai ? { pendingApproval: pending } : {}), spend: spendStatus() };
     };
 
     /**

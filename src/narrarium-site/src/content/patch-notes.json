@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.169.0",
+    "date": "2026-12-05",
+    "en": {
+      "title": "One AI Router policy, adaptive prompts, the book memory and progress dots",
+      "summary": "Timeouts, retries and fallback are set once in the AI Router; long prompts shrink when a reply is cut; the book has a living memory; the autopilot shows its progress as dots.",
+      "changes": [
+        "AI Router: one section, «Timeouts, retries and fallback», holds the start and idle timeouts, the retries (number, wait, fixed or exponential), and the loop. A failed call retries the same model, then goes to the next model with the same policy, and at the end of the route the loop can start again after a pause, until it works, you press Stop or the rounds you set are over. The timeouts, retries and total routing time are gone from the integrations and from the autopilot («Retry later» is the loop); a task has no maximum duration. The limits on the fallbacks (candidates, tokens, estimated cost) can be left empty for no limit, and the screen says that «tokens on all attempts» is the sum of the fallbacks, not the size of the prompt.",
+        "Prompts that fit: every editorial step has three sizes of context (full, compact, minimal) and starts from the one the model's window allows. If a reply is cut by the output limit, the step goes one size down, with less thinking and a shorter answer asked, before moving to another model, and it remembers what worked for that model (forgettable in the model settings). The launcher's estimate says how many tokens each participant reads.",
+        "Book memory: a new Memory group has «Book memory», the machine-kept state of the facts of the book (characters now, open threads, facts, timeline, style, decisions, each with its source), updated after each chapter, draft, decision or run, always on, with a monthly and a per-update spending limit and a visible cost. You can edit, pin or exclude entries and rebuild it. Agents without the secrets read only what their chapter may know. The old memory page is now the «Decision register».",
+        "Progress dots on the Autopilot page, the book card and the mini-player, for the three real objects: the plan (a dot per chapter), the Scripts and the writing (a capsule per chapter with a dot per scene). They show what was done, what is working now, what is still missing and what was not touched, by shape and symbol and not by colour alone.",
+        "Engine 0.1.69 and personal server 0.1.57: the new settings, the book memory (with a read tool in the MCP) and the context ladder. Nothing of the old retry, timeout and «Retry later» settings is kept."
+      ]
+    },
+    "it": {
+      "title": "Una sola politica del Router AI, prompt adattivi, la memoria del libro e i pallini di avanzamento",
+      "summary": "Timeout, tentativi e fallback si impostano una volta nel Router AI; i prompt lunghi si riducono quando una risposta viene tagliata; il libro ha una memoria viva; l'autopilot mostra l'avanzamento con dei pallini.",
+      "changes": [
+        "Router AI: una sola sezione, «Timeout, tentativi e fallback», con i timeout di inizio e di inattività, i tentativi (numero, attesa, fissa o esponenziale) e il loop. Una chiamata fallita riprova sullo stesso modello, poi passa al successivo con la stessa politica, e a fine rotta il loop può ripartire dopo una pausa, finché funziona, premi Stop o finiscono i giri che hai impostato. Timeout, tentativi e tempo totale di routing non ci sono più nelle integrazioni né nell'autopilot («Riprova più tardi» è il loop); un task non ha una durata massima. I limiti sui fallback (candidati, token, costo stimato) si possono lasciare vuoti per nessun limite, e la schermata dice che «token su tutti i tentativi» è la somma dei fallback, non la grandezza del prompt.",
+        "Prompt che ci stanno: ogni passo editoriale ha tre grandezze di contesto (esteso, compatto, minimo) e parte da quella che la finestra del modello consente. Se una risposta viene tagliata dal limite di output, il passo scende di una grandezza, con meno ragionamento e una risposta più corta richiesta, prima di passare a un altro modello, e ricorda cosa ha funzionato per quel modello (si può dimenticare nelle impostazioni del modello). La stima del lanciatore dice quanti token legge ogni partecipante.",
+        "Memoria del libro: il nuovo gruppo Memoria ha «Memoria del libro», lo stato dei fatti del libro tenuto dalla macchina (personaggi adesso, fili aperti, fatti, cronologia, stile, decisioni, ognuno con la sua fonte), aggiornato dopo ogni capitolo, bozza, decisione o giro, sempre attivo, con un limite di spesa mensile e per aggiornamento e un costo visibile. Puoi modificare, fissare o escludere le voci e ricostruirla. Gli agenti senza accesso ai segreti leggono solo ciò che il loro capitolo può sapere. La vecchia pagina della memoria ora è il «Registro delle decisioni».",
+        "Pallini di avanzamento nella pagina Autopilot, nella scheda del libro e nel mini-player, per i tre oggetti reali: il piano (un pallino per capitolo), gli Script e la scrittura (una capsula per capitolo con un puntino per scena). Mostrano cosa è fatto, cosa sta lavorando ora, cosa manca e cosa non è stato toccato, con forma e simbolo e non solo con il colore.",
+        "Motore 0.1.69 e server personale 0.1.57: le nuove impostazioni, la memoria del libro (con uno strumento di lettura nell'MCP) e la scala di contesto. Non resta nulla delle vecchie impostazioni di tentativi, timeout e «Riprova più tardi»."
+      ]
+    }
+  },
+  {
     "version": "0.168.21",
     "date": "2026-12-05",
     "en": {

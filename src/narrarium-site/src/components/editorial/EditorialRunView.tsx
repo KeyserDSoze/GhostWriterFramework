@@ -12,7 +12,7 @@ import { ResearchRequestFacts } from "@/components/research/ResearchRequestFacts
 import { formatDateTime, formatDuration, formatWhole, voteText } from "@/autopilot/format";
 import { useMoney } from "@/costs/useMoney";
 import { loadRunVersions, type EditorialVersionFile } from "@/editorial/runs";
-import { bookOutcome, lastCandidate, researchHref, roundCandidates, roundNumbers, scoreTrend, unfinishedSteps } from "@/editorial/model";
+import { bookOutcome, lastCandidate, researchHref, roundCandidates, reducedContextSteps, roundNumbers, scoreTrend, unfinishedSteps } from "@/editorial/model";
 import type { BookEntry } from "@/types/settings";
 
 // The alternatives of a Brainstorming run in the universal comparison (B28): loaded with the detail of such a run only.
@@ -423,6 +423,7 @@ export function EditorialRunView({ book, branch, state, names, id, onResearchAns
         const votesOf = list(record?.judgements).filter((judgement) => judgement.kind === "ideas");
         const made = roundCandidates(state, number);
         const steps = unfinishedSteps(state, number);
+        const reduced = reducedContextSteps(state, number);
         const asked = research.filter((request) => request.round === number);
         const key = `${base}-r${number}`;
         return (
@@ -486,6 +487,21 @@ export function EditorialRunView({ book, branch, state, names, id, onResearchAns
                         </li>
                       );
                     })}
+                  </ul>
+                </Block>
+              )}
+              {reduced.length > 0 && (
+                <Block id={`${key}-context`} title={t("editorialRuns.view.context")}>
+                  <ul className="space-y-1.5">
+                    {reduced.map((step) => (
+                      <li key={step.key} data-editorial-context={step.context!.tier} className="space-y-0.5">
+                        <p>
+                          <span className="font-medium">{t("editorialRuns.view.stepLine", { role: role(step.role), participant: nameOf(step.participant), phase: t(`editorialRuns.phase.${step.phase}`, { defaultValue: step.phase }) })}</span>
+                          {" · "}{t(`editorialRuns.view.contextWhy.${step.context!.why}`, { tier: t(`editorialRuns.view.contextTier.${step.context!.tier}`), count: step.context!.cut })}
+                        </p>
+                        {step.context!.reduced && <p className="text-muted-foreground">{t("editorialRuns.view.contextReduced")}</p>}
+                      </li>
+                    ))}
                   </ul>
                 </Block>
               )}

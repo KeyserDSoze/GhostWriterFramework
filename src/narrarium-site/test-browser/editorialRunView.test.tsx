@@ -98,6 +98,21 @@ describe.each(["en", "it"] as const)("the detail of a run (%s)", (language) => {
     ]);
   });
 
+  it("says which steps read a smaller prompt and why, and that the thinking was lowered: a plain extended prompt says nothing", () => {
+    let state = regressedRun();
+    const poet = step(1, "provoke", "provocateur", "poet");
+    const naive = step(1, "provoke", "provocateur", "naive");
+    state = recordStep(state, poet, { status: "done", context: { tier: "compact", why: "escalated", reduced: true, cut: 1, model: "m" } }, T);
+    state = recordStep(state, naive, { status: "done", context: { tier: "extended", why: "default", reduced: false, cut: 0, model: "m" } }, T);
+    const view = show(state);
+    const items = [...view.querySelectorAll("[data-editorial-context]")] as HTMLElement[];
+    expect(items).toHaveLength(1);
+    expect(items[0].dataset.editorialContext).toBe("compact");
+    expect(items[0]).toHaveTextContent(t("editorialRuns.view.contextWhy.escalated", { tier: t("editorialRuns.view.contextTier.compact"), count: 1 }));
+    expect(items[0]).toHaveTextContent(t("editorialRuns.view.contextReduced"));
+    expect(view).toHaveTextContent(t("editorialRuns.view.context"));
+  });
+
   it("shows a regression: the version set aside, the one preferred, the scores given — never one that was not — and why", () => {
     const view = show(regressedRun());
     const regressions = within(view).getByRole("region", { name: t("editorialRuns.view.regressions") });

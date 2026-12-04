@@ -235,6 +235,8 @@ describe("fields this version does not know", () => {
     const chatPath = [...files.keys()].find((path) => path.startsWith("chats/"))!;
     put(chatPath, { ...json(chatPath), futureChatField: { kept: "yes" } });
     const data = parseAccountRepositoryFiles(files).data;
+    // The settings are read as this version keeps them (an old key of a deleted setting is not kept: nothing migrates it), and written as they are.
+    put("settings.json", data.settings);
     const manifest = { ...manifestOf(files), contentHash: (await accountSyncEnvelope({ dirty: false, manifest: manifestOf(files), data })).manifest.contentHash };
     put("manifest.json", manifest);
     github.load(files);

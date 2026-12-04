@@ -97,6 +97,7 @@ test("a book kept on this device works on every page without GitHub", async ({ p
     [book, "BookPage"],
     [`${book}/dashboard`, "BookDashboardPage", "This device only"],
     [`${book}/planning`, "OutlinePage"],
+    [`${book}/memory`, "BookMemoryPage"],
     [`${book}/autopilot`, "AutopilotPage"],
     [`${book}/autopilot/settings`, "AutopilotSettingsPage"],
     [`${book}/director`, "DirectorPage"],

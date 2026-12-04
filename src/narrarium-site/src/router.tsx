@@ -79,6 +79,7 @@ export const router = createBrowserRouter([
       { path: "books/:bookId/planning/studio", lazy: appPage("OutlinePage") },
       { path: "books/:bookId/planning/network", lazy: appPage("OutlinePage") },
       { path: "books/:bookId/planning/memory", lazy: appPage("OutlinePage") },
+      { path: "books/:bookId/memory", lazy: appPage("BookMemoryPage") },
       { path: "books/:bookId/scripting", lazy: appPage("EnvironmentHubPage", "ScriptingHubPage") },
       { path: "books/:bookId/scripting/:chapterId", lazy: appPage("ScriptingChapterPage") },
       { path: "books/:bookId/writing", lazy: appPage("WritingHubPage") },

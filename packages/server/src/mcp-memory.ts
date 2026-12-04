@@ -1,4 +1,5 @@
 import {
+  BOOK_MEMORY_FILE,
   BIBLE_DECISIONS_FILE,
   IDEA_ROLES,
   IDEA_STATUSES,
@@ -13,6 +14,8 @@ import {
   normalizeIdeaText,
   parseIdeasJournal,
   readBibleDecisions,
+  readBookMemory,
+  bookMemoryBlock,
   readIdeaMemory,
   readIdeasArchive,
   readRef,
@@ -279,5 +282,38 @@ const proposeIdea: McpTool = {
   },
 };
 
-export const MEMORY_READ_TOOLS: readonly McpTool[] = [readMemory];
+const bookMemory: McpTool = {
+  name: "book_memory",
+  title: "Read the book memory",
+  description: "Reads the memory of the BOOK: the compact, machine-kept state of its facts (premise, characters as they are now, open threads, established facts, timeline, style rules, locked decisions), each entry with its sources. It is not the description of the book (the author's) nor the register of ideas and decisions (read_memory). Without `chapter` it is the author's view (everything now, secrets included, marked with the chapter from which a reader may know them); with `chapter` it is what a reader knows at the end of that chapter, and no secret before its known_from / reveal_in. `size`: compact (about 2 000 tokens, default) or extended.",
+  scope: "read",
+  annotations: READ_ONLY,
+  inputSchema: shape({
+    size: choice("compact (default) or extended.", ["compact", "extended"]),
+    chapter: integer("Read the memory as a reader knows it at the end of this chapter.", 1, 1_000_000),
+  }),
+  async run(context, args) {
+    const { store } = context.runtime;
+    const size = args.size === "extended" ? "extended" : "compact";
+    const chapter = typeof args.chapter === "number" ? args.chapter : undefined;
+    const file = await store.read(BOOK_MEMORY_FILE);
+    const reading = readBookMemory(file?.content);
+    if (reading.unreadable) throw new ToolError("unreadable", `${BOOK_MEMORY_FILE} cannot be read: ${reading.unreadable}. Correct it first.`);
+    if (!file || !reading.memory.entries.length) {
+      return json({ memory: "", entries: 0, message: "The book has no memory yet: it is made after the first chapters are approved, or from the Book memory page of the app." });
+    }
+    const text = await bookMemoryBlock(store, { view: chapter === undefined ? "author" : { threshold: chapter }, size });
+    return json({
+      view: chapter === undefined ? "author" : `chapter ${chapter}`,
+      size,
+      updatedAt: reading.memory.updatedAt ?? null,
+      coveredChapters: reading.memory.covered,
+      ...(reading.memory.behind ? { behind: reading.memory.behind } : {}),
+      memory: text,
+      ...(chapter === undefined ? { notice: MEMORY_NOTICE } : {}),
+    });
+  },
+};
+
+export const MEMORY_READ_TOOLS: readonly McpTool[] = [readMemory, bookMemory];
 export const MEMORY_WRITE_TOOLS: readonly McpTool[] = [proposeIdea];

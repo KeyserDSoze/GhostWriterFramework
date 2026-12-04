@@ -93,7 +93,7 @@ import {
   type SyncOutcome,
   type SyncOutcomeKind,
 } from "@/autopilot/store";
-import { rememberLearnedModel } from "@/autopilot/learnedModels";
+import { rememberLearnedContextTier, rememberLearnedModel } from "@/autopilot/learnedModels";
 import { isReturn, onPageEvent, pauseUntilReturn } from "@/autopilot/pageLife";
 import { StreamWatchdog } from "@/autopilot/streamWatchdog";
 import { budgetsApply, startWithBudgets } from "@/autopilot/startBudgets";
@@ -413,7 +413,7 @@ export interface RuntimeEnvironment {
   connect?: (options: VerifiedServerOptions) => Promise<VerifiedServer>;
   /** How the plans to move the autopilot to the other side keep time (a test shortens them). */
   handover?: HandoverOptions & { pollMs?: number };
-  /** The base delay of the engine before it retries a failed step, which the waits of «Retry later» scale with too (a test makes them long or short). */
+  /** The base delay of the engine before it retries a failed step, (a test makes it long or short). */
   retryDelayMs?: number;
   /** How often the job «Resolve the proposals» of the personal server is asked for while it goes on (a test shortens it). */
   resolutionPollMs?: number;
@@ -582,6 +582,8 @@ export class BrowserAutopilotRuntime {
       host: "browser",
       hostLabel: browserLabel(),
       hostId: localDeviceId(),
+      // The memory of the book is kept up to date after the events of a run: always on, it has no switch.
+      bookMemory: true,
       ...(this.env.retryDelayMs !== undefined ? { retryDelayMs: this.env.retryDelayMs } : {}),
       ownRunnerAlive: () => this.lockHeldElsewhere(book.id),
       // The engine decides which of the two is called, and when, from where the book is published (after every step, every chapter or never).
@@ -666,6 +668,7 @@ export class BrowserAutopilotRuntime {
   private afterEvent(bookId: string, event: AutopilotEvent, local: boolean): void {
     if (event.type === "task-progress") return;
     if (event.type === "model-learned") learnedFromEvent(event);
+    if (event.type === "context-tier-learned") rememberLearnedContextTier(event);
     this.refreshAfterEvent(bookId, event, 400);
     if (event.type === "task-finished" && event.activity.status === "succeeded" && event.activity.changedPaths?.some((path) => !path.startsWith("autopilot/"))) {
       this.debounce(`structure:${bookId}`, 1200, () => void this.reloadStructure(bookId));
@@ -1055,7 +1058,7 @@ export class BrowserAutopilotRuntime {
   }
 
   /**
-   * «Retry now»: end the wait before the next attempt of a failed step (a quick retry, or a restart of «Retry later»), so that the attempt starts
+   * «Retry now»: end the wait before the next attempt of a failed step (a quick retry), so that the attempt starts
    * at once. Answers whether a wait was skipped: `false` when nothing waited (the wait was already over, or nothing runs), which is no error. Like a
    * pause it is never held back by an operation in progress. A run of another tab is asked through that tab.
    */
@@ -1074,9 +1077,8 @@ export class BrowserAutopilotRuntime {
   }
 
   /**
-   * Change where the book is published, whether the run pauses after every chapter, what to do with a changed frozen chapter and «Retry later»,
-   * also while the run goes on: it takes hold from the next step, or the next chapter (`longRetry` when a step has failed; `null` turns it off, and
-   * stops a run that waits for it). A book run by another tab of this browser is changed through that tab, which says it to the others.
+   * Change where the book is published, whether the run pauses after every chapter, what to do with a changed frozen chapter and the resume after a restart,
+   * also while the run goes on: it takes hold from the next step, or the next chapter. A book run by another tab of this browser is changed through that tab, which says it to the others.
    */
   updateOptions(bookId: string, options: AutopilotLiveOptions): Promise<void> {
     return this.operations.run(bookId, "configure", async () => {
@@ -2198,6 +2200,7 @@ export class BrowserAutopilotRuntime {
       useAutopilotStore.getState().ingest(event, known?.name ?? event.bookId);
       // What a run on the server learned about a model is kept here too: the model's flag is in the settings of this browser, which is where the author changes it.
       if (event.type === "model-learned") learnedFromEvent(event);
+      if (event.type === "context-tier-learned") rememberLearnedContextTier(event);
       if (!known || autopilotHostOf(known) !== "server") return;
       this.refreshAfterEvent(event.bookId, event, 500);
       if (!relayed && ((event.type === "task-finished" && event.activity.status === "succeeded") || event.type === "run-ended")) {

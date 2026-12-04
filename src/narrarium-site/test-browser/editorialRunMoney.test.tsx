@@ -76,6 +76,31 @@ describe.each(["en", "it"] as const)("the money of an editorial run before it st
     await act(async () => { await i18n.changeLanguage(language); });
   });
 
+  it("says what each kind of participant reads: the tokens of a call, the participants and the rounds, and the input in all", () => {
+    show();
+    fireEvent.click(presetRadio("book-review"));
+    const box = estimateBox();
+    const lines = [...box.querySelectorAll("[data-editorial-reads-role]")] as HTMLElement[];
+    const provocateurs = lines.find((line) => line.dataset.editorialReadsRole === "provocateurs")!;
+    expect(provocateurs.dataset.editorialReadsTier).toBe("extended");
+    expect(provocateurs).toHaveTextContent(t("editorialRuns.dialog.estimate.readsRole.provocateurs"));
+    expect(provocateurs).toHaveTextContent(t("editorialRuns.dialog.estimate.participants", { count: 2 }));
+    expect(provocateurs).toHaveTextContent(t("editorialRuns.dialog.estimate.rounds", { count: 1 }));
+    expect(provocateurs.textContent).toMatch(/\d+(?:[.,]\d)?k/);
+    expect(lines.some((line) => line.dataset.editorialReadsRole === "director")).toBe(true);
+    expect(box.querySelector("[data-editorial-reads]")).toHaveTextContent(t("editorialRuns.dialog.estimate.readsTitle"));
+    expect(box.querySelector("[data-editorial-reads]")?.textContent).toMatch(/token/i);
+  });
+
+  it("says that a small window starts a role at a smaller prompt", () => {
+    settings({ aiIntegrations: [{ ...(PRICED.aiIntegrations as never[])[0] as object, chatModels: [{ id: "m1", name: "tiny-1", capabilities: ["default"], supportsToolCalls: true, maxInputTokens: 12_000, maxOutputTokens: 2_000, pricing: { inputPerMTok: 2, outputPerMTok: 8 } }] } as never] });
+    show();
+    fireEvent.click(presetRadio("book-review"));
+    const line = estimateBox().querySelector("[data-editorial-reads-role='provocateurs']") as HTMLElement;
+    expect(line.dataset.editorialReadsTier).not.toBe("extended");
+    expect(line).toHaveTextContent(t(`editorialRuns.dialog.estimate.tiers.${line.dataset.editorialReadsTier}`));
+  });
+
   it("says the cost as an interval priced with the AI settings, and whether the run's own budget covers it — said before it starts", () => {
     show();
     fireEvent.click(presetRadio("book-review"));

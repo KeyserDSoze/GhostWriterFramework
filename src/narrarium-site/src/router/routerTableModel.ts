@@ -141,9 +141,9 @@ export function levelCount(routing: Routing | undefined, tasks: readonly Routing
   return Math.max(dataLevelCount(routing, tasks), extraLevels, 1);
 }
 
-/** The primary counts as a candidate: a chain of `maxCandidates` has the primary and `maxCandidates - 1` fallbacks. */
-export function canAddLevel(count: number, maxCandidates: number): boolean {
-  return count < maxCandidates;
+/** The primary counts as a candidate: a chain of `maxCandidates` has the primary and `maxCandidates - 1` fallbacks; `null` is no limit. */
+export function canAddLevel(count: number, maxCandidates: number | null): boolean {
+  return maxCandidates === null || count < maxCandidates;
 }
 
 export function countAtLevel(routing: Routing | undefined, tasks: readonly RoutingTaskKind[], level: number): number {
@@ -331,7 +331,7 @@ function sameTarget(a: RoutingTarget, b: RoutingTarget): boolean {
  * endpoint is chosen, and only where a target can be (a fallback right after a filled level). What is not asked for stays as it was,
  * the thinking above all. A row that cannot take the change is left alone and reported; nothing is changed halfway.
  */
-export function applyBulkChange(input: { routing: Routing | undefined; integrations: AIIntegration[]; tasks: readonly RoutingTaskKind[]; level: number; change: BulkChange; maxCandidates: number }): BulkOutcome {
+export function applyBulkChange(input: { routing: Routing | undefined; integrations: AIIntegration[]; tasks: readonly RoutingTaskKind[]; level: number; change: BulkChange; maxCandidates: number | null }): BulkOutcome {
   const { integrations, tasks, level, change, maxCandidates } = input;
   const outcome: BulkOutcome = { routing: input.routing ?? {}, changed: [], created: [], adjusted: [], unchanged: [], skipped: [] };
   if (change.endpointId === undefined && change.model === undefined && change.thinking === undefined) return outcome;
@@ -344,7 +344,7 @@ export function applyBulkChange(input: { routing: Routing | undefined; integrati
       if (change.endpointId === undefined) { skip("no-target"); continue; }
       const fill = fillability(route, level);
       if ("reason" in fill) { skip(fill.reason); continue; }
-      if (level >= maxCandidates) { skip("limit"); continue; }
+      if (maxCandidates !== null && level >= maxCandidates) { skip("limit"); continue; }
     }
     const endpointId = change.endpointId ?? current!.integrationId;
     const choices = modelChoicesFor(integrations, endpointId, task);

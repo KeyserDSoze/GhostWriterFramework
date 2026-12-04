@@ -17,40 +17,44 @@ test("streamMode is auto or off; anything else is left out, and a configuration 
   assert.equal("streamMode" in pick({}), false);
 });
 
-test("idleTimeoutMs is kept between 30 s and an hour, and what is not a number is left out", () => {
-  assert.equal(pick({ idleTimeoutMs: 120_000 }).idleTimeoutMs, 120_000);
-  assert.equal(pick({ idleTimeoutMs: 1_000 }).idleTimeoutMs, 30_000);
-  assert.equal(pick({ idleTimeoutMs: 30_000 }).idleTimeoutMs, 30_000);
-  assert.equal(pick({ idleTimeoutMs: 3_600_000 }).idleTimeoutMs, 3_600_000);
-  assert.equal(pick({ idleTimeoutMs: 99_999_999 }).idleTimeoutMs, 3_600_000);
-  assert.equal(pick({ idleTimeoutMs: 45_000.4 }).idleTimeoutMs, 45_000, "a whole number of milliseconds");
-  for (const garbage of ["600", 0, -5, Number.NaN, Number.POSITIVE_INFINITY, null, {}, [], true]) assert.equal("idleTimeoutMs" in pick({ idleTimeoutMs: garbage }), false, String(garbage));
-  assert.equal("idleTimeoutMs" in pick({}), false);
+const pickTop = (extra) => pickAiRuntimeConfig({ aiIntegrations: [integration()], ...extra });
+
+test("the timeouts are the AI Router's: the start and the idle one are kept between 30 s and an hour, what is not a number is left out, and an integration has none of its own", () => {
+  assert.deepEqual(pickTop({ aiTimeouts: { startMs: 120_000, idleMs: 90_000 } }).timeouts, { startMs: 120_000, idleMs: 90_000 });
+  assert.deepEqual(pickTop({ aiTimeouts: { startMs: 1_000, idleMs: 99_999_999 } }).timeouts, { startMs: 30_000, idleMs: 3_600_000 });
+  assert.deepEqual(pickTop({ aiTimeouts: { startMs: 45_000.4 } }).timeouts, { startMs: 45_000 }, "a whole number of milliseconds, and only what is said");
+  for (const garbage of ["600", Number.NaN, null, {}, [], true]) assert.equal("timeouts" in pickTop({ aiTimeouts: { startMs: garbage, idleMs: garbage } }), false, String(garbage));
+  assert.equal("timeouts" in pickTop({}), false);
+  const integrationPicked = pick({ requestTimeoutMs: 6_000, idleTimeoutMs: 90_000, retryPolicy: { retries: 9 } });
+  for (const gone of ["requestTimeoutMs", "idleTimeoutMs", "retryPolicy"]) assert.equal(gone in integrationPicked, false, gone);
 });
 
-test("the provider timeout is saved as the author wrote it: the minimum applies when a call is made, not in the configuration", () => {
-  assert.equal(pick({ requestTimeoutMs: 6_000 }).requestTimeoutMs, 6_000);
-  assert.equal(pick({ requestTimeoutMs: 5 }).requestTimeoutMs, 5);
-  assert.equal(pick({ requestTimeoutMs: 900_000 }).requestTimeoutMs, 900_000);
+test("the loop and the safety limits are read from the settings: the loop is off unless said, `null` is no limit and a missing limit is the default", () => {
+  assert.equal("loop" in pickTop({}), false);
+  assert.deepEqual(pickTop({ aiLoop: { enabled: true, maxRounds: null, pauseMs: 30_000, pauseStrategy: "exponential", pauseMaxMs: 600_000 } }).loop, { enabled: true, maxRounds: null, pauseMs: 30_000, pauseStrategy: "exponential", pauseMaxMs: 600_000 });
+  assert.equal(pickTop({ aiLoop: { enabled: true, maxRounds: 0 } }).loop.maxRounds, 1, "at least one round");
+  assert.equal(pickTop({ aiLoop: { enabled: true, pauseMs: 5 } }).loop.pauseMs, 1000, "at least a second");
+  assert.deepEqual(pickTop({ routingExecution: { maxCandidates: null, maxTokenAttempts: null, maxEstimatedCost: null } }).routingExecution, { maxCandidates: null, maxTokenAttempts: null, maxEstimatedCost: null });
+  assert.deepEqual(pickTop({ routingExecution: { maxCandidates: 99, maxTokenAttempts: 5 } }).routingExecution, { maxCandidates: 8, maxTokenAttempts: 1_000, maxEstimatedCost: 5 });
+  assert.equal("maxTotalDurationMs" in pickTop({ routingExecution: { maxTotalDurationMs: 5 } }).routingExecution, false);
 });
 
 test("what a server stores and reads back keeps the new fields: picking is idempotent through JSON", () => {
-  const picked = pickAiRuntimeConfig({ aiIntegrations: [integration({ streamMode: "off", idleTimeoutMs: 90_000, requestTimeoutMs: 6_000 }), integration({ id: "q", name: "Plain" })] });
+  const picked = pickAiRuntimeConfig({ aiIntegrations: [integration({ streamMode: "off" }), integration({ id: "q", name: "Plain" })], aiTimeouts: { startMs: 60_000 }, aiLoop: { enabled: true, maxRounds: 3 }, aiRetryPolicy: { retries: 2 }, routingExecution: { maxCandidates: null } });
   const again = pickAiRuntimeConfig(JSON.parse(JSON.stringify(picked)));
   assert.deepEqual(again, picked);
   assert.equal(again.aiIntegrations[0].streamMode, "off");
-  assert.equal(again.aiIntegrations[0].idleTimeoutMs, 90_000);
-  assert.equal(again.aiIntegrations[0].requestTimeoutMs, 6_000);
+  assert.deepEqual([again.timeouts, again.loop.maxRounds, again.retryPolicy], [{ startMs: 60_000 }, 3, { retries: 2 }]);
   assert.equal("streamMode" in again.aiIntegrations[1], false);
 });
 
 test("the safe view of a configuration shows the new fields, and still no key", () => {
-  const picked = pickAiRuntimeConfig({ aiIntegrations: [integration({ streamMode: "off", idleTimeoutMs: 90_000 }), integration({ id: "q", name: "Plain" })] });
+  const picked = pickAiRuntimeConfig({ aiIntegrations: [integration({ streamMode: "off" }), integration({ id: "q", name: "Plain" })], aiTimeouts: { idleMs: 90_000 }, aiLoop: { enabled: true } });
   const view = redactAiRuntimeConfig(picked);
   assert.equal(view.integrations[0].streamMode, "off");
-  assert.equal(view.integrations[0].idleTimeoutMs, 90_000);
+  assert.deepEqual([view.timeouts, view.loop.enabled], [{ idleMs: 90_000 }, true]);
   assert.equal("streamMode" in view.integrations[1], false);
-  assert.equal("idleTimeoutMs" in view.integrations[1], false);
+  for (const gone of ["idleTimeoutMs", "retryPolicy", "retry"]) assert.equal(gone in view.integrations[0], false, gone);
   assert.equal(view.integrations[0].hasApiKey, true);
   assert.equal(JSON.stringify(view).includes("sk-test-SECRET"), false);
 });
@@ -99,7 +103,7 @@ test("a run that ends on an idle timeout of the real client says so in its state
     body.send(content("Hi"));
     return eventStream(body.body);
   };
-  const ai = createFetchAi({ aiIntegrations: [integration({ idleTimeoutMs: 40, endpoint: "https://proxy.example.com:8443/secret-path-ABC123/v1?key=QUERYSECRET789" })] }, { fetch: async () => stream(), minimumTimeoutMs: 1 });
+  const ai = createFetchAi({ timeouts: { idleMs: 40 }, retryPolicy: { retries: 0 }, aiIntegrations: [integration({ endpoint: "https://proxy.example.com:8443/secret-path-ABC123/v1?key=QUERYSECRET789" })] }, { fetch: async () => stream(), minimumTimeoutMs: 1 });
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
   const events = [];
   const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0 });
@@ -116,7 +120,7 @@ test("a run that ends on an idle timeout of the real client says so in its state
   assert.equal(state.lastError.errorDetail.timeoutPhase, "idle");
   assert.equal(state.lastError.errorDetail.endpoint, "https://proxy.example.com:8443");
   assert.equal(state.lastError.errorDetail.attempt, undefined, "the run does not repeat the step after the client's chain");
-  assert.match(state.lastError.message, /the provider sent nothing for 40 ms while answering/);
+  assert.match(state.lastError.message, /sent nothing for 40 ms while answering/);
   assert.deepEqual(snapshot.summary.lastError.detail, state.lastError.errorDetail);
   const { activities } = await readStoredAutopilot(store);
   const failed = activities.filter((activity) => activity.status === "failed").at(-1);

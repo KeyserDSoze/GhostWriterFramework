@@ -1,6 +1,6 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { AiStreamInterruptedError, classifyRetry, createFetchAi } from "narrarium-engine";
+import { AiStreamInterruptedError, classifyAiFailure, createFetchAi } from "narrarium-engine";
 import * as testing from "../dist/testing.mjs";
 import { WORDS_TEXT, startFakeLlmProxy } from "../../engine/test/llmproxy-fake.mjs";
 
@@ -24,10 +24,11 @@ after(async () => {
   await fake.close();
 });
 
-function clientFor(scenario, extra = {}) {
+function clientFor(scenario, { idleMs, startMs, ...integrationExtra } = {}) {
+  const timeouts = { ...(idleMs !== undefined ? { idleMs } : {}), ...(startMs !== undefined ? { startMs } : {}) };
   const ends = [];
-  const integration = { id: "p", name: "LlmProxy", provider: "openai", endpoint: fake.base(scenario), apiKey: KEY, chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], idleTimeoutMs: 5000, requestTimeoutMs: 5000, ...extra };
-  return { ai: createFetchAi({ aiIntegrations: [integration] }, { minimumTimeoutMs: 1, onAttemptEnd: (end) => ends.push(end) }), ends };
+  const integration = { id: "p", name: "LlmProxy", provider: "openai", endpoint: fake.base(scenario), apiKey: KEY, chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], ...integrationExtra };
+  return { ai: createFetchAi({ aiIntegrations: [integration], retryPolicy: { retries: 0 }, timeouts: { idleMs: 5000, startMs: 5000, ...timeouts } }, { minimumTimeoutMs: 1, onAttemptEnd: (end) => ends.push(end) }), ends };
 }
 
 /** What a call comes to, in the words a person compares: the same call through two `fetch`es must come to the same. */
@@ -50,7 +51,7 @@ async function summary(scenario, extra = {}) {
       partialText: error.partialText,
       usageKnown: error.usageKnown,
       timedOut: error.timedOut,
-      retry: classifyRetry(error),
+      retry: classifyAiFailure(error),
       transport: error.transport && { status: error.transport.status, end: error.transport.end, usageReceived: error.transport.usageReceived, usageRequested: error.transport.usageRequested, finishReason: error.transport.finishReason, requestId: error.transport.requestId, hasBytes: error.transport.bytes > 0, hasTail: Boolean(error.transport.tail) },
       requests: fake.requests.length - before,
     };
@@ -84,7 +85,7 @@ test("the guard and Node's fetch give the engine's client the same outcome for e
 
 test("a stream that goes quiet is cut by the engine's idle limit and by nothing else: with what had arrived, and as a failure of the moment", async () => {
   assert.notEqual(globalThis.fetch, undici);
-  const { ai } = clientFor("dead-silence", { idleTimeoutMs: 400 });
+  const { ai } = clientFor("dead-silence", { idleMs: 400 });
   const started = Date.now();
   const error = await ai.complete(ASK).then(() => null, (failure) => failure);
   assert.equal(error.timedOut, true);
@@ -96,12 +97,12 @@ test("a stream that goes quiet is cut by the engine's idle limit and by nothing 
 });
 
 test("a stream that is slow but alive is never cut, and a pause shorter than the idle limit is nothing", async () => {
-  const slow = await summary("slow-steady", { idleTimeoutMs: 1000 });
+  const slow = await summary("slow-steady", { idleMs: 1000 });
   assert.equal(slow.ok, true);
-  const pause = await summary("pause-in-the-middle", { idleTimeoutMs: 1500 });
+  const pause = await summary("pause-in-the-middle", { idleMs: 1500 });
   assert.equal(pause.ok, true);
   assert.equal(pause.text, "Prima parte. Seconda parte.");
-  const comments = await summary("keep-alive-comments", { idleTimeoutMs: 600 });
+  const comments = await summary("keep-alive-comments", { idleMs: 600 });
   assert.equal(comments.ok, true);
   assert.equal(comments.text, WORDS_TEXT);
 });

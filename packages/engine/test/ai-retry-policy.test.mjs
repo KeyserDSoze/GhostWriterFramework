@@ -114,29 +114,21 @@ test("normalizeAiRetryPolicy keeps the valid fields of an override, clamps numbe
   assert.deepEqual(normalizeAiRetryPolicy({ strategy: "exponential", jitter: true, extra: 1 }), { strategy: "exponential", jitter: true });
 });
 
-test("aiRetryPolicyProblems says which value is out of its limits, and when the waits cannot fit the routing time", () => {
-  assert.deepEqual(aiRetryPolicyProblems({ retries: 3, waitMs: 5000 }, 180_000), []);
+test("aiRetryPolicyProblems says which value is out of its limits", () => {
+  assert.deepEqual(aiRetryPolicyProblems({ retries: 3, waitMs: 5000 }), []);
   assert.deepEqual(aiRetryPolicyProblems({ retries: 11 }).map((problem) => problem.field), ["retries"]);
   assert.deepEqual(aiRetryPolicyProblems({ retries: 1.5 }).map((problem) => problem.field), ["retries"]);
   assert.deepEqual(aiRetryPolicyProblems({ waitMs: 200_000 }).map((problem) => problem.field), ["waitMs"]);
   assert.deepEqual(aiRetryPolicyProblems({ strategy: "exponential", waitMs: 10_000, maxWaitMs: 5_000 }).map((problem) => problem.field), ["maxWaitMs"]);
-  const total = aiRetryPolicyProblems({ retries: 10, waitMs: 60_000 }, 180_000);
-  assert.deepEqual(total.map((problem) => [problem.field, problem.problem]), [["total", "beyond-routing-time"]]);
-  assert.equal(total[0].totalWaitMs, 600_000);
-  assert.equal(total[0].routingMs, 180_000);
+  assert.deepEqual(aiRetryPolicyProblems({ retries: 10, waitMs: 60_000 }), [], "there is no routing time for the waits to fit");
 });
 
-test("effectiveAiRetryPolicy: the defaults, then the global policy, then the integration's own, and where each value comes from", () => {
-  const none = effectiveAiRetryPolicy({}, undefined);
+test("effectiveAiRetryPolicy: the defaults, then the one global policy of the configuration (there is no policy of an integration)", () => {
+  const none = effectiveAiRetryPolicy({});
   assert.deepEqual([none.retries, none.waitMs, none.strategy], [3, 5000, "fixed"]);
-  assert.deepEqual(none.source, { retries: "default", waitMs: "default", strategy: "default", maxWaitMs: "default", jitter: "default" });
-  const global = effectiveAiRetryPolicy({ retryPolicy: { retries: 0 } }, integration("a"));
-  assert.equal(global.retries, 0);
-  assert.equal(global.source.retries, "global");
-  assert.equal(global.source.waitMs, "default");
-  const own = effectiveAiRetryPolicy({ retryPolicy: { retries: 0, waitMs: 2000 } }, integration("b", { retryPolicy: { retries: 1 } }));
-  assert.deepEqual([own.retries, own.waitMs], [1, 2000], "the integration overrides only what it says, and inherits the rest");
-  assert.deepEqual([own.source.retries, own.source.waitMs], ["integration", "global"]);
+  assert.equal("source" in none, false);
+  const global = effectiveAiRetryPolicy({ retryPolicy: { retries: 0, waitMs: 2000 } });
+  assert.deepEqual([global.retries, global.waitMs, global.strategy], [0, 2000, "fixed"]);
 });
 
 test("aiRetryWaitMs: fixed waits are all the same, exponential ones double up to the cap, and the jitter moves them by a quarter at most", () => {
@@ -150,14 +142,12 @@ test("aiRetryWaitMs: fixed waits are all the same, exponential ones double up to
   assert.equal(aiRetryWaitMs(jittered, 2, () => 0.5), 10_000);
 });
 
-test("planAiRetryWait honours Retry-After within the deadline, and says so explicitly when the wait would not fit", () => {
+test("planAiRetryWait honours a Retry-After up to the longest wait, and skips a longer one: the next model is asked", () => {
   const policy = { ...DEFAULT_AI_RETRY_POLICY };
   assert.deepEqual(planAiRetryWait({ policy, retry: 1 }), { waitMs: 5000 });
-  assert.deepEqual(planAiRetryWait({ policy, retry: 1, retryAfterMs: 7000, routingLeftMs: 100_000 }), { waitMs: 7000 });
+  assert.deepEqual(planAiRetryWait({ policy, retry: 1, retryAfterMs: 7000 }), { waitMs: 7000 });
   assert.deepEqual(planAiRetryWait({ policy, retry: 1, retryAfterMs: 2000 }), { waitMs: 5000 }, "never sooner than the policy");
-  assert.deepEqual(planAiRetryWait({ policy, retry: 1, retryAfterMs: 120_000, routingLeftMs: 60_000 }), { skip: "retry-after-beyond-deadline" });
-  assert.deepEqual(planAiRetryWait({ policy, retry: 1, routingLeftMs: 4000 }), { skip: "out-of-time" });
-  assert.deepEqual(planAiRetryWait({ policy, retry: 1, retryAfterMs: 300_000 }), { skip: "retry-after-beyond-deadline" }, "without a routing time, Retry-After is honoured up to the longest wait");
+  assert.deepEqual(planAiRetryWait({ policy, retry: 1, retryAfterMs: 300_000 }), { skip: "retry-after-too-long" });
 });
 
 test("classifyAiFailure: network, recoverable timeouts, 408, 429 and 5xx are of the moment; credentials, bad requests, refusals of the reply and cancels are not", () => {
@@ -212,41 +202,17 @@ test("B53: with the global policy at zero retries the fallback is asked at once"
   assert.deepEqual(clock.waits, []);
 });
 
-test("B53: the fallback has its own policy: an override of one retry on the fallback integration only", async () => {
-  let fromB = 0;
-  const config = route(["a", "b"], { retryPolicy: { retries: 0 }, integrations: { b: { retryPolicy: { retries: 1, waitMs: 2000 } } } });
-  const { ai, calls, clock } = client(config, (entry) => (hostOf(entry) === "a" ? failing(503) : ++fromB === 1 ? failing(502) : ok()));
-  await ai.complete(ASK);
-  assert.deepEqual(hosts(calls), ["a", "b", "b"]);
-  assert.deepEqual(clock.waits, [2000]);
-});
-
-test("B53: an override on the primary only changes the primary, and an integration without one inherits the global policy", async () => {
-  const config = route(["a", "b"], { retryPolicy: { retries: 2, waitMs: 1000 }, integrations: { a: { retryPolicy: { retries: 0 } } } });
-  const { ai, calls, clock } = client(config, () => failing(503));
-  const error = await errorOf(ai.complete(ASK));
-  assert.deepEqual(hosts(calls), ["a", "b", "b", "b"]);
-  assert.deepEqual(clock.waits, [1000, 1000]);
-  assert.ok(error instanceof AiChainExhaustedError);
-});
-
-test("B53: the settings' aiRetryPolicy and an integration's retryPolicy survive picking, a reload of a picked configuration, and the safe view", () => {
-  const settings = {
-    aiIntegrations: [integration("a", { retryPolicy: { retries: 1, strategy: "exponential", bogus: true } }), integration("b", { retryPolicy: { retries: "x" } })],
-    aiRetryPolicy: { retries: 0, waitMs: 2500 },
-  };
+test("B53: the settings' aiRetryPolicy survives picking, a reload of a picked configuration and the safe view; an integration has no policy of its own", () => {
+  const settings = { aiIntegrations: [integration("a", { retryPolicy: { retries: 1 } }), integration("b")], aiRetryPolicy: { retries: 0, waitMs: 2500, bogus: true } };
   const picked = pickAiRuntimeConfig(settings);
   assert.deepEqual(picked.retryPolicy, { retries: 0, waitMs: 2500 });
-  assert.deepEqual(picked.aiIntegrations[0].retryPolicy, { retries: 1, strategy: "exponential" });
-  assert.equal("retryPolicy" in picked.aiIntegrations[1], false, "an override with nothing valid is no override");
+  assert.equal("retryPolicy" in picked.aiIntegrations[0], false, "no override of an integration is kept");
   const reloaded = pickAiRuntimeConfig(JSON.parse(JSON.stringify(picked)));
   assert.deepEqual(reloaded.retryPolicy, picked.retryPolicy, "a personal server reads back what it stored");
-  assert.deepEqual(reloaded.aiIntegrations[0].retryPolicy, picked.aiIntegrations[0].retryPolicy);
   const safe = redactAiRuntimeConfig(reloaded);
   assert.deepEqual(safe.retryPolicy, { retries: 0, waitMs: 2500 });
-  assert.deepEqual([safe.integrations[0].retry.retries, safe.integrations[0].retry.strategy, safe.integrations[0].retry.source.retries], [1, "exponential", "integration"]);
-  assert.deepEqual([safe.integrations[1].retry.retries, safe.integrations[1].retry.waitMs, safe.integrations[1].retry.source.retries], [0, 2500, "global"]);
-  assert.equal(pickAiRuntimeConfig({ aiIntegrations: [] }).retryPolicy, undefined, "absent: the defaults, and nothing to migrate");
+  assert.equal("retry" in safe.integrations[0] || "retryPolicy" in safe.integrations[0], false);
+  assert.equal(pickAiRuntimeConfig({ aiIntegrations: [] }).retryPolicy, undefined, "absent: the defaults");
 });
 
 // ─── B54: fixed and exponential, cap, Retry-After, deadline ────────────────
@@ -259,33 +225,13 @@ test("B54: an exponential policy doubles its waits up to its cap", async () => {
   assert.deepEqual(clock.waits, [5000, 10_000, 15_000]);
 });
 
-test("B54: a 429 with Retry-After is waited for when it is longer than the policy's wait and fits the routing time", async () => {
+test("B54: a 429 with Retry-After is waited for when it is longer than the policy's wait", async () => {
   let count = 0;
-  const config = route(["a"], { routingExecution: { maxTotalDurationMs: 180_000 } });
+  const config = route(["a"]);
   const { ai, calls, clock } = client(config, () => (++count === 1 ? failing(429, { "retry-after": "7" }) : ok()));
   await ai.complete(ASK);
   assert.equal(calls.length, 2);
   assert.deepEqual(clock.waits, [7000]);
-});
-
-test("B54: a Retry-After beyond the routing time is not waited for: the step says why, and the fallback is asked at once", async () => {
-  const config = route(["a", "b"], { routingExecution: { maxTotalDurationMs: 60_000 } });
-  const { ai, calls, clock, ends } = client(config, (entry) => (hostOf(entry) === "a" ? failing(429, { "retry-after": "120" }) : ok()));
-  await ai.complete(ASK);
-  assert.deepEqual(hosts(calls), ["a", "b"]);
-  assert.deepEqual(clock.waits, []);
-  assert.equal(ends[0].noRetry, "retry-after-beyond-deadline");
-});
-
-test("B54: a retry never starts after the routing time: the waits that do not fit end the retries with an explicit reason", async () => {
-  const config = route(["a", "b"], { routingExecution: { maxTotalDurationMs: 12_000 } });
-  const { ai, calls, clock, ends } = client(config, (entry) => (hostOf(entry) === "a" ? failing(503) : ok()));
-  await ai.complete(ASK);
-  assert.deepEqual(clock.waits, [5000, 5000], "a third wait of 5 s would end after 12 s");
-  assert.deepEqual(hosts(calls), ["a", "a", "a", "b"]);
-  assert.equal(ends[2].noRetry, "out-of-time");
-  const failure = await errorOf(client(route(["a"], { routingExecution: { maxTotalDurationMs: 12_000 } }), () => failing(503)).ai.complete(ASK));
-  assert.equal(failure.route.at(-1).noRetry, "out-of-time", "the route of the error says it too");
 });
 
 // ─── B55: permanent errors, cancel, pause ───────────────────────────────────
@@ -519,4 +465,12 @@ test("retryWithPolicy: the same rules for a request that does not go through the
     return "ok";
   }, { policy: { ...DEFAULT_AI_RETRY_POLICY }, clock: fakeClock(), onRetry: (notice) => notices.push(notice) });
   assert.deepEqual(notices.map((notice) => [notice.retry, notice.waitMs, notice.reason]), [[1, 9000, "429"]]);
+});
+
+test("B54: a Retry-After longer than the longest wait is not waited for: the step says why, and the fallback is asked at once", async () => {
+  const { ai, calls, clock, ends } = client(route(["a", "b"]), (entry) => (hostOf(entry) === "a" ? failing(429, { "retry-after": "300" }) : ok()));
+  await ai.complete(ASK);
+  assert.deepEqual(hosts(calls), ["a", "b"]);
+  assert.deepEqual(clock.waits, []);
+  assert.equal(ends[0].noRetry, "retry-after-too-long");
 });

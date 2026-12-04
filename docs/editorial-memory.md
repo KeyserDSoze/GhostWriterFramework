@@ -1,5 +1,7 @@
 # Editorial Memory, Versions and ChangeSets
 
+> In the app this memory is the **Decision register** (**Memory** group of the book menu). It keeps who proposed what and what was decided of it. The state of the *facts* of the book is a different thing, the **Book memory**: see [Book memory](book-memory-spec.md).
+
 What the agents of a book propose and decide is remembered. What they make never replaces the active text by itself. What is applied is applied whole, with the means to undo it. This note describes the three parts that make this hold:
 
 - the **memory** of the room;

@@ -178,18 +178,6 @@ function retryText(t: TFunction, event: Extract<Notice, { type: "insight" }>): s
 }
 
 /**
- * The notices of «Retry later» with their numbers: the wait in words with the restart and how many (`null`: no limit), and the restarts that were
- * used up. Without the numbers the engine's own words stay.
- */
-function retryLaterText(t: TFunction, event: Extract<Notice, { type: "insight" }>): string {
-  const { code, waitMs, cycle, cycles, title } = event;
-  const key = `autopilot.insight.${code}`;
-  if (code === "longRetryExhausted") return typeof cycle === "number" ? t(key, { count: cycle, defaultValue: title }) : t(key, { defaultValue: title });
-  if (typeof waitMs !== "number" || typeof cycle !== "number" || cycles === undefined) return title;
-  return t(key, { wait: waitWords(waitMs), cycle, ...(cycles === null ? { context: "unlimited" } : { cycles }), defaultValue: title });
-}
-
-/**
  * The insights about the outline and the frozen chapters say which chapter they are about: without the number (an older event) the engine's own
  * words stay. A review of a change that found no scene left (a warning) is said apart from one carried out.
  */
@@ -295,14 +283,10 @@ function noticeText(t: TFunction, event: Notice): string {
   if (event.type === "insight" && event.code === "failureRetry") return retryText(t, event);
   if (event.type === "insight" && event.code === "callsStoreFailed") return callsStoreText(t, event);
   if (event.type === "insight" && event.code === "modelLearned") return modelLearnedText(t, event);
-  if (event.type === "insight" && (event.code === "longRetryWait" || event.code === "longRetryExhausted")) return retryLaterText(t, event);
   if (event.type === "insight" && event.code === "repliesReused" && typeof event.figures?.used === "number") return t("autopilot.insight.repliesReused", { count: event.figures.used, defaultValue: event.title });
   if (CHAPTER_CODES.has(event.code)) return event.type === "insight" ? chapterText(t, event) : event.title;
   return t(`autopilot.insight.${event.code}`, { defaultValue: event.title });
 }
-
-/** A wait of «Retry later» is not a failure to look at: the run goes on by itself. It is told as a note. */
-const isRetryWait = (event: AutopilotEvent): boolean => event.type === "insight" && event.code === "longRetryWait";
 
 /** The heading of a question: the director's, or what a question about a change says it is about (a frozen chapter, the outline of a written one). */
 export function questionHeading(t: TFunction, question: Pick<DirectorQuestion, "kind">): string {
@@ -320,8 +304,7 @@ export function presentFeedEvent(t: TFunction, event: AutopilotEvent, currency?:
       const round = event.code === "editorialReady";
       return {
         tone: event.status === "completed" || round ? "ok" : event.status === "error" ? "critical" : event.status === "waiting-author" ? "warning" : "info",
-        // «Retry later» turned off during its wait has no notice of its own: the end of the run says it, in the language of the app.
-        text: event.code === "longRetryOff" ? t("autopilot.insight.longRetryOff") : t("autopilot.feed.runEnded", { status: round ? t("autopilot.roundDone.status") : t(`autopilot.status.${event.status}`) }),
+        text: t("autopilot.feed.runEnded", { status: round ? t("autopilot.roundDone.status") : t(`autopilot.status.${event.status}`) }),
         detail: event.message ?? undefined,
         ...(event.status === "error" ? { full: true } : {}),
       };
@@ -341,7 +324,7 @@ export function presentFeedEvent(t: TFunction, event: AutopilotEvent, currency?:
     }
     case "insight":
     case "sync":
-      return { tone: isRetryWait(event) ? "info" : event.tone, text: noticeText(t, event), detail: event.code === "callsStoreFailed" && event.detail?.trim() ? undefined : event.detail, ...(event.tone === "critical" || event.code === "profileProblems" ? { full: true } : {}) };
+      return { tone: event.tone, text: noticeText(t, event), detail: event.code === "callsStoreFailed" && event.detail?.trim() ? undefined : event.detail, ...(event.tone === "critical" || event.code === "profileProblems" ? { full: true } : {}) };
     default:
       return null;
   }

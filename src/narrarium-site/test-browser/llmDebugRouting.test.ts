@@ -32,8 +32,8 @@ describe("LLM routed debug metadata", () => {
 
   it("records converted timeouts and fallback identity without retaining diagnostics", async () => {
     vi.useFakeTimers();
-    const slow = compatible("secret-integration", [chatModel("gpt-4o")], { name: "Private", requestTimeoutMs: 30_000 });
-    const fallback = compatible("fallback", [chatModel("gpt-4o-mini")], { name: "Fallback", requestTimeoutMs: 30_000 });
+    const slow = compatible("secret-integration", [chatModel("gpt-4o")], { name: "Private", startMs: 30_000 });
+    const fallback = compatible("fallback", [chatModel("gpt-4o-mini")], { name: "Fallback", startMs: 30_000 });
     provide([slow, fallback], (call) => hang(call.signal));
     // The route is the fallback first, then the slow one, so that the slow one is the candidate that is a fallback. Each is asked once: the entries of the timeouts are the subject.
     const pending = failure(completeTextRouted(routeOf("copilot", [fallback, slow], { aiRetryPolicy: { retries: 0 } }), [{ role: "user", content: "private manuscript" }], "copilot", { accountScope: null }));

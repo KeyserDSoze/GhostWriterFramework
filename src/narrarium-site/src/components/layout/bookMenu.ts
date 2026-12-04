@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { BookOpen, BookOpenText, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, FileText, Images, LayoutDashboard, Library, ListTree, Network, PenLine, Plane, Search, ShieldAlert, ShieldCheck, ShieldHalf, SlidersHorizontal, Sparkles, Telescope, Users } from "lucide-react";
+import { BookOpen, BookOpenText, Brain, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, FileText, Images, LayoutDashboard, Library, ListTree, Network, PenLine, Plane, Search, ShieldAlert, ShieldCheck, ShieldHalf, SlidersHorizontal, Sparkles, Telescope, Users } from "lucide-react";
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 
 /**
@@ -9,7 +9,7 @@ import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 export const OUTLINE_PAGE_READY = true;
 
 /** `planning` is the group of Design (its id is kept, so that the groups an author collapsed stay collapsed). */
-export type BookMenuGroupId = "book" | "planning" | "scripting" | "writing" | "autopilot" | "profiles" | "evaluation" | "tools";
+export type BookMenuGroupId = "book" | "planning" | "memory" | "scripting" | "writing" | "autopilot" | "profiles" | "evaluation" | "tools";
 
 export interface BookMenuItem {
   /** The key of its label in the always-loaded texts: the menu is drawn before any page loads its own. */
@@ -33,7 +33,7 @@ export interface BookMenuGroup {
 
 /**
  * The menu of a book, as the owner chose it: Book (overview, dashboard), the three environments of the book (mandate 2 §2) — Design (the Synopsis, its Bible,
- * Studio, network and memory), Scripting (the Scripts of every chapter) and Writing (the prose of every chapter; every page of a chapter is Writing) — then
+ * Studio and network), Scripting and Writing, then Memory (the book memory, and the decision register that was the Design's memory view), Scripting (the Scripts of every chapter) and Writing (the prose of every chapter; every page of a chapter is Writing) — then
  * Autopilot (live, configuration), Profiles (director, Brainstormer, ghostwriters), Evaluation and Tools (reader, notes, export, audit, research, assets). The
  * canon and the settings of the book are drawn apart by the sidebar.
  */
@@ -58,7 +58,6 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
         { labelKey: "nav.bible", href: `${root}/planning/bible`, icon: BookOpenText },
         { labelKey: "nav.studio", href: `${root}/planning/studio`, icon: Sparkles },
         { labelKey: "nav.network", href: `${root}/planning/network`, icon: Network },
-        { labelKey: "nav.memory", href: `${root}/planning/memory`, icon: BrainCircuit },
       ],
     }] : []),
     {
@@ -70,6 +69,15 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
       id: "writing",
       titleKey: "nav.groupWriting",
       items: [{ labelKey: "nav.writingHub", href: `${root}/writing`, icon: PenLine, ownsSubpages: true, ownsPrefixes: [`${root}/chapters/`] }],
+    },
+    {
+      id: "memory",
+      titleKey: "nav.groupMemory",
+      items: [
+        { labelKey: "nav.bookMemory", href: `${root}/memory`, icon: Brain },
+        // The decision register is the Design's memory view; it lives under the memory group, next to the memory of the facts.
+        ...(outlineReady ? [{ labelKey: "nav.memory", href: `${root}/planning/memory`, icon: BrainCircuit }] : []),
+      ],
     },
     {
       id: "autopilot",

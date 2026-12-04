@@ -10,7 +10,7 @@ test("the texts of the AI Router tables are not in the app entry: they arrive wi
 
   expect(i18n.t("routing.table.task", { lng: "en" })).toBe("Task");
   expect(i18n.t("routing.table.task", { lng: "it" })).toBe("Attività");
-  expect(i18n.t("routing.options.title", { lng: "it" })).toBe("Opzioni di instradamento");
+  expect(i18n.t("routing.policy.title", { lng: "it" })).toBe("Timeout, tentativi e fallback");
   expect(i18n.t("routing.undo", { lng: "en" })).toBe("Undo");
 });
 

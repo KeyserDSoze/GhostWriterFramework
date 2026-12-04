@@ -36,16 +36,15 @@ test("the openai SDK stays a dependency of the site because the media and the sp
   for (const path of ["src/assets/assetImages.ts", "src/assistant/speech.ts"]) assert.match(read(path), /retry: mediaRetry\(/, path);
 });
 
-test("the Copilot has no absolute timer and does not read the provider timeout of an integration as a ceiling", () => {
+test("the Copilot has no absolute timer and has no time limit of the whole call: the timeouts are the AI Router's, read by the engine", () => {
   for (const path of ["src/assistant/router.ts", "src/assistant/llm.ts", "src/assistant/completionFallback.ts"]) {
     const source = read(path);
     assert.doesNotMatch(source, /setTimeout|runWithCandidateTimeout|DEFAULT_PROVIDER_TIMEOUT_MS|CandidateTimeoutError|executionLimits/, path);
     assert.doesNotMatch(source, /requestTimeoutMs|idleTimeoutMs/, `${path} leaves the deadlines of a request to the engine's client`);
   }
   const bridge = read("src/assistant/copilotAi.ts");
-  assert.doesNotMatch(bridge, /requestTimeoutMs|idleTimeoutMs|DEFAULT_PROVIDER_TIMEOUT_MS|executionLimits/);
-  assert.equal(bridge.match(/setTimeout\(/g)?.length, 1, "the only timer of the bridge is the routing time (maxTotalDurationMs) that is left for a fallback");
-  assert.match(bridge, /maxTotalDurationMs/);
+  assert.doesNotMatch(bridge, /requestTimeoutMs|idleTimeoutMs|DEFAULT_PROVIDER_TIMEOUT_MS|executionLimits|maxTotalDurationMs/);
+  assert.equal(bridge.match(/setTimeout\(/g)?.length ?? 0, 0, "the bridge has no timer: a call follows the router to the end");
   // The Copilot has no retry of its own: the engine's client asks a candidate again, as the retry policy of the AI settings says, and waits itself.
   assert.equal(sources.includes("src/assistant/quietRetry.ts"), false);
   for (const path of COPILOT_PATH) assert.doesNotMatch(read(path), /quietRetry|QUIET_RETRY/, path);
@@ -56,7 +55,6 @@ test("executionLimits stays for the media, which have deadlines of their own, an
     "src/assets/assetImages.ts",
     "src/assistant/mediaFallback.ts",
     "src/assistant/speech.ts",
-    "src/components/settings/IntegrationRequestFields.tsx",
   ]);
 });
 

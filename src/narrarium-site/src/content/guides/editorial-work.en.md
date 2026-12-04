@@ -48,6 +48,12 @@ In **Studio**, the section **Editorial runs** lists the runs of the book. **New 
 
 **On GitHub.** A book kept on GitHub has the proposals of a run published when the run ends (and after every step if you chose «every step» in the autopilot settings), so that you see them from another device: open the book there and the proposals are next to the current version. If the book is not published (the autopilot setting is «never»), this browser has no GitHub credential for the book or it is offline, the proposals stay on this device and the run says why in its activity; **Sync** in the top bar publishes them whenever you want.
 
+## What each participant reads
+
+Every agent of a run reads the book through a **ladder of three sizes**: the *extended* prompt is everything the step has, the *compact* one keeps the chapter in full and lets the **book memory** say the rest, the *minimal* one is the memory trimmed and the chapter alone. A model with a large window starts at the extended one; a model with a small window starts at a smaller one, and a fallback with a smaller window than the primary is asked a smaller prompt in the same call. Whoever may not know a secret never reads it, at any size: the memory is read in the view of what that agent may know.
+
+If a model **cuts its reply** (the output limit ran out, often because a reasoning model thinks too long), the run asks again one size down; a Provocateur, Guardian, reader or auditor is also asked to think less and to answer shorter. If the smallest size fails too, the next model of the AI router is asked. When a smaller prompt works, Narrarium remembers it for that model and kind of call, so the next ones start there: it is listed in the model's row in **AI Integrations** under **Learned prompt size**, where you can **Forget** it. The launcher's **Estimate** says before you start what each kind of participant reads: for example «Each Provocateur reads about 10k tokens per call × 16 participants × 3 rounds». In **Details**, **Smaller prompts** lists the steps that read less than everything and why.
+
 **Details** shows the run as it goes:
 
 - your notes and the real readers' feedback;
@@ -124,7 +130,7 @@ When the Director of a run needs facts of the world, it asks one of the **Resear
 
 ## See what the room remembers
 
-**Editorial memory**, under **Design**, lists what every agent proposed and found: who gave it, in which run and round, what was decided and why. Filter it by status, agent, run, round or what it is about, or search it. The agents are told it before they propose again, so a rejected idea does not come back unless you **Reopen** it, with a reason.
+The **Decision register** (the editorial memory), under **Memory**, lists what every agent proposed and found: who gave it, in which run and round, what was decided and why. Filter it by status, agent, run, round or what it is about, or search it. The agents are told it before they propose again, so a rejected idea does not come back unless you **Reopen** it, with a reason.
 
 - Change an idea's status: **Accept**, **Adapt**, **Reject**, **Defer** (each with its reason), then **Mark implemented** and **Mark verified**.
 - **Make it a run objective** opens the launcher of an editorial run with it.

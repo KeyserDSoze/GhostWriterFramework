@@ -33,11 +33,21 @@ export const ASK = { capability: "autopilot", label: "t", system: "SYS", user: "
 export const JSON_ASK = { ...ASK, json: SCHEMA };
 
 /**
- * The integration of the owner's case: a slow ~30B model behind a proxy called "LlmProxy". A literal configuration is not picked, so tiny timeouts survive. It asks each request
- * once (`retryPolicy: { retries: 0 }`): the transport tests follow one request of a candidate; how a candidate is asked again is the subject of ai-retry-policy.test.mjs.
+ * The integration of the owner's case: a slow ~30B model behind a proxy called "LlmProxy". A literal configuration is not picked, so tiny timeouts survive. A configuration of `configOf`
+ * asks each request once (`NO_RETRIES`): the transport tests follow one request of a candidate; how a candidate is asked again is the subject of ai-retry-policy.test.mjs.
  */
-export const integration = (extra = {}) => ({ id: "p", name: "LlmProxy", provider: "openai", endpoint: "http://llm.test/v1", apiKey: "sk-test-SECRET-0123456789", chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], retryPolicy: { retries: 0 }, ...extra });
-export const configOf = (extra = {}, more = {}) => ({ aiIntegrations: [integration(extra)], ...more });
+export const integration = (extra = {}) => ({ id: "p", name: "LlmProxy", provider: "openai", endpoint: "http://llm.test/v1", apiKey: "sk-test-SECRET-0123456789", chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], ...extra });
+/** The global retry policy of the transport tests: every request is asked once. */
+export const NO_RETRIES = { retryPolicy: { retries: 0 } };
+/** The global timeouts a test sets (`startMs`, `idleMs`) are said in the configuration, not in the integration: they are the AI Router's. */
+export const timeoutsOf = (extra = {}) => {
+  const { startMs, idleMs, ...own } = extra;
+  return { own, timeouts: startMs !== undefined || idleMs !== undefined ? { timeouts: { ...(startMs !== undefined ? { startMs } : {}), ...(idleMs !== undefined ? { idleMs } : {}) } } : {} };
+};
+export const configOf = (extra = {}, more = {}) => {
+  const { own, timeouts } = timeoutsOf(extra);
+  return { aiIntegrations: [integration(own)], ...NO_RETRIES, ...timeouts, ...more };
+};
 
 /** A body that the test feeds chunk by chunk. `state.cancels` counts how often the reader released it. */
 export function live() {

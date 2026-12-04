@@ -16,6 +16,7 @@ export type AppRouteContext =
   | { kind: "book-dashboard"; bookId: string }
   | { kind: "book-saga"; bookId: string }
   | { kind: "book-auditors"; bookId: string }
+  | { kind: "book-memory"; bookId: string }
   | { kind: "book-annotations"; bookId: string }
   | { kind: "book-outline"; bookId: string; view?: "bible" | "studio" | "network" | "memory" }
   /**
@@ -108,6 +109,9 @@ export function parseAppRoute(pathname: string): AppRouteContext {
 
   match = /^\/app\/books\/([^/]+)\/auditors$/.exec(clean);
   if (match) return { kind: "book-auditors", bookId: decodeURIComponent(match[1]) };
+
+  match = /^\/app\/books\/([^/]+)\/memory$/.exec(clean);
+  if (match) return { kind: "book-memory", bookId: decodeURIComponent(match[1]) };
 
   match = /^\/app\/books\/([^/]+)\/planning(?:\/(bible|studio|network|memory))?$/.exec(clean);
   if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]), ...(match[2] ? { view: match[2] as "bible" | "studio" | "network" | "memory" } : {}) };
@@ -322,6 +326,9 @@ export async function loadWriterContext(
       case "book-simulated-readers":
         await Promise.all(structure.readerPersonas.map((entry) => pushFile(entry.path)));
         break;
+      case "book-memory":
+        await pushFile("memory/book.md");
+        break;
       case "book-auditors":
         await pushFile("evaluation-guidelines.md");
         await Promise.all((structure.searchableFiles ?? []).filter((file) => /^auditors\/[^/]+\.md$/.test(file.path)).slice(0, 12).map((file) => pushFile(file.path)));
@@ -487,8 +494,9 @@ export function buildContextTitle(
     case "book-dashboard": return "Book dashboard";
     case "book-saga": return "Saga";
     case "book-auditors": return "Auditors";
+    case "book-memory": return "Book memory";
     case "book-annotations": return "Annotations of the book";
-    case "book-outline": return route.view === "bible" ? "Story Bible" : route.view === "studio" ? "Planning Studio" : route.view === "network" ? "Narrative network" : route.view === "memory" ? "Editorial memory" : "Synopsis";
+    case "book-outline": return route.view === "bible" ? "Story Bible" : route.view === "studio" ? "Planning Studio" : route.view === "network" ? "Narrative network" : route.view === "memory" ? "Decision register" : "Synopsis";
     case "book-scripting": return "Scripting";
     case "book-writing": return "Writing";
     case "book-autopilot": return "Autopilot";
@@ -551,6 +559,7 @@ export function buildContextSummary(
       ? `The Scripts of chapter ${route.chapterNumber} of ${structure?.title ?? book?.name ?? "book"}, a chapter only planned in the Synopsis so far: its Scripts are made from its entry.`
       : `The Scripting environment of ${structure?.title ?? book?.name ?? "book"}: every chapter with the state of its Scripts.`;
     case "book-writing": return `The Writing environment of ${structure?.title ?? book?.name ?? "book"}: every chapter with the state of its drafts and its prose.`;
+    case "book-memory": return `The book memory of ${structure?.title ?? book?.name ?? "book"}: the machine-kept state of the facts of the book (premise, characters now, open threads, established facts, timeline, style rules, locked decisions) with the sources of each entry, in memory/book.md; the author edits, pins and excludes entries, and sets the limits of what its updates cost. The description of the book stays the author's.`;
     case "book-auditors": return `The auditors of ${structure?.title ?? book?.name ?? "book"}: the editorial checks (the Custodians included) with their mandate, scope and evidence, the book's changes of them (auditors/<slug>.md) and the evaluation style as the editorial evaluation.`;
     case "book-saga": return `The saga ${structure?.title ?? book?.name ?? ""}: its volumes in reading order (saga.md), its shared canon and decisions, which every volume inherits.`;
     case "book-annotations": return `The annotations of ${structure?.title ?? book?.name ?? "book"}: the passages the author marked while reading, with their tags, notes and status (open, later, handled, dismissed), by chapter. Nothing is changed without the author.`;
@@ -559,7 +568,7 @@ export function buildContextSummary(
       if (route.view === "bible") return `Story Bible of ${name}: the shared themes, audience, world rules, decisions, open questions, threads and design checks that guide every agent. Canon entries are read from their own files, not duplicated here.`;
       if (route.view === "studio") return `Planning Studio of ${name}: the editorial runs on the Synopsis, the chapters and the prose, their drafts beside the active text (kept, used or chosen by the Director), the alternatives explored beside the book, the changes applied together and the versions of the Synopsis. Nothing replaces the active text until the author chooses.`;
       if (route.view === "network") return `Narrative network of ${name}: threads with their setups, clues and payoffs, arcs, knowledge, causes and contracts, chapter by chapter, with the issues they show (bible/threads.md and the other files of the network).`;
-      if (route.view === "memory") return `Editorial memory of ${name}: the ideas and findings of every agent with who gave them, the Director's and the author's decisions and their reasons, what was accepted, implemented and verified (bible/ideas.yml and its archive).`;
+      if (route.view === "memory") return `Decision register (the editorial memory) of ${name}: the ideas and findings of every agent with who gave them, the Director's and the author's decisions and their reasons, what was accepted, implemented and verified (bible/ideas.yml and its archive).`;
       return `Synopsis (the outline) of ${name}: the idea of the book (outline/book.md, its description) and one entry per chapter (outline/chapters/<NNN>.md) with a hypothetical title, what happens and its ghostwriter. The autopilot follows it as binding.`;
     }
     case "book-autopilot": return `Autopilot of ${structure?.title ?? book?.name ?? "book"}, live: what it is doing, its history, its plan and the author's permanent rules.`;
@@ -616,7 +625,7 @@ function buildNoteTargetPath(route: AppRouteContext, chapter: Chapter | null): s
   if (route.kind === "chapter" || route.kind === "paragraph" || route.kind === "chapter-workspace" || route.kind === "paragraph-workspace" || route.kind === "chapter-audit" || route.kind === "paragraph-audit") {
     return chapter ? `drafts/${chapter.slug}/notes.md` : null;
   }
-  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-auditors" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-scripting" || route.kind === "book-writing" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-provocateurs" || route.kind === "book-guardians" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
+  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-auditors" || route.kind === "book-memory" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-scripting" || route.kind === "book-writing" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-provocateurs" || route.kind === "book-guardians" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
     return "notes.md";
   }
   return null;

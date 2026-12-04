@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AI_RETRY_LIMITS, aiRetryWaitMs, normalizeAiRetryPolicy, type AiEffectiveRetryPolicy, type AiRetryPolicy, type AiRetryPolicyOverride } from "narrarium-engine";
+import { AI_RETRY_LIMITS, normalizeAiRetryPolicy, type AiRetryPolicy, type AiRetryPolicyOverride } from "narrarium-engine";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,13 +12,6 @@ export function retrySeconds(milliseconds: number, language: string): string {
   const seconds = milliseconds / 1000;
   if (seconds >= 60 && seconds % 60 === 0) return `${new Intl.NumberFormat(language).format(seconds / 60)} min`;
   return `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(seconds)} s`;
-}
-
-/** The waits of every retry of a policy together (without the jitter): what the routing time has to leave room for. */
-export function totalRetryWaitMs(policy: AiRetryPolicy): number {
-  let total = 0;
-  for (let retry = 1; retry <= policy.retries; retry += 1) total += aiRetryWaitMs({ ...policy, jitter: false }, retry);
-  return total;
 }
 
 /** A policy in one sentence: how many retries, how far apart, how the waits grow. */
@@ -69,7 +62,7 @@ function PolicyNumber({ id, label, hint, value, placeholder, unit, invalidText, 
   const invalid = typing !== null && typing.kept === null;
   return (
     <div className="grid content-start gap-1">
-      <Label htmlFor={id} className="text-xs">{label}</Label>
+      <Label htmlFor={id} className="text-sm">{label}</Label>
       <Input
         id={id}
         type="text"
@@ -85,7 +78,7 @@ function PolicyNumber({ id, label, hint, value, placeholder, unit, invalidText, 
           if (kept !== null) onChange(kept);
         }}
         onBlur={() => setTyping((current) => (current && current.kept === null ? current : null))}
-        className="h-8 text-sm"
+        className="min-h-11 text-sm"
       />
       <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>
       {invalid && <p id={`${id}-invalid`} role="alert" className="text-xs text-destructive">{invalidText}</p>}
@@ -95,10 +88,10 @@ function PolicyNumber({ id, label, hint, value, placeholder, unit, invalidText, 
 
 /**
  * The fields of a retry policy: the retries before the fallback, the wait between them, the strategy, and for the exponential one its longest wait and the jitter. `value` is what this
- * level says (the global policy of the AI settings, or an integration's own); `inherited` is what an empty field means (the defaults, or the global policy), shown in it. Every change
+ * level says (the global policy of the AI settings, or an integration's own); `inherited` is what an empty field means (the defaults), shown in it. Every change
  * gives the override that is left (`undefined` when nothing is said any more, which inherits everything).
  */
-export function RetryPolicyFields({ value, inherited, inheritedWord, onChange }: { value: AiRetryPolicyOverride | undefined; inherited: AiRetryPolicy; inheritedWord: "default" | "inherited"; onChange: (next: AiRetryPolicyOverride | undefined) => void }) {
+export function RetryPolicyFields({ value, inherited, onChange }: { value: AiRetryPolicyOverride | undefined; inherited: AiRetryPolicy; onChange: (next: AiRetryPolicyOverride | undefined) => void }) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const language = i18n.resolvedLanguage ?? i18n.language;
@@ -109,7 +102,7 @@ export function RetryPolicyFields({ value, inherited, inheritedWord, onChange }:
     for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
     onChange(normalizeAiRetryPolicy(next));
   };
-  const placeholder = (text: string) => t(inheritedWord === "default" ? "routing.retry.defaultValue" : "routing.retry.inheritedValue", { value: text });
+  const placeholder = (text: string) => t("routing.retry.defaultValue", { value: text });
   const strategyChoice = own.strategy ?? "__inherit__";
   const jitterOn = own.jitter ?? inherited.jitter;
   return (
@@ -139,7 +132,7 @@ export function RetryPolicyFields({ value, inherited, inheritedWord, onChange }:
       <div className="grid content-start gap-1">
         <Label htmlFor={`${id}-strategy`} className="text-xs">{t("routing.retry.strategy")}</Label>
         <Select value={strategyChoice} onValueChange={(next) => set({ strategy: next === "__inherit__" ? undefined : next as AiRetryPolicy["strategy"] })}>
-          <SelectTrigger id={`${id}-strategy`} aria-describedby={`${id}-strategy-hint`} className="h-8 text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger id={`${id}-strategy`} aria-describedby={`${id}-strategy-hint`} className="min-h-11 text-sm"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="__inherit__">{placeholder(t(`routing.retry.${inherited.strategy}`))}</SelectItem>
             <SelectItem value="fixed">{t("routing.retry.fixed")}</SelectItem>
@@ -170,22 +163,6 @@ export function RetryPolicyFields({ value, inherited, inheritedWord, onChange }:
           <Switch id={`${id}-jitter`} aria-describedby={`${id}-jitter-hint`} checked={jitterOn} onCheckedChange={(jitter) => set({ jitter })} />
         </div>
       )}
-    </div>
-  );
-}
-
-/** What a policy means for one model: its attempts and the waits between them, and, when they do not fit the routing time, that the retries are cut. */
-export function RetryEffectiveLine({ policy, routingMs, prefix }: { policy: AiEffectiveRetryPolicy | AiRetryPolicy; routingMs?: number; prefix: string }) {
-  const { t, i18n } = useTranslation();
-  const summary = useRetrySummary();
-  const language = i18n.resolvedLanguage ?? i18n.language;
-  const waits = totalRetryWaitMs(policy);
-  const beyond = routingMs !== undefined && policy.retries > 0 && waits >= routingMs;
-  return (
-    <div className="space-y-1 text-xs" data-retry-effective>
-      <p className="text-muted-foreground"><span className="font-medium text-foreground">{prefix}</span> {summary(policy)}</p>
-      {policy.retries > 0 && <p className="text-muted-foreground">{t("routing.retry.worstCase", { attempts: policy.retries + 1, waits: retrySeconds(waits, language) })}</p>}
-      {beyond && <p role="status" className="text-amber-800 dark:text-amber-300">{t("routing.retry.beyondRouting", { waits: retrySeconds(waits, language), routing: retrySeconds(routingMs!, language) })}</p>}
     </div>
   );
 }

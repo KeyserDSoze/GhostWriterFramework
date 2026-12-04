@@ -274,7 +274,7 @@ describe("the Copilot", () => {
 
   it("tells each candidate's answer under its name when several failed, and in Italian when the app is", async () => {
     await i18n.changeLanguage("it");
-    const error = new CompletionFallbackError(["one: x", "two: y"], [{ name: "AiProviderError", status: 400 }, { name: "AiProviderError", status: 500 }], [], [{ label: "one", body: OWNER }, { label: "two", body: { status: 500, shape: "empty" } }]);
+    const error = new CompletionFallbackError(["one: x", "two: y"], [{ name: "AiProviderError", status: 400 }, { name: "AiProviderError", status: 500 }], [{ label: "one", body: OWNER }, { label: "two", body: { status: 500, shape: "empty" } }]);
     const reply = describeAiFailure(error, i18n.t.bind(i18n) as never);
     expect(reply?.text).toContain("**Cosa ha detto il provider**");
     expect(reply?.text).toContain("**one**\n- **Stato HTTP:** 400");

@@ -14,7 +14,6 @@ import { tabOfHash } from "@/components/autopilot/config/ConfigTabs";
 import { useAutopilotRefresh, useBookAutopilotView } from "@/autopilot/hooks";
 import { useOutlineBriefOf } from "@/autopilot/useOutlineBrief";
 import { autopilotLiveHref } from "@/autopilot/pageRoute";
-import { retryWaitOf } from "@/autopilot/retry";
 import { questionHeading } from "@/autopilot/format";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
@@ -24,7 +23,7 @@ import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useSettingsStore } from "@/store/settingsStore";
 
 /**
- * The configuration of a book's autopilot, in tabs: the overview (the state, and what the Scaletta says of the book, read only), the review, the retries,
+ * The configuration of a book's autopilot, in tabs: the overview (the state, and what the Scaletta says of the book, read only), the review, the resume after a restart,
  * publishing, the permanent rules, the profiles it follows and the danger zone. The bar at the top saves and resets; the button at the end starts the
  * autopilot and opens the live page, which shows what is happening.
  */
@@ -63,7 +62,6 @@ export function AutopilotSettingsPage() {
   const reset = () => { if (window.confirm(t("autopilot.actions.resetConfirm"))) void run("reset", (runtime, id) => runtime.reset(id)); };
   // «Resume after a restart» is the personal server's own: it is offered for every book a personal server runs.
   const autoResume = host === "server";
-  const waitingLong = Boolean(retryWaitOf(summary)?.long);
   const asking = Boolean(summary?.question);
 
   return (
@@ -128,7 +126,6 @@ export function AutopilotSettingsPage() {
           disabled={state ? false : noAi || !canRefresh}
           asking={asking}
           autoResume={autoResume}
-          waitingLong={waitingLong}
           run={run}
           onStarted={() => navigate(liveHref)}
           outline={outline}

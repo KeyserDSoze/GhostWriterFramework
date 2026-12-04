@@ -29,7 +29,7 @@ const autopilotPause: McpTool = {
 const autopilotRetryNow: McpTool = {
   name: "autopilot_retry_now",
   title: "Retry the failed step now",
-  description: "When the autopilot waits to try a failed step again (a quick retry, or a wait of \"Retry later\" after a provider failure that lasted), ends the wait so that it tries at once, as the app's Retry now does. It uses up nothing: the retries and the cycles already made stay counted. Answers the autopilot's status with `skipped`: false when it was not waiting, and nothing happened.",
+  description: "When the autopilot waits to try a failed step again (a quick retry), ends the wait so that it tries at once, as the app's Retry now does. It uses up nothing: the retries and the cycles already made stay counted. Answers the autopilot's status with `skipped`: false when it was not waiting, and nothing happened.",
   scope: "run",
   annotations: steer(false),
   inputSchema: shape({}),

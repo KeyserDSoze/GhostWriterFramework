@@ -1,5 +1,5 @@
 import { resolveGitHubCredentialValue, type ResolvedGitHubCredential } from "@/github/githubCredentialRuntime";
-import type { AiApiProtocol, AiRetryPolicyOverride, AutopilotPresetId } from "narrarium-engine";
+import type { AiApiProtocol, AiLoopPolicy, AiRetryPolicyOverride, AiTimeouts, AutopilotPresetId } from "narrarium-engine";
 import type { AnnotationAccountSettings } from "@/annotations/accountTags";
 import type { WildcardAccountSettings } from "@/wildcards/accountWildcards";
 import type { TeamAccountSettings } from "narrarium-engine";
@@ -108,11 +108,14 @@ export interface FallbackDisclosurePolicy {
   requireAcknowledgement: boolean;
 }
 
+/**
+ * The safety limits of a routed call, each `null` for «No limit»: the longest route (models), the estimated tokens of all the fallbacks after the first attempt together (NOT the size of the
+ * prompt) and their estimated cost. There is no limit of time: a call follows the router to the end.
+ */
 export interface RoutingExecutionLimits {
-  maxCandidates: number;
-  maxTotalDurationMs: number;
-  maxTokenAttempts: number;
-  maxEstimatedCost: number;
+  maxCandidates: number | null;
+  maxTokenAttempts: number | null;
+  maxEstimatedCost: number | null;
   /**
    * The values the author had before a limit was raised from a refusal (the chat's or the autopilot's «Raise the limit and send»), and when: what «Restore» puts back. Absent
    * when no limit was raised that way, or it was put back.
@@ -149,6 +152,11 @@ export interface ChatModel {
    * sets it (the checkbox of the model's row sets `true`), and the page sets it when the provider says so (the engine's `model-learned`, which says which). Any other value has no effect.
    */
   noThinkingWithTools?: true | "none";
+  /**
+   * The tier of the context ladder that worked for this model after a reply of it was cut, by the kind of call (the engine's `learnedContextTiers`): the next call of that kind starts there. The page sets it
+   * when the engine says it learned it (`AiContextTierLearning`), and the model's row lists it with a way to forget it. Any other value has no effect.
+   */
+  learnedContextTiers?: Record<string, { tier: "extended" | "compact" | "minimal"; reduced?: boolean }>;
   /**
    * Whether the model searches the web on its own, as the author declares it (the engine's `webAccess`): `native` (an online or «search» model), `none`. Absent:
    * what the engine knows of its name. An AI-only research never uses a model that searches the web on its own, fallbacks included (B40, B41).
@@ -252,20 +260,9 @@ export interface AIIntegration {
   /** Not used by Microsoft 365 Copilot. */
   apiKey: string;
   /**
-   * Maximum duration of one provider request before the router tries its next candidate. For the autopilot it is how long the
-   * provider may take to start answering: at least 30 000 ms (a lower value is raised to it when the call is made) and, when
-   * empty, 600 000 ms.
-   */
-  requestTimeoutMs?: number;
-  /**
-   * Autopilot: the longest silence between two pieces of a streamed reply, in milliseconds, kept between 30 000 and 3 600 000.
-   * Empty: 600 000. It does not apply when `streamMode` is `off`.
-   */
-  idleTimeoutMs?: number;
-  /**
    * Autopilot: whether replies are asked for in pieces. Empty or `auto` (recommended): every request streams, the structured ones
    * included, so a slow model is never silent. `off` is for a provider that refuses streamed replies with function calls (HTTP 400
-   * that mentions stream); the reply then arrives whole, within the provider timeout.
+   * that mentions stream); the reply then arrives whole, within the start timeout of the AI Router.
    */
   streamMode?: "auto" | "off";
   /**
@@ -289,12 +286,6 @@ export interface AIIntegration {
   pricing?: AIPricing;
   /** The thinking level of this integration's chat models, unless a routing target names its own. */
   thinking?: ThinkingLevel;
-  /**
-   * How this integration is asked again after a failure of the moment (the network, a timeout, 408, 429, a 5xx), as far as it differs from the global policy
-   * (`AppSettings.aiRetryPolicy`): only the values it says override the global ones, whether the integration is a primary or a fallback. Absent: it inherits.
-   * The engine's `effectiveAiRetryPolicy` says which values are used.
-   */
-  retryPolicy?: AiRetryPolicyOverride;
 }
 
 // ─── GitHub token entry ───────────────────────────────────────────────────────
@@ -837,11 +828,19 @@ export interface AppSettings {
    */
   aiToolsOnly?: boolean;
   /**
-   * The retry policy of the AI client (the engine reads it as `retryPolicy`): how many times, and how long apart, a failure of the moment is asked again of the same integration before
-   * the next one of the route is. Only the values it says override the engine's defaults (3 retries, 5 s apart, fixed); an integration may override it in turn
-   * (`AIIntegration.retryPolicy`). Absent: the defaults. An older client keeps the field as it is.
+   * The one retry policy of the AI Router (the engine reads it as `retryPolicy`): how many times, and how long apart, a failure of the moment is asked again of the same model before the
+   * next one of the route is, which gets the same policy. Only the values it says override the engine's defaults (3 retries, 5 s apart, fixed). Absent: the defaults.
    */
   aiRetryPolicy?: AiRetryPolicyOverride;
+  /**
+   * The start and idle timeouts of the AI Router (the engine reads them as `timeouts`), applied to every attempt of every model of every integration. Only the values it says override the
+   * engine's defaults (600 s each). Absent: the defaults.
+   */
+  aiTimeouts?: Partial<AiTimeouts>;
+  /**
+   * The loop over the whole route (the engine reads it as `loop`): when every model failed with a failure of the moment, wait and start again from the first one. Absent: off.
+   */
+  aiLoop?: AiLoopPolicy;
   /**
    * The currency of the prices and of every display of costs (e.g. "USD", "EUR", "GBP"). Default: "USD". Prices are entered in it, so a call is priced in the currency it
    * had when the call was made: changing it changes the unit of the prices from then on and how costs are shown at once, never what was recorded (see `costs/money.ts`).
@@ -897,7 +896,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   routingExecution: {
     maxCandidates: 4,
-    maxTotalDurationMs: 180_000,
     maxTokenAttempts: 200_000,
     maxEstimatedCost: 5,
   },

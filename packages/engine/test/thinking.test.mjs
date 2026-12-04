@@ -20,6 +20,7 @@ function config({ a = {}, b = {}, taskRouting } = {}) {
       integration({ id: "a", name: "Alpha", endpoint: "http://a.test/v1", chatModels: [{ id: "a1", name: "alpha-model", capabilities: ["default"] }], ...a }),
       integration({ id: "b", name: "Beta", endpoint: "http://b.test/v1", chatModels: [{ id: "b1", name: "beta-model", capabilities: ["default"] }], ...b }),
     ],
+    retryPolicy: { retries: 0 },
     ...(taskRouting ? { taskRouting } : {}),
   };
 }

@@ -48,13 +48,13 @@ test("provider AbortError advances media fallback when the operation remains act
   assert.deepEqual(calls, ["one", "two"]);
 });
 
-test("provider timeout aborts one media attempt and advances fallback", async () => {
+test("the timeout given to the call aborts one media attempt and advances fallback", async () => {
   const candidates = [
-    { integration: { id: "one", requestTimeoutMs: 5 }, model: "one" },
-    { integration: { id: "two", requestTimeoutMs: 5 }, model: "two" },
+    { integration: { id: "one" }, model: "one" },
+    { integration: { id: "two" }, model: "two" },
   ];
   const calls = [];
-  const result = await executeMediaFallback({ candidates, runAi: async (candidate, signal) => {
+  const result = await executeMediaFallback({ candidates, timeoutMs: 5, runAi: async (candidate, signal) => {
     calls.push(candidate.model);
     if (candidate.model === "two") return "ok";
     await new Promise((_, reject) => signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true }));

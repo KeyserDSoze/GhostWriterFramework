@@ -151,8 +151,9 @@ describe("what the author is told when a call fails", () => {
 
     expect(tool).toBeInstanceOf(AiProviderError);
     expect(tool).toMatchObject({ transient: true });
-    expect(tool.message).toBe("openai muse-glimmer-30b: Failed to fetch");
-    expect(text.message).toBe("All configured completion candidates failed: openai muse-glimmer-30b: Failed to fetch");
+    expect(tool.message.startsWith("openai muse-glimmer-30b: Failed to fetch.")).toBe(true);
+    expect(tool.message, "the attempt log is the end of the message").toMatch(/Attempts \(4\):/);
+    expect(text.message.startsWith("All configured completion candidates failed: openai muse-glimmer-30b: Failed to fetch.")).toBe(true);
   });
 
   it("says that the connection was lost while the model answered, and where to look, when a stream breaks", async () => {
@@ -205,7 +206,7 @@ describe("what the author is told when a call fails", () => {
     vi.useFakeTimers();
     try {
       const name = `LlmProxy of the tunnel ${"behind the studio ".repeat(8)}`.trim();
-      const a = compatible("llm", [chatModel("muse-glimmer-30b")], { name, requestTimeoutMs: 6_000 });
+      const a = compatible("llm", [chatModel("muse-glimmer-30b")], { name, startMs: 6_000 });
       provide([a], (call) => new Promise((_resolve, reject) => call.signal?.addEventListener("abort", () => reject(call.signal?.reason), { once: true })));
       // One request: the sentence of its timeout is the subject (a timeout is asked again as the retry policy says: copilotRetryPolicy.test.ts).
       const pending = failure(completeTextRouted(routeOf("copilot", [a], { aiRetryPolicy: { retries: 0 } }), MESSAGES, "copilot", { accountScope: null }));
@@ -214,7 +215,7 @@ describe("what the author is told when a call fails", () => {
       const error = await pending;
 
       expect(error.failures[0].length, "the sentence of the engine is longer than the 240 characters that an error of any other kind is cut to").toBeGreaterThan(240);
-      expect(error.message).toContain(`was 6 s and was raised to the 30 s minimum)`);
+      expect(error.message).toContain(`the start timeout of the AI Router`);
     } finally {
       vi.useRealTimers();
     }

@@ -1,15 +1,11 @@
 import { abortError } from "../util/abort.js";
-import { DEFAULT_IDLE_TIMEOUT_MS, MAX_IDLE_TIMEOUT_MS, type AiIntegrationConfig } from "./config.js";
+import { DEFAULT_IDLE_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS, MAX_IDLE_TIMEOUT_MS, MAX_REQUEST_TIMEOUT_MS, MIN_REQUEST_TIMEOUT_MS, type AiTimeouts } from "./config.js";
 import type { AiTimeoutPhase } from "./types.js";
 
-/** How long the provider has to begin answering (the connection and the headers) when nobody says, for every host. An integration's own timeout wins. */
-export const DEFAULT_REQUEST_TIMEOUT_MS = 600_000;
-/** The shortest time a provider is given to begin answering: a smaller value is raised to it when a call is made, and the call says so. */
-export const MIN_REQUEST_TIMEOUT_MS = 30_000;
 /** The most one attempt may take, whatever the provider keeps sending: four hours. It is not configurable. */
 export const TOTAL_REQUEST_CAP_MS = 4 * 60 * 60 * 1000;
 
-/** The deadlines one attempt runs under, already limited by the routing time that is left. */
+/** The deadlines one attempt runs under. */
 export interface AttemptDeadlines {
   /** How long the provider has to begin answering: the connection and the headers. */
   startMs: number;
@@ -23,18 +19,12 @@ export interface AttemptDeadlines {
 export interface ResolvedDeadlines extends AttemptDeadlines {
   /** The shortest start or idle deadline an attempt is given. */
   minimumMs: number;
-  /** The provider timeout the integration asked for, when the minimum raised it (and the raise is what the attempt runs for). */
-  raisedFrom?: number;
-  /** Whether the start and the idle deadline are the integration's own, or the defaults. */
+  /** Whether the start and the idle deadline are the ones the settings say, or the defaults. */
   startOwn: boolean;
   idleOwn: boolean;
-  /** The routing time that was left, when it is what limits this attempt (a later candidate of a routed call). */
-  routingMs?: number;
 }
 
 export interface DeadlineOptions {
-  /** Used when an integration has no provider timeout. */
-  defaultTimeoutMs?: number;
   /** Replaces the minimum of the start and of the idle deadline (`MIN_REQUEST_TIMEOUT_MS`): for tests that count in milliseconds. */
   minimumTimeoutMs?: number;
 }
@@ -44,36 +34,17 @@ function positiveNumber(value: unknown): number | undefined {
 }
 
 /**
- * The deadlines of one attempt. The start deadline is the integration's provider timeout, else the host's default, else 600 s, and never
- * under the minimum (30 s). The idle deadline is the integration's, else 600 s, kept between the minimum and an hour. The cap is four hours.
- * What is left of the routing time (`maxTotalDurationMs`) limits all three of a later candidate, and no minimum raises that.
+ * The deadlines of one attempt, the same for every attempt of every model, whatever its integration: the start deadline and the idle deadline of the AI Router settings
+ * (`AiRuntimeConfig.timeouts`), else 600 s each; the start kept between the minimum (30 s) and an hour, the idle between the minimum and an hour. The cap is four hours, and it is the
+ * only bound on the whole attempt: there is no routing time.
  */
-export function resolveDeadlines(integration: Pick<AiIntegrationConfig, "requestTimeoutMs" | "idleTimeoutMs">, options: DeadlineOptions = {}, routingLeftMs?: number): ResolvedDeadlines {
+export function resolveDeadlines(timeouts: Partial<AiTimeouts> | undefined, options: DeadlineOptions = {}): ResolvedDeadlines {
   const minimumMs = positiveNumber(options.minimumTimeoutMs) ?? MIN_REQUEST_TIMEOUT_MS;
-  const ownStart = positiveNumber(integration.requestTimeoutMs);
-  const written = ownStart ?? positiveNumber(options.defaultTimeoutMs) ?? DEFAULT_REQUEST_TIMEOUT_MS;
-  const ownIdle = positiveNumber(integration.idleTimeoutMs);
-  let capMs = TOTAL_REQUEST_CAP_MS;
-  let routingMs: number | undefined;
-  if (routingLeftMs !== undefined) {
-    const left = Math.max(1, Math.ceil(routingLeftMs));
-    if (left < capMs) {
-      capMs = left;
-      routingMs = left;
-    }
-  }
-  const startMs = Math.min(Math.max(minimumMs, written), capMs);
-  const idleMs = Math.min(Math.min(MAX_IDLE_TIMEOUT_MS, Math.max(minimumMs, ownIdle ?? DEFAULT_IDLE_TIMEOUT_MS)), capMs);
-  return {
-    startMs,
-    idleMs,
-    capMs,
-    minimumMs,
-    startOwn: ownStart !== undefined,
-    idleOwn: ownIdle !== undefined,
-    ...(written < minimumMs && startMs > written ? { raisedFrom: written } : {}),
-    ...(routingMs !== undefined ? { routingMs } : {}),
-  };
+  const start = positiveNumber(timeouts?.startMs);
+  const idle = positiveNumber(timeouts?.idleMs);
+  const startMs = Math.min(MAX_REQUEST_TIMEOUT_MS, Math.max(minimumMs, Math.round(start ?? DEFAULT_REQUEST_TIMEOUT_MS)));
+  const idleMs = Math.min(MAX_IDLE_TIMEOUT_MS, Math.max(minimumMs, Math.round(idle ?? DEFAULT_IDLE_TIMEOUT_MS)));
+  return { startMs, idleMs, capMs: TOTAL_REQUEST_CAP_MS, minimumMs, startOwn: start !== undefined, idleOwn: idle !== undefined };
 }
 
 /** The deadline that ran out: which one, and how long it was. */
@@ -97,20 +68,8 @@ export function formatDuration(milliseconds: number): string {
 export function timeoutMessage(label: string, expired: ExpiredDeadline, deadlines: ResolvedDeadlines, integration: string): string {
   const ms = formatDuration(expired.ms);
   const named = `"${integration}"`;
-  if (deadlines.routingMs !== undefined && expired.ms === deadlines.routingMs) {
-    return `${label}: request timed out: the provider did not finish within the ${ms} left of the total routing time (maxTotalDurationMs)`;
-  }
-  if (expired.phase === "start") {
-    const raised = deadlines.raisedFrom !== undefined ? ` was ${formatDuration(deadlines.raisedFrom)} and was raised to the ${formatDuration(deadlines.minimumMs)} minimum` : "";
-    const where = deadlines.startOwn
-      ? `the "Provider timeout" of the integration ${named}${raised}`
-      : `the default provider timeout${raised ? `, which${raised}` : ""}; the integration ${named} can change it with its "Provider timeout"`;
-    return `${label}: the provider did not start answering within ${ms} (${where})`;
-  }
-  if (expired.phase === "idle") {
-    const where = deadlines.idleOwn ? `the "Idle timeout" of the integration ${named}` : `the default idle timeout; the integration ${named} can change it with its "Idle timeout"`;
-    return `${label}: the provider sent nothing for ${ms} while answering (${where})`;
-  }
+  if (expired.phase === "start") return `${label}: the provider ${named} did not start answering within ${ms} (the start timeout of the AI Router${deadlines.startOwn ? "" : ", at its default"}: Settings > AI Router > Timeouts, retries and fallback)`;
+  if (expired.phase === "idle") return `${label}: the provider ${named} sent nothing for ${ms} while answering (the idle timeout of the AI Router${deadlines.idleOwn ? "" : ", at its default"}: Settings > AI Router > Timeouts, retries and fallback)`;
   return `${label}: the provider did not finish within ${ms} (the longest one request may take: it cannot be changed)`;
 }
 
@@ -178,7 +137,7 @@ export function startClock(parent: AbortSignal | undefined, deadlines: AttemptDe
   if (parent?.aborted) onAbort();
   else parent?.addEventListener("abort", onAbort, { once: true });
   if (!controller.signal.aborted) {
-    // The cap first: when the routing time left is all the three have, the call ends as the total it is.
+    // The cap first: when it is all the three have, the call ends as the total it is.
     capTimer = setTimeout(expire("total", deadlines.capMs), deadlines.capMs);
     startTimer = setTimeout(expire("start", deadlines.startMs), deadlines.startMs);
   }

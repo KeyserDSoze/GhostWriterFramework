@@ -38,9 +38,9 @@ import { renderWithScaletta, scalettaFiles } from "./helpers/scaletta";
 import { SERVER_INFO } from "./helpers/fakeBookServer";
 import { LOCAL_BOOK, makeRuntime, t } from "./helpers/quickCommands";
 
-// «Resume after a restart» in the «Retries» card of the configuration: a switch, off unless the author turns it on, shown for every book that a personal
+// «Resume after a restart» in the «Resume» card of the configuration: a switch, off unless the author turns it on, shown for every book that a personal
 // server runs (the server is current: nothing is asked of what it announces), with what it does in one line; saved with the other settings, and alone through
-// the live options while a run goes on, as «Retry later» is.
+// the live options while a run goes on, as the other live options do.
 
 /** A part of the configuration sits in its tab: the tab is shown before anything is looked for in it. */
 const choose = (tab: string) => fireEvent.click(screen.getByRole("tab", { name: t(`autopilot.config.tabs.${tab}`) }));
@@ -67,7 +67,7 @@ function Page() {
   );
 }
 
-const card = () => within(panelOf("retries"));
+const card = () => within(panelOf("resume"));
 const label = () => t("autopilot.config.autoResume.label");
 const toggle = () => card().getByRole("switch", { name: label() });
 const saveButton = () => screen.getByRole("button", { name: t("autopilot.setup.save") });
@@ -100,7 +100,7 @@ afterEach(async () => {
 });
 
 describe("«Resume after a restart» in the configuration", () => {
-  it("is a real switch in the «Retries» card, off by default, named by its label and described by its line, that the keyboard reaches", async () => {
+  it("is a real switch in the «Resume» card, off by default, named by its label and described by its line, that the keyboard reaches", async () => {
     onServer();
     await renderWithScaletta(<Page />);
     const control = toggle();
@@ -126,7 +126,6 @@ describe("«Resume after a restart» in the configuration", () => {
     view.unmount();
     onServer({}, PLAIN_SERVER_INFO);
     await renderWithScaletta(<Page />);
-    expect(card().getByRole("switch", { name: t("autopilot.config.retryLater.label") })).toBeEnabled();
     expect(card().getByRole("switch", { name: label() })).toBeEnabled();
   });
 
@@ -146,7 +145,7 @@ describe("«Resume after a restart» in the configuration", () => {
     await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ resumeAfterRestart: false }) }));
   });
 
-  it("changes while a run goes on through the live options, alone, as «Retry later» does", async () => {
+  it("changes while a run goes on through the live options, alone, as the other live options do", async () => {
     onServer({ status: "running", running: true, live: { activity: LIVE } });
     await renderWithScaletta(<Page />);
     expect(toggle()).toBeEnabled();
@@ -160,7 +159,7 @@ describe("«Resume after a restart» in the configuration", () => {
     await i18n.changeLanguage("it");
     onServer();
     await renderWithScaletta(<Page />);
-    fireEvent.click(screen.getByRole("tab", { name: "Nuovi tentativi" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Ripartenza" }));
     const control = screen.getByRole("switch", { name: "Riprendi da solo dopo un riavvio del server" });
     expect(control).toHaveAccessibleDescription(t("autopilot.config.autoResume.hint"));
     expect(t("autopilot.config.autoResume.hint")).toMatch(/tre volte al giorno/);
@@ -173,7 +172,7 @@ describe("«Resume by itself after a restart» of this browser in the configurat
   const browserLabel = () => t("autopilot.config.browserResume.label");
   afterEach(() => localStorage.removeItem("narrarium.autopilot.autoResumeOff.v1"));
 
-  it("is a switch of the «Retries» card for a book of this browser, on by default, described by its line, and saved on this device at once", async () => {
+  it("is a switch of the «Resume» card for a book of this browser, on by default, described by its line, and saved on this device at once", async () => {
     seedRun({ status: "paused" });
     await renderWithScaletta(<Page />);
     const control = card().getByRole("switch", { name: browserLabel() });
@@ -199,7 +198,7 @@ describe("«Resume by itself after a restart» of this browser in the configurat
     await i18n.changeLanguage("it");
     seedRun({ status: "paused" });
     await renderWithScaletta(<Page />);
-    fireEvent.click(screen.getByRole("tab", { name: "Nuovi tentativi" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Ripartenza" }));
     expect(screen.getByRole("switch", { name: "Riprendi da solo dopo un riavvio" })).toHaveAccessibleDescription(/Una corsa che hai messo in pausa o fermato non viene mai ripresa/);
   });
 });

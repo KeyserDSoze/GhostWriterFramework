@@ -162,11 +162,6 @@ export interface TimeoutNote {
   phase: "start" | "idle" | "total";
   /** How long the deadline was, in milliseconds, when the engine says it. */
   ms?: number;
-  /**
-   * The deadline was the routing time that was left (the author's «Total routing time», less what the candidates before this one took), not a limit of the call: it can be raised, which the
-   * four hours that no call may pass cannot.
-   */
-  routing?: boolean;
 }
 
 const TIMEOUT_PHASES = ["start", "idle", "total"] as const;
@@ -184,10 +179,7 @@ export function timeoutOf(detail: AutopilotErrorDetail): TimeoutNote | null {
   const phase = TIMEOUT_PHASES.find((entry) => entry === detail.timeoutPhase);
   if (!phase) return null;
   const ms = detail.timeoutMs;
-  // Only the last candidate that was asked timed out for good: its step says whether the time it had was the routing time that was left.
-  const asked = routeOf(detail).filter((step) => step.outcome !== "left-out");
-  const routing = asked[asked.length - 1]?.routing === true;
-  return { phase, ...(typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? { ms } : {}), ...(routing ? { routing: true as const } : {}) };
+  return { phase, ...(typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? { ms } : {}) };
 }
 
 /** How many whole seconds the provider asked to wait (`Retry-After`), rounded up so that it never reads shorter than what was asked; `null` when it asked for nothing. */
@@ -243,7 +235,7 @@ function routeLine(step: AutopilotRouteStep): string {
     return `${step.position + 1}. ${who}: left out, ${step.leftOut ?? "unknown reason"}${numbers}`;
   }
   const how = [
-    step.outcome === "timeout" ? `timed out${step.timeoutPhase ? ` (${step.timeoutPhase}${step.routing ? ", the routing time that was left" : ""}${step.timeoutMs !== undefined ? `, ${step.timeoutMs} ms` : ""})` : ""}` : step.outcome,
+    step.outcome === "timeout" ? `timed out${step.timeoutPhase ? ` (${step.timeoutPhase}${step.timeoutMs !== undefined ? `, ${step.timeoutMs} ms` : ""})` : ""}` : step.outcome,
     step.status !== undefined ? `HTTP ${step.status}` : "",
     step.durationMs !== undefined ? `${step.durationMs} ms` : "",
     step.retry !== undefined ? `retry ${step.retry}${step.waitedMs !== undefined ? ` after ${step.waitedMs} ms` : ""}` : "",
@@ -336,7 +328,7 @@ export function secondsLeft(at: string, now: number): number | null {
   return Number.isFinite(target) ? Math.max(0, Math.ceil((target - now) / 1000)) : null;
 }
 
-/** "12 s", "1 min 05 s" from a minute on, "2 h 05 min" from an hour on, and the days in the words of the language from a day on (a wait of «Retry later» can last a week). */
+/** "12 s", "1 min 05 s" from a minute on, "2 h 05 min" from an hour on, and the days in the words of the language from a day on. */
 export function formatCountdown(seconds: number, language?: string): string {
   const total = Math.max(0, Math.floor(seconds));
   if (total < 60) return `${total} s`;

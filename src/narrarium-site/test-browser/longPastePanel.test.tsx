@@ -101,9 +101,9 @@ describe("a request whose fallbacks a routing limit left out", () => {
     const refusal = raise.closest("[data-routing-limit]")!.parentElement!;
     expect(refusal).toHaveTextContent("HTTP 503: down.");
     expect(refusal).toHaveTextContent("A routing limit left the fallbacks out");
-    expect(refusal).toHaveTextContent("The fallbacks after the first model were not tried: they are estimated at $6.10 together, and the limit of the AI Router is $5.00 (“Maximum estimated route cost”, Settings › AI Router › Routing options).");
+    expect(refusal).toHaveTextContent("The fallbacks after the first model were not tried: they are estimated at $6.10 together, and the limit of the AI Router is $5.00 (“Estimated cost of all fallbacks”, Settings › AI Router › Timeouts, retries and fallback).");
     expect(refusal).toHaveTextContent("The limit is changed in your settings, where you can put it back: it is now $5.00.");
-    expect(within(refusal as HTMLElement).getByRole("link", { name: "Open the routing options" })).toHaveAttribute("href", "/app/settings/ai-router#routing-options");
+    expect(within(refusal as HTMLElement).getByRole("link", { name: "Open the safety limits" })).toHaveAttribute("href", "/app/settings/ai-router#timeouts-retries-fallback");
 
     fireEvent.click(raise);
     expect(useSettingsStore.getState().settings.routingExecution).toMatchObject({ maxEstimatedCost: 8, raisedFrom: { maxEstimatedCost: 5 } });

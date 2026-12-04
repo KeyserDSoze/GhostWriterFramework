@@ -143,6 +143,16 @@ export const AI_CALL_ERROR_CHARACTERS = 2400;
  * `endpoint` is the origin of the provider's address (`https://api.openai.com`), never a path, a query or a key. `reasoningCharacters` is the
  * count of the reasoning, never its words.
  */
+/** The tier of the context ladder an attempt was asked at, as a record keeps it. */
+export interface AiCallTier {
+  tier: "extended" | "compact" | "minimal";
+  why: "default" | "window" | "learned" | "escalated";
+  /** The thinking was lowered and a shorter answer asked. */
+  reduced: boolean;
+  /** The tokens of the prompt at this tier, as estimated before sending. */
+  tokens?: number;
+}
+
 export interface AiCallAttempt {
   index: number;
   textAttempt: number | null;
@@ -157,6 +167,8 @@ export interface AiCallAttempt {
   window?: AiCallWindow;
   /** The request was made through the Responses API (absent: Chat Completions, and the records of an engine that did not say). */
   protocol?: "responses";
+  /** The tier of the context ladder the attempt was asked at and why (see `FetchAiAttempt.tier`). Absent for a call without tiers, and from the records of an engine that did not say. */
+  tier?: AiCallTier;
   stream: boolean;
   tools: boolean;
   firstByteMs: number | null;

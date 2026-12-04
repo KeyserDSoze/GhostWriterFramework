@@ -429,7 +429,7 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-const real = (extra = {}, options = {}) => createFetchAi({ aiIntegrations: [integration({ endpoint: `http://127.0.0.1:${port}/v1`, ...extra })] }, { minimumTimeoutMs: 1, ...options });
+const real = (extra = {}, options = {}) => createFetchAi(configOf({ endpoint: `http://127.0.0.1:${port}/v1`, ...extra }), { minimumTimeoutMs: 1, ...options });
 const released = async (index, within = 3_000) => Promise.race([closed[index].then(() => true), sleep(within).then(() => false)]);
 
 test("real server: a structured reply streams in over a real connection", async () => {
@@ -452,7 +452,7 @@ test("real server: a silence in the stream ends the call as an idle timeout, and
   const index = received.length;
   scripts.push({ steps: [content("Hi"), 10_000], hang: true });
   const startedAt = Date.now();
-  const error = await real({ idleTimeoutMs: 200 }).complete({ ...ASK, onText: () => undefined }).then(() => null, (failure) => failure);
+  const error = await real({ idleMs: 200 }).complete({ ...ASK, onText: () => undefined }).then(() => null, (failure) => failure);
   const took = Date.now() - startedAt;
   assert.deepEqual(error?.timeout, { phase: "idle", ms: 200 });
   assert.ok(took >= 150 && took < 3_000, `${took} ms`);
@@ -462,7 +462,7 @@ test("real server: a silence in the stream ends the call as an idle timeout, and
 test("real server: keep-alive comments keep a slow stream alive for longer than the idle timeout", async () => {
   scripts.push({ steps: [content("Slow "), 150, COMMENT, 150, COMMENT, 150, COMMENT, 150, COMMENT, 150, COMMENT, 150, content("model."), finish("stop"), DONE] });
   const startedAt = Date.now();
-  const response = await real({ idleTimeoutMs: 600 }).complete({ ...ASK, onText: () => undefined });
+  const response = await real({ idleMs: 600 }).complete({ ...ASK, onText: () => undefined });
   assert.equal(response.text, "Slow model.");
   assert.ok(Date.now() - startedAt >= 700, "the call lasted longer than the idle timeout");
 });
@@ -470,7 +470,7 @@ test("real server: keep-alive comments keep a slow stream alive for longer than 
 test("real server: a server that does not send its headers in time is a start timeout, and the connection is closed", async () => {
   const index = received.length;
   scripts.push({ delay: 5_000, steps: [] });
-  const error = await real({ requestTimeoutMs: 150 }).complete(JSON_ASK).then(() => null, (failure) => failure);
+  const error = await real({ startMs: 150 }).complete(JSON_ASK).then(() => null, (failure) => failure);
   assert.deepEqual(error?.timeout, { phase: "start", ms: 150 });
   assert.equal(await released(index), true);
 });

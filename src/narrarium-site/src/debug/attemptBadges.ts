@@ -4,7 +4,7 @@ import { formatLimit } from "@/lib/formatLimit";
 
 /** One fact about how an attempt was asked, or what came back: a text of the app with its figures, which the panel says in words. */
 export interface AttemptBadge {
-  id: "request" | "stream" | "apiVersion" | "protocol" | "thinking" | "reasoningParameter" | "called" | "skipped" | "firstByte" | "toolsOnly" | "limits" | "received" | "lastChunk" | "streamEnd" | "finishReason" | "usage" | "requestId" | "providerStatus" | "providerType" | "providerParam" | "providerCode";
+  id: "request" | "stream" | "apiVersion" | "protocol" | "thinking" | "tier" | "tierReduced" | "reasoningParameter" | "called" | "skipped" | "firstByte" | "toolsOnly" | "limits" | "received" | "lastChunk" | "streamEnd" | "finishReason" | "usage" | "requestId" | "providerStatus" | "providerType" | "providerParam" | "providerCode";
   key: string;
   params?: Record<string, string>;
 }
@@ -30,6 +30,11 @@ export function attemptBadges(entry: LlmDebugEntry, language?: string): AttemptB
   else if (entry.thinking) badges.push({ id: "thinking", key: "debug.attempt.thinking", params: { level: entry.thinking } });
   // A level that was chosen and not sent because the request carries tools and the model refuses a level with them: it is not in the entry as a level, and the panel says why.
   else if (entry.thinkingWhy === "tools") badges.push({ id: "thinking", key: "debug.attempt.thinkingNotSentTools" });
+  // How much of the book the model read, and why that size: the window, what was learned of the model, or a reply that was cut.
+  if (entry.tier) {
+    badges.push({ id: "tier", key: `debug.attempt.tier.${entry.tier.why}`, params: { tier: entry.tier.tier } });
+    if (entry.tier.reduced) badges.push({ id: "tierReduced", key: "debug.attempt.tierReduced" });
+  }
   // Next to the level: where it went, when it went as the argument of the chat template.
   if (entry.reasoningParameter) badges.push({ id: "reasoningParameter", key: "debug.attempt.reasoningParameter", params: { parameter: entry.reasoningParameter } });
   if (structured && entry.toolCalled !== undefined) badges.push({ id: "called", key: entry.toolCalled ? "debug.attempt.calledYes" : "debug.attempt.calledNo" });
@@ -37,11 +42,8 @@ export function attemptBadges(entry: LlmDebugEntry, language?: string): AttemptB
   if (entry.firstByteMs !== undefined) badges.push({ id: "firstByte", key: "debug.attempt.firstByte", params: { time: formatLimit(entry.firstByteMs, language) } });
   if (structured && entry.toolsOnly !== undefined) badges.push({ id: "toolsOnly", key: entry.toolsOnly ? "debug.attempt.toolsOnlyOn" : "debug.attempt.toolsOnlyOff" });
   if (entry.timeouts) {
-    const { startMs, idleMs, raisedFrom } = entry.timeouts;
-    const figures = { start: formatLimit(startMs, language), idle: formatLimit(idleMs, language) };
-    badges.push(raisedFrom !== undefined
-      ? { id: "limits", key: "debug.attempt.limitsRaised", params: { ...figures, from: formatLimit(raisedFrom, language) } }
-      : { id: "limits", key: "debug.attempt.limits", params: figures });
+    const { startMs, idleMs } = entry.timeouts;
+    badges.push({ id: "limits", key: "debug.attempt.limits", params: { start: formatLimit(startMs, language), idle: formatLimit(idleMs, language) } });
   }
   if (entry.transport) badges.push(...transportBadges(entry.transport, entry.status === "error", language, "debug.attempt", entry.protocol));
   // What the provider answered when it refused the request, as its own short words (its message is redacted in this history, like every error).

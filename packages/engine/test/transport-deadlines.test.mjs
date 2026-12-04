@@ -22,10 +22,10 @@ test("the deadlines and the limits are exported with the values the engine promi
 });
 
 for (const [name, fetch] of [["a fetch that honours its signal, like the real one", hang], ["a fetch that never settles whatever its signal says", forever]]) {
-  test(`start: nothing answers within the provider timeout (${name})`, async () => {
+  test(`start: nothing answers within the start timeout (${name})`, async () => {
     const attempts = [];
     const ends = [];
-    const ai = createFetchAi(configOf({ requestTimeoutMs: 120 }), { fetch, minimumTimeoutMs: 1, onAttempt: (attempt) => attempts.push(attempt), onAttemptEnd: (end) => ends.push(end) });
+    const ai = createFetchAi(configOf({ startMs: 120 }), { fetch, minimumTimeoutMs: 1, onAttempt: (attempt) => attempts.push(attempt), onAttemptEnd: (end) => ends.push(end) });
     const startedAt = Date.now();
     const error = await ai.complete(ASK).then(() => null, (failure) => failure);
     const took = Date.now() - startedAt;
@@ -34,7 +34,7 @@ for (const [name, fetch] of [["a fetch that honours its signal, like the real on
     assert.equal(error.retryable, true, "a timeout is retried as before");
     assert.equal(error.transient, true);
     assert.deepEqual(error.timeout, { phase: "start", ms: 120 });
-    assert.equal(error.message, "openai muse-glimmer-30b: the provider did not start answering within 120 ms (the \"Provider timeout\" of the integration \"LlmProxy\")");
+    assert.equal(error.message, "openai muse-glimmer-30b: the provider \"LlmProxy\" did not start answering within 120 ms (the start timeout of the AI Router: Settings > AI Router > Timeouts, retries and fallback)");
     assert.ok(took >= 100 && took < 3_000, `it gave up after ${took} ms`);
     assert.equal(ends[0].outcome, "failed");
     assert.equal(ends[0].failureKind, "timeout");
@@ -44,27 +44,27 @@ for (const [name, fetch] of [["a fetch that honours its signal, like the real on
   });
 }
 
-test("start: a timeout under the minimum is raised to it, and the error and the hooks say so", async () => {
+test("start: a timeout under the minimum is raised to it when a call is made, and the hooks say what ran", async () => {
   const attempts = [];
   const ends = [];
-  const ai = createFetchAi(configOf({ requestTimeoutMs: 50 }), { fetch: hang, minimumTimeoutMs: 200, onAttempt: (attempt) => attempts.push(attempt), onAttemptEnd: (end) => ends.push(end) });
+  const ai = createFetchAi(configOf({ startMs: 50 }), { fetch: hang, minimumTimeoutMs: 200, onAttempt: (attempt) => attempts.push(attempt), onAttemptEnd: (end) => ends.push(end) });
   const startedAt = Date.now();
   const error = await ai.complete(ASK).then(() => null, (failure) => failure);
   assert.ok(Date.now() - startedAt >= 180, "it waited for the minimum, not for the 50 ms that were written");
-  assert.deepEqual(error.timeout, { phase: "start", ms: 200, raisedFrom: 50 });
-  assert.equal(error.message, "openai muse-glimmer-30b: the provider did not start answering within 200 ms (the \"Provider timeout\" of the integration \"LlmProxy\" was 50 ms and was raised to the 200 ms minimum)");
-  assert.deepEqual(attempts[0].timeouts, { startMs: 200, idleMs: 600_000, capMs: 14_400_000, raised: { from: 50 } });
+  assert.deepEqual(error.timeout, { phase: "start", ms: 200 });
+  assert.equal(error.message, "openai muse-glimmer-30b: the provider \"LlmProxy\" did not start answering within 200 ms (the start timeout of the AI Router: Settings > AI Router > Timeouts, retries and fallback)");
+  assert.deepEqual(attempts[0].timeouts, { startMs: 200, idleMs: 600_000, capMs: 14_400_000 });
   assert.equal(attempts[0].timeoutMs, 200);
   assert.equal(ends[0].timeoutMs, 200);
 });
 
-test("the owner's case: a provider timeout of 6 s is raised to 30 s, and nothing stops the call at 6 s", async (t) => {
+test("the owner's case: a start timeout of 6 s is kept at 30 s, and nothing stops the call at 6 s", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const attempts = [];
-  const ai = createFetchAi(configOf({ requestTimeoutMs: 6_000 }), { fetch: hang, onAttempt: (attempt) => attempts.push(attempt) });
+  const ai = createFetchAi(configOf({ startMs: 6_000 }), { fetch: hang, onAttempt: (attempt) => attempts.push(attempt) });
   const outcome = track(ai.complete(ASK));
   await settle();
-  assert.deepEqual(attempts[0].timeouts, { startMs: 30_000, idleMs: 600_000, capMs: 14_400_000, raised: { from: 6_000 } });
+  assert.deepEqual(attempts[0].timeouts, { startMs: 30_000, idleMs: 600_000, capMs: 14_400_000 });
   assert.equal(attempts[0].timeoutMs, 30_000);
   t.mock.timers.tick(6_000);
   await settle();
@@ -75,14 +75,14 @@ test("the owner's case: a provider timeout of 6 s is raised to 30 s, and nothing
   t.mock.timers.tick(1);
   await settle();
   assert.equal(outcome.done, true);
-  assert.deepEqual(outcome.error.timeout, { phase: "start", ms: 30_000, raisedFrom: 6_000 });
-  assert.equal(outcome.error.message, "openai muse-glimmer-30b: the provider did not start answering within 30 s (the \"Provider timeout\" of the integration \"LlmProxy\" was 6 s and was raised to the 30 s minimum)");
+  assert.deepEqual(outcome.error.timeout, { phase: "start", ms: 30_000 });
+  assert.equal(outcome.error.message, "openai muse-glimmer-30b: the provider \"LlmProxy\" did not start answering within 30 s (the start timeout of the AI Router: Settings > AI Router > Timeouts, retries and fallback)");
 });
 
-test("start: an integration without a timeout of its own waits the engine's 600 s, a host can change that, and the message says where to change it", async (t) => {
+test("start: without a setting the engine waits 600 s, the AI Router's setting changes that for every integration, and the message says where", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const attempts = [];
-  const run = (options = {}) => track(createFetchAi(configOf(), { fetch: hang, onAttempt: (attempt) => attempts.push(attempt), ...options }).complete(ASK));
+  const run = (options = {}, more = {}) => track(createFetchAi(configOf({}, more), { fetch: hang, onAttempt: (attempt) => attempts.push(attempt), ...options }).complete(ASK));
 
   const plain = run();
   await settle();
@@ -92,9 +92,9 @@ test("start: an integration without a timeout of its own waits the engine's 600 
   t.mock.timers.tick(1);
   await settle();
   assert.deepEqual(plain.error.timeout, { phase: "start", ms: 600_000 });
-  assert.equal(plain.error.message, "openai muse-glimmer-30b: the provider did not start answering within 600 s (the default provider timeout; the integration \"LlmProxy\" can change it with its \"Provider timeout\")");
+  assert.equal(plain.error.message, "openai muse-glimmer-30b: the provider \"LlmProxy\" did not start answering within 600 s (the start timeout of the AI Router, at its default: Settings > AI Router > Timeouts, retries and fallback)");
 
-  const hosted = run({ defaultTimeoutMs: 90_000 });
+  const hosted = run({}, { timeouts: { startMs: 90_000 } });
   await settle();
   t.mock.timers.tick(89_999);
   await settle();
@@ -108,7 +108,7 @@ test("start: an integration without a timeout of its own waits the engine's 600 
 test("the start deadline is over once the answer begins: a slow stream is not cut at the provider timeout", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const stream = live();
-  const ai = createFetchAi(configOf({ requestTimeoutMs: 40_000 }), { fetch: async (_url, init) => (failWith(stream, init.signal), eventStream(stream.body)) });
+  const ai = createFetchAi(configOf({ startMs: 40_000 }), { fetch: async (_url, init) => (failWith(stream, init.signal), eventStream(stream.body)) });
   const outcome = track(ai.complete({ ...ASK, onText: () => undefined }));
   await settle();
   for (let piece = 0; piece < 5; piece += 1) {
@@ -129,7 +129,7 @@ test("idle: the silence between two pieces of a stream ends the call, and every 
   const stream = live();
   const ends = [];
   // The fetch ignores its signal: only the client's own release can close the stream.
-  const ai = createFetchAi(configOf({ idleTimeoutMs: 45_000 }), { fetch: async () => eventStream(stream.body), onAttemptEnd: (end) => ends.push(end) });
+  const ai = createFetchAi(configOf({ idleMs: 45_000 }), { fetch: async () => eventStream(stream.body), onAttemptEnd: (end) => ends.push(end) });
   const outcome = track(ai.complete({ ...ASK, onText: () => undefined }));
   await settle();
   stream.send(content("Hel"));
@@ -154,7 +154,7 @@ test("idle: the silence between two pieces of a stream ends the call, and every 
   assert.equal(outcome.error.timedOut, true);
   assert.equal(outcome.error.retryable, true);
   assert.equal(outcome.error.transient, true);
-  assert.equal(outcome.error.message, "openai muse-glimmer-30b: the provider sent nothing for 45 s while answering (the \"Idle timeout\" of the integration \"LlmProxy\")");
+  assert.equal(outcome.error.message, "openai muse-glimmer-30b: the provider \"LlmProxy\" sent nothing for 45 s while answering (the idle timeout of the AI Router: Settings > AI Router > Timeouts, retries and fallback)");
   assert.equal(stream.state.cancels, 1, "the stream was released");
   assert.equal(ends[0].timeoutMs, 45_000);
   assert.equal(ends[0].timeoutPhase, "idle");
@@ -163,7 +163,7 @@ test("idle: the silence between two pieces of a stream ends the call, and every 
   assert.ok(outcome.error.usage.outputTokens > 0);
 });
 
-test("idle: the default is 600 s, it can be set on the integration, and it never goes under 30 s or over an hour", async (t) => {
+test("idle: the default is 600 s, it is the AI Router's setting for every integration, and it never goes under 30 s or over an hour", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const attempts = [];
   const answerThenSilence = (config) => {
@@ -182,11 +182,11 @@ test("idle: the default is 600 s, it can be set on the integration, and it never
   t.mock.timers.tick(1);
   await settle();
   assert.deepEqual(first.outcome.error.timeout, { phase: "idle", ms: 600_000 });
-  assert.equal(first.outcome.error.message, "openai muse-glimmer-30b: the provider sent nothing for 600 s while answering (the default idle timeout; the integration \"LlmProxy\" can change it with its \"Idle timeout\")");
+  assert.equal(first.outcome.error.message, "openai muse-glimmer-30b: the provider \"LlmProxy\" sent nothing for 600 s while answering (the idle timeout of the AI Router, at its default: Settings > AI Router > Timeouts, retries and fallback)");
 
   for (const [written, used] of [[5_000, 30_000], [9_999_999, 3_600_000], [120_000, 120_000]]) {
     attempts.length = 0;
-    const run = answerThenSilence(configOf({ idleTimeoutMs: written }));
+    const run = answerThenSilence(configOf({ idleMs: written }));
     await settle();
     assert.equal(attempts[0].timeouts.idleMs, used, `${written} ms is used as ${used} ms`);
     run.stream.send(content("x"));
@@ -226,7 +226,7 @@ test("total: a provider that keeps sending bytes is still cut at four hours", as
 test("streamMode off keeps one absolute deadline: the provider timeout covers the whole call, the body too", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const body = live();
-  const ai = createFetchAi(configOf({ streamMode: "off", requestTimeoutMs: 40_000 }), { fetch: async () => jsonStream(body.body) });
+  const ai = createFetchAi(configOf({ streamMode: "off", startMs: 40_000 }), { fetch: async () => jsonStream(body.body) });
   const outcome = track(ai.complete(ASK));
   await settle();
   body.send("{\"choices\":[{\"message\":{\"content\":\"A whole sc");
@@ -247,7 +247,7 @@ test("the author's signal wins: a call cancelled while it waits for the answer i
   const ends = [];
   const controller = new AbortController();
   const { fetch, calls } = recording((entry) => hang(entry.url, entry.init));
-  const cfg = { aiIntegrations: [integration({ requestTimeoutMs: 5_000 }), integration({ id: "q", name: "Second", endpoint: "http://second.test/v1", chatModels: [{ id: "m2", name: "second", capabilities: ["default"] }] })] };
+  const cfg = { aiIntegrations: [integration({ startMs: 5_000 }), integration({ id: "q", name: "Second", endpoint: "http://second.test/v1", chatModels: [{ id: "m2", name: "second", capabilities: ["default"] }] })] };
   const ai = createFetchAi(cfg, { fetch, minimumTimeoutMs: 1, onAttemptEnd: (end) => ends.push(end) });
   const pending = ai.complete({ ...ASK, signal: controller.signal }).then(() => null, (failure) => failure);
   setTimeout(() => controller.abort(), 25);
@@ -266,7 +266,7 @@ test("the author's signal wins during the stream: a cancel, never a timeout, and
   const stream = live();
   const ends = [];
   const controller = new AbortController();
-  const ai = createFetchAi(configOf({ idleTimeoutMs: 60_000 }), { fetch: async () => eventStream(stream.body), onAttemptEnd: (end) => ends.push(end) });
+  const ai = createFetchAi(configOf({ idleMs: 60_000 }), { fetch: async () => eventStream(stream.body), onAttemptEnd: (end) => ends.push(end) });
   const pending = ai.complete({ ...ASK, signal: controller.signal, onText: () => undefined }).then(() => null, (failure) => failure);
   await settle();
   stream.send(content("Half a scene"));
@@ -284,7 +284,7 @@ test("the author's signal wins over a deadline that runs out at the same moment,
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   for (const order of ["the deadline first", "the author first"]) {
     const controller = new AbortController();
-    const outcome = track(createFetchAi(configOf({ requestTimeoutMs: 40_000 }), { fetch: hang }).complete({ ...ASK, signal: controller.signal }));
+    const outcome = track(createFetchAi(configOf({ startMs: 40_000 }), { fetch: hang }).complete({ ...ASK, signal: controller.signal }));
     await settle();
     if (order === "the deadline first") {
       t.mock.timers.tick(40_000);
@@ -309,11 +309,11 @@ test("no timer is left after a call, however it ended", async () => {
     ["a JSON reply with streaming off", () => ({ extra: { streamMode: "off" }, fetch: async () => Response.json({ choices: [{ message: { content: "Hi" }, finish_reason: "stop" }] }), request: ASK })],
     ["an HTTP error", () => ({ fetch: async () => fail(500, "boom"), request: ASK })],
     ["a connection that fails", () => ({ fetch: async () => { throw new TypeError("fetch failed"); }, request: ASK })],
-    ["a start timeout", () => ({ extra: { requestTimeoutMs: 30 }, fetch: hang, request: ASK })],
-    ["a start timeout of a fetch that ignores its signal", () => ({ extra: { requestTimeoutMs: 30 }, fetch: forever, request: ASK })],
+    ["a start timeout", () => ({ extra: { startMs: 30 }, fetch: hang, request: ASK })],
+    ["a start timeout of a fetch that ignores its signal", () => ({ extra: { startMs: 30 }, fetch: forever, request: ASK })],
     ["an idle timeout", () => {
       const stream = live();
-      return { extra: { idleTimeoutMs: 30 }, fetch: async () => (stream.send(content("Hi")), eventStream(stream.body)), request: { ...ASK, onText: () => undefined } };
+      return { extra: { idleMs: 30 }, fetch: async () => (stream.send(content("Hi")), eventStream(stream.body)), request: { ...ASK, onText: () => undefined } };
     }],
     ["a stream that breaks", () => {
       const stream = live();
@@ -340,44 +340,14 @@ test("no timer is left after a call, however it ended", async () => {
 
 // ─── Routing limits are unchanged ───────────────────────────────────────────
 
-test("a later candidate runs for the time the routing limit leaves, which no minimum raises, and the error says so", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const attempts = [];
-  const cfg = {
-    aiIntegrations: [
-      integration({ id: "a", name: "First", endpoint: "http://a.test/v1" }),
-      integration({ id: "b", name: "Second", endpoint: "http://b.test/v1", requestTimeoutMs: 6_000 }),
-    ],
-    routingExecution: { maxTotalDurationMs: 150 },
-  };
-  const { fetch, calls } = recording((entry) => (entry.url.includes("a.test") ? fail(503, "first down") : hang(entry.url, entry.init)));
-  const ai = createFetchAi(cfg, { fetch, onAttempt: (attempt) => attempts.push(attempt) });
-  const outcome = track(ai.complete(ASK));
-  await settle();
-  assert.equal(calls.length, 2, "the second candidate started: time remained");
-  assert.deepEqual(attempts[0].timeouts, { startMs: 600_000, idleMs: 600_000, capMs: 14_400_000 }, "the first candidate runs for its own timeouts whatever the total");
-  assert.deepEqual(attempts[1].timeouts, { startMs: 150, idleMs: 150, capMs: 150 }, "the routing limit is not raised to the 30 s minimum: it caps the whole call");
-  assert.equal(attempts[1].timeoutMs, 150);
-  t.mock.timers.tick(149);
-  await settle();
-  assert.equal(outcome.done, false);
-  t.mock.timers.tick(1);
-  await settle();
-  assert.equal(outcome.done, true);
-  assert.ok(outcome.error instanceof AiProviderError);
-  assert.deepEqual(outcome.error.timeout, { phase: "total", ms: 150, routing: true }, "the limit was the routing time that was left, not one of the call's own");
-  assert.match(outcome.error.message, /^openai muse-glimmer-30b: request timed out: /);
-  assert.match(outcome.error.message, /150 ms left of the total routing time \(maxTotalDurationMs\)/);
-});
-
 // ─── E1-6: what the hooks say ───────────────────────────────────────────────
 
 test("the attempt that is about to be sent carries its three deadlines and its streaming mode", async () => {
   const attempts = [];
   const record = (extra, options = {}) => createFetchAi(configOf(extra), { fetch: async () => Response.json({ choices: [{ message: { content: "Hi" }, finish_reason: "stop" }] }), onAttempt: (attempt) => attempts.push(attempt), ...options }).complete(ASK);
   await record({});
-  await record({ streamMode: "off", idleTimeoutMs: 90_000, requestTimeoutMs: 45_000 });
-  await record({ streamMode: "auto" }, { defaultTimeoutMs: 100_000 });
+  await record({ streamMode: "off", idleMs: 90_000, startMs: 45_000 });
+  await record({ streamMode: "auto", startMs: 100_000 });
   assert.deepEqual(attempts.map((attempt) => attempt.streamMode), ["auto", "off", "auto"]);
   assert.deepEqual(attempts[0].timeouts, { startMs: 600_000, idleMs: 600_000, capMs: 14_400_000 });
   assert.deepEqual(attempts[1].timeouts, { startMs: 45_000, idleMs: 90_000, capMs: 14_400_000 });
@@ -427,7 +397,7 @@ test("the end of an attempt says whether the reply was streamed, when its first 
   assert.equal("toolCalled" in ends[3], false);
 
   // A call that got nothing before its deadline: not streamed, no first byte, nothing to say about the function.
-  const silent = track(createFetchAi(configOf({ requestTimeoutMs: 40_000 }), { fetch: hang, onAttemptEnd }).complete(JSON_ASK));
+  const silent = track(createFetchAi(configOf({ startMs: 40_000 }), { fetch: hang, onAttemptEnd }).complete(JSON_ASK));
   await settle();
   t.mock.timers.tick(40_000);
   await settle();
@@ -441,8 +411,8 @@ test("the end of an attempt says whether the reply was streamed, when its first 
 test("a timeout is still a transient failure that is retried, whatever the deadline was", async () => {
   const outcomes = [];
   for (const [phase, extra, make] of [
-    ["start", { requestTimeoutMs: 30 }, () => ({ fetch: hang })],
-    ["idle", { idleTimeoutMs: 40 }, () => {
+    ["start", { startMs: 30 }, () => ({ fetch: hang })],
+    ["idle", { idleMs: 40 }, () => {
       const stream = live();
       return { fetch: async () => (stream.send(content("Hi")), eventStream(stream.body)) };
     }],
@@ -456,23 +426,23 @@ test("a timeout is still a transient failure that is retried, whatever the deadl
 
 test("nothing secret is in a timeout: the message names the integration and the setting, never the key or the endpoint", async () => {
   const secretEndpoint = "http://secret-host.example:8123/v1/secret-path?key=QUERYSECRET789";
-  const error = await createFetchAi(configOf({ requestTimeoutMs: 30, endpoint: secretEndpoint }), { fetch: hang, minimumTimeoutMs: 1 }).complete(ASK).then(() => null, (failure) => failure);
+  const error = await createFetchAi(configOf({ startMs: 30, endpoint: secretEndpoint }), { fetch: hang, minimumTimeoutMs: 1 }).complete(ASK).then(() => null, (failure) => failure);
   const everything = JSON.stringify({ message: error.message, timeout: error.timeout, target: error.target });
   for (const secret of ["sk-test-SECRET-0123456789", "QUERYSECRET789", "secret-path", "secret-host.example:8123/v1"]) assert.equal(everything.includes(secret), false, secret);
 });
 
 // ─── More of the same: fallbacks, late replies, JSON bodies, odd values ─────
 
-test("a timeout moves on to the next candidate, which has deadlines of its own", async () => {
+test("a timeout moves on to the next candidate, and the deadlines are the same for every candidate", async () => {
   const ends = [];
   const attempts = [];
-  const cfg = { aiIntegrations: [integration({ id: "a", name: "First", endpoint: "http://a.test/v1", requestTimeoutMs: 40 }), integration({ id: "b", name: "Second", endpoint: "http://b.test/v1", idleTimeoutMs: 90_000 })] };
+  const cfg = { aiIntegrations: [integration({ id: "a", name: "First", endpoint: "http://a.test/v1" }), integration({ id: "b", name: "Second", endpoint: "http://b.test/v1" })], retryPolicy: { retries: 0 }, timeouts: { startMs: 40, idleMs: 90_000 } };
   const { fetch, calls } = recording((entry) => (entry.url.includes("a.test") ? hang(entry.url, entry.init) : sse([content("Second answered."), finish("stop"), DONE])));
   const response = await createFetchAi(cfg, { fetch, minimumTimeoutMs: 1, onAttempt: (attempt) => attempts.push(attempt), onAttemptEnd: (end) => ends.push(end) }).complete({ ...ASK, onText: () => undefined });
   assert.equal(response.text, "Second answered.");
   assert.equal(calls.length, 2);
   assert.deepEqual(ends.map((end) => [end.outcome, end.failureKind, end.timeoutPhase, end.streamed]), [["failed", "timeout", "start", false], ["ok", undefined, undefined, true]]);
-  assert.deepEqual(attempts.map((attempt) => [attempt.timeouts.startMs, attempt.timeouts.idleMs]), [[40, 600_000], [600_000, 90_000]]);
+  assert.deepEqual(attempts.map((attempt) => [attempt.timeouts.startMs, attempt.timeouts.idleMs]), [[40, 90_000], [40, 90_000]]);
 });
 
 test("a reply that arrives after the call gave up is dropped, and its body is let go", async (t) => {
@@ -482,7 +452,7 @@ test("a reply that arrives after the call gave up is dropped, and its body is le
   const fetch = () => new Promise((resolve) => {
     arrive = () => resolve(eventStream(late.body));
   });
-  const outcome = track(createFetchAi(configOf({ requestTimeoutMs: 40_000 }), { fetch }).complete(ASK));
+  const outcome = track(createFetchAi(configOf({ startMs: 40_000 }), { fetch }).complete(ASK));
   await settle();
   t.mock.timers.tick(40_000);
   await settle();
@@ -496,7 +466,7 @@ test("a reply that arrives after the call gave up is dropped, and its body is le
 test("a server that ignores `stream` and answers a JSON body that then stalls is cut by the idle deadline, and the body is released", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const body = live();
-  const ai = createFetchAi(configOf({ idleTimeoutMs: 45_000, requestTimeoutMs: 40_000 }), { fetch: async () => jsonStream(body.body) });
+  const ai = createFetchAi(configOf({ idleMs: 45_000, startMs: 40_000 }), { fetch: async () => jsonStream(body.body) });
   const outcome = track(ai.complete(ASK));
   await settle();
   body.send("{\"choices\":[{\"message\":{\"content\":\"A whole sc");
@@ -516,24 +486,24 @@ test("a server that ignores `stream` and answers a JSON body that then stalls is
   assert.equal(body.state.cancels, 1);
 });
 
-test("a minimum that is not a positive number is ignored, and a provider timeout over the cap is the cap (no timer overflows)", async (t) => {
+test("a minimum that is not a positive number is ignored, and a start timeout over the cap is the cap (no timer overflows)", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const attempts = [];
   for (const minimumTimeoutMs of [0, -5, Number.NaN, "10"]) {
-    await createFetchAi(configOf({ requestTimeoutMs: 1_000 }), { fetch: async () => Response.json({ choices: [{ message: { content: "Hi" }, finish_reason: "stop" }] }), minimumTimeoutMs, onAttempt: (attempt) => attempts.push(attempt) }).complete(ASK);
+    await createFetchAi(configOf({ startMs: 1_000 }), { fetch: async () => Response.json({ choices: [{ message: { content: "Hi" }, finish_reason: "stop" }] }), minimumTimeoutMs, onAttempt: (attempt) => attempts.push(attempt) }).complete(ASK);
   }
   assert.deepEqual(attempts.map((attempt) => attempt.timeouts.startMs), [30_000, 30_000, 30_000, 30_000], "the minimum stays 30 s");
 
-  // 100 billion milliseconds does not fit a timer (the platform would fire it at once): it is limited to the four hours.
-  const outcome = track(createFetchAi(configOf({ requestTimeoutMs: 100_000_000_000 }), { fetch: hang, onAttempt: (attempt) => attempts.push(attempt) }).complete(ASK));
+  // 100 billion milliseconds does not fit a timer (the platform would fire it at once): it is limited to an hour.
+  const outcome = track(createFetchAi(configOf({ startMs: 100_000_000_000 }), { fetch: hang, onAttempt: (attempt) => attempts.push(attempt) }).complete(ASK));
   await settle();
-  assert.equal(attempts.at(-1).timeouts.startMs, 14_400_000);
-  t.mock.timers.tick(14_399_999);
+  assert.equal(attempts.at(-1).timeouts.startMs, 3_600_000);
+  t.mock.timers.tick(3_599_999);
   await settle();
   assert.equal(outcome.done, false);
   t.mock.timers.tick(1);
   await settle();
-  assert.deepEqual(outcome.error?.timeout, { phase: "total", ms: 14_400_000 });
+  assert.deepEqual(outcome.error?.timeout, { phase: "start", ms: 3_600_000 });
 });
 
 test("a provider timeout beyond what a timer can hold is not an instant timeout (the platform fires such a timer after 1 ms)", async () => {
@@ -544,6 +514,6 @@ test("a provider timeout beyond what a timer can hold is not an instant timeout 
       reject(init.signal.reason);
     }, { once: true });
   });
-  const response = await createFetchAi(configOf({ requestTimeoutMs: 100_000_000_000 }), { fetch }).complete(ASK);
+  const response = await createFetchAi(configOf({ startMs: 100_000_000_000 }), { fetch }).complete(ASK);
   assert.equal(response.text, "Hi");
 });

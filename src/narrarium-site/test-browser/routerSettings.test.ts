@@ -92,7 +92,7 @@ describe("task routing settings", () => {
 });
 
 /** A fixture for the routed paths: an OpenAI-compatible integration with the models it serves, and a key and a host of its own. */
-function served(id: string, models: Array<{ name: string; capabilities: Array<"default" | "review">; supportsToolCalls?: boolean; maxInputTokens?: number; maxOutputTokens?: number }>, extra: Partial<Fixture["integration"]> = {}): Fixture {
+function served(id: string, models: Array<{ name: string; capabilities: Array<"default" | "review">; supportsToolCalls?: boolean; maxInputTokens?: number; maxOutputTokens?: number }>, extra: Partial<Fixture["integration"]> & { startMs?: number; idleMs?: number } = {}): Fixture {
   return compatible(id, models.map((model) => chatModel(model.name, { capabilities: model.capabilities, ...(model.supportsToolCalls !== undefined ? { supportsToolCalls: model.supportsToolCalls } : {}), ...(model.maxInputTokens ? { maxInputTokens: model.maxInputTokens } : {}), ...(model.maxOutputTokens ? { maxOutputTokens: model.maxOutputTokens } : {}) })), extra);
 }
 
@@ -219,7 +219,7 @@ describe("routed execution limits", () => {
 
   it("uses each candidate's token limits and advances after a provider timeout", async () => {
     vi.useFakeTimers();
-    const primary = served("primary", [{ name: "primary", capabilities: ["default"], maxInputTokens: 120, maxOutputTokens: 17 }], { requestTimeoutMs: 30_000 });
+    const primary = served("primary", [{ name: "primary", capabilities: ["default"], maxInputTokens: 120, maxOutputTokens: 17 }], { startMs: 30_000 });
     const fallback = served("fallback", [{ name: "fallback", capabilities: ["default"], maxInputTokens: 500, maxOutputTokens: 29 }]);
     const fake = provide([primary, fallback], (call) => (call.url.includes("primary.example.test") ? hang(call.signal) : speak("fallback result")(call)));
     const messages = [{ role: "user" as const, content: `Long chapter start\n${"x".repeat(8_000)}\nLong chapter end` }];
@@ -251,7 +251,7 @@ describe("routed execution limits", () => {
 
   it("applies the same timeout fallback semantics to forced-tool execution", async () => {
     vi.useFakeTimers();
-    const primary = served("primary", [{ name: "primary", capabilities: ["review"] }], { requestTimeoutMs: 30_000 });
+    const primary = served("primary", [{ name: "primary", capabilities: ["review"] }], { startMs: 30_000 });
     const fallback = served("fallback", [{ name: "fallback", capabilities: ["review"] }]);
     provide([primary, fallback], (call) => (call.url.includes("primary.example.test") ? hang(call.signal) : speakCall({ score: 9 })(call)));
     const settled = completeToolRouted(routing([primary, fallback], ["review"]), [{ role: "user", content: "score" }], "review", SCORE, { accountScope: null }).then((value) => ({ value }), (error) => ({ error }));
@@ -264,7 +264,7 @@ describe("routed execution limits", () => {
 
   it("bounds confirmation classification candidates too", async () => {
     vi.useFakeTimers();
-    const primary = served("primary", [{ name: "primary", capabilities: ["default"] }], { requestTimeoutMs: 30_000 });
+    const primary = served("primary", [{ name: "primary", capabilities: ["default"] }], { startMs: 30_000 });
     const fallback = served("fallback", [{ name: "fallback", capabilities: ["default"] }]);
     const configured = routing([primary, fallback], ["simple-tasks"]);
     const fake = provide([primary, fallback], (call) => (call.url.includes("primary.example.test") ? hang(call.signal) : speakCall({ decision: "yes" }, undefined, "confirm")(call)));

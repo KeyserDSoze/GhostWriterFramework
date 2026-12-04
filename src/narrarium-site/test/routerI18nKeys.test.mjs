@@ -77,6 +77,7 @@ function expandTemplate(key) {
   if (key.startsWith("routing.groups.")) return ["all", "autopilot", "copilot", "review", "research"].map((group) => key.replace(/\$\{[^}]+\}/, group));
   if (key.startsWith("routing.result.reason.")) return ["noTarget", "noPrimary", "gap", "noModel", "invalidModel", "limit"].map((reason) => key.replace(/\$\{[^}]+\}/, reason));
   if (key.startsWith("routing.sections.")) return ["text", "tts", "stt", "image"].map((id) => key.replace(/\$\{[^}]+\}/, id));
+  if (key === "routing.${key}") return ["maxCandidates", "maxTokenAttempts", "maxEstimatedCost"].map((limit) => `routing.${limit}`);
   throw new Error(`no expansion known for ${key}: add the values it can take`);
 }
 
@@ -90,7 +91,7 @@ test("every task and every level has its own text in both languages, and the Ita
       assert.ok(typeof lookup(en, key) === "string" && typeof lookup(it, key) === "string", key);
     }
   }
-  for (const key of ["routing.options.title", "routing.groups.copilot", "routing.groups.review", "routing.groups.research", "routing.filters.onlyCustom", "routing.badge.custom", "routing.tabs.delete", "routing.undo", "routing.warn.noToolCalls", "routing.warn.structuredSteps", "routing.thinking.automatic", "routing.cell.noFallback"]) {
+  for (const key of ["routing.policy.title", "routing.groups.copilot", "routing.groups.review", "routing.groups.research", "routing.filters.onlyCustom", "routing.badge.custom", "routing.tabs.delete", "routing.undo", "routing.warn.noToolCalls", "routing.warn.structuredSteps", "routing.thinking.automatic", "routing.cell.noFallback"]) {
     assert.notEqual(lookup(it, key), lookup(en, key), `${key} is translated`);
   }
 });
@@ -120,7 +121,7 @@ test("only the views of the settings page import the lazy catalogue (the router 
   }
   assert.deepEqual(importers.sort(), [
     "src/components/settings/IntegrationRequestFields.tsx",
-    "src/components/settings/IntegrationRetryFields.tsx",
+    "src/components/settings/LearnedContextTiersField.tsx",
     "src/components/settings/ModelApiVersionField.tsx",
     "src/components/settings/ModelRequestFields.tsx",
     "src/components/settings/NoThinkingWithToolsField.tsx",
@@ -128,7 +129,7 @@ test("only the views of the settings page import the lazy catalogue (the router 
     "src/components/settings/ReasoningParameterField.tsx",
     "src/components/settings/RetryPolicyFields.tsx",
     "src/components/settings/endpoint/ModelCatalogDialog.tsx",
-    "src/components/settings/router/RetryPolicySettings.tsx",
+    "src/components/settings/router/RouterPolicySettings.tsx",
     "src/components/settings/router/RouterSections.tsx",
     "src/i18n/aiRouter.ts",
   ]);

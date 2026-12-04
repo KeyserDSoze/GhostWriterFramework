@@ -161,7 +161,8 @@ export async function startProvider(options: { delayMs?: number; chapters?: numb
     const wait = state.behavior.kind === "slow" ? state.behavior.ms : state.delayMs;
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
     // A spec may answer a schema itself (`answers`, by the name of the function, or `prose` for a plain text), from the request; the engine's fake answers the others.
-    const own = tool ? options.answers?.[tool.name]?.(user, system) : undefined;
+    // The book memory's update (after each approved chapter) gets the answer of a model that finds nothing to change: the engine's fake knows no schema of it and would answer `{}`, which is a failed call.
+    const own = tool ? options.answers?.[tool.name]?.(user, system) ?? (tool.name === "book_memory_patch" ? { summary: "Nothing to change.", ops: [] } : undefined) : undefined;
     const ownProse = tool ? undefined : options.prose?.(user, system);
     let answer = own !== undefined ? { text: JSON.stringify(own), json: own } : ownProse !== undefined ? { text: ownProse, json: undefined } : await fake.complete({ system, user, label: "e2e", ...(tool ? { json: { name: tool.name, parameters: tool.parameters } } : {}) } as never);
     if (tool && own === undefined && ownProse === undefined && answer.json !== undefined) {
@@ -253,9 +254,9 @@ export interface RoutedIntegration {
 
 /**
  * Two integrations and a route for every text task: the primary (`first`) and its one fallback (`second`), the way the Router writes them.
- * `maxTotalDurationMs` is the routing time a fallback has (the Router's «Maximum total duration»), and `extra` is merged into the settings.
+ * `startMs` is the start timeout of the AI Router (`aiTimeouts`, at least 30 s: the same for every model), and `extra` is merged into the settings.
  */
-export function routedSettingsOf(first: RoutedIntegration, second: RoutedIntegration, books: readonly SeedBook[], options: { maxTotalDurationMs?: number; extra?: Record<string, unknown> } = {}) {
+export function routedSettingsOf(first: RoutedIntegration, second: RoutedIntegration, books: readonly SeedBook[], options: { startMs?: number; extra?: Record<string, unknown> } = {}) {
   const integration = (entry: RoutedIntegration) => ({
     id: entry.id,
     name: entry.name,
@@ -272,7 +273,8 @@ export function routedSettingsOf(first: RoutedIntegration, second: RoutedIntegra
     ...libraryOf(books),
     aiIntegrations: [integration(first), integration(second)],
     taskRouting: Object.fromEntries(TEXT_TASKS.map((task) => [task, { primary: target(first), fallbacks: [target(second)] }])),
-    routingExecution: { maxCandidates: 4, maxTotalDurationMs: options.maxTotalDurationMs ?? 180_000, maxTokenAttempts: 200_000, maxEstimatedCost: 5 },
+    routingExecution: { maxCandidates: 4, maxTokenAttempts: 200_000, maxEstimatedCost: 5 },
+    ...(options.startMs !== undefined ? { aiTimeouts: { startMs: options.startMs }, aiRetryPolicy: { retries: 0 } } : {}),
     ...(options.extra ?? {}),
   };
 }

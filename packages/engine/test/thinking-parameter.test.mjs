@@ -262,6 +262,7 @@ test("the parameter belongs to the model: two models of a route, each called as 
       integration({ id: "a", name: "Alpha", endpoint: "http://a.test/v1", chatModels: [{ id: "a1", name: "alpha-model", capabilities: ["default"], reasoningParameter: TEMPLATE }] }),
       integration({ id: "b", name: "Beta", endpoint: "http://b.test/v1", chatModels: [{ id: "b1", name: "beta-model", capabilities: ["default"] }] }),
     ],
+    retryPolicy: { retries: 0 },
     taskRouting: { autopilot: { primary: { integrationId: "a", model: "alpha-model", thinking: "xhigh" }, fallbacks: [{ integrationId: "b", model: "beta-model", thinking: "low" }] } },
   });
   const { fetch, calls } = recording((entry) => (hostOf(entry) === "a" ? failing(500, { message: "down" }) : reply("Second.")));

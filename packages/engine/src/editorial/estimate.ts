@@ -1,4 +1,5 @@
-import { likelyTextTokens } from "../ai/budget.js";
+import { likelyTextTokens, modelWindow, resolveModelTokenBudgets } from "../ai/budget.js";
+import { chooseTier, TIER_WINDOW_SHARE, type AiTierWhy, type PromptTier } from "../ai/tiers.js";
 import { AI_CAPABILITIES, AUDITORS_CAPABILITY, BRAINSTORMER_CAPABILITY, GHOSTWRITER_CAPABILITY, RESEARCHERS_CAPABILITY, SCRIPT_CAPABILITY } from "../ai/types.js";
 import type { EstimateModel } from "../autopilot/estimate.js";
 import { TEAM_FAMILY_CAPABILITIES } from "../team/families.js";
@@ -34,6 +35,9 @@ interface RoleCalls {
   capability: string;
   min: number;
   max: number;
+  /** How many participants of this kind the run has, and in how many rounds each is asked (what an author reads: «each Provocateur reads ~10k tokens × 4 participants × 3 rounds»). */
+  participants: number;
+  rounds: number;
 }
 
 function roleCalls(config: EditorialRunConfig, options: EditorialEstimateOptions): { roles: RoleCalls[]; perRound: Record<string, number> } {
@@ -68,16 +72,16 @@ function roleCalls(config: EditorialRunConfig, options: EditorialEstimateOptions
   const each = (count: number, reading = false): Pick<RoleCalls, "min" | "max"> => ({ min: (reading ? readingMin : firstRoundOnly) * count, max: (reading ? readingRounds : rounds) * count * retries });
   const maker = materializerRole === "brainstormer" ? BRAINSTORMER_CAPABILITY : preset.payload === "script" ? SCRIPT_CAPABILITY : GHOSTWRITER_CAPABILITY;
   const roles: RoleCalls[] = [
-    { role: "materializer", capability: maker, min: firstRoundOnly * materializer, max: (rounds * materializer + final) * retries },
-    { role: "provocateurs", capability: TEAM_FAMILY_CAPABILITIES.provocateur, ...each(perRound.provocateurs) },
-    { role: "guardians", capability: TEAM_FAMILY_CAPABILITIES.guardian, ...each(perRound.guardians) },
-    { role: "brainstormer", capability: BRAINSTORMER_CAPABILITY, ...each(brainstormer) },
-    { role: "readers", capability: AI_CAPABILITIES.reader, ...each(readers, true) },
-    { role: "readerIdeas", capability: AI_CAPABILITIES.reader, ...each(ideaVotes, true) },
-    { role: "auditors", capability: AUDITORS_CAPABILITY, ...each(auditors) },
+    { role: "materializer", capability: maker, min: firstRoundOnly * materializer, max: (rounds * materializer + final) * retries, participants: materializer, rounds: rounds + final },
+    { role: "provocateurs", capability: TEAM_FAMILY_CAPABILITIES.provocateur, ...each(perRound.provocateurs), participants: perRound.provocateurs, rounds },
+    { role: "guardians", capability: TEAM_FAMILY_CAPABILITIES.guardian, ...each(perRound.guardians), participants: perRound.guardians, rounds },
+    { role: "brainstormer", capability: BRAINSTORMER_CAPABILITY, ...each(brainstormer), participants: brainstormer, rounds },
+    { role: "readers", capability: AI_CAPABILITIES.reader, ...each(readers, true), participants: readers, rounds: readingRounds },
+    { role: "readerIdeas", capability: AI_CAPABILITIES.reader, ...each(ideaVotes, true), participants: ideaVotes, rounds: readingRounds },
+    { role: "auditors", capability: AUDITORS_CAPABILITY, ...each(auditors), participants: auditors, rounds },
     // The decision of every round, and the validation of the final version when the run forces it (the research's second decision is in its own).
-    { role: "director", capability: AI_CAPABILITIES.director, min: firstRoundOnly, max: (rounds + final) * retries },
-    { role: "research", capability: RESEARCHERS_CAPABILITY, min: 0, max: research },
+    { role: "director", capability: AI_CAPABILITIES.director, min: firstRoundOnly, max: (rounds + final) * retries, participants: 1, rounds: rounds + final },
+    { role: "research", capability: RESEARCHERS_CAPABILITY, min: 0, max: research, participants: config.research.enabled && participants.researcher ? 1 : 0, rounds: config.research.maxRequests },
   ];
   return { roles: roles.filter((entry) => entry.max > 0), perRound };
 }
@@ -107,6 +111,24 @@ const VERSION_CHARS: Partial<Record<EditorialPayloadKind, number>> = {
 };
 /** Characters of the book every agent that knows it reads (the Constitution, the decisions, the canon, the Synopsis around the scope), when the host does not say them. */
 const CONTEXT_CHARS = 24_000;
+/** Characters of the shared context of a call at the compact tier (the book memory and the scope, in place of the canon and the summaries), and at the minimal one, at the most. */
+const COMPACT_CONTEXT_CHARS = 14_000;
+const MINIMAL_CONTEXT_CHARS = 6_000;
+
+/**
+ * The characters of the book that the agents that know it share, at each tier of the context ladder: the extended tier is what the host says plus the extended book memory when the book has one
+ * (`memoryChars`), the compact one the book memory and the scope in place of the canon (14 000 characters at the most) and the minimal one the memory trimmed and the scope alone (6 000). A host that
+ * has measured them (the material of a step) says them in `tierChars`.
+ */
+export function tierContextChars(contextChars: number, options: { memoryChars?: number; tierChars?: Partial<Record<PromptTier, number>> } = {}): Record<PromptTier, number> {
+  const extended = options.tierChars?.extended ?? contextChars + Math.max(0, options.memoryChars ?? 0);
+  return {
+    extended,
+    compact: Math.min(extended, options.tierChars?.compact ?? COMPACT_CONTEXT_CHARS),
+    minimal: Math.min(extended, options.tierChars?.minimal ?? MINIMAL_CONTEXT_CHARS),
+  };
+}
+
 /** Characters of a prompt that are neither the book nor the version: the role, its rules, the round, the request. */
 const FIXED_CHARS = 4_000;
 /** Characters of what the voices, the readers and the auditors of a round give the Director, per call of theirs. */
@@ -150,12 +172,36 @@ export interface EditorialCostEstimateInput {
   currency?: string;
   researchCallsEach?: number;
   auditWindows?: number;
+  /** The characters of the extended book memory, when the book has one: the extended tier reads it too. */
+  memoryChars?: number;
+  /** The characters of the shared context at each tier, when the host has measured them (see `tierContextChars`). */
+  tierChars?: Partial<Record<PromptTier, number>>;
+}
+
+/** What one kind of participant of a run reads, as the estimate counts it: the tier its calls start at with the model its task is routed to, and its input per call. */
+export interface EditorialRoleEstimate {
+  role: RoleCalls["role"];
+  capability: string;
+  /** How many participants of this kind the run has, and the rounds each is asked in. */
+  participants: number;
+  rounds: number;
+  /** The tier a call of this role starts at, and why: `default` (the model's window holds the extended prompt) or `window` (it leaves room for less). */
+  tier: PromptTier;
+  tierWhy: Extract<AiTierWhy, "default" | "window">;
+  /** The input tokens of one call at that tier (the typical call). */
+  inputTokensPerCall: number;
+  /** The model's window, in tokens, and whether it is the model's own or the default one. */
+  windowTokens: number;
+  windowDefault: boolean;
+  calls: { min: number; max: number };
 }
 
 export interface EditorialCostEstimate {
   calls: { min: number; max: number };
   inputTokens: { min: number; max: number };
   outputTokens: { min: number; max: number };
+  /** What each kind of participant reads: «each Provocateur reads ~10k tokens × 16 participants × 3 rounds». */
+  roles: EditorialRoleEstimate[];
   /** `null` when a task that makes calls has no model or no price: `unpriced` says which. */
   cost: { min: number; max: number; currency?: string } | null;
   unpriced: string[];
@@ -178,26 +224,34 @@ function price(model: EstimateModel | null | undefined): { input: number; output
 export function estimateEditorialCost(config: EditorialRunConfig, input: EditorialCostEstimateInput): EditorialCostEstimate {
   const preset = editorialPreset(config.preset);
   const { roles } = roleCalls(config, { ...(input.researchCallsEach !== undefined ? { researchCallsEach: input.researchCallsEach } : {}), ...(input.auditWindows !== undefined ? { auditWindows: input.auditWindows } : {}) });
-  const contextTokens = Math.ceil(Math.max(0, input.contextChars ?? CONTEXT_CHARS) / 4);
+  const contextByTier = tierContextChars(Math.max(0, input.contextChars ?? CONTEXT_CHARS), { ...(input.memoryChars !== undefined ? { memoryChars: input.memoryChars } : {}), ...(input.tierChars ? { tierChars: input.tierChars } : {}) });
+  const contextTokensAt = (tier: PromptTier) => Math.ceil(contextByTier[tier] / 4);
   const versionTokens = Math.ceil(Math.max(0, input.versionChars ?? VERSION_CHARS[preset.payload] ?? 10_000) / 4);
   const fixedTokens = Math.ceil(FIXED_CHARS / 4) + toolTokens();
   const contributions = roles.filter((entry) => entry.role !== "materializer" && entry.role !== "director" && entry.role !== "research").reduce((sum, entry) => sum + entry.max, 0);
   const totals = { inputMin: 0, inputMax: 0, outputMin: 0, outputMax: 0, costMin: 0, costMax: 0 };
   const unpriced = new Set<string>();
+  const perRole: EditorialRoleEstimate[] = [];
   // An auditor of a long Synopsis reads it a window a call (with the overlap of the windows), never whole.
   const windows = Math.max(1, Math.floor(input.auditWindows ?? 1));
   for (const entry of roles) {
-    // What each call of this kind reads: the shared start (cacheable), and what changes with the round.
-    const shared = entry.role === "readers" || entry.role === "readerIdeas" ? Math.min(contextTokens, 3_000) : contextTokens;
+    // What each call of this kind reads: the shared start (cacheable), and what changes with the round. The shared start is written at the tier the model's window allows.
+    const sharedAt = (tier: PromptTier) => (entry.role === "readers" || entry.role === "readerIdeas" ? Math.min(contextTokensAt(tier), { extended: 3_000, compact: 1_500, minimal: 700 }[tier]) : contextTokensAt(tier));
     const version = entry.role === "auditors" && windows > 1 ? Math.ceil(versionTokens * Math.min(1, 1.15 / windows)) : versionTokens * (entry.role === "materializer" ? 2 : 1);
     const own = fixedTokens + version + (entry.role === "director" ? Math.ceil((contributions * CONTRIBUTION_CHARS) / Math.max(1, config.rounds.count) / 4) : 0);
-    const perCall = shared + own;
     const output = outputOf(entry.role, preset.payload, versionTokens);
+    const model = input.models[entry.capability];
+    const window = modelWindow(model);
+    const allowed = Math.floor(resolveModelTokenBudgets(window.tokens, output.max).inputTokens * TIER_WINDOW_SHARE);
+    const choice = chooseTier({ floor: "extended", floorWhy: "default", tokens: (tier) => sharedAt(tier) + own, allowed });
+    const shared = sharedAt(choice.tier);
+    const perCall = shared + own;
+    perRole.push({ role: entry.role, capability: entry.capability, participants: entry.participants, rounds: entry.rounds, tier: choice.tier, tierWhy: choice.why === "window" ? "window" : "default", inputTokensPerCall: perCall, windowTokens: window.tokens, windowDefault: window.source === "default", calls: { min: entry.min, max: entry.max } });
     totals.inputMin += entry.min * perCall;
     totals.inputMax += entry.max * perCall;
     totals.outputMin += entry.min * output.min;
     totals.outputMax += entry.max * output.max;
-    const rate = price(input.models[entry.capability]);
+    const rate = price(model);
     if (!rate) {
       unpriced.add(entry.capability);
       continue;
@@ -211,6 +265,7 @@ export function estimateEditorialCost(config: EditorialRunConfig, input: Editori
     calls,
     inputTokens: { min: totals.inputMin, max: totals.inputMax },
     outputTokens: { min: totals.outputMin, max: totals.outputMax },
+    roles: perRole,
     cost: unpriced.size ? null : { min: totals.costMin, max: totals.costMax, ...(input.currency ? { currency: input.currency } : {}) },
     unpriced: [...unpriced],
   };

@@ -120,7 +120,7 @@ test("a run whose book conflicts with GitHub stops at once, with the kind and th
     } },
   });
   session.subscribe((event) => events.push(event));
-  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false, longRetry: { everyMinutes: 1, cycles: 3 } } });
+  await session.start({ brief: { idea: "x", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 300 }, options: { readers: false, readersOnPlan: false, specialists: false } });
   await session.waitForIdle();
   const state = parseAutopilotState(store.files.get("autopilot/state.json"));
   assert.equal(state.status, "error");
@@ -128,7 +128,7 @@ test("a run whose book conflicts with GitHub stops at once, with the kind and th
   assert.equal(state.lastError.errorKind, "conflict");
   assert.deepEqual(state.lastError.errorDetail, { githubConflicts: 2 });
   assert.match(state.lastError.message, /conflicts with the server's work/);
-  assert.deepEqual(events.filter((event) => event.type === "insight" && /Retry|failureRetry|longRetryWait/.test(event.code ?? "")), [], "no retry, quick or long");
+  assert.deepEqual(events.filter((event) => event.type === "insight" && /Retry|failureRetry/.test(event.code ?? "")), [], "no retry");
   const summary = (await session.snapshot()).summary;
   assert.deepEqual([summary.lastError.kind, summary.lastError.detail], ["conflict", { githubConflicts: 2 }]);
 });

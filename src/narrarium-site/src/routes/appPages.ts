@@ -28,6 +28,7 @@ export const appPages = {
   AutopilotPage: withAutopilotTranslations(() => import("@/pages/AutopilotPage")),
   AutopilotSettingsPage: withAutopilotTranslations(() => import("@/pages/AutopilotSettingsPage")),
   BookDashboardPage: () => import("@/pages/BookDashboardPage"),
+  BookMemoryPage: () => import("@/pages/BookMemoryPage"),
   ChapterScriptsRedirect: () => import("@/routes/ChapterScriptsRedirect"),
   SagaPage: () => import("@/pages/SagaPage"),
   AuditorsPage: () => import("@/pages/AuditorsPage"),

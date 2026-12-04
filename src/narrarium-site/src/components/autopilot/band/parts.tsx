@@ -194,17 +194,16 @@ function WaitLeft({ at }: { at: string }) {
   return <span role="timer" data-band-wait-left className="shrink-0 text-xs tabular-nums text-muted-foreground">{seconds > 0 ? t("autopilot.failure.countdown.in", { time: formatCountdown(seconds, i18n.resolvedLanguage ?? i18n.language) }) : t("autopilot.failure.countdown.now")}</span>;
 }
 
-/** The line of a wait: drawn again once a minute in a long one, so that its day stays right past midnight (the words change then, and only then). */
+/** The line of a wait: which retry of how many. */
 function WaitText({ wait }: { wait: RetryWait }) {
-  const { t, i18n } = useTranslation();
-  useNow(60_000, wait.long);
-  return <>{waitLineText(t, wait, i18n.resolvedLanguage ?? i18n.language)}</>;
+  const { t } = useTranslation();
+  return <>{waitLineText(t, wait)}</>;
 }
 
 /**
  * What the autopilot does now: the title of the step, where in the book it is and how long it has gone on, as the one status of the band that is
  * announced (it changes when the step does). It follows the activity of the store, which stays the same object while the text streams. While the run
- * waits to try a failed step again (`wait`) it says so in one line: which retry, or which restart and not before when. `countdown` adds the time left
+ * waits to try a failed step again (`wait`) it says so in one line: which retry. `countdown` adds the time left
  * of a quick wait, in a timer of its own, where nothing else says it (the mini-player: on the page the error panel counts down). Under the title, the candidate of the
  * AI Router that the call asks now (`AttemptNow`), unless `model` is off: the band keeps it beside the cost.
  */
@@ -214,7 +213,7 @@ export const StepNow = memo(function StepNow({ bookId, compact = false, showPrev
   const step = wait ? null : activity;
   const where = step ? whereOf(t, step) : null;
   return (
-    <div data-band-now data-band-waiting={wait ? (wait.long ? "long" : "short") : undefined} className="min-w-0 space-y-1">
+    <div data-band-now data-band-waiting={wait ? "short" : undefined} className="min-w-0 space-y-1">
       <div className={cn("flex min-w-0 gap-x-2", compact ? "items-center" : "flex-wrap items-baseline")}>
         {!compact && <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-primary">{t("autopilot.band.now")}</span>}
         <p role={announce ? "status" : undefined} className={cn("min-w-0 flex-1 text-sm font-medium leading-snug", compact ? "line-clamp-2 break-words" : "basis-48")}>
@@ -222,7 +221,7 @@ export const StepNow = memo(function StepNow({ bookId, compact = false, showPrev
         </p>
         {!compact && where && <span data-band-where className="shrink-0 text-xs text-muted-foreground">{where}</span>}
         {step && !hideElapsed && <ElapsedTime since={step.startedAt} />}
-        {wait && countdown && !wait.long && <WaitLeft at={wait.at} />}
+        {wait && countdown && <WaitLeft at={wait.at} />}
       </div>
       {model && !wait && <AttemptNow bookId={bookId} compact={compact} />}
       {!wait && (

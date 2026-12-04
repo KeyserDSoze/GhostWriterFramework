@@ -322,7 +322,7 @@ const outlineIt = {
       studio: "Studio",
       studioHint: "Giri editoriali, bozze e alternative del piano",
       network: "Rete narrativa",
-      memory: "Memoria editoriale",
+      memory: "Registro delle decisioni",
       loading: "Caricamento…",
     },
     workflow: {

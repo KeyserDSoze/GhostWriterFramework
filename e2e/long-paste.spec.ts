@@ -166,7 +166,7 @@ test("a request whose fallback a routing limit keeps out says the limit and its 
     { id: "gone-ai", name: "Gone AI", model: "gone-model", url: gone.url, modelEntry: OWNER_LIKE },
     { id: "fake-ai", name: "Fake AI", model: "fake-model", url: ai.url, modelEntry: OWNER_LIKE },
     books,
-    { extra: { ui: { language: "en", theme: "light" }, costCurrency: "USD", routingExecution: { maxCandidates: 4, maxTotalDurationMs: 180_000, maxTokenAttempts: 200_000, maxEstimatedCost: 0.1 } } },
+    { extra: { ui: { language: "en", theme: "light" }, costCurrency: "USD", routingExecution: { maxCandidates: 4, maxTokenAttempts: 200_000, maxEstimatedCost: 0.1 } } },
   );
   await seed(page, settings, books);
   await openApp(page);
@@ -182,7 +182,7 @@ test("a request whose fallback a routing limit keeps out says the limit and its 
   const raise = panel.getByRole("button", { name: /^Raise the limit to \$\d+\.\d\d and send again$/ });
   await expect(raise).toBeVisible({ timeout: 30_000 });
   await expect(panel.locator(".doc-prose strong", { hasText: "A routing limit left the fallbacks out" })).toBeVisible();
-  await expect(panel.locator(".doc-prose p").getByText(/The fallbacks after the first model were not tried: they are estimated at \$0\.\d+ together, and the limit of the AI Router is \$0\.10 \(“Maximum estimated route cost”, Settings › AI Router › Routing options\)\./)).toBeVisible();
+  await expect(panel.locator(".doc-prose p").getByText(/The fallbacks after the first model were not tried: they are estimated at \$0\.\d+ together, and the limit of the AI Router is \$0\.10 \(“Estimated cost of all fallbacks”, Settings › AI Router › Timeouts, retries and fallback\)\./)).toBeVisible();
   expect(gone.asked.length - asked.gone, "the first model was asked").toBeGreaterThan(0);
   expect(ai.asked.length, "its fallback was not").toBe(asked.ai);
 
@@ -195,9 +195,9 @@ test("a request whose fallback a routing limit keeps out says the limit and its 
 
   // The settings say it too, with the way to put it back.
   await closePanel(page, "copilot");
-  await page.goto("app/settings/ai-router#routing-options", { waitUntil: "domcontentloaded" });
+  await page.goto("app/settings/ai-router#timeouts-retries-fallback", { waitUntil: "domcontentloaded" });
   const raised = page.locator('[data-raised-limit="maxEstimatedCost"]');
-  await expect(raised).toContainText("Maximum estimated route cost: raised from $0.10 on", { timeout: 30_000 });
+  await expect(raised).toContainText("Estimated cost of all fallbacks: raised from $0.10 on", { timeout: 30_000 });
   await raised.getByRole("button", { name: "Put back $0.10" }).click();
   await expect(page.locator("[data-raised-limit]")).toHaveCount(0);
 });

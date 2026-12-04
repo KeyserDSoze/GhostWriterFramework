@@ -150,8 +150,9 @@ describe.each(["en", "it"] as const)("the help to the AI Router tells about the 
   it("names the settings of the policy as the page does, in its own section", () => {
     const help = guideText("ai-router", language);
     const text = (key: string) => i18n.t(key, { lng: language }) as string;
-    expect(help).toContain(`\n## ${text("routing.retry.title")}\n`);
-    for (const key of ["routing.retry.retries", "routing.retry.wait", "routing.retry.strategy", "routing.retry.fixed", "routing.retry.exponential", "routing.retry.cap", "routing.retry.jitter", "routing.retry.reset", "routing.retry.integrationTitle", "routing.retry.useGlobal", "routing.maxTotalDuration"]) {
+    expect(help).toContain(`\n## ${text("routing.policy.title")}\n`);
+    expect(help).toContain(`**${text("routing.retry.title")}.**`);
+    for (const key of ["routing.retry.retries", "routing.retry.wait", "routing.retry.strategy", "routing.retry.fixed", "routing.retry.exponential", "routing.retry.cap", "routing.retry.jitter", "routing.retry.reset", "routing.policy.timeouts.start", "routing.policy.timeouts.idle", "routing.policy.loop.enable", "routing.policy.loop.maxRounds", "routing.policy.loop.pause"]) {
       expect(help, key).toContain(`**${text(key)}**`);
     }
   });
@@ -159,9 +160,9 @@ describe.each(["en", "it"] as const)("the help to the AI Router tells about the 
   it("says what is tried again, after how long by default, that Stop ends the wait, and what is never repeated", () => {
     const help = guideText("ai-router", language);
     if (language === "en") {
-      for (const part of [/408, 429 and the 5xx errors/, /up to four attempts/, /five seconds by default/, /Retry-After/, /\*\*Stop\*\*, or a pause, ends a wait at once/, /never repeated on the same model/, /400, 401, 403, 404/, /never goes on to a fallback/]) expect(help).toMatch(part);
+      for (const part of [/408, 429 and the 5xx errors/, /up to four attempts/, /five by default/, /Retry-After/, /\*\*Stop\*\*, or a pause, ends a wait at once/, /never asked again as it was/, /400, 401, 403, 404/, /goes to the next model at once/]) expect(help).toMatch(part);
     } else {
-      for (const part of [/408, 429 e gli errori 5xx/, /fino a quattro tentativi/, /cinque secondi di norma/, /Retry-After/, /\*\*Stop\*\*, o una pausa, chiude subito l'attesa/, /non viene mai ripetuto sullo stesso modello/, /400, 401, 403, 404/, /non passa mai a un fallback/]) expect(help).toMatch(part);
+      for (const part of [/408, 429 e gli errori 5xx/, /fino a quattro tentativi/, /cinque di norma/, /Retry-After/, /\*\*Stop\*\*, o una pausa, interrompe subito un'attesa/, /non viene mai richiesta uguale/, /400, 401, 403, 404/, /passa subito al modello successivo/i]) expect(help).toMatch(part);
     }
   });
 });

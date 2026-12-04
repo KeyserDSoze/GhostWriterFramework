@@ -1,4 +1,4 @@
-import type { AiRuntimeConfig, RedactedAiIntegration, RedactedAiTaskRoute } from "../ai/config.js";
+import type { AiRuntimeConfig, AiTimeouts, RedactedAiIntegration, RedactedAiTaskRoute } from "../ai/config.js";
 import type { EvaluationTarget } from "../book/paths.js";
 import type { BookFileChange, BookFileContent, BookFileEntry } from "../book/store.js";
 import type { DirectorOpinion } from "../director/opinion.js";
@@ -8,7 +8,7 @@ import type { ReviseAnnotationsInput } from "../autopilot/annotations.js";
 import type { SynopsisResolveBy, SynopsisResolveResult } from "../editorial/versions/synopsis-resolve.js";
 import type { AutopilotEvent, AutopilotLiveOptions, AutopilotPauseMode, AutopilotSnapshot, AutopilotStateSummary, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import type { AiCallField } from "../autopilot/calls/types.js";
-import type { AiRetryPolicyOverride } from "../ai/retry.js";
+import type { AiLoopPolicy, AiRetryPolicyOverride } from "../ai/retry.js";
 
 /** The version of the API the personal server speaks, as `ServerInfo.apiVersion` says it. */
 export const SERVER_API_VERSION = 1;
@@ -299,8 +299,12 @@ export interface ServerAiStatus {
   promptCacheHints?: boolean;
   /** The route of every routed task, with the thinking level of each target when it sets one (`redactAiRuntimeConfig(...).taskRouting`). */
   taskRouting?: Record<string, RedactedAiTaskRoute>;
-  /** The global retry policy the server keeps, when the configuration says one (absent: the defaults); each integration says the policy it is asked with (`RedactedAiIntegration.retry`). */
+  /** The one retry policy the server keeps for every model of every route, when the configuration says one (absent: the defaults). */
   retryPolicy?: AiRetryPolicyOverride;
+  /** The start and idle timeouts the server keeps for every attempt, when the configuration says them (absent: the defaults). */
+  timeouts?: Partial<AiTimeouts>;
+  /** The loop over the whole route, when the configuration says it (absent: off). */
+  loop?: AiLoopPolicy;
 }
 
 export interface PutAiConfigRequest {

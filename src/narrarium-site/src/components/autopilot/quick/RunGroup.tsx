@@ -30,7 +30,7 @@ export function RunGroup({ model, profileHintId, runExtra, trailing }: { model: 
 }
 
 /**
- * «Retry now», while the run waits: it ends the wait (a quick one or one of «Retry later») and the attempt starts at once. It is busy, not disabled, while the
+ * «Retry now», while the run waits: it ends the wait (a quick retry) and the attempt starts at once. It is busy, not disabled, while the
  * command is on its way, so that the focus stays on it; when the wait is over the button goes, and the focus goes to the pause, where a keyboard goes on.
  * What it came to is said by the status of the bar.
  */

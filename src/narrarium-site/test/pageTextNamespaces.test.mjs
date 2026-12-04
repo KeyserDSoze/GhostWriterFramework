@@ -12,7 +12,7 @@ import entryIt from "../src/i18n/locales/it.ts";
 const NAMESPACES = [
   "assistant", "copilotTools", "repoStatus", "feedbackRewrite", "settings", "audit", "bookSettings", "bookExport", "evaluationStyle", "reader",
   "accountSync", "createDialogs", "dashboard", "readerEvaluations", "readerPersonas", "customActions", "addBook", "bookStructureError", "ghostwriters", "migration",
-  "script", "appearance",
+  "script", "appearance", "progressDots",
 ];
 
 const SITE = new URL("../", import.meta.url);

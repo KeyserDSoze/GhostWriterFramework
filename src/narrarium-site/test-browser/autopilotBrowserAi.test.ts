@@ -101,7 +101,7 @@ describe("the autopilot's AI port in the browser", () => {
 
     it("reports a request that ran out of time with the limit it ran out of", async () => {
       vi.useFakeTimers();
-      const fixture = compatible("a", undefined, { requestTimeoutMs: 30_000 });
+      const fixture = compatible("a", undefined, { startMs: 30_000 });
       useProvider([fixture], settingsOf([fixture]), (call) => hang(call.signal));
       const pending = failure(createBrowserAi().complete(ASK));
       await vi.advanceTimersByTimeAsync(30_000);
@@ -134,7 +134,7 @@ describe("the autopilot's AI port in the browser", () => {
         ? textReply("Half a scene", { prompt_tokens: 800, completion_tokens: 4_000 }, "length")
         : textReply("A whole scene.", { prompt_tokens: 800, completion_tokens: 300 })));
 
-      const response = await createBrowserAi().complete(ASK);
+      const response = await createBrowserAi().complete({ ...ASK, onTruncated: "next-model" });
 
       const total = chatDelta({ inputTokens: 1_600, cachedTokens: 0, outputTokens: 4_300 }, PRICE).chatCost!;
       expect(ledger()).toMatchObject({ inputTokens: 1_600, outputTokens: 4_300 });

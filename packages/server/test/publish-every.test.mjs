@@ -54,8 +54,8 @@ function watchPushes() {
   } };
 }
 
-/** The chapters that the pushes closed, in order: a push of the commit that closes chapter 2 says so in its subject. */
-const closings = (pushes) => pushes.map((subject) => /Closing chapter (\d+)/.exec(subject)?.[1]).filter(Boolean);
+/** The chapters that the pushes closed, in order: a push of the commit that closes chapter 2 says so in its subject. The memory of the book is brought up to date before the publish, so that it travels with the chapter: the commit on top of the closing step is the one the push carries. */
+const closings = (pushes) => pushes.map((subject) => /Closing chapter (\d+)|Book memory: chapter approved (\d+)/.exec(subject)).filter(Boolean).map((match) => match[1] ?? match[2]);
 
 /** One scenario: a remote, a server that clones it as the book `gh`, the pushes counted; everything is cleaned up whatever happens. */
 async function scenario(run, { ai = fakeAi(1), extra = {}, chapters = 1 } = {}) {
@@ -129,7 +129,7 @@ test("S4-2: `chapter` publishes once for every chapter that is closed, and what 
     assert.equal(watch.pushes.length, 2, "one for each chapter: nothing for the steps in between");
     const files = originFiles(seeded.origin);
     assert.ok(files.includes(FIRST_SCENE) && files.includes(SECOND_SCENE), "both chapters are on GitHub");
-    assert.match(git(seeded.origin, "log", "-1", "--format=%s", "main"), /Closing chapter 2/, "GitHub is at the end of the last chapter");
+    assert.match(git(seeded.origin, "log", "-1", "--format=%s", "main"), /Book memory: chapter approved 2/, "GitHub is at the end of the last chapter");
     assert.ok(commitsOf(folder, "HEAD") > commitsOf(seeded.origin, "main"), "the judgement of the whole book is saved on the server, and waits for the next publish");
   }, { ai: fakeAi(2), chapters: 2 });
 });
@@ -259,7 +259,7 @@ test("S4-2: a pause at the end of the chapter publishes the chapter first when t
       if (mode === "chapter") {
         assert.deepEqual(closings(watch.pushes), ["1"], "the chapter was published before the run paused");
         assert.ok(originFiles(seeded.origin).includes(FIRST_SCENE));
-        assert.match(git(seeded.origin, "log", "-1", "--format=%s", "main"), /Closing chapter 1/);
+        assert.match(git(seeded.origin, "log", "-1", "--format=%s", "main"), /Book memory: chapter approved 1/);
       } else {
         assert.equal(watch.pushes.length, 0);
         assert.equal(git(seeded.origin, "rev-parse", "main"), seeded.head);

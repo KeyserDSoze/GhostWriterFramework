@@ -1,7 +1,7 @@
 import type { AppSettings, RoutingExecutionLimits } from "@/types/settings";
 
 /**
- * Raising a routing limit of the AI Router where it lives (Settings > AI Router > Routing options), on the author's click, never silently. The limits are a safety for the fallbacks
+ * Raising a routing limit of the AI Router where it lives (Settings > AI Router > Timeouts, retries and fallback), on the author's click, never silently. The limits are a safety for the fallbacks
  * after the first attempt of a call (the first is bounded by its model's window alone): the value is the next round number that holds what the fallbacks the limit left out needed,
  * with room, within the bounds the settings accept, and the value it replaces is remembered (`routingExecution.raisedFrom`) so that the author can put it back, here or in the
  * settings. The Copilot, Brainstorming and the autopilot's error panel offer it the same way.
@@ -67,7 +67,7 @@ export function raiseFor(budget: RoutingBudget, limits: Pick<RoutingExecutionLim
 /** The routing limits with one raised, and the value it replaces remembered (the first one of a series of raises: what the author had chosen). */
 export function raisedLimits(limits: RoutingExecutionLimits, raise: Pick<RoutingLimitRaise, "key" | "to">, at = new Date()): RoutingExecutionLimits {
   const before = limits.raisedFrom?.[raise.key] ?? limits[raise.key];
-  return { ...limits, [raise.key]: raise.to, raisedFrom: { ...limits.raisedFrom, [raise.key]: before, at: at.toISOString() } };
+  return { ...limits, [raise.key]: raise.to, raisedFrom: { ...limits.raisedFrom, ...(before !== null ? { [raise.key]: before } : {}), at: at.toISOString() } };
 }
 
 /** The routing limits with a raised one put back to the value it had, and forgotten as raised. */

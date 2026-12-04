@@ -264,6 +264,27 @@ export const docEntries: DocEntry[] = [
     }
   },
   {
+    "title": "Book Memory",
+    "href": "/docs/book-memory-spec",
+    "slug": "book-memory-spec",
+    "group": "reference",
+    "groupLabel": "Reference",
+    "sourcePath": "docs/book-memory-spec.md",
+    "summary": "The book memory is a living, compact, machine-maintained state of the **facts** of a book: who the characters are now, which threads are open, what is established, the timeline, the style rules, the locked decisions. It lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/book-memory/`); the web app and the personal server only give it a store and an AI port.",
+    "translations": {
+      "en": {
+        "title": "Book Memory",
+        "summary": "The book memory is a living, compact, machine-maintained state of the **facts** of a book: who the characters are now, which threads are open, what is established, the timeline, the style rules, the locked decisions. It lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/book-memory/`); the web app and the personal server only give it a store and an AI port.",
+        "sourcePath": "docs/book-memory-spec.md"
+      },
+      "it": {
+        "title": "Book Memory",
+        "summary": "The book memory is a living, compact, machine-maintained state of the **facts** of a book: who the characters are now, which threads are open, what is established, the timeline, the style rules, the locked decisions. It lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/book-memory/`); the web app and the personal server only give it a store and an AI port.",
+        "sourcePath": "docs/book-memory-spec.md"
+      }
+    }
+  },
+  {
     "title": "Checkpoints: every AI reply saved as it arrives",
     "href": "/docs/checkpoints",
     "slug": "checkpoints",
@@ -354,16 +375,16 @@ export const docEntries: DocEntry[] = [
     "group": "reference",
     "groupLabel": "Reference",
     "sourcePath": "docs/editorial-memory.md",
-    "summary": "What the agents of a book propose and decide is remembered. What they make never replaces the active text by itself. What is applied is applied whole, with the means to undo it. This note describes the three parts that make this hold:",
+    "summary": "> In the app this memory is the **Decision register** (**Memory** group of the book menu). It keeps who proposed what and what was decided of it. The state of the *facts* of the book is a different thing, the **Book memory**: see [Book memory](book-memory-spec.md).",
     "translations": {
       "en": {
         "title": "Editorial Memory, Versions and ChangeSets",
-        "summary": "What the agents of a book propose and decide is remembered. What they make never replaces the active text by itself. What is applied is applied whole, with the means to undo it. This note describes the three parts that make this hold:",
+        "summary": "> In the app this memory is the **Decision register** (**Memory** group of the book menu). It keeps who proposed what and what was decided of it. The state of the *facts* of the book is a different thing, the **Book memory**: see [Book memory](book-memory-spec.md).",
         "sourcePath": "docs/editorial-memory.md"
       },
       "it": {
         "title": "Editorial Memory, Versions and ChangeSets",
-        "summary": "What the agents of a book propose and decide is remembered. What they make never replaces the active text by itself. What is applied is applied whole, with the means to undo it. This note describes the three parts that make this hold:",
+        "summary": "> In the app this memory is the **Decision register** (**Memory** group of the book menu). It keeps who proposed what and what was decided of it. The state of the *facts* of the book is a different thing, the **Book memory**: see [Book memory](book-memory-spec.md).",
         "sourcePath": "docs/editorial-memory.md"
       }
     }
@@ -991,6 +1012,7 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "docs/auth-session-persistence.md": () => import("../../../../docs/auth-session-persistence.md?raw"),
   "docs/autopilot-interface.md": () => import("../../../../docs/autopilot-interface.md?raw"),
   "docs/autopilot-spec.md": () => import("../../../../docs/autopilot-spec.md?raw"),
+  "docs/book-memory-spec.md": () => import("../../../../docs/book-memory-spec.md?raw"),
   "docs/checkpoints.md": () => import("../../../../docs/checkpoints.md?raw"),
   "docs/dependency-security.md": () => import("../../../../docs/dependency-security.md?raw"),
   "docs/deployment-routing.md": () => import("../../../../docs/deployment-routing.md?raw"),
@@ -1039,6 +1061,8 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
   "src/narrarium-site/src/content/guides/autopilot.it.md": () => import("../content/guides/autopilot.it.md?raw"),
   "src/narrarium-site/src/content/guides/book-mcp.en.md": () => import("../content/guides/book-mcp.en.md?raw"),
   "src/narrarium-site/src/content/guides/book-mcp.it.md": () => import("../content/guides/book-mcp.it.md?raw"),
+  "src/narrarium-site/src/content/guides/book-memory.en.md": () => import("../content/guides/book-memory.en.md?raw"),
+  "src/narrarium-site/src/content/guides/book-memory.it.md": () => import("../content/guides/book-memory.it.md?raw"),
   "src/narrarium-site/src/content/guides/book-structure.en.md": () => import("../content/guides/book-structure.en.md?raw"),
   "src/narrarium-site/src/content/guides/book-structure.it.md": () => import("../content/guides/book-structure.it.md?raw"),
   "src/narrarium-site/src/content/guides/canon-research.en.md": () => import("../content/guides/canon-research.en.md?raw"),

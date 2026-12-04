@@ -34,7 +34,7 @@ const AUTOPILOT_LABELS = [
   "autopilot.actions.start",
 ];
 
-const MENU_LABELS = ["nav.groupBook", "nav.groupDesign", "nav.groupScripting", "nav.groupWriting", "autopilot.title", "nav.groupProfiles", "nav.groupEvaluation", "nav.groupTools", "bookPage.bookSettings"];
+const MENU_LABELS = ["nav.groupBook", "nav.groupDesign", "nav.groupScripting", "nav.groupWriting", "nav.groupMemory", "autopilot.title", "nav.groupProfiles", "nav.groupEvaluation", "nav.groupTools", "bookPage.bookSettings"];
 
 beforeAll(async () => {
   await loadAutopilotTranslations();

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Copy, Loader2, Pause, Play, Timer } from "lucide-react";
+import { Copy, Loader2, Play, Timer } from "lucide-react";
 import { ENGINE_VERSION, type AutopilotActivity, type AutopilotErrorDetail, type AutopilotEvent } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { ConnectionCheck } from "@/components/autopilot/ConnectionCheck";
@@ -19,8 +19,7 @@ import { githubConflictsOfError, githubConflictsSettled } from "@/autopilot/gith
 import { useBookAutopilotView, useNow } from "@/autopilot/hooks";
 import { diagnosticsText, errorActions, errorFacts, failureSource, formatCountdown, formatLimit, offersConnectionCheck, pausedOnFailure, retryAfterSeconds, routeOf, routeTellsMore, secondsLeft, timeoutOf, type ErrorFact, type FailureSource, type TimeoutNote } from "@/autopilot/errorModel";
 import { taskLabel } from "@/autopilot/format";
-import { autopilotSettingsHref } from "@/autopilot/pageRoute";
-import { mayPassWithTime, notBeforeText, retryEndOf, retryWaitOf, type RetryWait } from "@/autopilot/retry";
+import { mayPassWithTime, retryWaitOf, type RetryWait } from "@/autopilot/retry";
 import { useAutopilotStore } from "@/autopilot/store";
 import { mergeLog } from "@/autopilot/timelineModel";
 import { useAutopilotActions, type AutopilotActionName, type AutopilotCommands, type RetryOutcome } from "@/autopilot/useAutopilotActions";
@@ -36,8 +35,8 @@ const NO_EVENTS: AutopilotEvent[] = [];
 const WORDS_ARE_THE_POINT = new Set(["unknown", "profile", "locked_decision", "config", "progress"]);
 /** The failures that may name a file of the book. */
 const NAMES_FILES = new Set(["conflict", "profile", "locked_decision", "unknown"]);
-/** Where «Retry later» is changed: its card in the configuration. */
-const RETRY_LATER_HASH = "autopilot-retry";
+/** Where the loop over the whole route is turned on: its section in the AI Router settings. */
+const LOOP_SETTINGS_LINK = "/app/settings/ai-router#timeouts-retries-fallback";
 
 const FACT_LABEL: Record<ErrorFact["key"], string> = {
   endpoint: "autopilot.failure.facts.endpoint",
@@ -53,10 +52,9 @@ const FACT_LABEL: Record<ErrorFact["key"], string> = {
 /**
  * The time until the runner tries again, counted from the moment the engine says (it is the engine's clock: a page opened in the middle of the wait shows what is
  * left of it), and said to a screen reader twice and no more: when the wait begins and when it is over. The count itself is a timer, which is not read out as it goes,
- * and it is not inside the alert, which would read it at every tick. It holds at “trying again now” until the engine says the attempt has begun. A wait of «Retry later»
- * also says, beside it, not before when (`notBefore`); which restart it is, the facts say, and the band says the whole wait in one line.
+ * and it is not inside the alert, which would read it at every tick. It holds at “trying again now” until the engine says the attempt has begun. The band says the whole wait in one line.
  */
-function Countdown({ at, notBefore }: { at: string; notBefore?: string | null }) {
+function Countdown({ at }: { at: string }) {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
   const now = useNow(1000, true);
@@ -80,7 +78,6 @@ function Countdown({ at, notBefore }: { at: string; notBefore?: string | null })
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
         <Timer className="h-4 w-4 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" />
         <span role="timer" data-error-countdown className="tabular-nums">{over ? t("autopilot.failure.countdown.now") : t("autopilot.failure.countdown.in", { time: formatCountdown(seconds, language) })}</span>
-        {notBefore && !over && <span data-error-not-before className="font-normal">({notBefore})</span>}
       </p>
       <p role="status" data-error-announcement className="sr-only">{announcement}</p>
     </>
@@ -119,17 +116,10 @@ function Facts({ source, integrationName, withRoute }: { source: FailureSource; 
   const facts = errorFacts(source.detail, integrationName, withRoute);
   // A retry the summary says and the failure does not (a failure of an older engine, a step not in the log yet) is told all the same.
   if (source.retry && !facts.some((fact) => fact.key === "attempt")) facts.push({ key: "attempt", attempt: source.retry.attempt, retries: source.retry.retries });
-  // In a wait of «Retry later» the quick retries are used up, and the restarts are counted apart: two counters, with two names.
-  const longTerm = source.retry?.longTerm;
   const rows: Array<{ key: string; label: string; value: string }> = [];
   if (source.step) rows.push({ key: "step", label: t("autopilot.failure.facts.step"), value: taskLabel(t, source.step.task, source.step.chapterNumber) });
   for (const fact of facts) {
-    const label = fact.key === "attempt" && longTerm ? t("autopilot.retry.facts.quick") : t(FACT_LABEL[fact.key]);
-    rows.push({ key: fact.key, label, value: fact.key === "attempt" ? t("autopilot.failure.facts.attemptOf", { attempt: fact.attempt, retries: fact.retries }) : fact.key === "protocol" ? t("autopilot.failure.facts.protocolResponses") : fact.value });
-  }
-  if (longTerm) {
-    const value = longTerm.cycles === null ? t("autopilot.retry.facts.restartOf", { context: "unlimited", cycle: longTerm.cycle }) : t("autopilot.retry.facts.restartOf", { cycle: longTerm.cycle, cycles: longTerm.cycles });
-    rows.push({ key: "restart", label: t("autopilot.retry.facts.restart"), value });
+    rows.push({ key: fact.key, label: t(FACT_LABEL[fact.key]), value: fact.key === "attempt" ? t("autopilot.failure.facts.attemptOf", { attempt: fact.attempt, retries: fact.retries }) : fact.key === "protocol" ? t("autopilot.failure.facts.protocolResponses") : fact.value });
   }
   if (!rows.length) return null;
   return (
@@ -152,16 +142,6 @@ function TimeoutNotice({ note }: { note: TimeoutNote }) {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
   const what = t(`autopilot.failure.timeout.what.${note.phase}`);
-  // The routing time that was left is the author's «Total routing time» less what the candidates before took: it can be raised, and it is not the limit that no request may pass.
-  if (note.routing && note.ms !== undefined) {
-    return (
-      <p data-error-timeout data-error-timeout-routing className="text-sm">
-        <span className="font-medium">{t("autopilot.failure.timeout.limitRouting", { time: formatLimit(note.ms, language) })}.</span>{" "}
-        {t("autopilot.failure.timeout.routingChange")}{" "}
-        <Link className="font-medium underline underline-offset-4" to="/app/settings/ai-router">{t("autopilot.failure.timeout.openRouter")}</Link>
-      </p>
-    );
-  }
   const limit = note.ms === undefined ? t("autopilot.failure.timeout.limitNoTime", { what }) : t("autopilot.failure.timeout.limit", { what, time: formatLimit(note.ms, language) });
   return (
     <p data-error-timeout className="text-sm">
@@ -190,8 +170,7 @@ function PanelSection({ children, ...props }: ComponentPropsWithoutRef<"section"
  * What went wrong, in one panel under the band: for a run that ended with an error, and for a failure the runner is going to try again. It says what kind of failure
  * it was and what that means, how many times the step failed in a row (once, not once for each attempt), where it happened (the endpoint, the model, the provider, the
  * integration by its name, the status, which retry), how long until the next attempt, and what can be done: retry now (in a wait, it skips the wait), open the AI
- * Integrations, open the file the error names, copy the diagnostics. A wait of «Retry later» says which restart it is and not before when, with a pause and the way to
- * its settings. A run that stopped on a failure that may pass with time says that «Retry later» can be turned on. The words of the provider are kept for whoever wants
+ * Integrations, open the file the error names, copy the diagnostics. A run that stopped on a failure that may pass with time says that the loop of the AI Router can be turned on. The words of the provider are kept for whoever wants
  * them. The alert holds what does not change from one attempt to the next, so it is announced once; the count, the facts and the buttons are outside it.
  *
  * What «Retry now» came to is said in a polite status that is not part of the panel: the panel goes away with the wait it skipped, and the words stay for a moment.
@@ -252,7 +231,6 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
   const endCode = control.summary?.lastError?.code;
   // A run that paused by itself on this failure kept what it received: the panel says so, and «Retry» resumes it from the call that failed (D12, D13).
   const pausedCode = pausedOnFailure(control.summary) ? endCode : undefined;
-  const retryEnd = useMemo(() => (source?.ended ? retryEndOf(events, source.at, endCode) : null), [source?.ended, source?.at, events, endCode]);
   if (!source) return null;
 
   const { kind } = source;
@@ -278,11 +256,8 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
   const unreachable = control.running && !control.controllable;
   const canSkip = Boolean(wait) && !unreachable;
   const skipping = busy === "retry-now";
-  const settingsLink = { pathname: autopilotSettingsHref(bookId), hash: RETRY_LATER_HASH };
-  // «Retry later» is offered for a run that stopped on a failure it would have waited for, when it is off and could be turned on; never after it ended the run itself.
-  const suggest = source.ended && !retryEnd && mayPassWithTime(kind, source.detail) && !view.snapshot?.state?.options.longRetry;
-  // A wait of «Retry later» can be long: beside the time left, the time of the next attempt (the band says the whole wait in one line).
-  const notBefore = wait?.long ? notBeforeText(t, wait.at, language) : null;
+  // The loop of the AI Router is offered for a run that stopped on a failure that passes with time, when the loop is off: it waits and starts the route again instead of stopping.
+  const suggest = source.ended && mayPassWithTime(kind, source.detail) && settings.aiLoop?.enabled !== true;
 
   async function copyDiagnostics() {
     try {
@@ -315,11 +290,6 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
           </p>
         )}
       </div>
-      {retryEnd && (
-        <p data-retry-ended className="text-sm font-medium">
-          {retryEnd.code === "longRetryOff" ? t("autopilot.insight.longRetryOff") : retryEnd.count === null ? t("autopilot.insight.longRetryExhausted") : t("autopilot.insight.longRetryExhausted", { count: retryEnd.count })}
-        </p>
-      )}
       {pausedCode && <p data-error-paused={pausedCode} className="text-sm font-medium">{t(`autopilot.insight.${pausedCode}`)}</p>}
       {source.repeats > 1 && <p className="text-sm font-medium">{t("autopilot.failure.repeats", { count: source.repeats })}</p>}
       <Facts source={source} integrationName={integrationName} withRoute={showRoute} />
@@ -334,7 +304,7 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
       {(kind === "budget" || routingBudgetOfError(source.detail)) && <RoutingLimitNotice detail={source.detail} ended={source.ended} host={host} disabled={busy !== null || noAi} resume={commands.resume} />}
       {timeout && <TimeoutNotice note={timeout} />}
       {retryAfter !== null && <p data-error-retry-after className="text-sm font-medium">{t("autopilot.failure.retryAfter", { time: formatCountdown(retryAfter, language) })}</p>}
-      {source.retry && <Countdown at={source.retry.at} notBefore={notBefore} />}
+      {source.retry && <Countdown at={source.retry.at} />}
       {NAMES_FILES.has(kind) && source.message && (
         <div className="space-y-1.5">
           <ErrorFiles bookId={bookId} message={source.message} hint={kind === "profile"} />
@@ -345,17 +315,6 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
           <Button size="sm" aria-label={named(t("autopilot.retry.now"))} aria-disabled={skipping || undefined} onClick={() => { if (!skipping) void commands.retryNow(wait.at); }}>
             {skipping ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
             {t("autopilot.retry.now")}
-          </Button>
-        )}
-        {wait?.long && !unreachable && (
-          <Button size="sm" variant="outline" aria-label={named(t("autopilot.actions.pause"))} disabled={busy === "pause" || busy === "stop"} onClick={() => void commands.pause("after-step")}>
-            {busy === "pause" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Pause className="h-4 w-4" aria-hidden="true" />}
-            {t("autopilot.actions.pause")}
-          </Button>
-        )}
-        {wait?.long && (
-          <Button asChild size="sm" variant="outline">
-            <Link to={settingsLink}>{t("autopilot.retry.settings")}</Link>
           </Button>
         )}
         {githubConflicts !== null && !resolved && <GithubConflictsAction bookId={bookId} className="w-full basis-full" />}
@@ -389,7 +348,7 @@ function FailurePanel({ bookId, control, actions, wait }: FailurePanelProps) {
       {suggest && (
         <p data-retry-suggest className="text-sm">
           {t("autopilot.retry.suggest")}{" "}
-          <Link className="font-medium underline underline-offset-4" to={settingsLink}>{t("autopilot.retry.suggestLink")}</Link>
+          <Link className="font-medium underline underline-offset-4" to={LOOP_SETTINGS_LINK}>{t("autopilot.retry.suggestLink")}</Link>
         </p>
       )}
       {host === "server" && offered.integrations && <ServerAiNote />}

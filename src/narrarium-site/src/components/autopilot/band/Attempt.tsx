@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CornerDownRight } from "lucide-react";
-import { attemptWords, candidateHint, candidateWords, retryWords, thinkingWords } from "@/autopilot/attemptModel";
+import { attemptWords, candidateHint, candidateWords, retryWords, thinkingWords, tierWords } from "@/autopilot/attemptModel";
 import { useAutopilotStore } from "@/autopilot/store";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +25,7 @@ export const AttemptNow = memo(function AttemptNow({ bookId, compact = false, cl
   if (!trying && !kept) return null;
   const count = trying ? attemptWords(t, trying) : null;
   const retry = trying ? retryWords(t, trying) : null;
+  const context = trying ? tierWords(t, trying) : null;
   return (
     <p data-band-attempt data-attempt-fallback={trying?.fallback ? "" : undefined} className={cn("min-w-0 break-words text-xs leading-5", compact ? "line-clamp-2" : "min-h-5", className)}>
       {trying && (
@@ -43,6 +44,12 @@ export const AttemptNow = memo(function AttemptNow({ bookId, compact = false, cl
           <span data-attempt-integration className="text-muted-foreground">{trying.integrationName}</span>
           <Dot />
           <span data-attempt-thinking className="text-muted-foreground">{thinkingWords(t, trying.thinking, trying.thinkingWhy)}</span>
+          {context && (
+            <>
+              <Dot />
+              <span data-attempt-tier className="text-muted-foreground">{context}</span>
+            </>
+          )}
           {count && (
             <>
               <Dot />

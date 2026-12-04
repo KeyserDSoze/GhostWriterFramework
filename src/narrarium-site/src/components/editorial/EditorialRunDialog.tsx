@@ -31,7 +31,7 @@ import { BudgetOutlook } from "@/components/costs/budget/BudgetOutlook";
 import { formatDateTime, formatWhole, voteText } from "@/autopilot/format";
 import { formatMoney, roundMoneyRange } from "@/autopilot/runEstimateFormat";
 import { useMoney } from "@/costs/useMoney";
-import { editorialEstimateModels, editorialEstimateSizes } from "@/editorial/moneyEstimate";
+import { approximateTokens, editorialEstimateModels, editorialEstimateSizes, editorialReadsLines } from "@/editorial/moneyEstimate";
 import { cn } from "@/lib/utils";
 import { useSettingsStore } from "@/store/settingsStore";
 import {
@@ -1062,6 +1062,26 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                 {cost && (costRange
                   ? <p data-editorial-cost="">{costRange.min === costRange.max ? t("editorialRuns.dialog.estimate.costAbout", { amount: moneyText(costRange.max) }) : t("editorialRuns.dialog.estimate.cost", { min: moneyText(costRange.min), max: moneyText(costRange.max) })}</p>
                   : <p data-editorial-cost="unknown">{t("editorialRuns.dialog.estimate.costUnknown", { tasks: cost.unpriced.map((task) => t(`editorialRuns.dialog.estimate.task.${task}`, { defaultValue: task })).join(", ") })}</p>)}
+                {cost && (
+                  <div data-editorial-reads="" className="space-y-0.5">
+                    <p className="font-medium">{t("editorialRuns.dialog.estimate.readsTitle")}</p>
+                    <ul className="list-disc space-y-0.5 pl-5 text-xs">
+                      {editorialReadsLines(cost).map((line) => (
+                        <li key={`${line.role}-${line.capability}`} data-editorial-reads-role={line.role} data-editorial-reads-tier={line.tier}>
+                          {t(line.tier === "extended" ? "editorialRuns.dialog.estimate.reads" : line.windowDefault ? "editorialRuns.dialog.estimate.readsWindowDefault" : "editorialRuns.dialog.estimate.readsWindow", {
+                            role: t(`editorialRuns.dialog.estimate.readsRole.${line.role}`),
+                            tokens: approximateTokens(line.inputTokensPerCall, locale),
+                            participants: t("editorialRuns.dialog.estimate.participants", { count: line.participants }),
+                            rounds: t("editorialRuns.dialog.estimate.rounds", { count: line.rounds }),
+                            tier: t(`editorialRuns.dialog.estimate.tiers.${line.tier}`),
+                            window: formatWhole(line.windowTokens),
+                          })}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-xs">{t("editorialRuns.dialog.estimate.inputTotal", { min: approximateTokens(cost.inputTokens.min, locale), max: approximateTokens(cost.inputTokens.max, locale) })}</p>
+                  </div>
+                )}
                 {manyTotal && (
                   <>
                     <p data-editorial-redo-total="" data-editorial-many-total="" className="font-medium">{manyTotal}</p>

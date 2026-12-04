@@ -127,7 +127,7 @@ const LABELS: Record<string, Label[]> = {
     "versionActions.actions.readers", "versionActions.actions.regenerate", "versionActions.actions.merge",
   ],
   autopilot: [
-    "autopilot.config.tabs.selective", "autopilot.review.wildcards.title", "autopilot.review.wildcards.plateau.label", "autopilot.checkpoint.title", "autopilot.failure.kind.persistence.title", "routing.retry.title", "routing.groups.team",
+    "autopilot.config.tabs.selective", "autopilot.review.wildcards.title", "autopilot.review.wildcards.plateau.label", "autopilot.checkpoint.title", "autopilot.failure.kind.persistence.title", "routing.policy.title", "routing.groups.team",
   ],
   "ai-router": [
     "routing.groups.team", "routing.task.brainstormer", "routing.task.ghostwriter", "routing.task.autopilot", "routing.task.provocateurs", "routing.task.guardians", "routing.task.wildcards", "routing.task.review",

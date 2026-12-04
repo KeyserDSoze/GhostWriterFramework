@@ -1,4 +1,5 @@
 import type { AiUsage } from "../ai/types.js";
+import type { PromptTier } from "../ai/tiers.js";
 
 /**
  * The contract of an editorial run: the one loop with which the agents of Narrarium work together on a part of a book or of a saga (its
@@ -293,6 +294,18 @@ export interface EditorialStepRecord {
   profile?: { id: string; version: number; hash: string };
   /** The router's task the step was asked through. */
   capability?: string;
+  /** The tier of the context ladder the step's answering call was asked at, and why (see `AiPromptTiers`): what the run view says of how much the model read. */
+  context?: EditorialStepContext;
+}
+
+/** The context a step's call was answered with: the tier, why it was chosen (`default`, `window` of the model, `learned` of the model, `escalated` after a reply was cut), whether the thinking was lowered and a shorter answer asked, the tokens of the prompt as estimated, and how many replies were cut before. */
+export interface EditorialStepContext {
+  tier: PromptTier;
+  why: "default" | "window" | "learned" | "escalated";
+  reduced: boolean;
+  tokens?: number;
+  cut: number;
+  model?: string;
 }
 
 export interface EditorialUsage {

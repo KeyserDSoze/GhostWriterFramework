@@ -27,6 +27,8 @@ export async function executeMediaFallback<T, C extends MediaFallbackCandidate =
   runBrowser?: (candidateIndex: number) => Promise<T>;
   /** TTS manages a timeout per synthesized chunk after returning its playback controller. */
   timeoutAi?: boolean;
+  /** How long a request to one candidate may take: the AI Router's start timeout (`mediaTimeoutMs`), the same for every integration. */
+  timeoutMs?: number;
   beforeCandidate?: (candidate: C, candidateIndex: number) => void;
   /**
    * How a candidate is asked again after a failure of the moment, before the next one is (the engine's retry policy: `mediaRetry`): `ask` makes one request to it, with its deadline.
@@ -46,10 +48,9 @@ export async function executeMediaFallback<T, C extends MediaFallbackCandidate =
         return await input.runBrowser(index);
       }
       if (!candidate.integration || !candidate.model) continue;
-      const timeoutMs = (candidate.integration as { requestTimeoutMs?: number }).requestTimeoutMs;
       const ask = () => (input.timeoutAi === false
         ? input.runAi(candidate, input.signal, index)
-        : runWithCandidateTimeout((signal) => input.runAi(candidate, signal, index), input.signal, timeoutMs));
+        : runWithCandidateTimeout((signal) => input.runAi(candidate, signal, index), input.signal, input.timeoutMs));
       return await (input.retry ? input.retry(ask, candidate, index) : ask());
     } catch (error) {
       if (error instanceof BrowserSpeechFallbackRequired) throw error;

@@ -2,8 +2,9 @@ import { DEFAULT_MAX_INPUT_TOKENS, likelyMessageTokens, likelyTextTokens, modelW
 import type { AiNoThinkingWithTools, AiRuntimeConfig } from "./config.js";
 import { redactSecrets } from "./redact.js";
 import { buildChatRequest, candidateDestination, effectiveAiBase, endpointOrigin, type ChatRequest } from "./request.js";
+import { chooseTier, smallerTier, TIER_WINDOW_SHARE, type AiPromptVariant, type AiTierChoice, type PromptTier } from "./tiers.js";
 import { describeAiRoute, type AiCandidate, type AiRouteEntry } from "./router.js";
-import { AiPromptTooLargeError, AiProviderError, AiToolsRequiredError, AiUnavailableError, type AiLeftOutReason, type AiRequest, type AiRouteStep, type AiRoutingBudgetDetail } from "./types.js";
+import { AiOutputTruncatedError, AiPromptTooLargeError, AiProviderError, AiToolsRequiredError, AiUnavailableError, type AiLeftOutReason, type AiRequest, type AiRouteStep, type AiRoutingBudgetDetail } from "./types.js";
 
 /** What a fallback's privacy boundary is: the integration (one provider account). Same as the web app's `candidateBoundary`. */
 export function candidateBoundary(candidate: Pick<AiCandidate, "integration">): string {
@@ -17,9 +18,8 @@ export function applySameBoundaryPolicy<C extends Pick<AiCandidate, "integration
   return candidates.filter((candidate) => candidateBoundary(candidate) === primary);
 }
 
-/** The limits of one routed call; a limit that is `undefined` does not apply. */
+/** The limits of one routed call; a limit that is `undefined` does not apply. There is no limit of time. */
 export interface RoutingLimits {
-  maxTotalDurationMs?: number;
   maxTokenAttempts?: number;
   maxEstimatedCost?: number;
 }
@@ -40,6 +40,10 @@ export interface PlannedAttempt {
   /** Tokens of the prompt, tool schema included, as estimated before sending. */
   inputTokens: number;
   estimate: AttemptEstimate;
+  /** The request as this attempt sends it: the call's own, or, for a call with tiers (`AiRequest.tiers`), with the prompt of the tier chosen for this model. Repairs are built from it. */
+  request: AiRequest;
+  /** The tier of the context ladder this attempt is asked at and why, for a call with tiers. */
+  tier?: AiTierChoice & { reduced: boolean; reasoning?: "low" };
 }
 
 /** A candidate that will not be asked, and why: with "Tools only" on, a structured request skips a model marked as without tool calls. */
@@ -98,7 +102,7 @@ function withRoute<E extends Error>(error: E, steps: readonly AiRouteStep[]): E 
 
 export function routingLimits(config: AiRuntimeConfig): RoutingLimits {
   const execution = config.routingExecution;
-  return { maxTotalDurationMs: execution?.maxTotalDurationMs, maxTokenAttempts: execution?.maxTokenAttempts, maxEstimatedCost: execution?.maxEstimatedCost };
+  return { maxTokenAttempts: execution?.maxTokenAttempts ?? undefined, maxEstimatedCost: execution?.maxEstimatedCost ?? undefined };
 }
 
 function estimateAttempt(candidate: AiCandidate, inputTokens: number, outputLimit: number | undefined): AttemptEstimate {
@@ -177,7 +181,15 @@ export function planAttempts(config: AiRuntimeConfig, request: AiRequest, github
       skipped.map((entry) => ({ integration: entry.candidate.integration.id, model: redactSecrets(entry.candidate.model, secrets) })),
     ), leftOut);
   }
-  const planned: PlannedAttempt[] = allowed.map((entry) => {
+  // A model that cut its reply at every tier of the context ladder (`AiRequest.cutOn`) is not asked the same again: the next model of the route is, and when there is none the call ends as the truncation it is.
+  const spent = request.cutOn?.filter((cut) => cut.exhausted) ?? [];
+  const asked = spent.length ? allowed.filter((entry) => !spent.some((cut) => cut.integrationId === entry.integration.id && cut.model === entry.model)) : allowed;
+  for (const entry of allowed) if (!asked.includes(entry)) leftOut.push(leftOutStep(entry, place(entry), "context-ladder", secrets, githubModelsBaseUrl));
+  if (!asked.length) {
+    const last = spent[spent.length - 1];
+    throw withRoute(new AiOutputTruncatedError(redactSecrets(`"${last.model}" cut its reply at every size of the prompt, and no other model of the route can be asked.`, secrets), last.model, undefined, "length"), leftOut);
+  }
+  const planned: PlannedAttempt[] = asked.map((entry) => {
     const index = place(entry);
     // What the host has learned of the model (see `AiModelMemory`) is applied as if the author had set it: a model known to refuse thinking with tools is not sent a level with them.
     const remembered = request.memory?.noThinkingWithTools(entry.integration.id, entry.model);
@@ -189,12 +201,13 @@ export function planAttempts(config: AiRuntimeConfig, request: AiRequest, github
       ? { ...entry, ...(how !== entry.noThinkingWithTools ? { noThinkingWithTools: how } : {}), ...(learnedCaching ? { promptCaching: learnedCaching } : {}), ...(hintsRefused ? { promptCacheHintsRefused: true } : {}) }
       : entry;
     try {
-      const built = buildChatRequest(candidate, request, { githubModelsBaseUrl, promptCacheHints: config.promptCacheHints });
+      const prepared = request.tiers ? tieredAttempt(candidate, request, { githubModelsBaseUrl, promptCacheHints: config.promptCacheHints }) : { candidate, request, built: buildChatRequest(candidate, request, { githubModelsBaseUrl, promptCacheHints: config.promptCacheHints }), tier: undefined };
+      const built = prepared.built;
       const tools = built.useTools ? likelyTextTokens(JSON.stringify(built.body.tools)) + 8 : 0;
       const inputTokens = likelyMessageTokens(built.messages) + tools;
-      return { candidate, index, built, inputTokens, estimate: estimateAttempt(candidate, inputTokens, built.outputLimit) };
+      return { candidate: prepared.candidate, index, built, inputTokens, estimate: estimateAttempt(prepared.candidate, inputTokens, built.outputLimit), request: prepared.request, ...(prepared.tier ? { tier: prepared.tier } : {}) };
     } catch (error) {
-      return { candidate, index, built: null, buildError: error instanceof AiProviderError ? error : new AiProviderError(error instanceof Error ? error.message : String(error)), inputTokens: 0, estimate: { tokens: 0, cost: 0 } };
+      return { candidate, index, built: null, buildError: error instanceof AiProviderError ? error : new AiProviderError(error instanceof Error ? error.message : String(error)), inputTokens: 0, estimate: { tokens: 0, cost: 0 }, request };
     }
   });
 
@@ -247,13 +260,62 @@ export function planAttempts(config: AiRuntimeConfig, request: AiRequest, github
   return { attempts, primary: resolved[0], limits, excludedByBoundary: resolved.length - inBoundary.length, skipped, leftOut: sortedRoute(leftOut), ...(fallbackBudget ? { fallbackBudget } : {}) };
 }
 
+/**
+ * The attempt of a call with tiers (`AiRequest.tiers`) for one candidate: the tier its prompt is written at, chosen from the window of THIS model (the largest tier within `TIER_WINDOW_SHARE` of its input
+ * budget, never above what the call or what the host learned of this model says), the output limit and the thinking level of a call that asks for less (`concise`, `reasoning`).
+ */
+function tieredAttempt(candidate: AiCandidate, request: AiRequest, options: { githubModelsBaseUrl?: string; promptCacheHints?: boolean }): { candidate: AiCandidate; request: AiRequest; built: ChatRequest; tier: AiTierChoice & { reduced: boolean; reasoning?: "low" } } {
+  const tiers = request.tiers!;
+  const learned = request.memory?.contextTier?.(candidate.integration.id, candidate.model, tiers.kind) ?? candidate.learnedContextTiers?.[tiers.kind];
+  const asked: PromptTier = request.startTier ?? "extended";
+  const floor = learned ? smallerTier(asked, learned.tier) : asked;
+  const floorWhy = learned && floor === learned.tier && floor !== asked ? "learned" : floor !== "extended" ? "escalated" : "default";
+  const reduced = request.concise === true || learned?.reduced === true;
+  const concise = reduced && tiers.conciseOutputTokens !== undefined;
+  const lower = request.reasoning === "low" || (learned?.reduced === true && tiers.advisory === true);
+  const level = lowered(candidate, lower);
+  const variants = new Map<PromptTier, { request: AiRequest; built: ChatRequest; tokens: number }>();
+  const at = (tier: PromptTier) => {
+    const known = variants.get(tier);
+    if (known) return known;
+    const variant: AiPromptVariant = tiers.build(tier, { concise });
+    const own: AiRequest = {
+      ...request,
+      system: variant.system ?? request.system,
+      user: variant.user,
+      ...(variant.cacheBreak !== undefined ? { cacheBreak: variant.cacheBreak } : {}),
+      ...(concise ? { maxOutputTokens: Math.min(tiers.conciseOutputTokens!, request.maxOutputTokens ?? tiers.conciseOutputTokens!) } : {}),
+    };
+    const built = buildChatRequest(level, own, options);
+    const toolTokens = built.useTools ? likelyTextTokens(JSON.stringify(built.body.tools)) + 8 : 0;
+    const made = { request: own, built, tokens: likelyMessageTokens(built.messages) + toolTokens };
+    variants.set(tier, made);
+    return made;
+  };
+  const first = at(floor);
+  const allowed = Math.floor(resolveModelTokenBudgets(modelWindow(candidate).tokens, first.built.outputLimit).inputTokens * TIER_WINDOW_SHARE);
+  const choice = chooseTier({ floor, floorWhy, tokens: (tier) => at(tier).tokens, allowed });
+  const chosen = at(choice.tier);
+  return { candidate: level, request: chosen.request, built: chosen.built, tier: { ...choice, reduced, ...(lower ? { reasoning: "low" as const } : {}) } };
+}
+
+/** The candidate with its thinking level lowered to `low` for a call that asks for it, when the model takes a level and the level it would be sent is above `low` (or none was chosen but the model says it reasons). */
+function lowered(candidate: AiCandidate, lower: boolean): AiCandidate {
+  if (!lower || candidate.supportsReasoning === false || candidate.reasoningParameter === "none") return candidate;
+  const current = candidate.thinking ?? candidate.integration.thinking;
+  const chosen = current && current !== "automatic" ? current : undefined;
+  if (chosen === "low") return candidate;
+  if (!chosen && candidate.supportsReasoning !== true) return candidate;
+  return { ...candidate, thinking: "low" };
+}
+
 /** What the routing limits left out, in the words of the error a failed call ends with: the models not tried, the total they would have needed, the limit, and where it is. */
 export function fallbackBudgetNote(models: readonly string[], budget: AiRoutingBudgetDetail, currency = "USD"): string {
   const money = (value: number) => `${value.toFixed(value < 1 ? 3 : 2)} ${currency}`;
   const need = budget.limit === "cost"
-    ? `would be estimated at ${money(budget.estimated)} together, and the limit is ${money(budget.allowed)} (maxEstimatedCost: "Maximum estimated route cost"`
-    : `would use about ${Math.round(budget.estimated)} tokens together, and the limit is ${Math.round(budget.allowed)} (maxTokenAttempts: "Maximum token attempts"`;
-  return `Not tried: ${models.join(", ")}: the fallbacks after the first attempt ${need} in Settings > AI Router > Routing options).`;
+    ? `would be estimated at ${money(budget.estimated)} together, and the limit is ${money(budget.allowed)} (maxEstimatedCost: "Estimated cost of all fallbacks"`
+    : `would use about ${Math.round(budget.estimated)} tokens together, and the limit is ${Math.round(budget.allowed)} (maxTokenAttempts: "Estimated tokens of all fallbacks"`;
+  return `Not tried: ${models.join(", ")}: the fallbacks after the first attempt ${need} in Settings > AI Router > Timeouts, retries and fallback).`;
 }
 
 function toolsRequiredMessage(skipped: readonly SkippedAttempt[]): string {

@@ -4,7 +4,7 @@ import { textTokenUpperBound } from "@/assistant/promptBudget";
 
 /**
  * Which limit of the AI router stopped a call, and by how much (the engine's `AiRoutingBudgetDetail`, the same fields): `tokens` is `maxTokenAttempts`, `cost` is `maxEstimatedCost`;
- * `estimated` is what the call would have needed, `allowed` the limit. What the chat and the autopilot's panel offer to raise, in Settings > AI Router > Routing options.
+ * `estimated` is what the call would have needed, `allowed` the limit. What the chat and the autopilot's panel offer to raise, in Settings > AI Router > Timeouts, retries and fallback.
  */
 export interface RoutingBudgetDetail {
   limit: "tokens" | "cost";
@@ -59,7 +59,6 @@ export function createRoutingExecutionBudget(settings: AppSettings, parent?: Abo
   const abort = () => controller.abort(parent?.reason ?? new DOMException("Aborted", "AbortError"));
   if (parent?.aborted) abort();
   else parent?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(() => controller.abort(new RoutingExecutionBudgetError("The total routing time budget was exhausted.")), limits.maxTotalDurationMs);
   return {
     signal: controller.signal,
     reserve(estimate, options) {
@@ -67,13 +66,14 @@ export function createRoutingExecutionBudget(settings: AppSettings, parent?: Abo
       if (options?.first) return;
       const nextTokens = tokens + Math.max(0, estimate.tokens);
       const nextCost = cost + Math.max(0, estimate.cost);
-      if (nextTokens > limits.maxTokenAttempts || nextCost > limits.maxEstimatedCost) {
-        const costOver = nextCost > limits.maxEstimatedCost;
+      const costOver = limits.maxEstimatedCost !== null && nextCost > limits.maxEstimatedCost;
+      const tokensOver = limits.maxTokenAttempts !== null && nextTokens > limits.maxTokenAttempts;
+      if (costOver || tokensOver) {
         const error = new RoutingExecutionBudgetError(
           costOver
-            ? `The fallbacks after the first attempt were not tried: they would be estimated at ${nextCost.toFixed(3)} together, and the limit is ${limits.maxEstimatedCost} ("Maximum estimated route cost" in Settings > AI Router > Routing options).`
-            : `The fallbacks after the first attempt were not tried: they would use about ${nextTokens} tokens together, and the limit is ${limits.maxTokenAttempts} ("Maximum token attempts" in Settings > AI Router > Routing options).`,
-          costOver ? { limit: "cost", estimated: nextCost, allowed: limits.maxEstimatedCost } : { limit: "tokens", estimated: nextTokens, allowed: limits.maxTokenAttempts },
+            ? `The fallbacks after the first attempt were not tried: they would be estimated at ${nextCost.toFixed(3)} together, and the limit is ${limits.maxEstimatedCost} ("Estimated cost of all fallbacks" in Settings > AI Router > Timeouts, retries and fallback).`
+            : `The fallbacks after the first attempt were not tried: they would use about ${nextTokens} tokens together, and the limit is ${limits.maxTokenAttempts} ("Estimated tokens of all fallbacks" in Settings > AI Router > Timeouts, retries and fallback).`,
+          costOver ? { limit: "cost", estimated: nextCost, allowed: limits.maxEstimatedCost! } : { limit: "tokens", estimated: nextTokens, allowed: limits.maxTokenAttempts! },
         );
         controller.abort(error);
         throw error;
@@ -82,7 +82,6 @@ export function createRoutingExecutionBudget(settings: AppSettings, parent?: Abo
       cost = nextCost;
     },
     dispose() {
-      clearTimeout(timer);
       parent?.removeEventListener("abort", abort);
     },
   };

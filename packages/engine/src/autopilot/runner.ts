@@ -54,6 +54,8 @@ import { SYNOPSIS_CANDIDATES_DIRECTORY, readSynopsisCandidate } from "../editori
 import type { EditorialRunStatus } from "../editorial/types.js";
 import { acknowledgePlanningGate, continueQualityReview, pendingPlanningGate, reconcilePlanningGates } from "./author-review.js";
 import { acknowledgeConsolidatedSynopsisGate } from "../editorial/consolidation/gate.js";
+import { updateBookMemory } from "../book-memory/update.js";
+import type { MemoryEvent } from "../book-memory/log.js";
 import { loadTeamPanel } from "../wildcards/context.js";
 import { recordedTeamProfiles } from "../team/run.js";
 import { teamProfileUnavailability } from "../team/profiles.js";
@@ -145,7 +147,7 @@ export interface AutopilotRunConfig {
   /**
    * Base delay before the automatic retry of a failed step (ms, default 4000). Transient provider errors are retried up
    * to three times, after about 1×, 3× and 9× this delay (and never sooner than the provider's Retry-After); every
-   * delay scales with it, the waits of «Retry later» (`options.longRetry`) too, so 0 makes them all instant.
+   * delay scales with it, so 0 makes them all instant. (A provider failure that the AI Router already retried, and looped, is not retried here: the run pauses.)
    */
   retryDelayMs?: number;
   /** Source of the retry jitter, in [0, 1) (default `Math.random`). */
@@ -160,6 +162,11 @@ export interface AutopilotRunConfig {
   callsSecrets?: () => string[];
   callsBudgetBytes?: number;
   callsAccountScope?: string | null;
+  /**
+   * The host keeps the book memory (`memory/book.md`) up to date after the events of the run: a chapter approved, an editorial run ended. The author never switches it off (it is
+   * always on in the app); a host that runs the engine for tests leaves it out, so that no extra call of the AI is made.
+   */
+  bookMemory?: boolean;
   /** @internal Set only by `narrarium-engine/testing`; normal hosts never acknowledge gates here. */
   testingPlanning?: { enabled: boolean; neutralizeQuality: boolean };
 }
@@ -336,7 +343,7 @@ function withoutAuthorParts(state: AutopilotState): unknown {
  * What the author saved in the state file while a step ran, carried into the state that step produced. `base` is the state
  * as the run last read it, `stored` the file as it is now and `working` the run's own. The author owns the interventions,
  * the rules, what a rewrite changes and the settings that can change during a run (`LIVE_AUTOPILOT_OPTIONS`: where the book is
- * published, whether to pause after every chapter, what to do with frozen chapters, «Retry later»), the decisions about changes, the campaign of chapters to
+ * published, whether to pause after every chapter, what to do with frozen chapters,), the decisions about changes, the campaign of chapters to
  * revise and the changes decided later: they are merged (interventions by id, rules by text, the effects of a new rewrite land on `working`, as they did when they
  * were handed over in memory, a setting by its value as the author left it, a campaign by its chapters: the author's new one, the ones the author cancelled), and
  * the run wins on everything else. `foreign` says that `stored` differs from `base` in something the author does not own or the run
@@ -574,29 +581,6 @@ function formatWait(milliseconds: number): string {
   return milliseconds >= 1000 ? `${Math.round(milliseconds / 1000)} s` : `${milliseconds} ms`;
 }
 
-/** What a failure is owed by each level of retries: the quick one (`planRetry`'s kind; `null` for a failure never retried) and «Retry later». */
-export interface RetryClass {
-  short: "boost" | "transient" | "rejected" | "other" | null;
-  /** Whether, once its quick retries are used up, the failure may wait for «Retry later» (`options.longRetry`) and be tried again. */
-  long: boolean;
-}
-
-/** The statuses of a provider failure that may wait for «Retry later»: the ones that ask to come back later (408, 429) and the failures of the server (5xx). */
-const longRetryStatus = (status: number) => status === 408 || status === 429 || (status >= 500 && status <= 599);
-
-/**
- * How a failure may be retried. The quick level is `planRetry`'s. «Retry later» is only for a transient failure of the provider: a status that asks
- * to come back later or a failure of its server (408, 429, 5xx), or no status at all (the endpoint cannot be reached, a timeout, a stream lost or
- * ended too early, an empty reply). Never a reply that was rejected, an error that is not retryable (400, 401, 403, 404, 422, Tools only, a prompt
- * no window holds, a reply cut by its limit, a runaway stream, the routing budget), another status (409 included), a failure of the book store or of
- * a host, a conflict, the lease, the budget, a pause of the author, or anything nobody classified: a closed list. Pure.
- */
-export function classifyRetry(error: unknown): RetryClass {
-  const short = retryKindOf(error);
-  const long = short === "transient" && error instanceof AiProviderError && error.truncated !== true && (typeof error.status !== "number" || longRetryStatus(error.status));
-  return { short, long };
-}
-
 /** A wait as the author reads it, in the language of the book: "15 minutes", "1 hour 30 minutes", «2 ore e 5 minuti», "45 seconds"; under a second, in ms. */
 function waitWords(milliseconds: number, italian: boolean): string {
   const ms = Math.max(0, Math.round(milliseconds));
@@ -620,30 +604,6 @@ function waitWords(milliseconds: number, italian: boolean): string {
   return italian ? `${parts.join(", ")} e ${last}` : `${parts.join(" ")} ${last}`;
 }
 
-/** «ripartenza 2 di 3» / "restart 2 of 3", or without a limit. */
-function restartWords(italian: boolean, cycle: number, cycles: number | null): string {
-  if (cycles === null) return italian ? `ripartenza ${cycle}, senza limite` : `restart ${cycle}, no limit`;
-  return italian ? `ripartenza ${cycle} di ${cycles}` : `restart ${cycle} of ${cycles}`;
-}
-
-function longRetryWaitTitle(italian: boolean, waitMs: number, cycle: number, cycles: number | null): string {
-  return italian
-    ? `Il passo è fallito dopo i tentativi ravvicinati: riprovo tra ${waitWords(waitMs, true)} (${restartWords(true, cycle, cycles)})`
-    : `The step failed after the quick retries: retrying in ${waitWords(waitMs, false)} (${restartWords(false, cycle, cycles)})`;
-}
-
-const restarts = (italian: boolean, count: number) => (italian ? `${count} ${count === 1 ? "ripartenza" : "ripartenze"}` : `${count} ${count === 1 ? "restart" : "restarts"}`);
-
-/** Why the run stopped when the cycles of «Retry later» are used up: how many restarts were made, and the failure. */
-function longRetryExhaustedMessage(italian: boolean, cycles: number, failure: string): string {
-  return italian ? `Il passo è fallito ancora dopo ${restarts(true, cycles)} (Riprova più tardi): ${failure}` : `The step failed again after ${restarts(false, cycles)} (Retry later): ${failure}`;
-}
-
-/** Why the run stopped when the author turned «Retry later» off while the run waited for it, and the failure it waited to try again. */
-function longRetryOffMessage(italian: boolean, failure: string): string {
-  return italian ? `«Riprova più tardi» è stato spento mentre il passo aspettava di essere riprovato: ${failure}` : `"Retry later" was turned off while the step waited to be tried again: ${failure}`;
-}
-
 function retrySkippedTitle(italian: boolean, waitMs: number): string {
   return italian ? `Attesa saltata: riprovo subito (${waitWords(waitMs, true)} prima del previsto).` : `Wait skipped: retrying now (${waitWords(waitMs, false)} early).`;
 }
@@ -654,11 +614,10 @@ function budgetUsedUp(options: AutopilotOptions, stats: AutopilotState["stats"])
   return (options.budgetTokens ?? 0) > 0 && stats.inputTokens + stats.outputTokens >= (options.budgetTokens ?? 0);
 }
 
-/** How a wait before a retry ended: its time passed, «Retry now» ended it, a pause (or a stop, or the lease lost) ended it, or «Retry later» was turned off. */
-type RetryWaitOutcome = "elapsed" | "skipped" | "stopped" | "off";
+/** How a wait before a retry ended: its time passed, «Retry now» ended it, or a pause (or a stop, or the lease lost) ended it. */
+type RetryWaitOutcome = "elapsed" | "skipped" | "stopped";
 /** The reasons a wait is aborted with, other than a pause. */
 const WAIT_SKIPPED = "retry-now";
-const WAIT_TURNED_OFF = "long-retry-off";
 
 const RETRY_NOTE_MAX = 500;
 
@@ -894,6 +853,8 @@ export class AutopilotRun {
   private stepsThisRun = 0;
   /** An editorial step saved its work and no publication has taken it since: what the end of the run publishes (`afterRun`). */
   private editorialUnpublished = false;
+  /** An editorial step ran in this run: the memory of the book is brought up to date when the run ends. */
+  private editorialRan = false;
   private chaptersThisRun = 0;
   /** The limits of this run, as `StartOptions.limits` gave them. They are not saved. */
   private limits: AutopilotRunLimits = {};
@@ -1054,9 +1015,9 @@ export class AutopilotRun {
   }
 
   /**
-   * «Retry now»: end the wait before the next attempt of a failed step (a quick retry, or a cycle of «Retry later»), so that the attempt starts
-   * at once. `true` when the run was waiting, `false` (and nothing happens) otherwise. It uses up nothing more, and gives nothing back: the retry,
-   * or the cycle, the wait belonged to stays counted. Told with a `retrySkipped` insight (with the `waitMs` that was left) and, at once, a
+   * «Retry now»: end the wait before the next attempt of a failed step, so that the attempt starts
+   * at once. `true` when the run was waiting, `false` (and nothing happens) otherwise. It uses up nothing more, and gives nothing back: the retry
+   * the wait belonged to stays counted. Told with a `retrySkipped` insight (with the `waitMs` that was left) and, at once, a
    * `state` event without `retry`. It is not a pause: one asked for before or after it works as always.
    */
   retryNow(): boolean {
@@ -1065,16 +1026,14 @@ export class AutopilotRun {
     const left = Math.max(0, Date.parse(retry.at) - this.now().getTime());
     this.retry = null;
     waiting.abort(WAIT_SKIPPED);
-    const longTerm = retry.longTerm ? { cycle: retry.longTerm.cycle, cycles: retry.longTerm.cycles } : {};
-    this.emit({ type: "insight", tone: "info", code: "retrySkipped", title: retrySkippedTitle(isItalian(this.language), left), waitMs: left, ...longTerm });
+    this.emit({ type: "insight", tone: "info", code: "retrySkipped", title: retrySkippedTitle(isItalian(this.language), left), waitMs: left });
     this.emit({ type: "state", state: this.summarize(waitState) });
     return true;
   }
 
   /**
    * The author saved the options while the run goes on (`AutopilotSession.updateOptions` says it with the state it saved): what the run decides
-   * from now on reads them, and «Retry later» turned off ends a wait for it (the run stops with the failure it waited to try again). A wait in
-   * progress is neither shorter nor longer for new minutes or cycles: they count from the next cycle.
+   * from now on reads them.
    */
   optionsChanged(state: AutopilotState): void {
     this.noteOptions(state);
@@ -1084,7 +1043,6 @@ export class AutopilotRun {
   private noteOptions(state: AutopilotState | null | undefined): void {
     if (!state || (this.freshOptions && this.freshOptions.version > state.version)) return;
     this.freshOptions = { version: state.version, options: state.options };
-    if (this.retry?.longTerm && !state.options.longRetry) this.waiting?.abort(WAIT_TURNED_OFF);
   }
 
   /** The options as the newest state the run has seen says them: the author may have changed them while the step ran, failed, or waited. */
@@ -1176,6 +1134,10 @@ export class AutopilotRun {
       });
       return;
     }
+    if (learning.kind === "context-tier") {
+      this.emit({ type: "context-tier-learned", activityId, integrationId: learning.integrationId, integrationName: learning.integrationName, model: learning.model, step: learning.step, tier: learning.tier, reduced: learning.reduced });
+      return;
+    }
     const responses = suggestsResponsesApi(learning.body);
     this.emit({ type: "model-learned", activityId, learned: learning.kind, integrationId: learning.integrationId, integrationName: learning.integrationName, model: learning.model, off: learning.off, body: learning.body, responses });
     this.emit({ type: "insight", activityId, tone: "warning", code: "modelLearned", model: learning.model, ...modelLearnedNotice(learning, responses, italian) });
@@ -1234,7 +1196,7 @@ export class AutopilotRun {
 
   /**
    * Waits before a retry, and says how the wait ended (`RetryWaitOutcome`): `stopped` when a pause ended it (or came before it; a pause at the end
-   * of the chapter does not, for a step of the chapter), `skipped` for «Retry now», `off` when «Retry later» was turned off during a wait of it.
+   * of the chapter does not, for a step of the chapter), `skipped` for «Retry now».
    * While it waits the summary says when the next attempt is (`retry`, with a `state` event), and it says so no more once the wait is over.
    */
   private async waitBeforeRetry(milliseconds: number, state: AutopilotState, retry: Omit<AutopilotRetryInfo, "at">): Promise<RetryWaitOutcome> {
@@ -1244,7 +1206,7 @@ export class AutopilotRun {
     this.controller.signal.addEventListener("abort", onStop, { once: true });
     this.waiting = waiting;
     this.waitState = state;
-    this.retry = { at: new Date(this.now().getTime() + Math.max(0, milliseconds)).toISOString(), attempt: retry.attempt, retries: retry.retries, ...(retry.longTerm ? { longTerm: retry.longTerm } : {}) };
+    this.retry = { at: new Date(this.now().getTime() + Math.max(0, milliseconds)).toISOString(), attempt: retry.attempt, retries: retry.retries };
     this.emit({ type: "state", state: this.summarize(state) });
     try {
       await sleep(milliseconds, waiting.signal);
@@ -1259,7 +1221,7 @@ export class AutopilotRun {
     // What ended the wait in the same moment as its time is what counts (a «Retry now» told already, a pause asked).
     if (!waiting.signal.aborted) return "elapsed";
     const reason: unknown = waiting.signal.reason;
-    return reason === WAIT_SKIPPED ? "skipped" : reason === WAIT_TURNED_OFF ? "off" : "stopped";
+    return reason === WAIT_SKIPPED ? "skipped" : "stopped";
   }
 
   private drainQueue(state: AutopilotState, during: string): AutopilotState {
@@ -1316,7 +1278,7 @@ export class AutopilotRun {
         this.waiting?.abort();
         return;
       }
-      // What the author changed elsewhere (another tab, the server's own routes) reaches a run that waits: «Retry later» turned off ends its wait.
+      // What the author changed elsewhere (another tab, the server's own routes) reaches a run that waits.
       this.noteOptions(stored.state);
       // Nobody owns the book (somebody paused it): the run's own end is still recorded, but a heartbeat must not bring the lease back.
       if (!stored.state.runner) return;
@@ -1466,16 +1428,8 @@ export class AutopilotRun {
     let otherRetries = 0;
     /** What the previous failure said: the same words again from a failure that does not depend on the moment mean it will not pass. */
     let lastFailure = "";
-    /** Cycles of «Retry later» begun since the last success (`options.longRetry`). */
-    let longCycles = 0;
-    /**
-     * The steps that ended in a wait of «Retry later», and where the steps since the last success or the last such wait begin: they are not
-     * counted against the ceiling of a run, which catches a run that loops, because their waits bound them (and the cycles are the author's).
-     */
-    let waitedSteps = 0;
     /** The chapters of the book as the outline has them, from the last step that read it. */
     let bookLength = 0;
-    let groupStart = 0;
     let lastSuccessKey = "";
     let successRepeats = 0;
     /** Reason the previous attempt of a step was rejected, told to the same request of the retry. */
@@ -1487,7 +1441,7 @@ export class AutopilotRun {
         state = await this.finish(state, "paused", null);
         break;
       }
-      if (steps - waitedSteps > runStepCeiling(state, bookLength)) {
+      if (steps > runStepCeiling(state, bookLength)) {
         state = await this.finish({ ...state, lastError: { message: "Too many steps in one run.", at: this.now().toISOString(), errorKind: "limit" } }, "error", "Too many steps in one run.");
         break;
       }
@@ -1796,6 +1750,7 @@ export class AutopilotRun {
               ...(onProgress ? { onProgress: request.onProgress ?? onProgress } : {}),
               // Which candidate of the route the call asks now is said whether or not the book keeps records (`call-attempt`, which a client shows as it is sent).
               onAttempt: (attempt) => {
+                request.onAttempt?.(attempt);
                 call?.onAttempt(attempt);
                 askedCandidates.add(attempt.index);
                 const trying = attemptInfoOf(attempt, askedCandidates.size);
@@ -1958,8 +1913,6 @@ export class AutopilotRun {
         transientRetries = 0;
         otherRetries = 0;
         lastFailure = "";
-        longCycles = 0;
-        groupStart = steps + 1;
         successRepeats = key === lastSuccessKey ? successRepeats + 1 : 0;
         lastSuccessKey = key;
         // The counts of the run include this step before anybody is told about it.
@@ -1971,7 +1924,12 @@ export class AutopilotRun {
         this.emit({ type: "state", state: this.summarize(state) });
         // Where the book is published is read from the state this step saved, which holds what the author changed while it ran: a change takes hold at the end of the step that is running.
         const publish = effectivePublish(state.options, this.defaultPublish);
-        if (task.kind === "editorial") this.editorialUnpublished = true;
+        if (task.kind === "editorial") {
+          this.editorialUnpublished = true;
+          this.editorialRan = true;
+        }
+        // The memory of the book is brought up to date before the book is published, so that it travels with the chapter.
+        if (task.kind === "consolidate") await this.refreshBookMemory({ kind: "chapter-approved", ref: String(task.chapterNumber ?? "") });
         if (publish === "step") {
           await this.config.hooks?.afterCommit?.({ task, message, paths: done.changedPaths ?? [] }).then(() => { this.editorialUnpublished = false; }, (error) => {
             this.emit({ type: "sync", activityId: done.id, tone: "warning", code: "syncFailed", title: italian ? "Sincronizzazione dopo il passo non riuscita." : "Sync after the step failed.", detail: describeError(error) });
@@ -2019,7 +1977,7 @@ export class AutopilotRun {
         const exhausted = isAiChainExhausted(error);
         // What the failure is owed is known before it is saved, so that its activity says how far the retries of its kind have got. A step the author cancelled is no failure.
         const plan = isAbortError(error) ? null : planRetry(error, { transient: transientRetries, other: otherRetries, lastFailure });
-        // The client tried every integration of the route as their policies allow (D12): the step is not tried again at once, the run pauses (or «Retry later» waits).
+        // The client tried every model of the route as its policy allows, and the loop as far as it was told to (D12): the step is not tried again at once, the run pauses.
         if (plan && exhausted) plan.granted = false;
         const classified = isAbortError(error) ? {} : autopilotErrorFields(error, plan && !exhausted ? { attempt: plan.attempt, retries: plan.retries } : undefined);
         const failure = persistence ? { ...classified, errorKind: "persistence" as const } : classified;
@@ -2092,44 +2050,9 @@ export class AutopilotRun {
           }
         }
         const italian = isItalian(this.language);
-        let ended: { message: string; code: AutopilotLastErrorCode } | null = null;
-        // «Retry later»: the quick retries of a transient provider failure are used up. With the policy on (as the author left it, also while the
-        // step failed), the run waits and tries the step again, as the book is then, with all its quick retries; the cycles start from zero
-        // again after a step that works. The budget, the limits, a pause and the lease are checked before every step, as they always are.
-        if (plan && classifyRetry(error).long) {
-          const policy = this.latestOptions(state).longRetry;
-          const cycles = policy ? (policy.cycles === "unlimited" ? null : policy.cycles) : null;
-          if (policy && cycles !== null && longCycles >= cycles) {
-            this.emit({ type: "insight", tone: "critical", code: "longRetryExhausted", title: italian ? `Il passo è fallito ancora dopo ${restarts(true, longCycles)}: la corsa si ferma.` : `The step failed again after ${restarts(false, longCycles)}: the run stops.`, detail: plan.message, cycle: longCycles, cycles });
-            ended = { message: longRetryExhaustedMessage(italian, longCycles, describeError(error)), code: "longRetryExhausted" };
-          } else if (policy && budgetUsedUp(this.latestOptions(state), state.stats)) {
-            // Nothing is waited for a run that cannot spend: it pauses for the budget before the next step, as it always does.
-            transientRetries = 0;
-            lastFailure = "";
-            continue;
-          } else if (policy) {
-            longCycles += 1;
-            const waitMs = Math.round(policy.everyMinutes * 60_000 * ((this.config.retryDelayMs ?? BASE_RETRY_DELAY_MS) / BASE_RETRY_DELAY_MS));
-            this.emit({ type: "insight", tone: "warning", code: "longRetryWait", title: longRetryWaitTitle(italian, waitMs, longCycles, cycles), detail: plan.message, waitMs, cycle: longCycles, cycles });
-            const outcome = await this.waitBeforeRetry(waitMs, state, { attempt: plan.attempt, retries: plan.retries, longTerm: { cycle: longCycles, cycles } });
-            if (outcome === "stopped") {
-              state = await this.finish(state, "paused", null);
-              break;
-            }
-            if (outcome === "off") ended = { message: longRetryOffMessage(italian, describeError(error)), code: "longRetryOff" };
-            else {
-              if (outcome === "elapsed") this.emit({ type: "state", state: this.summarize(state) });
-              transientRetries = 0;
-              lastFailure = "";
-              waitedSteps += steps + 1 - groupStart;
-              groupStart = steps + 1;
-              continue;
-            }
-          }
-        }
         // Every integration of the route failed as its policy allows, or the book could not be saved: a recoverable pause with its reason, never a failure
         // that ends the run. What the step received is kept (its saved replies), and «Resume» goes on from the call that failed (D12, D13, B57, B60).
-        if (!ended && (exhausted || persistence)) {
+        if (exhausted || persistence) {
           const code: AutopilotLastErrorCode = exhausted ? "aiExhausted" : "persistenceFailed";
           const message = pausedMessage(italian, code);
           this.emit({ type: "insight", tone: "warning", code, title: message, detail: describeError(error) });
@@ -2144,9 +2067,8 @@ export class AutopilotRun {
         state = await this.finish({
           ...state,
           stats: { ...state.stats, failures: state.stats.failures + 1 },
-          // The code the run ends with when «Retry later» stopped it is also in the state, for a page that opens after the run and for another device.
-          lastError: { message: describeError(error), at: this.now().toISOString(), task: task?.kind, ...(activity ? { activityId: activity.id } : {}), ...failure, ...(ended ? { code: ended.code } : {}) },
-        }, "error", ended?.message ?? describeError(error), ended?.code);
+          lastError: { message: describeError(error), at: this.now().toISOString(), task: task?.kind, ...(activity ? { activityId: activity.id } : {}), ...failure },
+        }, "error", describeError(error));
         break;
       } finally {
         this.controller.signal.removeEventListener("abort", onRunAbort);
@@ -2158,9 +2080,23 @@ export class AutopilotRun {
     }
     if (this.leaseLost) state = { ...state, status: "paused", message: TAKEN_OVER, runner: null };
     const code: AutopilotMessageCode | undefined = this.leaseLost ? "takenOver" : this.endCode;
+    if (this.editorialRan && !this.leaseLost) {
+      this.editorialRan = false;
+      await this.refreshBookMemory({ kind: "editorial-run-ended", ref: this.runId });
+    }
     if (this.editorialUnpublished && !this.leaseLost) await this.publishEditorialWork(state, code);
     this.emit({ type: "run-ended", runId: this.runId, status: state.status, message: state.message, ...(code ? { code } : {}) });
     return state;
+  }
+
+  /** The memory of the book after an event. Never blocks, never throws: a limit, a failure or a memory that cannot be read is in its log and the run goes on. */
+  private async refreshBookMemory(event: MemoryEvent): Promise<void> {
+    if (!this.config.bookMemory || this.leaseLost) return;
+    try {
+      await updateBookMemory({ store: this.config.store, ai: this.config.ai, now: this.now, language: this.language || undefined, signal: this.controller.signal }, event);
+    } catch {
+      // The memory is a convenience of the book: it never stops the run.
+    }
   }
 
   /** The end of a run that saved editorial work that is not published yet: the host publishes the book as the run leaves it, when the book is published at all. A failure is told, never raised. */

@@ -20,11 +20,11 @@ after(async () => {
 });
 
 function integration(id, scenario) {
-  return { id, name: id, provider: "openai", endpoint: fake.base(scenario), apiKey: KEY, chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }], idleTimeoutMs: 5000, requestTimeoutMs: 5000 };
+  return { id, name: id, provider: "openai", endpoint: fake.base(scenario), apiKey: KEY, chatModels: [{ id: "m", name: "muse-glimmer-30b", capabilities: ["default"] }] };
 }
 
 function clientFor(integrations, options = {}) {
-  return engine.createFetchAi({ aiIntegrations: integrations }, { minimumTimeoutMs: 1, ...options });
+  return engine.createFetchAi({ aiIntegrations: integrations, timeouts: { startMs: 5000, idleMs: 5000 } }, { minimumTimeoutMs: 1, ...options });
 }
 
 /** The values a call reported as its structured text, and its outcome: the response, or the error. */

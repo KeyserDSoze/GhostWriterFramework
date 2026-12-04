@@ -1,4 +1,5 @@
 import type { FetchAiAttempt } from "../ai/fetch-client.js";
+import { isPromptTier } from "../ai/tiers.js";
 import type { AutopilotAttemptInfo } from "./types.js";
 
 /** The longest name a client keeps of an integration, a model or a thinking level: a configuration that a person wrote, never a place for text. */
@@ -13,6 +14,13 @@ function retryOf(value: unknown): AutopilotAttemptInfo["retry"] {
   const source = value as Record<string, unknown>;
   const number = whole(source.number, 1);
   return number === undefined ? undefined : { number, of: Math.max(number, whole(source.of, 1) ?? number) };
+}
+
+/** The tier of an attempt as `AutopilotAttemptInfo.tier` keeps it; `undefined` when it is not one this engine knows. */
+function tierOf(value: unknown): AutopilotAttemptInfo["tier"] {
+  if (!value || typeof value !== "object") return undefined;
+  const source = value as Record<string, unknown>;
+  return isPromptTier(source.tier) && (source.why === "default" || source.why === "window" || source.why === "learned" || source.why === "escalated") ? { tier: source.tier, why: source.why, reduced: source.reduced === true } : undefined;
 }
 
 /**
@@ -45,6 +53,7 @@ export function normalizeAttempt(value: unknown): AutopilotAttemptInfo | undefin
     thinking: thinking as AutopilotAttemptInfo["thinking"],
     ...(source.thinkingWhy === "tools" ? { thinkingWhy: "tools" as const } : {}),
     streamMode: source.streamMode === "off" ? "off" : "auto",
+    ...(tierOf(source.tier) ? { tier: tierOf(source.tier)! } : {}),
   };
 }
 
@@ -68,5 +77,6 @@ export function attemptInfoOf(report: FetchAiAttempt, asked?: number): Autopilot
     thinking: report.thinkingMode,
     thinkingWhy: report.thinkingWhy,
     streamMode: report.streamMode,
+    ...(report.tier ? { tier: { tier: report.tier.tier, why: report.tier.why, reduced: report.tier.reduced } } : {}),
   });
 }

@@ -136,15 +136,15 @@ describe("what the debug history keeps of how an attempt was asked", () => {
     }
   });
 
-  it("says that the provider timeout was raised to the minimum when it was", async () => {
-    const quick = compatible("a", undefined, { requestTimeoutMs: 6_000 });
+  it("keeps the deadlines of the AI Router: the start timeout is kept at the minimum when the settings say less", async () => {
+    const quick = compatible("a", undefined, { startMs: 6_000 });
     await ask([quick]).done;
-    expect(entries()[0].timeouts).toEqual({ startMs: 30_000, idleMs: 600_000, capMs: 14_400_000, raisedFrom: 6_000 });
+    expect(entries()[0].timeouts).toEqual({ startMs: 30_000, idleMs: 600_000, capMs: 14_400_000 });
   });
 
   it("says which deadline ran out, for a request that timed out", async () => {
     vi.useFakeTimers();
-    const slow = compatible("a", undefined, { requestTimeoutMs: 30_000 });
+    const slow = compatible("a", undefined, { startMs: 30_000 });
     // One request (no retries): what its entry says of the deadline is the subject.
     const { done } = ask([slow], settingsOf([slow], { aiRetryPolicy: { retries: 0 } }), STRUCTURED, (call) => hang(call.signal));
     const failure = done.then(() => undefined, (error: unknown) => error);
@@ -202,8 +202,8 @@ describe("the fields are facultative, and nothing but metadata gets in", () => {
   });
 
   it("keeps the flags, the level, the mode, the phase and the times that are what the engine says", () => {
-    const entry = kept({ structured: true, tools: false, stream: true, streamMode: "off", thinking: "xhigh", reasoningParameter: "chat_template_kwargs.reasoning_strength", toolsOnly: false, streamed: false, toolCalled: false, firstByteMs: 0, timeoutPhase: "idle", timeouts: { startMs: 30_000, idleMs: 45_000, capMs: 14_400_000, raisedFrom: 6_000 } });
-    expect(entry).toMatchObject({ structured: true, tools: false, stream: true, streamMode: "off", thinking: "xhigh", reasoningParameter: "chat_template_kwargs.reasoning_strength", toolsOnly: false, streamed: false, toolCalled: false, firstByteMs: 0, timeoutPhase: "idle", timeouts: { startMs: 30_000, idleMs: 45_000, capMs: 14_400_000, raisedFrom: 6_000 } });
+    const entry = kept({ structured: true, tools: false, stream: true, streamMode: "off", thinking: "xhigh", reasoningParameter: "chat_template_kwargs.reasoning_strength", toolsOnly: false, streamed: false, toolCalled: false, firstByteMs: 0, timeoutPhase: "idle", timeouts: { startMs: 30_000, idleMs: 45_000, capMs: 14_400_000 } });
+    expect(entry).toMatchObject({ structured: true, tools: false, stream: true, streamMode: "off", thinking: "xhigh", reasoningParameter: "chat_template_kwargs.reasoning_strength", toolsOnly: false, streamed: false, toolCalled: false, firstByteMs: 0, timeoutPhase: "idle", timeouts: { startMs: 30_000, idleMs: 45_000, capMs: 14_400_000 } });
   });
 
   it("keeps the task of the router the request was made for, Brainstorming's among them", () => {
@@ -290,8 +290,8 @@ describe("the badges of an attempt", () => {
     expect(attemptBadges(entry({ structured: true, toolsOnly: true }), "en").find((badge) => badge.id === "toolsOnly")).toMatchObject({ key: "debug.attempt.toolsOnlyOn" });
     expect(attemptBadges(entry({ structured: true, toolsOnly: false }), "en").find((badge) => badge.id === "toolsOnly")).toMatchObject({ key: "debug.attempt.toolsOnlyOff" });
     expect(ids({ structured: false, toolsOnly: true })).not.toContain("toolsOnly");
-    const limits = attemptBadges(entry({ timeouts: { startMs: 30_000, idleMs: 600_000, capMs: 14_400_000, raisedFrom: 6_000 } }), "en").find((badge) => badge.id === "limits");
-    expect(limits).toMatchObject({ key: "debug.attempt.limitsRaised", params: { start: "30 s", idle: "600 s", from: "6 s" } });
+    const limits = attemptBadges(entry({ timeouts: { startMs: 30_000, idleMs: 600_000, capMs: 14_400_000 } }), "en").find((badge) => badge.id === "limits");
+    expect(limits).toMatchObject({ key: "debug.attempt.limits", params: { start: "30 s", idle: "600 s" } });
     expect(attemptBadges(entry({ timeouts: { startMs: 600_000, idleMs: 600_000, capMs: 14_400_000 } }), "en").find((badge) => badge.id === "limits")).toMatchObject({ key: "debug.attempt.limits" });
   });
 });

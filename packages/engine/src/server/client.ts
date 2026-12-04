@@ -264,8 +264,8 @@ export class NarrariumServerClient {
   }
 
   /**
-   * Change where the book is published, whether the run pauses after every chapter, what to do with a change of a frozen chapter, «Retry later» and «Resume
-   * after a restart», also while a run goes on: `PUT …/autopilot/options`. `publishEvery: null` takes the choice back, `longRetry: null` turns it off.
+   * Change where the book is published, whether the run pauses after every chapter, what to do with a change of a frozen chapter and «Resume
+   * after a restart», also while a run goes on: `PUT …/autopilot/options`. `publishEvery: null` takes the choice back.
    * Answers the snapshot, like `configureAutopilot`.
    */
   updateAutopilotOptions(bookId: string, input: UpdateAutopilotOptionsRequest): Promise<AutopilotSnapshot> {
@@ -273,7 +273,7 @@ export class NarrariumServerClient {
   }
 
   /**
-   * «Retry now»: end the wait before the next attempt of a failed step (a quick retry, or a cycle of «Retry later»), so that the attempt starts at
+   * «Retry now»: end the wait before the next attempt of a failed step (a quick retry), so that the attempt starts at
    * once: `POST …/autopilot/retry-now`, with no body. Answers the snapshot with `skipped`: `false` when the run was not waiting, and nothing happened.
    */
   retryNow(bookId: string): Promise<RetryNowResponse> {

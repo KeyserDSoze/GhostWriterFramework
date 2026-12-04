@@ -110,8 +110,13 @@ test("a budget warns at 80%, pauses the autopilot at 100% through the engine's o
     throw new Error("the autopilot never stopped at the raised budget");
   })();
   expect(second.limitReached, "stopped again, at the raised budget").toMatchObject({ kind: "money" });
-  expect(second.limitReached!.limit, "the cap is what the raised budget leaves, added to what the book had spent: the new budget, as nothing else was spent").toBeCloseTo(RAISED, 5);
-  expect(second.stats!.cost).toBeGreaterThanOrEqual(RAISED);
+  // The cap is what the raised budget leaves of the ledger, added to what the book had spent. The ledger also counts the calls of the book memory (an update after each approved chapter),
+  // which the run's own stats do not: each of them takes one call's price off what is left, so the cap is the new budget less a whole number of calls, never more than the budget.
+  const kept = (RAISED - second.limitReached!.limit) / PER_CALL;
+  expect(kept, "the cap never passes the raised budget").toBeGreaterThanOrEqual(-1e-6);
+  expect(Math.abs(kept - Math.round(kept)), "and falls short of it by whole calls of the book memory, nothing else").toBeLessThan(1e-3);
+  expect(Math.round(kept), "at most the memory's calls of the first part of the run").toBeLessThanOrEqual(3);
+  expect(second.stats!.cost, "it stopped at its cap").toBeGreaterThanOrEqual(second.limitReached!.limit);
 
   // The dashboard says the same: the budget, over, with one click to raise it.
   await page.locator("[data-costs-indicator]").click();

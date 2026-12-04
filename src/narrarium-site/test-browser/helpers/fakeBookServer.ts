@@ -13,7 +13,6 @@ import {
   summarizeAutopilotState,
   type AiPort,
   type AutopilotLiveOptions,
-  type AutopilotLongRetry,
   type AutopilotRetryInfo,
   type AutopilotSnapshot,
   type AutopilotState,
@@ -70,8 +69,6 @@ export class FakeBookServer {
   bookMissing = false;
   /** The wait the run is in, as the summary says it (`summary.retry`), while it runs. */
   waiting: AutopilotRetryInfo | null = null;
-  /** «Retry later» as the server keeps it with the options of the book (`null`: off). */
-  longRetry: AutopilotLongRetry | null = null;
   /** What the server holds for the book: its AI configuration, and the GitHub token of the book. */
   aiConfigured = true;
   hasGithubToken = false;
@@ -198,14 +195,6 @@ export class FakeBookServer {
   info(): ServerInfo {
     const info = this.githubConflicts ? { ...SERVER_INFO, features: [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] } : SERVER_INFO;
     return this.serverVersion === SERVER_INFO.serverVersion ? info : { ...info, serverVersion: this.serverVersion };
-  }
-
-  /** «Retry later» from a request: a policy is kept, `null` turns it off, and a run that waits for it then stops with the failure, as the engine does. */
-  private takeLongRetry(options: unknown): void {
-    const value = options && typeof options === "object" ? (options as { longRetry?: AutopilotLongRetry | null }).longRetry : undefined;
-    if (value === undefined) return;
-    this.longRetry = value;
-    if (value === null && this.running && this.waiting?.longTerm) this.stop("error", "\"Retry later\" was turned off while the step waited to be tried again: openai m: HTTP 503 — overloaded");
   }
 
   /** The engine's session over the book the server holds, as the real server answers the routes of the frozen chapters and, with `engine`, the run of the autopilot. */
@@ -432,7 +421,7 @@ export class FakeBookServer {
 
   state(): AutopilotState {
     const state = createAutopilotState(new Date("2026-11-21T10:00:00.000Z"));
-    return { ...state, status: this.running ? "running" : this.endedAs, message: this.running ? null : this.endMessage, ...(this.longRetry ? { options: { ...state.options, longRetry: this.longRetry } } : {}) };
+    return { ...state, status: this.running ? "running" : this.endedAs, message: this.running ? null : this.endMessage };
   }
 
   snapshot(bookId: string): AutopilotSnapshot {
@@ -517,7 +506,6 @@ export class FakeBookServer {
       async startAutopilot(bookId: string, options: { limits?: { steps?: number; chapters?: number }; options?: unknown }) {
         await server.serve("startAutopilot");
         server.started.push(options);
-        server.takeLongRetry(options?.options);
         if (server.engine) {
           const session = server.session(bookId);
           await session.start(options);
@@ -550,13 +538,11 @@ export class FakeBookServer {
       async configureAutopilot(bookId: string, options: { options?: unknown } | undefined) {
         await server.serve("configureAutopilot");
         server.configured.push(options);
-        server.takeLongRetry(options?.options);
         return server.snapshot(bookId);
       },
       async updateAutopilotOptions(bookId: string, options: AutopilotLiveOptions) {
         await server.serve("updateAutopilotOptions");
         server.optionsUpdated.push(options);
-        server.takeLongRetry(options);
         return server.snapshot(bookId);
       },
       async updateOptions(bookId: string, options: AutopilotLiveOptions) {

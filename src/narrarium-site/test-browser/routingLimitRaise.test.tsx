@@ -89,10 +89,10 @@ describe("the chat's words for the fallbacks a routing limit left out", () => {
 
   it("say the failure, which limit kept the fallbacks out, what they needed and the limit, where it is, and offer the raise in one click", () => {
     const reply = describeAiFailure(failedWith({ limit: "cost", estimated: 6.1, allowed: 5 }), t, settings);
-    expect(reply?.text).toBe(`HTTP 503: down. Not tried: …\n\n**${t("autopilot.failure.routingLimit.title")}**\n\nThe fallbacks after the first model were not tried: they are estimated at $6.10 together, and the limit of the AI Router is $5.00 (“Maximum estimated route cost”, Settings › AI Router › Routing options).`);
+    expect(reply?.text).toBe(`HTTP 503: down. Not tried: …\n\n**${t("autopilot.failure.routingLimit.title")}**\n\nThe fallbacks after the first model were not tried: they are estimated at $6.10 together, and the limit of the AI Router is $5.00 (“Estimated cost of all fallbacks”, Settings › AI Router › Timeouts, retries and fallback).`);
     expect(reply?.action).toEqual({ kind: "raise-routing-limit", key: "maxEstimatedCost", from: 5, to: 8, estimated: 6.1 });
     const tokens = describeAiFailure(failedWith({ limit: "tokens", estimated: 230_000, allowed: 200_000 }), t, settings);
-    expect(tokens?.text).toContain("The fallbacks after the first model were not tried: they would use about 230,000 tokens together, and the limit of the AI Router is 200,000 (“Maximum token attempts”");
+    expect(tokens?.text).toContain("The fallbacks after the first model were not tried: they would use about 230,000 tokens together, and the limit of the AI Router is 200,000 (“Estimated tokens of all fallbacks”");
     expect(tokens?.action).toMatchObject({ key: "maxTokenAttempts", from: 200_000, to: 300_000 });
     // A fallback of speech or images the limits kept out says the same.
     expect(routingLimitFailure(new RoutingExecutionBudgetError("over", { limit: "cost", estimated: 6.1, allowed: 5 }), t, settings)?.action).toMatchObject({ kind: "raise-routing-limit", to: 8 });
@@ -102,7 +102,7 @@ describe("the chat's words for the fallbacks a routing limit left out", () => {
     await i18n.changeLanguage("it");
     const reply = describeAiFailure(failedWith({ limit: "cost", estimated: 6.1, allowed: 5 }), t, settings);
     expect(reply?.text).toContain("I fallback dopo il primo modello non sono stati provati: sono stimati a 6,10");
-    expect(reply?.text).toContain("Impostazioni › AI Router › Opzioni di instradamento");
+    expect(reply?.text).toContain("Impostazioni › AI Router › Timeout, tentativi e fallback");
   });
 
   it("link to the limits for the refusal of an older engine or when no value the settings accept would hold them, and are nothing for another failure", () => {
@@ -110,7 +110,7 @@ describe("the chat's words for the fallbacks a routing limit left out", () => {
     expect(older?.text).toContain(t("autopilot.failure.routingLimit.refusedTitle"));
     expect(older?.text).toContain(t("autopilot.failure.routingLimit.unknown"));
     expect(older?.text).toContain("> No candidate fits the routing limits.");
-    expect(older?.action).toEqual({ kind: "navigate", to: "/app/settings/ai-router#routing-options", label: t("autopilot.failure.routingLimit.open") });
+    expect(older?.action).toEqual({ kind: "navigate", to: "/app/settings/ai-router#timeouts-retries-fallback", label: t("autopilot.failure.routingLimit.open") });
     const huge = describeAiFailure(failedWith({ limit: "cost", estimated: 5_000, allowed: 5 }), t, settings);
     expect(huge?.text).toContain(t("autopilot.failure.routingLimit.tooHigh", { max: "$1,000.00" }));
     expect(huge?.action).toMatchObject({ kind: "navigate" });
@@ -135,10 +135,10 @@ describe("the autopilot's panel for a step whose fallbacks a routing limit left 
     failingOnBudget();
     show();
     expect(within(screen.getByRole("alert")).getByRole("heading", { level: 2 })).toHaveTextContent(t("autopilot.failure.kind.provider.title"));
-    expect(notice()).toHaveTextContent("The fallbacks after the first model were not tried: they are estimated at $6.10 together, and the limit of the AI Router is $5.00 (“Maximum estimated route cost”, Settings › AI Router › Routing options).");
+    expect(notice()).toHaveTextContent("The fallbacks after the first model were not tried: they are estimated at $6.10 together, and the limit of the AI Router is $5.00 (“Estimated cost of all fallbacks”, Settings › AI Router › Timeouts, retries and fallback).");
     expect(notice()!.querySelector('[data-routing-limit-value="estimated"]')).toHaveTextContent("$6.10");
     expect(notice()!.querySelector('[data-routing-limit-value="allowed"]')).toHaveTextContent("$5.00");
-    expect(within(notice()!).getByRole("link", { name: "Open the routing options" })).toHaveAttribute("href", "/app/settings/ai-router#routing-options");
+    expect(within(notice()!).getByRole("link", { name: "Open the safety limits" })).toHaveAttribute("href", "/app/settings/ai-router#timeouts-retries-fallback");
     expect(notice()).toHaveTextContent("The limit is changed in your settings, where you can put it back: it is now $5.00.");
     fireEvent.click(within(notice()!).getByRole("button", { name: "Raise the limit to $8.00 and resume" }));
     await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledTimes(1));
@@ -165,6 +165,6 @@ describe("the autopilot's panel for a step whose fallbacks a routing limit left 
     show();
     expect(within(screen.getByRole("alert")).getByRole("heading", { level: 2 })).toHaveTextContent("Routing limit reached");
     expect(notice()).toHaveTextContent(t("autopilot.failure.routingLimit.unknown"));
-    expect(within(notice()!).getByRole("link", { name: "Open the routing options" })).toBeInTheDocument();
+    expect(within(notice()!).getByRole("link", { name: "Open the safety limits" })).toBeInTheDocument();
   });
 });

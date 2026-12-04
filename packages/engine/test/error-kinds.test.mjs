@@ -382,7 +382,7 @@ const failBody = (status, message = "Incorrect API key provided: sk-test-SECRETK
 async function realRun(fetch, extra = {}) {
   // A timeout under 30 s is raised to 30 s when a call is made: the run that times out in 20 ms lowers the minimum. Each call asks the provider once: how the
   // client asks again before it gives up is the subject of ai-retry-policy.test.mjs; here it is what the run makes of the error it ends with.
-  const ai = createFetchAi(pickAiRuntimeConfig({ aiIntegrations: [integration(extra)], aiRetryPolicy: { retries: 0 } }), { fetch, minimumTimeoutMs: 1 });
+  const ai = createFetchAi({ ...pickAiRuntimeConfig({ aiIntegrations: [integration(extra.integration ?? {})], aiRetryPolicy: { retries: 0 } }), ...(extra.startMs ? { timeouts: { startMs: extra.startMs } } : {}) }, { fetch, minimumTimeoutMs: 1 });
   const outcome = await run(ai);
   const everything = [outcome.store.files.get(STATE), outcome.store.files.get("autopilot/activity.json"), JSON.stringify(outcome.events), JSON.stringify(outcome.summary)].join("\n");
   return { ...outcome, everything };
@@ -429,7 +429,7 @@ test("through the engine's own client the kind and the detail are the real ones:
   assert.deepEqual(awayRoute.map((step) => [step.position, step.outcome, step.status]), [[0, "failed", undefined]], "and the step of the route has none either");
 
   const hang = (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
-  const slow = await realRun(hang, { requestTimeoutMs: 20 });
+  const slow = await realRun(hang, { startMs: 20 });
   assert.equal(slow.state.lastError.errorKind, "timeout");
   assert.equal(slow.state.lastError.errorDetail.endpoint, ORIGIN);
 });

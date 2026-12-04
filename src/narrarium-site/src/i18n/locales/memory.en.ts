@@ -1,8 +1,9 @@
 /** The texts of the editorial memory (the planning view «Memory») and of the ChangeSets applied to the book (in the Studio). */
 const memoryEn = {
   editorialMemory: {
-    title: "Editorial memory",
+    title: "Decision register",
     intro: "What every agent of the book proposed and found — the Director, the simulated readers, the Provocateurs and the Guardians, the brainstormer… — with who gave it, when, in which run and round, what was decided of it and why. The agents are told this memory before they propose again: a rejected idea does not come back unless someone reopens it.",
+    bookMemoryLink: "Open the book memory",
     refresh: "Read again",
     loading: "Reading the memory of the book…",
     loadFailed: "The memory of the book could not be read: {{detail}}",
@@ -261,7 +262,7 @@ const memoryEn = {
       decisionsUnreadable: "The decisions of the Bible cannot be read: they are left out of this preview.",
     },
     export: {
-      title: "Editorial memory — {{book}}",
+      title: "Decision register — {{book}}",
       exported: "Exported {{date}}",
       status: "Status",
       by: "Given by",

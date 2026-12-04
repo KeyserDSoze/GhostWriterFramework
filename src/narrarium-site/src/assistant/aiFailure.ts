@@ -63,7 +63,7 @@ export function routingLimitPart(error: unknown, t: TFunction, settings?: LimitS
   if (!budget) return null;
   const key = limitKeyOf(budget);
   const value = (amount: number) => (budget.limit === "tokens" ? formatWhole(amount) : formatMoney(amount, settings?.costCurrency || "USD"));
-  const open: AssistantAction = { kind: "navigate", to: "/app/settings/ai-router#routing-options", label: t("autopilot.failure.routingLimit.open") };
+  const open: AssistantAction = { kind: "navigate", to: "/app/settings/ai-router#timeouts-retries-fallback", label: t("autopilot.failure.routingLimit.open") };
   const text = `**${t("autopilot.failure.routingLimit.title")}**\n\n${t(`autopilot.failure.routingLimit.${budget.limit}`, { estimated: value(budget.estimated), allowed: value(budget.allowed), field: t(`routing.${key}`) })}`;
   const raise = settings ? raiseFor(budget, settings.routingExecution) : null;
   if (!raise) return { text: `${text}\n\n${t("autopilot.failure.routingLimit.tooHigh", { max: value(ROUTING_LIMIT_BOUNDS[key].max) })}`, action: open };
@@ -80,6 +80,6 @@ export function routingLimitFailure(error: unknown, t: TFunction, settings?: Lim
   if (name !== "RoutingExecutionBudgetError" && name !== "AiRoutingBudgetError") return null;
   const part = name === "RoutingExecutionBudgetError" ? routingLimitPart(error, t, settings) : null;
   if (part) return part;
-  const open: AssistantAction = { kind: "navigate", to: "/app/settings/ai-router#routing-options", label: t("autopilot.failure.routingLimit.open") };
+  const open: AssistantAction = { kind: "navigate", to: "/app/settings/ai-router#timeouts-retries-fallback", label: t("autopilot.failure.routingLimit.open") };
   return { text: `**${t("autopilot.failure.routingLimit.refusedTitle")}**\n\n${t("autopilot.failure.routingLimit.unknown")}\n\n> ${(error as Error).message}`, action: open };
 }

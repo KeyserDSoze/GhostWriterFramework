@@ -48,6 +48,12 @@ Nello **Studio**, la sezione **Giri editoriali** elenca i giri del libro. **Nuov
 
 **Su GitHub.** Un libro tenuto su GitHub ha le proposte di un giro pubblicate quando il giro finisce (e dopo ogni passo se nelle impostazioni dell'autopilot hai scelto «ogni passo»), così le vedi da un altro dispositivo: apri il libro lì e le proposte sono accanto alla versione attuale. Se il libro non è pubblicato (nelle impostazioni dell'autopilot è «mai»), questo browser non ha una credenziale GitHub per il libro o è offline, le proposte restano su questo dispositivo e il giro dice perché nella sua attività; **Sincronizza** nella barra in alto le pubblica quando vuoi.
 
+## Che cosa legge ogni partecipante
+
+Ogni agente di un giro legge il libro attraverso una **scala di tre dimensioni**: il prompt *esteso* è tutto ciò che il passo ha, il *compatto* tiene il capitolo per intero e lascia dire il resto alla **memoria del libro**, il *minimo* è la memoria ridotta e il solo capitolo. Un modello con una finestra grande parte dall'esteso; un modello con una finestra piccola parte da uno più piccolo, e un fallback con una finestra più piccola di quella del primario riceve un prompt più piccolo nella stessa chiamata. Chi non può conoscere un segreto non lo legge mai, a nessuna dimensione: la memoria è letta nella vista di ciò che quell'agente può sapere.
+
+Se un modello **tronca la risposta** (il limite di uscita è finito, spesso perché un modello di ragionamento pensa troppo a lungo), il giro chiede di nuovo una dimensione più in basso; a un Provocatore, un Guardiano, un lettore o un auditor si chiede anche di pensare meno e rispondere più breve. Se fallisce anche la dimensione minima, si passa al modello successivo del router AI. Quando un prompt più piccolo funziona, Narrarium lo ricorda per quel modello e quel tipo di chiamata, così le prossime partono da lì: lo trovi nella riga del modello in **Integrazioni AI**, sotto **Dimensione del prompt appresa**, dove puoi **Dimenticarlo**. La **Stima** della finestra di avvio dice prima di partire che cosa legge ogni tipo di partecipante: per esempio «Ogni Provocatore legge circa 10k token per chiamata × 16 partecipanti × 3 turni». In **Dettagli**, **Prompt più piccoli** elenca i passi che hanno letto meno di tutto e perché.
+
 **Dettagli** mostra il giro mentre procede:
 
 - le tue note e i pareri dei lettori veri;
@@ -124,7 +130,7 @@ Quando il Direttore di un giro ha bisogno di fatti del mondo, li chiede a uno de
 
 ## Guarda che cosa ricorda la stanza
 
-**Memoria editoriale**, in **Progettazione**, elenca ciò che ogni agente ha proposto e trovato: chi l'ha dato, in quale giro e turno, che cosa si è deciso e perché. Puoi filtrarla per stato, agente, giro, turno o ciò che riguarda, oppure cercarvi dentro. Gli agenti la ricevono prima di proporre di nuovo, così un'idea scartata non torna, a meno che qualcuno la riapra con **Riapri**, dicendo perché.
+Il **Registro delle decisioni** (la memoria editoriale), nel gruppo **Memoria**, elenca ciò che ogni agente ha proposto e trovato: chi l'ha dato, in quale giro e turno, che cosa si è deciso e perché. Puoi filtrarla per stato, agente, giro, turno o ciò che riguarda, oppure cercarvi dentro. Gli agenti la ricevono prima di proporre di nuovo, così un'idea scartata non torna, a meno che qualcuno la riapra con **Riapri**, dicendo perché.
 
 - Cambia lo stato di un'idea: **Accetta**, **Adatta**, **Scarta**, **Rimanda** (ciascuna con il suo motivo), poi **Segna come realizzata** e **Segna come verificata**.
 - **Rendila l'obiettivo di un giro** apre la finestra di avvio di un giro editoriale con quell'idea.

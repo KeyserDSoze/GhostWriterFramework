@@ -9,7 +9,7 @@ function outcomeWords(t: ReturnType<typeof useTranslation>["t"], step: Autopilot
   const time = typeof step.timeoutMs === "number" && step.timeoutMs > 0 ? formatLimit(step.timeoutMs, language) : null;
   if (step.outcome === "ok") return t("autopilot.route.outcome.ok");
   if (step.outcome === "cancelled") return t("autopilot.route.outcome.cancelled");
-  if (step.outcome === "timeout") return step.routing && time ? t("autopilot.route.outcome.timeoutRouting", { time }) : time ? t("autopilot.route.outcome.timeoutAfter", { time }) : t("autopilot.route.outcome.timeout");
+  if (step.outcome === "timeout") return time ? t("autopilot.route.outcome.timeoutAfter", { time }) : t("autopilot.route.outcome.timeout");
   return typeof step.status === "number" ? t("autopilot.route.outcome.failedStatus", { status: step.status }) : t("autopilot.route.outcome.failed");
 }
 

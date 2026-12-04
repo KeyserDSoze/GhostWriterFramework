@@ -1,5 +1,6 @@
 import type { AiNoThinkingWithTools, AiPromptCaching } from "./config.js";
 import type { AiErrorBody } from "./provider-error.js";
+import type { AiContextTierMemory, PromptTier } from "./tiers.js";
 
 /**
  * What a call learned about a model from the way a provider answered it, and what a host remembers between calls (the session of the autopilot, the page of the browser). Two things.
@@ -38,7 +39,23 @@ export interface AiPromptCachingLearning {
   body?: AiErrorBody;
 }
 
-export type AiModelLearning = AiNoThinkingLearning | AiPromptCachingLearning;
+/**
+ * `context-tier`: a reply of this model was cut by the output limit, and the call was answered when it was asked a smaller prompt (and, for an advisory voice, with the thinking lowered and a shorter
+ * answer asked). The tier that worked is what the next call of the same kind starts from, so that it does not pay the failed attempt again.
+ */
+export interface AiContextTierLearning {
+  kind: "context-tier";
+  integrationId: string;
+  integrationName: string;
+  model: string;
+  /** The kind of call (`AiPromptTiers.kind`: `provocateur:ideate`, `director:decide`...). */
+  step: string;
+  tier: PromptTier;
+  /** The thinking was lowered and a shorter answer asked for the call to be answered. */
+  reduced: boolean;
+}
+
+export type AiModelLearning = AiNoThinkingLearning | AiPromptCachingLearning | AiContextTierLearning;
 
 /** What a host remembers of its models between two calls, and tells the client of. A host that keeps none gives none: the client then learns for the call that learned it, and the next call learns again. */
 export interface AiModelMemory {
@@ -48,6 +65,10 @@ export interface AiModelMemory {
   promptCaching?(integrationId: string, model: string): Exclude<AiPromptCaching, "unknown"> | undefined;
   /** Whether the provider of this model refused the cache hints (`prompt_cache_key`, `cache_control`): they are not sent to it again. */
   promptCacheHintsRefused?(integrationId: string, model: string): boolean;
+  /** The tier that worked for this model and this kind of call, when a call learned it. */
+  contextTier?(integrationId: string, model: string, step: string): AiContextTierMemory | undefined;
+  /** Forgets what was learned of the tier of a model: of one kind of call, or of all of them. */
+  forgetContextTier?(integrationId: string, model: string, step?: string): void;
   /** Remembers what a call learned. Idempotent: `none` replaces `omit`, which a model that was learned to take it does not need again. */
   learn(learning: AiModelLearning): void;
   /** What was learned so far, in the order it was learned. */
@@ -63,12 +84,33 @@ export function createModelMemory(initial: Iterable<{ integrationId: string; mod
   const learned: AiModelLearning[] = [];
   const caching = new Set<string>();
   const refused = new Set<string>();
+  const tiers = new Map<string, AiContextTierMemory & { learning: AiContextTierLearning }>();
+  const tierKey = (integrationId: string, model: string, step: string) => `${key(integrationId, model)}\u0000${step}`;
   return {
+    contextTier: (integrationId, model, step) => {
+      const found = tiers.get(tierKey(integrationId, model, step));
+      return found ? { tier: found.tier, ...(found.reduced ? { reduced: true } : {}) } : undefined;
+    },
+    forgetContextTier(integrationId, model, step) {
+      for (const at of [...tiers.keys()]) if (at.startsWith(`${key(integrationId, model)}\u0000`) && (step === undefined || at === tierKey(integrationId, model, step))) tiers.delete(at);
+      for (let index = learned.length - 1; index >= 0; index -= 1) {
+        const entry = learned[index];
+        if (entry.kind === "context-tier" && key(entry.integrationId, entry.model) === key(integrationId, model) && (step === undefined || entry.step === step)) learned.splice(index, 1);
+      }
+    },
     noThinkingWithTools: (integrationId, model) => known.get(key(integrationId, model)),
     promptCaching: (integrationId, model) => (caching.has(key(integrationId, model)) ? "learned" : undefined),
     promptCacheHintsRefused: (integrationId, model) => refused.has(key(integrationId, model)),
     learn(learning) {
       const at = key(learning.integrationId, learning.model);
+      if (learning.kind === "context-tier") {
+        const slot = tierKey(learning.integrationId, learning.model, learning.step);
+        const index = learned.findIndex((entry) => entry.kind === "context-tier" && tierKey(entry.integrationId, entry.model, entry.step) === slot);
+        if (index < 0) learned.push(learning);
+        else learned[index] = learning;
+        tiers.set(slot, { tier: learning.tier, reduced: learning.reduced, learning });
+        return;
+      }
       if (learning.kind === "prompt-caching") {
         const set = learning.learned === "cached" ? caching : refused;
         if (set.has(at)) return;

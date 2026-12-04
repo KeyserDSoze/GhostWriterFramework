@@ -19,7 +19,7 @@ const MAX_TIMEOUT_MS = 86_400_000;
 const MAX_CONFLICT_FILES = 1_000_000;
 const TIMEOUT_PHASES: readonly AiTimeoutPhase[] = ["start", "idle", "total"];
 /** Why a step of a route was not asked again, as a detail may say it (`AiRouteStep.noRetry`). */
-const ROUTE_NO_RETRY = ["exhausted", "streamed", "out-of-time", "retry-after-beyond-deadline"] as const;
+const ROUTE_NO_RETRY = ["exhausted", "streamed", "retry-after-too-long"] as const;
 /** The most steps of a route a detail reads before it keeps `MAX_ROUTE_STEPS` of them: the client's retries multiply the attempts of a call. */
 const MAX_ROUTE_READ = 200;
 
@@ -194,7 +194,7 @@ function transportDetailOf(transport: unknown, partialText: unknown, partialCoun
 }
 
 const ROUTE_OUTCOMES: ReadonlyArray<AutopilotRouteStep["outcome"]> = ["ok", "failed", "timeout", "cancelled", "left-out"];
-const LEFT_OUT_REASONS: readonly AiLeftOutReason[] = ["unusable", "no-tool-calls", "boundary", "context-window", "budget", "not-acknowledged", "out-of-time"];
+const LEFT_OUT_REASONS: readonly AiLeftOutReason[] = ["unusable", "no-tool-calls", "boundary", "context-window", "budget", "not-acknowledged", "context-ladder"];
 const UNUSABLE_WHYS: readonly AiUnusableWhy[] = ["integration-missing", "provider-unsupported", "model-missing", "task-not-allowed"];
 /** The most characters of what a provider said that a step of a route keeps. */
 const MAX_STEP_MESSAGE_CHARACTERS = 240;
@@ -273,7 +273,6 @@ function routeStepOf(value: unknown): AutopilotRouteStep | undefined {
     ...(message ? { message } : {}),
     ...(phase ? { timeoutPhase: phase } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-    ...(source.routing === true ? { routing: true } : {}),
     ...(leftOut ? { leftOut } : {}),
     ...(why ? { why } : {}),
     ...(promptTokens !== undefined ? { promptTokens } : {}),

@@ -22,7 +22,7 @@ describe("the doc of the autopilot says what the page does with what the engine 
 
   it("says how the Copilot rides over a passing error, and what it never repeats, in the section of the slow models", () => {
     const slow = section("Slow models");
-    for (const word of ["restartableStream", "aiRetryPolicy", "runCopilotAttempt", "retryAfterMs", "maxTotalDurationMs", "retryNotice", "timedOut", "never added to"]) expect(slow, word).toContain(word);
+    for (const word of ["restartableStream", "aiRetryPolicy", "runCopilotAttempt", "retryAfterMs", "aiLoop", "retryNotice", "timedOut", "never added to"]) expect(slow, word).toContain(word);
     expect(slow, "the Copilot's own retry is gone").not.toContain("quietRetry");
   });
 

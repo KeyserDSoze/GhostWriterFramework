@@ -1,4 +1,5 @@
-import { effectiveAiRetryPolicy, normalizeAiRetryPolicy, type AiEffectiveRetryPolicy, type AiRetryPolicyOverride } from "./retry.js";
+import { normalizeLearnedContextTiers, type AiLearnedContextTiers } from "./tiers.js";
+import { normalizeAiLoopPolicy, normalizeAiRetryPolicy, type AiLoopPolicy, type AiRetryPolicyOverride } from "./retry.js";
 
 export type AiProviderKind = "azure_openai" | "openai" | "github_models" | "m365_copilot";
 
@@ -205,6 +206,11 @@ export interface AiChatModelConfig {
    */
   noThinkingWithTools?: AiNoThinkingWithTools;
   /**
+   * The tier of the context ladder that worked for this model after a reply of it was cut (`AiLearnedContextTiers`, by the kind of call): the next call of that kind starts there. The engine learns it
+   * (`AiContextTierLearning`), the host keeps it with the settings of the model, and the author can forget it. Absent: nothing was learned.
+   */
+  learnedContextTiers?: AiLearnedContextTiers;
+  /**
    * Whether the model caches the start of the prompts it is sent (`AiPromptCaching`): `supported` and `learned` let the engine send the hints that route a request to the cache of an earlier one and let an estimate count on
    * the cached price (`pricing.cachedPerMTok`); `unsupported` sends no hint and counts on no saving. The engine learns it (`learned`) from the first response that reports tokens served from the cache, never over what
    * the author said. Absent: `unknown`.
@@ -272,11 +278,40 @@ export function normalizeReasoningParameter(value: unknown): AiReasoningParamete
   return typeof value === "string" && (AI_REASONING_PARAMETERS as readonly string[]).includes(value) ? value as AiReasoningParameter : undefined;
 }
 
-/** The longest silence the engine waits for between two pieces of a streamed reply, unless the integration says otherwise. */
+/** How long the provider has to begin answering (the connection and the headers) when the settings say nothing: the global start timeout of the AI Router. */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 600_000;
+/** The shortest start timeout: a smaller value of the settings is raised to it. */
+export const MIN_REQUEST_TIMEOUT_MS = 30_000;
+/** The longest start timeout the settings accept. */
+export const MAX_REQUEST_TIMEOUT_MS = 3_600_000;
+/** The longest silence the engine waits for between two pieces of a streamed reply when the settings say nothing: the global idle timeout of the AI Router. */
 export const DEFAULT_IDLE_TIMEOUT_MS = 600_000;
-/** An integration's idle timeout is kept within these limits. */
+/** The idle timeout is kept within these limits. */
 export const MIN_IDLE_TIMEOUT_MS = 30_000;
 export const MAX_IDLE_TIMEOUT_MS = 3_600_000;
+
+/** The two client-side timeouts of every attempt of every model, whatever its integration (`AiRuntimeConfig.timeouts`, the settings' `aiTimeouts`). */
+export interface AiTimeouts {
+  /** How long the provider has to begin answering (the connection and the headers), in milliseconds. */
+  startMs: number;
+  /** The longest silence between two pieces of a streamed reply, in milliseconds. */
+  idleMs: number;
+}
+
+export const DEFAULT_AI_TIMEOUTS: Readonly<AiTimeouts> = Object.freeze({ startMs: DEFAULT_REQUEST_TIMEOUT_MS, idleMs: DEFAULT_IDLE_TIMEOUT_MS });
+
+/** The timeouts as the settings say them: whole milliseconds kept within their limits, only what is valid (`undefined` when nothing is). */
+export function normalizeAiTimeouts(raw: unknown): Partial<AiTimeouts> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const source = raw as Record<string, unknown>;
+  const output: Partial<AiTimeouts> = {};
+  const within = (value: unknown, min: number, max: number): number | undefined => (typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : undefined);
+  const startMs = within(source.startMs, MIN_REQUEST_TIMEOUT_MS, MAX_REQUEST_TIMEOUT_MS);
+  const idleMs = within(source.idleMs, MIN_IDLE_TIMEOUT_MS, MAX_IDLE_TIMEOUT_MS);
+  if (startMs !== undefined) output.startMs = startMs;
+  if (idleMs !== undefined) output.idleMs = idleMs;
+  return Object.keys(output).length ? output : undefined;
+}
 
 export interface AiIntegrationConfig {
   id: string;
@@ -286,22 +321,10 @@ export interface AiIntegrationConfig {
   apiKey: string;
   /** The API version of the integration's models that do not name their own (`AiChatModelConfig.apiVersion`): Azure OpenAI's `api-version`. Absent: `DEFAULT_AZURE_API_VERSION`. */
   apiVersion?: string;
-  /**
-   * How long the provider has to begin answering (the connection and the headers), as the author wrote it. A call raises a value
-   * under `MIN_REQUEST_TIMEOUT_MS` to that minimum and says so; the configuration is never changed.
-   */
-  requestTimeoutMs?: number;
-  /** The longest silence between two pieces of a streamed reply (`DEFAULT_IDLE_TIMEOUT_MS`; kept within 30 s and an hour). */
-  idleTimeoutMs?: number;
   /** Absent: `auto`. */
   streamMode?: AiStreamMode;
   /** The thinking level of every model of this integration, unless a route target says another. Absent: none is sent. */
   thinking?: AiThinking;
-  /**
-   * How this integration is asked again after a failure of the moment, as far as it differs from the global policy (`AiRuntimeConfig.retryPolicy`): only what it says is
-   * overridden, whether the integration is a primary or a fallback of a route. Absent: the global policy (`effectiveAiRetryPolicy`).
-   */
-  retryPolicy?: AiRetryPolicyOverride;
   chatModels?: AiChatModelConfig[];
   /** @deprecated legacy single-model fields, still honored. */
   modelWriting?: string;
@@ -329,18 +352,19 @@ export interface AiFallbackDisclosure {
   requireAcknowledgement: boolean;
 }
 
-/** Limits of one routed call: candidates tried, time, estimated tokens and estimated cost across attempts. */
+/**
+ * Safety limits of one routed call, each `null` for «no limit»: the length of the route (candidates), the estimated tokens of the fallbacks after the first attempt together (NOT the size of
+ * the prompt) and their estimated cost. There is no limit of time: a call follows the router to the end.
+ */
 export interface AiRoutingExecution {
-  maxCandidates: number;
-  maxTotalDurationMs: number;
-  maxTokenAttempts: number;
-  maxEstimatedCost: number;
+  maxCandidates: number | null;
+  maxTokenAttempts: number | null;
+  maxEstimatedCost: number | null;
 }
 
 /** The web app's defaults for the routing limits. */
 export const DEFAULT_ROUTING_EXECUTION: Readonly<AiRoutingExecution> = Object.freeze({
   maxCandidates: 4,
-  maxTotalDurationMs: 180_000,
   maxTokenAttempts: 200_000,
   maxEstimatedCost: 5,
 });
@@ -355,10 +379,9 @@ export interface AiRuntimeConfig {
   defaultWritingIntegrationId?: string;
   defaultReviewIntegrationId?: string;
   costCurrency?: string;
-  maxCandidates?: number;
   /** Absent (a configuration saved before this existed): fallbacks are not restricted. */
   fallbackDisclosure?: AiFallbackDisclosure;
-  /** Absent fields are not limited: a call has no total time, token or cost limit. A configuration sent by the web app has them all. */
+  /** Absent fields (and `null`) are not limited, except the route length, which is `DEFAULT_ROUTING_EXECUTION.maxCandidates` when absent. A configuration sent by the web app has them all. */
   routingExecution?: Partial<AiRoutingExecution>;
   /**
    * "Tools only" (the settings call it `aiToolsOnly`): a structured reply must be the call of its function, and a model marked as without tool
@@ -371,11 +394,14 @@ export interface AiRuntimeConfig {
    */
   promptCacheHints?: boolean;
   /**
-   * The retry policy of every integration that does not override it (`AiIntegrationConfig.retryPolicy`): how a failure of the moment is asked again of the same integration
-   * before the next one of the route is (see `ai/retry.ts`). Only what it says overrides the defaults (`DEFAULT_AI_RETRY_POLICY`: 3 retries, 5 s, fixed). The settings call it
-   * `aiRetryPolicy`. Absent: the defaults.
+   * The one retry policy of every model of every route: how a failure of the moment is asked again of the same model before the next one of the route is (see `ai/retry.ts`). Only what it
+   * says overrides the defaults (`DEFAULT_AI_RETRY_POLICY`: 3 retries, 5 s, fixed). The settings call it `aiRetryPolicy`. Absent: the defaults.
    */
   retryPolicy?: AiRetryPolicyOverride;
+  /** The start and idle timeouts of every attempt (the settings call it `aiTimeouts`). Only what it says overrides the defaults (`DEFAULT_AI_TIMEOUTS`). */
+  timeouts?: Partial<AiTimeouts>;
+  /** The loop over the whole route (the settings call it `aiLoop`). Absent: off. */
+  loop?: AiLoopPolicy;
 }
 
 const PROVIDERS: AiProviderKind[] = ["azure_openai", "openai", "github_models", "m365_copilot"];
@@ -396,12 +422,6 @@ function streamMode(value: unknown): AiStreamMode | undefined {
   return value === "auto" || value === "off" ? value : undefined;
 }
 
-/** An idle timeout as the engine keeps it: a whole number of milliseconds within 30 s and an hour. What is not a number is no value. */
-function idleTimeout(value: unknown): number | undefined {
-  const milliseconds = positive(value);
-  return milliseconds === undefined ? undefined : Math.min(MAX_IDLE_TIMEOUT_MS, Math.max(MIN_IDLE_TIMEOUT_MS, Math.round(milliseconds)));
-}
-
 function pricing(value: unknown): AiPricingConfig | undefined {
   const source = record(value);
   const output: AiPricingConfig = {};
@@ -420,18 +440,22 @@ function target(value: unknown): AiRouteTarget | undefined {
   return integrationId && model ? { integrationId, model, ...(thinking ? { thinking } : {}) } : undefined;
 }
 
-/** The routing limits with the web app's normalization: whole numbers within the same bounds, the same defaults. */
+/**
+ * The routing limits with the web app's normalization: whole numbers within the same bounds, `null` for no limit, the defaults for what is missing. A number outside the bounds is brought
+ * back into them.
+ */
 export function normalizeRoutingExecution(raw: unknown): AiRoutingExecution {
   const source = record(raw);
-  const bounded = (key: keyof AiRoutingExecution, min: number, max: number): number => {
+  const bounded = (key: keyof AiRoutingExecution, min: number, max: number, whole: boolean): number | null => {
     const value = source[key];
-    return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_ROUTING_EXECUTION[key];
+    if (value === null) return null;
+    const kept = typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_ROUTING_EXECUTION[key];
+    return kept === null ? null : whole ? Math.floor(kept) : kept;
   };
   return {
-    maxCandidates: Math.floor(bounded("maxCandidates", 1, 8)),
-    maxTotalDurationMs: Math.floor(bounded("maxTotalDurationMs", 1_000, 600_000)),
-    maxTokenAttempts: Math.floor(bounded("maxTokenAttempts", 1_000, 2_000_000)),
-    maxEstimatedCost: bounded("maxEstimatedCost", 0.01, 1_000),
+    maxCandidates: bounded("maxCandidates", 1, 8, true),
+    maxTokenAttempts: bounded("maxTokenAttempts", 1_000, 2_000_000, true),
+    maxEstimatedCost: bounded("maxEstimatedCost", 0.01, 1_000, false),
   };
 }
 
@@ -464,6 +488,7 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
         ...(typeof model.supportsVision === "boolean" ? { supportsVision: model.supportsVision } : {}),
         ...reasoningParameterOf(model.reasoningParameter),
         ...(model.noThinkingWithTools === true || model.noThinkingWithTools === "none" ? { noThinkingWithTools: model.noThinkingWithTools } : {}),
+        ...(normalizeLearnedContextTiers(model.learnedContextTiers) ? { learnedContextTiers: normalizeLearnedContextTiers(model.learnedContextTiers) } : {}),
         ...(normalizePromptCaching(model.promptCaching) ? { promptCaching: normalizePromptCaching(model.promptCaching) } : {}),
         ...(text(model.apiVersion) ? { apiVersion: text(model.apiVersion) } : {}),
         ...(normalizeApiProtocol(model.apiProtocol) ? { apiProtocol: normalizeApiProtocol(model.apiProtocol) } : {}),
@@ -474,10 +499,8 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
         ...(model.webAccess === "native" || model.webAccess === "none" ? { webAccess: model.webAccess } : {}),
       });
     }
-    const idleTimeoutMs = idleTimeout(item.idleTimeoutMs);
     const mode = streamMode(item.streamMode);
     const thinking = normalizeThinking(item.thinking);
-    const retryPolicy = normalizeAiRetryPolicy(item.retryPolicy);
     integrations.push({
       id,
       name: text(item.name) ?? provider,
@@ -485,11 +508,8 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
       endpoint: text(item.endpoint),
       apiKey: typeof item.apiKey === "string" ? item.apiKey.trim() : "",
       apiVersion: text(item.apiVersion),
-      requestTimeoutMs: positive(item.requestTimeoutMs),
-      ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
       ...(mode ? { streamMode: mode } : {}),
       ...(thinking ? { thinking } : {}),
-      ...(retryPolicy ? { retryPolicy } : {}),
       chatModels,
       modelWriting: text(item.modelWriting),
       modelReview: text(item.modelReview),
@@ -510,18 +530,21 @@ export function pickAiRuntimeConfig(settings: unknown): AiRuntimeConfig {
   const promptCacheHints = typeof source.aiPromptCacheHints === "boolean" ? source.aiPromptCacheHints : typeof source.promptCacheHints === "boolean" ? source.promptCacheHints : undefined;
   // The settings say `aiRetryPolicy`; a configuration that was already picked (what a personal server stores and reads back) says `retryPolicy`.
   const retryPolicy = normalizeAiRetryPolicy(source.aiRetryPolicy) ?? normalizeAiRetryPolicy(source.retryPolicy);
+  const timeouts = normalizeAiTimeouts(source.aiTimeouts) ?? normalizeAiTimeouts(source.timeouts);
+  const loop = normalizeAiLoopPolicy(source.aiLoop) ?? normalizeAiLoopPolicy(source.loop);
   return {
     aiIntegrations: integrations,
     taskRouting,
     defaultWritingIntegrationId: text(source.defaultWritingIntegrationId),
     defaultReviewIntegrationId: text(source.defaultReviewIntegrationId),
     costCurrency: text(source.costCurrency),
-    maxCandidates: routingExecution?.maxCandidates ?? positive(source.maxCandidates),
     ...(disclosure ? { fallbackDisclosure: { sameBoundaryOnly: disclosure.sameBoundaryOnly === true, requireAcknowledgement: disclosure.requireAcknowledgement === true } } : {}),
     ...(routingExecution ? { routingExecution } : {}),
     ...(toolsOnly !== undefined ? { toolsOnly } : {}),
     ...(promptCacheHints !== undefined ? { promptCacheHints } : {}),
     ...(retryPolicy ? { retryPolicy } : {}),
+    ...(timeouts ? { timeouts } : {}),
+    ...(loop ? { loop } : {}),
   };
 }
 
@@ -531,18 +554,12 @@ export interface RedactedAiIntegration {
   provider: AiProviderKind;
   endpoint?: string;
   hasApiKey: boolean;
-  /** The longest silence between two pieces of a streamed reply, when the integration sets one. */
-  idleTimeoutMs?: number;
   /** Whether replies stream, when the integration says (absent: `auto`). */
   streamMode?: AiStreamMode;
   /** The thinking level of the integration, when it sets one. */
   thinking?: AiThinking;
   /** The API version of the integration (Azure OpenAI), when it names one: the default of its models that do not name their own. */
   apiVersion?: string;
-  /** The integration's own retry override, when it has one (absent: it inherits the global policy). */
-  retryPolicy?: AiRetryPolicyOverride;
-  /** The retry policy the integration is asked with, and where each value comes from (`effectiveAiRetryPolicy`). Absent from the view of an older engine. */
-  retry?: AiEffectiveRetryPolicy;
   models: RedactedAiModel[];
 }
 
@@ -558,6 +575,8 @@ export interface RedactedAiModel {
   reasoningParameter?: AiReasoningParameter;
   /** Whether the model refuses thinking when the request carries tools, and how it is asked then (see `AiChatModelConfig.noThinkingWithTools`); absent: it does not, as far as is known. */
   noThinkingWithTools?: AiNoThinkingWithTools;
+  /** The tiers of the context ladder learned for the model, by the kind of call (see `AiChatModelConfig.learnedContextTiers`); absent: none. */
+  learnedContextTiers?: AiLearnedContextTiers;
   /** Whether the model is declared (or was learned) to cache the start of its prompts, when it says (see `AiChatModelConfig.promptCaching`); absent: unknown. */
   promptCaching?: Exclude<AiPromptCaching, "unknown">;
   /** The API version of the model, when it names its own (Azure OpenAI): absent, it takes the integration's. */
@@ -596,6 +615,10 @@ export interface RedactedAiRuntimeConfig {
   routingExecution?: Partial<AiRoutingExecution>;
   /** The global retry policy, when the configuration says one (absent: the defaults, `DEFAULT_AI_RETRY_POLICY`). */
   retryPolicy?: AiRetryPolicyOverride;
+  /** The global timeouts, when the configuration says them (absent: the defaults, `DEFAULT_AI_TIMEOUTS`). */
+  timeouts?: Partial<AiTimeouts>;
+  /** The loop over the whole route, when the configuration says it (absent: off). */
+  loop?: AiLoopPolicy;
 }
 
 /** The field for a model that says how its thinking level is sent, and nothing for one that does not (or whose word is not one of the three). */
@@ -621,6 +644,7 @@ function redactedModel(model: AiChatModelConfig): RedactedAiModel {
     ...(supportsVision !== undefined ? { supportsVision } : {}),
     ...reasoningParameterOf(model.reasoningParameter),
     ...(model.noThinkingWithTools === true || model.noThinkingWithTools === "none" ? { noThinkingWithTools: model.noThinkingWithTools } : {}),
+    ...(normalizeLearnedContextTiers(model.learnedContextTiers) ? { learnedContextTiers: normalizeLearnedContextTiers(model.learnedContextTiers) } : {}),
     ...(normalizePromptCaching(model.promptCaching) ? { promptCaching: normalizePromptCaching(model.promptCaching) } : {}),
     ...(text(model.apiVersion) ? { apiVersion: text(model.apiVersion) } : {}),
     ...(normalizeApiProtocol(model.apiProtocol) ? { apiProtocol: "responses" as const } : {}),
@@ -651,12 +675,9 @@ export function redactAiRuntimeConfig(config: AiRuntimeConfig): RedactedAiRuntim
         provider: integration.provider,
         endpoint: integration.endpoint,
         hasApiKey: Boolean(integration.apiKey),
-        ...(integration.idleTimeoutMs !== undefined ? { idleTimeoutMs: integration.idleTimeoutMs } : {}),
         ...(integration.streamMode ? { streamMode: integration.streamMode } : {}),
         ...(thinking ? { thinking } : {}),
         ...(text(integration.apiVersion) ? { apiVersion: text(integration.apiVersion) } : {}),
-        ...(normalizeAiRetryPolicy(integration.retryPolicy) ? { retryPolicy: normalizeAiRetryPolicy(integration.retryPolicy) } : {}),
-        retry: effectiveAiRetryPolicy(config, integration),
         models: (integration.chatModels ?? []).map(redactedModel),
       };
     }),
@@ -667,5 +688,7 @@ export function redactAiRuntimeConfig(config: AiRuntimeConfig): RedactedAiRuntim
     ...(config.fallbackDisclosure ? { fallbackDisclosure: config.fallbackDisclosure } : {}),
     ...(config.routingExecution ? { routingExecution: config.routingExecution } : {}),
     ...(normalizeAiRetryPolicy(config.retryPolicy) ? { retryPolicy: normalizeAiRetryPolicy(config.retryPolicy) } : {}),
+    ...(normalizeAiTimeouts(config.timeouts) ? { timeouts: normalizeAiTimeouts(config.timeouts) } : {}),
+    ...(normalizeAiLoopPolicy(config.loop) ? { loop: normalizeAiLoopPolicy(config.loop) } : {}),
   };
 }

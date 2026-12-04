@@ -11,14 +11,13 @@ import { FAST, brief } from "./hold.mjs";
 import { attempt, autopilotEvents, bookEvents, followStream, rawApi, stateEvents } from "./api-helpers.mjs";
 import { issueToken, mcpClient, mcpFixture } from "./mcp-helpers.mjs";
 
-// «Retry later» (`options.longRetry`, the engine's long-term retry) and «Retry now» (`POST …/autopilot/retry-now`) on the server. The engine does
+// «Retry now» (`POST …/autopilot/retry-now`) on the server. The engine does
 // the work; these tests are about what the routes accept, answer and pass on. They are light: two short runs, and the rest without any run.
 
 const optionsRoute = (bookId = "b") => `/api/v1/books/${bookId}/autopilot/options`;
 const retryRoute = (bookId = "b") => `/api/v1/books/${bookId}/autopilot/retry-now`;
 const stateFile = (server, bookId = "b") => path.join(server.data.bookDirectory(bookId), "autopilot", "state.json");
 const readState = (server, bookId = "b") => readFile(stateFile(server, bookId), "utf8").catch(() => null);
-const POLICY = { everyMinutes: 15, cycles: 3 };
 
 /** The fake AI, whose concept fails its first `times` calls like a crashed node (the same words every time). */
 function failingAi(times) {
@@ -36,80 +35,6 @@ function failingAi(times) {
     },
   };
 }
-
-test("A1: PUT …/autopilot/options turns «Retry later» on, changes it and turns it off (null); a value that is not a policy is a 400 that says why, and nothing is written", async () => {
-  await withServer(async (server, client) => {
-    await seededBook(client, "b");
-    const on = await client.updateAutopilotOptions("b", { longRetry: POLICY });
-    assert.deepEqual(on.state.options.longRetry, POLICY, "the answer is the snapshot, with the setting saved");
-    assert.deepEqual(JSON.parse(await readState(server)).options.longRetry, POLICY, "and it is in the book");
-    const unlimited = await client.updateAutopilotOptions("b", { longRetry: { everyMinutes: 60, cycles: "unlimited" }, publishEvery: "chapter" });
-    assert.deepEqual(unlimited.state.options.longRetry, { everyMinutes: 60, cycles: "unlimited" }, "with another setting in the same request");
-    const off = await client.updateAutopilotOptions("b", { longRetry: null });
-    assert.equal(off.state.options.longRetry, undefined, "null turns it off");
-    await client.updateAutopilotOptions("b", { longRetry: POLICY });
-
-    const api = await rawApi(server);
-    const before = await readState(server);
-    const refused = [
-      [{ everyMinutes: 0, cycles: 3 }, /everyMinutes/], [{ everyMinutes: -5, cycles: 3 }, /everyMinutes/], [{ everyMinutes: 15.5, cycles: 3 }, /everyMinutes/],
-      [{ everyMinutes: "15", cycles: 3 }, /everyMinutes/], [{ everyMinutes: 10_081, cycles: 3 }, /everyMinutes/],
-      [{ everyMinutes: 15, cycles: 0 }, /cycles/], [{ everyMinutes: 15, cycles: 1001 }, /cycles/], [{ everyMinutes: 15, cycles: "forever" }, /cycles/],
-      [{ everyMinutes: 15, cycles: "Unlimited" }, /cycles/], [{ everyMinutes: 15 }, /cycles/], [{ cycles: 3 }, /everyMinutes/],
-      [{ everyMinutes: 15, cycles: 3, extra: 1 }, /extra/], ["often", /object/], [[15, 3], /object/], [true, /object/], [15, /object/],
-    ];
-    for (const [value, problem] of refused) {
-      const answer = await api("PUT", optionsRoute(), { longRetry: value });
-      assert.deepEqual([answer.status, answer.json.code], [400, "invalid_request"], JSON.stringify(value));
-      assert.match(answer.json.message, problem, JSON.stringify(value));
-      assert.match(answer.json.message, /longRetry/, "the message names the setting");
-      assert.equal(await readState(server), before, `${JSON.stringify(value)} changed nothing`);
-    }
-    const other = await api("PUT", optionsRoute(), { readers: false });
-    assert.match(other.json.message, /longRetry \(/, "the settings that can change here include longRetry");
-  });
-});
-
-test("A1: configure and start hand longRetry to the engine with the other options", async () => {
-  await withServer(async (server, client) => {
-    await seededBook(client, "b");
-    const configured = await client.configureAutopilot("b", { options: { longRetry: { everyMinutes: 30, cycles: 2 } } });
-    assert.deepEqual(configured.state.options.longRetry, { everyMinutes: 30, cycles: 2 });
-    await seededBook(client, "c");
-    await client.startAutopilot("c", { brief: brief(1), options: { ...FAST, longRetry: { everyMinutes: 5, cycles: "unlimited" } } });
-    const done = await finished(client, "c");
-    assert.equal(done.state.status, "completed", done.state.lastError?.message);
-    assert.deepEqual(done.state.options.longRetry, { everyMinutes: 5, cycles: "unlimited" });
-  }, { ai: createFakeAutopilotAi({ chapters: 1, scenes: 1, reviewVerdict: () => "approve" }) });
-});
-
-test("A2: a run that waits for a long cycle: the cycle is in the snapshot, the list of books and the stream; «Retry now» ends the wait, answers skipped, and the run goes on", async () => {
-  await withServer(async (server, client) => {
-    await seededBook(client, "b");
-    const stream = await followStream(client);
-    await client.startAutopilot("b", { brief: brief(1), options: { ...FAST, longRetry: { everyMinutes: 60, cycles: 3 } } });
-    // Two attempts (the same words twice end the short level), then a long wait of 60 minutes × 40 / 4000: 36 seconds.
-    await until(async () => (await client.autopilot("b")).summary?.retry?.longTerm, 30_000);
-    const waiting = await client.autopilot("b");
-    assert.deepEqual(waiting.summary.retry.longTerm, { cycle: 1, cycles: 3 });
-    assert.equal(waiting.running, true);
-    assert.equal(server.books.runningCount(), 1, "a run that waits keeps its place among the runs of the server");
-    assert.deepEqual((await client.listBooks()).find((book) => book.bookId === "b").autopilot.retry.longTerm, { cycle: 1, cycles: 3 });
-    await until(() => stateEvents(stream.messages).some((summary) => summary.retry?.longTerm?.cycle === 1), 30_000);
-    const wait = autopilotEvents(stream.messages).find((event) => event.type === "insight" && event.code === "longRetryWait");
-    assert.deepEqual([wait.cycle, wait.cycles, wait.waitMs], [1, 3, 36_000]);
-
-    const answer = await client.retryNow("b");
-    assert.equal(answer.skipped, true);
-    assert.equal(answer.summary.retry, undefined, "nothing waits any more");
-    const done = await finished(client, "b");
-    assert.equal(done.state.status, "completed", done.state.lastError?.message);
-    await until(() => autopilotEvents(stream.messages).some((event) => event.type === "insight" && event.code === "retrySkipped"), 30_000);
-    assert.equal((await client.retryNow("b")).skipped, false, "with nothing waiting it changes nothing");
-    await until(() => bookEvents(stream.messages).some((book) => book.bookId === "b" && book.autopilot?.status === "completed"), 30_000);
-    await stream.stop();
-  }, { ai: failingAi(2), autopilot: { retryDelayMs: 40 } });
-});
 
 test("A2: POST …/autopilot/retry-now is for the clients that may run the autopilot; an update about to start is a 503 and an unknown book a 404; the body is empty", async () => {
   const lines = [];
@@ -151,7 +76,7 @@ test("A2: POST …/autopilot/retry-now is for the clients that may run the autop
   assert.deepEqual(lines.filter((line) => /^Error /.test(line)), [], "no internal error was logged");
 });
 
-test("A2: the MCP tool autopilot_retry_now is a tool of the run permission, and answers the status with skipped; autopilot_status says how «Retry later» is set", async () => {
+test("A2: the MCP tool autopilot_retry_now is a tool of the run permission, and answers the status with skipped; autopilot_status has no «Retry later»", async () => {
   await withServer(async (server, client) => {
     const { rpc, slug, bookId } = await mcpFixture(server, client);
     const answer = await rpc.call("autopilot_retry_now", {});
@@ -159,12 +84,25 @@ test("A2: the MCP tool autopilot_retry_now is a tool of the run permission, and 
     assert.equal(answer.data.skipped, false);
     assert.equal(typeof answer.data.status, "string", "the autopilot's status");
     await client.updateAutopilotOptions(bookId, { pauseAfterEachChapter: true });
-    assert.equal((await rpc.call("autopilot_status", {})).data.longRetry, null, "autopilot_status says that «Retry later» is off");
-    await client.updateAutopilotOptions(bookId, { longRetry: POLICY });
-    assert.deepEqual((await rpc.call("autopilot_status", {})).data.longRetry, POLICY, "and how it is set");
+    assert.equal("longRetry" in (await rpc.call("autopilot_status", {})).data, false, "autopilot_status has no «Retry later»: it is gone");
     const reader = mcpClient(server, slug, await issueToken(server, "reader", ["read"]));
     const refused = await reader.call("autopilot_retry_now", {});
     assert.equal(refused.isError, true);
     assert.ok(refused.text.startsWith("[scope]"), refused.text);
+  });
+});
+
+test("A1: «Retry later» is gone: the options route refuses longRetry like any setting it does not take, and writes nothing", async () => {
+  await withServer(async (server, client) => {
+    await seededBook(client, "b");
+    const api = await rawApi(server);
+    const before = await readState(server);
+    const answer = await api("PUT", optionsRoute(), { longRetry: { everyMinutes: 15, cycles: 3 } });
+    assert.deepEqual([answer.status, answer.json.code], [400, "invalid_request"]);
+    assert.match(answer.json.message, /longRetry cannot be changed here/);
+    assert.doesNotMatch(answer.json.message, /longRetry \(/, "it is not offered among the settings that can change");
+    assert.equal(await readState(server), before);
+    await client.configureAutopilot("b", { options: { longRetry: { everyMinutes: 30, cycles: 2 } } });
+    assert.equal("longRetry" in JSON.parse(await readState(server)).options, false, "the engine does not keep it");
   });
 });

@@ -9,22 +9,27 @@ export const GITHUB_TOKEN = "ghp_NotForAnyProvider0123456789abcdefgh";
 export interface Fixture {
   integration: AIIntegration;
   endpoint: ProviderEndpoint;
+  /** The global timeouts of the AI Router this fixture asks for (the integrations have none of their own): `settingsOf` takes them to `aiTimeouts`. */
+  timeouts?: { startMs?: number; idleMs?: number };
 }
 
 export const chatModel = (name: string, extra: Partial<ChatModel> = {}): ChatModel => ({ id: `id-${name}`, name, capabilities: ["default"], pricing: PRICE, ...extra });
 
 /** An OpenAI-compatible integration whose host is its id, `https://<id>.example.test/v1`, with a key of its own. */
-export function compatible(id: string, models: ChatModel[] = [chatModel(`model-${id}`)], extra: Partial<AIIntegration> = {}): Fixture {
+export function compatible(id: string, models: ChatModel[] = [chatModel(`model-${id}`)], extra: Partial<AIIntegration> & { startMs?: number; idleMs?: number } = {}): Fixture {
+  const { startMs, idleMs, ...own } = extra;
   const apiKey = `sk-${id}-0123456789abcdef`;
   const base = `https://${id}.example.test/v1`;
   return {
-    integration: { id, name: id.toUpperCase(), provider: "openai", endpoint: base, apiKey, chatModels: models, ...extra },
+    integration: { id, name: id.toUpperCase(), provider: "openai", endpoint: base, apiKey, chatModels: models, ...own },
     endpoint: { id, apiKey, base, auth: "bearer" },
+    ...(startMs !== undefined || idleMs !== undefined ? { timeouts: { ...(startMs !== undefined ? { startMs } : {}), ...(idleMs !== undefined ? { idleMs } : {}) } } : {}),
   };
 }
 
 export function settingsOf(fixtures: Fixture[], extra: Partial<AppSettings> = {}): AppSettings {
-  return { ...DEFAULT_SETTINGS, aiIntegrations: fixtures.map((fixture) => fixture.integration), costCurrency: "EUR", defaultGitHubToken: GITHUB_TOKEN, ...extra };
+  const timeouts = Object.assign({}, ...fixtures.map((fixture) => fixture.timeouts ?? {}));
+  return { ...DEFAULT_SETTINGS, aiIntegrations: fixtures.map((fixture) => fixture.integration), ...(Object.keys(timeouts).length ? { aiTimeouts: timeouts } : {}), costCurrency: "EUR", defaultGitHubToken: GITHUB_TOKEN, ...extra };
 }
 
 /** An explicit route for the autopilot: the first integration is the primary, the others its fallbacks in order. */

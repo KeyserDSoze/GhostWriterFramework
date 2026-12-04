@@ -94,7 +94,7 @@ describe("the settings of a run", () => {
     noteAiSettingsSaved(memory);
     device(routed([b, a]));
     expect((await settingsForRun()).taskRouting?.autopilot?.primary?.integrationId).toBe("b");
-    const edited = routed([a, b], { routingExecution: { ...memory.routingExecution, maxTotalDurationMs: 42_000 } });
+    const edited = routed([a, b], { routingExecution: { ...memory.routingExecution, maxEstimatedCost: 42 } });
     useSettingsStore.setState({ settings: edited });
     expect(await settingsForRun()).toBe(edited);
     expect(saved.read).toHaveBeenCalledTimes(1);

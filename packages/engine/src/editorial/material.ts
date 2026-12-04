@@ -30,6 +30,8 @@ import { writingMaterial, type WritingMaterial } from "../writing/sources.js";
 import { INSTRUCTIONS_FILE, instructionTargetOfRun, instructionsBlock, instructionsFor, requireInstructions } from "./instructions/index.js";
 import { entryUid } from "./consolidation/units.js";
 import { scriptBaseOf, scriptScopeText } from "../script/editorial.js";
+import { bookMemoryBlock } from "../book-memory/block.js";
+import type { PromptTier } from "../ai/tiers.js";
 
 /**
  * The material of an editorial step: what the book says that the agents need, loaded once for a step and given to each role according to what
@@ -50,6 +52,29 @@ export interface EditorialContextProviders {
   graph?: (input: { state: EditorialRunState; snapshot: BookSnapshot; outline: ParsedOutline; role: EditorialRole; access?: "author" | "threshold" }) => Promise<string>;
   /** The memory of the book for the scope: decisions, rejected ideas with their reasons, accepted ones not implemented yet. */
   memory?: (input: { state: EditorialRunState; snapshot: BookSnapshot; role: EditorialRole }) => Promise<string>;
+}
+
+/** A text at each tier of the context ladder (see `PROMPT_TIERS`). */
+export type TierText = Record<PromptTier, string>;
+
+/**
+ * The material of a step at each tier of the context ladder. `extended` is the material as it always was (plus the extended book memory); `compact` keeps the scope in full and lets the book memory say
+ * the rest (it replaces the canon and the summaries it already holds); `minimal` is the compact memory trimmed and the scope alone. The memory is read through its views: an agent with the author's
+ * access gets `author`, the others `threshold` up to the scope's chapter, and a reader of a first reading the chapters before it: no secret is told before its threshold, in any tier.
+ */
+export interface EditorialMaterialTiers {
+  /** The context of the scope (`scopeText` at `extended`). */
+  scope: TierText;
+  /** The secrets with their thresholds (`secretsText` at `extended`), for the agents with author access. */
+  secrets: TierText;
+  canonPublic: TierText;
+  canonAuthor: TierText;
+  /** What a first reader has read before the version (`readerStory` at `extended`): at the smaller tiers the book memory as the chapters before the scope make it. */
+  readerStory: TierText;
+  /** The book memory by access: `author` (what is true now), `threshold` (what a reader of the scope's chapter may know), `reader` (what a first reader has read before the scope). Empty when the book has none. */
+  memory: { author: TierText; threshold: TierText; reader: TierText };
+  /** The book has a memory: it replaces the canon and the summaries at the smaller tiers. */
+  hasMemory: boolean;
 }
 
 export interface EditorialMaterial {
@@ -73,6 +98,8 @@ export interface EditorialMaterial {
   scopeText: string;
   /** The story up to the scope only (what a first reader may know). */
   readerStory: string;
+  /** The same material at each tier of the context ladder. */
+  tiers: EditorialMaterialTiers;
   /** The base version, when the scope has content. */
   base?: EditorialPayload;
   /** The rejected ideas of the book (the journal of the room), so that no agent proposes them again. */
@@ -100,6 +127,22 @@ export interface EditorialMaterial {
 }
 
 const SCOPE_TEXT_MAX = 40_000;
+const COMPACT_SYNOPSIS_CHARS = 10_000;
+const MINIMAL_SYNOPSIS_CHARS = 3_000;
+const COMPACT_STORY_CHARS = 4_000;
+const MINIMAL_STORY_CHARS = 1_500;
+/** The compact memory of the minimal tier: about 400 tokens. */
+const MINIMAL_MEMORY_CHARS = 1_500;
+const COMPACT_CANON_CHARS = 6_000;
+const MINIMAL_CANON_CHARS = 2_000;
+
+/** The last part of a text, from the start of a line, so that it fits `max` characters. */
+function tailText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const tail = text.slice(text.length - max);
+  const newline = tail.indexOf("\n");
+  return newline >= 0 && newline < max / 2 ? tail.slice(newline + 1) : tail;
+}
 const READER_STORY_MAX = 12_000;
 
 async function readMany(store: BookStore, paths: string[]): Promise<Array<{ path: string; content: string; hash: string }>> {
@@ -126,14 +169,32 @@ function entryText(entry: OutlineChapterEntry, full: boolean): string {
   return full ? `Chapter ${entry.number}: ${entry.title}\n${entry.body}${design ? `\n${design}` : ""}` : `Chapter ${entry.number}: ${entry.title} — ${entry.body.split("\n")[0]}`;
 }
 
-function outlineText(outline: ParsedOutline, around?: number): string {
+function outlineText(outline: ParsedOutline, around?: number, options: { max?: number; neighbours?: number; others?: "line" | "title" | "none"; description?: number } = {}): string {
   const lines: string[] = [];
-  if (outline.book?.body) lines.push(`THE BOOK (description): ${outline.book.body}`);
+  const near = options.neighbours ?? 1;
+  const description = options.description ?? Number.POSITIVE_INFINITY;
+  if (outline.book?.body && description > 0) lines.push(`THE BOOK (description): ${truncate(outline.book.body, description)}`);
   for (const entry of outline.chapters) {
-    const near = around === undefined || Math.abs(entry.number - around) <= 1;
-    lines.push(entryText(entry, near));
+    if (around === undefined || Math.abs(entry.number - around) <= near) lines.push(entryText(entry, true));
+    else if (options.others === "none") continue;
+    else if (options.others === "title") lines.push(`Chapter ${entry.number}: ${entry.title}`);
+    else lines.push(entryText(entry, false));
   }
-  return truncate(lines.join("\n\n"), SCOPE_TEXT_MAX);
+  return truncate(lines.join("\n\n"), options.max ?? SCOPE_TEXT_MAX);
+}
+
+/** The text cut to its first lines (never in the middle of one) so that it fits `max` characters. */
+export function trimBlock(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const lines = text.split("\n");
+  const kept: string[] = [];
+  let size = 0;
+  for (const line of lines) {
+    if (size + line.length + 1 > max) break;
+    kept.push(line);
+    size += line.length + 1;
+  }
+  return kept.length ? kept.join("\n") : truncate(text, max);
 }
 
 async function chapterScenes(store: BookStore, chapter: ChapterInfo): Promise<ProsePayload> {
@@ -145,11 +206,18 @@ async function chapterScenes(store: BookStore, chapter: ChapterInfo): Promise<Pr
   };
 }
 
-async function summariesBefore(store: BookStore, snapshot: BookSnapshot, before: number | undefined): Promise<string> {
+/** The summary of each chapter before `before` (all when it is not said), as the Writing keeps them: what the story says up to there. */
+async function chapterSummaries(store: BookStore, snapshot: BookSnapshot, before: number | undefined): Promise<Array<{ number: number; title: string; text: string }>> {
   const chapters = snapshot.chapters.filter((chapter) => before === undefined || chapter.number < before);
   const resumes = await readMany(store, chapters.map((chapter) => `resumes/chapters/${chapter.slug}.md`));
   const byPath = new Map(resumes.map((file) => [file.path, parseMarkdown(file.content).body.trim()]));
-  return truncate(chapters.map((chapter) => `Chapter ${chapter.number}: ${chapter.title}\n${byPath.get(`resumes/chapters/${chapter.slug}.md`) || chapter.summary || ""}`.trim()).join("\n\n"), READER_STORY_MAX);
+  return chapters.map((chapter) => ({ number: chapter.number, title: chapter.title, text: byPath.get(`resumes/chapters/${chapter.slug}.md`) || chapter.summary || "" }));
+}
+
+const summaryLine = (entry: { number: number; title: string; text: string }) => `Chapter ${entry.number}: ${entry.title}\n${entry.text}`.trim();
+
+async function summariesBefore(store: BookStore, snapshot: BookSnapshot, before: number | undefined): Promise<string> {
+  return truncate((await chapterSummaries(store, snapshot, before)).map(summaryLine).join("\n\n"), READER_STORY_MAX);
 }
 
 /** The base version of the scope: what exists now (the description, the Synopsis, the design of a chapter, its scenes' plan, its prose). */
@@ -305,30 +373,94 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
   const hypothesis = assumed.size && !planned
     ? `HYPOTHESIS — DRAFTS OF THE SYNOPSIS NOT ADOPTED YET (work from them; the author may still reject them):\n${[...assumed.entries()].map(([chapterNumber, item]) => `- Chapter ${chapterNumber}: ${item.title} — ${truncate(item.body, 600)}`).join("\n")}`
     : "";
+  // The book memory through its views (see `EditorialMaterialTiers`): the author's, a reader's of the scope's chapter, and a first reader's up to the chapter before it.
+  const lastWritten = snapshot.chapters.reduce((most, item) => Math.max(most, item.number), 0);
+  const thresholdAt = number ?? lastWritten;
+  const readerAt = number !== undefined ? Math.max(0, number - 1) : lastWritten;
+  const memoryAt = (view: "author" | { threshold: number }) => Promise.all([bookMemoryBlock(store, { view, size: "compact", language }), bookMemoryBlock(store, { view, size: "extended", language })]);
+  const [authorMemory, thresholdMemory] = await Promise.all([memoryAt("author"), memoryAt({ threshold: thresholdAt })]);
+  const readerMemory = readerAt === thresholdAt ? thresholdMemory : await memoryAt({ threshold: readerAt });
+  const hasMemory = Boolean(authorMemory[0] || authorMemory[1]);
+  const memoryTiers = ([compact, extended]: [string, string]): TierText => ({ extended: extended || compact, compact: compact || trimBlock(extended, 4000), minimal: trimBlock(compact || extended, MINIMAL_MEMORY_CHARS) });
   let scopeText: string;
+  let scopeTiers: TierText;
   let readerStory = "";
+  let readerStoryTiers: TierText;
+  /** The story before the scope at each tier: all of it, the last chapters (the book memory says the rest), or nothing more than the memory says. */
+  const storyTiers = (summaries: Array<{ number: number; title: string; text: string }>, full: string, memory: TierText): TierText => hasMemory
+    ? { extended: full, compact: [memory.compact, tailText(summaries.slice(-2).map(summaryLine).join("\n\n"), COMPACT_STORY_CHARS)].filter(Boolean).join("\n\n"), minimal: memory.minimal }
+    : { extended: full, compact: tailText(full, COMPACT_STORY_CHARS), minimal: tailText(full, MINIMAL_STORY_CHARS) };
   if (preset.payload === "prose" || preset.payload === "resolution") {
-    readerStory = await summariesBefore(store, snapshot, number);
-    scopeText = [readerStory ? `THE STORY BEFORE THIS CHAPTER:\n${readerStory}` : "", planEntry ? `${planned ? "THE PLAN OF THIS CHAPTER — A HYPOTHESIS (a draft of the Synopsis the author has not adopted yet: work from it; it may still be rejected)" : "THE PLAN OF THIS CHAPTER (the Synopsis)"}:\n${entryText(planEntry, true)}` : "", writing?.text ?? ""].filter(Boolean).join("\n\n");
+    const summaries = await chapterSummaries(store, snapshot, number);
+    readerStory = truncate(summaries.map(summaryLine).join("\n\n"), READER_STORY_MAX);
+    readerStoryTiers = storyTiers(summaries, readerStory, memoryTiers(readerMemory));
+    const plan = planEntry ? `${planned ? "THE PLAN OF THIS CHAPTER — A HYPOTHESIS (a draft of the Synopsis the author has not adopted yet: work from it; it may still be rejected)" : "THE PLAN OF THIS CHAPTER (the Synopsis)"}:\n${entryText(planEntry, true)}` : "";
+    const ofTier = (story: string) => [story ? `THE STORY BEFORE THIS CHAPTER:\n${story}` : "", plan, writing?.text ?? ""].filter(Boolean).join("\n\n");
+    const authorStory = storyTiers(summaries, readerStory, memoryTiers(authorMemory));
+    scopeTiers = { extended: ofTier(readerStory), compact: ofTier(hasMemory ? tailText(summaries.slice(-2).map(summaryLine).join("\n\n"), COMPACT_STORY_CHARS) : authorStory.compact), minimal: ofTier(hasMemory ? "" : authorStory.minimal) };
+    scopeText = scopeTiers.extended;
   } else if (preset.readersRead === "summaries") {
-    scopeText = `THE BOOK, CHAPTER BY CHAPTER:\n${await summariesBefore(store, snapshot, undefined)}`;
+    const summaries = await chapterSummaries(store, snapshot, undefined);
+    const whole = truncate(summaries.map(summaryLine).join("\n\n"), READER_STORY_MAX);
+    scopeText = `THE BOOK, CHAPTER BY CHAPTER:\n${whole}`;
     readerStory = scopeText;
+    const bookTier = (lines: string[], max: number) => `THE BOOK, CHAPTER BY CHAPTER:\n${truncate(lines.join("\n\n"), max)}`;
+    scopeTiers = {
+      extended: scopeText,
+      compact: bookTier(summaries.map((entry) => summaryLine({ ...entry, text: truncate(entry.text, 300) })), 8_000),
+      minimal: bookTier(summaries.map((entry) => `Chapter ${entry.number}: ${entry.title} — ${truncate(entry.text.split("\n")[0] ?? "", 120)}`), 3_000),
+    };
+    readerStoryTiers = scopeTiers;
   } else if (preset.payload === "script") {
     // A Scripting run: the Synopsis around the chapter, the story before it (what its readers have read), its entry whole, its scenes, the Script syntax.
-    readerStory = await summariesBefore(store, snapshot, number);
-    scopeText = [outline.chapters.length || outline.book?.body ? `THE SYNOPSIS:\n${outlineText(outline, number)}` : "", readerStory ? `THE STORY BEFORE THIS CHAPTER:\n${readerStory}` : "", await scriptScopeText(store, config, { snapshot, outline }, number)].filter(Boolean).join("\n\n");
+    const summaries = await chapterSummaries(store, snapshot, number);
+    readerStory = truncate(summaries.map(summaryLine).join("\n\n"), READER_STORY_MAX);
+    readerStoryTiers = storyTiers(summaries, readerStory, memoryTiers(readerMemory));
+    const scripts = await scriptScopeText(store, config, { snapshot, outline }, number);
+    const hasOutline = outline.chapters.length > 0 || Boolean(outline.book?.body);
+    const authorStory = storyTiers(summaries, readerStory, memoryTiers(authorMemory));
+    const ofTier = (synopsis: string, story: string) => [hasOutline ? `THE SYNOPSIS:\n${synopsis}` : "", story ? `THE STORY BEFORE THIS CHAPTER:\n${story}` : "", scripts].filter(Boolean).join("\n\n");
+    scopeTiers = {
+      extended: ofTier(outlineText(outline, number), readerStory),
+      compact: ofTier(outlineText(outline, number, { max: COMPACT_SYNOPSIS_CHARS, others: "line" }), hasMemory ? tailText(summaries.slice(-2).map(summaryLine).join("\n\n"), COMPACT_STORY_CHARS) : authorStory.compact),
+      minimal: ofTier(outlineText(outline, number, { max: MINIMAL_SYNOPSIS_CHARS, neighbours: 0, others: "none", description: 600 }), hasMemory ? "" : authorStory.minimal),
+    };
+    scopeText = scopeTiers.extended;
   } else {
-    scopeText = outline.chapters.length || outline.book?.body ? `THE SYNOPSIS:\n${outlineText(outline, number)}` : "";
+    const hasOutline = outline.chapters.length > 0 || Boolean(outline.book?.body);
+    scopeTiers = {
+      extended: hasOutline ? `THE SYNOPSIS:\n${outlineText(outline, number)}` : "",
+      compact: hasOutline ? `THE SYNOPSIS:\n${outlineText(outline, number, { max: COMPACT_SYNOPSIS_CHARS, others: "line" })}` : "",
+      minimal: hasOutline ? `THE SYNOPSIS:\n${outlineText(outline, number, { max: MINIMAL_SYNOPSIS_CHARS, neighbours: number === undefined ? 1 : 0, others: number === undefined ? "title" : "none", description: 600 })}` : "",
+    };
+    scopeText = scopeTiers.extended;
+    readerStoryTiers = { extended: "", compact: "", minimal: "" };
   }
   // A chapter not written yet whose author wrote its draft: the draft is the version the run starts from (its proposal gives the chapter its first final).
   const base = (await baseOf(store, config, snapshot, outline, chapter, entry)) ?? (!chapter && prosePreset === "prose" ? writing?.draftBase : undefined);
-  if (hypothesis) scopeText = `${scopeText}\n\n${hypothesis}`;
+  if (hypothesis) {
+    scopeText = `${scopeText}\n\n${hypothesis}`;
+    scopeTiers = { extended: scopeText, compact: `${scopeTiers.compact}\n\n${hypothesis}`, minimal: `${scopeTiers.minimal}\n\n${hypothesis}` };
+  }
   // The author's persistent instructions for the unit of the run (§10): read strictly, as the decisions are (a file that cannot be read is a refusal).
   const instructionTarget = instructionTargetOfRun(config, {
     ...((entry && entryUid(entry)) || chapter?.uid ? { chapterUid: (entry && entryUid(entry)) || chapter?.uid } : {}),
     ...(chapter ? { chapterSlug: chapter.slug, scenes: chapter.paragraphs.map((paragraph) => ({ ...(paragraph.uid ? { uid: paragraph.uid } : {}), key: `${chapter.slug}#${paragraph.slug}` })) } : {}),
   });
   const instructionsText = instructionsBlock(instructionsFor(requireInstructions(await readText(store, INSTRUCTIONS_FILE), language), instructionTarget));
+  const canonPublic = canonManifest(snapshot, { includeSecrets: false });
+  const canonAuthor = canonManifest(snapshot, { includeSecrets: true });
+  const secretsText = await secretRules(store, snapshot, number);
+  const canonTiers = (full: string): TierText => ({ extended: full, compact: hasMemory ? "" : truncate(full, COMPACT_CANON_CHARS), minimal: hasMemory ? "" : truncate(full, MINIMAL_CANON_CHARS) });
+  const tiers: EditorialMaterialTiers = {
+    scope: scopeTiers,
+    secrets: { extended: secretsText, compact: secretsText ? await secretRules(store, snapshot, number, 250, { maxChars: 4_000 }) : "", minimal: secretsText ? await secretRules(store, snapshot, number, 120, { maxChars: 1_500 }) : "" },
+    canonPublic: canonTiers(canonPublic),
+    canonAuthor: canonTiers(canonAuthor),
+    readerStory: readerStoryTiers,
+    memory: { author: memoryTiers(authorMemory), threshold: memoryTiers(thresholdMemory), reader: memoryTiers(readerMemory) },
+    hasMemory,
+  };
   return {
     snapshot,
     outline,
@@ -339,11 +471,12 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     freedom: visionFreedom(vision, language),
     decisionsText: decisionsBlock(decisions, undefined, { skipMirrored: true }),
     instructionsText,
-    canonPublic: canonManifest(snapshot, { includeSecrets: false }),
-    canonAuthor: canonManifest(snapshot, { includeSecrets: true }),
-    secretsText: await secretRules(store, snapshot, number),
+    canonPublic,
+    canonAuthor,
+    secretsText,
     scopeText,
     readerStory,
+    tiers,
     ...(base ? { base } : {}),
     rejected: rejectedIdeas(parseIdeasJournal(journal), 30),
     ...(await humanInputs(store, config, chapter)),

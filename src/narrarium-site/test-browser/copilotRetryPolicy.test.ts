@@ -147,20 +147,6 @@ describe("B53: the policy of the AI settings and of each integration", () => {
     expect(hostsOf(fake)).toEqual(["a", "b"]);
   });
 
-  it("the fallback is asked with its own policy: one retry two seconds later, while the primary inherits none", async () => {
-    const a = compatible("a");
-    const b = compatible("b", [chatModel("model-b")], { retryPolicy: { retries: 1, waitMs: 2_000 } });
-    const fromB = flaky(1, () => failReply(502, "Bad gateway"), speak("From b."));
-    const fake = provide([a, b], (call) => (isA(call) ? overloaded() : fromB(call)));
-
-    const run = outcome(completeTextRouted(routeOf("copilot", [a, b], { aiRetryPolicy: { retries: 0 } }), MESSAGES, "copilot", { accountScope: null }));
-    await vi.advanceTimersByTimeAsync(1_999);
-    expect(hostsOf(fake)).toEqual(["a", "b"]);
-    await vi.advanceTimersByTimeAsync(1);
-
-    expect((await run).value).toBe("From b.");
-    expect(hostsOf(fake)).toEqual(["a", "b", "b"]);
-  });
 });
 
 describe("B55: what is not of the moment is never asked again, and a Stop ends a wait at once", () => {
@@ -223,36 +209,7 @@ describe("B54: what the provider says about when to come back, and the routing t
     expect(fake.calls).toHaveLength(2);
   });
 
-  it("is not waited for when it would end after the routing time: the next candidate is asked at once", async () => {
-    const a = compatible("a");
-    const b = compatible("b");
-    const settings = routeOf("copilot", [a, b], { routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxTotalDurationMs: 60_000 } });
-    const fake = provide([a, b], (call) => (isA(call) ? failReply(503, "Busy", { "retry-after": "120" }) : speak("From b.")(call)));
 
-    const run = outcome(completeTextRouted(settings, MESSAGES, "copilot", { accountScope: null }));
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect((await run).value).toBe("From b.");
-    expect(hostsOf(fake)).toEqual(["a", "b"]);
-  });
-
-  it("no retry starts after the routing time: a slow failure leaves no time to ask again", async () => {
-    const a = compatible("a", [chatModel("model-a")], { requestTimeoutMs: 30_000 });
-    const settings = routeOf("copilot", [a], { routingExecution: { ...DEFAULT_SETTINGS.routingExecution, maxTotalDurationMs: 40_000 } });
-    const fake = provide([a], (call) => hang(call.signal));
-
-    const run = outcome(completeTextRouted(settings, MESSAGES, "copilot", { accountScope: null }));
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(fake.calls, "the first request ran for its own deadline").toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(WAIT);
-    expect(fake.calls, "a retry five seconds later still fits the forty seconds").toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(10_000);
-    const { error } = await run;
-    await vi.advanceTimersByTimeAsync(60_000);
-
-    expect(error.message).toMatch(/routing time|did not start answering/);
-    expect(fake.calls, "the retry ran for the time that was left, and no third started").toHaveLength(2);
-  });
 });
 
 describe("a reply that was already streaming when the connection was lost", () => {

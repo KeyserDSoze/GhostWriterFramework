@@ -1,9 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { forgetRaise, restoredLimits, type RoutingLimitKey } from "@/assistant/routingLimitRaise";
-import { formatDateTime, formatWhole } from "@/autopilot/format";
+import { formatWhole } from "@/autopilot/format";
 import { DEFAULT_MAX_INPUT_TOKENS } from "@/assistant/promptBudget";
-import { formatMoney } from "@/costs/money";
 import { useTranslation } from "react-i18next";
 import "@/i18n/pwaUpdate";
 import { ArrowRight, Bot, Smartphone, ChevronRight, Cloud, CloudOff, Coins, Download, Gauge, Github, Highlighter, Loader2, Mic, Palette, Plug, Plus, Route, Search, Server, Trash2, Volume2, Wand2 } from "lucide-react";
@@ -22,6 +20,7 @@ import { cachedModelKey, modelsThatCached } from "@/costs/cacheModel";
 import { useCostsStore } from "@/costs/costsStore";
 import { usageRows } from "@/costs/legacyCosts";
 import { NoThinkingWithToolsField } from "@/components/settings/NoThinkingWithToolsField";
+import { LearnedContextTiersField } from "@/components/settings/LearnedContextTiersField";
 import { WebAccessField } from "@/components/settings/WebAccessField";
 import { ReasoningParameterField } from "@/components/settings/ReasoningParameterField";
 import { EndpointTools } from "@/components/settings/endpoint/EndpointTools";
@@ -35,7 +34,7 @@ import { fetchGitHubModelsCatalog, type GitHubCatalogModel } from "@/github/gith
 import { fetchOpenAICompatibleModels, type OpenAICompatibleModel } from "@/ai/openaiModelsCatalog";
 import { useSettings } from "@/drive/useSettings";
 import { useSettingsStore } from "@/store/settingsStore";
-import { CHAT_CAPABILITIES, DEFAULT_SETTINGS, type AIIntegration, type AIProviderType, type AppSettings, type AutoSyncMode, type ChatCapability, type ChatModel } from "@/types/settings";
+import { CHAT_CAPABILITIES, type AIIntegration, type AIProviderType, type AppSettings, type AutoSyncMode, type ChatCapability, type ChatModel } from "@/types/settings";
 import { defaultAutoSyncMode } from "@/branches/memory";
 import "@/i18n/branches";
 import { reconcileTaskRouting, routingIssues } from "@/assistant/router";
@@ -43,11 +42,9 @@ import { DeepSearchSettingsBody } from "@/components/settings/DeepSearchSettings
 import { CopilotToolsSettingsBody } from "@/components/settings/CopilotToolsSettingsBody";
 import { ContextCompactionSettingsBody } from "@/components/settings/ContextCompactionSettings";
 import { useNavigationHistoryStore } from "@/store/navigationHistoryStore";
-import { clearFallbackAcknowledgements } from "@/assistant/fallbackDisclosure";
 import { RouterRunNote } from "@/components/settings/router/RouterRunNote";
 import { RouterSections } from "@/components/settings/router/RouterSections";
-import { RetryPolicySettings } from "@/components/settings/router/RetryPolicySettings";
-import { IntegrationRetryFields } from "@/components/settings/IntegrationRetryFields";
+import { RouterPolicySettings } from "@/components/settings/router/RouterPolicySettings";
 import { ToolsOnlyField } from "@/components/settings/router/ToolsOnlyField";
 import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { CostCurrencyField } from "@/components/settings/CostCurrencyField";
@@ -619,10 +616,6 @@ function IntegrationEditor({ integration, onChange, onRemove, credentialsDisable
   const usesEndpoint = integration.provider !== "m365_copilot" && !isGithub;
   const usesMedia = integration.provider !== "m365_copilot" && !isGithub;
   const unit = usePriceUnit();
-  // The retry policy of the AI Router, which the integration inherits unless it has its own.
-  const aiRetryPolicy = useSettingsStore((store) => store.settings.aiRetryPolicy);
-  const routingExecution = useSettingsStore((store) => store.settings.routingExecution);
-  const retrySettings = useMemo(() => ({ aiRetryPolicy, routingExecution }), [aiRetryPolicy, routingExecution]);
 
   return (
     <div className="rounded-2xl border bg-card p-4">
@@ -672,9 +665,6 @@ function IntegrationEditor({ integration, onChange, onRemove, credentialsDisable
         {integration.provider === "openai" && <EndpointTools integration={integration} onChange={onChange} disabled={credentialsDisabled} />}
         {integration.provider !== "m365_copilot" && (
           <IntegrationRequestFields integration={integration} onChange={onChange} />
-        )}
-        {integration.provider !== "m365_copilot" && (
-          <IntegrationRetryFields integration={integration} settings={retrySettings} onChange={onChange} />
         )}
         {usesMedia && (
           <>
@@ -930,6 +920,10 @@ function ChatModelsEditor({ integrationId, provider, apiVersion, endpoint, apiKe
               </div>
               <ReasoningParameterField model={model} hintId={`${id}-thinking-parameter-hint`} onChange={(reasoningParameter) => patchModel(model.id, { reasoningParameter })} />
               <NoThinkingWithToolsField model={model} hintId={`${id}-no-thinking-hint`} unused={protocolOf(model) === "responses"} onChange={(noThinkingWithTools) => patchModel(model.id, { noThinkingWithTools })} />
+              <LearnedContextTiersField model={model} onForget={(step) => {
+                const left = step === null ? [] : Object.entries(model.learnedContextTiers ?? {}).filter(([key]) => key !== step);
+                patchModel(model.id, { learnedContextTiers: left.length ? Object.fromEntries(left) : undefined });
+              }} />
               <WebAccessField model={model} onChange={(webAccess) => patchModel(model.id, { webAccess })} />
               <div data-prompt-caching-row className="grid gap-2 sm:col-span-3 sm:grid-cols-3">
                 <PromptCachingField model={model} cached={cachedModels.has(cachedModelKey(integrationId, model.name))} hintId={`${id}-caching-hint`} onChange={(promptCaching) => patchModel(model.id, { promptCaching })} />
@@ -1085,64 +1079,11 @@ function RoutingEmptyState() {
 }
 
 function TaskRoutingBody({ settings, patchSettings }: { settings: AppSettings; patchSettings: (patch: Partial<AppSettings>) => void }) {
-  const { t } = useTranslation();
-  const id = useId();
-  const execution = settings.routingExecution ?? DEFAULT_SETTINGS.routingExecution;
-  // A refusal of the Copilot or of the autopilot links here (`#routing-options`): the options open, come into view and take the focus, once per entry of the history.
-  const location = useLocation();
-  const options = useRef<HTMLDetailsElement>(null);
-  const followed = useRef("");
-  useEffect(() => {
-    const element = options.current;
-    if (!element || hashName(location.hash) !== "routing-options" || followed.current === location.key) return;
-    followed.current = location.key;
-    element.open = true;
-    element.scrollIntoView?.({ block: "center" });
-    element.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
-  }, [location.hash, location.key]);
-  const raisedFrom = execution.raisedFrom;
-  const limitValue = (key: RoutingLimitKey, value: number) => (key === "maxTokenAttempts" ? formatWhole(value) : formatMoney(value, settings.costCurrency || "USD"));
-  // A limit set by hand is the author's own again: what a refusal raised it from is forgotten.
-  const setLimit = (key: RoutingLimitKey, value: number) => patchSettings({ routingExecution: { ...forgetRaise(execution, key), [key]: value } });
-
   return (
     <div className="space-y-4">
       <RouterRunNote settings={settings} />
       <ToolsOnlyField settings={settings} patchSettings={patchSettings} />
-      <details ref={options} id="routing-options" className="rounded-lg border border-layer bg-card [&[open]>summary_.chev]:rotate-90">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-3 [&::-webkit-details-marker]:hidden">
-          <ChevronRight className="chev h-4 w-4 shrink-0 text-muted-foreground transition-transform" aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="text-sm font-medium">{t("routing.options.title")}</p>
-            <p className="text-xs text-muted-foreground">{t("routing.options.description")}</p>
-          </div>
-        </summary>
-        <div className="space-y-4 border-t border-layer p-3">
-          <div className="space-y-3 rounded-lg border bg-muted/10 p-3">
-            <div className="flex items-center justify-between gap-4">
-              <div><Label htmlFor={`${id}-boundary`}>{t("routing.sameBoundaryOnly")}</Label><p id={`${id}-boundary-hint`} className="text-xs text-muted-foreground">{t("routing.sameBoundaryOnlyHint")}</p></div>
-              <Switch id={`${id}-boundary`} aria-describedby={`${id}-boundary-hint`} checked={settings.fallbackDisclosure?.sameBoundaryOnly ?? false} onCheckedChange={(sameBoundaryOnly) => patchSettings({ fallbackDisclosure: { ...settings.fallbackDisclosure, sameBoundaryOnly } })} />
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <div><Label htmlFor={`${id}-acknowledge`}>{t("routing.requireAcknowledgement")}</Label><p id={`${id}-acknowledge-hint`} className="text-xs text-muted-foreground">{t("routing.requireAcknowledgementHint")}</p></div>
-              <Switch id={`${id}-acknowledge`} aria-describedby={`${id}-acknowledge-hint`} checked={settings.fallbackDisclosure?.requireAcknowledgement ?? false} onCheckedChange={(requireAcknowledgement) => { clearFallbackAcknowledgements(); patchSettings({ fallbackDisclosure: { ...settings.fallbackDisclosure, requireAcknowledgement } }); }} />
-            </div>
-          </div>
-          <div className="grid gap-3 rounded-lg border bg-muted/10 p-3 sm:grid-cols-2">
-            <TokenLimitField label={t("routing.maxCandidates")} value={execution.maxCandidates} onChange={(value) => patchSettings({ routingExecution: { ...execution, maxCandidates: Math.min(8, Math.max(1, value ?? 4)) } })} />
-            <TokenLimitField label={t("routing.maxTotalDuration")} value={execution.maxTotalDurationMs} onChange={(value) => patchSettings({ routingExecution: { ...execution, maxTotalDurationMs: Math.min(600_000, Math.max(1_000, value ?? 180_000)) } })} />
-            <TokenLimitField label={t("routing.maxTokenAttempts")} value={execution.maxTokenAttempts} onChange={(value) => setLimit("maxTokenAttempts", Math.min(2_000_000, Math.max(1_000, value ?? 200_000)))} />
-            <PriceField label={t("routing.maxEstimatedCost")} value={execution.maxEstimatedCost} onChange={(value) => setLimit("maxEstimatedCost", Math.min(1_000, Math.max(0.01, value ?? 5)))} />
-            {raisedFrom && (["maxTokenAttempts", "maxEstimatedCost"] as const).filter((key) => raisedFrom[key] !== undefined).map((key) => (
-              <p key={key} data-raised-limit={key} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
-                <span>{t(`routing.${key}`)}: {t("routing.raised.previous", { value: limitValue(key, raisedFrom[key]!), date: formatDateTime(raisedFrom.at) })}</span>
-                <Button type="button" size="sm" variant="outline" onClick={() => patchSettings({ routingExecution: restoredLimits(execution, key) })}>{t("routing.raised.restore", { value: limitValue(key, raisedFrom[key]!) })}</Button>
-              </p>
-            ))}
-          </div>
-          <RetryPolicySettings settings={settings} patchSettings={patchSettings} />
-        </div>
-      </details>
+      <RouterPolicySettings settings={settings} patchSettings={patchSettings} />
       <RouterSections settings={settings} patchSettings={patchSettings} />
     </div>
   );

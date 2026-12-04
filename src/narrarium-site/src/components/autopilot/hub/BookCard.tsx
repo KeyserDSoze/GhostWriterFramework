@@ -9,6 +9,8 @@ import { ProfileProblemsNotice, RunErrorNotice } from "@/components/autopilot/St
 import { CampaignChip, FrozenChangesChip, HostChip, ModelAnswering, ProgressBar } from "@/components/autopilot/band/parts";
 import { LastDone } from "@/components/autopilot/live/LastDone";
 import { StreamLines } from "@/components/autopilot/live/StreamLines";
+import { DotsStrip } from "@/components/autopilot/progress/ProgressDots";
+import { useProgressDots } from "@/autopilot/useProgressDots";
 import { ProgressRing } from "@/components/autopilot/hub/ProgressRing";
 import { budgetUse } from "@/autopilot/bandModel";
 import { isErrorKind } from "@/autopilot/errorModel";
@@ -96,6 +98,7 @@ export const BookCard = memo(function BookCard({ book }: { book: BookEntry }) {
   const state = view.snapshot?.state ?? null;
   const pending = !view.snapshot && !view.error;
   const failed = !view.snapshot && Boolean(view.error);
+  const dots = useProgressDots(book.id, { status: summary?.status });
   const hub = hubState(summary, state);
   const progress = chapterProgress(summary);
   const vote = lastVote(state);
@@ -147,6 +150,8 @@ export const BookCard = memo(function BookCard({ book }: { book: BookEntry }) {
       )}
 
       {view.snapshot && !state && <p className="text-sm text-muted-foreground">{t("autopilot.hub.neverStarted")}</p>}
+
+      {dots && <DotsStrip dots={dots} />}
 
       {summary && (stepRow || vote || use) && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">

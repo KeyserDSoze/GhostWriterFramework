@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   IDEAS_ARCHIVE_FILE,
@@ -109,7 +110,7 @@ async function read(book: LocalFirstBook, path: string): Promise<string | null> 
 }
 
 function show(book: LocalFirstBook, props: Partial<MemoryViewProps> = {}) {
-  return render(<MemoryView book={book.book} branch={book.branch} language="en" {...props} />);
+  return render(<MemoryRouter><MemoryView book={book.book} branch={book.branch} language="en" {...props} /></MemoryRouter>);
 }
 
 const item = (title: string): HTMLElement => screen.getByRole("heading", { level: 3, name: title }).closest("li") as HTMLElement;
@@ -132,6 +133,15 @@ afterEach(async () => {
 describe.each(["en", "it"] as const)("the editorial memory (%s)", (language) => {
   beforeEach(async () => {
     await act(async () => { await i18n.changeLanguage(language); });
+  });
+
+  it("names itself the decision register and links to the book memory, the state of the facts, which is another page", async () => {
+    const { book } = await seeded();
+    show(book);
+    await findItem("Cut the prologue");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(t("editorialMemory.title"));
+    expect(t("editorialMemory.title")).toBe(language === "en" ? "Decision register" : "Registro delle decisioni");
+    expect(screen.getByRole("link", { name: t("editorialMemory.bookMemoryLink") })).toHaveAttribute("href", `/app/books/${encodeURIComponent(book.book.id)}/memory`);
   });
 
   it("lists the ideas and findings of every agent with who gave them, when, in which run and round, what they are about, and their status in words", async () => {

@@ -178,7 +178,7 @@ describe("the filters and the totals of the dashboard", () => {
 
 describe("a book in the dashboard", () => {
   it("opens the settings of the book at a glance: GitHub, where it runs, its autopilot, its models, retry, resume, the calls kept, its budget", () => {
-    autopilot("book-1", { budgetLimit: 5, longRetry: { everyMinutes: 30, cycles: 3 } }, { cost: 2, currency: "USD" });
+    autopilot("book-1", { budgetLimit: 5 }, { cost: 2, currency: "USD" });
     renderCosts();
     const open = within(rowOf("The Glass Harbor")).getByRole("button", { name: "The Glass Harbor — settings" });
     expect(open).toHaveAttribute("aria-expanded", "false");
@@ -190,7 +190,6 @@ describe("a book in the dashboard", () => {
     expect(text).toContain("Runs in this browser");
     expect(text).toContain("Autopilot paused · publishes after every chapter");
     expect(text).toContain("Models gpt-5 (LlmProxy), free-model (int-2)");
-    expect(text).toContain("Retry later every 30 min, 3 times");
     expect(text).toContain("Resume after a restart on");
     expect(text).toContain("Calls kept on this device on");
     expect(text).toContain("Budget $5.00");

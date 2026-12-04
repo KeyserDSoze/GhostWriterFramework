@@ -322,7 +322,7 @@ const outlineEn = {
       studio: "Studio",
       studioHint: "Editorial runs, drafts and alternatives of the plan",
       network: "Narrative network",
-      memory: "Editorial memory",
+      memory: "Decision register",
       loading: "Loading…",
     },
     workflow: {
