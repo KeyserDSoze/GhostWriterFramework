@@ -392,6 +392,32 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         if (changes.length) await commitWithJournal(source, await asChangeSet(source, changes, `Synopsis: ${used.length} drafts used`, "author", used.map((item) => item.candidate.id)), `Synopsis: ${used.length} drafts used`, { by: "author", language, note: `Drafts used by the author: ${used.map(where).join(", ")}` });
         wrote = changes.length > 0;
         setResults([...used.map((item): BulkResult => ({ id: item.candidate.id, label: labelOf(item), outcome: "used" })), ...refused, ...skipped]);
+      } else if (current.action === "readers") {
+        // The readers of the panel read each draft next to its entry, one draft after the other (each reading is committed as it arrives); the Synopsis is not touched.
+        const read: BulkResult[] = [];
+        for (const item of current.run) {
+          const candidateId = item.candidate.id;
+          if (!host) {
+            read.push({ id: candidateId, label: labelOf(item), outcome: "failed" });
+            continue;
+          }
+          setVersionBusy((previous) => ({ ...previous, [candidateId]: "readers" }));
+          try {
+            const record = await runVersionReaders(host, { unit: versionUnitOf(item.candidate), a: { kind: "current" }, b: { kind: "candidate", id: candidateId }, by: "author" }, (event) => {
+              if (event.status === "started") say(candidateId, t("versionActions.progress.readers", { index: event.index + 1, total: event.total }));
+            });
+            setReaders((previous) => ({ ...previous, [candidateId]: record }));
+            if (record.status === "stale") read.push({ id: candidateId, label: labelOf(item), outcome: "failed", detail: t("versionActions.outcome.readersStale") });
+            else if (record.status === "failed") read.push({ id: candidateId, label: labelOf(item), outcome: "failed", detail: record.judgements.map((judgement) => judgement.error).filter(Boolean).join(" ") });
+            else read.push({ id: candidateId, label: labelOf(item), outcome: "judged", detail: t("compare.bulk.readersDetail", { draft: record.summary.preferred.b, current: record.summary.preferred.a, tie: record.summary.preferred.tie }) });
+          } catch (error) {
+            read.push({ id: candidateId, label: labelOf(item), outcome: "failed", detail: messageOf(error) });
+          } finally {
+            setVersionBusy((previous) => without(previous, candidateId));
+            setProgress((previous) => without(previous, candidateId));
+          }
+        }
+        setResults([...read, ...skipped]);
       } else {
         // One call of the Director a draft, in turn; nothing is applied until the author says so.
         const asked: BulkResult[] = [];
@@ -403,7 +429,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         }
         setResults([...asked, ...skipped]);
       }
-      if (current.action !== "director") setSelected(new Set());
+      if (current.action === "keep" || current.action === "use") setSelected(new Set());
     } catch (error) {
       // The commit of the series failed: nothing of it was written.
       const detail = error instanceof BookConflictError ? t("compare.outcome.conflict") : messageOf(error);

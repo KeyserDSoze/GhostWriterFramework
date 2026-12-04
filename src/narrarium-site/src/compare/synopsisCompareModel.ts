@@ -47,9 +47,12 @@ export type SynopsisFilter = (typeof SYNOPSIS_FILTERS)[number];
 export type DisabledReason = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "combineOp" | "gone" | "inputs";
 
 /** Why a draft of a selection is left out of a choice made for several. */
-export type BulkSkip = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "confirm" | "sameChapter";
+export type BulkSkip = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "confirm" | "sameChapter" | "noText" | "noEntry";
 
-export type BulkAction = "keep" | "use" | "director";
+export type BulkAction = "keep" | "use" | "director" | "readers";
+
+/** The readers asked for each draft when no one is named: the first enabled readers of the panel (the engine's `VERSION_READERS_DEFAULT`). */
+export const BULK_READERS_PER_DRAFT = 3;
 
 /** The actions a draft's card offers. */
 export type CardAction = "keep" | "use" | "director" | "combine";
@@ -341,6 +344,11 @@ function skipOf(action: BulkAction, item: SynopsisDraftItem, decisionsReadable: 
     default:
       break;
   }
+  // The readers judge what each version says: a deletion or a move has no text, and a draft with no entry beside it has nothing to be read against. Nothing is applied, so no lock matters.
+  if (action === "readers") {
+    if (item.candidate.op === "delete" || item.candidate.op === "move") return "noText";
+    return item.active ? null : "noEntry";
+  }
   if (action === "keep") return item.state === "kept_current" ? "kept" : null;
   if (action === "director" && item.state === "kept_current") return "kept";
   // Deleting or moving an entry is confirmed for that draft alone.
@@ -364,7 +372,7 @@ export function planBulk(action: BulkAction, selected: readonly SynopsisDraftIte
       chapters.add(item.group);
     }
   }
-  return { action, run, skipped, calls: action === "director" ? run.length : 0 };
+  return { action, run, skipped, calls: action === "director" ? run.length : action === "readers" ? run.length * BULK_READERS_PER_DRAFT : 0 };
 }
 
 // ─── What the choices write ─────────────────────────────────────────────────

@@ -69,7 +69,7 @@ Every comparison has the same bar, described in the guide *Compare and merge wit
 - **Ask the readers**, **Regenerate with a prompt** and **Merge with a prompt**.
 - **Show differences**, **History**, and **Compare again** for a draft the active entry has outgrown.
 
-**Show the drafts** filters them (**To choose**, **Adopted**, **Kept**, **Out of date**). **Select all the drafts shown** chooses for several at once.
+**Show the drafts** filters them (**To choose**, **Adopted**, **Kept**, **Out of date**). **Select all the drafts shown** chooses for several at once: **Keep current for the selected**, **Use the valid drafts for the selected**, **Let the Director choose for the selected** and **Ask the readers about the selected**. Each says first how many drafts it works on, which it leaves out and why, and how many AI calls it makes, and does nothing until you confirm; the readers read each draft blind next to its current entry and change nothing in the Synopsis, and what they said stays under each draft.
 
 A proposal of a chapter's prose waits in Writing and on the chapter's page: **Proposals for this chapter wait for your choice** compares it with the current text, scene by scene. You can then:
 

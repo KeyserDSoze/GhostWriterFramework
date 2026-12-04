@@ -69,7 +69,7 @@ Ogni confronto ha la stessa barra, descritta nella guida *Confrontare e unire co
 - **Chiedi il parere ai Lettori**, **Rigenera con un prompt** e **Unisci con un prompt**.
 - **Mostra le differenze**, **Cronologia** e **Confronta di nuovo**, per una bozza superata dalla voce attiva.
 
-**Mostra le bozze** le filtra (**Da scegliere**, **Adottate**, **Tenute**, **Superate**). **Seleziona tutte le bozze mostrate** permette di scegliere per più bozze insieme.
+**Mostra le bozze** le filtra (**Da scegliere**, **Adottate**, **Tenute**, **Superate**). **Seleziona tutte le bozze mostrate** permette di scegliere per più bozze insieme: **Tieni l'attuale per le selezionate**, **Usa le bozze valide tra le selezionate**, **Lascia scegliere al Direttore per le selezionate** e **Chiedi il parere ai Lettori sulle selezionate**. Ognuna dice prima su quante bozze lavora, quali lascia fuori e perché, e quante chiamate all'AI fa, e non fa nulla finché non confermi; i Lettori leggono ogni bozza alla cieca accanto alla sua voce attuale e non cambiano nulla nella Sinossi, e ciò che hanno detto resta sotto ogni bozza.
 
 Una proposta della prosa di un capitolo aspetta nella Scrittura e nella pagina del capitolo: **Proposte per questo capitolo aspettano la tua scelta** la confronta con il testo attuale, scena per scena. Puoi poi:
 

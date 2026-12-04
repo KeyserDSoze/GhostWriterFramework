@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.168.15",
+    "date": "2026-12-04",
+    "en": {
+      "title": "Ask the readers about several drafts at once",
+      "summary": "In the Studio, the bar for the selected drafts of the Synopsis can now ask the reader panel to read them all.",
+      "changes": [
+        "Studio › Drafts of the Synopsis: «Ask the readers about the selected» makes the readers of the book read each selected draft next to its current entry, blind, one draft after the other, as the button of a single draft does. It says first how many drafts it reads, which it leaves out and why (out of date, already in the Synopsis, deleting or moving an entry, no current entry to compare with), and how many AI calls it makes; nothing starts until you confirm.",
+        "Each reading is kept and shown under its draft, with the scores of both versions; the result list says, for every draft, how many readers preferred the draft, how many the current entry and how many were undecided, or why it could not be read. A draft that fails does not stop the others. The Synopsis does not change."
+      ]
+    },
+    "it": {
+      "title": "Il parere dei Lettori su più bozze insieme",
+      "summary": "Nello Studio, la barra delle bozze selezionate della Sinossi ora può chiedere al gruppo dei Lettori di leggerle tutte.",
+      "changes": [
+        "Studio › Bozze della Sinossi: «Chiedi il parere ai Lettori sulle selezionate» fa leggere ai Lettori del libro ogni bozza selezionata accanto alla sua voce attuale, alla cieca, una bozza dopo l'altra, come fa il pulsante di una bozza sola. Dice prima su quante bozze lavora, quali lascia fuori e perché (superate, già nella Sinossi, eliminano o spostano una voce, senza voce attuale da confrontare) e quante chiamate all'AI fa; non parte nulla finché non confermi.",
+        "Ogni lettura viene conservata e mostrata sotto la sua bozza, con i punteggi delle due versioni; l'elenco dei risultati dice, per ogni bozza, quanti lettori hanno preferito la bozza, quanti la voce attuale e quanti erano indecisi, oppure perché non si è potuta leggere. Una bozza che fallisce non ferma le altre. La Sinossi non cambia."
+      ]
+    }
+  },
+  {
     "version": "0.168.14",
     "date": "2026-12-03",
     "en": {
