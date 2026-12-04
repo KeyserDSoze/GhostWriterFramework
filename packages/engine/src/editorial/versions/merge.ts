@@ -8,7 +8,7 @@ import { sha256Hex } from "../../util/hash.js";
 import { isItalian, languageName, truncate } from "../../util/text.js";
 import { planWritingPromotion } from "../../writing/promote.js";
 import { createChangeSet, recordAppliedChangeSet, validateChangeSet } from "../changes/index.js";
-import { readSynopsisCandidate, synopsisCandidatePath, useDraftChanges } from "./synopsis.js";
+import { loadSynopsisCandidates, readSynopsisCandidate, synopsisCandidatePath, useDraftChanges } from "./synopsis.js";
 import { loadVersionBookContext, versionBrainstormerBlock, versionDirectorBlock, versionGhostwriterBlock, type VersionBookContext } from "./version-context.js";
 import { versionLevelAdapter, versionLevelAdapters, WHOLE_PART } from "./version-levels.js";
 import {
@@ -726,7 +726,7 @@ async function applyDelegated(run: MergeRun): Promise<void> {
     const active = (await run.adapter.base(store, record.unit)).current?.source as Parameters<typeof useDraftChanges>[1] | undefined;
     let changes: BookFileChange[];
     try {
-      changes = (await useDraftChanges(candidate, active ?? null, { by: "director", authorDelegated: true, now, language: record.language, files: await designFiles(store), rationale: record.validation?.rationale ?? "" })).changes;
+      changes = (await useDraftChanges(candidate, active ?? null, { by: "director", authorDelegated: true, now, language: record.language, files: await designFiles(store), candidates: await loadSynopsisCandidates(store), rationale: record.validation?.rationale ?? "" })).changes;
     } catch (error) {
       return refuse(error instanceof Error ? error.message : String(error));
     }

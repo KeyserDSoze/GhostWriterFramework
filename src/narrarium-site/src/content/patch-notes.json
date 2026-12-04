@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.168.19",
+    "date": "2026-12-04",
+    "en": {
+      "title": "A round that ends says so; every chapter gets the full design; «Use draft» keeps the version it replaces",
+      "summary": "The Autopilot page tells you the loop is finished and where to look; the launcher can design many chapters, one loop each; using a draft keeps the previous version as a draft.",
+      "changes": [
+        "Autopilot: when its editorial rounds are over, the page says «Round finished» instead of «Paused» — it stopped on purpose and is not waiting for a check on a step. The main button is «See the result in the Studio», which takes you to the drafts (the Studio scrolls to them and stays there while the page settles); «Resume the autopilot» is a secondary button that says what it does: it goes on with the plan of the book after you have decided. The card «Round finished: what now?» names the chapters of the finished rounds and how each ended, and lists the steps: look, decide, resume.",
+        "Studio › New editorial run: for the design of a chapter, its scenes, its Script or its prose you can choose «This chapter», «Some chapters» (tick them, select all, or a range) or «All the chapters»: one run starts for each chapter, one after the other, each with the full design (point of view, scenes, conflicts, contract, curve, dialogues, links, states). The estimate shows the total for all the chapters before you confirm. The Synopsis of the book makes the structure only, and the launcher says so with a «Design all the chapters instead» button.",
+        "Studio › Drafts of the Synopsis: when you use a draft — also a merge or a combination of yours, or the Director's choice — the entry it replaces stays in the list as «Version replaced by a draft», in the filter «Replaced versions»: compare it with the new entry, merge it, or use it to go back. It is not counted among the drafts waiting for your choice and the Director does not spend calls on it.",
+        "The step titles of «Last done» now say which chapter a finished editorial round was about, and the stop message names the chapters (engine 0.1.66, server 0.1.54)."
+      ]
+    },
+    "it": {
+      "title": "Un giro che finisce lo dice; ogni capitolo ha il progetto completo; «Usa la bozza» conserva la versione sostituita",
+      "summary": "La pagina Autopilot dice che il giro è finito e dove guardare; il lanciatore può progettare molti capitoli, un giro ciascuno; usare una bozza conserva la versione precedente come bozza.",
+      "changes": [
+        "Autopilot: quando i suoi giri editoriali sono finiti, la pagina dice «Giro finito» invece di «In pausa»: si è fermato di proposito e non aspetta un controllo su un passo. Il pulsante principale è «Guarda il risultato nello Studio», che ti porta alle bozze (lo Studio scorre fino a lì e ci resta mentre la pagina si assesta); «Riprendi l'autopilot» è un pulsante secondario che dice cosa fa: prosegue con il piano del libro dopo che hai deciso. La scheda «Giro finito: e adesso?» nomina i capitoli dei giri finiti e come è finito ciascuno, ed elenca i passi: guarda, decidi, riprendi.",
+        "Studio › Nuovo giro editoriale: per il progetto di un capitolo, le sue scene, il suo Script o la sua prosa puoi scegliere «Questo capitolo», «Alcuni capitoli» (li spunti, selezioni tutti, o un intervallo) o «Tutti i capitoli»: parte un giro per ogni capitolo, uno dopo l'altro, ognuno con il progetto completo (punto di vista, scene, conflitti, contratto, curva, dialoghi, collegamenti, stati). La stima mostra il totale per tutti i capitoli prima che tu confermi. La Sinossi del libro fa solo la struttura, e il lanciatore lo dice con un pulsante «Progetta invece tutti i capitoli».",
+        "Studio › Bozze della Sinossi: quando usi una bozza — anche un'unione o una combinazione tua, o la scelta del Direttore — la voce che viene sostituita resta nell'elenco come «Versione sostituita da una bozza», nel filtro «Versioni sostituite»: confrontala con la nuova voce, uniscila, o usala per tornare indietro. Non viene contata tra le bozze che aspettano la tua scelta e il Direttore non spende chiamate su di essa.",
+        "I titoli dei passi di «Ultime cose fatte» ora dicono su quale capitolo era un giro editoriale finito, e il messaggio di arresto nomina i capitoli (motore 0.1.66, server 0.1.54)."
+      ]
+    }
+  },
+  {
     "version": "0.168.18",
     "date": "2026-12-04",
     "en": {

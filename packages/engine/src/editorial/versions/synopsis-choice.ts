@@ -12,6 +12,7 @@ import {
   SYNOPSIS_CANDIDATES_DIRECTORY,
   keepCurrentChanges,
   listSynopsisCandidates,
+  loadSynopsisCandidates,
   readSynopsisCandidate,
   synopsisCandidatePath,
   synopsisCandidateState,
@@ -93,8 +94,8 @@ async function designFiles(store: BookStore): Promise<Array<{ path: string; cont
 }
 
 /** The locks a draft would contradict if it were used now (none when it cannot be used), and why it cannot when it cannot. */
-async function draftUse(candidate: SynopsisCandidate, active: SynopsisActiveEntry | null, input: { files: ReadonlyArray<{ path: string; content: string }>; outline: ParsedOutline; decisions: ReturnType<typeof readBibleDecisions>["value"]; language: string; now: Date; approveDelete?: boolean; rationale?: string; by?: "author" | "director"; authorDelegated?: boolean }): Promise<{ changes: BookFileChange[]; warnings: string[]; locks: DecisionConflict[] }> {
-  const used = await useDraftChanges(candidate, active, { by: input.by ?? "author", ...(input.authorDelegated ? { authorDelegated: true } : {}), now: input.now, language: input.language, files: input.files.map(({ path, content }) => ({ path, content })), outline: input.outline, ...(input.approveDelete ? { approveDelete: true } : {}), ...(input.rationale ? { rationale: input.rationale } : {}) });
+async function draftUse(candidate: SynopsisCandidate, active: SynopsisActiveEntry | null, input: { files: ReadonlyArray<{ path: string; content: string }>; outline: ParsedOutline; decisions: ReturnType<typeof readBibleDecisions>["value"]; language: string; now: Date; approveDelete?: boolean; rationale?: string; by?: "author" | "director"; authorDelegated?: boolean; candidates?: readonly SynopsisCandidate[] }): Promise<{ changes: BookFileChange[]; warnings: string[]; locks: DecisionConflict[] }> {
+  const used = await useDraftChanges(candidate, active, { by: input.by ?? "author", ...(input.authorDelegated ? { authorDelegated: true } : {}), ...(input.candidates ? { candidates: input.candidates } : {}), now: input.now, language: input.language, files: input.files.map(({ path, content }) => ({ path, content })), outline: input.outline, ...(input.approveDelete ? { approveDelete: true } : {}), ...(input.rationale ? { rationale: input.rationale } : {}) });
   const before = new Map(input.files.map((file) => [file.path, file.content]));
   const locks = decisionConflicts(used.changes.filter((change) => change.path.startsWith("outline/")).map((change) => ({ path: change.path, before: before.get(change.path) ?? null, after: change.content })), input.decisions);
   return { ...used, locks };
@@ -177,7 +178,7 @@ export async function chooseSynopsisDraft(ports: { store: BookStore; now: () => 
   }
   let use: Awaited<ReturnType<typeof draftUse>>;
   try {
-    use = await draftUse(candidate, active, { files, outline, decisions: decisions.value, language: ports.language, now, ...(request.decidedBy ? { by: request.decidedBy } : {}), ...(request.authorDelegated ? { authorDelegated: true } : {}), ...(request.approveDelete ? { approveDelete: true } : {}), ...(request.rationale ? { rationale: request.rationale } : {}) });
+    use = await draftUse(candidate, active, { files, outline, decisions: decisions.value, language: ports.language, now, candidates: await loadSynopsisCandidates(store), ...(request.decidedBy ? { by: request.decidedBy } : {}), ...(request.authorDelegated ? { authorDelegated: true } : {}), ...(request.approveDelete ? { approveDelete: true } : {}), ...(request.rationale ? { rationale: request.rationale } : {}) });
   } catch (error) {
     if (!(error instanceof EditorialVersionError)) throw error;
     const kind = error.code === "stale" || error.code === "applied" || error.code === "needs_approval" || error.code === "author_entry" ? error.code : "invalid";

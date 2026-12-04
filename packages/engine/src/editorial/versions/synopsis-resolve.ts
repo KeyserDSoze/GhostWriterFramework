@@ -5,6 +5,7 @@ import { askDirectorChoice } from "../finalize.js";
 import { editorialRunInstructions } from "../instructions/operations.js";
 import { chooseSynopsisDraft, listSynopsisDrafts, synopsisDraftUnit, type SynopsisDraftChoiceResult, type SynopsisDraftView } from "./synopsis-choice.js";
 import { mergeVersions } from "./merge.js";
+import { isPreviousVersion } from "./synopsis.js";
 
 /**
  * «Resolve the proposals»: what the author asks of the Director — or of the Director and the Brainstormer — for the drafts of the Synopsis that wait for a choice,
@@ -16,6 +17,7 @@ import { mergeVersions } from "./merge.js";
  *   needs work first), the Director and the Brainstormer make a new version from both (a creative merge: the Director instructs, the Brainstormer adds ideas, the
  *   Director validates), which the Director adopts only when it is valid, fresh and unlocked.
  *
+ * The versions a use replaced (origin `previous`, see `isPreviousVersion`) are not proposals: the Director never resolves them on its own (they are decided only when named in `candidateIds`).
  * Nothing is applied that the author's own choice would have refused: a locked decision, a frozen chapter and a deletion stay for the author, and are said.
  * Every outcome is one entry of the result, in the order of the drafts, and a draft that fails does not stop the next.
  */
@@ -38,7 +40,7 @@ export interface SynopsisResolved {
 
 export interface SynopsisResolveRequest {
   by: SynopsisResolveBy;
-  /** Only these drafts (`cand-…`); none: every draft still to choose. */
+  /** Only these drafts (`cand-…`); none: every proposal still to choose (never a version a use replaced: those are resolved only when named here). */
   candidateIds?: readonly string[];
 }
 
@@ -88,7 +90,7 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
   const say = (en: string, it: string) => (italian ? it : en);
   const listed = await listSynopsisDrafts(ports.store, { language: ports.language, now: ports.now() });
   const wanted = request.candidateIds ? new Set(request.candidateIds) : null;
-  const pending = listed.drafts.filter((view) => view.state === "pending" && (!wanted || wanted.has(view.candidate.id)));
+  const pending = listed.drafts.filter((view) => view.state === "pending" && (wanted ? wanted.has(view.candidate.id) : !isPreviousVersion(view.candidate)));
   const usage: { calls: number; cost: number; unknown: boolean } = { calls: 0, cost: 0, unknown: false };
   const counted: SynopsisResolvePorts["ai"] = async (call) => {
     ports.signal?.throwIfAborted();

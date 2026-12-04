@@ -243,8 +243,12 @@ describe("the choices of the author", () => {
     // The choice is a ChangeSet of the book: its record and the archive of what it replaced go with it, in the same commit.
     const record = changed.find((entry) => entry.startsWith("editorial/changes/"))!;
     const archive = changed.find((entry) => entry.startsWith("history/changesets/"))!;
-    expect(changed).toEqual([OUTLINE_CHANGES_FILE, outlineChapterPath(1), path, version, record, archive].sort());
+    // The entry it replaced is kept as a draft of its own, in the same commit (origin «previous»): see synopsisPreviousVersion.test.tsx.
+    const previous = changed.find((entry) => entry.startsWith("editorial/candidates/synopsis/") && entry !== path)!;
+    expect(previous).toBeDefined();
+    expect(changed).toEqual([OUTLINE_CHANGES_FILE, outlineChapterPath(1), path, previous, version, record, archive].sort());
     expect(store.commits).toHaveLength(1);
+    expect(readSynopsisCandidate(store.files.get(previous)).value).toMatchObject({ origin: "previous", status: "proposed", title: "Arrival", body: ACTIVE_BODY });
     const entry = parseMarkdown(store.files.get(outlineChapterPath(1))!);
     expect(entry.body).toBe(DRAFT_BODY);
     expect(entry.frontmatter).toMatchObject({ title: "Arrival by night", uid: "ch-arrival-01", summary: "The arrival, as the author wrote it.", origin: "author" });
@@ -375,6 +379,9 @@ describe("«Let the Director choose»", () => {
     expect(parseMarkdown(store.files.get(outlineChapterPath(1))!).body).toBe(DRAFT_BODY);
     expect(candidateIn(store, "cand-one")).toMatchObject({ status: "applied", choice: { action: "director", by: "director", rationale: "The draft sets the stakes on the first page." } });
     expect(ai.calls, "applying the recommendation asks the AI nothing more").toHaveLength(1);
+    // The entry the Director's choice replaced stays as a draft of its own (the previous version), to compare and use again.
+    const previous = await present(() => document.querySelector<HTMLElement>("[data-drafts-group='1'] [data-draft-origin='previous']"));
+    expect(candidateIn(store, previous.getAttribute("data-draft-candidate")!)).toMatchObject({ origin: "previous", status: "proposed", title: "Arrival", body: ACTIVE_BODY });
   });
 
   it("keeps the current entry when the Director chooses it, again only after the click", async () => {

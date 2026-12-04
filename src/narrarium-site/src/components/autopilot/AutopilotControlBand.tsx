@@ -12,7 +12,7 @@ import { isProfileProblemStop } from "@/autopilot/stopReason";
 import { useAutopilotControl, type AutopilotControl } from "@/autopilot/useAutopilotControl";
 import { useTextDetail } from "@/autopilot/useLiveText";
 import { AttemptNow } from "@/components/autopilot/band/Attempt";
-import { CampaignChip, CycleList, FrozenChangesChip, HostChip, PhaseList, PreviewLine, ProgressBars, SignalAge, StatusMessage, StatusPill, StepElapsed, StepNow } from "@/components/autopilot/band/parts";
+import { CampaignChip, CycleList, FrozenChangesChip, HostChip, NextStepLine, PhaseList, PreviewLine, ProgressBars, SignalAge, StatusMessage, StatusPill, StepElapsed, StepNow } from "@/components/autopilot/band/parts";
 import { CostLine } from "@/components/autopilot/costs/CostLine";
 import { CheckpointLine } from "@/components/autopilot/live/CheckpointLine";
 import { LastDone } from "@/components/autopilot/live/LastDone";
@@ -38,6 +38,8 @@ export interface BandModel {
   /** The run belongs to a device this client cannot command. */
   elsewhere: boolean;
   running: boolean;
+  /** The autopilot stopped on purpose because its editorial round is over (`editorialReady`) and no plan waits for the author first: the band says «Round finished» and what to do next. */
+  roundFinished: boolean;
   completed: boolean;
   cycle: ChapterCycle | null;
   currency: string | undefined;
@@ -82,6 +84,7 @@ export function useBandModel(bookId: string): BandModel | null {
     host: book?.autopilotHost === "server" ? "server" : "browser",
     elsewhere: control.running && !control.controllable,
     running: control.running,
+    roundFinished: !control.running && !awaitingPlan && editorialReady(state, status),
     completed: status === "completed",
     cycle,
     currency: summary.stats.currency ?? money.display,
@@ -129,7 +132,7 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
   const wrapper = useRef<HTMLDivElement>(null);
   useReserveSpace(wrapper, "--top-reserve", Boolean(model));
   if (!model) return null;
-  const { summary, status, running, completed } = model;
+  const { summary, status, running, completed, roundFinished } = model;
   const compact = variant === "compact";
   const full = variant === "full";
   // «Last done» is in the band where the band has room for it (beside the step, under the commands); elsewhere it is in the details of the Overview.
@@ -137,7 +140,7 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
 
   const statusRow = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-      <StatusPill status={status} />
+      <StatusPill status={status} roundFinished={roundFinished} />
       <HostLine model={model} />
       <FrozenChangesChip count={summary.frozenChanges} />
       <CampaignChip campaign={summary.campaign} spent={summary.stats} />
@@ -151,20 +154,20 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
         {compact ? (
           <div className="space-y-2 p-3">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <StatusPill status={status} />
+              <StatusPill status={status} roundFinished={roundFinished} />
               {summary.progress.chapters > 0 && <span className="text-xs font-medium tabular-nums text-muted-foreground">{t("autopilot.band.phases.chapters", { done: summary.progress.chaptersDone, total: summary.progress.chapters })}</span>}
               <FrozenChangesChip count={summary.frozenChanges} />
               <CampaignChip campaign={summary.campaign} spent={summary.stats} />
               {running && <StepElapsed bookId={bookId} className="ml-auto" />}
             </div>
-            {running ? <StepNow bookId={bookId} compact hideElapsed wait={model.wait} /> : model.message ? <StatusMessage compact>{model.message}</StatusMessage> : null}
+            {running ? <StepNow bookId={bookId} compact hideElapsed wait={model.wait} /> : roundFinished ? <NextStepLine compact /> : model.message ? <StatusMessage compact>{model.message}</StatusMessage> : null}
             <ProgressBars summary={summary} scenes={false} bare />
           </div>
         ) : (
           <div className={cn("gap-4 p-3 sm:p-4", full ? "grid grid-cols-[minmax(0,1fr)_auto]" : "space-y-3")}>
             <div className="min-w-0 space-y-3">
               {statusRow}
-              {running ? <StepNow bookId={bookId} showPreview={full} wait={model.wait} model={!full} /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null}
+              {running ? <StepNow bookId={bookId} showPreview={full} wait={model.wait} model={!full} /> : roundFinished ? <NextStepLine /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null}
               <ProgressBars summary={summary} />
               {full && summary.progress.chapters > 0 && <PhaseList summary={summary} />}
               {full && model.cycle && <CycleList cycle={model.cycle} />}

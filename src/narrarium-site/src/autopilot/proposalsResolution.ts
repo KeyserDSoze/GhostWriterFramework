@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { environmentSelectionPending, type AutopilotState, type AutopilotStatus, type ResolveProposalsStatus, type SynopsisResolveBy, type SynopsisResolved } from "narrarium-engine";
+import type { ResolveProposalsStatus, SynopsisResolveBy, SynopsisResolved } from "narrarium-engine";
 import i18n from "@/i18n";
 import { planningHref } from "@/autopilot/pageRoute";
 
@@ -15,14 +15,8 @@ export const RESOLVE_BY: readonly SynopsisResolveBy[] = ["director", "director-b
 /** The key of the texts of one way, by the name it has in the engine. */
 export const RESOLVE_KEY: Record<SynopsisResolveBy, "director" | "directorBrainstormer"> = { director: "director", "director-brainstormer": "directorBrainstormer" };
 
-/**
- * Whether the autopilot is paused because its editorial runs are over: the same state the planner stops on with `editorialReady` (an editorial part with no run left and no phase of a
- * selection to plan). Anything else that pauses the autopilot has its own words and is not this card's.
- */
-export function editorialReady(state: Pick<AutopilotState, "editorial"> | null | undefined, status: AutopilotStatus | undefined): boolean {
-  const editorial = state?.editorial;
-  return Boolean(editorial) && status === "paused" && editorial!.runs.length === 0 && !environmentSelectionPending(editorial!.selection);
-}
+// Whether the autopilot is paused because its editorial runs are over lives in `editorialRound`, which the launcher and the cards read without this store.
+export { editorialReady } from "@/autopilot/editorialRound";
 
 /** Why a resolution was not started: the autopilot works (or the server is already at it), or the personal server is older than the route. Its message is said in the words of the app. */
 export class ProposalsResolveError extends Error {

@@ -1,5 +1,5 @@
 import { BookConflictError, EditorialVersionError, recordAppliedChangeSet, type BookFileChange, type DecisionConflict, type SynopsisCandidate, type VersionComparisonRecord, type VersionMergeResult } from "narrarium-engine";
-import { draftAdoption, type SynopsisDraftItem, type SynopsisDraftsView } from "@/compare/synopsisCompareModel";
+import { draftAdoption, type AdoptionView, type SynopsisDraftItem } from "@/compare/synopsisCompareModel";
 import { asideInFavourOf } from "@/compare/draftPair";
 import { commitWithJournal } from "@/outline/outlineJournal";
 import type { OutlineSource } from "@/outline/outlineSource";
@@ -67,11 +67,11 @@ export async function asChangeSet(source: OutlineSource, changes: BookFileChange
 export type DraftUse = { kind: "locked"; locks: DecisionConflict[] } | { kind: "used"; warnings: string[] };
 
 /**
- * «Use draft» (the author's): the Synopsis and the Bible kept first as a version, the entry written from the draft and the draft applied, in one commit with its ChangeSet and its series of the
- * journal. The drafts given in `setAside` (the ones the author chose this one over) are set aside in favour of it in the same commit, those that can be; a locked decision writes nothing and
- * is handed back. Throws the engine's refusals (a stale draft, a deletion not approved) and `BookConflictError` when the book changed since the panel read it.
+ * «Use draft» (the author's): the Synopsis and the Bible kept first as a version, the entry written from the draft, the entry it replaced kept as a draft of its own (origin `previous`: the engine
+ * writes it, so every way of using a draft does) and the draft applied, in one commit with its ChangeSet and its series of the journal. The drafts given in `setAside` (the ones the author chose this
+ * one over) are set aside in favour of it in the same commit, those that can be; the previous version is never among them. A locked decision writes nothing and is handed back. Throws the engine's refusals (a stale draft, a deletion not approved) and `BookConflictError` when the book changed since the panel read it.
  */
-export async function useDraftCommit(source: OutlineSource, view: Pick<SynopsisDraftsView, "files" | "outline" | "decisions">, item: SynopsisDraftItem, options: { language: string; approveDelete?: boolean; setAside?: readonly SynopsisDraftItem[]; rationale?: string; now?: Date }): Promise<DraftUse> {
+export async function useDraftCommit(source: OutlineSource, view: AdoptionView, item: SynopsisDraftItem, options: { language: string; approveDelete?: boolean; setAside?: readonly SynopsisDraftItem[]; rationale?: string; now?: Date }): Promise<DraftUse> {
   const now = options.now ?? new Date();
   const adoption = await draftAdoption(item, view, { by: "author", now, language: options.language, ...(options.approveDelete ? { approveDelete: true } : {}) });
   if (adoption.locks.length) return { kind: "locked", locks: adoption.locks };

@@ -80,7 +80,10 @@ test("using the draft writes the entry from the candidate, keeping the keys and 
   const { candidate } = await candidateIn(store, active);
   const { changes, warnings } = await versions.useDraftChanges(candidate, active, { by: "author", now: LATER, language: "en", files: designFiles(store) });
   assert.deepEqual(warnings, []);
-  assert.deepEqual(changes.map((change) => change.path).sort(), ["editorial/candidates/synopsis/cand-a1b2c3d4e5f6.md", "history/design/2026-11-28T09-00-00-000Z-restore.json", "outline/chapters/003.md"]);
+  // The entry it replaces is kept as a draft of its own (origin previous) in the same changes: see synopsis-previous-version.test.mjs.
+  const previousPath = changes.map((change) => change.path).find((path) => path.startsWith("editorial/candidates/synopsis/") && !path.endsWith("cand-a1b2c3d4e5f6.md"));
+  assert.ok(previousPath, "the previous version is saved");
+  assert.deepEqual(changes.map((change) => change.path).filter((path) => path !== previousPath).sort(), ["editorial/candidates/synopsis/cand-a1b2c3d4e5f6.md", "history/design/2026-11-28T09-00-00-000Z-restore.json", "outline/chapters/003.md"]);
   const entry = changes.find((change) => change.path === "outline/chapters/003.md");
   assert.equal(entry.expectedHash, file.hash);
   const written = parseMarkdown(entry.content);

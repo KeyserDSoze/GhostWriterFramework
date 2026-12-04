@@ -63,6 +63,17 @@ import {
   type ScopeLabeler,
 } from "@/editorial/form";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
+import {
+  chapterBatchOffered,
+  chapterBatchRequests,
+  chapterBatchTargets,
+  chapterRange,
+  chosenBatchNumbers,
+  compactRanges,
+  consecutiveChapters,
+  withChapterDesignForAll,
+  type ChapterBatchMode,
+} from "@/editorial/chapterBatch";
 import { redoForm, redoRequests, summarizeLastLoop, type LastLoop, type RedoTarget } from "@/editorial/redoLoop";
 
 interface EditorialRunDialogBaseProps {
@@ -109,6 +120,11 @@ export interface EditorialRunDialogProps extends EditorialRunDialogBaseProps {
    * not start (it can be continued later); `error` without it: it could not be created.
    */
   onStart: (request: EditorialRunRequest) => Promise<{ problems?: string[]; error?: string; runId?: string }>;
+  /**
+   * Creates one run for each request (all with the settings of the form, the chapter the only difference) and has the autopilot carry them out one after the other: what «Some
+   * chapters» and «All the chapters» start for a preset that works on a chapter. The answer is the one of `onStartRedo`. Absent: the launcher works on one chapter at a time.
+   */
+  onStartMany?: (requests: EditorialRunRequest[]) => Promise<EditorialRedoResult>;
   redo?: undefined;
   onStartRedo?: undefined;
 }
@@ -120,12 +136,16 @@ export interface EditorialRedoDialogProps extends EditorialRunDialogBaseProps {
   onStartRedo: (requests: EditorialRunRequest[]) => Promise<EditorialRedoResult>;
   /** Not used in this mode. */
   onStart?: EditorialRunDialogProps["onStart"];
+  onStartMany?: undefined;
 }
 
 type Outcome = { kind: "created"; error: string; saved: number; total: number } | { kind: "notCreated"; error: string } | { kind: "refused"; problems: string[] } | null;
 
 /** The fields of the launcher a target fixes: in redo mode they have no section of their own, so what the engine says of them is said under the form. */
 const FIXED_BY_REDO: readonly EditorialFormField[] = ["preset", "scope", "versions"];
+
+/** What a button of the launcher needs to be reached by a finger: 44 px, and the compact size of the screen of a desk. */
+const TOUCH_BUTTON = "h-11 sm:h-9";
 
 const FIELD_CLASS = "h-11 w-full min-w-0 rounded-md border border-field bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:h-9";
 
@@ -141,6 +161,10 @@ function lowerFirst(text: string): string {
 function describedBy(...ids: Array<string | false | null | undefined>): string | undefined {
   const list = ids.filter(Boolean).join(" ");
   return list || undefined;
+}
+
+function toggleNumber(list: readonly number[], number: number, on: boolean): number[] {
+  return on ? [...list.filter((entry) => entry !== number), number] : list.filter((entry) => entry !== number);
 }
 
 function Problem({ id, text }: { id: string; text: string | null }) {
@@ -269,8 +293,12 @@ function Section({ legend, children, className }: { legend: string; children: Re
  * With `redo` the launcher is «Redo the loop» of the drafts of the Synopsis: it opens with the settings of the loop that made the draft (said at the top), with one round and
  * the result left as a draft, for the targets; the preset, the part of the book and the versions are the targets' and are not asked again, and every other setting can be changed
  * before it starts one run for each target (`onStartRedo`).
+ *
+ * A preset that works on a chapter and nothing else goes over «this chapter», «some chapters» or «all the chapters» (`onStartMany`): one run for each, all with the settings of the form,
+ * carried out one after the other. The estimate is of one run and, for several, said again for all of them before the start; the loop of the whole Synopsis says it makes the structure
+ * of the book and leads to the design of every chapter.
  */
-export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters, team, readers, language, saga, versions, auditors, prefill, onStart, redo, onStartRedo }: EditorialRunDialogProps | EditorialRedoDialogProps) {
+export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters, team, readers, language, saga, versions, auditors, prefill, onStart, onStartMany, redo, onStartRedo }: EditorialRunDialogProps | EditorialRedoDialogProps) {
   const { t, i18n } = useTranslation();
   const uid = useId();
   const money = useMoney();
@@ -281,10 +309,20 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [previewAt] = useState(() => new Date().toISOString());
+  const [chapterMode, setChapterMode] = useState<ChapterBatchMode>("one");
+  const [picked, setPicked] = useState<number[]>([]);
+  const [range, setRange] = useState({ from: "", to: "" });
+  const [switched, setSwitched] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const modeGroup = useRef<HTMLFieldSetElement | null>(null);
   useEffect(() => {
     if (!open) return;
     setForm(openingForm());
     setOutcome(null);
+    setChapterMode("one");
+    setPicked([]);
+    setRange({ from: "", to: "" });
+    setSwitched(false);
     // A new form each time the launcher opens; the room it offers is the one it was opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -303,7 +341,14 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   }, [t, lng]);
 
   const preset = editorialPreset(form.preset);
-  const request = useMemo(() => requestOf(form, context, labeler), [form, context, labeler]);
+  // Several chapters: the estimate is of one run, for the first chapter, and said again for all of them; the single start is the one a single chapter has.
+  const batchOffered = !redo && onStartMany !== undefined && chapterBatchOffered(form.preset, context);
+  const batchTargets = useMemo(() => chapterBatchTargets(form.preset, context), [form.preset, context]);
+  const batchMode: ChapterBatchMode = batchOffered ? chapterMode : "one";
+  const batching = batchMode !== "one";
+  const batchNumbers = useMemo(() => chosenBatchNumbers(batchMode, picked, batchTargets), [batchMode, picked, batchTargets]);
+  const previewForm = useMemo<EditorialRunForm>(() => (batching ? { ...form, scopeKind: "chapter", chapter: batchNumbers.length ? String(batchNumbers[0]) : "", scene: "", versions: [] } : form), [form, batching, batchNumbers]);
+  const request = useMemo(() => requestOf(previewForm, context, labeler), [previewForm, context, labeler]);
   const resolved = useMemo(() => resolveEditorialConfig({ request, runId: PREVIEW_RUN_ID, now: previewAt, createdBy: "author", ...(language ? { defaultLanguage: language } : {}) }), [request, previewAt, language]);
   const problems = useMemo(() => resolved.problems.map(classifyProblem), [resolved]);
   const problemWords = (problem: ReturnType<typeof classifyProblem>) => t(`editorialRuns.problems.${problem.key}`, problem.values);
@@ -337,27 +382,34 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const costRange = cost?.cost ? roundMoneyRange(cost.cost) : null;
   const redoTargets = redo?.targets ?? [];
   const redoCount = redoTargets.length;
-  const many = redoCount > 1;
-  const blocked = problems.length > 0 || (redo !== undefined && redoCount === 0);
+  const runCount = redo ? redoCount : batching ? batchNumbers.length : 1;
+  const many = runCount > 1;
+  const blocked = problems.length > 0 || (redo !== undefined && redoCount === 0) || (batching && batchNumbers.length === 0);
   const lastLoop = redo?.last ? summarizeLastLoop(redo.last.config) : null;
   const lastDate = redo?.last ? formatDateTime(redo.last.createdAt) : "";
   const everyTargetIsAnEntry = redoTargets.every((target) => target.kind === "entry");
   const redoContext = everyTargetIsAnEntry ? {} : { context: "mixed" };
-  // The estimate above is of one run: for several targets the calls and the money are said again multiplied, as the same estimate of each of them.
-  const redoTotal = many && estimate
+  // The estimate above is of one run: for several runs (the targets of a redo, the chapters of a loop for each chapter) the calls and the money are said again multiplied, as the same estimate of each of them.
+  const manyTotal = many && estimate
     ? t("editorialRuns.redo.many.line", {
-      count: redoCount,
+      count: runCount,
       ...redoContext,
       calls: estimate.min === estimate.max
-        ? t("editorialRuns.redo.many.callsExact", { count: estimate.max * redoCount })
-        : t("editorialRuns.redo.many.callsRange", { min: estimate.min * redoCount, max: estimate.max * redoCount }),
+        ? t("editorialRuns.redo.many.callsExact", { count: estimate.max * runCount })
+        : t("editorialRuns.redo.many.callsRange", { min: estimate.min * runCount, max: estimate.max * runCount }),
       cost: (() => {
-        const total = cost?.cost ? roundMoneyRange({ min: cost.cost.min * redoCount, max: cost.cost.max * redoCount }) : null;
+        const total = cost?.cost ? roundMoneyRange({ min: cost.cost.min * runCount, max: cost.cost.max * runCount }) : null;
         if (!total) return t("editorialRuns.redo.many.costUnknown");
         return total.min === total.max ? t("editorialRuns.redo.many.costAbout", { amount: moneyText(total.max) }) : t("editorialRuns.redo.many.costRange", { min: moneyText(total.min), max: moneyText(total.max) });
       })(),
     })
     : null;
+
+  // The budgets of the book are compared with what all the runs cost, and where the money would run out is said for chapters that follow one another.
+  const outlookCost = cost?.cost ? { min: cost.cost.min * Math.max(1, runCount), max: cost.cost.max * Math.max(1, runCount) } : null;
+  const batchRun = batching && many ? consecutiveChapters(batchNumbers) : null;
+  const batchKind = preset.payload === "chapter-design" || preset.payload === "scene-plan" ? "designed" as const : preset.payload === "prose" ? "written" as const : null;
+  const outlookChapters = batchRun && batchKind ? { first: batchRun.first, count: batchRun.count, kind: batchKind } : null;
 
   const kinds = availableScopeKinds(form.preset, context);
   const scopeKind = kinds.includes(form.scopeKind) ? form.scopeKind : kinds[0];
@@ -374,7 +426,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const comparable = form.preset === "version-comparison" ? versionChoices(context, request.scope.ref) : [];
   const auditorList = auditorChoices(form, context);
   // The notes of a chapter are those left on its prose: a planned chapter has none.
-  const notesChapter = scopeKind === "chapter" ? chosenChapter(form, context) : undefined;
+  const notesChapter = scopeKind === "chapter" && !batching ? chosenChapter(form, context) : undefined;
   const notesBlocked = Boolean(notesChapter && !notesChapter.written);
   const feedbackKeys = useRef(0);
   const addButton = useRef<HTMLButtonElement | null>(null);
@@ -396,7 +448,28 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
     setFocusFeedback("add");
   };
   const uiChapterLabel = (number: number, title: string) => (title.trim() ? t("editorialRuns.scopeLabel.chapter", { number, title }) : t("editorialRuns.scopeLabel.chapterUntitled", { number }));
-  const scopeProblem = problemOf("scope");
+  const scopeProblem = batching ? (batchNumbers.length ? null : t("editorialRuns.dialog.chapters.noneChosen")) : problemOf("scope");
+  const batchList = compactRanges(batchTargets.chapters.map((choice) => choice.number));
+  const pickedNow = batchTargets.chapters.filter((choice) => picked.includes(choice.number)).map((choice) => choice.number);
+  const leftOutNote = batchTargets.leftOut.length ? t("editorialRuns.dialog.chapters.leftOut", { count: batchTargets.leftOut.length, list: compactRanges(batchTargets.leftOut.map((chapter) => chapter.number)) }) : null;
+  const applyRange = () => {
+    const added = chapterRange(Number(range.from), Number(range.to), batchTargets);
+    if (added.length) setPicked((now) => [...new Set([...now, ...added])]);
+  };
+  // «Design all the chapters instead» leaves the loop of the Synopsis for the design of every chapter, keeping what the author already set; the focus goes where the choice now is.
+  const designAll = () => {
+    setForm((now) => withChapterDesignForAll(now, context));
+    setChapterMode("all");
+    setPicked([]);
+    setSwitched(true);
+    setFocusMode(true);
+  };
+  useEffect(() => {
+    if (!focusMode) return;
+    modeGroup.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+    setFocusMode(false);
+  }, [focusMode]);
+  const designAllOffered = onStartMany !== undefined && chapterBatchOffered("chapter-design", context);
 
   const submit = async () => {
     if (blocked || submitting) return;
@@ -407,13 +480,16 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
       if (redo) {
         if (!onStartRedo) return;
         result = await onStartRedo(redoRequests(form, redo.targets, context, labeler));
+      } else if (batching && batchNumbers.length > 1) {
+        if (!onStartMany) return;
+        result = await onStartMany(chapterBatchRequests(form, batchNumbers, context, labeler));
       } else if (onStart) {
         const started = await onStart(request);
         result = { ...(started.problems ? { problems: started.problems } : {}), ...(started.error ? { error: started.error } : {}), ...(started.runId ? { runIds: [started.runId] } : {}) };
       } else return;
       const saved = result.runIds?.length ?? 0;
       if (result.problems?.length) setOutcome({ kind: "refused", problems: result.problems });
-      else if (result.error && saved > 0) setOutcome({ kind: "created", error: result.error, saved, total: redo ? redoCount : 1 });
+      else if (result.error && saved > 0) setOutcome({ kind: "created", error: result.error, saved, total: runCount });
       else if (result.error) setOutcome({ kind: "notCreated", error: result.error });
       else onOpenChange(false);
     } catch (error) {
@@ -498,7 +574,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                           disabled={sagaOnly}
                           label={t(`editorialRuns.preset.${id}.label`)}
                           hint={sagaOnly ? t("editorialRuns.dialog.preset.sagaOnly") : t(`editorialRuns.preset.${id}.hint`)}
-                          onChange={() => setForm((now) => withPreset(now, id, context))}
+                          onChange={() => { setSwitched(false); setForm((now) => withPreset(now, id, context)); }}
                         />
                       );
                     })}
@@ -507,6 +583,14 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               ))}
               <Problem id={`${uid}-preset-problem`} text={problemOf("preset")} />
             </Section>
+          )}
+
+          {!redo && form.preset === "synopsis" && (
+            <div role="group" aria-labelledby={`${uid}-synopsis-note-title`} data-editorial-synopsis-note="" className="min-w-0 space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+              <p id={`${uid}-synopsis-note-title`} className="font-semibold">{t("editorialRuns.dialog.synopsisNote.title")}</p>
+              <p>{t("editorialRuns.dialog.synopsisNote.body", { preset: t("editorialRuns.preset.chapter-design.label") })}</p>
+              {designAllOffered && <Button type="button" size="sm" variant="outline" className={TOUCH_BUTTON} data-editorial-design-all="" onClick={designAll}>{t("editorialRuns.dialog.synopsisNote.designAll")}</Button>}
+            </div>
           )}
 
           <div className="flex min-w-0 flex-col gap-1">
@@ -544,7 +628,80 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               {kinds.length === 0 && (
                 <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.scope.none", { kinds: preset.scopes.map((kind) => lowerFirst(t(`editorialRuns.scopeKind.${kind}`))).join(", ") })}</p>
               )}
-              {scopeKind === "chapter" && (
+              <p role="status" className="sr-only">{switched ? t("editorialRuns.dialog.synopsisNote.switched", { preset: t("editorialRuns.preset.chapter-design.label") }) : ""}</p>
+              {scopeKind === "chapter" && batchOffered && (
+                <fieldset ref={modeGroup} data-editorial-chapter-mode="" className="min-w-0 space-y-2">
+                  <legend className="mb-1 text-sm font-medium">{t("editorialRuns.dialog.chapters.legend")}</legend>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {(["one", "some", "all"] as const).map((mode) => (
+                      <RadioCard
+                        key={mode}
+                        id={`${uid}-chapters-${mode}`}
+                        name={`${uid}-chapters`}
+                        checked={batchMode === mode}
+                        label={t(`editorialRuns.dialog.chapters.mode.${mode}.label`)}
+                        hint={mode === "all" ? t(batchTargets.kind === "entries" ? "editorialRuns.dialog.chapters.mode.all.hintEntries" : "editorialRuns.dialog.chapters.mode.all.hintChapters") : t(`editorialRuns.dialog.chapters.mode.${mode}.hint`)}
+                        onChange={() => setChapterMode(mode)}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {scopeKind === "chapter" && batchMode === "some" && (
+                <fieldset data-editorial-chapter-list="" className="min-w-0 space-y-2" aria-describedby={describedBy(`${uid}-chapters-count`, scopeProblem && `${uid}-scope-problem`)}>
+                  <legend className="text-sm font-medium">{t("editorialRuns.dialog.chapters.list.legend")}</legend>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <Button type="button" size="sm" variant="outline" className={TOUCH_BUTTON} onClick={() => setPicked(batchTargets.chapters.map((choice) => choice.number))}>{t("editorialRuns.dialog.chapters.list.selectAll")}</Button>
+                    <Button type="button" size="sm" variant="outline" className={TOUCH_BUTTON} onClick={() => setPicked([])}>{t("editorialRuns.dialog.chapters.list.clear")}</Button>
+                  </div>
+                  <div className="flex flex-wrap items-end gap-2">
+                    {(["from", "to"] as const).map((end) => (
+                      <div key={end} className="flex min-w-0 flex-col gap-1">
+                        <Label htmlFor={`${uid}-range-${end}`} className="text-sm font-medium">{t(end === "from" ? "editorialRuns.dialog.chapters.list.rangeFrom" : "editorialRuns.dialog.chapters.list.rangeTo")}</Label>
+                        <select id={`${uid}-range-${end}`} value={range[end]} className={cn(FIELD_CLASS, "w-auto max-w-56")} onChange={(event) => setRange((now) => ({ ...now, [end]: event.target.value }))}>
+                          <option value="">{t("editorialRuns.dialog.chapters.list.rangeChoose")}</option>
+                          {batchTargets.chapters.map((choice) => <option key={choice.number} value={String(choice.number)}>{uiChapterLabel(choice.number, choice.title)}</option>)}
+                        </select>
+                      </div>
+                    ))}
+                    <Button type="button" size="sm" variant="outline" className={TOUCH_BUTTON} disabled={!range.from || !range.to} onClick={applyRange}>{t("editorialRuns.dialog.chapters.list.rangeApply")}</Button>
+                  </div>
+                  <p id={`${uid}-chapters-count`} role="status" className="text-sm font-medium">
+                    {pickedNow.length ? t("editorialRuns.dialog.chapters.list.chosen", { count: pickedNow.length, total: batchTargets.chapters.length, list: compactRanges(pickedNow) }) : t("editorialRuns.dialog.chapters.list.none")}
+                  </p>
+                  <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-layer px-3">
+                    {batchTargets.chapters.map((choice) => {
+                      const rowId = `${uid}-chapter-${choice.number}`;
+                      return (
+                        <li key={choice.number}>
+                          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                              checked={picked.includes(choice.number)}
+                              aria-labelledby={`${rowId}-label`}
+                              aria-describedby={`${rowId}-hint`}
+                              onChange={(event) => setPicked((now) => toggleNumber(now, choice.number, event.target.checked))}
+                            />
+                            <span className="min-w-0">
+                              <span id={`${rowId}-label`} className="block break-words font-medium">{uiChapterLabel(choice.number, choice.title)}</span>
+                              <span id={`${rowId}-hint`} className="block text-xs text-muted-foreground">{choice.written ? t("editorialRuns.dialog.chapters.list.written") : t("editorialRuns.dialog.chapters.list.planned")}</span>
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {leftOutNote && <p data-editorial-chapters-left-out="" className="text-xs text-muted-foreground">{leftOutNote}</p>}
+                </fieldset>
+              )}
+              {scopeKind === "chapter" && batchMode === "all" && (
+                <div data-editorial-chapters-all="" className="min-w-0 space-y-1 rounded-lg border border-layer bg-muted/40 p-3 text-sm">
+                  <p className="font-medium">{t("editorialRuns.dialog.chapters.all.summary", { count: batchTargets.chapters.length, list: batchList })}</p>
+                  {leftOutNote && <p data-editorial-chapters-left-out="" className="text-xs text-muted-foreground">{leftOutNote}</p>}
+                </div>
+              )}
+              {scopeKind === "chapter" && batchMode === "one" && (
                 <div className="flex min-w-0 flex-col gap-1">
                   <Label htmlFor={`${uid}-chapter`} className="text-sm font-medium">{t("editorialRuns.dialog.scope.chapter")}</Label>
                   <select
@@ -755,8 +912,8 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             {scopeKind === "chapter" && (
               <CheckRow
                 id={`${uid}-annotations`}
-                label={t("editorialRuns.dialog.inputs.annotations")}
-                hint={notesBlocked ? t("editorialRuns.dialog.inputs.annotationsUnwritten") : t("editorialRuns.dialog.inputs.annotationsHint")}
+                label={batching ? t("editorialRuns.dialog.inputs.annotationsMany") : t("editorialRuns.dialog.inputs.annotations")}
+                hint={batching ? t("editorialRuns.dialog.inputs.annotationsManyHint") : notesBlocked ? t("editorialRuns.dialog.inputs.annotationsUnwritten") : t("editorialRuns.dialog.inputs.annotationsHint")}
                 checked={form.annotations && !notesBlocked}
                 disabled={notesBlocked}
                 onChange={(checked) => change({ annotations: checked })}
@@ -844,10 +1001,11 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                 {cost && (costRange
                   ? <p data-editorial-cost="">{costRange.min === costRange.max ? t("editorialRuns.dialog.estimate.costAbout", { amount: moneyText(costRange.max) }) : t("editorialRuns.dialog.estimate.cost", { min: moneyText(costRange.min), max: moneyText(costRange.max) })}</p>
                   : <p data-editorial-cost="unknown">{t("editorialRuns.dialog.estimate.costUnknown", { tasks: cost.unpriced.map((task) => t(`editorialRuns.dialog.estimate.task.${task}`, { defaultValue: task })).join(", ") })}</p>)}
-                {redoTotal && (
+                {manyTotal && (
                   <>
-                    <p data-editorial-redo-total="" className="font-medium">{redoTotal}</p>
+                    <p data-editorial-redo-total="" data-editorial-many-total="" className="font-medium">{manyTotal}</p>
                     <p className="text-xs text-muted-foreground">{t("editorialRuns.redo.many.perRun")}</p>
+                    {!redo && <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.chapters.limitsEach")}</p>}
                   </>
                 )}
                 {runBudget && (
@@ -860,7 +1018,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             ) : <p className="text-muted-foreground">{t("editorialRuns.dialog.estimate.pending")}</p>}
           </div>
           {/* The book's budgets (and the budget of all books) against the same estimate: what is left, and whether the run fits, before it starts. */}
-          {cost && <BudgetOutlook bookId={book.id} cost={cost.cost ? { min: cost.cost.min, max: cost.cost.max } : null} currency={money.display} />}
+          {cost && <BudgetOutlook bookId={book.id} cost={outlookCost} currency={money.display} {...(outlookChapters ? { chapters: outlookChapters } : {})} />}
 
           {blocked && (
             <div id={`${uid}-problems`} className="space-y-1 text-sm font-medium text-destructive">
@@ -882,7 +1040,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             </Alert>
           )}
           {outcome?.kind === "notCreated" && (
-            <Alert variant="destructive" data-editorial-outcome="not-created"><AlertDescription>{many ? t("editorialRuns.redo.notCreated", { count: redoCount, error: outcome.error }) : t("editorialRuns.dialog.notCreated", { error: outcome.error })}</AlertDescription></Alert>
+            <Alert variant="destructive" data-editorial-outcome="not-created"><AlertDescription>{many ? t("editorialRuns.redo.notCreated", { count: runCount, error: outcome.error }) : t("editorialRuns.dialog.notCreated", { error: outcome.error })}</AlertDescription></Alert>
           )}
           {outcome?.kind === "refused" && (
             <Alert variant="destructive" data-editorial-outcome="refused"><AlertDescription>{t(many ? "editorialRuns.redo.refused" : "editorialRuns.dialog.refused", { problems: outcome.problems.map((problem) => problemWords(classifyProblem(problem))).join(" ") })}</AlertDescription></Alert>
@@ -897,7 +1055,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               <Button type="button" variant="ghost" disabled={submitting} onClick={() => onOpenChange(false)}>{t("editorialRuns.dialog.cancel")}</Button>
               <Button type="button" data-editorial-start="" disabled={blocked || submitting} aria-describedby={blocked ? `${uid}-problems` : undefined} onClick={() => void submit()}>
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
-                {submitting ? t("editorialRuns.dialog.starting") : redo ? (many ? t("editorialRuns.redo.startMany", { count: redoCount, ...redoContext }) : t("editorialRuns.redo.start")) : t("editorialRuns.dialog.start")}
+                {submitting ? t("editorialRuns.dialog.starting") : redo ? (many ? t("editorialRuns.redo.startMany", { count: redoCount, ...redoContext }) : t("editorialRuns.redo.start")) : many ? t("editorialRuns.dialog.startMany", { count: runCount }) : t("editorialRuns.dialog.start")}
               </Button>
             </>
           )}

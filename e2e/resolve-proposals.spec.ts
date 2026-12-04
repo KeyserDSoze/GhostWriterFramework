@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { autopilotFacts, engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
 
-// «Resolve the proposals»: the autopilot is paused after an editorial run that proposed the Synopsis. The card of that pause offers a link to the Studio (also in the
+// «Resolve the proposals»: the autopilot stopped after an editorial run that proposed the Synopsis. The card of that stop offers a link to the drafts in the Studio (the Studio is also in the
 // «More» menu of the quick bar and in the floating actions) and two buttons that have the Director — or the Director and the Brainstormer — decide the proposals. In a
 // real browser, on a book kept on this device with a stub provider: the dialog explains what it does and never does, runs, says what happened to each proposal, and the
 // Synopsis changes only through the choices the Director made and the book records.
@@ -30,11 +30,12 @@ function editorialVersion(user: string): unknown {
   return undefined;
 }
 
-async function candidates(page: Page): Promise<Array<{ chapter: number; status: string; by: string }>> {
+async function candidates(page: Page): Promise<Array<{ chapter: number; status: string; by: string; origin: string }>> {
   return (await filesUnder(page, BOOK.repo, "editorial/candidates/synopsis/")).map((file) => ({
     chapter: Number(/^target:\n {2}kind: [a-z-]+\n {2}number: (\d+)$/m.exec(file.text)?.[1] ?? 0),
     status: /^status: ([a-z_]+)$/m.exec(file.text)?.[1] ?? "",
     by: /^\s+by: (\w+)$/m.exec(file.text)?.[1] ?? "",
+    origin: /^origin: (\S+)$/m.exec(file.text)?.[1] ?? "",
   })).sort((left, right) => left.chapter - right.chapter);
 }
 
@@ -70,7 +71,9 @@ for (const mode of ["director", "director-brainstormer"] as const) {
     await page.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });
     const card = page.locator("[data-editorial-ready]");
     await expect(card).toBeVisible({ timeout: 30_000 });
-    await expect(card.getByRole("link", { name: "Open the Studio" })).toHaveAttribute("href", new RegExp(`/app/books/${BOOK.id}/planning/studio$`));
+    // The round is finished, and the autopilot says so: the main action leads to the drafts in the Studio, and the Director is the alternative.
+    await expect(page.locator("[data-autopilot-band] [data-band-status]")).toContainText("Round finished");
+    await expect(card.getByRole("link", { name: "See the result in the Studio" })).toHaveAttribute("href", new RegExp(`/app/books/${BOOK.id}/planning/studio#synopsis-drafts$`));
     // The same link is in the «More» menu of the quick bar.
     await page.getByRole("group", { name: /^Quick commands/ }).getByRole("button", { name: /^More/ }).click();
     await expect(page.getByRole("menuitem", { name: /Open the Studio/ }).or(page.getByRole("link", { name: /Open the Studio/ })).first()).toBeVisible();
@@ -84,7 +87,8 @@ for (const mode of ["director", "director-brainstormer"] as const) {
     await dialog.getByRole("button", { name: "Start", exact: true }).click();
     const results = dialog.getByRole("list", { name: "What happened to each proposal" });
     await expect(results.getByRole("listitem")).toHaveCount(3, { timeout: 120_000 });
-    const after = await candidates(page);
+    // The entry a draft replaced is kept as a draft of its own (origin «previous»): not a proposal, so the Director does not decide it.
+    const after = (await candidates(page)).filter((draft) => draft.origin !== "previous");
     expect(after.map((draft) => draft.status).every((status) => status !== "proposed" || mode === "director-brainstormer"), "every proposal was decided (or left, with its reason)").toBe(true);
     expect(after.some((draft) => draft.status === "applied" || draft.status === "kept_current"), "the Director decided at least one").toBe(true);
     await expect(dialog.getByRole("button", { name: "Close" }).first()).toBeVisible();

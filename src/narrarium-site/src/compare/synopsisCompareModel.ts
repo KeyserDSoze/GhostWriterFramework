@@ -7,6 +7,7 @@ import {
   choiceItemState,
   decisionConflicts,
   identicalVersions,
+  isPreviousVersion,
   keepCurrentChanges,
   listSynopsisCandidates,
   parseOutline,
@@ -41,7 +42,7 @@ import type { OutlineSource } from "@/outline/outlineSource";
  * the Synopsis' source, gathers what the panel shows and plans the choices made for several drafts at once.
  */
 
-export const SYNOPSIS_FILTERS = ["all", "toChoose", "adopted", "kept", "stale"] as const;
+export const SYNOPSIS_FILTERS = ["all", "toChoose", "previous", "adopted", "kept", "stale"] as const;
 export type SynopsisFilter = (typeof SYNOPSIS_FILTERS)[number];
 
 /** Why an action of a draft is off. */
@@ -58,8 +59,8 @@ export const BULK_READERS_PER_DRAFT = 3;
 /** The actions a draft's card offers. */
 export type CardAction = "keep" | "use" | "director" | "combine";
 
-/** How an item is shown: the engine's words, and «superseded» for a draft another one replaced. */
-export type ShownState = EditorialChoiceItemState | "superseded";
+/** How an item is shown: the engine's words, «superseded» for a draft another one replaced, and «previous_version» for the entry a use replaced that waits to be used again. */
+export type ShownState = EditorialChoiceItemState | "superseded" | "previous_version";
 
 /** A version of an entry as the panel shows it: what it says, with the ghostwriter and the design it has. */
 export interface VersionView {
@@ -244,8 +245,13 @@ export function versionDifferences(before: VersionView | null, after: VersionVie
 
 // ─── Where a draft stands ───────────────────────────────────────────────────
 
+/**
+ * Where a draft is listed. The version a use replaced (`previous`) is not a proposal: while it waits (or is out of date) it is listed under «Replaced versions», never among
+ * the drafts to choose or the drafts out of date, so it is not counted as either; once it was used or kept it is shown like any other draft.
+ */
 export function filterOf(item: Pick<SynopsisDraftItem, "state" | "candidate">): Exclude<SynopsisFilter, "all"> | null {
   if (item.candidate.status === "superseded") return null;
+  if (isPreviousVersion(item.candidate) && (item.state === "pending" || item.state === "stale")) return "previous";
   switch (item.state) {
     case "pending":
       return "toChoose";
@@ -397,6 +403,9 @@ export function locksOf(changes: readonly BookFileChange[], files: readonly Outl
   return decisionConflicts(changes.filter((change) => change.path.startsWith("outline/")).map((change) => ({ path: change.path, before: before.get(change.path) ?? null, after: change.content })), decisions);
 }
 
+/** What a use reads of the book: the files, the Synopsis and the decisions; with the drafts it also knows which previous version already waits (and is not written twice). */
+export type AdoptionView = Pick<SynopsisDraftsView, "files" | "outline" | "decisions"> & Partial<Pick<SynopsisDraftsView, "items">>;
+
 export interface DraftAdoption {
   changes: BookFileChange[];
   warnings: string[];
@@ -405,10 +414,11 @@ export interface DraftAdoption {
 
 /**
  * «Use draft» (the author's, or the Director's when the author asked it to choose): the engine's changes — the Synopsis and the Bible kept first as a version
- * to restore (`keepVersion`, once a commit), the entry written keeping every key of its frontmatter, the candidate applied — and the locked decisions they would
+ * to restore (`keepVersion`, once a commit), the entry written keeping every key of its frontmatter, the entry it replaced kept as a draft of its own (origin
+ * `previous`, from the engine: one place for every way of using a draft, `view.items` says which one already waits), the candidate applied — and the locked decisions they would
  * contradict. Throws the engine's `EditorialVersionError` for a stale or applied draft, a deletion not approved, a move without the Synopsis.
  */
-export async function draftAdoption(item: SynopsisDraftItem, view: Pick<SynopsisDraftsView, "files" | "outline" | "decisions">, options: { by: "author" | "director"; now: Date; language: string; approveDelete?: boolean; rationale?: string; keepVersion?: boolean }): Promise<DraftAdoption> {
+export async function draftAdoption(item: SynopsisDraftItem, view: AdoptionView, options: { by: "author" | "director"; now: Date; language: string; approveDelete?: boolean; rationale?: string; keepVersion?: boolean }): Promise<DraftAdoption> {
   const keepVersion = options.keepVersion !== false;
   const used = await adoptDraftChanges(item.candidate, item.active, {
     by: options.by,
@@ -416,6 +426,7 @@ export async function draftAdoption(item: SynopsisDraftItem, view: Pick<Synopsis
     language: options.language,
     files: keepVersion ? view.files.map(({ path, content }) => ({ path, content })) : [],
     outline: view.outline,
+    ...(view.items ? { candidates: view.items.map((entry) => entry.candidate) } : {}),
     ...(options.approveDelete ? { approveDelete: true } : {}),
     ...(options.by === "director" ? { authorDelegated: true } : {}),
     ...(options.rationale ? { rationale: options.rationale } : {}),
@@ -519,7 +530,7 @@ export async function draftItem(candidate: SynopsisCandidate, view: Pick<Synopsi
   const item: SynopsisDraftItem = {
     ...base,
     state,
-    shown: candidate.status === "superseded" ? "superseded" : choiceItemState(input),
+    shown: candidate.status === "superseded" ? "superseded" : isPreviousVersion(candidate) && state === "pending" ? "previous_version" : choiceItemState(input),
     actions: choiceActions(input),
     locks: [],
     group: groupKeyOf(candidate),
@@ -549,7 +560,7 @@ export async function loadSynopsisDrafts(source: OutlineSource, language: string
   return { items, groups: groupDrafts(items), problems, outline, files, decisions, ...constitutionOf(text, language) };
 }
 
-/** How many drafts wait for a choice, and how many are out of date. */
+/** How many drafts wait for a choice, and how many are out of date: the versions a use replaced (`previous`) are neither, they have their own list. */
 export function pendingCounts(items: readonly SynopsisDraftItem[]): { toChoose: number; stale: number } {
   const counts = filterCounts(items);
   return { toChoose: counts.toChoose, stale: counts.stale };

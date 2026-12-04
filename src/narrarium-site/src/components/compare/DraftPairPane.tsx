@@ -6,7 +6,7 @@ import "@/i18n/compare";
 import { Button } from "@/components/ui/button";
 import { DraftStateBadge } from "@/components/compare/SynopsisDraftCard";
 import { VersionProvenancePanel } from "@/components/compare/VersionInsights";
-import { VersionBody, useOriginWords } from "@/components/compare/VersionColumns";
+import { VersionBody, useOriginLine, useOriginWords } from "@/components/compare/VersionColumns";
 import { formatDateTime } from "@/autopilot/format";
 import { pairRefKey, type PairBlock, type PairDecision, type PairRef, type PairSide } from "@/compare/draftPair";
 
@@ -73,14 +73,14 @@ export interface PairPaneProps {
 /** One of the two versions of the popup: its list, who made it and where it stands, what it says, and the choices that are about it. */
 export function DraftPairPane({ side, value, options, onSelect, version, keep, use, lockText, busy, working, onKeep, onUse }: PairPaneProps) {
   const { t } = useTranslation();
-  const origin = useOriginWords();
+  const originLine = useOriginLine();
   const id = useId();
   const heading = t(side === "a" ? "compare.pair.pane.a" : "compare.pair.pane.b");
   const item = version?.item ?? null;
   const candidate = item?.candidate ?? null;
   const meta = candidate
     ? [
-        t("compare.meta.origin", { origin: origin(candidate.origin) }),
+        originLine(candidate.origin),
         candidate.run ? t("compare.meta.run", { run: candidate.run }) : null,
         candidate.round ? t("compare.meta.round", { round: candidate.round }) : null,
         t("compare.meta.created", { date: formatDateTime(candidate.created_at) }),
@@ -114,7 +114,7 @@ export function DraftPairPane({ side, value, options, onSelect, version, keep, u
         <div className="min-w-0 space-y-1">
           <p className="flex flex-wrap items-center gap-1.5"><DraftStateBadge shown={item.shown} attribute="data-pair-badge" /></p>
           <p data-pair-meta="" className="break-words text-xs text-muted-foreground">{meta}</p>
-          {candidate.note && <p className="break-words text-sm"><span className="font-medium">{t("compare.meta.note")}</span> {candidate.note}</p>}
+          {candidate.note && <p className="break-words text-sm"><span className="font-medium">{t(candidate.origin === "previous" ? "compare.meta.previousNote" : "compare.meta.note")}</span> {candidate.note}</p>}
           {candidate.choice && (
             <p data-pair-choice={candidate.choice.action} className="break-words text-xs text-muted-foreground">
               {t("compare.history.choice", { action: t(CHOICE_ACTION[candidate.choice.action] ?? "compare.history.action.keep_current"), who: t(candidate.choice.by === "director" ? "compare.history.who.director" : "compare.history.who.author"), date: formatDateTime(candidate.choice.at) })}

@@ -149,6 +149,8 @@ export interface TaskContext {
 export interface TaskResult {
   changes: BookFileChange[];
   summary: string;
+  /** What the step is called once it is over, when it knows better than the planner did (the editorial steps name the run they worked on): the activity keeps it. */
+  title?: string;
   /** Actual non-obvious participants reported by a task (for example the wildcard voices that answered the room). */
   participation?: Array<{ role: "reader" | "wildcard"; id: string; name: string; status: "participated" | "advisory" | "not-required" | "required-missing"; path?: string; rating?: number; reason?: string }>;
 }

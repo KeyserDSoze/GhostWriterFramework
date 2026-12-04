@@ -114,7 +114,7 @@ A draft of an entry of the Synopsis, of the description of the book, or of a new
   - `target`: an entry, the book, or a new entry;
   - `op`: `update`, `create`, `delete` or `move` (`to` for a move);
   - `run` and `round`;
-  - `origin`: `autopilot`, `editorial`, `brainstorming`, `director`, `author` or `merge`;
+  - `origin`: `autopilot`, `editorial`, `brainstorming`, `director`, `author`, `merge` or `previous` (the version a use replaced, see below);
   - `title`, `ghostwriter`, `design`, `note`, `decisions`;
   - `base_hash` and `base_digest`: the active file the draft was made on;
   - `status`, `choice` and `history`.
@@ -123,6 +123,7 @@ A draft of an entry of the Synopsis, of the description of the book, or of a new
 - **Choices:**
   - `keep_current` keeps the entry. Only the draft changes: the proposal stays, and it can still be used.
   - `use_draft` writes the entry from the draft, keeping every key of the active entry. The Synopsis and the Bible are first kept as a version to restore in `history/design/`.
+  - What `use_draft` replaces is kept as a draft of its own, in the same commit (`useDraftChanges`, the one place every host goes through): `origin: previous`, an `update` of the same target with the whole entry as it was (title, text, ghostwriter, the full design; an entry that had no design is kept with an empty one), made on the file the use wrote, so it is not out of date and can be used at once (using it swaps back, and the draft that was in use becomes the new previous version). Nothing is kept when nothing is replaced (a new entry, a deletion, a move, a draft that says what the entry says), nor when the same version already waits (`options.candidates`). It is not a proposal: it is left out of the counts of the drafts to choose and of the Director's «Resolve the proposals» (unless named), and the planner of the environment does not hold a chapter for it. A ChangeSet never lists it (candidates are not items); undoing the use puts the entry back and the previous version goes out of date, still readable.
   - `director` lets the Director choose.
   - `merge` saves the author's own version, made from the two, as a new draft.
   - `restore` brings back an earlier version.

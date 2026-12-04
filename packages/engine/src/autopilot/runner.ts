@@ -1912,6 +1912,7 @@ export class AutopilotRun {
           ...activity,
           status: "succeeded",
           endedAt: finishedAt.toISOString(),
+          ...(result.title?.trim() ? { title: result.title.trim().slice(0, 300) } : {}),
           summary: result.summary,
           changedPaths: changes.map((change) => change.path),
           model: counted.model,

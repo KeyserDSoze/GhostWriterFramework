@@ -19,6 +19,7 @@ const ORIGIN: Record<string, string> = {
   director: "compare.origin.director",
   author: "compare.origin.author",
   merge: "compare.origin.merge",
+  previous: "compare.origin.previous",
   ghostwriter: "compare.origin.ghostwriter",
   feedback: "compare.origin.feedback",
 };
@@ -27,6 +28,13 @@ const ORIGIN: Record<string, string> = {
 export function useOriginWords(): (origin: string) => string {
   const { t } = useTranslation();
   return (origin: string) => t(ORIGIN[origin] ?? "compare.origin.unknown");
+}
+
+/** «Proposed by the autopilot»: where a draft comes from, in a line. The entry a use replaced says what it is, with no «proposed by». */
+export function useOriginLine(): (origin: string) => string {
+  const { t } = useTranslation();
+  const words = useOriginWords();
+  return (origin: string) => (origin === "previous" ? words(origin) : t("compare.meta.origin", { origin: words(origin) }));
 }
 
 export function DesignValueView({ value }: { value: DesignValue }) {

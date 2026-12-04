@@ -354,8 +354,12 @@ describe("«Use this one directly»", () => {
     const version = changed.find((entry) => /^history\/design\/.*-restore\.json$/.test(entry))!;
     const record = changed.find((entry) => entry.startsWith("editorial/changes/"))!;
     const archive = changed.find((entry) => entry.startsWith("history/changesets/"))!;
-    expect(changed).toEqual([OUTLINE_CHANGES_FILE, outlineChapterPath(1), synopsisCandidatePath("cand-new"), synopsisCandidatePath("cand-old"), version, record, archive].sort());
+    // The entry it replaced is kept, in the same commit, as a draft of its own: it is not the draft set aside.
+    const previous = changed.find((entry) => entry.startsWith("editorial/candidates/synopsis/") && ![synopsisCandidatePath("cand-new"), synopsisCandidatePath("cand-old")].includes(entry))!;
+    expect(previous).toBeDefined();
+    expect(changed).toEqual([OUTLINE_CHANGES_FILE, outlineChapterPath(1), synopsisCandidatePath("cand-new"), synopsisCandidatePath("cand-old"), previous, version, record, archive].sort());
     expect(store.commits).toHaveLength(1);
+    expect(readSynopsisCandidate(store.files.get(previous)).value).toMatchObject({ origin: "previous", status: "proposed", title: "Arrival", body: ENTRY_BODY, design: { goal: "Bring Mira home." } });
     const entry = parseMarkdown(store.files.get(outlineChapterPath(1))!);
     expect(entry.body).toBe(NEW_BODY);
     expect(entry.frontmatter).toMatchObject({ title: "Arrival by night", uid: "ch-arrival-01", summary: "The arrival, as the author wrote it.", origin: "author" });
@@ -367,6 +371,11 @@ describe("«Use this one directly»", () => {
     expect(onChanged).toHaveBeenCalled();
     await waitFor(() => expect(dialog()!.querySelector("[data-pair-status]")).toHaveAttribute("data-pair-status", "usedB"));
     expect(card("cand-new")).toHaveAttribute("data-draft-state", "applied");
+    // The version it replaced is not set aside with the other draft: it is a draft of the chapter to compare and use again, and either pane can show it.
+    expect(candidate(store, previous.replace(/^editorial\/candidates\/synopsis\/|\.md$/g, "")).status).toBe("proposed");
+    const labels = [...pane("a").querySelectorAll("option")].map((option) => option.textContent ?? "");
+    expect(labels.filter((label) => label.includes(t("compare.origin.previous")))).toHaveLength(1);
+    expect(card(previous.replace(/^editorial\/candidates\/synopsis\/|\.md$/g, ""))).toHaveAttribute("data-draft-shown", "previous_version");
   });
 
   it("uses a draft against the entry itself, and a draft against the kept entry — without setting anything else aside", async () => {

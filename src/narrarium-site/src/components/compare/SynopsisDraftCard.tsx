@@ -14,7 +14,7 @@ import { DirectorRecommendation, type DirectorPanelState } from "@/components/co
 import { SynopsisCombineEditor } from "@/components/compare/SynopsisCombineEditor";
 import { VersionActionBar, type VersionActionId, type VersionMergeAsk, type VersionMergeOption } from "@/components/compare/VersionActionBar";
 import { VersionPendingOperations, VersionProvenancePanel, VersionReadersPanel } from "@/components/compare/VersionInsights";
-import { SideBySide, VersionBody, useDesignLabel, useOriginWords, useValueText } from "@/components/compare/VersionColumns";
+import { SideBySide, VersionBody, useDesignLabel, useOriginLine, useOriginWords, useValueText } from "@/components/compare/VersionColumns";
 import { formatDateTime } from "@/autopilot/format";
 import { FAILED_OUTCOMES, type CardOutcome } from "@/compare/synopsisActions";
 import {
@@ -94,6 +94,7 @@ export const STATE: Record<ShownState, { icon: LucideIcon; tone: string; key: st
   stale: { icon: AlertTriangle, tone: ATTENTION, key: "compare.state.stale" },
   error: { icon: XCircle, tone: "border-destructive/50 text-destructive", key: "compare.state.error" },
   superseded: { icon: Archive, tone: MUTED, key: "compare.state.superseded" },
+  previous_version: { icon: History, tone: MUTED, key: "compare.state.previous_version" },
 };
 
 const REASON: Record<DisabledReason, string> = {
@@ -224,6 +225,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const origin = useOriginWords();
+  const originLine = useOriginLine();
   const [showDiff, setShowDiff] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [combining, setCombining] = useState(false);
@@ -247,7 +249,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
   const unvalidated = unvalidatedMerge(item);
   const number = candidate.target.number ?? 0;
   const meta = [
-    t("compare.meta.origin", { origin: origin(candidate.origin) }),
+    originLine(candidate.origin),
     candidate.run ? t("compare.meta.run", { run: candidate.run }) : null,
     candidate.round ? t("compare.meta.round", { round: candidate.round }) : null,
     t("compare.meta.created", { date: formatDateTime(candidate.created_at) }),
@@ -293,7 +295,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
 
   const others = [...siblings].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at));
   return (
-    <li data-draft-candidate={candidate.id} data-draft-state={item.state} data-draft-shown={item.shown} aria-label={t("compare.card.label", { what: label, date: formatDateTime(candidate.created_at) })} className="min-w-0 space-y-3 rounded-xl border border-layer bg-background/60 p-3">
+    <li data-draft-candidate={candidate.id} data-draft-state={item.state} data-draft-shown={item.shown} data-draft-origin={candidate.origin} aria-label={t("compare.card.label", { what: label, date: formatDateTime(candidate.created_at) })} className="min-w-0 space-y-3 rounded-xl border border-layer bg-background/60 p-3">
       <div className="flex items-start gap-3">
         <input
           type="checkbox"
@@ -309,7 +311,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
             {opBadge && <Badge variant="outline" data-draft-op={candidate.op}>{opBadge}</Badge>}
           </p>
           <p data-draft-meta="" className="break-words text-xs text-muted-foreground">{meta}</p>
-          {candidate.note && <p data-draft-note="" className="break-words text-sm"><span className="font-medium">{t("compare.meta.note")}</span> {candidate.note}</p>}
+          {candidate.note && <p data-draft-note="" className="break-words text-sm"><span className="font-medium">{t(candidate.origin === "previous" ? "compare.meta.previousNote" : "compare.meta.note")}</span> {candidate.note}</p>}
           {candidate.choice && (
             <p data-draft-choice={candidate.choice.action} className="break-words text-xs text-muted-foreground">
               {t("compare.history.choice", { action: t(CHOICE[candidate.choice.action] ?? "compare.history.action.keep_current"), who: t(candidate.choice.by === "director" ? "compare.history.who.director" : "compare.history.who.author"), date: formatDateTime(candidate.choice.at) })}

@@ -1,4 +1,5 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookMarked, Sparkles } from "lucide-react";
 import { lockedDecisions, openQuestions, type AutopilotState, type OutlineChapterEntry } from "narrarium-engine";
@@ -14,6 +15,8 @@ import type { BrainstormingTarget } from "@/assistant/store";
 import type { BookStructure } from "@/types/book";
 import type { BookEntry } from "@/types/settings";
 import { writtenChaptersOf } from "@/editorial/chapters";
+import { STUDIO_DRAFTS_ANCHOR } from "@/autopilot/editorialRound";
+import { scrollBehavior } from "@/lib/motion";
 
 const DesignHistory = lazy(() => import("@/components/outline/studio/DesignHistory"));
 const EditorialRunsSection = lazy(() => import("@/components/editorial/EditorialRunsSection"));
@@ -21,6 +24,63 @@ const SynopsisDraftsCompare = lazy(() => import("@/components/compare/SynopsisDr
 const PendingDraftsSummary = lazy(() => import("@/components/compare/PendingDraftsSummary"));
 const ChangeSetsPanel = lazy(() => import("@/components/memory/ChangeSetsPanel").then((module) => ({ default: module.ChangeSetsPanel })));
 const AlternativesSection = lazy(() => import("@/components/sandbox/AlternativesSection"));
+
+/** The two ways a link names the drafts of the editorial runs: the section of the comparison, and the block that holds it (older links). */
+const DRAFTS_HASHES: ReadonlySet<string> = new Set([STUDIO_DRAFTS_ANCHOR, "studio-drafts"]);
+
+function hashId(hash: string): string {
+  try {
+    return decodeURIComponent(hash.replace(/^#/, ""));
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * A link that ends in `#synopsis-drafts` (the result of a round, from the pages of the autopilot) or `#studio-drafts` brings the drafts into view and gives them the focus once when the Studio
+ * opens: the router does not scroll to a hash by itself, and the block that holds the drafts is there at once while the section of the comparison loads. The other hashes of the Studio are
+ * followed by their own parts.
+ */
+function useFollowDraftsLink() {
+  const location = useLocation();
+  const target = useRef<HTMLDivElement>(null);
+  const wanted = DRAFTS_HASHES.has(hashId(location.hash));
+  useEffect(() => {
+    if (!wanted) return;
+    const element = target.current;
+    if (!element) return;
+    element.scrollIntoView?.({ block: "start", behavior: scrollBehavior() });
+    element.focus({ preventScroll: true });
+    // The parts above the drafts (the runs, the summary) load after the first paint and push the block down: it is brought back into view while the page settles, and left alone
+    // the moment the author scrolls, taps, clicks or types.
+    let stopped = false;
+    let lastTop = element.getBoundingClientRect().top;
+    let lastChange = Date.now();
+    const started = lastChange;
+    const stop = () => { stopped = true; };
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const name of events) window.addEventListener(name, stop, { passive: true, once: true });
+    let frame = 0;
+    const follow = () => {
+      if (stopped) return;
+      const now = Date.now();
+      const top = element.getBoundingClientRect().top;
+      if (Math.abs(top - lastTop) > 1) {
+        lastChange = now;
+        element.scrollIntoView?.({ block: "start", behavior: "auto" });
+        lastTop = element.getBoundingClientRect().top;
+      }
+      if (now - lastChange < 1_000 && now - started < 6_000) frame = window.requestAnimationFrame(follow);
+    };
+    frame = window.requestAnimationFrame(follow);
+    return () => {
+      stopped = true;
+      window.cancelAnimationFrame(frame);
+      for (const name of events) window.removeEventListener(name, stop);
+    };
+  }, [wanted, location.key]);
+  return target;
+}
 
 export interface StudioTabProps {
   book: BookEntry;
@@ -50,6 +110,7 @@ export function StudioTab({ book, branch, structure, source, state: fileState, e
   // The parts of the Studio that read the drafts and the versions read them again when another one wrote.
   const [studioWrites, setStudioWrites] = useState(0);
   const studioChanged = () => setStudioWrites((count) => count + 1);
+  const drafts = useFollowDraftsLink();
 
   // What the book agreed: the decisions and the findings of the checks, read from the book (the Bible's reading).
   const bible = useBibleFiles(source, refreshKey);
@@ -69,7 +130,7 @@ export function StudioTab({ book, branch, structure, source, state: fileState, e
       </Suspense>
 
       {/* The drafts the editorial runs made, beside the active versions: the author keeps, uses, asks the Director or combines (§11). */}
-      <div id="studio-drafts" className="space-y-3 scroll-mt-20">
+      <div ref={drafts} id="studio-drafts" role="group" aria-label={t("design.studio.drafts")} tabIndex={-1} className="space-y-3 scroll-mt-20 focus:outline-none">
         <Suspense fallback={null}>
           <PendingDraftsSummary book={book} branch={branch} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} />
         </Suspense>

@@ -1,4 +1,4 @@
-import { loadConsolidationLedger, consolidationRecord, type BookStore, type VersionUnit } from "narrarium-engine";
+import { consolidationRecord, isPreviousVersion, loadConsolidationLedger, type BookStore, type VersionUnit } from "narrarium-engine";
 import type { ScriptCandidate, ScriptCandidateState, ScriptComparison } from "narrarium-engine/script";
 import { CONSTITUTION_FILES, constitutionOf } from "@/compare/constitution";
 import { loadProseDrafts, proseBlocks, proseRows, type ProseDraftsView } from "@/compare/proseCompareModel";
@@ -47,7 +47,8 @@ async function synopsisProposal(book: EnvironmentBook, query: ProposalQuery): Pr
   const pending = view.items.filter((item) => item.candidate.status !== "superseded");
   const item = query.proposal
     ? pending.find((entry) => entry.candidate.id === query.proposal)
-    : [...pending].reverse().find((entry) => entry.state === "pending" && (query.chapter === undefined || entry.group === String(query.chapter)));
+    // Without a draft named, the latest proposal that waits: the version a use replaced is not a proposal (it is named to be chosen).
+    : [...pending].reverse().find((entry) => entry.state === "pending" && !isPreviousVersion(entry.candidate) && (query.chapter === undefined || entry.group === String(query.chapter)));
   if (!item) return null;
   return {
     kind: "synopsis",

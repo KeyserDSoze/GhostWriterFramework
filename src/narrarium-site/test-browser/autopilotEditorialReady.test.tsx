@@ -19,14 +19,19 @@ import { editorialReady, ProposalsResolveError, useProposalsResolution } from "@
 import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
+import { accessibilityProblems } from "./helpers/a11y";
 import { polyfillRadix } from "./helpers/radix";
 import { T0, makeRuntime, seedBar, t } from "./helpers/quickCommands";
 
-// The paused card of an editorial run that ended: the Studio, and the two ways to ask the Director (or the Director and the Brainstormer) to think about the proposals.
+// The card of an autopilot that stopped on purpose because its editorial runs are over: which rounds ended and how, what happens now (look, decide, the autopilot stays stopped), the
+// Studio as the main action, and the two ways to ask the Director (or the Director and the Brainstormer) to think about the proposals instead.
 
-const MESSAGE = "The editorial run is over: the proposals wait for you in the Studio, next to the active version.";
-const READY: AutopilotEditorial = { runs: [], done: [{ runId: "run-0001", status: "approved", at: T0 }], purpose: "run", startedAt: T0, cursor: 0 };
+const MESSAGE = "The run on “Chapter 5: The harbour” is over: the proposals wait for you in the Studio, next to the active version. 1 approved by the Director.";
+const READY: AutopilotEditorial = { runs: [], done: [{ runId: "run-0001", status: "approved", at: T0, scope: "Chapter 5: The harbour", preset: "chapter-design" }], purpose: "run", startedAt: T0, cursor: 0 };
 const STUDIO = "/app/books/book-1/planning/studio";
+const STUDIO_RESULT = `${STUDIO}#synopsis-drafts`;
+const run = (index: number, patch: Partial<AutopilotEditorial["done"][number]> = {}): AutopilotEditorial["done"][number] => ({ runId: `run-000${index}`, status: "approved", at: T0, scope: `Chapter ${index}: Title ${index}`, preset: "chapter-design", ...patch });
+const several = (count: number): AutopilotEditorial => ({ ...READY, done: Array.from({ length: count }, (_, index) => run(index + 1, index === 1 ? { status: "needs_human" } : {})) });
 const DRAFTS: NonNullable<ResolveProposalsStatus["result"]> = {
   drafts: [
     { id: "cand-1", target: "chapter 1", outcome: "used", detail: "The Director chose the draft and it is now the entry.", rationale: "The draft is sharper." },
@@ -52,8 +57,8 @@ function setJob(job: ResolveProposalsStatus | null) {
   act(() => useProposalsResolution.getState().set("book-1", job));
 }
 
-const card = () => screen.getByRole("region", { name: t("autopilot.resolve.title") });
-const studioLink = () => within(card()).getByRole("link", { name: t("autopilot.resolve.studio") });
+const card = () => screen.getByRole("region", { name: t("autopilot.roundDone.card.title") });
+const studioLink = () => within(card()).getByRole("link", { name: t("autopilot.roundDone.studio") });
 const byDirector = () => within(card()).getByRole("button", { name: t("autopilot.resolve.byDirector") });
 const byBoth = () => within(card()).getByRole("button", { name: t("autopilot.resolve.byDirectorBrainstormer") });
 
@@ -108,14 +113,82 @@ afterEach(async () => {
 });
 
 describe("when the card is there", () => {
-  it("is for an autopilot that is paused because its editorial runs are over, and says the message of the engine once, with the Studio and the two ways to resolve", () => {
+  it("is for an autopilot that stopped because its editorial runs are over: it says which round ended and how, the three steps, the Studio as the main action, and the two ways to resolve as the alternative", () => {
     seedReady();
     show();
-    expect(within(card()).getByText(MESSAGE)).toBeInTheDocument();
-    expect(studioLink()).toHaveAttribute("href", STUDIO);
+    expect(card().querySelector("h2")).toHaveTextContent("The round is finished: what now?");
+    expect(within(card()).getByText("The round on “Chapter 5: The harbour” is over: approved by the Director.")).toBeInTheDocument();
+    const steps = within(within(card()).getByRole("list", { name: t("autopilot.roundDone.card.stepsLabel") })).getAllByRole("listitem");
+    expect(steps.map((item) => item.textContent)).toEqual([
+      "Look at the new drafts in the Studio, next to the active version, and compare them.",
+      "Decide: keep one, use one, or merge them.",
+      "The autopilot stays stopped on purpose until you resume it. It is not waiting for a check of yours on a step, and nobody decides for you unless you ask the Director.",
+    ]);
+    expect(card().querySelector("ol")).not.toBeNull();
+    expect(studioLink()).toHaveAttribute("href", STUDIO_RESULT);
+    expect(studioLink()).toHaveTextContent("See the result in the Studio");
+    expect(studioLink().className, "the main action has the colour of the main action").toContain("bg-primary");
+    expect(byDirector().className, "the Director is the alternative, not the main path").toContain("border-input");
+    expect(byBoth().className).toContain("border-input");
     expect(byDirector()).toBeEnabled();
     expect(byBoth()).toBeEnabled();
-    expect(within(card()).getByRole("group", { name: t("autopilot.resolve.actionsLabel") })).toBeInTheDocument();
+    expect(within(card()).getByRole("group", { name: t("autopilot.resolve.actionsLabel") })).toContainElement(studioLink());
+    expect(within(card()).getByRole("group", { name: t("autopilot.roundDone.card.alternative") })).toContainElement(byDirector());
+    expect(within(card()).getByRole("group", { name: t("autopilot.roundDone.card.alternative") })).toHaveAccessibleDescription(t("autopilot.roundDone.card.alternativeHint"));
+    expect(accessibilityProblems(card())).toEqual([]);
+  });
+
+  it("names the chapter of one round, and how it ended, in the words of each ending", () => {
+    for (const [status, words] of [["needs_human", "needs your decision"], ["completed_proposed", "a version is proposed"], ["applied", "applied to the book"], ["cancelled", "cancelled"], ["failed", "it failed"], ["budget_exhausted", "out of budget"]] as const) {
+      seedReady({ editorial: { ...READY, done: [run(5, { status })] } });
+      const view = show();
+      expect(within(card()).getByText(`The round on “Chapter 5: Title 5” is over: ${words}.`)).toBeInTheDocument();
+      view.unmount();
+      cleanup();
+    }
+  });
+
+  it("says how many rounds ended, and lists them by chapter, each with how it ended, when there are several", () => {
+    seedReady({ editorial: several(3) });
+    show();
+    expect(card().querySelector("[data-round-lead]")).toHaveTextContent("3 editorial rounds are over.");
+    const list = within(card()).getByRole("list", { name: t("autopilot.roundDone.card.listLabel") });
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Chapter 1: Title 1: approved by the Director",
+      "Chapter 2: Title 2: needs your decision",
+      "Chapter 3: Title 3: approved by the Director",
+    ]);
+  });
+
+  it("lists the first few and says «and N more» for the rest, singular and plural", () => {
+    seedReady({ editorial: several(8) });
+    show();
+    let items = within(within(card()).getByRole("list", { name: t("autopilot.roundDone.card.listLabel") })).getAllByRole("listitem");
+    expect(items).toHaveLength(7);
+    expect(items[6]).toHaveTextContent("and 2 more rounds");
+    cleanup();
+    seedReady({ editorial: several(7) });
+    show();
+    items = within(within(card()).getByRole("list", { name: t("autopilot.roundDone.card.listLabel") })).getAllByRole("listitem");
+    expect(items[6]).toHaveTextContent("and 1 more round");
+    expect(items[6]).not.toHaveTextContent("rounds");
+  });
+
+  it("says it without chapters for a record that has none (the state of an older engine): one round, or several", () => {
+    seedReady({ editorial: { ...READY, done: [{ runId: "run-0001", status: "approved", at: T0 }] } });
+    show();
+    expect(card().querySelector("[data-round-lead]")).toHaveTextContent("The editorial round is over: approved by the Director.");
+    expect(within(card()).queryByText(/Chapter/)).not.toBeInTheDocument();
+    cleanup();
+    seedReady({ editorial: { ...READY, done: [{ runId: "run-0001", status: "approved", at: T0 }, { runId: "run-0002", status: "needs_human", at: T0 }] } });
+    show();
+    expect(card().querySelector("[data-round-lead]")).toHaveTextContent("2 editorial rounds are over.");
+    expect(within(within(card()).getByRole("list", { name: t("autopilot.roundDone.card.listLabel") })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Editorial round: approved by the Director", "Editorial round: needs your decision"]);
+    cleanup();
+    // A selection that ended with no round to name has its own plain sentence.
+    seedReady({ editorial: { ...READY, done: [] } });
+    show();
+    expect(card().querySelector("[data-round-lead]")).toHaveTextContent("The editorial round is over.");
   });
 
   it.each([
@@ -127,7 +200,7 @@ describe("when the card is there", () => {
   ])("is not there when the autopilot is %s", (_name, patch) => {
     seedReady(patch);
     show();
-    expect(screen.queryByRole("region", { name: t("autopilot.resolve.title") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: t("autopilot.roundDone.card.title") })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t("autopilot.resolve.byDirector") })).not.toBeInTheDocument();
   });
 
@@ -147,7 +220,7 @@ describe("when the card is there", () => {
     expect(byDirector()).toBeDisabled();
     expect(byBoth()).toBeDisabled();
     // The way to the Studio is a link: it is never held back.
-    expect(studioLink()).toHaveAttribute("href", STUDIO);
+    expect(studioLink()).toHaveAttribute("href", STUDIO_RESULT);
   });
 
   it("has targets a finger can hit, and the link and the two buttons are reached with the keyboard in that order", async () => {
@@ -158,21 +231,43 @@ describe("when the card is there", () => {
       expect(control).not.toHaveAttribute("tabindex", "-1");
     }
     const order = [...card().querySelectorAll("a[href], button")];
-    expect(order.map((element) => element.textContent?.trim())).toEqual([t("autopilot.resolve.studio"), t("autopilot.resolve.byDirector"), t("autopilot.resolve.byDirectorBrainstormer")]);
+    expect(order.map((element) => element.textContent?.trim())).toEqual([t("autopilot.roundDone.studio"), t("autopilot.resolve.byDirector"), t("autopilot.resolve.byDirectorBrainstormer")]);
     studioLink().focus();
     expect(studioLink()).toHaveFocus();
     fireEvent.click(studioLink());
     expect(await screen.findByText("The Studio page")).toBeInTheDocument();
   });
 
-  it("says it all in Italian", async () => {
+  it("says it all in Italian: the round, the steps, the main action and the alternative", async () => {
     await i18n.changeLanguage("it");
-    seedReady({ message: "Il giro editoriale è finito: le proposte ti aspettano nello Studio, accanto alla versione attuale." });
+    seedReady({ message: "Il giro su «Chapter 5: The harbour» è finito: le proposte ti aspettano nello Studio, accanto alla versione attuale. Uno approvato dal Direttore." });
     show();
-    expect(screen.getByRole("link", { name: "Apri lo Studio" })).toHaveAttribute("href", STUDIO);
+    expect(card().querySelector("h2")).toHaveTextContent("Giro finito: e adesso?");
+    expect(within(card()).getByText("Il giro su «Chapter 5: The harbour» è finito: approvato dal Direttore.")).toBeInTheDocument();
+    expect(within(within(card()).getByRole("list", { name: "Cosa succede adesso" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Guarda le nuove bozze nello Studio, accanto alla versione attiva, e confrontale.",
+      "Decidi: tienine una, usane una, oppure uniscile.",
+      "L'autopilot resta fermo apposta finché non lo riprendi. Non aspetta un tuo controllo su un passo, e nessuno decide al posto tuo se non lo chiedi al Direttore.",
+    ]);
+    expect(screen.getByRole("link", { name: "Guarda il risultato nello Studio" })).toHaveAttribute("href", STUDIO_RESULT);
+    expect(screen.getByRole("group", { name: "Oppure chiedi al Direttore di decidere" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Risolvi con il Direttore" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Risolvi con Direttore e Brainstormer" })).toBeInTheDocument();
-    expect(screen.getByText(/Il giro editoriale è finito/)).toBeInTheDocument();
+  });
+
+  it("says several rounds and «and N more» in Italian, singular and plural", async () => {
+    await i18n.changeLanguage("it");
+    seedReady({ editorial: several(8) });
+    show();
+    expect(card().querySelector("[data-round-lead]")).toHaveTextContent("8 giri editoriali sono finiti.");
+    const items = within(within(card()).getByRole("list", { name: "I giri finiti" })).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Chapter 1: Title 1: approvato dal Direttore");
+    expect(items[1]).toHaveTextContent("Chapter 2: Title 2: chiede una tua decisione");
+    expect(items[6]).toHaveTextContent("e altri 2 giri");
+    cleanup();
+    seedReady({ editorial: several(7) });
+    show();
+    expect(within(within(card()).getByRole("list", { name: "I giri finiti" })).getAllByRole("listitem")[6]).toHaveTextContent("e un altro giro");
   });
 
   it("asks the runtime, when it appears, what the server's job is (a job that goes on, or one that ended while the page was away)", async () => {
@@ -187,18 +282,20 @@ describe("on the page of the autopilot", () => {
     return render(<MemoryRouter initialEntries={["/app/books/book-1/autopilot"]}><Routes><Route path="/app/books/:bookId/autopilot" element={<AutopilotPage />} /></Routes></MemoryRouter>);
   }
 
-  it("says the message of the engine once, in the card, and not again in the band", () => {
+  it("says what happens now in the card, in the words of the app, and not the message of the engine again in the band", () => {
     seedReady();
     page();
-    expect(screen.getAllByText(MESSAGE)).toHaveLength(1);
+    expect(screen.queryByText(MESSAGE), "the card says it in its own words, the band says the next step").not.toBeInTheDocument();
     expect(card().closest("[data-autopilot-alerts]")).not.toBeNull();
     expect(document.querySelector("[data-autopilot-band] [data-band-message]")).toBeNull();
+    expect(document.querySelector("[data-autopilot-band] [data-band-next]")).toHaveTextContent(t("autopilot.roundDone.next"));
+    expect(document.querySelector("[data-autopilot-band] [data-band-status]")).toHaveTextContent("Round finished");
   });
 
   it("keeps the message in the band for a pause that is not this one", () => {
     seedReady({ editorial: null, message: "Paused after chapter 2." });
     page();
-    expect(screen.queryByRole("region", { name: t("autopilot.resolve.title") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: t("autopilot.roundDone.card.title") })).not.toBeInTheDocument();
     expect(document.querySelector("[data-autopilot-band] [data-band-message]")).toHaveTextContent("Paused after chapter 2.");
   });
 });

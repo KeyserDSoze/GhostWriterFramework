@@ -58,7 +58,7 @@ function kindOf(state: HubState, runs: boolean, recent: boolean): ActiveKind | n
   if (runs || state === "running" || state === "retrying") return runs ? "running" : null;
   if (!recent) return null;
   if (state === "question" || state === "plan" || state === "profiles" || state === "error") return "attention";
-  if (state === "paused") return "paused";
+  if (state === "paused" || state === "roundDone") return "paused";
   return null;
 }
 

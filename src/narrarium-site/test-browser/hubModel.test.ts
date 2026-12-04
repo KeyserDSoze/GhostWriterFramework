@@ -23,6 +23,26 @@ describe("the state a card says", () => {
     expect(hubStateOf(quality, undefined)).toBe("review");
   });
 
+  it("says «round finished», and not «paused», for an autopilot that stopped on purpose because its editorial runs are over; every other pause keeps its word", () => {
+    const over = { runs: [], done: [{ runId: "run-000000000001", status: "approved" as const, at: T0 }], purpose: "run" as const, startedAt: T0, cursor: 0 };
+    const finished = state({ status: "paused", editorial: over });
+    expect(hubState(summarizeAutopilotState(finished), finished)).toBe("roundDone");
+    expect(hubStateOf(finished, undefined)).toBe("roundDone");
+    // A run still to do, a phase of a selection still to plan, and a pause with no editorial part are ordinary pauses.
+    const more = state({ status: "paused", editorial: { ...over, runs: ["run-000000000002"] } });
+    expect(hubState(summarizeAutopilotState(more), more)).toBe("paused");
+    const selecting = state({ status: "paused", editorial: { ...over, selection: { phase: "design", next: [] } as never } });
+    expect(hubState(summarizeAutopilotState(selecting), selecting)).toBe("paused");
+    expect(hubState(summarizeAutopilotState(state({ status: "paused" })), state({ status: "paused" }))).toBe("paused");
+    // It is only for a pause: the state of a book that runs again is its own, and the plan that waits for the author comes first.
+    const running = state({ status: "running", editorial: over });
+    expect(hubState(summarizeAutopilotState(running), running)).toBe("running");
+    const waiting = state({ status: "paused", editorial: over, plan: plan([]), planning: waitingPlanningOf() });
+    expect(hubState(summarizeAutopilotState(waiting), waiting)).toBe("plan");
+    // What was heard last wins for the order, as before.
+    expect(hubStateOf(finished, { ...summarizeAutopilotState(finished), status: "running", updatedAt: T1 })).toBe("running");
+  });
+
   it("for the order, follows the newest of what was heard and what was read, as the page's summary does", () => {
     const saved = state({ status: "paused" });
     const heard = { ...summarizeAutopilotState(saved), status: "waiting-author" as const, question: QUESTION, updatedAt: T1 };
@@ -38,7 +58,7 @@ describe("the order of the cards", () => {
     expect([hubRank("question"), hubRank("plan"), hubRank("review"), hubRank("profiles"), hubRank("error")]).toEqual([0, 0, 0, 0, 0]);
     expect(hubRank("paused", 2), "frozen chapters that changed wait for the author").toBe(0);
     expect([hubRank("running"), hubRank("retrying")]).toEqual([1, 1]);
-    expect([hubRank("paused"), hubRank("completed"), hubRank("new")]).toEqual([2, 2, 2]);
+    expect([hubRank("paused"), hubRank("roundDone"), hubRank("completed"), hubRank("new")]).toEqual([2, 2, 2, 2]);
     const books = ["a", "b", "c", "d"].map((id) => ({ id }));
     const ranks: Record<string, 0 | 1 | 2> = { a: 2, b: 0, c: 1, d: 0 };
     expect(orderBooks(books, (id) => ranks[id]).map((book) => book.id)).toEqual(["b", "d", "c", "a"]);

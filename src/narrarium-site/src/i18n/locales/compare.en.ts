@@ -28,6 +28,7 @@ export default {
       stale: "Out of date",
       error: "Failed",
       superseded: "Replaced by a newer draft",
+      previous_version: "Previous version, to use again if you want",
     },
     status: {
       proposed: "proposed",
@@ -46,6 +47,7 @@ export default {
       director: "the Director",
       author: "you",
       merge: "you, combining the two",
+      previous: "Version replaced by a draft",
       ghostwriter: "the Ghostwriter, at your request",
       feedback: "a rewrite from readers' feedback",
       unknown: "an unknown source",
@@ -56,6 +58,7 @@ export default {
       round: "round {{round}}",
       created: "on {{date}}",
       note: "What changes and why:",
+      previousNote: "Where it comes from:",
     },
     op: {
       create: "New entry",
@@ -135,8 +138,8 @@ export default {
     outcome: {
       kept: "The current version stays. The draft is kept in the history.",
       directorKept: "The Director's choice is applied: the current version stays, the draft is kept in the history.",
-      used: "The draft is now in the Synopsis. What was there before is kept as a version you can restore from the Studio.",
-      directorUsed: "The Director's choice is applied: the draft is now in the Synopsis, and what was there before is kept as a version you can restore.",
+      used: "The draft is now in the Synopsis. What was there before is kept as a version you can restore from the Studio, and stays here as a draft beside it: compare it, merge it or use it again.",
+      directorUsed: "The Director's choice is applied: the draft is now in the Synopsis, and what was there before is kept as a version you can restore and stays here as a draft beside it.",
       combined: "Your version is saved as a new draft of this chapter: it changes nothing until you choose it.",
       again: "A new draft was made on the entry as it is now: choose it in this chapter.",
       conflict: "The book changed while you were choosing: nothing was written. Reload to see it as it is now.",
@@ -219,6 +222,7 @@ export default {
       adopted: "Adopted",
       kept: "Kept",
       stale: "Out of date",
+      previous: "Replaced versions",
     },
     bulk: {
       label: "Choices for several drafts",
@@ -376,7 +380,7 @@ export default {
         keptOne: "{{side}} stays to be chosen later and the other draft is set aside: it stays readable in the history. The Synopsis did not change.",
         keptMerged: "The merged draft stays to be chosen later and the two it came from are set aside. The Synopsis did not change.",
         neither: "The current entry stays. The newer draft is kept in the history and the older one is set aside.",
-        usedAside: "The draft is now in the Synopsis; what was there before is kept as a version you can restore from the Studio. The other draft is set aside.",
+        usedAside: "The draft is now in the Synopsis; what was there before is kept as a version you can restore from the Studio, and stays here as a draft to compare or use again. The other draft is set aside.",
         setAside: "The merged draft is set aside: it stays readable in the history.",
         none: "There was nothing to write.",
         inFavour: "In favour of the draft {{draft}}.",

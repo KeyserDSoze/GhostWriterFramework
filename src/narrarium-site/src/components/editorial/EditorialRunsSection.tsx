@@ -21,6 +21,7 @@ import {
   loadEditorialRuns,
   resumeRun,
   startEditorialRun,
+  startEditorialRuns,
   type EditorialActionError,
   type EditorialRoom,
   type EditorialRunEntry,
@@ -47,13 +48,15 @@ export interface EditorialRunsSectionProps {
 }
 
 type RunAction = "continue" | "resume" | "cancel";
-type Outcome = { kind: "started" | "continued" | "resumed" | "cancelled" } | { kind: "error"; error: EditorialActionError };
+/** `count`: how many runs a start made (a loop for each of several chapters starts one for each). */
+type Outcome = { kind: "started" | "continued" | "resumed" | "cancelled"; count?: number } | { kind: "error"; error: EditorialActionError };
 
 /**
  * The editorial runs of the book, in the Studio: each one with what it works on, its status in words, the rounds it did of those asked, its calls, its cost and
  * when it started, newest first; a run approved by the Director or proposed says it was not applied to the book, and one that left drafts links to their
  * comparison (`#studio-drafts`; a run of the Scripting to its chapter's page in Scripting, which opens its proposal). A run that waits is continued by the
  * autopilot, a paused one resumed, one that has not ended cancelled (after a confirmation); «Details» shows every round of it. «New editorial run» opens the launcher with the room of the book (its Provocateurs and Guardians, readers and auditors).
+ * A loop for several chapters starts one run for each, and the autopilot carries them out one after the other: the list says which wait for their turn.
  */
 export function EditorialRunsSection({ book, branch, entries, chapters, language, refreshKey = "" }: EditorialRunsSectionProps) {
   const { t } = useTranslation();
@@ -89,6 +92,8 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   const running = view.snapshot?.running === true || view.busyInAnotherTab;
   const editorial = view.snapshot?.state?.editorial;
   const driving = running ? editorial?.runs[0] : undefined;
+  // The runs the autopilot has queued after the one it carries out: each waits for its turn.
+  const queue = running ? editorial?.runs ?? [] : [];
   // The autopilot moves a run on one phase at a time: the list follows it.
   const follow = `${running}|${editorial?.cursor ?? ""}|${editorial?.runs.join(",") ?? ""}|${editorial?.done.length ?? ""}`;
 
@@ -235,6 +240,17 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
     return {};
   };
 
+  // One run for each of several chapters: all in the book first, then the autopilot is asked once to carry them out in order. The launcher frames what goes wrong.
+  const onStartMany = async (requests: EditorialRunRequest[]): Promise<{ problems?: string[]; error?: string; runIds?: string[] }> => {
+    const result = await startEditorialRuns({ book, branch, requests });
+    if (result.runIds.length) await load();
+    if (result.problems.length && !result.runIds.length) return { problems: result.problems };
+    if (result.problems.length) return { error: result.problems.join(" "), runIds: result.runIds };
+    if (result.error) return { error: result.error.kind === "refused" || result.error.kind === "failed" ? result.error.detail : errorText(result.error), ...(result.runIds.length ? { runIds: result.runIds } : {}) };
+    if (alive.current) setOutcome({ kind: "started", count: result.runIds.length });
+    return {};
+  };
+
   const versions = useMemo(() => comparisonVersions(runs ?? [], (state, candidate) => t(candidate.origin === "final" ? "editorialRuns.dialog.versions.final" : "editorialRuns.dialog.versions.round", { preset: t(`editorialRuns.preset.${state.config.preset}.label`, { defaultValue: state.config.preset }), round: candidate.round })), [runs, t]);
   const names = useMemo(() => (room ? new Map([
     ...room.team.flatMap((profile) => [[teamRef(profile), profile.name] as const, [profile.id, profile.name] as const]),
@@ -273,7 +289,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
             </AlertDescription>
           </Alert>
         ) : (
-          <p role="status" data-editorial-outcome={outcome?.kind ?? ""} className={outcome ? "text-sm font-medium" : "sr-only"}>{outcome ? t(`editorialRuns.outcome.${outcome.kind}`) : ""}</p>
+          <p role="status" data-editorial-outcome={outcome?.kind ?? ""} className={outcome ? "text-sm font-medium" : "sr-only"}>{outcome ? (outcome.count !== undefined && outcome.count > 1 ? t("editorialRuns.outcome.startedMany", { count: outcome.count }) : t(`editorialRuns.outcome.${outcome.kind}`)) : ""}</p>
         )}
       </div>
 
@@ -325,6 +341,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
                       <span>{t("editorialRuns.run.created", { date: formatDate(state.config.createdAt) })}</span>
                     </div>
                     {driving === entry.runId && <p className="flex items-center gap-1.5 text-xs font-medium"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t("editorialRuns.run.driving")}</p>}
+                    {queue.indexOf(entry.runId) > 0 && <p data-editorial-waiting="" className="text-xs font-medium">{t("editorialRuns.run.waiting", { position: queue.indexOf(entry.runId) + 1, total: queue.length })}</p>}
                     {/* Approved by the Director or proposed is never «applied»: the book changes only when a version is applied. */}
                     {(outcome === "approved" || outcome === "proposed") && <p data-editorial-not-applied="" className="text-xs font-medium">{drafts || scriptingHref ? t("editorialRuns.run.notApplied") : t("editorialRuns.run.notAppliedKept")}</p>}
                   </div>
@@ -409,6 +426,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
           versions={versions}
           prefill={prefill}
           onStart={onStart}
+          onStartMany={onStartMany}
         />
       )}
     </section>

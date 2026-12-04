@@ -125,9 +125,9 @@ Una barra con i comandi che usi di più sta nella fascia della pagina Autopilot 
 
 ## Quando il giro editoriale è finito: le proposte
 
-Quando i giri editoriali guidati dall'autopilot sono finiti, l'autopilot si ferma e la pagina Autopilot mostra una scheda, **Proposte da decidere**, con il messaggio dell'autopilot («Il giro editoriale è finito: le proposte ti aspettano nello Studio, accanto alla versione attuale.»). Le proposte sono nello Studio, accanto alla versione attuale, e nella scheda ci sono tre cose:
+Quando i giri editoriali guidati dall'autopilot sono finiti, l'autopilot si ferma di proposito, e la pagina Autopilot dice **Giro finito** invece di «In pausa»: non aspetta un tuo controllo su un passo, e nessuno decide al posto tuo a meno che tu non lo chieda al Direttore. L'azione principale è **Guarda il risultato nello Studio**, che ti porta alle bozze della Sinossi; **Riprendi l'autopilot** (un pulsante secondario) prosegue con il piano del libro quando le hai decise. Una scheda, **Giro finito: e adesso?**, nomina i capitoli dei giri finiti e come è finito ciascuno, ed elenca i passi: guarda le nuove bozze accanto alla versione attiva e confrontale, decidi (tienine una, usane una, uniscile), riprendi quando sei pronto. Le proposte sono nello Studio, accanto alla versione attuale, e queste sono le vie per raggiungerle e deciderle:
 
-- **Apri lo Studio** ti porta lì. Lo stesso collegamento è in **Altro** dei comandi rapidi (anche nel mini-player) e, sul telefono, tra le **Azioni** del pulsante che apre gli strumenti in basso a destra, nelle pagine dell'autopilot.
+- **Guarda il risultato nello Studio** ti porta lì. **Apri lo Studio** è in **Altro** dei comandi rapidi (anche nel mini-player) e, sul telefono, tra le **Azioni** del pulsante che apre gli strumenti in basso a destra, nelle pagine dell'autopilot.
 - **Risolvi con il Direttore**: il Direttore confronta la voce attuale con ogni proposta della Sinossi, alla cieca, e sceglie; la scelta passa dai tuoi stessi controlli.
 - **Risolvi con Direttore e Brainstormer**: lo stesso, e quando il Direttore dice che nessuna delle due versioni va bene così com'è, il Direttore e il Brainstormer fanno una versione da entrambe, e il Direttore la adotta solo se è valida.
 

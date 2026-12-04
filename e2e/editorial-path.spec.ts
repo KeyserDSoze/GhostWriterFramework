@@ -197,6 +197,9 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   const drafts = studioDrafts.locator("[data-synopsis-drafts]");
   await expect(drafts.getByRole("heading", { name: "Drafts of the Synopsis" })).toBeVisible();
   const cardsOf = (chapter: number) => drafts.locator(`[data-drafts-group='${chapter}'] [data-draft-candidate]`);
+  // The proposals of a chapter: never the version a use replaced, which is kept beside the new one as a draft of its own.
+  const proposalsOf = (chapter: number) => drafts.locator(`[data-drafts-group='${chapter}'] [data-draft-candidate]:not([data-draft-origin='previous'])`);
+  const isPrevious = (draft: { text: string }) => /^origin: previous$/m.test(draft.text);
   for (const chapter of [1, 2, 3]) {
     const card = cardsOf(chapter);
     await expect(card).toHaveCount(1, { timeout: 30_000 });
@@ -207,9 +210,13 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   }
 
   // The author uses the draft of chapter 1 and keeps the entry of chapter 2; chapter 3 waits. Only the entry she used changes.
-  await cardsOf(1).locator("[data-draft-action='use']").click();
-  await expect(cardsOf(1).locator("[data-draft-outcome='used']")).toContainText("The draft is now in the Synopsis.", { timeout: 30_000 });
-  await expect(cardsOf(1)).toHaveAttribute("data-draft-state", "applied");
+  await proposalsOf(1).locator("[data-draft-action='use']").click();
+  await expect(proposalsOf(1).locator("[data-draft-outcome='used']")).toContainText("The draft is now in the Synopsis.", { timeout: 30_000 });
+  await expect(proposalsOf(1)).toHaveAttribute("data-draft-state", "applied");
+  const replaced = drafts.locator("[data-drafts-group='1'] [data-draft-origin='previous']");
+  await expect(replaced).toHaveCount(1, { timeout: 30_000 });
+  await expect(replaced.locator("[data-version='active'] [data-version-text]")).toHaveText(PLAN(1));
+  await expect(replaced.locator("[data-version='draft'] [data-version-text]")).toHaveText(ENTRY(1));
   await cardsOf(2).locator("[data-draft-action='keep']").click();
   await expect(cardsOf(2).locator("[data-draft-outcome='kept']")).toHaveText("The current version stays. The draft is kept in the history.", { timeout: 30_000 });
   await expect(cardsOf(2)).toHaveAttribute("data-draft-state", "kept_current");
@@ -220,7 +227,8 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   expect(changed, "outline/ changed only for the draft that was used").toEqual(["outline/chapters/001.md"]);
   expect(chosen["outline/chapters/001.md"]).toContain(`title: ${TITLE(1)}`);
   expect(chosen["outline/chapters/001.md"]).toContain(PLAN(1));
-  expect((await candidatesOf(page)).map((draft) => [draft.chapter, draft.status])).toEqual([[1, "applied"], [2, "kept_current"], [3, "proposed"]]);
+  expect((await candidatesOf(page)).filter((draft) => !isPrevious(draft)).map((draft) => [draft.chapter, draft.status])).toEqual([[1, "applied"], [2, "kept_current"], [3, "proposed"]]);
+  expect((await candidatesOf(page)).filter(isPrevious).map((draft) => [draft.chapter, draft.status]), "the entry it replaced waits as a draft of its own").toEqual([[1, "proposed"]]);
   expect(Object.keys(await textsUnder(page, "history/design/")).some((path) => path.endsWith("-restore.json")), "the Synopsis as it was is kept as a version to restore").toBe(true);
 
   // 3. The design of chapter 1 by the room: a draft of its entry, beside the entry the author just adopted.
@@ -238,8 +246,8 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   const designDraft = (await candidatesOf(page)).find((draft) => draft.run === design.config.runId);
   expect([designDraft?.chapter, designDraft?.status]).toEqual([1, "proposed"]);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(cardsOf(1)).toHaveCount(2, { timeout: 30_000 });
-  const designCard = drafts.locator("[data-drafts-group='1'] [data-draft-candidate][data-draft-state='pending']");
+  await expect(cardsOf(1)).toHaveCount(3, { timeout: 30_000 });
+  const designCard = drafts.locator("[data-drafts-group='1'] [data-draft-candidate][data-draft-state='pending']:not([data-draft-origin='previous'])");
   await expect(designCard).toHaveCount(1);
   await expect(designCard.locator("[data-version='active'] [data-version-text]")).toHaveText(PLAN(1));
   await expect(designCard.locator("[data-version='draft'] [data-version-text]")).toHaveText(DESIGN.text);

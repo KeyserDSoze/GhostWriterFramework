@@ -63,7 +63,7 @@ test("every text the components ask for exists, with the plural forms and the ke
   }
   assert.ok(count > 80, `texts read: ${count}`);
   // Composed from a value: the state of an item, who proposed it, what was chosen and by whom, the fields of a design, the filters, why a draft is skipped or an action is off.
-  for (const state of [...EDITORIAL_CHOICE_ITEM_STATES, "superseded"]) assert.ok(english.has(`compare.state.${state}`), state);
+  for (const state of [...EDITORIAL_CHOICE_ITEM_STATES, "superseded", "previous_version"]) assert.ok(english.has(`compare.state.${state}`), state);
   for (const origin of new Set([...SYNOPSIS_CANDIDATE_ORIGINS, ...PROSE_CANDIDATE_ORIGINS, "unknown"])) assert.ok(english.has(`compare.origin.${origin}`), origin);
   for (const choice of SYNOPSIS_CHOICE_ACTIONS) assert.ok(english.has(`compare.history.action.${choice}`), choice);
   for (const who of ["author", "director"]) assert.ok(english.has(`compare.history.who.${who}`), who);

@@ -13,7 +13,9 @@ vi.mock("@/autopilot/browserAi", async (importOriginal) => ({ ...(await importOr
 
 import i18n from "@/i18n";
 import { runAssistantPrompt } from "@/assistant/service";
+import { openEnvironmentBook } from "@/assistant/environment/book";
 import { executeEnvironmentAction, type EnvironmentAction } from "@/assistant/environment/execute";
+import { findProposal } from "@/assistant/environment/proposals";
 import { setAiOperationAccountScope } from "@/assistant/accountScopedOperation";
 import type { LoadedWriterContext } from "@/assistant/context";
 import type { AssistantMessage } from "@/assistant/store";
@@ -215,6 +217,20 @@ describe("the universal comparison from the chat (§8)", () => {
     expect(await read(ENTRY_PATH)).toBe(ENTRY);
     const previous = (await paths()).find((path) => path.includes(id))!;
     expect(readSynopsisCandidate((await read(previous))!, previous).value?.status).toBe("superseded");
+  });
+
+  it("without a draft named, the Copilot never takes the version a use replaced for the proposal to look at; named, it is found like any draft", async () => {
+    const file = (await store().read(ENTRY_PATH))!;
+    const { entry } = await readOutlineChapter(file.path, 1, file.content, file.hash);
+    const change = writeSynopsisCandidate({ id: "cand-pppppppppppp", target: { kind: "entry", number: 1, uid: UID }, op: "update", active: { hash: entry.hash, contentDigest: entry.contentDigest }, origin: "previous", now: new Date("2026-12-02T09:00:00.000Z"), title: "The Harbour before", body: "Mira reaches the harbour before the night.", note: "The version before the draft cand-bbbbbbbbbbbb was used." });
+    await store().commit([change], "a previous version");
+    const opened = await openEnvironmentBook(book.book, book.branch);
+    expect(await findProposal(opened, book.book, book.branch, { kind: "synopsis", chapter: 1 })).toBeNull();
+    expect(await findProposal(opened, book.book, book.branch, { kind: "synopsis" })).toBeNull();
+    expect((await findProposal(opened, book.book, book.branch, { kind: "synopsis", proposal: "cand-pppppppppppp" }))?.id).toBe("cand-pppppppppppp");
+    const real = await synopsisProposal();
+    const found = await findProposal(await openEnvironmentBook(book.book, book.branch), book.book, book.branch, { kind: "synopsis", chapter: 1 });
+    expect(found?.id).toBe(real);
   });
 
   it("«Ask the readers»: the card names the readers, one blind call each, the judgements kept and nothing of the book changed", async () => {

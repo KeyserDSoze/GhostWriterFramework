@@ -15,7 +15,7 @@ import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { advanceEnvironmentSelection, environmentSelectionPending, normalizeEnvironmentSelection, type EnvironmentSelection } from "./environment-runs.js";
 import { editorialDefaults } from "../editorial/defaults.js";
 import { graphContextProvider } from "../editorial/providers.js";
-import { EDITORIAL_FINAL_STATUSES, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
+import { EDITORIAL_FINAL_STATUSES, type EditorialPhase, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
 import { isItalian } from "../util/text.js";
 import type { TaskContext, TaskResult } from "./tasks.js";
 import type { AutopilotBrief, AutopilotState } from "./types.js";
@@ -34,8 +34,11 @@ export type AutopilotEditorialPurpose = "run" | "overview" | "campaign";
 export interface AutopilotEditorial {
   /** The runs to drive, in order: the first is the one in progress. */
   runs: string[];
-  /** The runs that ended in this session, with how they ended. */
-  done: Array<{ runId: string; status: EditorialRunStatus; at: string; message?: string }>;
+  /**
+   * The runs that ended in this session, with how they ended. `scope` is how the run named what it worked on («Chapter 5: The harbour», the label of its scope) and `preset`
+   * the kind of run: they let the author be told which loops are over. Absent in the records of an engine that did not keep them.
+   */
+  done: Array<{ runId: string; status: EditorialRunStatus; at: string; message?: string; scope?: string; preset?: string }>;
   purpose: AutopilotEditorialPurpose;
   startedAt: string;
   /** Steps carried out: the marker of progress of the task (so that the autopilot never takes two phases for one repeated step). */
@@ -50,6 +53,17 @@ export interface AutopilotEditorial {
 }
 
 export const EDITORIAL_DONE_KEPT = 50;
+
+/** How long the label of a scope is kept in the record of a run that ended (a label is a title, not a text). */
+const DONE_SCOPE_MAX = 200;
+const DONE_PRESET_MAX = 60;
+
+/** A label read from a saved state: a text with its spaces made one, cut short; nothing for what is not a text or is empty. */
+function readLabel(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.replace(/\s+/g, " ").trim();
+  return text ? text.slice(0, max) : undefined;
+}
 
 /** The chapters the book gets when the planning goes on from an overview and the Synopsis has no entry: as many empty entries, the autopilot's, for the plan to fill. */
 export const DEFAULT_PLAN_CHAPTERS = 12;
@@ -68,13 +82,20 @@ export function readEditorialStart(value: unknown): { runs: string[]; purpose: A
   return { runs: [...new Set(runs as string[])], purpose, ...(selection ? { selection } : {}) };
 }
 
+/** The scope and the preset of a record of a run that ended, read softly (an older record has none). */
+function doneLabels(entry: Record<string, unknown>): { scope?: string; preset?: string } {
+  const scope = readLabel(entry.scope, DONE_SCOPE_MAX);
+  const preset = readLabel(entry.preset, DONE_PRESET_MAX);
+  return { ...(scope ? { scope } : {}), ...(preset ? { preset } : {}) };
+}
+
 /** The editorial part of a saved state, read softly: what is not of its shape is left out. */
 export function normalizeAutopilotEditorial(value: unknown): AutopilotEditorial | undefined {
   const record = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   if (!record) return undefined;
   const runs = Array.isArray(record.runs) ? (record.runs as unknown[]).filter(isEditorialRunId) : [];
   const done = Array.isArray(record.done)
-    ? (record.done as unknown[]).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object").filter((entry) => isEditorialRunId(entry.runId) && typeof entry.status === "string" && typeof entry.at === "string").map((entry) => ({ runId: entry.runId as string, status: entry.status as EditorialRunStatus, at: entry.at as string, ...(typeof entry.message === "string" ? { message: entry.message } : {}) })).slice(-EDITORIAL_DONE_KEPT)
+    ? (record.done as unknown[]).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object").filter((entry) => isEditorialRunId(entry.runId) && typeof entry.status === "string" && typeof entry.at === "string").map((entry) => ({ runId: entry.runId as string, status: entry.status as EditorialRunStatus, at: entry.at as string, ...(typeof entry.message === "string" ? { message: entry.message } : {}), ...doneLabels(entry) })).slice(-EDITORIAL_DONE_KEPT)
     : [];
   const selection = record.selection === undefined ? null : normalizeEnvironmentSelection(record.selection);
   // A selection is kept once its work is done too (what it made and what it held, until the next start takes the record away).
@@ -110,30 +131,80 @@ export function outlinePlaceholderChanges(outlineChapters: number, chapters: num
   return changes;
 }
 
-/** What the run says when its editorial runs are over. */
+/** How many loops the message names before it says «and N more». */
+const MESSAGE_LISTED = 3;
+
+/** The labels of what the loops that ended were about, as many as the message names, and how many loops that leaves out (the ones with no label, and the ones past the list). */
+function endedScopes(editorial: AutopilotEditorial): { shown: string[]; more: number } {
+  const scopes = [...new Set(editorial.done.flatMap((entry) => (entry.scope ? [entry.scope] : [])))];
+  const shown = scopes.slice(0, MESSAGE_LISTED);
+  return { shown, more: editorial.done.length - editorial.done.filter((entry) => entry.scope && shown.includes(entry.scope)).length };
+}
+
+/** What the run says when its editorial runs are over: which loops, when it knows, and how they ended. */
 export function editorialReadyMessage(editorial: AutopilotEditorial, language: string): string {
   const italian = isItalian(language);
   const ended = editorial.done.length;
   const approved = editorial.done.filter((entry) => entry.status === "approved").length;
   const human = editorial.done.filter((entry) => entry.status === "needs_human" || entry.status === "incomplete" || entry.status === "budget_exhausted" || entry.status === "failed").length;
+  const { shown, more } = endedScopes(editorial);
+  const names = shown.length ? `${shown.join(", ")}${more ? (italian ? ` ${more === 1 ? "e un altro" : `e altri ${more}`}` : ` and ${more} more`) : ""}` : "";
+  const head = ended === 1
+    ? shown.length ? (italian ? `Il giro su «${shown[0]}» è finito` : `The run on “${shown[0]}” is over`) : italian ? "Il giro editoriale è finito" : "The editorial run is over"
+    : `${italian ? `${ended} giri editoriali sono finiti` : `${ended} editorial runs are over`}${names ? ` (${names})` : ""}`;
   if (italian) {
     return [
-      `${ended === 1 ? "Il giro editoriale è finito" : `${ended} giri editoriali sono finiti`}: le proposte ti aspettano nello Studio, accanto alla versione attuale.`,
+      `${head}: le proposte ti aspettano nello Studio, accanto alla versione attuale.`,
       approved ? `${approved === 1 ? "Uno approvato" : `${approved} approvati`} dal Direttore.` : "",
       human ? `${human === 1 ? "Uno chiede" : `${human} chiedono`} una tua decisione.` : "",
     ].filter(Boolean).join(" ");
   }
   return [
-    `${ended === 1 ? "The editorial run is over" : `${ended} editorial runs are over`}: the proposals wait for you in the Studio, next to the active version.`,
+    `${head}: the proposals wait for you in the Studio, next to the active version.`,
     approved ? `${approved} approved by the Director.` : "",
     human ? `${human} ${human === 1 ? "needs" : "need"} your decision.` : "",
   ].filter(Boolean).join(" ");
 }
 
+/** What each phase of an editorial run is, in a few words, for the title of the step that carried it out. */
+const PHASE_WORDS: Record<EditorialPhase, { en: string; it: string }> = {
+  ideate: { en: "ideas", it: "idee" },
+  provoke: { en: "provocations", it: "provocazioni" },
+  guard: { en: "defences", it: "difese" },
+  materialize: { en: "the version", it: "la versione" },
+  review: { en: "review", it: "revisione" },
+  counter: { en: "answers to the provocations", it: "risposte alle provocazioni" },
+  "reader-ideas": { en: "ideas from the readers", it: "idee dei lettori" },
+  decide: { en: "the Director decides", it: "il Direttore decide" },
+  research: { en: "research", it: "ricerca" },
+  redecide: { en: "the Director decides with the research", it: "il Direttore decide con la ricerca" },
+  "final-materialize": { en: "the final version", it: "la versione finale" },
+  "final-validate": { en: "the final check", it: "il controllo finale" },
+};
+
+/**
+ * The title of a step of an editorial run once it is over: what the run was about (the label of its scope), and the round and what the step did, or how the run ended. The planner
+ * names the step before it knows which run it is (the generic «The editorial room works on a round»); this is what the list of what was done keeps, so that its lines are not all alike.
+ */
+export function editorialStepTitle(run: Pick<EditorialRunState, "config">, language: string, step: { round?: number; phase?: EditorialPhase } | { ended: EditorialRunStatus } | null): string {
+  const italian = isItalian(language);
+  const label = run.config.scope.label.replace(/\s+/g, " ").trim().slice(0, 120);
+  const head = label ? (italian ? `Giro editoriale su «${label}»` : `Editorial run on “${label}”`) : italian ? "Giro editoriale" : "Editorial run";
+  if (step && "ended" in step) {
+    const word = { cancelled: { en: "cancelled", it: "annullato" }, failed: { en: "failed", it: "non riuscito" }, budget_exhausted: { en: "out of budget", it: "budget esaurito" } }[step.ended as string as "cancelled" | "failed" | "budget_exhausted"] ?? { en: "finished", it: "finito" };
+    return `${head}: ${italian ? word.it : word.en}`;
+  }
+  const words = step?.phase ? PHASE_WORDS[step.phase] : undefined;
+  const detail = [step?.round ? (italian ? `giro ${step.round}` : `round ${step.round}`) : "", words ? (italian ? words.it : words.en) : ""].filter(Boolean).join(", ");
+  return detail ? `${head}: ${detail}` : head;
+}
+
 function moveToDone(state: AutopilotState, run: EditorialRunState, at: string): void {
   const editorial = state.editorial!;
   editorial.runs = editorial.runs.filter((id) => id !== run.config.runId);
-  editorial.done = [...editorial.done.filter((entry) => entry.runId !== run.config.runId), { runId: run.config.runId, status: run.status, at, ...(run.stop?.message ? { message: run.stop.message } : {}) }].slice(-EDITORIAL_DONE_KEPT);
+  const scope = readLabel(run.config.scope?.label, DONE_SCOPE_MAX);
+  const preset = readLabel(run.config.preset, DONE_PRESET_MAX);
+  editorial.done = [...editorial.done.filter((entry) => entry.runId !== run.config.runId), { runId: run.config.runId, status: run.status, at, ...(run.stop?.message ? { message: run.stop.message } : {}), ...(scope ? { scope } : {}), ...(preset ? { preset } : {}) }].slice(-EDITORIAL_DONE_KEPT);
 }
 
 /**
@@ -168,7 +239,7 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   let run = read.state;
   if (EDITORIAL_FINAL_STATUSES.includes(run.status)) {
     moveToDone(ctx.state, run, at);
-    return { changes: [], summary: italian ? "Giro editoriale già concluso." : "Editorial run already over." };
+    return { changes: [], summary: italian ? "Giro editoriale già concluso." : "Editorial run already over.", title: editorialStepTitle(run, ctx.language, { ended: run.status }) };
   }
   const services = editorialServicesFor(ctx.bookId);
   const material = await loadEditorialMaterial(ctx.store, run, { snapshot: ctx.snapshot });
@@ -188,7 +259,7 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
     changes.push({ path: runStatePath(runId), content: serializeEditorialRun(run), expectedHash: read.hash });
     moveToDone(ctx.state, run, at);
     ctx.insight(run.status === "approved" ? "ok" : run.status === "completed_proposed" ? "info" : "warning", italian ? `Giro editoriale concluso: ${run.config.scope.label}` : `Editorial run over: ${run.config.scope.label}`, run.stop?.message ?? "", { code: "editorialRunEnded" });
-    return { changes, summary: run.stop?.message ?? run.status };
+    return { changes, summary: run.stop?.message ?? run.status, title: editorialStepTitle(run, ctx.language, { ended: run.status }) };
   }
   // The independent calls of the phase run at the same time, within the run's `limits.concurrency`, through the autopilot's own client (its route, its
   // records, its costs and its budget; the step's signal stops a call on a pause). Each reply is saved by the autopilot as it completes, so when one call
@@ -221,7 +292,7 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const summary = plan.steps.length
     ? `${italian ? "Giro" : "Round"} ${round}, ${phase}: ${plan.steps.map((step, index) => `${step.participant} ${stepSummary(outcomes[index].outcome)}`).join("; ")}`.slice(0, 400)
     : italian ? "Partecipanti saltati con il loro motivo." : "Participants skipped with their reason.";
-  return { changes, summary };
+  return { changes, summary, title: editorialStepTitle(run, ctx.language, { ...(round !== undefined ? { round } : {}), ...(phase ? { phase } : {}) }) };
 }
 
 /** Whether an error is a conflict on the state of an editorial run (another host advanced it): the step is then repeated from what it recorded. */

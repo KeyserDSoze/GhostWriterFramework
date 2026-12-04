@@ -94,6 +94,7 @@ const designEn = {
       },
     },
     studio: {
+      drafts: "Drafts of the editorial runs, next to the active versions",
       brainstorm: {
         title: "Talk it through with the Brainstorming",
         body: "The Brainstorming reads the Synopsis and its designs, and proposes changes you apply with one click: a design for an entry of yours, a better reveal, another twist.",

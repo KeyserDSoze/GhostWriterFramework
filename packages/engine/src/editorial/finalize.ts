@@ -21,7 +21,7 @@ import { readCandidateFile } from "./run-store.js";
 import { addUsage, type EditorialIdea, type EditorialRunState, type EditorialVerdict } from "./types.js";
 import { auditReportFileChange, auditReportPath, parseAuditReportFile, upsertLoopFindings } from "../quality/report.js";
 import type { QualityFinding } from "../quality/findings.js";
-import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, keepCurrentProseChanges, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
+import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, keepCurrentProseChanges, loadSynopsisCandidates, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
 import { listWritingUnits } from "../writing/units.js";
 import { promotionDerivedChanges } from "../writing/derived.js";
 import { finalizeScriptRun } from "../script/editorial.js";
@@ -427,6 +427,8 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
     if ((state.config.apply !== "delegate" && state.config.apply !== "replace") || !drafts.candidates.length) return { state, changes };
     const files = [...snapshot.files.keys()].filter(isDesignFile);
     const designFiles = (await Promise.all(files.map((path) => ports.store.read(path)))).filter((file): file is NonNullable<typeof file> => Boolean(file)).map((file) => ({ path: file.path, content: file.content }));
+    // The drafts the book already has: a version this choice replaces is kept as a draft unless the same one waits.
+    const existing = await loadSynopsisCandidates(ports.store);
     let applied = 0;
     for (const change of drafts.changes) {
       if (!change.path.startsWith("editorial/candidates/synopsis/") || change.content === null) continue;
@@ -451,7 +453,7 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
         }
       }
       try {
-        const used = await useDraftChanges({ ...candidate, hash: undefined }, active, { by: state.config.apply === "replace" ? "author" : "director", authorDelegated: true, now, language: ports.language, files: designFiles });
+        const used = await useDraftChanges({ ...candidate, hash: undefined }, active, { by: state.config.apply === "replace" ? "author" : "director", authorDelegated: true, now, language: ports.language, files: designFiles, candidates: existing });
         const blocked = await blockedByGuards(ports.store, used.changes.filter((next) => !next.path.startsWith("editorial/") && !next.path.startsWith("history/")), snapshot, ports.language);
         if (blocked.length) {
           say(`Chapter ${candidate.target.number ?? "-"} not applied: ${blocked.join("; ")}`, `Capitolo ${candidate.target.number ?? "-"} non applicato: ${blocked.join("; ")}`);

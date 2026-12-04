@@ -6,6 +6,7 @@ import { useSettings } from "@/drive/useSettings";
 import { useBookAutopilotView } from "@/autopilot/hooks";
 import type { HandoverPlan, HandoverRequest, HandoverSide } from "@/autopilot/handover";
 import type { BookOperation } from "@/autopilot/operations";
+import { editorialReady } from "@/autopilot/editorialRound";
 import { retryWaitOf, type RetryWait } from "@/autopilot/retry";
 import { useServerConnection } from "@/autopilot/serverConnection";
 import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
@@ -43,6 +44,11 @@ export interface QuickModel {
   /** The autopilot runs somewhere this client cannot reach: nothing that goes to the run is sent. */
   unreachable: boolean;
   awaitingPlan: boolean;
+  /**
+   * The autopilot stopped on purpose because its editorial round is over (`editorialReady`) and nothing else asks for the author first: the main action is to see the result in the Studio,
+   * and «Resume» is for after the drafts are decided.
+   */
+  roundFinished: boolean;
   completed: boolean;
   /** This browser would run the book without an AI model to run it with. */
   noAi: boolean;
@@ -67,7 +73,7 @@ export interface QuickModel {
   save: () => Promise<unknown>;
   /** Open the flow of “Where it runs” on the page of the book, with what the author asked for (the side, and when): the card finishes it. */
   openWhere: (request: HandoverRequest) => void;
-  ids: { remote: string; stopHint: string; noAi: string; where: string; publish: string; busy: string; more: string };
+  ids: { remote: string; stopHint: string; noAi: string; where: string; publish: string; busy: string; more: string; roundHint: string };
 }
 
 /** The model of the bar of a book, or `null` while the autopilot of the book has no state to command. */
@@ -91,7 +97,8 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
   const state = view.snapshot?.state ?? null;
   const context = variant === "dock" ? t("autopilot.quick.contextDock", { book: book.name, panel: t("autopilot.dockTitle") }) : book.name;
   const pageHref = `/app/books/${encodeURIComponent(bookId)}/autopilot`;
-  const ids = { remote: `${baseId}-remote`, stopHint: `${baseId}-stop`, noAi: `${baseId}-no-ai`, where: `${baseId}-where`, publish: `${baseId}-publish`, busy: `${baseId}-busy`, more: `${baseId}-more` };
+  const awaitingPlan = Boolean(state && pendingPlanningGate(state));
+  const ids = { remote: `${baseId}-remote`, stopHint: `${baseId}-stop`, noAi: `${baseId}-no-ai`, where: `${baseId}-where`, publish: `${baseId}-publish`, busy: `${baseId}-busy`, more: `${baseId}-more`, roundHint: `${baseId}-round` };
 
   return {
     bookId,
@@ -109,7 +116,8 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
     acting: busy !== null,
     pausing: busy === "pause" || busy === "stop" || busy === "cancel-pause",
     unreachable,
-    awaitingPlan: Boolean(state && pendingPlanningGate(state)),
+    awaitingPlan,
+    roundFinished: !control.running && !awaitingPlan && editorialReady(state, summary.status),
     completed: summary.status === "completed",
     noAi: host === "browser" && settings.aiIntegrations.length === 0,
     profileStop: isProfileProblemStop(summary),

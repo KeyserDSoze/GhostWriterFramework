@@ -125,9 +125,9 @@ A bar with the commands you reach for most is in the band of the Autopilot page 
 
 ## When the editorial run is over: the proposals
 
-When the editorial runs the autopilot drove are over, it pauses and the Autopilot page shows a card, **Proposals to decide**, with the message of the autopilot («The editorial run is over: the proposals wait for you in the Studio, next to the active version.»). The proposals are in the Studio, next to the active version, and three things are on the card:
+When the editorial runs the autopilot drove are over, it stops on purpose, and the Autopilot page says **Round finished** instead of «Paused»: it is not waiting for a check of yours on a step, and nobody decides for you unless you ask the Director. The main action is **See the result in the Studio**, which takes you to the drafts of the Synopsis; **Resume the autopilot** (a secondary button) goes on with the plan of the book once you have decided them. A card, **Round finished: what now?**, names the chapters of the finished rounds and how each ended, and lists the steps: look at the new drafts next to the active version and compare them, decide (keep one, use one, merge them), resume when you are ready. The proposals are in the Studio, next to the active version, and these are the ways to reach and decide them:
 
-- **Open the Studio** takes you there. The same link is in **More** of the quick commands (also in the mini-player) and, on a phone, in the **Actions** of the button that opens the tools at the bottom right, on the pages of the autopilot.
+- **See the result in the Studio** takes you there. **Open the Studio** is in **More** of the quick commands (also in the mini-player) and, on a phone, in the **Actions** of the button that opens the tools at the bottom right, on the pages of the autopilot.
 - **Resolve with the Director**: the Director compares the current entry with each proposal of the Synopsis, without knowing which is which, and chooses; the choice goes through the same checks as yours.
 - **Resolve with Director and Brainstormer**: the same, and when the Director says that neither version is right as it is, the Director and the Brainstormer make a version from both, and the Director adopts it only if it is valid.
 

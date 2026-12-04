@@ -65,7 +65,7 @@ export interface SynopsisDraftsCompareProps {
   written?: readonly EditorialWrittenChapter[];
 }
 
-const FILTER = { all: "compare.filter.all", toChoose: "compare.filter.toChoose", adopted: "compare.filter.adopted", kept: "compare.filter.kept", stale: "compare.filter.stale" } as const;
+const FILTER = { all: "compare.filter.all", toChoose: "compare.filter.toChoose", previous: "compare.filter.previous", adopted: "compare.filter.adopted", kept: "compare.filter.kept", stale: "compare.filter.stale" } as const;
 const DIRECTOR_CHOICE = { current: "compare.director.choice.current", draft: "compare.director.choice.draft", needs_author: "compare.director.choice.needs_author" } as const;
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {

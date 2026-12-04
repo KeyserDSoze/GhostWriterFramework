@@ -315,14 +315,17 @@ export function presentFeedEvent(t: TFunction, event: AutopilotEvent, currency?:
   switch (event.type) {
     case "run-started":
       return { tone: "info", text: t("autopilot.feed.runStarted", { host: t(`autopilot.host.${event.host}`) }) };
-    case "run-ended":
+    case "run-ended": {
+      // The autopilot that stopped because its editorial round is over did not just pause: it says so, as the band does.
+      const round = event.code === "editorialReady";
       return {
-        tone: event.status === "completed" ? "ok" : event.status === "error" ? "critical" : event.status === "waiting-author" ? "warning" : "info",
+        tone: event.status === "completed" || round ? "ok" : event.status === "error" ? "critical" : event.status === "waiting-author" ? "warning" : "info",
         // «Retry later» turned off during its wait has no notice of its own: the end of the run says it, in the language of the app.
-        text: event.code === "longRetryOff" ? t("autopilot.insight.longRetryOff") : t("autopilot.feed.runEnded", { status: t(`autopilot.status.${event.status}`) }),
+        text: event.code === "longRetryOff" ? t("autopilot.insight.longRetryOff") : t("autopilot.feed.runEnded", { status: round ? t("autopilot.roundDone.status") : t(`autopilot.status.${event.status}`) }),
         detail: event.message ?? undefined,
         ...(event.status === "error" ? { full: true } : {}),
       };
+    }
     case "task-finished": {
       const activity = event.activity;
       const tone: FeedTone = activity.status === "succeeded" ? "ok" : activity.status === "failed" ? "critical" : "warning";

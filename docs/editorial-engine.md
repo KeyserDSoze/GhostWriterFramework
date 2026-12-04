@@ -269,7 +269,8 @@ A run is created first (`createEditorialRun`, one commit) and then driven step b
 - **The autopilot task `editorial`.**
   - `StartOptions.editorial` is `{ runs, purpose }`, with `purpose` one of `run`, `overview` and `campaign`.
   - The task drives the runs one after the other and records them in `AutopilotState.editorial`: `{ runs, done (at most 50), purpose, startedAt, cursor }`.
-  - When they are done, the autopilot stops paused with the code `editorialReady`.
+  - Each entry of `done` is `{ runId, status, at, message?, scope?, preset? }`: `scope` is the label the run gave its scope ("Chapter 5: The harbour") and `preset` its preset, kept so that the author is told which loops ended (older records have neither, and are read as they are).
+  - When they are done, the autopilot stops paused with the code `editorialReady`: the message names the loops that ended (the first three, then «and N more») and how many were approved or need a decision, and the step that ends a run is titled after its scope («Editorial run on “Chapter 5”: finished»). The apps say this state as «Round finished» and send the author to the drafts in the Studio, not as an ordinary pause.
 - **MCP** (the `/mcp` of a book on the personal server):
   - `editorial_runs` lists the runs (20 by default);
   - `editorial_run` reads one;

@@ -94,6 +94,7 @@ const designIt = {
       },
     },
     studio: {
+      drafts: "Bozze dei giri editoriali, accanto alle versioni attive",
       brainstorm: {
         title: "Ragionaci con il Brainstorming",
         body: "Il Brainstorming legge la Sinossi e i suoi progetti, e propone modifiche che applichi con un clic: un progetto per una tua voce, una rivelazione migliore, un altro colpo di scena.",

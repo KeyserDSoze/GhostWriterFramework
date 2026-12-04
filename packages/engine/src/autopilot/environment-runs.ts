@@ -7,7 +7,7 @@ import { estimateEditorialCalls } from "../editorial/estimate.js";
 import type { EditorialRunRequest, EditorialSettingsLayer } from "../editorial/config.js";
 import { EDITORIAL_PRESETS, type EditorialApplyPolicy, type EditorialMode, type EditorialPresetId, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
 import { EDITORIAL_PRESET_DEFINITIONS } from "../editorial/presets.js";
-import { listSynopsisCandidates, synopsisCandidateState, SYNOPSIS_CANDIDATES_DIRECTORY } from "../editorial/versions/synopsis.js";
+import { isPreviousVersion, listSynopsisCandidates, synopsisCandidateState, SYNOPSIS_CANDIDATES_DIRECTORY } from "../editorial/versions/synopsis.js";
 import { loadConsolidationLedger } from "../editorial/consolidation/ledger.js";
 import { consolidateUnits } from "../editorial/consolidation/operations.js";
 import { unitConsolidationState } from "../editorial/consolidation/state.js";
@@ -322,7 +322,8 @@ export async function loadEnvironmentView(store: BookStore, options: { chapters?
   const files = candidatePaths.length ? (store.readMany ? await store.readMany(candidatePaths) : (await Promise.all(candidatePaths.map((path) => store.read(path)))).filter((file): file is NonNullable<typeof file> => Boolean(file))) : [];
   const proposals = new Map<number, string[]>();
   for (const candidate of listSynopsisCandidates(files).candidates) {
-    if (candidate.status !== "proposed") continue;
+    // A version a use replaced is not a proposal: it holds no chapter, and no run assumes it.
+    if (candidate.status !== "proposed" || isPreviousVersion(candidate)) continue;
     const byUid = candidate.target.uid ? outline.chapters.find((entry) => entryUid(entry) === candidate.target.uid) : undefined;
     const number = candidate.target.kind === "book" ? 0 : byUid?.number ?? candidate.target.number;
     if (number === undefined) continue;

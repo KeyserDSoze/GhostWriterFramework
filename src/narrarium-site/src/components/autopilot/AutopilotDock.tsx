@@ -26,7 +26,7 @@ import { useUiStore } from "@/store/uiStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { AutopilotFeed } from "@/components/autopilot/AutopilotFeed";
 import { useBandModel } from "@/components/autopilot/AutopilotControlBand";
-import { CampaignChip, FrozenChangesChip, HostChip, ProgressBars, StatusMessage, StatusPill, StepNow } from "@/components/autopilot/band/parts";
+import { CampaignChip, FrozenChangesChip, HostChip, NextStepLine, ProgressBars, StatusMessage, StatusPill, StepNow } from "@/components/autopilot/band/parts";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
 import { QuickCommands } from "@/components/autopilot/QuickCommands";
 import { ProfileProblemsNotice, RunErrorNotice } from "@/components/autopilot/StopNotices";
@@ -323,11 +323,11 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
       <div className="flex flex-wrap items-center gap-2">
         {heading ?? <p className="min-w-0 flex-1 truncate text-sm font-semibold">{bookName ?? bookId}</p>}
         {view.loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />}
-        {model ? <StatusPill status={model.status} /> : <span className="text-xs text-muted-foreground">{t("autopilot.notStarted")}</span>}
+        {model ? <StatusPill status={model.status} roundFinished={model.roundFinished} /> : <span className="text-xs text-muted-foreground">{t("autopilot.notStarted")}</span>}
         <FrozenChangesChip count={summary?.frozenChanges} />
         <CampaignChip campaign={summary?.campaign} spent={summary?.stats} />
       </div>
-      {model && (model.running ? <StepNow bookId={bookId} compact announce={announce} wait={model.wait} countdown /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null)}
+      {model && (model.running ? <StepNow bookId={bookId} compact announce={announce} wait={model.wait} countdown /> : model.roundFinished ? <NextStepLine /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null)}
       {model && <FollowActions bookId={bookId} />}
       {text && model?.running && !model.wait && <StreamLines bookId={bookId} />}
       {model && !compact && <ProgressBars summary={model.summary} scenes={false} context={t("autopilot.dockTitle")} />}

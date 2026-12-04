@@ -22,9 +22,24 @@ const STATUS_ICON: Record<AutopilotStatus, typeof Circle> = {
   completed: CheckCircle2,
 };
 
-/** What the autopilot is, in words with an icon: the icon is only decoration, the colour only helps. */
-export function StatusPill({ status }: { status: AutopilotStatus }) {
+/** The colour of a round that is finished: the tone of a success, with a ring so that it is not mistaken for a run that goes on (which has the same green and a spinning icon). */
+export const ROUND_FINISHED_BADGE = "border-transparent bg-emerald-500/15 text-emerald-800 ring-1 ring-inset ring-emerald-600/30 dark:text-emerald-300";
+
+/**
+ * What the autopilot is, in words with an icon: the icon is only decoration, the colour only helps. A pause that is the end of an editorial round (`roundFinished`: the autopilot
+ * stopped on purpose, the drafts wait in the Studio) is not «Paused»: it says that the round is finished, with a check, and a reader is told that the autopilot is stopped.
+ */
+export function StatusPill({ status, roundFinished = false }: { status: AutopilotStatus; roundFinished?: boolean }) {
   const { t } = useTranslation();
+  if (roundFinished && status === "paused") {
+    return (
+      <span data-band-status data-round-finished className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold", ROUND_FINISHED_BADGE)}>
+        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {t("autopilot.roundDone.status")}
+        <span className="sr-only">, {t("autopilot.roundDone.statusStopped")}</span>
+      </span>
+    );
+  }
   const Icon = STATUS_ICON[status];
   return (
     <span data-band-status className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold", STATUS_BADGE[status])}>
@@ -224,6 +239,12 @@ export const StepNow = memo(function StepNow({ bookId, compact = false, showPrev
 /** What the status of the band says while nothing runs: the message the autopilot left, once. */
 export function StatusMessage({ children, compact = false }: { children: ReactNode; compact?: boolean }) {
   return <p data-band-now data-band-message className={cn("min-w-0 text-sm leading-snug", compact && "line-clamp-2 break-words")}>{children}</p>;
+}
+
+/** What the band says while the autopilot is stopped at the end of an editorial round: the real next step, in one line (it is not the engine's message, which the card says in its way). */
+export function NextStepLine({ compact = false }: { compact?: boolean }) {
+  const { t } = useTranslation();
+  return <p data-band-next className={cn("min-w-0 text-sm font-medium leading-snug", compact && "line-clamp-2 break-words")}>{t("autopilot.roundDone.next")}</p>;
 }
 
 /** A real progress bar: its name, its numbers in words for a screen reader, and the numbers in figures for the eye. `name` is the accessible name when it has to say more than the label. */

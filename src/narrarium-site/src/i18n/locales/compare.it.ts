@@ -28,6 +28,7 @@ export default {
       stale: "Superata",
       error: "Non riuscita",
       superseded: "Sostituita da una bozza più recente",
+      previous_version: "Versione precedente, da riusare se vuoi",
     },
     status: {
       proposed: "proposta",
@@ -46,6 +47,7 @@ export default {
       director: "il Direttore",
       author: "te",
       merge: "te, combinando le due",
+      previous: "Versione sostituita da una bozza",
       ghostwriter: "il Ghostwriter, su tua richiesta",
       feedback: "una riscrittura dai pareri dei lettori",
       unknown: "una fonte sconosciuta",
@@ -56,6 +58,7 @@ export default {
       round: "turno {{round}}",
       created: "il {{date}}",
       note: "Cosa cambia e perché:",
+      previousNote: "Da dove viene:",
     },
     op: {
       create: "Nuova voce",
@@ -135,8 +138,8 @@ export default {
     outcome: {
       kept: "Resta la versione attuale. La bozza è conservata nella cronologia.",
       directorKept: "La scelta del Direttore è applicata: resta la versione attuale, la bozza è conservata nella cronologia.",
-      used: "Ora la bozza è nella Sinossi. Quello che c'era prima è conservato come una versione che puoi ripristinare dallo Studio.",
-      directorUsed: "La scelta del Direttore è applicata: ora la bozza è nella Sinossi, e quello che c'era prima è conservato come una versione da ripristinare.",
+      used: "Ora la bozza è nella Sinossi. Quello che c'era prima è conservato come una versione che puoi ripristinare dallo Studio, e resta qui come bozza accanto a questa: confrontala, uniscila o usala di nuovo.",
+      directorUsed: "La scelta del Direttore è applicata: ora la bozza è nella Sinossi, e quello che c'era prima è conservato come una versione da ripristinare e resta qui come bozza accanto a questa.",
       combined: "La tua versione è salvata come nuova bozza di questo capitolo: non cambia nulla finché non la scegli.",
       again: "È stata fatta una nuova bozza sulla voce com'è adesso: sceglila in questo capitolo.",
       conflict: "Il libro è cambiato mentre sceglievi: non è stato scritto nulla. Ricarica per vederlo com'è adesso.",
@@ -219,6 +222,7 @@ export default {
       adopted: "Adottate",
       kept: "Tenute",
       stale: "Superate",
+      previous: "Versioni sostituite",
     },
     bulk: {
       label: "Scelte per più bozze",
@@ -376,7 +380,7 @@ export default {
         keptOne: "{{side}} resta da scegliere più avanti e l'altra bozza è messa da parte: resta leggibile nella cronologia. La Sinossi non è cambiata.",
         keptMerged: "La bozza unita resta da scegliere più avanti e le due da cui nasce sono messe da parte. La Sinossi non è cambiata.",
         neither: "La voce attuale resta. La bozza più nuova è conservata nella cronologia e quella più vecchia è messa da parte.",
-        usedAside: "La bozza è ora nella Sinossi; ciò che c'era prima è conservato come versione che puoi ripristinare dallo Studio. L'altra bozza è messa da parte.",
+        usedAside: "La bozza è ora nella Sinossi; ciò che c'era prima è conservato come versione che puoi ripristinare dallo Studio, e resta qui come bozza da confrontare o usare di nuovo. L'altra bozza è messa da parte.",
         setAside: "La bozza unita è messa da parte: resta leggibile nella cronologia.",
         none: "Non c'era nulla da scrivere.",
         inFavour: "A favore della bozza {{draft}}.",

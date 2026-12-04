@@ -2,11 +2,12 @@ import { designFingerprint } from "../../book/design.js";
 import { designSnapshotChange } from "../../book/design-history.js";
 import { textFingerprint } from "../../book/freeze.js";
 import { outlineJournalChange } from "../../book/outline-journal.js";
-import { outlineBookDigest, outlineChanges, outlineEntryDigest, serializeOutlineBook, serializeOutlineChapter, type OutlineBookEntry, type OutlineChapterEntry, type OutlineOrigin, type ParsedOutline } from "../../book/outline.js";
+import { outlineBookDigest, outlineChanges, outlineEntryDigest, readOutlineBook, readOutlineChapter, serializeOutlineBook, serializeOutlineChapter, type OutlineBookEntry, type OutlineChapterEntry, type OutlineOrigin, type ParsedOutline } from "../../book/outline.js";
 import { OUTLINE_BOOK_FILE, outlineChapterPath } from "../../book/paths.js";
-import type { BookFileChange } from "../../book/store.js";
+import type { BookFileChange, BookStore } from "../../book/store.js";
 import { parseMarkdown, renderMarkdown } from "../../markdown/frontmatter.js";
 import { newUid } from "../../refs/refs.js";
+import { sha256Hex } from "../../util/hash.js";
 import { isItalian } from "../../util/text.js";
 
 /**
@@ -15,7 +16,8 @@ import { isItalian } from "../../util/text.js";
  * Synopsis takes it for an entry, made on the active file it names (`base_hash`, `base_digest`): when the active file changes, the candidate is
  * stale and is never applied. The author (or the Director, when asked) keeps the current entry (only the candidate changes: the proposal stays)
  * or uses the draft (the entry is written from the candidate, keeping every key of the active one, after the Synopsis and the Bible are kept as
- * a version to restore). Pure: every function returns the changes for the caller to commit.
+ * a version to restore), and the entry it replaced is kept as a draft of its own (origin `previous`, see `useDraftChanges`), so that the author can
+ * compare it with the new one, merge them, and use it again. Pure: every function returns the changes for the caller to commit.
  */
 
 export const SYNOPSIS_CANDIDATES_DIRECTORY = "editorial/candidates/synopsis";
@@ -23,8 +25,18 @@ export const SYNOPSIS_CANDIDATES_DIRECTORY = "editorial/candidates/synopsis";
 export const SYNOPSIS_CANDIDATE_OPS = ["update", "create", "delete", "move"] as const;
 export type SynopsisCandidateOp = (typeof SYNOPSIS_CANDIDATE_OPS)[number];
 
-export const SYNOPSIS_CANDIDATE_ORIGINS = ["autopilot", "editorial", "brainstorming", "director", "author", "merge"] as const;
+/**
+ * Who proposed a draft. `previous` is not a proposal: it is the entry (or the description of the book) as it was before another draft replaced it, kept as a draft
+ * of the same target so that it can be compared, merged and used again. It is never counted among the proposals that wait for a choice, nor resolved by the Director
+ * on its own (`isPreviousVersion`).
+ */
+export const SYNOPSIS_CANDIDATE_ORIGINS = ["autopilot", "editorial", "brainstorming", "director", "author", "merge", "previous"] as const;
 export type SynopsisCandidateOrigin = (typeof SYNOPSIS_CANDIDATE_ORIGINS)[number];
+
+/** Whether a draft is the version a use replaced (origin `previous`): visible and usable by hand, but not a new proposal to decide. */
+export function isPreviousVersion(candidate: Pick<SynopsisCandidate, "origin">): boolean {
+  return candidate.origin === "previous";
+}
 
 export const SYNOPSIS_CANDIDATE_STATUSES = ["proposed", "kept_current", "adopted", "discarded", "superseded", "stale", "applied"] as const;
 export type SynopsisCandidateStatus = (typeof SYNOPSIS_CANDIDATE_STATUSES)[number];
@@ -317,6 +329,14 @@ export function listSynopsisCandidates(files: ReadonlyArray<{ path: string; cont
   return { candidates, problems };
 }
 
+/** Every candidate of the Synopsis a store holds (read from its folder), for the callers that pass `UseDraftOptions.candidates`; those that cannot be read are left out. */
+export async function loadSynopsisCandidates(store: Pick<BookStore, "list" | "read" | "readMany">): Promise<SynopsisCandidate[]> {
+  const paths = (await store.list()).map((entry) => entry.path).filter((path) => path.startsWith(`${SYNOPSIS_CANDIDATES_DIRECTORY}/`) && path.endsWith(".md"));
+  if (!paths.length) return [];
+  const files = store.readMany ? await store.readMany(paths) : (await Promise.all(paths.map((path) => store.read(path)))).filter((file): file is NonNullable<typeof file> => Boolean(file));
+  return listSynopsisCandidates(files).candidates;
+}
+
 /** The active entry (or description) a candidate is compared with, as `readOutlineChapter` / `readOutlineBook` give it. */
 export type SynopsisActiveEntry = Pick<OutlineChapterEntry, "title" | "body" | "contentDigest" | "frontmatter"> & Partial<Pick<OutlineChapterEntry, "hash" | "ghostwriter" | "number" | "path" | "intact" | "unreadable" | "origin">>;
 
@@ -391,6 +411,57 @@ export interface UseDraftOptions {
   rationale?: string;
   /** The journal of the Synopsis (`outline/changes.yml`, `null`: none yet): when given, the series is recorded in it. */
   journal?: { content: string; hash: string } | null;
+  /**
+   * The drafts of the Synopsis as they are now (`listSynopsisCandidates`): the entry a use replaces is kept as a draft of its own (origin `previous`) unless one with the
+   * same content for the same target already waits on the entry as the use writes it (proposed and not out of date: it is the one to use). Without the list a use always
+   * keeps it. The drafts that were applied, set aside or kept never stand for it, nor does the draft being used.
+   */
+  candidates?: ReadonlyArray<Pick<SynopsisCandidate, "id" | "target" | "status" | "base_hash" | "title" | "ghostwriter" | "body" | "design">>;
+}
+
+const isEmptyRecord = (value: unknown): boolean => isRecord(value) && Object.keys(value).length === 0;
+
+const sameTarget = (left: SynopsisCandidateTarget, right: SynopsisCandidateTarget): boolean =>
+  left.kind === "book" || right.kind === "book" ? left.kind === right.kind : left.uid && right.uid ? left.uid === right.uid : left.number !== undefined && left.number === right.number;
+
+const momentText = (at: Date): string => `${at.toISOString().slice(0, 10)} ${at.toISOString().slice(11, 16)} UTC`;
+
+/**
+ * The entry (or the description of the book) a use replaces, kept as a draft of the same target: origin `previous`, the whole version as it was (title, text,
+ * ghostwriter and the full design; an entry that had no design is kept with an empty one, so that using it again takes away the design the draft added), made on the
+ * file the use writes (its hash and its fingerprint), so it is not out of date and can be used at once. `null` when nothing is replaced (a new entry, a deletion, a move,
+ * a draft that says what the entry says) or when the same version already waits (`UseDraftOptions.candidates`).
+ */
+async function previousVersionChange(candidate: SynopsisCandidate, active: SynopsisActiveEntry | null, outline: readonly BookFileChange[], options: UseDraftOptions): Promise<BookFileChange | null> {
+  const written = outline[0];
+  if (candidate.op !== "update" || !active || outline.length !== 1 || written.content === null) return null;
+  const book = candidate.target.kind === "book";
+  if (book ? canonical(candidate.title) === canonical(active.title) && canonical(candidate.body) === canonical(active.body) : isIdentical(candidate, active)) return null;
+  const number = active.number ?? candidate.target.number;
+  if (!book && !number) return null;
+  const hash = await sha256Hex(written.content);
+  const read = book ? (await readOutlineBook(written.content, hash)).book : (await readOutlineChapter(written.path, number!, written.content, hash)).entry;
+  const was = !book && isRecord(active.frontmatter.design) && !isEmptyRecord(active.frontmatter.design) ? (active.frontmatter.design as Record<string, unknown>) : undefined;
+  const becomes = candidate.design ?? was;
+  const design = book ? undefined : was ?? (becomes !== undefined && !isEmptyRecord(becomes) ? {} : undefined);
+  const ghostwriter = book ? undefined : active.ghostwriter;
+  const wanted = synopsisDraftHash({ title: active.title, ghostwriter, body: active.body, design });
+  const waits = options.candidates?.some((other) => other.id !== candidate.id && other.status === "proposed" && other.base_hash === hash && sameTarget(other.target, candidate.target) && synopsisDraftHash(other) === wanted);
+  if (waits) return null;
+  const it = isItalian(options.language);
+  const uid = candidate.target.uid ?? (typeof active.frontmatter.uid === "string" && active.frontmatter.uid.trim() ? active.frontmatter.uid.trim() : undefined);
+  return writeSynopsisCandidate({
+    target: book ? { kind: "book" } : { kind: "entry", number: number!, ...(uid ? { uid } : {}) },
+    op: "update",
+    active: { hash, contentDigest: read.contentDigest },
+    origin: "previous",
+    now: options.now,
+    title: active.title,
+    body: active.body,
+    ...(ghostwriter ? { ghostwriter } : {}),
+    ...(design ? { design: { ...design } } : {}),
+    note: it ? `La versione prima che la bozza ${candidate.id} fosse usata, il ${momentText(options.now)}.` : `The version before the draft ${candidate.id} was used, on ${momentText(options.now)}.`,
+  });
 }
 
 /**
@@ -399,6 +470,11 @@ export interface UseDraftOptions {
  * applied. The entry is the author's when the author adopts it (or asked the Director to choose); the Director on its own never replaces an
  * entry of the author's. A candidate that creates, deletes (with `approveDelete` only) or moves an entry does that. Refused
  * (`EditorialVersionError`) when the candidate is stale or already applied.
+ *
+ * What an update replaces is kept, in the same changes, as a draft of the same entry (`previousVersionChange`, origin `previous`): the entry as it was, made on the
+ * file this use writes, so the author can compare it with the new one, merge them or use it again. Every host that uses a draft (the app's cards and popup, the engine's
+ * `chooseSynopsisDraft`, the Director's choice at the end of a run, an adopted merge) gets it from here; pass `options.candidates` so that one that already waits is not
+ * written twice. A refused use writes nothing.
  */
 export async function useDraftChanges(candidate: SynopsisCandidate, active: SynopsisActiveEntry | null, options: UseDraftOptions): Promise<{ changes: BookFileChange[]; warnings: string[] }> {
   const it = isItalian(options.language);
@@ -418,7 +494,8 @@ export async function useDraftChanges(candidate: SynopsisCandidate, active: Syno
     const design = candidate.design ?? activeDesign;
     const ghostwriter = candidate.ghostwriter ?? active?.ghostwriter;
     const digest = origin === "autopilot" ? await outlineEntryDigest({ title: candidate.title, body: candidate.body, ghostwriter, design }) : undefined;
-    return serializeOutlineChapter({ number, title: candidate.title, body: candidate.body, ...(ghostwriter ? { ghostwriter } : {}), origin, ...(digest ? { digest } : {}), frontmatter: { ...keys, ...(design !== undefined ? { design } : {}) } });
+    // An empty design is no design (the previous version of an entry that had none, used again, takes the one a draft added away).
+    return serializeOutlineChapter({ number, title: candidate.title, body: candidate.body, ...(ghostwriter ? { ghostwriter } : {}), origin, ...(digest ? { digest } : {}), frontmatter: { ...keys, ...(design !== undefined && !isEmptyRecord(design) ? { design } : {}) } });
   };
   const outline: BookFileChange[] = [];
   if (candidate.target.kind === "book") {
@@ -450,6 +527,8 @@ export async function useDraftChanges(candidate: SynopsisCandidate, active: Syno
     if (version) changes.push(version);
     else warnings.push(it ? "La Sinossi e la Bibbia non sono state salvate come versione (troppo grandi, o nessun file): il ripristino da questa scelta non sarà possibile." : "The Synopsis and the Bible were not kept as a version (too large, or no files): this choice cannot be restored from a version.");
     changes.push(...outline);
+    const previous = await previousVersionChange(candidate, active, outline, options);
+    if (previous) changes.push(previous);
   }
   const choice: SynopsisCandidateChoice = { action: options.by === "director" ? "director" : "use_draft", by: options.by, at, ...(options.rationale?.trim() ? { rationale: options.rationale.trim() } : {}), base_hash: candidate.base_hash, draft_hash: synopsisDraftHash(candidate), applied_at: at };
   changes.push(chosen(candidate, "applied", choice, options.by));

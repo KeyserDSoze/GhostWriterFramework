@@ -29,6 +29,7 @@ const STATE_ICON: Record<HubState, typeof Circle> = {
   running: Loader2,
   retrying: RotateCw,
   paused: Pause,
+  roundDone: CheckCircle2,
   plan: ClipboardCheck,
   review: ClipboardCheck,
   question: CircleHelp,
@@ -43,6 +44,7 @@ const STATE_STYLE: Record<HubState, string> = {
   running: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
   retrying: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
   paused: "bg-sky-500/15 text-sky-800 dark:text-sky-300",
+  roundDone: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
   plan: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
   review: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
   question: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
@@ -124,6 +126,7 @@ export const BookCard = memo(function BookCard({ book }: { book: BookEntry }) {
               <HostChip host={host} />
             </div>
           )}
+          {!pending && !failed && hub === "roundDone" && <p data-hub-next className="text-sm font-medium leading-snug">{t("autopilot.roundDone.next")}</p>}
         </div>
       </div>
 

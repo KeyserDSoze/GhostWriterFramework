@@ -74,3 +74,39 @@ it("says when no draft waits", async () => {
   render(<MemoryRouter><PendingDraftsSummary book={BOOK} branch="main" /></MemoryRouter>);
   await waitFor(() => expect(document.querySelector("[data-pending-drafts='none']")).toHaveTextContent(t("compare.pending.none")));
 });
+
+describe.each(["en", "it"])("the version a use replaced is not a draft that waits for a choice (%s)", (language) => {
+  async function withPrevious(extraProposal: boolean): Promise<MemoryBookStore> {
+    const store = new MemoryBookStore({
+      [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: "A harbor town built on glass.", origin: "author" }),
+      [outlineChapterPath(1)]: serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira arrives.", origin: "author" }),
+      [outlineChapterPath(2)]: serializeOutlineChapter({ number: 2, title: "The key", body: "Mira finds the key.", origin: "author" }),
+    });
+    const drafts: Array<[string, number, "previous" | "editorial"]> = [["cand-previous", 1, "previous"], ...(extraProposal ? [["cand-proposal", 2, "editorial"] as [string, number, "previous" | "editorial"]] : [])];
+    for (const [id, number, origin] of drafts) {
+      const path = outlineChapterPath(number);
+      const file = (await store.read(path))!;
+      const entry = (await readOutlineChapter(path, number, file.content, file.hash)).entry;
+      const change = writeSynopsisCandidate({ id, target: { kind: "entry", number }, op: "update", active: { hash: entry.hash, contentDigest: entry.contentDigest }, origin, now: NOW, title: entry.title, body: `${entry.body} And more, in ${id}.` });
+      store.write(change.path, change.content!);
+    }
+    return store;
+  }
+
+  it("says that none waits when only the version a use replaced is there, and counts the real proposals only", async () => {
+    await i18n.changeLanguage(language);
+    mocks.store = await withPrevious(false);
+    const { unmount } = render(<MemoryRouter><PendingDraftsSummary book={BOOK} branch="main" refreshKey="1" language={language} /></MemoryRouter>);
+    await waitFor(() => expect(document.querySelector("[data-pending-drafts='none']")).toHaveTextContent(t("compare.pending.none")));
+    unmount();
+    mocks.store = await withPrevious(true);
+    render(<MemoryRouter><PendingDraftsSummary book={BOOK} branch="main" refreshKey="2" language={language} /></MemoryRouter>);
+    const summary = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-pending-synopsis]");
+      if (!found) throw new Error("not counted yet");
+      return found;
+    });
+    expect(summary).toHaveTextContent(t("compare.pending.synopsis", { count: 1 }));
+    expect(summary).not.toHaveTextContent(t("compare.pending.stale", { count: 1 }));
+  });
+});
