@@ -455,8 +455,9 @@ describe("alphabets that are not Latin", () => {
     await showFresh();
     const expected = engineSays({}, {}, { language: "ru" });
     expect(expected.outputTokens.max).toBeGreaterThan(engineSays({}, {}).outputTokens.max);
-    expect(range("output-tokens")).toEqual(expected.outputTokens);
-    expect(range("calls")).toEqual(expected.calls);
+    // The files of the book are read asynchronously: until they are, the figures are the typical ones. Wait for the settled figures, not for a fixed time.
+    await waitFor(() => expect(range("output-tokens")).toEqual(expected.outputTokens), { timeout: 10_000 });
+    await waitFor(() => expect(range("calls")).toEqual(expected.calls), { timeout: 10_000 });
     // The engine's sentences are English for a book that is not Italian: that, and not the book's own language, is what they are marked with.
     expect(expected.language).toBe("ru");
     expect(expected.assumptions.join(" ")).toMatch(/The book has/);
@@ -468,6 +469,7 @@ describe("alphabets that are not Latin", () => {
   it("marks the engine's words with Italian for an Italian book, and with the language of the page for its own words", async () => {
     mocks.structure = structureOf({ language: "it" });
     await showFresh("en", [withModels(CLOUD, [{ ...CLOUD.chatModels![0], maxInputTokens: 8000, maxOutputTokens: 2000 }])]);
+    await waitFor(() => expect(warnings("smallWindow").length).toBeGreaterThan(0), { timeout: 10_000 });
     const found = warnings("smallWindow")[0];
     expect(found.querySelector("span[lang]")).toHaveAttribute("lang", "it");
     expect(found.querySelector("span[lang]")?.textContent).toMatch(/finestra/);
