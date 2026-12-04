@@ -20,6 +20,8 @@ export default {
     open: "Aprilo",
     list: "{{object}}: capitoli",
     group: "Capitoli da {{from}} a {{to}}",
+    hidden_one: "…e un altro capitolo, contato sopra",
+    hidden_other: "…e altri {{count}} capitoli, contati sopra",
     empty: "Ancora nessun capitolo: i pallini compaiono man mano che il piano o la Sinossi ne hanno.",
     unknown: "I copioni si leggono dalla copia di lavoro del libro, che questo dispositivo non ha ancora: apri il libro qui una volta per vederli. I pallini qui sotto seguono solo l'autopilota.",
     reading: "Sto leggendo il libro…",

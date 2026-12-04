@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.1",
+    "date": "2026-12-05",
+    "en": {
+      "title": "Progress dots stay light on very long books",
+      "summary": "A plan with thousands of chapters draws only the dots that matter.",
+      "changes": [
+        "The progress dots of a very long book (more than 240 chapters) draw the asked, working, waiting and failed ones and the ones around where the work is, and say how many more are not drawn; the counters still count every chapter."
+      ]
+    },
+    "it": {
+      "title": "I pallini restano leggeri nei libri molto lunghi",
+      "summary": "Un piano con migliaia di capitoli disegna solo i pallini che contano.",
+      "changes": [
+        "I pallini di avanzamento di un libro molto lungo (oltre 240 capitoli) disegnano quelli richiesti, in lavorazione, in attesa e falliti e quelli attorno al punto del lavoro, e dicono quanti altri non sono disegnati; i contatori contano comunque ogni capitolo."
+      ]
+    }
+  },
+  {
     "version": "0.169.0",
     "date": "2026-12-05",
     "en": {

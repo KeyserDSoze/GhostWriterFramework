@@ -155,9 +155,25 @@ function groupsOf<T extends { number: number }>(items: readonly T[]): T[][] {
 }
 
 /** The dots of one object, in rows of five with a thin gap, each a way to its chapter. */
+/** The most dots drawn at once: a book of thousands of chapters shows the ones that matter (asked, working, waiting, failed) and the ones around where the work is; the counters count them all. */
+export const GRID_LIMIT = 240;
+
+export function dotsToDraw(view: DotsView, limit = GRID_LIMIT): DotItem[] {
+  if (view.items.length <= limit) return [...view.items];
+  const chosen = new Set<number>();
+  for (const item of view.items) if (chosen.size < limit && !isQuiet(view, item)) chosen.add(item.number);
+  const focus = view.items.findIndex((item) => item.mark === "working") >= 0 ? view.items.findIndex((item) => item.mark === "working") : Math.max(0, view.items.findIndex((item) => item.mark !== "done"));
+  for (let step = 0; chosen.size < limit && step < view.items.length; step += 1) {
+    for (const at of [focus + step, focus - step]) if (chosen.size < limit && view.items[at]) chosen.add(view.items[at].number);
+  }
+  return view.items.filter((item) => chosen.has(item.number));
+}
+
 export const DotsGrid = memo(function DotsGrid({ bookId, view, slugOf, describedBy }: { bookId: string; view: DotsView; slugOf: (number: number) => string | undefined; describedBy?: string }) {
   const { t } = useTranslation();
   const object = view.object;
+  const drawn = dotsToDraw(view);
+  const hidden = view.items.length - drawn.length;
   const hrefOf = (item: DotItem) => {
     const chapter = { number: item.number, ...(slugOf(item.number) ? { slug: slugOf(item.number) } : {}) };
     return object === "plan" ? designHref(bookId, chapter) : object === "scripting" ? scriptingChapterHref(bookId, chapter) : writingHref(bookId, chapter);
@@ -166,13 +182,14 @@ export const DotsGrid = memo(function DotsGrid({ bookId, view, slugOf, described
   const Cell = capsule ? Capsule : PlanDot;
   return (
     <ul data-dots-grid={object} aria-label={t("progressDots.list", { object: t(`progressDots.objects.${object}`) })} aria-describedby={describedBy} className="flex flex-wrap gap-x-3 gap-y-0.5">
-      {groupsOf(view.items).map((group) => (
+      {groupsOf(drawn).map((group) => (
         <li key={group[0].number} className="list-none">
           <ul aria-label={t("progressDots.group", { from: group[0].number, to: group[group.length - 1].number })} className={cn("flex", capsule ? "gap-1.5" : "gap-1")}>
             {group.map((item) => <Cell key={item.number} object={object} item={item} view={view} href={hrefOf(item)} label={itemLabel(t, object, item, view.focus)} />)}
           </ul>
         </li>
       ))}
+      {hidden > 0 && <li data-dots-hidden="" className="list-none self-center text-xs text-muted-foreground">{t("progressDots.hidden", { count: hidden })}</li>}
     </ul>
   );
 });

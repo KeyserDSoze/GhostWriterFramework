@@ -201,3 +201,17 @@ describe("the strip of the dock and of the card", () => {
     expect(screen.getByRole("img").querySelectorAll("[data-dot-tiny]")).toHaveLength(240);
   });
 });
+
+describe("a book of thousands of chapters", () => {
+  it("draws at most the limit of dots: the asked, working, waiting and failed first, then the ones around the work, and says how many are not drawn", async () => {
+    const { dotsToDraw, GRID_LIMIT } = await import("@/components/autopilot/progress/ProgressDots");
+    const items = Array.from({ length: 3000 }, (_, index) => ({ number: index + 1, title: "", state: index === 1500 ? "working" : "done", mark: index === 1500 ? "working" : "done", requested: index === 10 || index === 2900, scenes: [] }));
+    const view = { object: "plan", items, focus: 1501 } as never;
+    const drawn = dotsToDraw(view);
+    expect(drawn.length).toBe(GRID_LIMIT);
+    const numbers = drawn.map((item: { number: number }) => item.number);
+    expect(numbers).toContain(1501);
+    expect(numbers).toEqual([...numbers].sort((left, right) => left - right));
+    expect(dotsToDraw({ object: "plan", items: items.slice(0, 50), focus: null } as never).length).toBe(50);
+  });
+});

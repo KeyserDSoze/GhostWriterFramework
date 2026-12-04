@@ -149,6 +149,7 @@
   {"prefix": "src/narrarium-site/src/components/editorial/", "areas": ["design", "synopsis", "autopilot"], "why": "the editorial runs components"},
   {"prefix": "src/narrarium-site/src/components/frozen/", "areas": ["autopilot", "review"], "why": "the frozen components"},
   {"prefix": "src/narrarium-site/src/components/github/", "areas": ["sync", "account"], "why": "the github components"},
+  {"prefix": "src/narrarium-site/src/components/bookMemory/", "areas": ["design", "synopsis"], "why": "the book memory page components"},
   {"prefix": "src/narrarium-site/src/components/memory/", "areas": ["design", "synopsis"], "why": "the editorial memory components"},
   {"prefix": "src/narrarium-site/src/components/network/", "areas": ["design", "synopsis"], "why": "the narrative network components"},
   {"prefix": "src/narrarium-site/src/components/outline/", "areas": ["synopsis", "design"], "why": "the outline components"},

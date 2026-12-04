@@ -20,6 +20,8 @@ export default {
     open: "Open it",
     list: "{{object}}: chapters",
     group: "Chapters {{from}} to {{to}}",
+    hidden_one: "…and {{count}} more chapter, counted above",
+    hidden_other: "…and {{count}} more chapters, counted above",
     empty: "No chapters yet: the dots appear as the plan or the Synopsis has them.",
     unknown: "The Scripts are read from the working copy of the book, which this device does not have yet: open the book here once to see them. The dots below only follow the autopilot.",
     reading: "Reading the book…",
