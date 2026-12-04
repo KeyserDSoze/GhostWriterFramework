@@ -54,7 +54,11 @@ test("editorial_start says what the engine finds wrong in them, and creates noth
     refused(await rpc.call("editorial_start", { preset: "brainstorm", chapter: 1, assumes: ["../outside"] }), "invalid_input", /assumes has an invalid draft id/);
     assert.equal(commitCount(server), before, "nothing was created");
 
-    invalid(await rpc.call("editorial_start", { preset: "brainstorm", auditors: Array.from({ length: 13 }, (_, index) => `auditor:custom:a${index}`) }), /auditors/);
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", auditors: Array.from({ length: 41 }, (_, index) => `auditor:custom:a${index}`) }), /auditors/);
+    // The limits are the engine's (16 Provocateurs and Guardians, 40 readers and auditors): one more is refused by the schema.
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", provocateurs: Array.from({ length: 17 }, (_, index) => `voice-${index}`) }), /provocateurs/);
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", guardians: Array.from({ length: 17 }, (_, index) => `voice-${index}`) }), /guardians/);
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", readers: Array.from({ length: 41 }, (_, index) => `reader-${index}`) }), /readers/);
     invalid(await rpc.call("editorial_start", { preset: "brainstorm", feedback: [{ text: "x".repeat(4001), source: "author" }] }), /feedback\[0\]\.text/);
     invalid(await rpc.call("editorial_start", { preset: "brainstorm", feedback: Array.from({ length: 41 }, () => ({ text: "A note.", source: "author" })) }), /feedback/);
     invalid(await rpc.call("editorial_start", { preset: "brainstorm", feedback: [{ text: "A note." }] }), /source/);
