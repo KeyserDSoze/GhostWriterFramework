@@ -2,6 +2,7 @@ import { redoTargetOf } from "@/editorial/redoLoop";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { AlertTriangle, Archive, CheckCircle2, Clapperboard, Clock, GitCompare, GitMerge, HelpCircle, History, Loader2, PenLine, RefreshCw, ShieldCheck, XCircle, type LucideIcon } from "lucide-react";
 import { decisionConflictText, type PendingVersionOperation, type VersionComparisonRecord } from "narrarium-engine";
 import "@/i18n/compare";
@@ -15,6 +16,7 @@ import { VersionActionBar, type VersionActionId, type VersionMergeAsk, type Vers
 import { VersionPendingOperations, VersionProvenancePanel, VersionReadersPanel } from "@/components/compare/VersionInsights";
 import { SideBySide, VersionBody, useDesignLabel, useOriginWords, useValueText } from "@/components/compare/VersionColumns";
 import { formatDateTime } from "@/autopilot/format";
+import { FAILED_OUTCOMES, type CardOutcome } from "@/compare/synopsisActions";
 import {
   activeVersion,
   againReason,
@@ -31,17 +33,7 @@ import {
   type SynopsisDraftItem,
 } from "@/compare/synopsisCompareModel";
 
-/** What the last action on a draft did, said once on its card. */
-export type CardOutcome =
-  | { kind: "kept" | "directorKept" | "combined" | "again" | "conflict" | "stale" }
-  | { kind: "used" | "directorUsed"; warnings: string[] }
-  | { kind: "locked"; reasons: string }
-  | { kind: "failed"; message: string }
-  // The universal comparison: a merge, a regeneration, the readers.
-  | { kind: "merged" | "mergeStale" | "regenerated" | "readers" | "readersStale" }
-  | { kind: "mergedIncomplete"; problems: string }
-  | { kind: "needsAuthor"; reasons: string }
-  | { kind: "mergeFailed" | "regenerateFailed" | "readersFailed"; message: string };
+export type { CardOutcome };
 
 export interface SynopsisDraftCardProps {
   item: SynopsisDraftItem;
@@ -91,7 +83,7 @@ const ATTENTION = "border-amber-700/50 text-amber-900 dark:border-amber-300/60 d
 const SETTLED = "border-layer text-foreground";
 const MUTED = "border-layer text-muted-foreground";
 
-const STATE: Record<ShownState, { icon: LucideIcon; tone: string; key: string }> = {
+export const STATE: Record<ShownState, { icon: LucideIcon; tone: string; key: string }> = {
   generating: { icon: Loader2, tone: MUTED, key: "compare.state.generating" },
   draft_ready: { icon: Clock, tone: ATTENTION, key: "compare.state.draft_ready" },
   to_choose: { icon: HelpCircle, tone: ATTENTION, key: "compare.state.to_choose" },
@@ -164,6 +156,65 @@ function DiffPanel({ item }: { item: SynopsisDraftItem }) {
   );
 }
 
+/** What an outcome says, in the words of the panel (the card's and the popup's). */
+export function cardOutcomeText(outcome: CardOutcome, t: TFunction): string {
+  switch (outcome.kind) {
+    case "kept":
+      return t("compare.outcome.kept");
+    case "directorKept":
+      return t("compare.outcome.directorKept");
+    case "used":
+      return [t("compare.outcome.used"), ...outcome.warnings].join(" ");
+    case "directorUsed":
+      return [t("compare.outcome.directorUsed"), ...outcome.warnings].join(" ");
+    case "combined":
+      return t("compare.outcome.combined");
+    case "again":
+      return t("compare.outcome.again");
+    case "conflict":
+      return t("compare.outcome.conflict");
+    case "stale":
+      return t("compare.outcome.stale");
+    case "locked":
+      return t("compare.outcome.locked", { reasons: outcome.reasons });
+    case "merged":
+      return t("versionActions.outcome.merged");
+    case "mergeStale":
+      return t("versionActions.outcome.mergeStale");
+    case "mergedIncomplete":
+      return t("versionActions.outcome.mergedIncomplete", { problems: outcome.problems });
+    case "needsAuthor":
+      return t("versionActions.outcome.needsAuthor", { reasons: outcome.reasons });
+    case "mergeFailed":
+      return t("versionActions.outcome.mergeFailed", { message: outcome.message });
+    case "regenerated":
+      return t("versionActions.outcome.regenerated");
+    case "regenerateFailed":
+      return t("versionActions.outcome.regenerateFailed", { message: outcome.message });
+    case "readers":
+      return t("versionActions.outcome.readers");
+    case "readersFailed":
+      return t("versionActions.outcome.readersFailed", { message: outcome.message });
+    case "readersStale":
+      return t("versionActions.outcome.readersStale");
+    default:
+      return t("compare.outcome.failed", { message: outcome.message });
+  }
+}
+
+/** Where a draft stands, in words with an icon (the card's badge and the popup's). */
+export function DraftStateBadge({ shown, attribute = "data-draft-badge" }: { shown: ShownState; attribute?: string }) {
+  const { t } = useTranslation();
+  const state = STATE[shown];
+  const Icon = state.icon;
+  return (
+    <Badge variant="outline" {...{ [attribute]: shown }} className={`gap-1 ${state.tone}`}>
+      <Icon className={`h-3.5 w-3.5 shrink-0 ${shown === "generating" ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
+      {t(state.key)}
+    </Badge>
+  );
+}
+
 /**
  * One draft of an entry of the Synopsis: where it stands (in words, with an icon), where it comes from and why, the active entry on the left and the draft
  * on the right, and the author's choices — each off, with the reason said, when the draft does not allow it.
@@ -187,8 +238,6 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
   }, [outcome]);
 
   const { candidate } = item;
-  const state = STATE[item.shown];
-  const Icon = state.icon;
   const reasons = Object.fromEntries(CARD_ACTIONS.map((action) => [action, disabledReason(item, action, decisionsReadable)])) as Record<CardAction, DisabledReason | null>;
   const again = offersAgain(item) ? againReason(item) : null;
   const shownReasons = [...new Set([...Object.values(reasons), again].filter((reason): reason is DisabledReason => reason !== null))];
@@ -208,52 +257,8 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
   // A draft gone stale is never applied, nor kept; a locked chapter only keeps its entry.
   const directorBlocked = item.state === "stale" ? t("compare.disabled.stale") : directorChoice === "draft" && item.locks.length ? t("compare.disabled.locked", { decisions: lockText }) : null;
 
-  const outcomeText = (() => {
-    if (!outcome) return "";
-    switch (outcome.kind) {
-      case "kept":
-        return t("compare.outcome.kept");
-      case "directorKept":
-        return t("compare.outcome.directorKept");
-      case "used":
-        return [t("compare.outcome.used"), ...outcome.warnings].join(" ");
-      case "directorUsed":
-        return [t("compare.outcome.directorUsed"), ...outcome.warnings].join(" ");
-      case "combined":
-        return t("compare.outcome.combined");
-      case "again":
-        return t("compare.outcome.again");
-      case "conflict":
-        return t("compare.outcome.conflict");
-      case "stale":
-        return t("compare.outcome.stale");
-      case "locked":
-        return t("compare.outcome.locked", { reasons: outcome.reasons });
-      case "merged":
-        return t("versionActions.outcome.merged");
-      case "mergeStale":
-        return t("versionActions.outcome.mergeStale");
-      case "mergedIncomplete":
-        return t("versionActions.outcome.mergedIncomplete", { problems: outcome.problems });
-      case "needsAuthor":
-        return t("versionActions.outcome.needsAuthor", { reasons: outcome.reasons });
-      case "mergeFailed":
-        return t("versionActions.outcome.mergeFailed", { message: outcome.message });
-      case "regenerated":
-        return t("versionActions.outcome.regenerated");
-      case "regenerateFailed":
-        return t("versionActions.outcome.regenerateFailed", { message: outcome.message });
-      case "readers":
-        return t("versionActions.outcome.readers");
-      case "readersFailed":
-        return t("versionActions.outcome.readersFailed", { message: outcome.message });
-      case "readersStale":
-        return t("versionActions.outcome.readersStale");
-      default:
-        return t("compare.outcome.failed", { message: outcome.message });
-    }
-  })();
-  const failure = outcome && ["conflict", "stale", "locked", "failed", "mergeFailed", "regenerateFailed", "readersFailed", "readersStale", "needsAuthor", "mergedIncomplete", "mergeStale"].includes(outcome.kind);
+  const outcomeText = outcome ? cardOutcomeText(outcome, t) : "";
+  const failure = outcome !== null && FAILED_OUTCOMES.has(outcome.kind);
 
   const use = () => {
     if (needsConfirm) setConfirming("use");
@@ -300,10 +305,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
         />
         <div className="min-w-0 flex-1 space-y-1">
           <p className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" data-draft-badge={item.shown} className={`gap-1 ${state.tone}`}>
-              <Icon className={`h-3.5 w-3.5 shrink-0 ${item.shown === "generating" ? "animate-spin" : ""}`} aria-hidden="true" />
-              {t(state.key)}
-            </Badge>
+            <DraftStateBadge shown={item.shown} />
             {opBadge && <Badge variant="outline" data-draft-op={candidate.op}>{opBadge}</Badge>}
           </p>
           <p data-draft-meta="" className="break-words text-xs text-muted-foreground">{meta}</p>

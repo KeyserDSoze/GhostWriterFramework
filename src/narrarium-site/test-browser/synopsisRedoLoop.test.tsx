@@ -98,8 +98,9 @@ async function book(): Promise<{ store: MemoryBookStore; early: string; late: st
 
 function open(store: MemoryBookStore) {
   const onChanged = vi.fn();
-  render(<MemoryRouter><SynopsisDraftsCompare book={BOOK} branch="main" source={storeOutlineSource(store)} refreshKey="1" language="en" onChanged={onChanged} /></MemoryRouter>);
-  return { onChanged };
+  const element = (key: string) => <MemoryRouter><SynopsisDraftsCompare book={BOOK} branch="main" source={storeOutlineSource(store)} refreshKey={key} language="en" onChanged={onChanged} /></MemoryRouter>;
+  const rendered = render(element("1"));
+  return { onChanged, again: (key: string) => rendered.rerender(element(key)) };
 }
 
 const present = <T extends Element>(find: () => T | null | undefined, timeout = 15_000) => waitFor(() => {
@@ -208,5 +209,85 @@ describe("«Redo the loop» for the selected drafts", () => {
     expect(t("compare.bulk.actions.redo")).toMatch(/giro/i);
     expect(within(card("cand-one")!).getByRole("button", { name: t("versionActions.actions.redo") })).toBeInTheDocument();
     expect(t("versionActions.actions.redo")).toMatch(/giro/i);
+  });
+});
+
+describe("what the banner says of a redo, read from the drafts the book has", () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>("[data-redo-chapter]")].map((row) => [row.getAttribute("data-redo-chapter"), row.getAttribute("data-redo-state")]);
+
+  async function started(store: MemoryBookStore) {
+    const harness = open(store);
+    await present(() => card("cand-one"));
+    for (const id of ["cand-one", "cand-two"]) fireEvent.click(within(card(id)!).getByRole("checkbox"));
+    fireEvent.click(bulk().querySelector<HTMLButtonElement>("[data-bulk-action='redo']")!);
+    const summary = await present(() => bulk().querySelector<HTMLElement>("[data-bulk-summary='redo']"));
+    fireEvent.click(within(summary).getByRole("button", { name: t("compare.bulk.confirmRedo") }));
+    fireEvent.click((await present(hostNow)).querySelector<HTMLButtonElement>("[data-redo-start]")!);
+    await present(() => document.querySelector("[data-redo-banner]"));
+    return harness;
+  }
+
+  it("lists each chapter of the job as still being made until a draft of its own run is there, and then as ready to compare; a draft of another run, or of another chapter, does not count", async () => {
+    const { store } = await book();
+    const { again } = await started(store);
+    expect(rows()).toEqual([["1", "waiting"], ["2", "waiting"]]);
+    expect(document.querySelector("[data-redo-chapter='1']")).toHaveTextContent(t("compare.redo.banner.waiting"));
+    expect(document.querySelector("[data-redo-compare]")).toBeNull();
+    // A draft that another loop made, and a draft of the run made for another chapter: neither is the new draft of this one.
+    await draft(store, "cand-other-run", 1, LATE, { run: "run-someone-else" });
+    await draft(store, "cand-wrong-chapter", 3, LATE, { run: "run-new-1" });
+    again("2");
+    await present(() => card("cand-other-run"));
+    expect(rows()).toEqual([["1", "waiting"], ["2", "waiting"]]);
+    // Its loop ends: the run writes its draft beside the earlier ones.
+    await draft(store, "cand-one-again", 1, LATE, { run: "run-new-1" });
+    again("3");
+    await waitFor(() => expect(rows()).toEqual([["1", "ready"], ["2", "waiting"]]));
+    expect(document.querySelector("[data-redo-chapter='1']")).toHaveTextContent(t("compare.redo.banner.ready"));
+    expect(document.querySelector("[data-redo-chapter='2']")).toHaveTextContent(t("compare.redo.banner.waiting"));
+    expect(document.querySelector("[data-redo-compare='2']")).toBeNull();
+    // One chapter ready: its button, not «compare all».
+    expect(document.querySelector("[data-redo-compare-all]")).toBeNull();
+    expect(within(document.querySelector<HTMLElement>("[data-redo-chapter='1']")!).getByRole("button", { name: t("compare.redo.banner.compareLabel", { what: `${t("compare.synopsis.chapter", { number: 1 })} · Title 1` }) })).toBeEnabled();
+  });
+
+  it("opens the comparison of the chapter: A the draft the loop was redone from, B the draft it made; and nothing is written by opening it", async () => {
+    const { store } = await book();
+    const { again } = await started(store);
+    await draft(store, "cand-one-again", 1, LATE, { run: "run-new-1" });
+    again("2");
+    fireEvent.click(await present(() => document.querySelector<HTMLButtonElement>("[data-redo-compare='1']")));
+    const dialog = await present(() => document.querySelector<HTMLElement>("[data-pair-dialog]"));
+    const before = store.toObject();
+    expect(dialog.querySelector("[data-pair-pane='a']")).toHaveAttribute("data-pair-ref", "candidate:cand-one");
+    expect(dialog.querySelector("[data-pair-pane='b']")).toHaveAttribute("data-pair-ref", "candidate:cand-one-again");
+    expect(dialog.querySelector("[data-pair-steps]")).toBeNull();
+    expect(store.toObject()).toEqual(before);
+  });
+
+  it("keeps the pair the loop started from: once the author kept one, the chapter is decided in the banner, and the older draft stays the older one", async () => {
+    const { store } = await book();
+    const { again } = await started(store);
+    await draft(store, "cand-one-again", 1, LATE, { run: "run-new-1" });
+    again("2");
+    fireEvent.click(await present(() => document.querySelector<HTMLButtonElement>("[data-redo-compare='1']")));
+    const dialog = await present(() => document.querySelector<HTMLElement>("[data-pair-dialog]"));
+    fireEvent.click(within(dialog.querySelector<HTMLElement>("[data-pair-pane='a']")!).getByRole("button", { name: t("compare.pair.decide.keep") }));
+    await present(() => dialog.querySelector("[data-pair-outcome='keptOne']"));
+    fireEvent.click(dialog.querySelector<HTMLButtonElement>("[data-pair-close]")!);
+    await waitFor(() => expect(document.querySelector("[data-pair-dialog]")).toBeNull());
+    await waitFor(() => expect(rows()).toEqual([["1", "decided"], ["2", "waiting"]]));
+    expect(document.querySelector("[data-redo-chapter='1']")).toHaveTextContent(t("compare.redo.banner.decided", { status: t("compare.pair.status.keptA") }));
+    expect(document.querySelector("[data-redo-compare='1']")).toBeNull();
+  });
+
+  it("offers the comparison on the chapter's own header, for a chapter with two drafts, redone or not", async () => {
+    const { store } = await book();
+    open(store);
+    await present(() => card("cand-one"));
+    expect(document.querySelector("[data-pair-open='2']")).toHaveTextContent(t("compare.pair.open"));
+    expect(document.querySelector("[data-pair-open='1']")).toBeNull();
+    expect(document.querySelector("[data-pair-open='3']")).toBeNull();
+    expect(document.querySelector("[data-pair-open='4']")).toBeNull();
   });
 });

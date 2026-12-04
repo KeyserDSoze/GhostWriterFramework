@@ -29,8 +29,8 @@ export type SynopsisCandidateOrigin = (typeof SYNOPSIS_CANDIDATE_ORIGINS)[number
 export const SYNOPSIS_CANDIDATE_STATUSES = ["proposed", "kept_current", "adopted", "discarded", "superseded", "stale", "applied"] as const;
 export type SynopsisCandidateStatus = (typeof SYNOPSIS_CANDIDATE_STATUSES)[number];
 
-/** What was chosen for a candidate: keep the current entry, use the draft, let the Director choose, merge the two, restore an earlier one. */
-export const SYNOPSIS_CHOICE_ACTIONS = ["keep_current", "use_draft", "director", "merge", "restore"] as const;
+/** What was chosen for a candidate: keep the current entry, use the draft, let the Director choose, merge the two, restore an earlier one, set the draft aside (another draft was preferred, or none is wanted). */
+export const SYNOPSIS_CHOICE_ACTIONS = ["keep_current", "use_draft", "director", "merge", "restore", "set_aside"] as const;
 export type SynopsisChoiceAction = (typeof SYNOPSIS_CHOICE_ACTIONS)[number];
 
 /** Where a candidate stands against the active entry. */
@@ -361,6 +361,17 @@ function chosen(candidate: SynopsisCandidate, status: SynopsisCandidateStatus, c
 export function keepCurrentChanges(candidate: SynopsisCandidate, by: "author" | "director", now: Date, rationale?: string): BookFileChange[] {
   const choice: SynopsisCandidateChoice = { action: "keep_current", by, at: now.toISOString(), ...(rationale?.trim() ? { rationale: rationale.trim() } : {}), base_hash: candidate.base_hash, draft_hash: synopsisDraftHash(candidate) };
   return [chosen(candidate, "kept_current", choice, by)];
+}
+
+/**
+ * «Set aside»: a draft is let go (`discarded`) or replaced by another draft the author preferred (`superseded`); only the candidate changes (its choice, its history), the Synopsis does not,
+ * and the proposal stays readable. For a draft still to be chosen: one that was applied, kept or adopted is refused (`EditorialVersionError` `applied`). No AI.
+ */
+export function setAsideChanges(candidate: SynopsisCandidate, status: "discarded" | "superseded", by: "author" | "director", now: Date, options: { rationale?: string; preferred?: string } = {}): BookFileChange[] {
+  if (candidate.status === "applied" || candidate.status === "kept_current" || candidate.status === "adopted") throw new EditorialVersionError("applied", `The draft ${candidate.id} was already chosen (${candidate.status}): it cannot be set aside.`);
+  const rationale = options.rationale?.trim() || (options.preferred ? `In favour of ${options.preferred}.` : "");
+  const choice: SynopsisCandidateChoice = { action: "set_aside", by, at: now.toISOString(), ...(rationale ? { rationale } : {}), base_hash: candidate.base_hash, draft_hash: synopsisDraftHash(candidate) };
+  return [chosen(candidate, status, choice, by)];
 }
 
 /** Who uses a draft and when, the files kept as a version first, and the approvals and context some candidates need. */

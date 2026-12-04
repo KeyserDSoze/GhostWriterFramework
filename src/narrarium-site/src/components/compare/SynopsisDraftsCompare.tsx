@@ -1,17 +1,19 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { GitCompareArrows, Loader2, RefreshCw, Repeat, X } from "lucide-react";
-import { BookConflictError, EditorialVersionError, decisionConflictText, loadVersionComparisons, recordAppliedChangeSet, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type PendingVersionOperation, type VersionComparisonRecord, type VersionMergeResult, type VersionMergeStep } from "narrarium-engine";
+import { GitCompareArrows, Loader2, RefreshCw } from "lucide-react";
+import { BookConflictError, decisionConflictText, loadVersionComparisons, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type PendingVersionOperation, type VersionComparisonRecord, type VersionMergeStep } from "narrarium-engine";
 import "@/i18n/compare";
 import "@/i18n/versionActions";
 import { Button } from "@/components/ui/button";
 import { SynopsisBulkBar, type BulkResult } from "@/components/compare/SynopsisBulkBar";
-import { SynopsisDraftCard, type CardOutcome } from "@/components/compare/SynopsisDraftCard";
+import { RedoJobBanner, type RedoBannerChapter } from "@/components/compare/RedoJobBanner";
+import { SynopsisDraftCard } from "@/components/compare/SynopsisDraftCard";
 import type { DirectorPanelState } from "@/components/compare/DirectorRecommendation";
 import type { VersionActionId, VersionMergeAsk, VersionMergeOption } from "@/components/compare/VersionActionBar";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
 import { lastLoopOf, redoTargetOf, type LastLoop, type RedoTarget } from "@/editorial/redoLoop";
+import { offersPair, pairDefaults, redoChapterStates, type PairChapter, type RedoJob } from "@/compare/draftPair";
 import { formatDateTime } from "@/autopilot/format";
 import { askDirectorVersionChoice, type DirectorAsk } from "@/compare/directorChoice";
 import { versionUnitInstructions } from "@/narrarium/unitInstructions";
@@ -35,11 +37,13 @@ import {
   type SynopsisFilter,
 } from "@/compare/synopsisCompareModel";
 import { commitWithJournal } from "@/outline/outlineJournal";
+import { asChangeSet, mergeOutcome, messageOf, outcomeOfError, readersOutcome, synopsisWhere, useDraftCommit, type CardOutcome } from "@/compare/synopsisActions";
 import type { OutlineSource } from "@/outline/outlineSource";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { BookEntry } from "@/types/settings";
 
 const RedoLoopHost = lazy(() => import("@/components/compare/RedoLoopHost"));
+const DraftPairDialog = lazy(() => import("@/components/compare/DraftPairDialog"));
 
 export interface SynopsisDraftsCompareProps {
   book: BookEntry;
@@ -64,16 +68,6 @@ export interface SynopsisDraftsCompareProps {
 const FILTER = { all: "compare.filter.all", toChoose: "compare.filter.toChoose", adopted: "compare.filter.adopted", kept: "compare.filter.kept", stale: "compare.filter.stale" } as const;
 const DIRECTOR_CHOICE = { current: "compare.director.choice.current", draft: "compare.director.choice.draft", needs_author: "compare.director.choice.needs_author" } as const;
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function outcomeOfError(error: unknown): CardOutcome {
-  if (error instanceof BookConflictError) return { kind: "conflict" };
-  if (error instanceof EditorialVersionError && error.code === "stale") return { kind: "stale" };
-  return { kind: "failed", message: messageOf(error) };
-}
-
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   if (!(key in record)) return record;
   const next = { ...record };
@@ -87,12 +81,6 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
  * the draft (the Synopsis and the Bible kept first as a version to restore), lets the Director choose (a real call; its recommendation is applied only with
  * one more click), or writes a third version; or does it for several at once, after a summary. What the panel shows is what the book says after each commit.
  */
-/** A choice that changes the Synopsis is a ChangeSet of the book (§20.2): its record and the archive of what it replaced go with it, so that it is listed and undone. */
-async function asChangeSet(source: OutlineSource, changes: BookFileChange[], title: string, by: "author" | "director", candidates: readonly string[], reason?: string): Promise<BookFileChange[]> {
-  const read = async (path: string) => (await source.readFiles([path]))[0] ?? null;
-  return recordAppliedChangeSet({ read }, changes, { title, reason: reason ?? title, by, now: new Date(), draftRefs: candidates });
-}
-
 export default function SynopsisDraftsCompare({ book, branch, source, refreshKey, language = "en", onChanged, versionsHref, id = "synopsis-drafts", written = [] }: SynopsisDraftsCompareProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
@@ -118,21 +106,23 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const [pending, setPending] = useState<PendingVersionOperation[]>([]);
   const [continuing, setContinuing] = useState<string | null>(null);
   // «Redo the loop»: what it is redone for and the loop that made the newest of the drafts (the dialog opens with its settings), and what was started.
-  const [redo, setRedo] = useState<{ targets: RedoTarget[]; last: LastLoop | null } | null>(null);
+  const [redo, setRedo] = useState<{ targets: RedoTarget[]; last: LastLoop | null; previous: Record<string, string> } | null>(null);
   const [redoOpen, setRedoOpen] = useState(false);
-  const [redoJob, setRedoJob] = useState<{ targets: readonly RedoTarget[]; runIds: readonly string[] } | null>(null);
+  const [redoJob, setRedoJob] = useState<RedoJob | null>(null);
+  // The popup that compares two drafts of a chapter: for one chapter (the group's button, its drafts as they were when it was opened) or for the chapters of the redo that have a new draft.
+  const [pairOpen, setPairOpen] = useState<{ kind: "group"; chapters: PairChapter[]; start: string } | { kind: "job"; start: string } | null>(null);
   const store = useMemo(() => (source ? source.store ?? createBrowserBookStore(book, branch) : null), [source, book, branch]);
   const host = useMemo<VersionActionsHost | null>(() => (store ? { book, branch, store, language } : null), [store, book, branch, language]);
 
-  const load = useCallback(async () => {
-    if (!source) return;
+  const load = useCallback(async (): Promise<SynopsisDraftsView | null> => {
+    if (!source) return null;
     const mine = ++sequence.current;
     try {
       const next = await loadSynopsisDrafts(source, language, host ? { inputsChanged: (candidate, provenance) => mergedInputsChanged(host, versionUnitOf(candidate), provenance) } : {});
       // What the readers said is kept in the book: the latest comparison of each draft with its entry is shown again after a reload.
       const kept = store ? await loadVersionComparisons(store).catch(() => []) : [];
       const stopped = host ? await loadPendingOperations(host).catch(() => []) : [];
-      if (mine !== sequence.current) return;
+      if (mine !== sequence.current) return null;
       setPending(stopped.filter((operation) => operation.level === "design"));
       const latest: Record<string, VersionComparisonRecord> = {};
       for (const record of kept) {
@@ -142,10 +132,12 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       setReaders((previous) => ({ ...latest, ...previous }));
       setView(next);
       setStatus("ready");
+      return next;
     } catch (error) {
-      if (mine !== sequence.current) return;
+      if (mine !== sequence.current) return null;
       setLoadError(messageOf(error));
       setStatus("failed");
+      return null;
     }
   }, [source, language, host, store]);
 
@@ -167,7 +159,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     const title = item.active?.title || item.candidate.title;
     return title ? `${t("compare.synopsis.chapter", { number })} · ${title}` : t("compare.synopsis.chapter", { number });
   }, [t]);
-  const where = (item: SynopsisDraftItem) => (item.candidate.target.kind === "book" ? "the description of the book" : `chapter ${item.candidate.target.number ?? "?"}`);
+  const where = (item: SynopsisDraftItem) => synopsisWhere(item.candidate);
   const lockTexts = (locks: readonly DecisionConflict[]) => locks.map((conflict) => decisionConflictText(conflict, i18n.language)).join(" ");
 
   const settle = async (candidateId: string, outcome: CardOutcome, wrote: boolean) => {
@@ -198,10 +190,8 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   });
 
   const adopt = (item: SynopsisDraftItem, approved: boolean) => act(item, async () => {
-    const adoption = await draftAdoption(item, view!, { by: "author", now: new Date(), language, approveDelete: approved });
-    if (adoption.locks.length) return { kind: "locked", reasons: lockTexts(adoption.locks) };
-    await commitWithJournal(source!, await asChangeSet(source!, adoption.changes, `Synopsis: ${where(item)} takes the draft ${item.candidate.id}`, "author", [item.candidate.id]), `Synopsis: ${where(item)} takes the draft ${item.candidate.id}`, { by: "author", language, ...(item.candidate.note ? { note: item.candidate.note } : {}) });
-    return { kind: "used", warnings: adoption.warnings };
+    const used = await useDraftCommit(source!, view!, item, { language, approveDelete: approved });
+    return used.kind === "locked" ? { kind: "locked", reasons: lockTexts(used.locks) } : { kind: "used", warnings: used.warnings };
   });
 
   const askDirector = async (item: SynopsisDraftItem): Promise<DirectorAsk> => {
@@ -276,22 +266,6 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   };
   const say = (candidateId: string, text: string) => setProgress((previous) => ({ ...previous, [candidateId]: text }));
   const stepText = (event: { step: VersionMergeStep["step"]; part?: string }) => (event.step === "materialize" && event.part ? t("versionActions.progress.materializePart", { part: event.part }) : t(`versionActions.progress.${event.step}`));
-
-  const mergeOutcome = (result: VersionMergeResult): CardOutcome => {
-    switch (result.status) {
-      case "completed":
-        return { kind: "merged" };
-      case "incomplete":
-        return { kind: "mergedIncomplete", problems: result.problems.join(" ") };
-      case "needs_author":
-        return { kind: "needsAuthor", reasons: result.problems.join(" ") };
-      case "stale":
-        return { kind: "mergeStale" };
-      default:
-        return { kind: "mergeFailed", message: result.error ?? "" };
-    }
-  };
-  const readersOutcome = (record: VersionComparisonRecord): CardOutcome => (record.status === "stale" ? { kind: "readersStale" } : record.status === "failed" ? { kind: "readersFailed", message: record.judgements.map((judgement) => judgement.error).filter(Boolean).join(" ") } : { kind: "readers" });
 
   const merge = (item: SynopsisDraftItem, ask: VersionMergeAsk) => versionAction(item, "merge", async () => {
     if (!host) return { kind: "mergeFailed", message: "" };
@@ -370,7 +344,12 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     targets.sort((left, right) => (left.kind === "book" ? -1 : right.kind === "book" ? 1 : left.number - right.number));
     const newest = [...items].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at))[0];
     const last = store ? await lastLoopOf(store, newest.candidate) : null;
-    setRedo({ targets, last });
+    // The draft each chapter is redone from (the newest of those of the chapter in this choice): it is the older of the two the popup puts side by side when the new draft is there.
+    const previous: Record<string, string> = {};
+    for (const item of [...items].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at))) {
+      if (!(item.group in previous) && redoTargetOf(item.candidate)) previous[item.group] = item.candidate.id;
+    }
+    setRedo({ targets, last, previous });
     setRedoOpen(true);
   };
   const redoWords = (targets: readonly RedoTarget[]): string => {
@@ -536,6 +515,23 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   };
 
   if (!source) return null;
+
+  // ─── Comparing two drafts of a chapter ────────────────────────────────────
+
+  const groupLabelOf = (key: string): string => {
+    const group = view?.groups.find((entry) => entry.key === key);
+    const base = key === "book" ? t("compare.synopsis.book") : t("compare.synopsis.chapter", { number: Number(key) });
+    return group?.kind === "chapter" && group.title ? `${base} · ${group.title}` : base;
+  };
+  // What a redo started, read from the drafts the book has now: which chapters have their new draft, and what was decided for them.
+  const jobStates = view && redoJob ? redoChapterStates(view.items, redoJob) : [];
+  const bannerChapters: RedoBannerChapter[] = jobStates.map((state) => ({ key: state.key, label: groupLabelOf(state.key), state: state.state, ...(state.state === "decided" && state.status ? { status: t(`compare.pair.status.${state.status}`) } : {}) }));
+  const jobPairChapters: PairChapter[] = jobStates.flatMap((state) => (state.pair ? [{ key: state.key, label: groupLabelOf(state.key), a: state.pair.a, b: state.pair.b }] : []));
+  const openGroupPair = (key: string) => {
+    const refs = pairDefaults(view?.groups.find((entry) => entry.key === key)?.items ?? []);
+    if (refs) setPairOpen({ kind: "group", start: key, chapters: [{ key, label: groupLabelOf(key), ...refs }] });
+  };
+  const pairChapters = pairOpen ? (pairOpen.kind === "group" ? pairOpen.chapters : jobPairChapters) : [];
   const allShownSelected = shown.length > 0 && shown.every((item) => selected.has(item.candidate.id));
   const selectShown = (on: boolean) => setSelected((previous) => {
     const next = new Set(previous);
@@ -559,13 +555,14 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       </h2>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("compare.synopsis.intro")}</p>
       {redoJob && (
-        <div role="status" data-redo-banner="" className="flex flex-col gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 space-y-1 text-sm">
-            <p className="flex items-center gap-2 font-medium"><Repeat className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{t("compare.redo.banner.title", { chapters: redoWords(redoJob.targets) })}</p>
-            <p className="text-muted-foreground">{t("compare.redo.banner.body")}</p>
-          </div>
-          <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 shrink-0 whitespace-normal text-left" onClick={() => setRedoJob(null)}><X aria-hidden="true" />{t("compare.redo.banner.dismiss")}</Button>
-        </div>
+        <RedoJobBanner
+          title={t("compare.redo.banner.title", { chapters: redoWords(redoJob.targets) })}
+          chapters={bannerChapters}
+          busy={busy !== null}
+          onCompare={(key) => setPairOpen({ kind: "job", start: key })}
+          onCompareAll={() => setPairOpen({ kind: "job", start: bannerChapters.find((chapter) => chapter.state === "ready")?.key ?? bannerChapters[0]?.key ?? "" })}
+          onDismiss={() => setRedoJob(null)}
+        />
       )}
       {redo && (
         <Suspense fallback={null}>
@@ -580,9 +577,25 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
             targets={redo.targets}
             last={redo.last}
             onStarted={(info) => {
-              setRedoJob({ targets: info.targets, runIds: info.runIds });
+              setRedoJob({ targets: info.targets, runIds: info.runIds, previous: redo.previous });
               onChanged?.();
             }}
+          />
+        </Suspense>
+      )}
+      {pairOpen && view && pairChapters.length > 0 && (
+        <Suspense fallback={null}>
+          <DraftPairDialog
+            open
+            onOpenChange={(next) => { if (!next) setPairOpen(null); }}
+            source={source}
+            host={host}
+            language={language}
+            view={view}
+            chapters={pairChapters}
+            start={pairOpen.start}
+            reload={load}
+            onChanged={onChanged}
           />
         </Suspense>
       )}
@@ -637,9 +650,16 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
               const groupLabel = group.kind === "book" ? t("compare.synopsis.book") : t("compare.synopsis.chapter", { number: group.number ?? 0 });
               return (
                 <li key={group.key} data-drafts-group={group.key} aria-labelledby={`${headingId}-group-${group.key}`} className="min-w-0 space-y-2">
-                  <h3 id={`${headingId}-group-${group.key}`} className="break-words text-base font-semibold">
-                    {groupLabel}{group.kind === "chapter" && group.title ? ` · ${group.title}` : ""}
-                  </h3>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                    <h3 id={`${headingId}-group-${group.key}`} className="min-w-0 break-words text-base font-semibold">
+                      {groupLabel}{group.kind === "chapter" && group.title ? ` · ${group.title}` : ""}
+                    </h3>
+                    {offersPair(all) && (
+                      <Button type="button" size="sm" variant="outline" data-pair-open={group.key} className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" disabled={busy !== null} onClick={() => openGroupPair(group.key)}>
+                        <GitCompareArrows aria-hidden="true" />{t(group.kind === "book" ? "compare.pair.openBook" : "compare.pair.open")}
+                      </Button>
+                    )}
+                  </div>
                   <ul className="space-y-3">
                     {group.items.map((item) => (
                       <SynopsisDraftCard

@@ -27,6 +27,9 @@ const COMPONENTS = [
   "components/compare/DirectorRecommendation.tsx",
   "components/compare/ProseDraftsCompare.tsx",
   "components/compare/PendingDraftsSummary.tsx",
+  "components/compare/DraftPairDialog.tsx",
+  "components/compare/DraftPairPane.tsx",
+  "components/compare/RedoJobBanner.tsx",
 ];
 
 test("the texts of the comparison of drafts speak both languages, with the same keys and the same placeholders", () => {
@@ -87,6 +90,16 @@ test("every text the components ask for exists, with the plural forms and the ke
   assert.ok(blocks, "the model of the prose declares why a draft cannot be used");
   for (const [, block] of blocks[1].matchAll(/"(\w+)"/g)) assert.ok(english.has(`compare.prose.disabled.${block}`), block);
   for (const status of [...SYNOPSIS_CANDIDATE_STATUSES, "missing"]) assert.ok(english.has(`compare.status.${status}`), status);
+  // The popup that compares two drafts: where a chapter stands, why a decision is off, and the two sides it names.
+  const pair = source("compare/draftPair.ts");
+  const statuses = /PAIR_STATUSES = \[([^\]]+)\]/.exec(pair);
+  assert.ok(statuses, "the model declares where a pair stands");
+  for (const [, status] of statuses[1].matchAll(/"(\w+)"/g)) assert.ok(english.has(`compare.pair.status.${status}`), status);
+  const pairBlocks = /export type PairBlock =([^;]+);/.exec(pair);
+  assert.ok(pairBlocks, "the model declares why a decision of a pair is off");
+  for (const [, reason] of pairBlocks[1].matchAll(/"(\w+)"/g)) assert.ok(english.has(`compare.pair.block.${reason}`) || english.has(`compare.disabled.${reason}`), reason);
+  for (const side of ["a", "b"]) for (const key of [`compare.pair.sides.${side}`, `compare.pair.pane.${side}`]) assert.ok(english.has(key), key);
+  for (const plural of ["compare.pair.merged.more"]) assert.ok(english.has(`${plural}_one`) && english.has(`${plural}_other`) && italian.has(`${plural}_one`) && italian.has(`${plural}_other`), plural);
   for (const plural of ["compare.bulk.calls", "compare.bulk.selected", "compare.pending.synopsis", "compare.pending.prose", "compare.pending.stale", "compare.prose.stale"]) {
     assert.ok(english.has(`${plural}_one`) && english.has(`${plural}_other`), plural);
     assert.ok(italian.has(`${plural}_one`) && italian.has(`${plural}_other`), plural);

@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.168.18",
+    "date": "2026-12-04",
+    "en": {
+      "title": "Compare the old and the new draft, then decide",
+      "summary": "In the Studio, the two drafts of a chapter open side by side in a window where you keep one, use one, or have the Director merge them.",
+      "changes": [
+        "Studio › Drafts of the Synopsis: a chapter with two or more drafts has «Compare the drafts of this chapter». The notice of a redone loop now says, for each chapter, whether its new draft is ready, with a «Compare» button.",
+        "The window shows version A (the older draft) and B (the newer) side by side, with who made each, «Show differences», and a menu on each side to compare another draft or the entry in the Synopsis now. Nothing is written until you click.",
+        "You can keep one draft (the other is set aside and stays readable in the history), use one directly (the Synopsis and the Bible are kept as a version first; locked decisions and frozen chapters are respected), keep the current entry and let both go, ask the readers about the two, or let the Director choose.",
+        "The Director can also merge the best of both into a third draft: it never replaces the entry by itself, and you use it with one click, keep it, or set it aside. With several chapters, a stepper and a list of their states move you from one to the next; closing the window loses nothing.",
+        "A draft set aside is recorded as such in the draft's own history (the personal server and the engine read it: engine 0.1.65, server 0.1.53)."
+      ]
+    },
+    "it": {
+      "title": "Confronta la bozza vecchia e la nuova, poi decidi",
+      "summary": "Nello Studio le due bozze di un capitolo si aprono affiancate in una finestra dove ne tieni una, ne usi una, o fai unire le due al Direttore.",
+      "changes": [
+        "Studio › Bozze della Sinossi: un capitolo con due o più bozze ha «Confronta le bozze di questo capitolo». L'avviso di un giro rifatto ora dice, per ogni capitolo, se la sua nuova bozza è pronta, con un pulsante «Confronta».",
+        "La finestra mostra la versione A (la bozza più vecchia) e la B (la più recente) affiancate, con chi ha fatto ciascuna, «Mostra le differenze» e un menu per lato per confrontare un'altra bozza o la voce della Sinossi com'è adesso. Non viene scritto nulla finché non clicchi.",
+        "Puoi tenere una bozza (l'altra viene messa da parte e resta leggibile nella cronologia), usarne una subito (prima la Sinossi e la Bibbia vengono conservate come versione; le decisioni bloccate e i capitoli congelati sono rispettati), tenere la voce attuale lasciandole andare entrambe, chiedere il parere ai Lettori sulle due, o lasciar scegliere il Direttore.",
+        "Il Direttore può anche unire il meglio delle due in una terza bozza: non sostituisce mai la voce da sola, e tu la usi con un clic, la tieni o la metti da parte. Con più capitoli, un selettore e l'elenco dei loro stati ti portano dall'uno all'altro; chiudere la finestra non fa perdere nulla.",
+        "Una bozza messa da parte viene registrata come tale nella cronologia della bozza stessa (il server personale e il motore la leggono: motore 0.1.65, server 0.1.53)."
+      ]
+    }
+  },
+  {
     "version": "0.168.17",
     "date": "2026-12-04",
     "en": {

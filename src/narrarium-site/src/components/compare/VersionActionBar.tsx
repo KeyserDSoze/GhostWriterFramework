@@ -72,6 +72,8 @@ export interface VersionActionBarProps {
   actionAttribute?: string;
   /** The host's own words for some actions («Use the draft», «Use the whole chapter»); the others are the bar's. */
   labels?: Partial<Record<VersionActionId, string>>;
+  /** How the merge form opens: the author says what to keep (default), or the system chooses creatively and the prompt is only a wish. */
+  mergeMode?: "instructed" | "creative";
 }
 
 const ICONS: Record<VersionActionId, LucideIcon> = { keep: Undo2, use: Check, director: Clapperboard, readers: Users, regenerate: Wand2, merge: GitMerge, redo: Repeat };
@@ -89,13 +91,13 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
 }
 
 export function VersionActionBar(props: VersionActionBarProps) {
-  const { label, actions = {}, busy = null, disabled = false, mergeWith, brainstormer = false, children, actionAttribute = "data-version-action", labels = {} } = props;
+  const { label, actions = {}, busy = null, disabled = false, mergeWith, brainstormer = false, children, actionAttribute = "data-version-action", labels = {}, mergeMode = "instructed" } = props;
   const { t } = useTranslation();
   const id = useId();
   const [open, setOpen] = useState<"regenerate" | "merge" | null>(null);
   const [regeneratePrompt, setRegeneratePrompt] = useState("");
   const [mergePrompt, setMergePrompt] = useState("");
-  const [mode, setMode] = useState<"instructed" | "creative">("instructed");
+  const [mode, setMode] = useState<"instructed" | "creative">(mergeMode);
   const [withIndex, setWithIndex] = useState(0);
   const [ideas, setIdeas] = useState(false);
   const [tried, setTried] = useState(false);
@@ -154,7 +156,7 @@ export function VersionActionBar(props: VersionActionBarProps) {
     props.onMerge({ prompt: mergePrompt.trim(), mode, a: options[Math.min(withIndex, options.length - 1)].ref, brainstormer: brainstormer && ideas });
     // Each merge starts afresh: the next form asks again.
     setMergePrompt("");
-    setMode("instructed");
+    setMode(mergeMode);
     setWithIndex(0);
     setIdeas(false);
     setTried(false);

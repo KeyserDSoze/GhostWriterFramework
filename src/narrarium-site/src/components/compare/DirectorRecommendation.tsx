@@ -8,6 +8,18 @@ import type { DirectorAsk } from "@/compare/directorChoice";
 /** Where the Director's choice of one item stands: being asked, or what it answered. */
 export type DirectorPanelState = { status: "asking" } | DirectorAsk;
 
+/** The words of the two versions the Director chose between, when they are not «the current version» and «the draft» (two drafts side by side). */
+export interface DirectorWords {
+  /** What it chose: the first version (`current` of its answer) or the second (`draft`). */
+  current: string;
+  draft: string;
+  ofCurrent: string;
+  ofDraft: string;
+  fromCurrent: string;
+  fromDraft: string;
+  apply: string;
+}
+
 export interface DirectorRecommendationProps {
   state: DirectorPanelState;
   /** The choice is being applied. */
@@ -17,6 +29,7 @@ export interface DirectorRecommendationProps {
   onApply: () => void;
   onRetry: () => void;
   onClose: () => void;
+  words?: DirectorWords;
 }
 
 const CHOICE = { current: "compare.director.choice.current", draft: "compare.director.choice.draft", needs_author: "compare.director.choice.needs_author" } as const;
@@ -38,7 +51,7 @@ function Items({ label, items }: { label: string; items: readonly string[] }) {
  * weaknesses of each, the risks and the passages it quotes. Nothing is applied until the author clicks «Apply the Director's choice»; a reply that cannot
  * be used, or a call that failed, says so and offers to ask again.
  */
-export function DirectorRecommendation({ state, applying, blocked, onApply, onRetry, onClose }: DirectorRecommendationProps) {
+export function DirectorRecommendation({ state, applying, blocked, onApply, onRetry, onClose, words }: DirectorRecommendationProps) {
   const { t } = useTranslation();
   const id = useId();
   const focusRef = useRef<HTMLParagraphElement | null>(null);
@@ -76,7 +89,7 @@ export function DirectorRecommendation({ state, applying, blocked, onApply, onRe
   return (
     <div data-director-panel="ready" role="group" aria-labelledby={`${id}-title`} className="min-w-0 space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
       <p id={`${id}-title`} className="flex items-center gap-2 text-sm font-semibold"><Clapperboard className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{t("compare.director.title")}</p>
-      <p ref={focusRef} tabIndex={-1} data-director-choice={choice.choice} className="rounded text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t(CHOICE[choice.choice])}</p>
+      <p ref={focusRef} tabIndex={-1} data-director-choice={choice.choice} className="rounded text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{choice.choice === "current" && words ? words.current : choice.choice === "draft" && words ? words.draft : t(CHOICE[choice.choice])}</p>
       <div className="min-w-0">
         <p className="text-xs font-semibold text-muted-foreground">{t("compare.director.rationale")}</p>
         <p className="whitespace-pre-wrap break-words text-sm">{choice.rationale}</p>
@@ -84,7 +97,7 @@ export function DirectorRecommendation({ state, applying, blocked, onApply, onRe
       <div className="grid gap-2 md:grid-cols-2">
         {(["current", "draft"] as const).map((side) => (
           <div key={side} className="min-w-0 space-y-2 rounded-md border border-layer bg-background/70 p-2">
-            <p className="text-xs font-semibold">{t(side === "current" ? "compare.director.ofCurrent" : "compare.director.ofDraft")}</p>
+            <p className="text-xs font-semibold">{words ? words[side === "current" ? "ofCurrent" : "ofDraft"] : t(side === "current" ? "compare.director.ofCurrent" : "compare.director.ofDraft")}</p>
             <Items label={t("compare.director.strengths")} items={choice.strengths[side]} />
             <Items label={t("compare.director.weaknesses")} items={choice.weaknesses[side]} />
             {!choice.strengths[side].length && !choice.weaknesses[side].length && <p className="text-xs italic text-muted-foreground">{t("compare.director.nothingSaid")}</p>}
@@ -99,7 +112,7 @@ export function DirectorRecommendation({ state, applying, blocked, onApply, onRe
             {choice.evidence.map((entry, index) => (
               <li key={`${index}-${entry.quote}`} className="min-w-0">
                 <blockquote className="break-words border-l-2 border-primary/40 pl-2 text-sm italic">«{entry.quote}»</blockquote>
-                <p className="text-xs text-muted-foreground">{t(entry.version === "current" ? "compare.director.fromCurrent" : "compare.director.fromDraft")}</p>
+                <p className="text-xs text-muted-foreground">{words ? words[entry.version === "current" ? "fromCurrent" : "fromDraft"] : t(entry.version === "current" ? "compare.director.fromCurrent" : "compare.director.fromDraft")}</p>
               </li>
             ))}
           </ul>
@@ -111,7 +124,7 @@ export function DirectorRecommendation({ state, applying, blocked, onApply, onRe
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" data-director-apply="" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying || Boolean(reason)} aria-describedby={reason ? `${id}-blocked` : undefined} onClick={onApply}>
-            {applying && <Loader2 className="animate-spin" aria-hidden="true" />}{t("compare.director.apply")}
+            {applying && <Loader2 className="animate-spin" aria-hidden="true" />}{words?.apply ?? t("compare.director.apply")}
           </Button>
           <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying} onClick={onClose}>{t("compare.director.close")}</Button>
         </div>

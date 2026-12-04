@@ -117,6 +117,26 @@ describe("the action bar of the universal comparison", () => {
     expect(document.querySelector("[data-version-form]")).toBeNull();
   });
 
+  it("opens the merge form on the way the host asks (the system chooses, the prompt only a wish) and goes back to it after each merge", () => {
+    const handlers = renderBar({ mergeMode: "creative" });
+    const trigger = screen.getByRole("button", { name: t("versionActions.actions.merge") });
+    fireEvent.click(trigger);
+    const form = document.querySelector<HTMLElement>("[data-version-form='merge']")!;
+    expect((form.querySelector("[data-version-merge-mode='creative']") as HTMLInputElement).checked).toBe(true);
+    // A wish may be left empty: no refusal.
+    fireEvent.click(within(form).getByRole("button", { name: t("versionActions.merge.submit") }));
+    expect(handlers.onMerge).toHaveBeenLastCalledWith({ prompt: "", mode: "creative", a: { kind: "current" }, brainstormer: false });
+    fireEvent.click(trigger);
+    const again = document.querySelector<HTMLElement>("[data-version-form='merge']")!;
+    fireEvent.click(within(again).getByLabelText(t("versionActions.merge.instructed")));
+    fireEvent.click(within(again).getByRole("button", { name: t("versionActions.merge.submit") }));
+    expect(within(again).getByRole("alert")).toHaveTextContent(t("versionActions.merge.empty"));
+    fireEvent.change(within(again).getByLabelText(t("versionActions.merge.promptLabel")), { target: { value: "Keep the dusk." } });
+    fireEvent.click(within(again).getByRole("button", { name: t("versionActions.merge.submit") }));
+    fireEvent.click(trigger);
+    expect((document.querySelector("[data-version-form='merge'] [data-version-merge-mode='creative']") as HTMLInputElement).checked).toBe(true);
+  });
+
   it("says which action is being carried out, and every action waits meanwhile", () => {
     renderBar({ busy: "merge" });
     expect(screen.getByRole("status")).toHaveTextContent(t("versionActions.working"));
