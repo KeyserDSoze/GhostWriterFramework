@@ -3,7 +3,7 @@ import { editorialPreset, runMaterializer } from "./presets.js";
 import { EDITORIAL_RESEARCH_OPEN, researchFactsUnverified } from "./research.js";
 import { criteriaShortfallText, editorialCriteriaShortfall } from "./rubrics.js";
 import { roundOf, stepKey, stepRecord } from "./state.js";
-import type { EditorialPhase, EditorialRole, EditorialRunState, EditorialRunStatus, EditorialStep } from "./types.js";
+import { editorialCallsLimit, type EditorialPhase, type EditorialRole, type EditorialRunState, type EditorialRunStatus, type EditorialStep } from "./types.js";
 
 /**
  * The planner of the editorial loop: pure, it reads the state of a run and says what comes next — a batch of independent steps of one phase
@@ -158,7 +158,8 @@ function converged(state: EditorialRunState, round: number): boolean {
 function overBudget(state: EditorialRunState, context: EditorialPlannerContext): string | null {
   const { limits } = state.config;
   const { usage } = state;
-  if (usage.calls >= limits.maxCalls) return `the run used its ${limits.maxCalls} calls`;
+  const calls = editorialCallsLimit(limits);
+  if (calls !== undefined && usage.calls >= calls) return `the run used its ${calls} calls`;
   if (limits.maxCost !== undefined && usage.cost !== null && usage.cost >= limits.maxCost) return `the run spent its budget of ${limits.maxCost}${limits.currency ? ` ${limits.currency}` : ""}`;
   if (limits.maxInputTokens !== undefined && usage.inputTokens !== null && usage.inputTokens >= limits.maxInputTokens) return `the run used its ${limits.maxInputTokens} input tokens`;
   if (limits.maxOutputTokens !== undefined && usage.outputTokens !== null && usage.outputTokens >= limits.maxOutputTokens) return `the run used its ${limits.maxOutputTokens} output tokens`;
@@ -332,7 +333,10 @@ function budgeted(state: EditorialRunState, context: EditorialPlannerContext, ro
   const reason = overBudget(state, context);
   const exhausted = (why: string): EditorialPlan => ({ kind: "stop", status: "budget_exhausted", code: "budget", message: `The run stopped: ${why}. The last valid version is proposed.`, ...(skips.length ? { skips } : {}) });
   if (reason) return exhausted(reason);
-  const left = state.config.limits.maxCalls - state.usage.calls;
+  // No calls limit: nothing is held back for the calls, and every step of the phase runs (the other limits are checked above, before each phase).
+  const calls = editorialCallsLimit(state.config.limits);
+  if (calls === undefined) return { kind: "steps", steps, ...(skips.length ? { skips } : {}) };
+  const left = calls - state.usage.calls;
   const reserve = reserveAfter(state, round, phase);
   const optional = phase === "ideate" || phase === "provoke" || phase === "guard" || phase === "review" || phase === "counter" || phase === "reader-ideas" || phase === "research";
   if (!optional) {

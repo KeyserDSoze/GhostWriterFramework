@@ -1,5 +1,6 @@
 import {
   EDITORIAL_PRESETS,
+  editorialCallsLimit,
   editorialPreset,
   editorialPresetWorkflow,
   editorialRubricOf,
@@ -105,6 +106,7 @@ export interface EditorialRunForm {
   researchMax: string;
   researchDepth: (typeof RESEARCH_DEPTHS)[number];
   apply: EditorialApplyPolicy;
+  /** "" for no limit (the request says `maxCalls: null`). */
   maxCalls: string;
   /** "" for no limit. */
   maxCost: string;
@@ -219,6 +221,12 @@ export function presetDefaults(preset: EditorialPresetId): Pick<EditorialRunForm
   };
 }
 
+/** The calls limit of a run as the field says it: the number, or "" for a run with no limit. */
+export function callsFieldOf(limits: EditorialRunConfig["limits"]): string {
+  const calls = editorialCallsLimit(limits);
+  return calls === undefined ? "" : String(calls);
+}
+
 /** The preset offered first: the design of a chapter when the book has chapters, else its description. */
 export function defaultPreset(context: Pick<EditorialFormContext, "entries" | "chapters">): EditorialPresetId {
   return context.entries.length || context.chapters.length ? "chapter-design" : "book-overview";
@@ -241,7 +249,7 @@ export function initialRunForm(context: EditorialFormContext, preset: EditorialP
     researcher: false,
     researchMax: String(config.research.maxRequests),
     researchDepth: config.research.depth,
-    maxCalls: String(config.limits.maxCalls),
+    maxCalls: callsFieldOf(config.limits),
     maxCost: "",
     targetScore: "",
     criteriaTargets: {},
@@ -286,7 +294,7 @@ export function formOfConfig(config: EditorialRunConfig, context: EditorialFormC
     researchMax: String(research.maxRequests),
     researchDepth: research.depth,
     apply: config.apply,
-    maxCalls: String(config.limits.maxCalls),
+    maxCalls: callsFieldOf(config.limits),
     maxCost: config.limits.maxCost === undefined ? "" : String(config.limits.maxCost),
     targetScore: config.targets.score === defaults.targets.score ? "" : String(config.targets.score),
     criteriaTargets: Object.fromEntries(Object.entries(config.targets.criteria ?? {}).map(([criterion, value]) => [criterion, String(value)])),
@@ -471,7 +479,8 @@ export function requestOf(form: EditorialRunForm, context: EditorialFormContext,
     },
     apply: form.apply,
     ...targetsOf(form),
-    limits: { maxCalls: whole(form.maxCalls), ...(form.maxCost.trim() ? { maxCost: amount(form.maxCost) } : {}) },
+    // An empty calls field is «no limit»: the engine takes `null` as that, and nothing else.
+    limits: { maxCalls: form.maxCalls.trim() === "" ? null : whole(form.maxCalls), ...(form.maxCost.trim() ? { maxCost: amount(form.maxCost) } : {}) },
     research: form.researcher ? { enabled: true, maxRequests: whole(form.researchMax), depth: form.researchDepth } : { enabled: false },
     ...(annotations || feedback.length ? { inputs: { annotations, feedback } } : {}),
     ...(context.language ? { language: context.language } : {}),

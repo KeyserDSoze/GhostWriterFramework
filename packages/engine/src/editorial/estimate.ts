@@ -5,7 +5,7 @@ import { TEAM_FAMILY_CAPABILITIES } from "../team/families.js";
 import { readerRoundsOf } from "./config.js";
 import { editorialPreset, runMaterializer, type EditorialPayloadKind } from "./presets.js";
 import { EDITORIAL_DECISION_TOOL, EDITORIAL_GUARDIAN_TOOL } from "./roles.js";
-import type { EditorialLimits, EditorialRunConfig } from "./types.js";
+import { editorialCallsLimit, type EditorialLimits, type EditorialRunConfig } from "./types.js";
 
 /**
  * What a run will call before it starts, as an interval: the fewest calls (up-to rounds stopping at the first round, no research, no retry) and
@@ -17,7 +17,7 @@ export interface EditorialCallEstimate {
   max: number;
   /** Calls of one full round, by role (what the form shows next to each participant). */
   perRound: Record<string, number>;
-  /** The most calls exceed the run's limit: the run will stop on its budget before its last round. */
+  /** The most calls exceed the run's limit: the run will stop on its budget before its last round. Never, for a run with no calls limit. */
   overLimit: boolean;
 }
 
@@ -86,7 +86,8 @@ export function estimateEditorialCalls(config: EditorialRunConfig, options: Edit
   const { roles, perRound } = roleCalls(config, options);
   const min = roles.reduce((sum, entry) => sum + entry.min, 0);
   const max = roles.reduce((sum, entry) => sum + entry.max, 0);
-  return { min, max, perRound, overLimit: max > config.limits.maxCalls };
+  const calls = editorialCallsLimit(config.limits);
+  return { min, max, perRound, overLimit: calls !== undefined && max > calls };
 }
 
 // ─── The money ────────────────────────────────────────────────────────────────

@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.168.21",
+    "date": "2026-12-05",
+    "en": {
+      "title": "No limit on the calls of a run; the launcher says what is wrong",
+      "summary": "The calls limit of an editorial run can be left empty, like the cost limit, and a disabled start lists the problems it found.",
+      "changes": [
+        "Editorial run launcher › Budget: «Calls at most» can be left empty for no limit (it showed 200 and accepted 1 to 5,000), like «Cost at most», which already was optional. With no limit on either, a note says the run stops only when it finishes its rounds or the Director approves, and that the estimate is what to go by. «Redo the loop» shows the last loop's calls limit, or «No limit»; the view of a run says «No call limit».",
+        "When the start is disabled, the line «Fix what is marked to start the run» now lists what is wrong in words («Participants: Too many participants among the Provocateurs (17): at most 16.», the first five and «and N more»), and each line takes you to its field. It works for one chapter, for several chapters and in «Redo the loop».",
+        "The personal server's MCP tool editorial_start has the option noCallLimit for a run with no calls limit (engine 0.1.68, server 0.1.56). Runs already saved with a number work as before."
+      ]
+    },
+    "it": {
+      "title": "Nessun limite alle chiamate di un giro; il lanciatore dice cosa non va",
+      "summary": "Il limite di chiamate di un giro editoriale si può lasciare vuoto, come quello di costo, e un avvio disabilitato elenca i problemi che ha trovato.",
+      "changes": [
+        "Lanciatore dei giri editoriali › Budget: «Chiamate al massimo» si può lasciare vuoto per nessun limite (mostrava 200 e accettava da 1 a 5.000), come «Costo massimo», che era già facoltativo. Senza limite né sull'uno né sull'altro, una nota dice che il giro si ferma solo quando finisce i turni o il Direttore approva, e che la stima è il riferimento. «Rifai il giro» mostra il limite di chiamate dell'ultimo giro, o «Nessun limite»; la vista di un giro dice «Nessun limite di chiamate».",
+        "Quando l'avvio è disabilitato, la riga «Correggi ciò che è segnato per avviare il giro» ora elenca in parole cosa non va («Partecipanti: Troppi partecipanti tra i Provocatori (17): al massimo 16.», i primi cinque e «e altri N»), e ogni riga ti porta al suo campo. Vale per un capitolo, per più capitoli e in «Rifai il giro».",
+        "Lo strumento MCP editorial_start del server personale ha l'opzione noCallLimit per un giro senza limite di chiamate (motore 0.1.68, server 0.1.56). I giri già salvati con un numero funzionano come prima."
+      ]
+    }
+  },
+  {
     "version": "0.168.20",
     "date": "2026-12-05",
     "en": {

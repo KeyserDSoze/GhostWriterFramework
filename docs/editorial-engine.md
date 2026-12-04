@@ -87,10 +87,10 @@ The configuration of a run is resolved from layers: the engine's defaults, then 
 | `targets.score`: the score that approves a version | 8 | 1–10 |
 | `targets.criteria`: target scores per criterion of the level's rubric | none | at most 20, each 1–10 |
 | `apply` | the preset's (`never`) | `never`, `ask`, `delegate`, `replace` |
-| `limits.maxCalls` | 200 | 1–5000 |
+| `limits.maxCalls`: the model calls of the run | 200 | 1–5000, or `null` for no limit |
 | `limits.maxRetries` | 1 | 0–3 |
 | `limits.concurrency` | 3 | 1–8 |
-| `limits.maxCost`, `limits.currency`, `limits.maxInputTokens`, `limits.maxOutputTokens`, `limits.maxMinutes` | none | optional |
+| `limits.maxCost`, `limits.currency`, `limits.maxInputTokens`, `limits.maxOutputTokens`, `limits.maxMinutes` | none | optional (absent: no limit) |
 | `research.maxRequests` | 2 | 0–10 |
 | `research.depth` | `medium` | `low`, `medium`, `high` |
 | `research.factsBlocking`: a version that rests on an unverified fact is not approved (`needs_human`) | `false` | |
@@ -98,6 +98,8 @@ The configuration of a run is resolved from layers: the engine's defaults, then 
 | `assumes`: Synopsis drafts the run takes as a hypothesis | none | at most 20 |
 
 `limits.maxMinutes` counts the time the run's calls took, not the time on the clock.
+
+**No limit on the calls.** A request that says `limits.maxCalls: null` asks for no limit on the model calls of the run; a request that says nothing gets the default, 200, and a number is that limit (a whole number from 1 to 5000: `0`, `5001` and `1.5` are refused, never clamped). The resolved configuration of a run with no limit has no `limits.maxCalls`, like the other optional limits (`editorialCallsLimit(limits)` reads it: a number, or `undefined`), and a run saved without one is read as a run with no calls limit; a run saved with a number keeps it. Such a run is never stopped, skipped or held back for its calls, and its estimate is never `overLimit`; it stops only by its rounds, the Director's approval or convergence, the other limits (`limits.maxCost`, the tokens, `limits.maxMinutes`) and the budget of the autopilot. A research of the Director gets no calls ceiling from the run (the researcher's own limit holds), and the Director is told «Calls of the run: N (no limit)». The launcher's **Calls at most** field and the MCP tool's `noCallLimit` ask for it.
 
 **The Brainstormer's profile.** The run speaks with the Brainstormer the book selects (`participants.brainstormer`: `brainstormer.md`, or `brainstormers/<slug>.md`). A profile that cannot be read as it is written (YAML that does not parse, a value that is not understood, a selected file that is missing) refuses the run when it is created, and fails a step of the Brainstormer, rather than letting another voice speak in its name (`brainstormerProfileProblem`).
 
@@ -207,6 +209,7 @@ The statuses `verified` and `superseded` exist in the contract but no code sets 
   - The Director's decision is reserved first (two more calls for the final sub-phase).
   - An optional reviewer that does not fit is skipped, with the reason.
   - A mandatory step that does not fit stops the run with `budget_exhausted`.
+  - With no calls limit (`limits.maxCalls: null`) none of this applies to the calls: nothing is reserved, skipped or stopped for them.
   - An unknown cost stays unknown (`null`), never 0.
 - **Retries.**
   - A failure of the moment is retried by the AI client, then passed to the fallbacks of the route (see [AI retries](ai-retries.md)).
@@ -257,7 +260,7 @@ Prompts put the stable part first and the variable part last, so that a provider
 A run is created first (`createEditorialRun`, one commit) and then driven step by step.
 
 - **The Studio** (Design → Studio, section **Editorial runs**):
-  - **New editorial run** opens the launcher: what to work on, how, on what, the objective, the rounds, who takes part, the auditors, the author's notes and real readers' feedback, what happens to the result, the budget, and the estimate.
+  - **New editorial run** opens the launcher: what to work on, how, on what, the objective, the rounds, who takes part, the auditors, the author's notes and real readers' feedback, what happens to the result, the budget (**Calls at most** and **Cost at most**, each optional: empty is no limit, and the run then stops only by its rounds, the Director and the other limits), and the estimate. While the form has a problem the start stays off, and the launcher lists the problems under it (the first five, then «and N more»), each as «field: what is wrong» with a button that moves the focus to that field; the same in «Redo the loop» and in the loops for several chapters.
   - The list shows every run with its status. **Details** shows the rounds, the score trend, the regressions, the versions and how the run stopped. **Continue**, **Resume** and **Cancel the run** act on it. A Scripting run links to its chapter in Scripting (**Compare in Scripting**, `/app/books/:bookId/scripting/<chapter>?run=<runId>`), where its proposal is compared.
   - The web app creates the run in the book, then starts the autopilot to drive it. See the app's guide «Editorial work».
   - A chapter in Scripting has **Start a Scripting run**, which starts a `chapter-scripting` run of that chapter at once, with the voices on for the Scripting and up to two of the book's readers (`startScriptingRun`).
@@ -274,7 +277,7 @@ A run is created first (`createEditorialRun`, one commit) and then driven step b
 - **MCP** (the `/mcp` of a book on the personal server):
   - `editorial_runs` lists the runs (20 by default);
   - `editorial_run` reads one;
-  - `editorial_start` creates a run and starts the book's autopilot on it, as the app does. It takes `preset`, `chapter`, `scene` (for `scene-scripting` and `scene-writing`), `objective`, `mode`, `rounds`, `exact`, `forceFinalDecision`, `provocateurs`, `guardians`, `guardianDialogue`, `readers`, `auditors`, `annotations`, `feedback`, `assumes`, `apply`, `confirmReplace`, `maxCalls`, `targetScore`, `targetCriteria` and `idempotencyKey`; `sentinels` and `weaver` are deprecated aliases. `apply: replace` requires `confirmReplace`. It has no research parameter: the Director's research follows the book's settings.
+  - `editorial_start` creates a run and starts the book's autopilot on it, as the app does. It takes `preset`, `chapter`, `scene` (for `scene-scripting` and `scene-writing`), `objective`, `mode`, `rounds`, `exact`, `forceFinalDecision`, `provocateurs`, `guardians`, `guardianDialogue`, `readers`, `auditors`, `annotations`, `feedback`, `assumes`, `apply`, `confirmReplace`, `maxCalls`, `noCallLimit`, `targetScore`, `targetCriteria` and `idempotencyKey`; `sentinels` and `weaver` are deprecated aliases. `apply: replace` requires `confirmReplace`. `maxCalls` is a whole number from 1 to 5000; `noCallLimit: true` asks for no limit on the model calls of the run (it sends `limits.maxCalls: null`: the run stops only by its rounds, the Director and the other limits), and `maxCalls` with `noCallLimit` is `invalid_input`. It has no research parameter: the Director's research follows the book's settings.
   - A saga-scoped run started through MCP is scoped to `saga:self`.
 - **An alternative of the book** (a sandbox, see [Editorial memory](editorial-memory.md#the-sandbox-editorialsandboxes)). The autopilot drives runs only on the book's own store, so the web app drives the run of an alternative in the page with `driveEditorialRun`, on the alternative's store: everything the run writes goes into the alternative. **Stop** cancels it, and the replies still on their way are not kept. No Deep Research is lent to it, because its reports would be written into the book.
 

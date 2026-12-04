@@ -1748,7 +1748,7 @@ export const mcpBookTools: BookToolEntry[] = [
     "name": "editorial_start",
     "permission": "run",
     "title": "Start an editorial run",
-    "description": "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-scripting, scene-scripting, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. A preset about a chapter works on `chapter` (one planned in the Synopsis too, for the design and the Scripts); one about a scene (scene-scripting, scene-writing) on `scene`. The Scripting presets make a proposal of the Scripts, compared and chosen with scripting_proposal and scripting_choose; in `evaluate` mode the readers and the Director judge the Scripts and nothing is written. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
+    "description": "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. The run may make at most 200 model calls unless `maxCalls` (1 to 5000) says another number or `noCallLimit` asks for no limit on them (it then stops only by its rounds, the Director and the other limits). Presets: book-overview, synopsis, chapter-design, scene-design, chapter-scripting, scene-scripting, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. A preset about a chapter works on `chapter` (one planned in the Synopsis too, for the design and the Scripts); one about a scene (scene-scripting, scene-writing) on `scene`. The Scripting presets make a proposal of the Scripts, compared and chosen with scripting_proposal and scripting_choose; in `evaluate` mode the readers and the Director judge the Scripts and nothing is written. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
@@ -1837,6 +1837,10 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "maxCalls",
+        "required": false
+      },
+      {
+        "name": "noCallLimit",
         "required": false
       },
       {

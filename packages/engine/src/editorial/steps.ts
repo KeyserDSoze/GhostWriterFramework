@@ -35,7 +35,7 @@ import { EDITORIAL_SCRIPT_READING_TOOL, readScriptReadingReply, scriptCheckFindi
 import { criteriaShortfallText, editorialCriteriaShortfall, editorialRubricOf, readingCriteriaLine, readRubricReadingReply, rubricDirectorText, rubricReaderRules, rubricReadingTool } from "./rubrics.js";
 import type { EditorialStepOutcome } from "./state.js";
 import { roundOf } from "./state.js";
-import { emptyUsage, sumUsage, type EditorialCandidate, type EditorialIdea, type EditorialResearchRequest, type EditorialRunState, type EditorialStep, type EditorialUsage } from "./types.js";
+import { emptyUsage, editorialCallsLimit, sumUsage, type EditorialCandidate, type EditorialIdea, type EditorialResearchRequest, type EditorialRunState, type EditorialStep, type EditorialUsage } from "./types.js";
 
 /**
  * The execution of one step of an editorial round: the prompt of its role (the stable material first, then what changes with the round), one
@@ -344,7 +344,10 @@ async function executeResearchStep(ports: EditorialStepPorts, state: EditorialRu
   }
   // What the run has left (A41), within what the Director gave the request.
   const budget = researchBudgetOf(state, step.round);
-  const asked: ResearchRequestInput = { ...reading.request, budget: { ...budget, ...(reading.request.budget?.maxCalls !== undefined ? { maxCalls: Math.min(reading.request.budget.maxCalls, budget.maxCalls) } : {}) }, ...(request.approved ? { approved: true } : {}) };
+  // The calls the Director gave the request, within what the run has left; with no limit on the run's calls, what the Director gave (or, none, the researcher's own limit).
+  const callsGiven = reading.request.budget?.maxCalls;
+  const callsAllowed = callsGiven !== undefined && budget.maxCalls !== undefined ? Math.min(callsGiven, budget.maxCalls) : callsGiven;
+  const asked: ResearchRequestInput = { ...reading.request, budget: { ...budget, ...(callsAllowed !== undefined ? { maxCalls: callsAllowed } : {}) }, ...(request.approved ? { approved: true } : {}) };
   const outcome = await ports.research.run(asked, { ...(ports.signal ? { signal: ports.signal } : {}) });
   return ended(outcome, Date.now() - started, 1);
 }
@@ -596,7 +599,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     researchText(state),
     researchOutcomesText(state),
     memory,
-    `Calls of the run: ${state.usage.calls} of ${config.limits.maxCalls}.`,
+    `Calls of the run: ${state.usage.calls}${editorialCallsLimit(config.limits) === undefined ? " (no limit)" : ` of ${editorialCallsLimit(config.limits)}`}.`,
   ], final ? "Validate the final version." : "Decide the round.");
   let decided: ReturnType<typeof readDecisionReply> | undefined;
   const result = await call(ports, { capability: AI_CAPABILITIES.director, label: `editorial:director:${step.phase}`, system, ...prompt, cacheKey, json: EDITORIAL_DECISION_TOOL, maxOutputTokens: 6000 }, attempts, (response) => {

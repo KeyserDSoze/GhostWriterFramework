@@ -2,7 +2,7 @@ import { Suspense, lazy, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookOpenCheck, Eye, EyeOff, Gavel, Lightbulb, Loader2, MessageSquareQuote, ShieldAlert, Target, Telescope, TrendingDown, TrendingUp, Users } from "lucide-react";
-import { editorialRoundCriteria, renderPayload, type EditorialCandidate, type EditorialDirectorDecision, type EditorialIdea, type EditorialReaderJudgement, type EditorialRunState } from "narrarium-engine";
+import { editorialCallsLimit, editorialRoundCriteria, renderPayload, type EditorialCandidate, type EditorialDirectorDecision, type EditorialIdea, type EditorialReaderJudgement, type EditorialRunState } from "narrarium-engine";
 import "@/i18n/editorial";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -302,8 +302,10 @@ export function EditorialRunView({ book, branch, state, names, id, onResearchAns
     ...(typeof config.targets?.score === "number" ? [t("editorialRuns.view.targetScore", { score: voteText(config.targets.score) })] : []),
     ...Object.entries(config.targets?.criteria ?? {}).map(([criterion, target]) => t("editorialRuns.view.targetCriterion", { criterion: criterionName(criterion), target: voteText(target) })),
   ].join(", ");
+  // A run saved without a calls limit has none: read softly.
+  const callsLimit = editorialCallsLimit(config.limits);
   const budget = [
-    t("editorialRuns.view.maxCalls", { count: config.limits?.maxCalls ?? 0 }),
+    callsLimit === undefined ? t("editorialRuns.view.noCallLimit") : t("editorialRuns.view.maxCalls", { count: callsLimit }),
     ...(typeof config.limits?.maxCost === "number" ? [t("editorialRuns.view.maxCost", { amount: money.amount(config.limits.maxCost, config.limits.currency, { zero: "amount" }) })] : []),
   ].join(", ");
   const usage = state.usage;

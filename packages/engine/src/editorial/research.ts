@@ -2,7 +2,7 @@ import { clipText, truncate } from "../util/text.js";
 import { RESEARCH_MODES, RESEARCH_ROUTABLE_INTENTS, type ResearchMode, type ResearchRoutableIntent } from "../research/types.js";
 import { DEFAULT_RESEARCHER_ID } from "../research/profiles.js";
 import { editorialPreset, runMaterializer } from "./presets.js";
-import type { EditorialResearchRequest, EditorialRunState, EditorialStep } from "./types.js";
+import { editorialCallsLimit, type EditorialResearchRequest, type EditorialRunState, type EditorialStep } from "./types.js";
 
 /**
  * The Researcher: real research on request of the Director, through the Deep Research the app already has (its providers, routing, quotas,
@@ -373,17 +373,19 @@ export const EDITORIAL_RESEARCH_UNVERIFIED: ReadonlySet<EditorialResearchRequest
  * What a research of round `round` may still spend (A41: one budget for the run and its research): the calls the run has left once the decisions
  * that must follow are paid for — the second decision and the final sub-phase in the last round, the next version and its decision otherwise —
  * shared by the requests carried out at the same time; and the money left, shared the same way (none when the run's cost is not known).
+ * A run with no calls limit has no calls left to share: it gives no ceiling of its own, and the researcher's own limit of calls holds.
  */
-export function researchBudgetOf(state: EditorialRunState, round: number): { maxCalls: number; maxCost?: number } {
+export function researchBudgetOf(state: EditorialRunState, round: number): { maxCalls?: number; maxCost?: number } {
   const { config, usage } = state;
   const preset = editorialPreset(config.preset);
   const materializes = runMaterializer(preset, config.mode) !== null;
   const last = round >= config.rounds.count;
   const reserve = last ? 1 + (config.rounds.forceFinalDecision && materializes ? 2 : 0) : (materializes ? 1 : 0) + 1;
   const sharing = Math.max(1, state.research.filter((entry) => entry.round === round && EDITORIAL_RESEARCH_OPEN.has(entry.status)).length);
-  const maxCalls = Math.max(0, Math.floor((config.limits.maxCalls - usage.calls - reserve) / sharing));
+  const calls = editorialCallsLimit(config.limits);
+  const maxCalls = calls !== undefined ? Math.max(0, Math.floor((calls - usage.calls - reserve) / sharing)) : undefined;
   const left = config.limits.maxCost !== undefined && usage.cost !== null ? Math.max(0, config.limits.maxCost - usage.cost) / sharing : undefined;
-  return { maxCalls, ...(left !== undefined ? { maxCost: left } : {}) };
+  return { ...(maxCalls !== undefined ? { maxCalls } : {}), ...(left !== undefined ? { maxCost: left } : {}) };
 }
 
 /**

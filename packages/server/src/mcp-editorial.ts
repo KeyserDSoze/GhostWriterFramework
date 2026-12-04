@@ -166,7 +166,7 @@ async function sceneScope(context: ToolContext, preset: EditorialPresetId, refer
 const editorialStart: McpTool = {
   name: "editorial_start",
   title: "Start an editorial run",
-  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. Presets: book-overview, synopsis, chapter-design, scene-design, chapter-scripting, scene-scripting, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. A preset about a chapter works on `chapter` (one planned in the Synopsis too, for the design and the Scripts); one about a scene (scene-scripting, scene-writing) on `scene`. The Scripting presets make a proposal of the Scripts, compared and chosen with scripting_proposal and scripting_choose; in `evaluate` mode the readers and the Director judge the Scripts and nothing is written. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
+  description: "Creates an editorial run in the book and starts the book's autopilot on it, as the app does: the agents work on the scope in rounds and the Director decides; the result is a proposal for the author (the active text is never overwritten) unless `apply` says otherwise. It spends the owner's AI credits: the owner's switch, daily caps and limit of runs apply. The run may make at most 200 model calls unless `maxCalls` (1 to 5000) says another number or `noCallLimit` asks for no limit on them (it then stops only by its rounds, the Director and the other limits). Presets: book-overview, synopsis, chapter-design, scene-design, chapter-scripting, scene-scripting, chapter-writing, scene-writing, book-review, brainstorm, finding-resolution, version-comparison, saga-overview, saga-design, saga-review. A preset about a chapter works on `chapter` (one planned in the Synopsis too, for the design and the Scripts); one about a scene (scene-scripting, scene-writing) on `scene`. The Scripting presets make a proposal of the Scripts, compared and chosen with scripting_proposal and scripting_choose; in `evaluate` mode the readers and the Director judge the Scripts and nothing is written. The run can also be given the auditors that take part (list_auditors lists them), the author's open notes on the chapter, what the author or real readers said (a quoted passage can be protected), and the drafts of the Synopsis it takes as a hypothesis; the engine checks them, and a request it finds wrong is refused with its reasons. With `idempotencyKey` a request sent again (after a lost answer) finds the run it created instead of creating and paying for a second one.",
   scope: "run",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   inputSchema: shape({
@@ -190,7 +190,8 @@ const editorialStart: McpTool = {
     assumes: list("Drafts of the Synopsis, by id, that the run takes as a hypothesis: what it makes depends on them.", string("The id of a draft of the Synopsis.", { minLength: 1, maxLength: 100 }), EDITORIAL_ASSUMES_MAX),
     apply: choice("What happens to the result: never (default: a proposal for the author), ask, delegate (the Director chooses within the mandate), replace (only with confirmReplace).", ["never", "ask", "delegate", "replace"]),
     confirmReplace: boolean("Required with apply: replace — the author authorised the final valid version to replace the active one (the original is archived)."),
-    maxCalls: integer("The most model calls the run may make (default 200).", 1, 5000),
+    maxCalls: integer("The most model calls the run may make (default 200). Not with `noCallLimit`.", 1, 5000),
+    noCallLimit: boolean("No limit on the model calls of the run; it stops only by its rounds, the Director and the other limits. Not with `maxCalls`."),
     targetScore: { type: "number", description: "The vote the Director's approval must reach, 1-10 (default 8).", minimum: 1, maximum: 10 },
     targetCriteria: free("Targets of the criteria of the level's rubric, 1-10, by criterion (`{\"voice\": 7, \"show_dont_tell\": 6}`): the readers' average of a round's version must reach each — a criterion no reader scores, the Director's score — or the Director's approval does not count. editorial_run shows the rubric of each round against them."),
     idempotencyKey: string("A key of the client for this request, the same when it sends the request again (after an answer that was lost): the same key finds the run it created instead of creating and paying for a second one.", { minLength: 8, maxLength: 200 }),
@@ -202,6 +203,7 @@ const editorialStart: McpTool = {
     const chapter = typeof args.chapter === "number" ? args.chapter : undefined;
     const apply = asString(args.apply) as EditorialRunRequest["apply"] | undefined;
     if (apply === "replace" && args.confirmReplace !== true) throw new ToolError("invalid_input", "apply: replace needs confirmReplace: true — the author's explicit authorisation to replace the active version.");
+    if (args.noCallLimit === true && typeof args.maxCalls === "number") throw new ToolError("invalid_input", "noCallLimit: true and maxCalls cannot be given together: ask for no limit on the model calls, or for a limit of them.");
     const scene = asString(args.scene)?.trim();
     const scope: EditorialScope = scene
       ? await sceneScope(context, preset, scene)
@@ -238,7 +240,7 @@ const editorialStart: McpTool = {
       ...(typeof args.annotations === "boolean" || feedback ? { inputs: { ...(typeof args.annotations === "boolean" ? { annotations: args.annotations } : {}), ...(feedback ? { feedback } : {}) } } : {}),
       ...(Array.isArray(args.assumes) ? { assumes: args.assumes.map(String) } : {}),
       ...(apply ? { apply } : {}),
-      ...(typeof args.maxCalls === "number" ? { limits: { maxCalls: args.maxCalls } } : {}),
+      ...(args.noCallLimit === true ? { limits: { maxCalls: null } } : typeof args.maxCalls === "number" ? { limits: { maxCalls: args.maxCalls } } : {}),
       // The targets as the engine's request takes them: the engine checks them (a vote and each criterion from 1 to 10, the criteria keyed as the rubrics are).
       ...(typeof args.targetScore === "number" || (args.targetCriteria && typeof args.targetCriteria === "object") ? { targets: {
         ...(typeof args.targetScore === "number" ? { score: args.targetScore } : {}),

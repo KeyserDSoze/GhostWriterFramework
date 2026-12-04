@@ -105,11 +105,15 @@ describe.each(["en", "it"] as const)("the launcher of an editorial run (%s)", (l
     expect(startButton()).toBeEnabled();
 
     const calls = field(t("editorialRuns.dialog.budget.maxCalls"));
-    for (const value of ["0", "abc", "6000", ""]) {
+    for (const value of ["0", "abc", "6000", "1.5"]) {
       type(calls, value);
       expect(calls).toHaveAccessibleDescription(expect.stringContaining(t("editorialRuns.problems.maxCalls", { min: 1, max: 5000 })));
       expect(startButton()).toBeDisabled();
     }
+    // An empty field is no limit on the calls, not a problem (editorialNoCallLimitDialog.test.tsx).
+    type(calls, "");
+    expect(calls).not.toHaveAttribute("aria-invalid");
+    expect(startButton()).toBeEnabled();
     type(calls, "50");
     const cost = field(t("editorialRuns.dialog.budget.maxCost", { currency: "USD" }));
     type(cost, "-3");

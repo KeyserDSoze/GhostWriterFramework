@@ -60,6 +60,12 @@ export type EditorialParticipantsRequest = Partial<EditorialParticipants> & {
   weaver?: boolean;
 };
 
+/**
+ * The limits a caller may name. `maxCalls: null` is an explicit «no limit» (a run that may make any number of calls); absent says nothing, so the layer below speaks, and
+ * the engine's default (200) at the end of them; a number is that limit.
+ */
+export type EditorialLimitsRequest = Omit<Partial<EditorialLimits>, "maxCalls"> & { maxCalls?: number | null };
+
 /** What a caller asks for (the interface, the MCP tool, the autopilot): every field optional but the preset and the scope. */
 export interface EditorialRunRequest {
   preset: EditorialPresetId;
@@ -71,7 +77,7 @@ export interface EditorialRunRequest {
   participants?: EditorialParticipantsRequest;
   targets?: { score?: number; criteria?: Record<string, number> };
   apply?: EditorialApplyPolicy;
-  limits?: Partial<EditorialLimits>;
+  limits?: EditorialLimitsRequest;
   research?: Partial<EditorialResearchPolicy>;
   language?: string;
   /** The author's notes and the real readers' feedback to work from. */
@@ -127,7 +133,7 @@ export interface EditorialSettingsLayer {
   participants?: EditorialParticipantsRequest;
   targets?: { score?: number; criteria?: Record<string, number> };
   apply?: EditorialApplyPolicy;
-  limits?: Partial<EditorialLimits>;
+  limits?: EditorialLimitsRequest;
   research?: Partial<EditorialResearchPolicy>;
 }
 
@@ -141,7 +147,7 @@ export interface ResolvedEditorialConfig {
   deprecations?: string[];
 }
 
-const ENGINE_LIMITS: EditorialLimits = { maxCalls: 200, maxRetries: 1, concurrency: 3 };
+const ENGINE_LIMITS = { maxCalls: 200, maxRetries: 1, concurrency: 3 } satisfies EditorialLimits;
 const ENGINE_RESEARCH: EditorialResearchPolicy = { enabled: false, maxRequests: 2, depth: "medium", factsBlocking: false };
 
 function pick<T>(layers: readonly EditorialSettingsLayer[], read: (layer: EditorialSettingsLayer) => T | undefined, sources: Record<string, EditorialSettingsLayer["label"]>, key: string, fallback: T): T {
@@ -276,12 +282,13 @@ export function resolveEditorialConfig(input: {
   const apply = pick(layers, (layer) => layer.apply, sources, "apply", preset.apply);
   if (!["never", "ask", "delegate", "replace"].includes(apply)) problems.push("apply must be never, ask, delegate or replace");
 
+  // The calls: `null` is «no limit» (nothing is kept), absent is the engine's default, a number is checked below; a value that is none of them is kept, to be said as a problem.
+  const callsAsked = pick<number | null>(layers, (layer) => layer.limits?.maxCalls, sources, "limits.maxCalls", ENGINE_LIMITS.maxCalls);
   const limits: EditorialLimits = {
-    maxCalls: pick(layers, (layer) => layer.limits?.maxCalls, sources, "limits.maxCalls", ENGINE_LIMITS.maxCalls),
+    ...(callsAsked !== null ? { maxCalls: callsAsked } : {}),
     maxRetries: pick(layers, (layer) => layer.limits?.maxRetries, sources, "limits.maxRetries", ENGINE_LIMITS.maxRetries),
     concurrency: pick(layers, (layer) => layer.limits?.concurrency, sources, "limits.concurrency", ENGINE_LIMITS.concurrency),
-  };
-  const optionalLimit = <K extends "maxInputTokens" | "maxOutputTokens" | "maxCost" | "maxMinutes">(key: K) => {
+  };  const optionalLimit = <K extends "maxInputTokens" | "maxOutputTokens" | "maxCost" | "maxMinutes">(key: K) => {
     const value = pick(layers, (layer) => layer.limits?.[key], sources, `limits.${key}`, undefined as number | undefined);
     if (value === undefined) return;
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) problems.push(`limits.${key} must be a positive number`);
@@ -293,7 +300,7 @@ export function resolveEditorialConfig(input: {
   optionalLimit("maxMinutes");
   const currency = pick(layers, (layer) => layer.limits?.currency, sources, "limits.currency", undefined as string | undefined);
   if (currency) limits.currency = currency;
-  if (!wholeIn(limits.maxCalls, 1, EDITORIAL_MAX_CALLS)) problems.push(`limits.maxCalls must be a whole number from 1 to ${EDITORIAL_MAX_CALLS}`);
+  if (callsAsked !== null && !wholeIn(callsAsked, 1, EDITORIAL_MAX_CALLS)) problems.push(`limits.maxCalls must be a whole number from 1 to ${EDITORIAL_MAX_CALLS}`);
   if (!wholeIn(limits.maxRetries, 0, EDITORIAL_MAX_RETRIES)) problems.push(`limits.maxRetries must be a whole number from 0 to ${EDITORIAL_MAX_RETRIES}`);
   if (!wholeIn(limits.concurrency, 1, EDITORIAL_MAX_CONCURRENCY)) problems.push(`limits.concurrency must be a whole number from 1 to ${EDITORIAL_MAX_CONCURRENCY}`);
 

@@ -74,6 +74,7 @@ import {
   withChapterDesignForAll,
   type ChapterBatchMode,
 } from "@/editorial/chapterBatch";
+import { listProblems } from "@/editorial/problemList";
 import { redoForm, redoRequests, summarizeLastLoop, type LastLoop, type RedoTarget } from "@/editorial/redoLoop";
 
 interface EditorialRunDialogBaseProps {
@@ -171,7 +172,7 @@ function Problem({ id, text }: { id: string; text: string | null }) {
   return text ? <p id={id} className="text-xs font-medium text-destructive">{text}</p> : null;
 }
 
-function TextField({ id, label, value, hint, problem, placeholder, disabled = false, onChange }: { id: string; label: string; value: string; hint?: string; problem: string | null; placeholder?: string; disabled?: boolean; onChange: (value: string) => void }) {
+function TextField({ id, label, value, hint, problem, placeholder, note, disabled = false, onChange }: { id: string; label: string; value: string; hint?: string; problem: string | null; placeholder?: string; /** The id of a text that also describes the field (not an error of it). */ note?: string | false; disabled?: boolean; onChange: (value: string) => void }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
@@ -184,7 +185,7 @@ function TextField({ id, label, value, hint, problem, placeholder, disabled = fa
         placeholder={placeholder}
         disabled={disabled}
         aria-invalid={problem ? true : undefined}
-        aria-describedby={describedBy(hint && `${id}-hint`, problem && `${id}-problem`)}
+        aria-describedby={describedBy(hint && `${id}-hint`, problem && `${id}-problem`, note)}
         className="h-11 sm:h-9"
         onChange={(event) => onChange(event.target.value)}
       />
@@ -253,7 +254,7 @@ function CheckRow({ id, label, hint, note, checked, disabled = false, onChange }
 function RadioCard({ id, name, checked, disabled = false, label, hint, onChange }: { id: string; name: string; checked: boolean; disabled?: boolean; label: string; hint: string; onChange: () => void }) {
   return (
     <label className={cn("flex min-h-11 items-start gap-2 rounded-lg border p-3 text-sm", checked ? "border-primary bg-primary/5" : "border-layer", disabled ? "cursor-not-allowed opacity-75" : "cursor-pointer")}>
-      <input type="radio" name={name} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={checked} disabled={disabled} aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} onChange={onChange} />
+      <input id={id} type="radio" name={name} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={checked} disabled={disabled} aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} onChange={onChange} />
       <span className="min-w-0">
         <span id={`${id}-label`} className="font-medium">{label}</span>
         <span id={`${id}-hint`} className="block text-xs text-muted-foreground">{hint}</span>
@@ -271,9 +272,10 @@ function Fact({ term, wide = false, children }: { term: string; wide?: boolean; 
   );
 }
 
-function Section({ legend, children, className }: { legend: string; children: ReactNode; className?: string }) {
+/** A section of the form; with an `id` it can be given the focus (it is where a problem that has no single field leads to). */
+function Section({ legend, children, className, id }: { legend: string; children: ReactNode; className?: string; id?: string }) {
   return (
-    <fieldset className={cn("min-w-0 space-y-2", className)}>
+    <fieldset id={id} tabIndex={id ? -1 : undefined} className={cn("min-w-0 space-y-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
       <legend className="mb-1 text-sm font-semibold">{legend}</legend>
       {children}
     </fieldset>
@@ -371,7 +373,63 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
     const texts = problems.filter((problem) => problem.field === "feedback" && problem.item === index && problem.part === part).map(problemWords);
     return texts.length ? texts.join(" ") : null;
   };
-  const general = problems.filter((problem) => problem.field === "general" || (redo !== undefined && FIXED_BY_REDO.includes(problem.field))).map(problemWords);
+  // With no limit on the calls and none on the money a run stops only by its rounds and the Director: said once, calmly, under the estimate (a field that is wrong says what is wrong instead).
+  const noLimits = form.maxCalls.trim() === "" && form.maxCost.trim() === "";
+  // What is wrong, in words, for the lead sentence of a disabled start: each problem with the field it is about. In redo mode the fields the targets fix have no place in the form, and a problem
+  // of «Choose at least one chapter» exists only where the chapters are chosen. What has no field is text; the others lead to theirs.
+  const problemLines = (() => {
+    const lines: Array<{ field: EditorialFormField; text: string; id?: string; problem: ReturnType<typeof classifyProblem> | null }> = problems.map((problem) => {
+      const fixed = redo !== undefined && FIXED_BY_REDO.includes(problem.field);
+      const id = problem.item !== undefined ? `${problem.item}:${problem.part ?? ""}` : problem.key === "criterionTarget" ? String(problem.values.criterion) : undefined;
+      return { field: fixed ? "general" : problem.field, problem, ...(id !== undefined ? { id } : {}), text: !fixed && batching && problem.field === "scope" ? t("editorialRuns.dialog.chapters.noneChosen") : problemWords(problem) };
+    });
+    if (batching && batchNumbers.length === 0 && !lines.some((line) => line.field === "scope")) lines.push({ field: "scope", problem: null, text: t("editorialRuns.dialog.chapters.noneChosen") });
+    return listProblems(lines);
+  })();
+  type ProblemLine = (typeof problemLines.shown)[number];
+  const problemName = (line: ProblemLine): string | null => {
+    if (line.field === "general") return null;
+    if (line.field === "feedback" && line.problem?.item !== undefined) return t("editorialRuns.dialog.inputs.item", { number: line.problem.item + 1 });
+    if (line.field === "targets") return line.problem?.key === "criterionTarget" ? t(`editorialRuns.criterion.${String(line.problem.values.criterion)}`, { defaultValue: String(line.problem.values.criterion).replace(/_/g, " ") }) : t("editorialRuns.dialog.problemField.targetScore");
+    return t(`editorialRuns.dialog.problemField.${line.field}`);
+  };
+  // The field a problem is about, found when the author asks for it (the form is as it is then); a section stands in for what has no single field, or is not there.
+  const fieldOfProblem = (line: ProblemLine): HTMLElement | null => {
+    const byId = (id: string) => document.getElementById(id);
+    const inside = (id: string, selector: string) => byId(id)?.querySelector<HTMLElement>(selector) ?? null;
+    const section = (name: string) => byId(`${uid}-section-${name}`);
+    const key = line.problem?.key;
+    switch (line.field) {
+      case "preset": return byId(`${uid}-preset-${form.preset}`) ?? section("preset");
+      case "mode": return byId(`${uid}-mode`);
+      case "scope": return batchMode === "some" ? inside(`${uid}-chapter-list`, "input[type=checkbox]") ?? section("scope") : byId(`${uid}-chapter`) ?? byId(`${uid}-scene`) ?? section("scope");
+      case "versions": return inside(`${uid}-section-versions`, "input:not(:disabled)") ?? section("versions");
+      case "objective": return byId(`${uid}-objective`);
+      case "rounds": return byId(key === "roundMode" ? `${uid}-round-${form.roundMode === "exact" ? "exact" : "up-to"}` : `${uid}-rounds`) ?? section("rounds");
+      case "readerRounds": return byId(`${uid}-reader-rounds`) ?? section("rounds");
+      case "participants": {
+        const kind = key === "tooMany" ? line.problem?.values.kind : undefined;
+        const list = kind === "provocateurs" ? "family-provocateur" : kind === "guardians" ? "family-guardian" : kind === "readers" ? "readers" : kind === "auditors" ? "auditors" : null;
+        return (list && (inside(`${uid}-${list}`, "input:checked") ?? inside(`${uid}-${list}`, "input:not(:disabled)"))) || section("participants");
+      }
+      case "research": return byId(key === "depth" ? `${uid}-depth` : `${uid}-research-max`) ?? byId(`${uid}-researcher`);
+      case "apply": return byId(`${uid}-apply-${form.apply}`) ?? section("apply");
+      case "maxCalls": return byId(`${uid}-max-calls`);
+      case "maxCost": return byId(`${uid}-max-cost`);
+      case "targets": return byId(key === "criterionTarget" ? `${uid}-target-${String(line.problem?.values.criterion)}` : `${uid}-target-score`) ?? section("targets");
+      case "feedback": {
+        const item = line.problem?.item !== undefined ? form.feedback[line.problem.item] : undefined;
+        return item ? byId(`${uid}-feedback-${item.key}-${line.problem?.part === "quote" ? "quote" : "text"}`) : byId(`${uid}-feedback-add`) ?? section("inputs");
+      }
+      default: return null;
+    }
+  };
+  const goToProblem = (line: ProblemLine) => {
+    const target = fieldOfProblem(line);
+    // A field that is off (the readers' rounds with no readers) cannot take the focus: its section does.
+    const reachable = target && !(target as HTMLInputElement).disabled ? target : null;
+    reachable?.focus();
+  };
   // The calls and the money of the run (§20, A41): the same calls, each kind priced with the model this browser's AI settings route its task to.
   const sizes = useMemo(() => (resolved.problems.length ? null : editorialEstimateSizes(resolved.config, { entries, chapters })), [resolved, entries, chapters]);
   const estimate = useMemo(() => (resolved.problems.length || !sizes ? null : estimateEditorialCalls(resolved.config, { auditWindows: sizes.auditWindows })), [resolved, sizes]);
@@ -547,6 +605,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                       <Fact term={t("editorialRuns.dialog.auditors.legend")}>{formatWhole(lastLoop.auditors)}</Fact>
                       <Fact term={t("editorialRuns.dialog.participants.researcher")}>{lastLoop.researcher ? t("editorialRuns.redo.last.yes") : t("editorialRuns.redo.last.no")}</Fact>
                       <Fact term={t("editorialRuns.redo.last.score")}>{voteText(lastLoop.score)}</Fact>
+                      <Fact term={t("editorialRuns.dialog.budget.maxCalls")}>{lastLoop.maxCalls === undefined ? t("editorialRuns.redo.last.noLimit") : formatWhole(lastLoop.maxCalls)}</Fact>
                       <Fact term={t("editorialRuns.dialog.apply.legend")}>{t(`editorialRuns.apply.${lastLoop.apply}.label`, { defaultValue: lastLoop.apply })}</Fact>
                       {lastDate && <Fact term={t("editorialRuns.redo.last.date")}>{lastDate}</Fact>}
                       {lastLoop.objective.trim() && <Fact term={t("editorialRuns.dialog.objective.label")} wide>{lastLoop.objective.trim()}</Fact>}
@@ -559,7 +618,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
           )}
 
           {!redo && (
-            <Section legend={t("editorialRuns.dialog.preset.legend")} className="space-y-3">
+            <Section id={`${uid}-section-preset`} legend={t("editorialRuns.dialog.preset.legend")} className="space-y-3">
               {PRESET_GROUPS.map((group) => (
                 <fieldset key={group.id} className="min-w-0 space-y-2">
                   <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t(`editorialRuns.presetGroup.${group.id}`)}</legend>
@@ -614,7 +673,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
           </div>
 
           {!redo && (
-            <Section legend={t("editorialRuns.dialog.scope.legend")}>
+            <Section id={`${uid}-section-scope`} legend={t("editorialRuns.dialog.scope.legend")}>
               {kinds.length > 1 && (
                 <div className="flex flex-wrap gap-2">
                   {kinds.map((kind) => (
@@ -649,7 +708,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                 </fieldset>
               )}
               {scopeKind === "chapter" && batchMode === "some" && (
-                <fieldset data-editorial-chapter-list="" className="min-w-0 space-y-2" aria-describedby={describedBy(`${uid}-chapters-count`, scopeProblem && `${uid}-scope-problem`)}>
+                <fieldset id={`${uid}-chapter-list`} data-editorial-chapter-list="" className="min-w-0 space-y-2" aria-describedby={describedBy(`${uid}-chapters-count`, scopeProblem && `${uid}-scope-problem`)}>
                   <legend className="text-sm font-medium">{t("editorialRuns.dialog.chapters.list.legend")}</legend>
                   <div className="flex flex-wrap items-end gap-2">
                     <Button type="button" size="sm" variant="outline" className={TOUCH_BUTTON} onClick={() => setPicked(batchTargets.chapters.map((choice) => choice.number))}>{t("editorialRuns.dialog.chapters.list.selectAll")}</Button>
@@ -677,6 +736,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                         <li key={choice.number}>
                           <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm">
                             <input
+                              id={rowId}
                               type="checkbox"
                               className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
                               checked={picked.includes(choice.number)}
@@ -746,7 +806,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
           )}
 
           {!redo && form.preset === "version-comparison" && (
-            <Section legend={t("editorialRuns.dialog.versions.legend")}>
+            <Section id={`${uid}-section-versions`} legend={t("editorialRuns.dialog.versions.legend")}>
               <CheckRow id={`${uid}-version-current`} label={t("editorialRuns.dialog.versions.current")} checked disabled onChange={() => undefined} />
               {comparable.length === 0
                 ? <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.versions.none")}</p>
@@ -772,7 +832,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             <Problem id={`${uid}-objective-problem`} text={problemOf("objective")} />
           </div>
 
-          <Section legend={t("editorialRuns.dialog.rounds.legend")}>
+          <Section id={`${uid}-section-rounds`} legend={t("editorialRuns.dialog.rounds.legend")}>
             <div className="grid gap-3 sm:grid-cols-2">
               <NumberSelect id={`${uid}-rounds`} label={t("editorialRuns.dialog.rounds.count")} value={form.rounds} min={1} max={EDITORIAL_MAX_ROUNDS} hint={t("editorialRuns.dialog.rounds.countHint", { max: EDITORIAL_MAX_ROUNDS })} problem={problemOf("rounds")} onChange={(value) => change({ rounds: value })} />
               <div className="grid gap-2">
@@ -804,7 +864,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             </div>
           </Section>
 
-          <Section legend={t("editorialRuns.dialog.targets.legend")}>
+          <Section id={`${uid}-section-targets`} legend={t("editorialRuns.dialog.targets.legend")}>
             <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.targets.hint")}</p>
             <div className="sm:max-w-sm">
               <NumberSelect id={`${uid}-target-score`} label={t("editorialRuns.dialog.targets.score")} value={form.targetScore} min={1} max={10} step={0.5} emptyLabel={t("editorialRuns.dialog.targets.scorePlaceholder", { score: resolved.config.targets.score })} hint={t("editorialRuns.dialog.targets.scoreHint")} problem={targetProblem("targetScore")} onChange={(value) => change({ targetScore: value })} />
@@ -833,11 +893,11 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             ) : <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.targets.noRubric")}</p>}
           </Section>
 
-          <Section legend={t("editorialRuns.dialog.participants.legend")}>
+          <Section id={`${uid}-section-participants`} legend={t("editorialRuns.dialog.participants.legend")}>
             <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.participants.hint")}</p>
             <div className="grid gap-4 sm:grid-cols-2">
               {families.map(({ family, key, offered, unavailable }) => (
-                <fieldset key={family} className="min-w-0 space-y-1" data-editorial-family={family}>
+                <fieldset key={family} id={`${uid}-family-${family}`} className="min-w-0 space-y-1" data-editorial-family={family}>
                   <legend className="text-sm font-medium">{t(`editorialRuns.dialog.participants.${key}`)}</legend>
                   <p className="text-xs text-muted-foreground">{t(`editorialRuns.dialog.participants.${key}Hint`)}</p>
                   {offered.length === 0 && <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.participants.noneOfGroup")}</p>}
@@ -851,7 +911,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               ))}
             </div>
             <CheckRow id={`${uid}-guardian-dialogue`} label={t("editorialRuns.dialog.participants.guardianDialogue")} hint={t("editorialRuns.dialog.participants.guardianDialogueHint")} checked={guardiansOn && form.guardianDialogue} disabled={!guardiansOn} onChange={(checked) => change({ guardianDialogue: checked })} />
-            <fieldset className="min-w-0 space-y-1">
+            <fieldset id={`${uid}-readers`} className="min-w-0 space-y-1">
               <legend className="text-sm font-medium">{t("editorialRuns.dialog.participants.readers")}</legend>
               <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.participants.readersHint")}</p>
               {panel.length === 0
@@ -861,7 +921,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                 ))}</div>}
               {readersOn && <CheckRow id={`${uid}-idea-review`} label={t("editorialRuns.dialog.participants.ideaReview")} hint={t("editorialRuns.dialog.participants.ideaReviewHint")} checked={form.readerIdeaReview} onChange={(checked) => change({ readerIdeaReview: checked })} />}
             </fieldset>
-            {auditors && <fieldset data-editorial-auditors="" className="min-w-0 space-y-1">
+            {auditors && <fieldset id={`${uid}-auditors`} data-editorial-auditors="" className="min-w-0 space-y-1">
               <legend className="text-sm font-medium">{t("editorialRuns.dialog.auditors.legend")}</legend>
               <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.auditors.hint")}</p>
               {auditorList.offered.length === 0
@@ -908,7 +968,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             <Problem id={`${uid}-participants-problem`} text={problemOf("participants")} />
           </Section>
 
-          <Section legend={t("editorialRuns.dialog.inputs.legend")}>
+          <Section id={`${uid}-section-inputs`} legend={t("editorialRuns.dialog.inputs.legend")}>
             <p className="text-xs text-muted-foreground">{t("editorialRuns.dialog.inputs.hint")}</p>
             {scopeKind === "chapter" && (
               <CheckRow
@@ -969,7 +1029,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                   })}
                 </ol>
               )}
-              <Button ref={addButton} type="button" size="sm" variant="outline" disabled={form.feedback.length >= EDITORIAL_FEEDBACK_MAX} aria-describedby={form.feedback.length >= EDITORIAL_FEEDBACK_MAX ? `${uid}-feedback-max` : undefined} onClick={addFeedback}>
+              <Button ref={addButton} id={`${uid}-feedback-add`} type="button" size="sm" variant="outline" disabled={form.feedback.length >= EDITORIAL_FEEDBACK_MAX} aria-describedby={form.feedback.length >= EDITORIAL_FEEDBACK_MAX ? `${uid}-feedback-max` : undefined} onClick={addFeedback}>
                 <Plus className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.dialog.inputs.add")}
               </Button>
               {form.feedback.length >= EDITORIAL_FEEDBACK_MAX && <p id={`${uid}-feedback-max`} className="text-xs text-muted-foreground">{t("editorialRuns.dialog.inputs.max", { max: EDITORIAL_FEEDBACK_MAX })}</p>}
@@ -977,7 +1037,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             </div>
           </Section>
 
-          <Section legend={t("editorialRuns.dialog.apply.legend")}>
+          <Section id={`${uid}-section-apply`} legend={t("editorialRuns.dialog.apply.legend")}>
             <div className="grid gap-2 sm:grid-cols-2">
               {APPLY_POLICIES.map((policy) => (
                 <RadioCard key={policy} id={`${uid}-apply-${policy}`} name={`${uid}-apply`} checked={form.apply === policy} label={t(`editorialRuns.apply.${policy}.label`)} hint={t(`editorialRuns.apply.${policy}.hint`)} onChange={() => change({ apply: policy })} />
@@ -988,8 +1048,8 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
 
           <Section legend={t("editorialRuns.dialog.budget.legend")}>
             <div className="grid gap-3 sm:grid-cols-2">
-              <TextField id={`${uid}-max-calls`} label={t("editorialRuns.dialog.budget.maxCalls")} value={form.maxCalls} hint={t("editorialRuns.dialog.budget.maxCallsHint", { max: formatWhole(EDITORIAL_MAX_CALLS) })} problem={problemOf("maxCalls")} onChange={(value) => change({ maxCalls: value })} />
-              <TextField id={`${uid}-max-cost`} label={t("editorialRuns.dialog.budget.maxCost", { currency: money.display })} value={form.maxCost} placeholder={t("editorialRuns.dialog.budget.maxCostPlaceholder")} hint={t("editorialRuns.dialog.budget.maxCostHint")} problem={problemOf("maxCost")} onChange={(value) => change({ maxCost: value })} />
+              <TextField id={`${uid}-max-calls`} label={t("editorialRuns.dialog.budget.maxCalls")} value={form.maxCalls} placeholder={t("editorialRuns.dialog.budget.maxCallsPlaceholder")} hint={t("editorialRuns.dialog.budget.maxCallsHint", { max: formatWhole(EDITORIAL_MAX_CALLS) })} problem={problemOf("maxCalls")} note={noLimits && `${uid}-no-limits`} onChange={(value) => change({ maxCalls: value })} />
+              <TextField id={`${uid}-max-cost`} label={t("editorialRuns.dialog.budget.maxCost", { currency: money.display })} value={form.maxCost} placeholder={t("editorialRuns.dialog.budget.maxCostPlaceholder")} hint={t("editorialRuns.dialog.budget.maxCostHint")} problem={problemOf("maxCost")} note={noLimits && `${uid}-no-limits`} onChange={(value) => change({ maxCost: value })} />
             </div>
           </Section>
 
@@ -1018,13 +1078,32 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               </>
             ) : <p className="text-muted-foreground">{t("editorialRuns.dialog.estimate.pending")}</p>}
           </div>
+          {noLimits && <p id={`${uid}-no-limits`} data-editorial-no-limits="" className="text-xs text-muted-foreground">{t("editorialRuns.dialog.budget.noLimits")}</p>}
           {/* The book's budgets (and the budget of all books) against the same estimate: what is left, and whether the run fits, before it starts. */}
           {cost && <BudgetOutlook bookId={book.id} cost={outlookCost} currency={money.display} {...(outlookChapters ? { chapters: outlookChapters } : {})} />}
 
           {blocked && (
-            <div id={`${uid}-problems`} className="space-y-1 text-sm font-medium text-destructive">
+            <div id={`${uid}-problems`} data-editorial-problems="" className="space-y-1 text-sm font-medium text-destructive">
               <p>{t("editorialRuns.dialog.problems")}</p>
-              {general.length > 0 && <ul className="list-disc space-y-0.5 pl-5">{general.map((text) => <li key={text}>{text}</li>)}</ul>}
+              {problemLines.shown.length > 0 && (
+                <ul className="space-y-0.5">
+                  {problemLines.shown.map((line, index) => {
+                    const name = problemName(line);
+                    return (
+                      <li key={`${line.field}-${index}`}>
+                        {name === null
+                          ? <span className="block py-1">{line.text}</span>
+                          : (
+                            <button type="button" className="min-h-11 w-full rounded-md px-1 py-1 text-left font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9" onClick={() => goToProblem(line)}>
+                              {name}: {line.text}
+                            </button>
+                          )}
+                      </li>
+                    );
+                  })}
+                  {problemLines.more > 0 && <li className="py-1">{t("editorialRuns.dialog.problemsMore", { count: problemLines.more })}</li>}
+                </ul>
+              )}
             </div>
           )}
 

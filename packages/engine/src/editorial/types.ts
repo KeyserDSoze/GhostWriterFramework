@@ -79,8 +79,11 @@ export type EditorialApplyPolicy =
   | "replace";
 
 export interface EditorialLimits {
-  /** Model calls of the run (every call counts: retries, repairs, research syntheses). */
-  maxCalls: number;
+  /**
+   * Model calls of the run (every call counts: retries, repairs, research syntheses). Absent: no limit, like the other optional limits — the run then stops only by
+   * its rounds, the Director's approval or convergence, the other limits and the budget of the autopilot. Read it with `editorialCallsLimit`.
+   */
+  maxCalls?: number;
   maxInputTokens?: number;
   maxOutputTokens?: number;
   /** Money, in `currency`. */
@@ -91,6 +94,15 @@ export interface EditorialLimits {
   maxRetries: number;
   /** Calls run at the same time inside a phase (independent participants). */
   concurrency: number;
+}
+
+/**
+ * The calls limit of a run, or `undefined` when it has none. Only a number is a limit: a configuration saved without `maxCalls` (or with anything else in its place) is a run
+ * with no call limit, read softly.
+ */
+export function editorialCallsLimit(limits: { maxCalls?: unknown } | null | undefined): number | undefined {
+  const value = limits?.maxCalls;
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 export interface EditorialResearchPolicy {

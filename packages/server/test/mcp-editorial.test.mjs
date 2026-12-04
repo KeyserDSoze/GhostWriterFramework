@@ -123,3 +123,45 @@ test("editorial_start lists and starts the Scripting presets: a chapter's Script
     assert.equal(commitCount(server), commits, "nothing is created for a request that is refused");
   });
 });
+
+test("editorial_start: `noCallLimit` asks for no limit on the calls of the run; `maxCalls` is a limit; the default is the engine's 200; both together are refused", async () => {
+  await withServer(async (server, client) => {
+    const { rpc, bookId } = await mcpFixture(server, client);
+    const listed = (await rpc.request("tools/list", {})).json.result.tools.find((tool) => tool.name === "editorial_start");
+    assert.equal(listed.inputSchema.properties.noCallLimit.type, "boolean");
+    assert.match(listed.inputSchema.properties.noCallLimit.description, /No limit on the model calls of the run/);
+    assert.match(listed.inputSchema.properties.noCallLimit.description, /rounds.*Director.*other limits/);
+    assert.deepEqual([listed.inputSchema.properties.maxCalls.type, listed.inputSchema.properties.maxCalls.minimum, listed.inputSchema.properties.maxCalls.maximum], ["integer", 1, 5000]);
+    assert.match(listed.inputSchema.properties.maxCalls.description, /noCallLimit/);
+    assert.match(listed.description, /noCallLimit/);
+
+    const free = done(await rpc.call("editorial_start", { preset: "brainstorm", chapter: 1, noCallLimit: true }));
+    const { config: freeConfig } = await runFile(server, free.started);
+    assert.equal("maxCalls" in freeConfig.limits, false, "no calls limit is saved as none");
+    assert.equal(freeConfig.limits.maxRetries, 1);
+    await finished(client, bookId);
+
+    const usual = done(await rpc.call("editorial_start", { preset: "brainstorm", chapter: 1 }));
+    assert.equal((await runFile(server, usual.started)).config.limits.maxCalls, 200, "nothing said: the engine's default");
+    await finished(client, bookId);
+
+    const limited = done(await rpc.call("editorial_start", { preset: "brainstorm", chapter: 1, maxCalls: 5000 }));
+    assert.equal((await runFile(server, limited.started)).config.limits.maxCalls, 5000);
+    await finished(client, bookId);
+
+    // `false` says nothing: it is the same as leaving it out, so it may come with a limit.
+    const notFree = done(await rpc.call("editorial_start", { preset: "brainstorm", chapter: 1, noCallLimit: false, maxCalls: 7 }));
+    assert.equal((await runFile(server, notFree.started)).config.limits.maxCalls, 7);
+    await finished(client, bookId);
+
+    const commits = commitCount(server);
+    refused(await rpc.call("editorial_start", { preset: "brainstorm", chapter: 1, noCallLimit: true, maxCalls: 50 }), "invalid_input", /noCallLimit.*maxCalls|maxCalls.*noCallLimit/);
+    assert.equal(commitCount(server), commits, "nothing is created for a request that is refused");
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", maxCalls: 0 }), /maxCalls/);
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", maxCalls: 5001 }), /maxCalls/);
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", maxCalls: 1.5 }), /maxCalls/);
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", maxCalls: null }), /maxCalls/);
+    invalid(await rpc.call("editorial_start", { preset: "brainstorm", noCallLimit: "yes" }), /noCallLimit/);
+    assert.equal(commitCount(server), commits);
+  });
+});

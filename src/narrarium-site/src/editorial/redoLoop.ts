@@ -1,4 +1,4 @@
-import { editorialPreset, readEditorialRunFromStore, type BookStore, type EditorialApplyPolicy, type EditorialPresetId, type EditorialRoundMode, type EditorialRunConfig, type EditorialRunRequest, type SynopsisCandidate } from "narrarium-engine";
+import { editorialCallsLimit, editorialPreset, readEditorialRunFromStore, type BookStore, type EditorialApplyPolicy, type EditorialPresetId, type EditorialRoundMode, type EditorialRunConfig, type EditorialRunRequest, type SynopsisCandidate } from "narrarium-engine";
 import { formMaterializer, formOfConfig, initialRunForm, presetDefaults, requestOf, type EditorialFormContext, type EditorialRunForm, type ScopeLabeler } from "@/editorial/form";
 
 /**
@@ -43,11 +43,13 @@ export interface LastLoopSummary {
   researcher: boolean;
   score: number;
   apply: EditorialApplyPolicy;
-  maxCalls: number;
+  /** The calls limit of the loop; absent when it had none. */
+  maxCalls?: number;
   objective: string;
 }
 
 export function summarizeLastLoop(config: EditorialRunConfig): LastLoopSummary {
+  const calls = editorialCallsLimit(config.limits);
   return {
     preset: config.preset,
     mode: config.mode,
@@ -61,7 +63,7 @@ export function summarizeLastLoop(config: EditorialRunConfig): LastLoopSummary {
     researcher: config.participants.researcher === true,
     score: config.targets.score,
     apply: config.apply,
-    maxCalls: config.limits.maxCalls,
+    ...(calls !== undefined ? { maxCalls: calls } : {}),
     objective: config.objective,
   };
 }

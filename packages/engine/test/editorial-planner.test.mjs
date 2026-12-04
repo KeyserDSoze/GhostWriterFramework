@@ -253,6 +253,12 @@ test("the configuration refuses what is out of range instead of clamping it, and
   assert.equal(layered.config.rounds.count, 4);
   assert.equal(layered.sources["rounds.count"], "account");
   assert.equal(layered.sources["targets.score"], "book");
+  // The calls are 200 unless the request or a layer says otherwise; `null` is no limit and is no problem (editorial-no-call-limit.test.mjs).
+  assert.equal(layered.config.limits.maxCalls, 200);
+  assert.equal(layered.sources["limits.maxCalls"], "engine");
+  const unlimited = editorial.resolveEditorialConfig({ request: { preset: "synopsis", scope: { kind: "book", ref: "book:self", label: "Book" }, limits: { maxCalls: null } }, runId: "r", now: NOW, createdBy: "author" });
+  assert.deepEqual(unlimited.problems, []);
+  assert.equal("maxCalls" in unlimited.config.limits, false);
 });
 
 test("the estimate of a run is an interval: the fewest calls of an up-to run that stops at once, the most of every round, sub-phase, retry and research", () => {
