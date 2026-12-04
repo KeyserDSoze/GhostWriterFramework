@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.168.16",
+    "date": "2026-12-04",
+    "en": {
+      "title": "Security update of the text sanitizer",
+      "summary": "The library that cleans the Markdown shown in the app was updated to the version that fixes a reported bypass.",
+      "changes": [
+        "The sanitizer used for every text the app renders as HTML (chapters, notes, guides, AI answers) is now DOMPurify 3.5.1, which fixes a bypass reported for template expressions in nested forms. What you see does not change.",
+        "The dependency check that gates every release now passes again; the Studio feature released with 0.168.15 (asking the readers about several drafts at once) is published with this release."
+      ]
+    },
+    "it": {
+      "title": "Aggiornamento di sicurezza del filtro dei testi",
+      "summary": "La libreria che pulisce il Markdown mostrato nell'app è stata aggiornata alla versione che corregge un bypass segnalato.",
+      "changes": [
+        "Il filtro usato per ogni testo che l'app mostra come HTML (capitoli, note, guide, risposte dell'AI) ora è DOMPurify 3.5.1, che corregge un bypass segnalato per le espressioni di template nei form annidati. Quello che vedi non cambia.",
+        "Il controllo delle dipendenze che fa da cancello a ogni rilascio torna a passare; la funzione dello Studio uscita con la 0.168.15 (chiedere il parere dei Lettori su più bozze insieme) viene pubblicata con questo rilascio."
+      ]
+    }
+  },
+  {
     "version": "0.168.15",
     "date": "2026-12-04",
     "en": {
