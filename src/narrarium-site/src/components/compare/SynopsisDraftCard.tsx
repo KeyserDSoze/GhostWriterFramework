@@ -1,3 +1,4 @@
+import { redoTargetOf } from "@/editorial/redoLoop";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -70,6 +71,8 @@ export interface SynopsisDraftCardProps {
   onMerge: (ask: VersionMergeAsk) => void;
   onRegenerate: (prompt: string) => void;
   onReaders: () => void;
+  /** «Redo the loop»: one more round of the loop that made this draft, to get another draft of the entry. */
+  onRedo: () => void;
   /** The versions this draft can be merged with (A): the current entry and the other drafts of the chapter. */
   mergeWith: readonly VersionMergeOption[];
   /** The action of the universal comparison being carried out on this draft, and what it is doing now. */
@@ -130,6 +133,7 @@ const CHOICE: Record<string, string> = {
   director: "compare.history.action.director",
   merge: "compare.history.action.merge",
   restore: "compare.history.action.restore",
+  set_aside: "compare.history.action.set_aside",
 };
 
 const CARD_ACTIONS: readonly CardAction[] = ["keep", "use", "director", "combine"];
@@ -278,6 +282,8 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
     readers: { disabled: noText ? t("versionActions.disabled.noText") : settled || !item.active || reasons.director === "identical" },
     regenerate: { disabled: noText ? t("versionActions.disabled.noText") : settled },
     merge: { disabled: noText ? t("versionActions.disabled.noText") : settled || props.mergeWith.length === 0 },
+    // Any draft can be redone but one with no text to make again or no entry to make it on (the new draft is made on the entry as it is now, whatever became of this one).
+    redo: { disabled: noText ? t("versionActions.disabled.noText") : redoTargetOf(candidate) ? false : t("versionActions.disabled.redoNoEntry") },
   };
 
   const others = [...siblings].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at));
@@ -346,6 +352,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
         onReaders={props.onReaders}
         onRegenerate={props.onRegenerate}
         onMerge={props.onMerge}
+        onRedo={props.onRedo}
       >
         <Button type="button" size="sm" variant="outline" data-draft-action="combine" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" aria-expanded={combining} disabled={busy || reasons.combine !== null} onClick={() => setCombining((open) => !open)}>
           <PenLine aria-hidden="true" />{t("compare.actions.combine")}

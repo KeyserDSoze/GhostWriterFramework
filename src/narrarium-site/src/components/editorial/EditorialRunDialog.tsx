@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Play, Plus, Trash2, Users } from "lucide-react";
+import { Loader2, Play, Plus, RotateCcw, Trash2, Users } from "lucide-react";
 import {
   EDITORIAL_FEEDBACK_MAX,
   EDITORIAL_MAX_CALLS,
@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { BudgetOutlook } from "@/components/costs/budget/BudgetOutlook";
-import { formatWhole } from "@/autopilot/format";
+import { formatDateTime, formatWhole, voteText } from "@/autopilot/format";
 import { formatMoney, roundMoneyRange } from "@/autopilot/runEstimateFormat";
 import { useMoney } from "@/costs/useMoney";
 import { editorialEstimateModels, editorialEstimateSizes } from "@/editorial/moneyEstimate";
@@ -63,8 +63,9 @@ import {
   type ScopeLabeler,
 } from "@/editorial/form";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
+import { redoForm, redoRequests, summarizeLastLoop, type LastLoop, type RedoTarget } from "@/editorial/redoLoop";
 
-export interface EditorialRunDialogProps {
+interface EditorialRunDialogBaseProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The book; `autopilotHost: "server"` when its runs are carried out by the personal server (whose models the estimate of the money cannot read here). */
@@ -87,14 +88,44 @@ export interface EditorialRunDialogProps {
   auditors?: readonly AuditorProfile[];
   /** What a link asked the launcher to open with (`editorialPrefillOf`): the preset, the chapter, the objective and the mode. Absent: the defaults. */
   prefill?: EditorialPrefill | null;
+}
+
+/** What «Redo the loop» is redone for (the drafts the author chose: an entry of the Synopsis, or the description of the book) and the loop that made the first of them (`null`: none did). */
+export interface EditorialRedoInput {
+  targets: readonly RedoTarget[];
+  last: LastLoop | null;
+}
+
+/** What the host answers to the start of the quick loop: `problems`, the engine refused a request (nothing was written); `error` with `runIds`, the runs are in the book but did not start; `error` without them, they could not be created. */
+export interface EditorialRedoResult {
+  problems?: string[];
+  error?: string;
+  runIds?: string[];
+}
+
+export interface EditorialRunDialogProps extends EditorialRunDialogBaseProps {
   /**
    * Creates the run and starts it. `problems`: the engine refused the request, nothing was written. `error` with `runId`: the run is in the book but did
    * not start (it can be continued later); `error` without it: it could not be created.
    */
   onStart: (request: EditorialRunRequest) => Promise<{ problems?: string[]; error?: string; runId?: string }>;
+  redo?: undefined;
+  onStartRedo?: undefined;
 }
 
-type Outcome = { kind: "created"; error: string } | { kind: "notCreated"; error: string } | { kind: "refused"; problems: string[] } | null;
+export interface EditorialRedoDialogProps extends EditorialRunDialogBaseProps {
+  /** The «redo» mode: the launcher opens with the settings of the loop that made the draft, with one round, for the targets; its preset, its part of the book and its versions are the targets'. */
+  redo: EditorialRedoInput;
+  /** Starts the quick loop with one request for each target, all with the settings of the form (it writes the runs and hands them to the autopilot). */
+  onStartRedo: (requests: EditorialRunRequest[]) => Promise<EditorialRedoResult>;
+  /** Not used in this mode. */
+  onStart?: EditorialRunDialogProps["onStart"];
+}
+
+type Outcome = { kind: "created"; error: string; saved: number; total: number } | { kind: "notCreated"; error: string } | { kind: "refused"; problems: string[] } | null;
+
+/** The fields of the launcher a target fixes: in redo mode they have no section of their own, so what the engine says of them is said under the form. */
+const FIXED_BY_REDO: readonly EditorialFormField[] = ["preset", "scope", "versions"];
 
 const FIELD_CLASS = "h-11 w-full min-w-0 rounded-md border border-field bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:h-9";
 
@@ -207,6 +238,15 @@ function RadioCard({ id, name, checked, disabled = false, label, hint, onChange 
   );
 }
 
+function Fact({ term, wide = false, children }: { term: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <div className={cn("min-w-0", wide && "sm:col-span-2")}>
+      <dt className="text-xs text-muted-foreground">{term}</dt>
+      <dd className="break-words font-medium">{children}</dd>
+    </div>
+  );
+}
+
 function Section({ legend, children, className }: { legend: string; children: ReactNode; className?: string }) {
   return (
     <fieldset className={cn("min-w-0 space-y-2", className)}>
@@ -225,20 +265,25 @@ function Section({ legend, children, className }: { legend: string; children: Re
  * their money (each kind priced with the model the AI settings route its task to), against the run's own budget and the budgets of the book — a run over
  * one is said before it starts. Starting creates the run in the book and asks the autopilot to carry it out (`onStart`); a start the autopilot refuses
  * leaves the run saved, to be continued later.
+ *
+ * With `redo` the launcher is «Redo the loop» of the drafts of the Synopsis: it opens with the settings of the loop that made the draft (said at the top), with one round and
+ * the result left as a draft, for the targets; the preset, the part of the book and the versions are the targets' and are not asked again, and every other setting can be changed
+ * before it starts one run for each target (`onStartRedo`).
  */
-export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters, team, readers, language, saga, versions, auditors, prefill, onStart }: EditorialRunDialogProps) {
+export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters, team, readers, language, saga, versions, auditors, prefill, onStart, redo, onStartRedo }: EditorialRunDialogProps | EditorialRedoDialogProps) {
   const { t, i18n } = useTranslation();
   const uid = useId();
   const money = useMoney();
   const settings = useSettingsStore((store) => store.settings);
   const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, team, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, team, readers, saga, language, versions, auditors]);
-  const [form, setForm] = useState<EditorialRunForm>(() => prefilledRunForm(context, prefill));
+  const openingForm = () => (redo?.targets.length ? redoForm(redo.last, context, redo.targets[0]) : prefilledRunForm(context, prefill));
+  const [form, setForm] = useState<EditorialRunForm>(openingForm);
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [previewAt] = useState(() => new Date().toISOString());
   useEffect(() => {
     if (!open) return;
-    setForm(prefilledRunForm(context, prefill));
+    setForm(openingForm());
     setOutcome(null);
     // A new form each time the launcher opens; the room it offers is the one it was opened with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -280,7 +325,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
     const texts = problems.filter((problem) => problem.field === "feedback" && problem.item === index && problem.part === part).map(problemWords);
     return texts.length ? texts.join(" ") : null;
   };
-  const general = problems.filter((problem) => problem.field === "general").map(problemWords);
+  const general = problems.filter((problem) => problem.field === "general" || (redo !== undefined && FIXED_BY_REDO.includes(problem.field))).map(problemWords);
   // The calls and the money of the run (§20, A41): the same calls, each kind priced with the model this browser's AI settings route its task to.
   const sizes = useMemo(() => (resolved.problems.length ? null : editorialEstimateSizes(resolved.config, { entries, chapters })), [resolved, entries, chapters]);
   const estimate = useMemo(() => (resolved.problems.length || !sizes ? null : estimateEditorialCalls(resolved.config, { auditWindows: sizes.auditWindows })), [resolved, sizes]);
@@ -290,7 +335,29 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const locale = i18n.resolvedLanguage || i18n.language || "en";
   const moneyText = (value: number) => formatMoney(value, money.display, locale);
   const costRange = cost?.cost ? roundMoneyRange(cost.cost) : null;
-  const blocked = problems.length > 0;
+  const redoTargets = redo?.targets ?? [];
+  const redoCount = redoTargets.length;
+  const many = redoCount > 1;
+  const blocked = problems.length > 0 || (redo !== undefined && redoCount === 0);
+  const lastLoop = redo?.last ? summarizeLastLoop(redo.last.config) : null;
+  const lastDate = redo?.last ? formatDateTime(redo.last.createdAt) : "";
+  const everyTargetIsAnEntry = redoTargets.every((target) => target.kind === "entry");
+  const redoContext = everyTargetIsAnEntry ? {} : { context: "mixed" };
+  // The estimate above is of one run: for several targets the calls and the money are said again multiplied, as the same estimate of each of them.
+  const redoTotal = many && estimate
+    ? t("editorialRuns.redo.many.line", {
+      count: redoCount,
+      ...redoContext,
+      calls: estimate.min === estimate.max
+        ? t("editorialRuns.redo.many.callsExact", { count: estimate.max * redoCount })
+        : t("editorialRuns.redo.many.callsRange", { min: estimate.min * redoCount, max: estimate.max * redoCount }),
+      cost: (() => {
+        const total = cost?.cost ? roundMoneyRange({ min: cost.cost.min * redoCount, max: cost.cost.max * redoCount }) : null;
+        if (!total) return t("editorialRuns.redo.many.costUnknown");
+        return total.min === total.max ? t("editorialRuns.redo.many.costAbout", { amount: moneyText(total.max) }) : t("editorialRuns.redo.many.costRange", { min: moneyText(total.min), max: moneyText(total.max) });
+      })(),
+    })
+    : null;
 
   const kinds = availableScopeKinds(form.preset, context);
   const scopeKind = kinds.includes(form.scopeKind) ? form.scopeKind : kinds[0];
@@ -336,9 +403,17 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
     setSubmitting(true);
     setOutcome(null);
     try {
-      const result = await onStart(request);
+      let result: EditorialRedoResult;
+      if (redo) {
+        if (!onStartRedo) return;
+        result = await onStartRedo(redoRequests(form, redo.targets, context, labeler));
+      } else if (onStart) {
+        const started = await onStart(request);
+        result = { ...(started.problems ? { problems: started.problems } : {}), ...(started.error ? { error: started.error } : {}), ...(started.runId ? { runIds: [started.runId] } : {}) };
+      } else return;
+      const saved = result.runIds?.length ?? 0;
       if (result.problems?.length) setOutcome({ kind: "refused", problems: result.problems });
-      else if (result.error && result.runId) setOutcome({ kind: "created", error: result.error });
+      else if (result.error && saved > 0) setOutcome({ kind: "created", error: result.error, saved, total: redo ? redoCount : 1 });
       else if (result.error) setOutcome({ kind: "notCreated", error: result.error });
       else onOpenChange(false);
     } catch (error) {
@@ -352,36 +427,87 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
     <Dialog open={open} onOpenChange={(next) => { if (!next && submitting) return; onOpenChange(next); }}>
       <DialogContent data-editorial-dialog="" className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Users className="h-5 w-5 text-primary" aria-hidden="true" />{t("editorialRuns.dialog.title")}</DialogTitle>
-          <DialogDescription>{t("editorialRuns.dialog.intro")}</DialogDescription>
+          <DialogTitle className="flex items-center gap-2">
+            {redo ? <RotateCcw className="h-5 w-5 text-primary" aria-hidden="true" /> : <Users className="h-5 w-5 text-primary" aria-hidden="true" />}
+            {redo ? t("editorialRuns.redo.title") : t("editorialRuns.dialog.title")}
+          </DialogTitle>
+          <DialogDescription>{redo ? t("editorialRuns.redo.intro") : t("editorialRuns.dialog.intro")}</DialogDescription>
         </DialogHeader>
 
         <div className="min-w-0 space-y-5">
-          <Section legend={t("editorialRuns.dialog.preset.legend")} className="space-y-3">
-            {PRESET_GROUPS.map((group) => (
-              <fieldset key={group.id} className="min-w-0 space-y-2">
-                <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t(`editorialRuns.presetGroup.${group.id}`)}</legend>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {group.presets.map((id: EditorialPresetId) => {
-                    const sagaOnly = presetBlocked(id, context);
+          {redo && (
+            <>
+              <div role="group" aria-labelledby={`${uid}-redo-for`} data-editorial-redo-targets="" className="min-w-0 space-y-1 rounded-lg border border-layer p-3">
+                <p id={`${uid}-redo-for`} className="text-sm font-semibold">{t("editorialRuns.redo.for.title")}</p>
+                <ul className="list-disc space-y-0.5 pl-5 text-sm">
+                  {redo.targets.map((target, index) => {
+                    const choice = target.kind === "entry" ? chapterOptions.find((option) => option.number === target.number) : undefined;
                     return (
-                      <RadioCard
-                        key={id}
-                        id={`${uid}-preset-${id}`}
-                        name={`${uid}-preset`}
-                        checked={form.preset === id}
-                        disabled={sagaOnly}
-                        label={t(`editorialRuns.preset.${id}.label`)}
-                        hint={sagaOnly ? t("editorialRuns.dialog.preset.sagaOnly") : t(`editorialRuns.preset.${id}.hint`)}
-                        onChange={() => setForm((now) => withPreset(now, id, context))}
-                      />
+                      <li key={`${target.kind === "entry" ? target.number : "book"}-${index}`} className="break-words">
+                        {target.kind === "book"
+                          ? t("editorialRuns.redo.for.book")
+                          : choice?.title.trim() ? t("editorialRuns.redo.for.entry", { number: target.number, title: choice.title }) : t("editorialRuns.redo.for.entryUntitled", { number: target.number })}
+                      </li>
                     );
                   })}
-                </div>
-              </fieldset>
-            ))}
-            <Problem id={`${uid}-preset-problem`} text={problemOf("preset")} />
-          </Section>
+                </ul>
+              </div>
+              <div role="group" aria-labelledby={`${uid}-redo-last`} data-editorial-redo-last="" className="min-w-0 space-y-2 rounded-lg border border-layer p-3">
+                <p id={`${uid}-redo-last`} className="text-sm font-semibold">{t("editorialRuns.redo.last.title")}</p>
+                {lastLoop ? (
+                  <>
+                    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                      <Fact term={t("editorialRuns.redo.last.preset")}>{t(`editorialRuns.preset.${lastLoop.preset}.label`, { defaultValue: lastLoop.preset })}</Fact>
+                      <Fact term={t("editorialRuns.dialog.rounds.legend")}>{t(lastLoop.roundMode === "exact" ? "editorialRuns.redo.last.roundsExact" : "editorialRuns.redo.last.roundsUpTo", { count: lastLoop.rounds })}</Fact>
+                      {lastLoop.readers > 0 && (
+                        <Fact term={t("editorialRuns.redo.last.readerRounds")}>
+                          {lastLoop.readerRounds === undefined ? t("editorialRuns.redo.last.readersEvery") : lastLoop.readerRounds === 0 ? t("editorialRuns.redo.last.readersNone") : t("editorialRuns.redo.last.readersFirst", { count: lastLoop.readerRounds })}
+                        </Fact>
+                      )}
+                      <Fact term={t("editorialRuns.dialog.participants.provocateurs")}>{formatWhole(lastLoop.provocateurs)}</Fact>
+                      <Fact term={t("editorialRuns.dialog.participants.guardians")}>{formatWhole(lastLoop.guardians)}</Fact>
+                      <Fact term={t("editorialRuns.dialog.participants.readers")}>{formatWhole(lastLoop.readers)}</Fact>
+                      <Fact term={t("editorialRuns.dialog.auditors.legend")}>{formatWhole(lastLoop.auditors)}</Fact>
+                      <Fact term={t("editorialRuns.dialog.participants.researcher")}>{lastLoop.researcher ? t("editorialRuns.redo.last.yes") : t("editorialRuns.redo.last.no")}</Fact>
+                      <Fact term={t("editorialRuns.redo.last.score")}>{voteText(lastLoop.score)}</Fact>
+                      <Fact term={t("editorialRuns.dialog.apply.legend")}>{t(`editorialRuns.apply.${lastLoop.apply}.label`, { defaultValue: lastLoop.apply })}</Fact>
+                      {lastDate && <Fact term={t("editorialRuns.redo.last.date")}>{lastDate}</Fact>}
+                      {lastLoop.objective.trim() && <Fact term={t("editorialRuns.dialog.objective.label")} wide>{lastLoop.objective.trim()}</Fact>}
+                    </dl>
+                    <p className="text-sm text-muted-foreground">{t("editorialRuns.redo.last.settings")}</p>
+                  </>
+                ) : <p className="text-sm text-muted-foreground">{t("editorialRuns.redo.last.none")}</p>}
+              </div>
+            </>
+          )}
+
+          {!redo && (
+            <Section legend={t("editorialRuns.dialog.preset.legend")} className="space-y-3">
+              {PRESET_GROUPS.map((group) => (
+                <fieldset key={group.id} className="min-w-0 space-y-2">
+                  <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t(`editorialRuns.presetGroup.${group.id}`)}</legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {group.presets.map((id: EditorialPresetId) => {
+                      const sagaOnly = presetBlocked(id, context);
+                      return (
+                        <RadioCard
+                          key={id}
+                          id={`${uid}-preset-${id}`}
+                          name={`${uid}-preset`}
+                          checked={form.preset === id}
+                          disabled={sagaOnly}
+                          label={t(`editorialRuns.preset.${id}.label`)}
+                          hint={sagaOnly ? t("editorialRuns.dialog.preset.sagaOnly") : t(`editorialRuns.preset.${id}.hint`)}
+                          onChange={() => setForm((now) => withPreset(now, id, context))}
+                        />
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ))}
+              <Problem id={`${uid}-preset-problem`} text={problemOf("preset")} />
+            </Section>
+          )}
 
           <div className="flex min-w-0 flex-col gap-1">
             <Label htmlFor={`${uid}-mode`} className="text-sm font-semibold">{t("editorialRuns.dialog.mode.label")}</Label>
@@ -402,64 +528,66 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             <Problem id={`${uid}-mode-problem`} text={problemOf("mode")} />
           </div>
 
-          <Section legend={t("editorialRuns.dialog.scope.legend")}>
-            {kinds.length > 1 && (
-              <div className="flex flex-wrap gap-2">
-                {kinds.map((kind) => (
-                  <label key={kind} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm", scopeKind === kind ? "border-primary bg-primary/5" : "border-layer")}>
-                    <input type="radio" name={`${uid}-scope`} className="h-4 w-4 accent-primary" checked={scopeKind === kind} onChange={() => change({ scopeKind: kind, versions: [] })} />
-                    {t(`editorialRuns.scopeKind.${kind}`)}
-                  </label>
-                ))}
-              </div>
-            )}
-            {kinds.length === 1 && (scopeKind === "book" || scopeKind === "saga") && <p className="text-sm">{t(`editorialRuns.scopeKind.${scopeKind}`)}</p>}
-            {kinds.length === 0 && (
-              <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.scope.none", { kinds: preset.scopes.map((kind) => lowerFirst(t(`editorialRuns.scopeKind.${kind}`))).join(", ") })}</p>
-            )}
-            {scopeKind === "chapter" && (
-              <div className="flex min-w-0 flex-col gap-1">
-                <Label htmlFor={`${uid}-chapter`} className="text-sm font-medium">{t("editorialRuns.dialog.scope.chapter")}</Label>
-                <select
-                  id={`${uid}-chapter`}
-                  value={form.chapter}
-                  className={cn(FIELD_CLASS, "sm:max-w-md")}
-                  aria-invalid={scopeProblem ? true : undefined}
-                  aria-describedby={scopeProblem ? `${uid}-scope-problem` : undefined}
-                  onChange={(event) => change({ chapter: event.target.value, versions: [] })}
-                >
-                  <option value="">{t("editorialRuns.dialog.scope.chooseChapter")}</option>
-                  {chapterOptions.map((choice) => {
-                    const label = uiChapterLabel(choice.number, choice.title);
-                    return <option key={choice.number} value={String(choice.number)}>{choice.written ? t("editorialRuns.dialog.scope.written", { label }) : t("editorialRuns.dialog.scope.planned", { label })}</option>;
-                  })}
-                </select>
-              </div>
-            )}
-            {scopeKind === "scene" && (
-              <div className="flex min-w-0 flex-col gap-1">
-                <Label htmlFor={`${uid}-scene`} className="text-sm font-medium">{t("editorialRuns.dialog.scope.scene")}</Label>
-                <select
-                  id={`${uid}-scene`}
-                  value={form.scene}
-                  className={cn(FIELD_CLASS, "sm:max-w-md")}
-                  aria-invalid={scopeProblem ? true : undefined}
-                  aria-describedby={scopeProblem ? `${uid}-scope-problem` : undefined}
-                  onChange={(event) => change({ scene: event.target.value, versions: [] })}
-                >
-                  <option value="">{t("editorialRuns.dialog.scope.chooseScene")}</option>
-                  {chapters.filter((chapter) => chapter.scenes.length > 0).map((chapter) => (
-                    <optgroup key={chapter.slug} label={uiChapterLabel(chapter.number, chapter.title)}>
-                      {chapter.scenes.map((scene) => <option key={scene.slug} value={`${chapter.slug}#${scene.slug}`}>{scene.title || scene.slug}</option>)}
-                    </optgroup>
+          {!redo && (
+            <Section legend={t("editorialRuns.dialog.scope.legend")}>
+              {kinds.length > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  {kinds.map((kind) => (
+                    <label key={kind} className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm", scopeKind === kind ? "border-primary bg-primary/5" : "border-layer")}>
+                      <input type="radio" name={`${uid}-scope`} className="h-4 w-4 accent-primary" checked={scopeKind === kind} onChange={() => change({ scopeKind: kind, versions: [] })} />
+                      {t(`editorialRuns.scopeKind.${kind}`)}
+                    </label>
                   ))}
-                </select>
-              </div>
-            )}
-            <Problem id={`${uid}-scope-problem`} text={scopeProblem} />
-          </Section>
+                </div>
+              )}
+              {kinds.length === 1 && (scopeKind === "book" || scopeKind === "saga") && <p className="text-sm">{t(`editorialRuns.scopeKind.${scopeKind}`)}</p>}
+              {kinds.length === 0 && (
+                <p className="text-sm text-muted-foreground">{t("editorialRuns.dialog.scope.none", { kinds: preset.scopes.map((kind) => lowerFirst(t(`editorialRuns.scopeKind.${kind}`))).join(", ") })}</p>
+              )}
+              {scopeKind === "chapter" && (
+                <div className="flex min-w-0 flex-col gap-1">
+                  <Label htmlFor={`${uid}-chapter`} className="text-sm font-medium">{t("editorialRuns.dialog.scope.chapter")}</Label>
+                  <select
+                    id={`${uid}-chapter`}
+                    value={form.chapter}
+                    className={cn(FIELD_CLASS, "sm:max-w-md")}
+                    aria-invalid={scopeProblem ? true : undefined}
+                    aria-describedby={scopeProblem ? `${uid}-scope-problem` : undefined}
+                    onChange={(event) => change({ chapter: event.target.value, versions: [] })}
+                  >
+                    <option value="">{t("editorialRuns.dialog.scope.chooseChapter")}</option>
+                    {chapterOptions.map((choice) => {
+                      const label = uiChapterLabel(choice.number, choice.title);
+                      return <option key={choice.number} value={String(choice.number)}>{choice.written ? t("editorialRuns.dialog.scope.written", { label }) : t("editorialRuns.dialog.scope.planned", { label })}</option>;
+                    })}
+                  </select>
+                </div>
+              )}
+              {scopeKind === "scene" && (
+                <div className="flex min-w-0 flex-col gap-1">
+                  <Label htmlFor={`${uid}-scene`} className="text-sm font-medium">{t("editorialRuns.dialog.scope.scene")}</Label>
+                  <select
+                    id={`${uid}-scene`}
+                    value={form.scene}
+                    className={cn(FIELD_CLASS, "sm:max-w-md")}
+                    aria-invalid={scopeProblem ? true : undefined}
+                    aria-describedby={scopeProblem ? `${uid}-scope-problem` : undefined}
+                    onChange={(event) => change({ scene: event.target.value, versions: [] })}
+                  >
+                    <option value="">{t("editorialRuns.dialog.scope.chooseScene")}</option>
+                    {chapters.filter((chapter) => chapter.scenes.length > 0).map((chapter) => (
+                      <optgroup key={chapter.slug} label={uiChapterLabel(chapter.number, chapter.title)}>
+                        {chapter.scenes.map((scene) => <option key={scene.slug} value={`${chapter.slug}#${scene.slug}`}>{scene.title || scene.slug}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <Problem id={`${uid}-scope-problem`} text={scopeProblem} />
+            </Section>
+          )}
 
-          {form.preset === "version-comparison" && (
+          {!redo && form.preset === "version-comparison" && (
             <Section legend={t("editorialRuns.dialog.versions.legend")}>
               <CheckRow id={`${uid}-version-current`} label={t("editorialRuns.dialog.versions.current")} checked disabled onChange={() => undefined} />
               {comparable.length === 0
@@ -716,6 +844,12 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                 {cost && (costRange
                   ? <p data-editorial-cost="">{costRange.min === costRange.max ? t("editorialRuns.dialog.estimate.costAbout", { amount: moneyText(costRange.max) }) : t("editorialRuns.dialog.estimate.cost", { min: moneyText(costRange.min), max: moneyText(costRange.max) })}</p>
                   : <p data-editorial-cost="unknown">{t("editorialRuns.dialog.estimate.costUnknown", { tasks: cost.unpriced.map((task) => t(`editorialRuns.dialog.estimate.task.${task}`, { defaultValue: task })).join(", ") })}</p>)}
+                {redoTotal && (
+                  <>
+                    <p data-editorial-redo-total="" className="font-medium">{redoTotal}</p>
+                    <p className="text-xs text-muted-foreground">{t("editorialRuns.redo.many.perRun")}</p>
+                  </>
+                )}
                 {runBudget && (
                   <p data-editorial-run-budget={runBudget.kind} className={cn(runBudget.kind === "may-stop" || runBudget.kind === "stops" ? "font-medium text-amber-900 dark:text-amber-200" : "")}>
                     {t(`editorialRuns.dialog.estimate.runBudget.${runBudget.kind === "may-stop" ? "mayStop" : runBudget.kind}`, { limit: moneyText(runBudget.limit) })}
@@ -738,16 +872,20 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
           {outcome?.kind === "created" && (
             <Alert data-editorial-outcome="created">
               <AlertDescription className="space-y-1">
-                <p>{t("editorialRuns.dialog.createdNotStarted", { error: outcome.error })}</p>
-                <p>{t("editorialRuns.dialog.continueLater")}</p>
+                {!many
+                  ? <p>{t("editorialRuns.dialog.createdNotStarted", { error: outcome.error })}</p>
+                  : outcome.saved < outcome.total
+                    ? <p>{t("editorialRuns.redo.createdPartial", { saved: outcome.saved, total: outcome.total, error: outcome.error })}</p>
+                    : <p>{t("editorialRuns.redo.createdNotStarted", { count: outcome.total, error: outcome.error })}</p>}
+                <p>{!many ? t("editorialRuns.dialog.continueLater") : outcome.saved < outcome.total ? t("editorialRuns.redo.continueLaterPartial") : t("editorialRuns.redo.continueLater")}</p>
               </AlertDescription>
             </Alert>
           )}
           {outcome?.kind === "notCreated" && (
-            <Alert variant="destructive" data-editorial-outcome="not-created"><AlertDescription>{t("editorialRuns.dialog.notCreated", { error: outcome.error })}</AlertDescription></Alert>
+            <Alert variant="destructive" data-editorial-outcome="not-created"><AlertDescription>{many ? t("editorialRuns.redo.notCreated", { count: redoCount, error: outcome.error }) : t("editorialRuns.dialog.notCreated", { error: outcome.error })}</AlertDescription></Alert>
           )}
           {outcome?.kind === "refused" && (
-            <Alert variant="destructive" data-editorial-outcome="refused"><AlertDescription>{t("editorialRuns.dialog.refused", { problems: outcome.problems.map((problem) => problemWords(classifyProblem(problem))).join(" ") })}</AlertDescription></Alert>
+            <Alert variant="destructive" data-editorial-outcome="refused"><AlertDescription>{t(many ? "editorialRuns.redo.refused" : "editorialRuns.dialog.refused", { problems: outcome.problems.map((problem) => problemWords(classifyProblem(problem))).join(" ") })}</AlertDescription></Alert>
           )}
         </div>
 
@@ -759,7 +897,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               <Button type="button" variant="ghost" disabled={submitting} onClick={() => onOpenChange(false)}>{t("editorialRuns.dialog.cancel")}</Button>
               <Button type="button" data-editorial-start="" disabled={blocked || submitting} aria-describedby={blocked ? `${uid}-problems` : undefined} onClick={() => void submit()}>
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
-                {submitting ? t("editorialRuns.dialog.starting") : t("editorialRuns.dialog.start")}
+                {submitting ? t("editorialRuns.dialog.starting") : redo ? (many ? t("editorialRuns.redo.startMany", { count: redoCount, ...redoContext }) : t("editorialRuns.redo.start")) : t("editorialRuns.dialog.start")}
               </Button>
             </>
           )}

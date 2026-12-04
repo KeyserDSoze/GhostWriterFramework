@@ -9,6 +9,7 @@ export default {
       readers: "Chiedi il parere ai Lettori",
       regenerate: "Rigenera con un prompt",
       merge: "Unisci con un prompt",
+      redo: "Rifai il giro",
     },
     working: "Al lavoro…",
     cancel: "Annulla",
@@ -132,6 +133,7 @@ export default {
     },
     disabled: {
       noText: "Questa proposta non ha un testo da unire o da giudicare.",
+      redoNoEntry: "Non c'è una voce della Sinossi su cui rifare il giro: la bozza ne fa una nuova.",
     },
     pending: {
       title: "Interrotte a metà",

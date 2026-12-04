@@ -204,6 +204,7 @@ export default {
         director: "Scelta dal Direttore",
         merge: "Combinata",
         restore: "Ripristinata",
+        set_aside: "Messa da parte",
       },
       who: {
         author: "te",
@@ -229,6 +230,7 @@ export default {
         use: "Usa le bozze valide tra le selezionate",
         director: "Lascia scegliere al Direttore per le selezionate",
         readers: "Chiedi il parere ai Lettori sulle selezionate",
+        redo: "Rifai il giro per le selezionate",
       },
       summary: {
         keep_one: "{{count}} bozza terrà la voce attuale.",
@@ -239,7 +241,10 @@ export default {
         director_other: "Il Direttore leggerà {{count}} bozze e consiglierà una scelta per ciascuna; nulla viene applicato finché non lo dici tu.",
         readers_one: "I Lettori leggeranno {{count}} bozza accanto alla sua voce attuale, ognuno per conto suo e senza sapere quale è quale. Nella Sinossi non cambia nulla.",
         readers_other: "I Lettori leggeranno {{count}} bozze, ognuna accanto alla sua voce attuale, ogni lettore per conto suo e senza sapere quale è quale. Nella Sinossi non cambia nulla.",
+        redo_one: "Il giro sarà rifatto per {{count}} capitolo, con le impostazioni del giro che ha fatto la bozza più recente: le scegli subito dopo. Il capitolo riceve una nuova bozza accanto a quelle precedenti; non viene applicato nulla.",
+        redo_other: "Il giro sarà rifatto per {{count}} capitoli, uno dopo l'altro, con le impostazioni del giro che ha fatto la bozza più recente: le scegli subito dopo. Ogni capitolo riceve una nuova bozza accanto a quelle precedenti; non viene applicato nulla.",
       },
+      confirmRedo: "Scegli le impostazioni",
       readersCalls: "Fino a {{count}} chiamate all'AI: una per ogni lettore del gruppo, fino a {{readers}} lettori per bozza.",
       calls_one: "{{count}} chiamata all'AI.",
       calls_other: "{{count}} chiamate all'AI, una per bozza.",
@@ -257,7 +262,7 @@ export default {
         confirm: "elimina o sposta una voce: confermala da sola",
         sameChapter: "in questa scelta c'è un'altra bozza dello stesso capitolo",
         noText: "elimina o sposta una voce: non c'è un testo da leggere",
-        noEntry: "non c'è una voce attuale con cui confrontarla",
+        noEntry: "non c'è una voce attuale: niente con cui confrontarla né su cui rifare il giro",
       },
       confirm: "Conferma",
       cancel: "Annulla",
@@ -275,6 +280,17 @@ export default {
       readersDetail: "{{draft}} preferiscono la bozza, {{current}} la voce attuale, {{tie}} indecisi",
       applyDirector_one: "Applica la scelta del Direttore per {{count}} bozza",
       applyDirector_other: "Applica le scelte del Direttore per {{count}} bozze",
+    },
+    redo: {
+      chapterList_one: "il capitolo {{numbers}}",
+      chapterList_other: "i capitoli {{numbers}}",
+      bookTarget: "la descrizione del libro",
+      and: "e",
+      banner: {
+        title: "Rifaccio il giro per {{chapters}}.",
+        body: "L'autopilot esegue i giri uno dopo l'altro. Ogni nuova bozza compare in questo elenco, accanto a quelle precedenti, quando il suo giro finisce; non viene applicato nulla finché non scegli tu.",
+        dismiss: "Chiudi",
+      },
     },
     prose: {
       title: "Proposte per questo capitolo aspettano la tua scelta",

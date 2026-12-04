@@ -30,6 +30,7 @@ import {
   type VersionUnit,
 } from "narrarium-engine";
 import { constitutionOf } from "@/compare/constitution";
+import { redoTargetOf } from "@/editorial/redoLoop";
 import type { OutlineFile } from "@/outline/outlineModel";
 import type { OutlineSource } from "@/outline/outlineSource";
 
@@ -49,7 +50,7 @@ export type DisabledReason = "stale" | "applied" | "kept" | "identical" | "disca
 /** Why a draft of a selection is left out of a choice made for several. */
 export type BulkSkip = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "confirm" | "sameChapter" | "noText" | "noEntry";
 
-export type BulkAction = "keep" | "use" | "director" | "readers";
+export type BulkAction = "keep" | "use" | "director" | "readers" | "redo";
 
 /** The readers asked for each draft when no one is named: the first enabled readers of the panel (the engine's `VERSION_READERS_DEFAULT`). */
 export const BULK_READERS_PER_DRAFT = 3;
@@ -332,6 +333,12 @@ export interface BulkPlan {
 }
 
 function skipOf(action: BulkAction, item: SynopsisDraftItem, decisionsReadable: boolean, chapters: ReadonlySet<string>): BulkSkip | null {
+  // «Redo the loop» makes another draft of the entry (or of the description of the book): a deletion or a move has no text to make again, and a draft for an entry that does not exist yet has
+  // none to redo it on. Any other draft can be redone, whatever it came to (out of date, kept, already used): the new draft is made on the entry as it is now.
+  if (action === "redo") {
+    if (item.candidate.op === "delete" || item.candidate.op === "move") return "noText";
+    return redoTargetOf(item.candidate) ? (chapters.has(item.group) ? "sameChapter" : null) : "noEntry";
+  }
   switch (item.state) {
     case "applied":
       return "applied";
@@ -364,7 +371,9 @@ export function planBulk(action: BulkAction, selected: readonly SynopsisDraftIte
   const run: SynopsisDraftItem[] = [];
   const skipped: BulkPlan["skipped"] = [];
   const chapters = new Set<string>();
-  for (const item of selected) {
+  // One loop for a chapter whatever the number of its drafts selected: the newest draft is the one that counts (its loop gives the settings).
+  const ordered = action === "redo" ? [...selected].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at)) : selected;
+  for (const item of ordered) {
     const reason = skipOf(action, item, decisionsReadable, chapters);
     if (reason) skipped.push({ item, reason });
     else {

@@ -9,6 +9,7 @@ export default {
       readers: "Ask the readers",
       regenerate: "Regenerate with a prompt",
       merge: "Merge with a prompt",
+      redo: "Redo the loop",
     },
     working: "Working…",
     cancel: "Cancel",
@@ -132,6 +133,7 @@ export default {
     },
     disabled: {
       noText: "This proposal has no text to merge or to judge.",
+      redoNoEntry: "There is no entry of the Synopsis to redo the loop on: the draft makes a new one.",
     },
     pending: {
       title: "Stopped half-way",

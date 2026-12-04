@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckCheck, Clapperboard, ListChecks, Loader2, Undo2, Users } from "lucide-react";
+import { CheckCheck, Clapperboard, ListChecks, Loader2, Repeat, Undo2, Users } from "lucide-react";
 import "@/i18n/compare";
 import { Button } from "@/components/ui/button";
 import { BULK_READERS_PER_DRAFT, type BulkAction, type BulkPlan, type SynopsisDraftItem } from "@/compare/synopsisCompareModel";
@@ -31,8 +31,8 @@ export interface SynopsisBulkBarProps {
   onApplyDirector: () => void;
 }
 
-const ACTIONS = { keep: "compare.bulk.actions.keep", use: "compare.bulk.actions.use", director: "compare.bulk.actions.director", readers: "compare.bulk.actions.readers" } as const;
-const SUMMARY = { keep: "compare.bulk.summary.keep", use: "compare.bulk.summary.use", director: "compare.bulk.summary.director", readers: "compare.bulk.summary.readers" } as const;
+const ACTIONS = { keep: "compare.bulk.actions.keep", use: "compare.bulk.actions.use", director: "compare.bulk.actions.director", readers: "compare.bulk.actions.readers", redo: "compare.bulk.actions.redo" } as const;
+const SUMMARY = { keep: "compare.bulk.summary.keep", use: "compare.bulk.summary.use", director: "compare.bulk.summary.director", readers: "compare.bulk.summary.readers", redo: "compare.bulk.summary.redo" } as const;
 const OUTCOME = {
   kept: "compare.bulk.outcome.kept",
   used: "compare.bulk.outcome.used",
@@ -55,7 +55,7 @@ const SKIP = {
   noText: "compare.bulk.skip.noText",
   noEntry: "compare.bulk.skip.noEntry",
 } as const;
-const ICON = { keep: Undo2, use: CheckCheck, director: Clapperboard, readers: Users } as const;
+const ICON = { keep: Undo2, use: CheckCheck, director: Clapperboard, readers: Users, redo: Repeat } as const;
 
 /** The words of why a draft is left out of a choice made for several. */
 export function useSkipWords(): (reason: keyof typeof SKIP) => string {
@@ -85,7 +85,7 @@ export function SynopsisBulkBar({ shown, selectedCount, allShownSelected, onSele
         <span className="text-sm text-muted-foreground" aria-live="polite">{t("compare.bulk.selected", { count: selectedCount })}</span>
       </div>
       <div className="flex flex-wrap gap-2">
-        {(["keep", "use", "director", "readers"] as const).map((action) => {
+        {(["keep", "use", "director", "readers", "redo"] as const).map((action) => {
           const Icon = ICON[action];
           return (
             <Button key={action} type="button" size="sm" variant="outline" data-bulk-action={action} className="h-auto min-h-9 whitespace-normal text-left" disabled={busy || selectedCount === 0} onClick={() => onAsk(action)}>
@@ -116,7 +116,7 @@ export function SynopsisBulkBar({ shown, selectedCount, allShownSelected, onSele
           )}
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" data-bulk-confirm="" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy || plan.run.length === 0} onClick={onConfirm}>
-              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}{t("compare.bulk.confirm")}
+              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}{t(plan.action === "redo" ? "compare.bulk.confirmRedo" : "compare.bulk.confirm")}
             </Button>
             <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy} onClick={onCancel}>{t("compare.bulk.cancel")}</Button>
           </div>

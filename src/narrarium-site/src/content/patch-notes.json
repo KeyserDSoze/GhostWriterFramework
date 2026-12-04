@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.168.17",
+    "date": "2026-12-04",
+    "en": {
+      "title": "Redo the loop on the drafts of the Synopsis",
+      "summary": "In the Studio, a draft of the Synopsis can be made again by a quick round of the loop that made it, with its settings in view and editable.",
+      "changes": [
+        "Studio › Drafts of the Synopsis: every draft that can be redone has a «Redo the loop» button, and the bar of the selected drafts has «Redo the loop for the selected». It opens the launcher with «Last loop» at the top: the participants, the vote to reach, the objective, the limits and the way the loop ended, taken from the loop that made the newest draft, with one round. Every setting can be changed before you start.",
+        "The new loop starts from the entry as it is now, as an independent attempt, and reads the description of the book, the whole Synopsis (the neighbours of the chapter in full), the Bible's decisions, the canon, the memory and your instructions as they are now. It applies nothing: each chapter gets a new draft, shown next to the earlier ones, when its loop ends.",
+        "For several chapters the loops run one after the other, each on the Synopsis as it is at that moment. The summary before the dialog says how many chapters it redoes and which drafts it leaves out and why (deleting or moving an entry, an entry that does not exist yet, a second draft of the same chapter), and the dialog shows the estimate of calls and cost for all the chapters before you confirm. When the runs start, a notice in the panel says which chapters are being redone."
+      ]
+    },
+    "it": {
+      "title": "Rifai il giro sulle bozze della Sinossi",
+      "summary": "Nello Studio una bozza della Sinossi può essere rifatta da un giro veloce del ciclo che l'ha fatta, con le sue impostazioni in vista e modificabili.",
+      "changes": [
+        "Studio › Bozze della Sinossi: ogni bozza che si può rifare ha un pulsante «Rifai il giro», e la barra delle bozze selezionate ha «Rifai il giro per le selezionate». Apre il lanciatore con «Ultimo giro» in alto: i partecipanti, il voto da raggiungere, l'obiettivo, i limiti e il modo in cui il ciclo è finito, presi dal ciclo che ha fatto la bozza più recente, con un solo round. Ogni impostazione si può cambiare prima di avviare.",
+        "Il nuovo ciclo parte dalla voce com'è adesso, come un tentativo indipendente, e legge la descrizione del libro, tutta la Sinossi (i capitoli vicini per intero), le decisioni della Bibbia, il canone, la memoria e le tue istruzioni così come sono adesso. Non applica nulla: ogni capitolo riceve una nuova bozza, mostrata accanto alle precedenti, quando il suo giro finisce.",
+        "Per più capitoli i giri vanno uno dopo l'altro, ognuno sulla Sinossi com'è in quel momento. Il riepilogo prima del dialogo dice quanti capitoli rifà e quali bozze lascia fuori e perché (elimina o sposta una voce, una voce che non esiste ancora, una seconda bozza dello stesso capitolo), e il dialogo mostra la stima di chiamate e costo per tutti i capitoli prima che tu confermi. Quando i giri partono, un avviso nel pannello dice quali capitoli vengono rifatti."
+      ]
+    }
+  },
+  {
     "version": "0.168.16",
     "date": "2026-12-04",
     "en": {

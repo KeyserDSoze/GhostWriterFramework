@@ -15,6 +15,7 @@ import {
   type EditorialMode,
   type EditorialPresetId,
   type EditorialRoundMode,
+  type EditorialRunConfig,
   type EditorialRunRequest,
   type EditorialScope,
   type OutlineChapterEntry,
@@ -247,6 +248,51 @@ export function initialRunForm(context: EditorialFormContext, preset: EditorialP
     auditors: [],
     annotations: false,
     feedback: [],
+  };
+}
+
+/**
+ * The form of a run that already ran, from the configuration its file keeps (the inverse of `requestOf`): what the run was asked, said again in the fields of the launcher, so that
+ * the author sees it and changes what she wants. A voice or a reader the book no longer offers is left out (the others stay); the vote is left empty when it is the engine's default.
+ */
+export function formOfConfig(config: EditorialRunConfig, context: EditorialFormContext): EditorialRunForm {
+  const base = initialRunForm(context, config.preset);
+  const voices = (family: TeamFamily, asked: readonly string[]): string[] => {
+    const offered = teamChoices(config.preset, context, family).offered;
+    return asked.flatMap((value) => {
+      const profile = offered.find((candidate) => teamRef(candidate) === value || candidate.id === value || candidate.slug === value);
+      return profile ? [teamRef(profile)] : [];
+    });
+  };
+  const offeredSlugs = new Set(offeredReaders(context.readers).map((reader) => reader.slug));
+  const { config: defaults } = resolveEditorialConfig({ request: { preset: config.preset, scope: { kind: "book", ref: "book:self", label: "" } }, runId: PREVIEW_RUN_ID, now: DEFAULTS_AT, createdBy: "author" });
+  const chapter = config.scope.kind === "chapter" ? /^chapter:(\d+)$/.exec(config.scope.ref)?.[1] : undefined;
+  const research = config.research;
+  return {
+    ...base,
+    mode: config.mode,
+    ...(chapter ? { scopeKind: "chapter" as const, chapter } : {}),
+    objective: config.objective,
+    rounds: String(config.rounds.count),
+    roundMode: config.rounds.mode,
+    forceFinalDecision: config.rounds.forceFinalDecision,
+    readerRounds: config.rounds.readerRounds === undefined ? "" : String(config.rounds.readerRounds),
+    provocateurs: voices("provocateur", config.participants.provocateurs),
+    guardians: voices("guardian", config.participants.guardians),
+    guardianDialogue: config.participants.guardianDialogue === true,
+    readers: config.participants.readers.filter((slug) => offeredSlugs.has(slug)),
+    readerIdeaReview: config.participants.readerIdeaReview,
+    researcher: config.participants.researcher === true,
+    researchMax: String(research.maxRequests),
+    researchDepth: research.depth,
+    apply: config.apply,
+    maxCalls: String(config.limits.maxCalls),
+    maxCost: config.limits.maxCost === undefined ? "" : String(config.limits.maxCost),
+    targetScore: config.targets.score === defaults.targets.score ? "" : String(config.targets.score),
+    criteriaTargets: Object.fromEntries(Object.entries(config.targets.criteria ?? {}).map(([criterion, value]) => [criterion, String(value)])),
+    auditors: [...(config.participants.auditors ?? [])],
+    annotations: config.inputs?.annotations === true,
+    feedback: (config.inputs?.feedback ?? []).map((item, index): EditorialFeedbackForm => ({ key: `fb-${index + 1}`, source: item.source, name: item.name ?? "", text: item.text, quote: item.quote ?? "", protect: item.protect === true })),
   };
 }
 

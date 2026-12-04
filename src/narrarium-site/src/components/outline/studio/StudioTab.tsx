@@ -74,7 +74,7 @@ export function StudioTab({ book, branch, structure, source, state: fileState, e
           <PendingDraftsSummary book={book} branch={branch} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} />
         </Suspense>
         <Suspense fallback={null}>
-          <SynopsisDraftsCompare book={book} branch={branch} source={source} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} onChanged={studioChanged} />
+          <SynopsisDraftsCompare book={book} branch={branch} source={source} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} written={editorialChapters} onChanged={studioChanged} />
         </Suspense>
       </div>
 

@@ -204,6 +204,7 @@ export default {
         director: "Chosen by the Director",
         merge: "Combined",
         restore: "Restored",
+        set_aside: "Set aside",
       },
       who: {
         author: "you",
@@ -229,6 +230,7 @@ export default {
         use: "Use the valid drafts for the selected",
         director: "Let the Director choose for the selected",
         readers: "Ask the readers about the selected",
+        redo: "Redo the loop for the selected",
       },
       summary: {
         keep_one: "{{count}} draft will keep its current entry.",
@@ -239,7 +241,10 @@ export default {
         director_other: "The Director will read {{count}} drafts and recommend a choice for each; nothing is applied until you say so.",
         readers_one: "The readers will read {{count}} draft next to its current entry, each on their own and without knowing which is which. Nothing in the Synopsis changes.",
         readers_other: "The readers will read {{count}} drafts, each next to its current entry, each reader on their own and without knowing which is which. Nothing in the Synopsis changes.",
+        redo_one: "The loop will be redone for {{count}} chapter, with the settings of the loop that made the newest draft: you choose them next. Each chapter gets a new draft next to the earlier ones; nothing is applied.",
+        redo_other: "The loop will be redone for {{count}} chapters, one after the other, with the settings of the loop that made the newest draft: you choose them next. Each chapter gets a new draft next to the earlier ones; nothing is applied.",
       },
+      confirmRedo: "Choose the settings",
       readersCalls: "Up to {{count}} AI calls: one for each reader of the panel, up to {{readers}} readers for each draft.",
       calls_one: "{{count}} AI call.",
       calls_other: "{{count}} AI calls, one per draft.",
@@ -257,7 +262,7 @@ export default {
         confirm: "it deletes or moves an entry: confirm it on its own",
         sameChapter: "another draft of the same chapter is in this choice",
         noText: "it deletes or moves an entry: there is no text to read",
-        noEntry: "there is no current entry to read it against",
+        noEntry: "there is no current entry for it: nothing to read it against or to redo the loop on",
       },
       confirm: "Confirm",
       cancel: "Cancel",
@@ -275,6 +280,17 @@ export default {
       readersDetail: "{{draft}} prefer the draft, {{current}} the current entry, {{tie}} undecided",
       applyDirector_one: "Apply the Director's choice for {{count}} draft",
       applyDirector_other: "Apply the Director's choices for {{count}} drafts",
+    },
+    redo: {
+      chapterList_one: "chapter {{numbers}}",
+      chapterList_other: "chapters {{numbers}}",
+      bookTarget: "the description of the book",
+      and: "and",
+      banner: {
+        title: "Redoing the loop for {{chapters}}.",
+        body: "The autopilot carries the loops out one after the other. Each new draft appears in this list, next to the earlier ones, when its loop ends; nothing is applied until you choose.",
+        dismiss: "Dismiss",
+      },
     },
     prose: {
       title: "Proposals for this chapter wait for your choice",

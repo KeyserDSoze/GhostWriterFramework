@@ -13,6 +13,7 @@ import {
   readBookSagaLink,
   readCandidateFile,
   readEditorialRun,
+  resolveEditorialConfig,
   resumeEditorialRun,
   runStatePath,
   type AuditorProfile,
@@ -131,6 +132,11 @@ export async function loadEditorialRuns(book: BookEntry, branch: string): Promis
 
 /** Asks the autopilot to carry out a run that is in the book (one phase per step, until the run is over). */
 export async function continueEditorialRun(book: BookEntry, runId: string): Promise<{ error?: EditorialActionError }> {
+  return continueEditorialRuns(book, [runId]);
+}
+
+/** Asks the autopilot to carry out several runs that are in the book, one after the other in this order (each phase a step, each run until it is over). */
+export async function continueEditorialRuns(book: BookEntry, runIds: readonly string[]): Promise<{ error?: EditorialActionError }> {
   let runtime: Awaited<ReturnType<typeof loadAutopilotRuntime>>;
   try {
     runtime = await loadAutopilotRuntime();
@@ -138,11 +144,44 @@ export async function continueEditorialRun(book: BookEntry, runId: string): Prom
     return { error: editorialErrorOf(error) };
   }
   try {
-    await runtime.start(book.id, { editorial: { runs: [runId] } });
+    await runtime.start(book.id, { editorial: { runs: [...runIds] } });
     return {};
   } catch (error) {
     return { error: { kind: "refused", detail: runtime.describeError(error) } };
   }
+}
+
+export interface StartedEditorialRuns {
+  /** The runs, once they are written in the book, in the order they will be carried out (a refused start leaves them there, to be continued later). */
+  runIds: string[];
+  /** What the engine refused in a request: nothing was written. */
+  problems: string[];
+  error?: EditorialActionError;
+}
+
+/**
+ * Creates one run for each request (all checked by the engine before the first is written) and asks the autopilot, once, to carry them out one after the other: «Redo the loop» of
+ * several chapters. A start the autopilot refuses leaves the runs in the book, and the error says why.
+ */
+export async function startEditorialRuns(input: { book: BookEntry; branch: string; requests: readonly EditorialRunRequest[]; now?: () => Date }): Promise<StartedEditorialRuns> {
+  if (!input.requests.length) return { runIds: [], problems: [] };
+  const now = input.now ?? (() => new Date());
+  const problems = input.requests.flatMap((request) => resolveEditorialConfig({ request, runId: "run-preview0", now: now().toISOString(), createdBy: "author" }).problems);
+  if (problems.length) return { runIds: [], problems: [...new Set(problems)] };
+  const store = createBrowserBookStore(input.book, input.branch);
+  const runIds: string[] = [];
+  for (const request of input.requests) {
+    try {
+      // The author's account profiles go with each run (recorded in it), so that what the launcher listed is what runs, here or on a personal server (B36).
+      const created = await createEditorialRun({ store, now }, request, { createdBy: "author", teamAccount: accountTeamOf(useSettingsStore.getState().settings) });
+      if (!created.state) return { runIds, problems: created.problems };
+      runIds.push(created.state.config.runId);
+    } catch (error) {
+      return { runIds, problems: [], error: editorialErrorOf(error) };
+    }
+  }
+  const started = await continueEditorialRuns(input.book, runIds);
+  return { runIds, problems: [], ...(started.error ? { error: started.error } : {}) };
 }
 
 /**

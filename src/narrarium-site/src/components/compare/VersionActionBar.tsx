@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Clapperboard, GitMerge, Loader2, Undo2, Users, Wand2, type LucideIcon } from "lucide-react";
+import { Check, Clapperboard, GitMerge, Loader2, Repeat, Undo2, Users, Wand2, type LucideIcon } from "lucide-react";
 import type { VersionLevel, VersionRef } from "narrarium-engine";
 import "@/i18n/versionActions";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
  * actions are on, why one is off, and which one is being carried out.
  */
 
-export const VERSION_ACTION_IDS = ["keep", "use", "director", "readers", "regenerate", "merge"] as const;
+export const VERSION_ACTION_IDS = ["keep", "use", "director", "readers", "regenerate", "merge", "redo"] as const;
 export type VersionActionId = (typeof VERSION_ACTION_IDS)[number];
 
 /** Whether an action is offered, and why it is off. */
@@ -60,6 +60,8 @@ export interface VersionActionBarProps {
   onReaders: () => void;
   onRegenerate: (prompt: string) => void;
   onMerge: (ask: VersionMergeAsk) => void;
+  /** «Redo the loop»: offered only by the hosts that can (the Synopsis); the button is not there without it. */
+  onRedo?: () => void;
   /** The versions A can be (default: only the current version); the first is the default. */
   mergeWith?: readonly VersionMergeOption[];
   /** Offer the Brainstormer's ideas in the merge form (the Design and Brainstorming). */
@@ -72,7 +74,7 @@ export interface VersionActionBarProps {
   labels?: Partial<Record<VersionActionId, string>>;
 }
 
-const ICONS: Record<VersionActionId, LucideIcon> = { keep: Undo2, use: Check, director: Clapperboard, readers: Users, regenerate: Wand2, merge: GitMerge };
+const ICONS: Record<VersionActionId, LucideIcon> = { keep: Undo2, use: Check, director: Clapperboard, readers: Users, regenerate: Wand2, merge: GitMerge, redo: Repeat };
 const CURRENT: VersionRef = { kind: "current" };
 
 /** Moves the focus among the buttons of a toolbar (arrows, Home, End): the WAI-ARIA toolbar pattern. */
@@ -127,6 +129,9 @@ export function VersionActionBar(props: VersionActionBarProps) {
       case "readers":
         props.onReaders();
         break;
+      case "redo":
+        props.onRedo?.();
+        break;
       default:
         setTried(false);
         setOpen((current) => (current === action ? null : action));
@@ -161,7 +166,7 @@ export function VersionActionBar(props: VersionActionBarProps) {
     close();
   };
 
-  const visible = VERSION_ACTION_IDS.filter((action) => !stateOf(action).hidden);
+  const visible = VERSION_ACTION_IDS.filter((action) => !stateOf(action).hidden && (action !== "redo" || props.onRedo));
   const reasonOf = (action: VersionActionId): string | null => {
     const value = stateOf(action).disabled;
     return typeof value === "string" && value.trim() ? value : null;

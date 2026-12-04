@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { GitCompareArrows, Loader2, RefreshCw } from "lucide-react";
+import { GitCompareArrows, Loader2, RefreshCw, Repeat, X } from "lucide-react";
 import { BookConflictError, EditorialVersionError, decisionConflictText, loadVersionComparisons, recordAppliedChangeSet, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type PendingVersionOperation, type VersionComparisonRecord, type VersionMergeResult, type VersionMergeStep } from "narrarium-engine";
 import "@/i18n/compare";
 import "@/i18n/versionActions";
@@ -10,6 +10,8 @@ import { SynopsisDraftCard, type CardOutcome } from "@/components/compare/Synops
 import type { DirectorPanelState } from "@/components/compare/DirectorRecommendation";
 import type { VersionActionId, VersionMergeAsk, VersionMergeOption } from "@/components/compare/VersionActionBar";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
+import type { EditorialWrittenChapter } from "@/editorial/chapters";
+import { lastLoopOf, redoTargetOf, type LastLoop, type RedoTarget } from "@/editorial/redoLoop";
 import { formatDateTime } from "@/autopilot/format";
 import { askDirectorVersionChoice, type DirectorAsk } from "@/compare/directorChoice";
 import { versionUnitInstructions } from "@/narrarium/unitInstructions";
@@ -37,6 +39,8 @@ import type { OutlineSource } from "@/outline/outlineSource";
 import { useSettingsStore } from "@/store/settingsStore";
 import type { BookEntry } from "@/types/settings";
 
+const RedoLoopHost = lazy(() => import("@/components/compare/RedoLoopHost"));
+
 export interface SynopsisDraftsCompareProps {
   book: BookEntry;
   /** The working branch of the book (the source already reads it: kept for the hosts that pass it). */
@@ -53,6 +57,8 @@ export interface SynopsisDraftsCompareProps {
   versionsHref?: string;
   /** The id of the section, for the links to it (`PendingDraftsSummary`). */
   id?: string;
+  /** The written chapters of the book, for the launcher «Redo the loop» opens (what it estimates); default: none. */
+  written?: readonly EditorialWrittenChapter[];
 }
 
 const FILTER = { all: "compare.filter.all", toChoose: "compare.filter.toChoose", adopted: "compare.filter.adopted", kept: "compare.filter.kept", stale: "compare.filter.stale" } as const;
@@ -87,7 +93,7 @@ async function asChangeSet(source: OutlineSource, changes: BookFileChange[], tit
   return recordAppliedChangeSet({ read }, changes, { title, reason: reason ?? title, by, now: new Date(), draftRefs: candidates });
 }
 
-export default function SynopsisDraftsCompare({ book, branch, source, refreshKey, language = "en", onChanged, versionsHref, id = "synopsis-drafts" }: SynopsisDraftsCompareProps) {
+export default function SynopsisDraftsCompare({ book, branch, source, refreshKey, language = "en", onChanged, versionsHref, id = "synopsis-drafts", written = [] }: SynopsisDraftsCompareProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const settings = useSettingsStore((state) => state.settings);
@@ -111,6 +117,10 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   // The operations of the Synopsis that stopped half-way (a merge, a regeneration, a reading), listed on the draft they are about, with «Continue».
   const [pending, setPending] = useState<PendingVersionOperation[]>([]);
   const [continuing, setContinuing] = useState<string | null>(null);
+  // «Redo the loop»: what it is redone for and the loop that made the newest of the drafts (the dialog opens with its settings), and what was started.
+  const [redo, setRedo] = useState<{ targets: RedoTarget[]; last: LastLoop | null } | null>(null);
+  const [redoOpen, setRedoOpen] = useState(false);
+  const [redoJob, setRedoJob] = useState<{ targets: readonly RedoTarget[]; runIds: readonly string[] } | null>(null);
   const store = useMemo(() => (source ? source.store ?? createBrowserBookStore(book, branch) : null), [source, book, branch]);
   const host = useMemo<VersionActionsHost | null>(() => (store ? { book, branch, store, language } : null), [store, book, branch, language]);
 
@@ -346,6 +356,29 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       .map((other) => ({ ref: { kind: "candidate" as const, id: other.candidate.id }, label: `${t("compare.version.draft")} · ${formatDateTime(other.candidate.created_at)} · ${other.candidate.title || other.candidate.id}` })),
   ];
 
+  // ─── «Redo the loop» ──────────────────────────────────────────────────────
+
+  /** Opens the launcher for the chapters of these drafts (one run each, a chapter once), with the settings of the loop that made the newest of them. */
+  const openRedo = async (items: readonly SynopsisDraftItem[]) => {
+    const targets: RedoTarget[] = [];
+    for (const item of items) {
+      const target = redoTargetOf(item.candidate);
+      if (target && !targets.some((other) => other.kind === target.kind && (other.kind === "book" || (target.kind === "entry" && other.number === target.number)))) targets.push(target);
+    }
+    if (!targets.length) return;
+    // The description of the book first, then the chapters in order.
+    targets.sort((left, right) => (left.kind === "book" ? -1 : right.kind === "book" ? 1 : left.number - right.number));
+    const newest = [...items].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at))[0];
+    const last = store ? await lastLoopOf(store, newest.candidate) : null;
+    setRedo({ targets, last });
+    setRedoOpen(true);
+  };
+  const redoWords = (targets: readonly RedoTarget[]): string => {
+    const numbers = targets.flatMap((target) => (target.kind === "entry" ? [target.number] : [])).sort((left, right) => left - right);
+    const parts = [...(numbers.length ? [t("compare.redo.chapterList", { count: numbers.length, numbers: numbers.join(", ") })] : []), ...(targets.some((target) => target.kind === "book") ? [t("compare.redo.bookTarget")] : [])];
+    return parts.join(` ${t("compare.redo.and")} `);
+  };
+
   // ─── Several at once ──────────────────────────────────────────────────────
 
   const askBulk = (action: BulkAction) => {
@@ -360,6 +393,11 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     if (!source || !view || !plan || busy) return;
     const current = plan;
     setPlan(null);
+    // «Redo the loop» is set up in the launcher: nothing is asked or written here.
+    if (current.action === "redo") {
+      void openRedo(current.run);
+      return;
+    }
     setBusy("bulk");
     const skipped = skippedResults(current);
     let wrote = false;
@@ -520,6 +558,34 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         <GitCompareArrows className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t("compare.synopsis.title")}
       </h2>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("compare.synopsis.intro")}</p>
+      {redoJob && (
+        <div role="status" data-redo-banner="" className="flex flex-col gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-1 text-sm">
+            <p className="flex items-center gap-2 font-medium"><Repeat className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{t("compare.redo.banner.title", { chapters: redoWords(redoJob.targets) })}</p>
+            <p className="text-muted-foreground">{t("compare.redo.banner.body")}</p>
+          </div>
+          <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 shrink-0 whitespace-normal text-left" onClick={() => setRedoJob(null)}><X aria-hidden="true" />{t("compare.redo.banner.dismiss")}</Button>
+        </div>
+      )}
+      {redo && (
+        <Suspense fallback={null}>
+          <RedoLoopHost
+            open={redoOpen}
+            onOpenChange={setRedoOpen}
+            book={book}
+            branch={branch}
+            language={language}
+            entries={view?.outline.chapters ?? []}
+            chapters={written}
+            targets={redo.targets}
+            last={redo.last}
+            onStarted={(info) => {
+              setRedoJob({ targets: info.targets, runIds: info.runIds });
+              onChanged?.();
+            }}
+          />
+        </Suspense>
+      )}
       {status === "loading" && !view && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("compare.synopsis.loading")}</p>
       )}
@@ -599,6 +665,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
                         onMerge={(ask) => merge(item, ask)}
                         onRegenerate={(prompt) => regenerate(item, prompt)}
                         onReaders={() => askReaders(item)}
+                        onRedo={() => void openRedo([item])}
                         mergeWith={mergeWithOf(item, all.filter((other) => other.candidate.id !== item.candidate.id))}
                         versionBusy={versionBusy[item.candidate.id] ?? null}
                         progress={progress[item.candidate.id] ?? null}
