@@ -33,10 +33,15 @@ export const EDITORIAL_MAX_ROUNDS = 10;
 export const EDITORIAL_MAX_CALLS = 5000;
 export const EDITORIAL_MAX_CONCURRENCY = 8;
 export const EDITORIAL_MAX_RETRIES = 3;
-export const EDITORIAL_MAX_PROVOCATEURS = 8;
-export const EDITORIAL_MAX_GUARDIANS = 8;
-export const EDITORIAL_MAX_READERS = 12;
-export const EDITORIAL_MAX_AUDITORS = 24;
+/**
+ * How many agents of one kind a run may name. These are sanity bounds for a request that comes from anywhere (the app, the MCP, a saga's settings), not a technical limit: what a run
+ * costs is held by the call and cost limits and shown by the estimate. They are never tighter than what the engine ships (every built-in voice, persona and auditor, and room for
+ * the ones a book adds); a test holds that.
+ */
+export const EDITORIAL_MAX_PROVOCATEURS = 16;
+export const EDITORIAL_MAX_GUARDIANS = 16;
+export const EDITORIAL_MAX_READERS = 40;
+export const EDITORIAL_MAX_AUDITORS = 40;
 export const EDITORIAL_MAX_RESEARCH = 10;
 export const EDITORIAL_OBJECTIVE_MAX_CHARS = 4000;
 /** Targets of the criteria a run may have, and the length of a criterion's key. */

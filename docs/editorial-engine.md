@@ -76,12 +76,12 @@ The configuration of a run is resolved from layers: the engine's defaults, then 
 | `rounds.readerRounds`: the first rounds in which the readers read | every round | 0–10 |
 | `participants.brainstormer` | `brainstormer:main` when the preset designs | a Brainstormer profile id |
 | `participants.ghostwriter` | none | a ghostwriter slug. The run's prose is written by the Ghostwriter it names, when that profile exists; otherwise by the one the scene, the chapter or the book selects, as for any writing. |
-| `participants.provocateurs` | `devils-advocate`, `cliche-hunter` when the preset calls Provocateurs | at most 8 |
-| `participants.guardians` | `authors-advocate`, `weaver` when the preset calls Guardians | at most 8 |
+| `participants.provocateurs` | `devils-advocate`, `cliche-hunter` when the preset calls Provocateurs | at most 16 |
+| `participants.guardians` | `authors-advocate`, `weaver` when the preset calls Guardians | at most 16 |
 | `participants.guardianDialogue`: the Guardians answer the Provocateurs (phase `counter`) | `false` | |
-| `participants.readers` | none | at most 12 |
+| `participants.readers` | none | at most 40 |
 | `participants.readerIdeaReview`: the readers vote on the ideas of the round | `false` | |
-| `participants.auditors` | none | at most 24 |
+| `participants.auditors` | none | at most 40 |
 | `participants.director` | `director:main` | |
 | `participants.researcher`: the Director may ask for research | `false` | |
 | `targets.score`: the score that approves a version | 8 | 1–10 |

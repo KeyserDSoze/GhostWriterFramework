@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.168.20",
+    "date": "2026-12-05",
+    "en": {
+      "title": "A run can name all the Provocateurs and readers; the limit says which list it is",
+      "summary": "The limits on how many agents of one kind a run may have were tighter than what the app ships, and the message did not say which list was too long.",
+      "changes": [
+        "Editorial run launcher: you can now choose every built-in Provocateur (there are 9, the limit was 8) and every simulated reader (there are 28, the limit was 12). The limits are now 16 Provocateurs, 16 Guardians, 40 readers and 40 auditors: they only guard against a runaway request, while what a run costs is held by the call and cost limits and shown by the estimate before you start.",
+        "When a list is still too long, the message names it («Too many participants among the Provocateurs (17): at most 16»), instead of «participants of one kind».",
+        "The same limits apply to a run started through the MCP of the personal server (engine 0.1.67, server 0.1.55)."
+      ]
+    },
+    "it": {
+      "title": "Un giro può avere tutti i Provocatori e tutti i lettori; il limite dice di quale elenco parla",
+      "summary": "I limiti su quanti agenti dello stesso tipo può avere un giro erano più stretti di ciò che l'app fornisce, e il messaggio non diceva quale elenco era troppo lungo.",
+      "changes": [
+        "Lanciatore dei giri editoriali: ora puoi scegliere tutti i Provocatori di serie (sono 9, il limite era 8) e tutti i lettori simulati (sono 28, il limite era 12). I limiti ora sono 16 Provocatori, 16 Guardiani, 40 lettori e 40 auditor: servono solo a fermare una richiesta fuori controllo, mentre quanto costa un giro lo tengono i limiti di chiamate e di costo e lo mostra la stima prima di avviare.",
+        "Quando un elenco è ancora troppo lungo, il messaggio lo nomina («Troppi partecipanti tra i Provocatori (17): al massimo 16»), invece di «partecipanti dello stesso tipo».",
+        "Gli stessi limiti valgono per un giro avviato dall'MCP del server personale (motore 0.1.67, server 0.1.55)."
+      ]
+    }
+  },
+  {
     "version": "0.168.19",
     "date": "2026-12-04",
     "en": {

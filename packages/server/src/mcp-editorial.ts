@@ -121,8 +121,14 @@ const editorialRun: McpTool = {
   },
 };
 
-/** Auditors a run started through the MCP may name. */
-export const EDITORIAL_START_MAX_AUDITORS = 12;
+/**
+ * How many agents of one kind a run started through the MCP may name. The same numbers as the engine's limits (`EDITORIAL_MAX_*`, which the engine checks again): written here
+ * because the engine an installed server runs with may be older than this server, and a constant it does not export is `undefined`.
+ */
+export const EDITORIAL_START_MAX_PROVOCATEURS = 16;
+export const EDITORIAL_START_MAX_GUARDIANS = 16;
+export const EDITORIAL_START_MAX_READERS = 40;
+export const EDITORIAL_START_MAX_AUDITORS = 40;
 
 type FeedbackItem = NonNullable<NonNullable<EditorialRunRequest["inputs"]>["feedback"]>[number];
 
@@ -172,11 +178,11 @@ const editorialStart: McpTool = {
     rounds: integer("How many rounds (default the preset's).", 1, 10),
     exact: boolean("true: exactly that many rounds; false (default): at most, stopping at the Director's approval."),
     forceFinalDecision: boolean("In the last round the Director decides every proposal and the final version is made and validated inside that round."),
-    provocateurs: list("The Provocateurs that take part, by id or slug (list_team lists them; `devils-advocate`, `provocateur:custom:<key>`): each a call of its own.", string("An id or a slug."), 8),
-    guardians: list("The Guardians that take part, by id or slug (`authors-advocate`, `weaver` — the Plot weaver —, `guardian:custom:<key>`): each a call of its own; they defend what works and contest what makes it worse, they are not auditors.", string("An id or a slug."), 8),
+    provocateurs: list("The Provocateurs that take part, by id or slug (list_team lists them; `devils-advocate`, `provocateur:custom:<key>`): each a call of its own.", string("An id or a slug."), EDITORIAL_START_MAX_PROVOCATEURS),
+    guardians: list("The Guardians that take part, by id or slug (`authors-advocate`, `weaver` — the Plot weaver —, `guardian:custom:<key>`): each a call of its own; they defend what works and contest what makes it worse, they are not auditors.", string("An id or a slug."), EDITORIAL_START_MAX_GUARDIANS),
     guardianDialogue: boolean("The Guardians answer the Provocateurs: they are asked after them in each round, with their proposals and the previous version."),
-    sentinels: list("Deprecated: read as `guardians`.", string("A slug."), 8),
-    readers: list("Slugs of the simulated readers.", string("A slug."), 12),
+    sentinels: list("Deprecated: read as `guardians`.", string("A slug."), EDITORIAL_START_MAX_GUARDIANS),
+    readers: list("Slugs of the simulated readers.", string("A slug."), EDITORIAL_START_MAX_READERS),
     weaver: boolean("Deprecated: true adds the Guardian «Plot weaver» (`weaver`) to `guardians`."),
     auditors: list("The auditors that take part, by id (`auditor:show-dont-tell`, `auditor:custom:<slug>`, `auditor:evaluation-style:<slug>`): each checks the versions with its own mandate.", string("The id of an auditor.", { minLength: 1, maxLength: 120 }), EDITORIAL_START_MAX_AUDITORS),
     annotations: boolean("Work from the author's open notes on the chapter (the notes made reading it)."),

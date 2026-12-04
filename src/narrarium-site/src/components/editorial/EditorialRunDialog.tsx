@@ -351,7 +351,8 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const request = useMemo(() => requestOf(previewForm, context, labeler), [previewForm, context, labeler]);
   const resolved = useMemo(() => resolveEditorialConfig({ request, runId: PREVIEW_RUN_ID, now: previewAt, createdBy: "author", ...(language ? { defaultLanguage: language } : {}) }), [request, previewAt, language]);
   const problems = useMemo(() => resolved.problems.map(classifyProblem), [resolved]);
-  const problemWords = (problem: ReturnType<typeof classifyProblem>) => t(`editorialRuns.problems.${problem.key}`, problem.values);
+  // A problem of a list of participants says which list it is (the Provocateurs, the readers…), not only that there are too many.
+  const problemWords = (problem: ReturnType<typeof classifyProblem>) => t(`editorialRuns.problems.${problem.key}`, typeof problem.values.kind === "string" ? { ...problem.values, kind: t(`editorialRuns.problems.kinds.${problem.values.kind}`, { defaultValue: problem.values.kind }) } : problem.values);
   const problemOf = (field: EditorialFormField): string | null => {
     const texts = problems.filter((problem) => problem.field === field && problem.item === undefined).map(problemWords);
     return texts.length ? texts.join(" ") : null;

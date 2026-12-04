@@ -509,7 +509,7 @@ const PROBLEMS: ReadonlyArray<{ pattern: RegExp; field: EditorialFormField; key:
   { pattern: /^rounds\.count must be a whole number from (\d+) to (\d+)$/, field: "rounds", key: "rounds", values: (match) => ({ min: Number(match[1]), max: Number(match[2]) }) },
   { pattern: /^rounds\.mode must be/, field: "rounds", key: "roundMode" },
   { pattern: /^rounds\.readerRounds must be a whole number from (\d+) to (\d+)$/, field: "readerRounds", key: "readerRounds", values: (match) => ({ min: Number(match[1]), max: Number(match[2]) }) },
-  { pattern: /^participants\.\w+ lists (\d+) participants: at most (\d+)$/, field: "participants", key: "tooMany", values: (match) => ({ count: Number(match[1]), max: Number(match[2]) }) },
+  { pattern: /^participants\.(\w+) lists (\d+) participants: at most (\d+)$/, field: "participants", key: "tooMany", values: (match) => ({ kind: match[1], count: Number(match[2]), max: Number(match[3]) }) },
   { pattern: /^participants\.\w+ has an invalid id «(.*)»$/, field: "participants", key: "invalidId", values: (match) => ({ id: match[1] }) },
   { pattern: /^participants\.\w+ «(.*)» is not a/, field: "participants", key: "profile", values: (match) => ({ id: match[1] }) },
   { pattern: /^apply must be/, field: "apply", key: "apply" },
