@@ -46,7 +46,7 @@ import { applyFrozenDecision, authorHeldChapters, campaignGoesOn, frozenAnswerAc
 import { mergeCampaign, resumeCampaign } from "./campaign.js";
 import { outlinePlanStatus } from "./outline-check.js";
 import { chaptersWrittenByAutopilot } from "./chapter-state.js";
-import { DEFAULT_PLAN_CHAPTERS, editorialAwaitingChange, outlinePlaceholderChanges, overviewApplied, overviewRequest, readEditorialStart } from "./editorial-runs.js";
+import { DEFAULT_PLAN_CHAPTERS, editorialAwaitingChange, editorialUnitOfScope, type AutopilotEditorialUnit, outlinePlaceholderChanges, overviewApplied, overviewRequest, readEditorialStart } from "./editorial-runs.js";
 import { environmentSelectionPending } from "./environment-runs.js";
 import { isEditorialRunId, runStatePath } from "../editorial/run-store.js";
 import { prepareEditorialRun, readEditorialRunFromStore } from "../editorial/driver.js";
@@ -1091,7 +1091,7 @@ export class AutopilotRun {
 
   /** The summary of a state as this run says it: with the pause that waits, its limits, where the book is published, and the newest heartbeat it saved. */
   private summarize(state: AutopilotState): AutopilotStateSummary {
-    const summary = summarizeAutopilotState(state, { ...this.runtime(), defaultPublish: this.defaultPublish });
+    const summary = summarizeAutopilotState(state, { ...this.runtime(), defaultPublish: this.defaultPublish, activity: this.current });
     const beat = this.savedHeartbeatAt;
     if (!beat || summary.runner?.runId !== this.runId || !(Date.parse(beat) > Date.parse(summary.runner.heartbeatAt))) return summary;
     return { ...summary, runner: { ...summary.runner, heartbeatAt: beat } };
@@ -1311,8 +1311,11 @@ export class AutopilotRun {
     } catch (error) {
       throw new AutopilotStartError("invalid_request", error instanceof Error ? error.message : String(error));
     }
+    const queue: AutopilotEditorialUnit[] = [];
     for (const runId of editorialStart?.runs ?? []) {
       if (!(await store.read(runStatePath(runId)))) throw new AutopilotStartError("invalid_request", `There is no editorial run ${runId} in the book.`);
+      const read = await readEditorialRunFromStore(store, runId).catch(() => null);
+      if (read?.state.config.scope) queue.push(editorialUnitOfScope(runId, read.state.config.scope, read.state.config.preset));
     }
     const stored = await readStoredAutopilot(store);
     assertStoredStateReadable(stored);
@@ -1359,7 +1362,7 @@ export class AutopilotRun {
     const startChanges: BookFileChange[] = [];
     // The editorial runs: asked now, they are the run; left by a start that was cut short, they are finished by this start; a start after they are over takes
     // their record away.
-    if (editorialStart) next = { ...next, editorial: { runs: editorialStart.runs, done: [], purpose: editorialStart.purpose, startedAt, cursor: 0, ...(editorialStart.selection ? { selection: editorialStart.selection } : {}) } };
+    if (editorialStart) next = { ...next, editorial: { runs: editorialStart.runs, done: [], purpose: editorialStart.purpose, startedAt, cursor: 0, ...(queue.length ? { queue } : {}), ...(editorialStart.selection ? { selection: editorialStart.selection } : {}) } };
     else if (next.editorial && !next.editorial.runs.length && !environmentSelectionPending(next.editorial.selection)) {
       next = structuredClone(next);
       delete next.editorial;
@@ -1831,6 +1834,7 @@ export class AutopilotRun {
             ...(extra?.ghostwriter ? { ghostwriter: extra.ghostwriter } : {}),
             ...(extra?.figures ? { figures: extra.figures } : {}),
           }),
+          progressed: () => this.emit({ type: "state", state: this.summarize(working) }),
           evaluationStyle: context.evaluationStyle,
           outline: context.outline,
           decisions: context.decisions,

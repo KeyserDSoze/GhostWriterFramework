@@ -6,7 +6,7 @@ import type { AutopilotActivity } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { QuickCommands } from "@/components/autopilot/QuickCommands";
 import { ProfileProblemsNotice, RunErrorNotice } from "@/components/autopilot/StopNotices";
-import { CampaignChip, FrozenChangesChip, HostChip, ModelAnswering, ProgressBar } from "@/components/autopilot/band/parts";
+import { CampaignChip, FrozenChangesChip, HostChip, ModelAnswering, NowLine, ProgressBar } from "@/components/autopilot/band/parts";
 import { LastDone } from "@/components/autopilot/live/LastDone";
 import { StreamLines } from "@/components/autopilot/live/StreamLines";
 import { DotsStrip } from "@/components/autopilot/progress/ProgressDots";
@@ -22,6 +22,7 @@ import { autopilotLiveHref, autopilotSettingsHref } from "@/autopilot/pageRoute"
 import { useAutopilotStore } from "@/autopilot/store";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
 import { useTextDetail } from "@/autopilot/useLiveText";
+import { runsProgress } from "@/autopilot/whereNow";
 import { useMoney } from "@/costs/useMoney";
 import type { BookEntry } from "@/types/settings";
 import { cn } from "@/lib/utils";
@@ -100,7 +101,8 @@ export const BookCard = memo(function BookCard({ book }: { book: BookEntry }) {
   const failed = !view.snapshot && Boolean(view.error);
   const dots = useProgressDots(book.id, { status: summary?.status });
   const hub = hubState(summary, state);
-  const progress = chapterProgress(summary);
+  const runs = runsProgress(summary);
+  const progress = runs ?? chapterProgress(summary);
   const vote = lastVote(state);
   const step = lastStep(view.snapshot?.activities ?? NO_ACTIVITIES, runningStep, hub === "running" || hub === "retrying");
   const host = book.autopilotHost === "server" ? "server" : "browser";
@@ -120,7 +122,8 @@ export const BookCard = memo(function BookCard({ book }: { book: BookEntry }) {
         <ProgressRing ratio={progress?.ratio ?? null} />
         <div className="min-w-0 flex-1 space-y-1.5">
           <h3 id={titleId} className="break-words font-serif text-lg font-semibold leading-snug">{book.name}</h3>
-          <p className="text-sm text-muted-foreground">{progress ? t("autopilot.hub.progress.chapters", { done: progress.done, count: progress.total }) : t("autopilot.hub.progress.noPlan")}</p>
+          <p className="text-sm text-muted-foreground">{progress ? t(runs ? "autopilot.hub.progress.runs" : "autopilot.hub.progress.chapters", { done: progress.done, count: progress.total }) : t("autopilot.hub.progress.noPlan")}</p>
+          {(hub === "running" || hub === "retrying") && <NowLine summary={summary} />}
           {!pending && !failed && (
             <div className="flex flex-wrap items-center gap-2">
               <HubStatus state={hub} />

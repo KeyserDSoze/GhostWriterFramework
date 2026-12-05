@@ -1,4 +1,5 @@
 import type { AutopilotEditorial } from "./editorial-runs.js";
+import type { AutopilotCurrentUnit, AutopilotUnitProgress } from "./current-unit.js";
 import type { ExistingContentOptions } from "./existing-content.js";
 import type { EnvironmentSelection } from "./environment-runs.js";
 import type { AiRouteStep, AiRoutingBudgetDetail, AiStreamEnd, AiTimeoutPhase, AiUsage } from "../ai/types.js";
@@ -1595,6 +1596,8 @@ export interface AutopilotProgress {
   scenes: number;
   scenesWritten: number;
   words: number;
+  /** The unified counter (`unitProgressOf`): the runs of an editorial queue that ended, or the chapters approved. Absent when there is nothing to count. */
+  unit?: AutopilotUnitProgress;
 }
 
 /** A pause the author asked for that has not happened yet. `now` is not one: it abandons the request in flight and is over at once. */
@@ -1626,6 +1629,8 @@ export interface AutopilotStateSummary {
   phase: AutopilotPhase;
   message: string | null;
   progress: AutopilotProgress;
+  /** Where the run is now: the chapter (and scene) it works on, with the phase of an editorial run. Absent when there is none. */
+  current?: AutopilotCurrentUnit;
   question: DirectorQuestion | null;
   /** The last error with its kind and detail, the state's `errorKind` and `errorDetail` also under the names `kind` and `detail`. */
   lastError: AutopilotLastErrorSummary | null;

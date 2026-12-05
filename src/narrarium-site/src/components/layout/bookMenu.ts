@@ -1,9 +1,9 @@
 import type { ComponentType } from "react";
-import { BookOpen, BookOpenText, Brain, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, FileText, Images, LayoutDashboard, Library, ListTree, Network, PenLine, Plane, Search, ShieldAlert, ShieldCheck, ShieldHalf, SlidersHorizontal, Sparkles, Telescope, Users } from "lucide-react";
+import { BookOpen, BookOpenText, Brain, BrainCircuit, ClipboardCheck, Clapperboard, Download, Feather, FileText, Images, LayoutDashboard, Library, ListChecks, ListTree, Network, PenLine, Plane, Search, ShieldAlert, ShieldCheck, ShieldHalf, SlidersHorizontal, Sparkles, Telescope, Users } from "lucide-react";
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
 
 /**
- * Planning is a group of direct book pages: the Synopsis, its shared Bible and the Studio of the design. `outlineReady: false` leaves it out, as the menu
+ * Planning is a group of direct book pages: the Synopsis, its shared Bible, the Studio of the design and the run presets. `outlineReady: false` leaves it out, as the menu
  * was before these pages existed.
  */
 export const OUTLINE_PAGE_READY = true;
@@ -57,6 +57,7 @@ export function bookMenuGroups(bookId: string, { outlineReady = OUTLINE_PAGE_REA
         { labelKey: "nav.outline", href: `${root}/planning`, icon: ListTree },
         { labelKey: "nav.bible", href: `${root}/planning/bible`, icon: BookOpenText },
         { labelKey: "nav.studio", href: `${root}/planning/studio`, icon: Sparkles },
+        { labelKey: "nav.runPresets", href: `${root}/planning/presets`, icon: ListChecks },
         { labelKey: "nav.network", href: `${root}/planning/network`, icon: Network },
       ],
     }] : []),

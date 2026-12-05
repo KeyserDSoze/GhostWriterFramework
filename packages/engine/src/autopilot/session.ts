@@ -368,6 +368,7 @@ export class AutopilotSession {
       defaultPublish: hostDefaultPublish(this.config.host, this.config.defaultPublish),
       frozenChanges: runtime?.frozenChanges ?? this.frozenCount,
       checkpoint: runtime?.checkpoint ?? this.lastCheckpoint,
+      activity: this.run?.activity ?? null,
     });
     return summary.runner ? { ...summary, runner: this.liveRunner(summary.runner) } : summary;
   }

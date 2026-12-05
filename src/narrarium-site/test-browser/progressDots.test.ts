@@ -148,6 +148,41 @@ describe("the selection of chapters", () => {
     expect(dots.active).toBe("writing");
   });
 
+  describe("a queue of runs with no selection (the launcher's), placed by the structured fields", () => {
+    const at = T0;
+    const queue = Array.from({ length: 37 }, (_, index) => ({ runId: `run-${index + 1}`, kind: "chapter" as const, chapter: index + 1, preset: "chapter-design", label: `Chapter ${index + 1}: T` }));
+    const finished = (count: number) => queue.slice(0, count).map((unit, index) => ({ runId: unit.runId, status: (index === 3 ? "needs_human" : index === 5 ? "failed" : "approved") as "approved", at, scope: unit.label, preset: "chapter-design", chapter: unit.chapter }));
+    const state = base({ status: "running", phase: "write", plan: planOf(longPlan(37, 0)), editorial: { runs: queue.slice(26).map((unit) => unit.runId), done: finished(26), queue, purpose: "run", startedAt: at, cursor: 0 } });
+
+    it("tells 26 done in this run, the 27th working, the 10 left queued, one by one", () => {
+      const dots = progressDots({ state, status: "running", live: { task: "editorial" } });
+      const plan = dots.objects.plan;
+      expect(plan.items.filter((item) => item.mark === "done")).toHaveLength(24);
+      expect(plan.items[3]).toMatchObject({ number: 4, state: "waiting-author" });
+      expect(plan.items[5]).toMatchObject({ number: 6, state: "error" });
+      expect(plan.items[26]).toMatchObject({ number: 27, state: "working", current: true, requested: true });
+      expect(plan.items.slice(27).every((item) => item.requested && item.mark !== "working" && item.mark !== "done")).toBe(true);
+      expect(plan.items.slice(27)).toHaveLength(10);
+      expect(plan.counts.requested).toBe(37);
+      expect(dots.active).toBe("plan");
+    });
+
+    it("leaves the chapters that are not in the queue quiet", () => {
+      const partial = base({ status: "running", phase: "write", plan: planOf(longPlan(40, 0)), editorial: { ...state.editorial!, runs: ["run-37"], done: finished(36) } });
+      const plan = progressDots({ state: partial, status: "running" }).objects.plan;
+      expect(plan.items.filter((item) => item.requested)).toHaveLength(37);
+      expect(plan.items.slice(37).every((item) => !item.requested)).toBe(true);
+    });
+
+    it("marks the scene dot of a scene run, in the object its preset works on", () => {
+      const sceneQueue = [{ runId: "run-1", kind: "scene" as const, chapter: 2, scene: "1", preset: "scene-scripting" }, { runId: "run-2", kind: "scene" as const, chapter: 2, scene: "2", preset: "scene-scripting" }];
+      const scenes = base({ status: "running", plan: planOf([chapter(2, "planned", { scenes: [scene(1, "planned"), scene(2, "planned")] })]), editorial: { runs: ["run-2"], done: [{ runId: "run-1", status: "approved", at, preset: "scene-scripting", chapter: 2, scene: "1" }], queue: sceneQueue, purpose: "run", startedAt: at, cursor: 0 } });
+      const item = progressDots({ state: scenes, status: "running", live: { task: "editorial" } }).objects.scripting.items.find((entry) => entry.number === 2)!;
+      expect(item.state).toBe("working");
+      expect(item.scenes?.map((entry) => [entry.number, entry.mark])).toEqual([[1, "done"], [2, "working"]]);
+    });
+  });
+
   it("works on the phase of the selection that is in progress, and says which object the autopilot is on", () => {
     const sel = selectionOf([1, 2], ["design", "scripting"], { phase: "scripting", next: [] });
     const runs = [{ runId: "run-1", phase: "scripting" as const, ref: "chapter:1", chapter: 1 }];

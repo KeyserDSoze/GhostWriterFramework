@@ -43,6 +43,7 @@ export const appPages = {
   CostsPage: () => import("@/pages/CostsPage"),
   CustomActionsPage: () => import("@/pages/CustomActionsPage"),
   DeepResearchPage: () => import("@/pages/DeepResearchPage"),
+  EditorialTemplatesPage: () => import("@/pages/EditorialTemplatesPage"),
   ResearchersPage: () => import("@/pages/ResearchersPage"),
   DirectorPage: withAutopilotTranslations(() => import("@/pages/DirectorPage")),
   EnvironmentHubPage: () => import("@/pages/EnvironmentHubPage"),

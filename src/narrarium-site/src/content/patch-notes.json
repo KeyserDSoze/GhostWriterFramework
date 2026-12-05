@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.169.2",
+    "date": "2026-12-05",
+    "en": {
+      "title": "See the chapter now; reusable run presets",
+      "summary": "The Autopilot says the exact chapter, scene and round it is on, and run presets make light reviews and writing recipes reusable.",
+      "changes": [
+        "Autopilot: an editorial queue now shows the actual progress (for example «Runs done 26/37») instead of «Chapters approved 0/37», and says «Now: chapter 27 · round 3 of 3 · the Director decides» in the band, the live view, the mini-player and the book card. The dots distinguish completed, working, queued and untouched chapters; a scene queue marks its scene. The classic loop keeps approved chapters and adds the current chapter and scene.",
+        "Run presets: the Design group has a new «Run presets» page. Complete, Light and Minimal are ready for design, review, writing and scripting; you can create, edit, duplicate or delete your own recipes, save them to the account and see the calls, cost and tokens per participant. A preset can be opened from the editorial launcher (normal, redo and several chapters) and from the Autopilot Review tab.",
+        "The last preview test now waits for the book files to be read instead of reading a temporary estimate after 60 ms, so a slow machine cannot report a false figure."
+      ]
+    },
+    "it": {
+      "title": "Vedere il capitolo di adesso; giri preimpostati riutilizzabili",
+      "summary": "L'Autopilot dice il capitolo, la scena e il giro esatti su cui lavora, e i preset dei giri rendono riutilizzabili review leggere e ricette di scrittura.",
+      "changes": [
+        "Autopilot: una coda editoriale ora mostra il suo avanzamento reale (per esempio «Giri finiti 26/37») invece di «Capitoli approvati 0/37», e dice «Ora: capitolo 27 · giro 3 di 3 · il Direttore decide» nella banda, nella pagina in diretta, nel mini-player e nella scheda del libro. I pallini distinguono i capitoli finiti, in lavorazione, in coda e non toccati; una coda di scene segna la scena. Il ciclo normale conserva i capitoli approvati e aggiunge il capitolo e la scena correnti.",
+        "Giri preimpostati: il gruppo Progettazione ha una nuova pagina «Giri preimpostati». Completa, Leggera e Minima sono pronte per progetto, review, scrittura e Script; puoi creare, modificare, duplicare o eliminare le tue ricette, salvarle nell'account e vedere chiamate, costo e token per partecipante. Un preset si apre dal lanciatore editoriale (normale, rifai il giro e più capitoli) e dalla scheda Review dell'Autopilot.",
+        "L'ultimo test della stima ora aspetta che i file del libro siano letti, invece di leggere una stima temporanea dopo 60 ms: una macchina lenta non può più dare una cifra falsa."
+      ]
+    }
+  },
+  {
     "version": "0.169.1",
     "date": "2026-12-05",
     "en": {

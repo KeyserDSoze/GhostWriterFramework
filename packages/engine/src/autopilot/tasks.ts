@@ -136,6 +136,8 @@ export interface TaskContext {
   rejectedBefore?: boolean;
   ai: TaskAi;
   insight: (tone: InsightTone, title: string, detail?: string, extra?: InsightExtra) => void;
+  /** The step says where it is as soon as it knows (the editorial run's phase and round), so that the summary shows it while the step works, not after it. */
+  progressed?: () => void;
   /** The book's evaluation style (`evaluation-guidelines.md`): the steps that judge use it. Absent or `null`: the book has none. */
   evaluationStyle?: EvaluationStyle | null;
   /** The book's outline, read through the run's cache. Absent: it is read from the snapshot. */

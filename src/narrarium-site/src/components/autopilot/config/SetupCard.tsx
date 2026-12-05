@@ -292,6 +292,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
               book={book}
               form={review}
               onChange={reviewChange}
+              onUsePreset={(mapping) => { reviewChange({ ...review, ...mapping.review }); patchOptions(mapping.options); }}
               locked={locked}
               readers={options.readers}
               spent={state?.stats?.cost ?? 0}

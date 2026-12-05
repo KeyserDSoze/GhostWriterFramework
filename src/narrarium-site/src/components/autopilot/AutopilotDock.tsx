@@ -26,7 +26,7 @@ import { useUiStore } from "@/store/uiStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { AutopilotFeed } from "@/components/autopilot/AutopilotFeed";
 import { useBandModel } from "@/components/autopilot/AutopilotControlBand";
-import { CampaignChip, FrozenChangesChip, HostChip, NextStepLine, ProgressBars, StatusMessage, StatusPill, StepNow } from "@/components/autopilot/band/parts";
+import { CampaignChip, FrozenChangesChip, HostChip, NextStepLine, NowLine, ProgressBars, StatusMessage, StatusPill, StepNow } from "@/components/autopilot/band/parts";
 import { DotsStrip } from "@/components/autopilot/progress/ProgressDots";
 import { useProgressDots } from "@/autopilot/useProgressDots";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
@@ -331,6 +331,7 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
         <CampaignChip campaign={summary?.campaign} spent={summary?.stats} />
       </div>
       {model && (model.running ? <StepNow bookId={bookId} compact announce={announce} wait={model.wait} countdown /> : model.roundFinished ? <NextStepLine /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null)}
+      {model?.running && !model.wait && <NowLine summary={summary} compact />}
       {model && <FollowActions bookId={bookId} />}
       {text && model?.running && !model.wait && <StreamLines bookId={bookId} />}
       {model && !compact && <ProgressBars summary={model.summary} scenes={false} context={t("autopilot.dockTitle")} />}

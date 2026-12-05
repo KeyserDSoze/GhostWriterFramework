@@ -135,7 +135,7 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
   const currentGroup = bookMenuGroupOf(groups, location.pathname);
   const activePlanningHref = bookId && route.kind === "book-outline"
     ? planningHref(bookId, planningViewOf(location.pathname, location.search))
-    : null;
+    : bookId && route.kind === "book-presets" ? `/app/books/${bookId}/planning/presets` : null;
   const collapsed = useNavGroupsStore((state) => state.collapsed);
   const setCollapsed = useNavGroupsStore((state) => state.setCollapsed);
   const [closedHere, setClosedHere] = useState<{ group: BookMenuGroupId; pathname: string } | null>(null);

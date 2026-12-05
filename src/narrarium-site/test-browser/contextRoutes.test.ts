@@ -33,6 +33,7 @@ const routeCases = [
   ["/app/books/book/planning/memory", "book-outline"],
   ["/app/books/book/memory", "book-memory"],
   ["/app/books/book/planning/network", "book-outline"],
+  ["/app/books/book/planning/presets", "book-presets"],
   ["/app/books/book/autopilot", "book-autopilot"],
   ["/app/books/book/autopilot/settings", "book-autopilot-settings"],
   ["/app/books/book/director", "book-director"],
@@ -88,6 +89,7 @@ test("book route titles and summaries describe the actual page", () => {
     ["/app/books/book/planning/memory", "Decision register", "Decision register"],
     ["/app/books/book/memory", "Book memory", "Book memory"],
     ["/app/books/book/planning/network", "Narrative network", "Narrative network"],
+    ["/app/books/book/planning/presets", "Run presets", "run presets"],
     ["/app/books/book/autopilot", "Autopilot", "Autopilot"],
     ["/app/books/book/director", "Director", "Director"],
   ];

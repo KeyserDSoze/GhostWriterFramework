@@ -198,10 +198,14 @@ interface Context {
   focus: Focus;
   gate: boolean;
   planWaits: boolean;
-  /** The marks that runs of a selection leave: by object, then chapter. */
+  /** The marks that the runs that ended leave: by object, then chapter. */
   outcomes: Record<DotsObject, Map<number, DotMark>>;
+  /** The chapters each object has a run for that did not end yet (the one in progress and the ones queued). */
+  queued: Record<DotsObject, Set<number>>;
+  /** The same for the runs of one scene: by object, then `chapter:scene`. */
+  sceneOutcomes: Record<DotsObject, Map<string, DotMark>>;
   /** The chapters whose run is the one in progress. */
-  current: { object: DotsObject; chapter: number } | null;
+  current: { object: DotsObject; chapter: number; scene?: number } | null;
   /** What the author asked, by object: the chapters, or `null` when none is. */
   requested: Record<DotsObject, Set<number> | null>;
   rewrite: Set<string>;
@@ -213,13 +217,59 @@ function selectionOf(state: DotsState | null) {
   return state?.editorial?.selection;
 }
 
-function currentRunOf(state: DotsState | null): { object: DotsObject; chapter: number } | null {
-  const editorial = state?.editorial;
-  const selection = editorial?.selection;
-  const id = editorial?.runs[0];
-  if (!selection || !id) return null;
-  const run = selection.runs.find((entry) => entry.runId === id);
-  return run && run.chapter !== undefined ? { object: OBJECT_OF_PHASE[run.phase], chapter: run.chapter } : null;
+/** The object a kind of editorial run works on, from its preset: the Scripts, the prose (the resolutions of findings are prose too), else the plan. */
+export function objectOfPreset(preset: string | undefined | null): DotsObject {
+  if (preset && /script/.test(preset)) return "scripting";
+  if (preset && (/writing/.test(preset) || preset === "finding-resolution")) return "writing";
+  return "plan";
+}
+
+/** One run of the editorial queue, placed on a chapter (and a scene) from the structured fields the autopilot keeps. */
+export interface QueueUnit {
+  runId: string;
+  object: DotsObject;
+  chapter: number;
+  /** The scene of the run, when its scope is a scene. */
+  scene?: number;
+  /** How it ended; absent for a run that is queued or in progress. */
+  ended?: EditorialRunStatus;
+  /** The run in progress. */
+  current: boolean;
+}
+
+const sceneNumberOf = (scene: string | undefined): number | undefined => {
+  const number = scene === undefined ? NaN : Number(scene);
+  return Number.isSafeInteger(number) && number > 0 ? number : undefined;
+};
+
+/**
+ * The runs of the editorial queue by chapter: the ones that ended (`done`), the one in progress and the ones queued, in that order. A run that the state does not place on a chapter
+ * (the overview, a run of the whole book) is not here: it has no dot.
+ */
+export function queueUnits(editorial: AutopilotState["editorial"] | null | undefined): QueueUnit[] {
+  if (!editorial) return [];
+  const units: QueueUnit[] = [];
+  for (const entry of editorial.done) {
+    const selected = editorial.selection?.runs.find((run) => run.runId === entry.runId);
+    const chapter = entry.chapter ?? selected?.chapter;
+    if (chapter === undefined) continue;
+    const scene = sceneNumberOf(entry.scene);
+    units.push({ runId: entry.runId, object: selected ? OBJECT_OF_PHASE[selected.phase] : objectOfPreset(entry.preset), chapter, ...(scene !== undefined ? { scene } : {}), ended: entry.status, current: false });
+  }
+  editorial.runs.forEach((runId, index) => {
+    const queued = editorial.queue?.find((unit) => unit.runId === runId);
+    const selected = editorial.selection?.runs.find((run) => run.runId === runId);
+    const chapter = queued?.chapter ?? selected?.chapter;
+    if (chapter === undefined) return;
+    const scene = sceneNumberOf(queued?.scene);
+    units.push({ runId, object: selected ? OBJECT_OF_PHASE[selected.phase] : objectOfPreset(queued?.preset), chapter, ...(scene !== undefined ? { scene } : {}), current: index === 0 });
+  });
+  return units;
+}
+
+function currentRunOf(state: DotsState | null): { object: DotsObject; chapter: number; scene?: number } | null {
+  const unit = queueUnits(state?.editorial).find((entry) => entry.current);
+  return unit ? { object: unit.object, chapter: unit.chapter, ...(unit.scene !== undefined ? { scene: unit.scene } : {}) } : null;
 }
 
 /** The first chapter of an approved plan that is not done: the one a run that does not say which works on. */
@@ -245,13 +295,13 @@ function focusOf(input: DotsInput, status: AutopilotStatus | undefined, gate: bo
   if (live?.task) {
     if (live.task === "editorial") {
       const object = selectionOf(state)?.phase ? OBJECT_OF_PHASE[selectionOf(state)!.phase!] : current?.object ?? objectOfPhase(state);
-      return { object, chapter: current?.chapter ?? live.chapterNumber, running };
+      return { object, chapter: current?.chapter ?? live.chapterNumber, ...(current?.scene !== undefined ? { scene: current.scene } : {}), running };
     }
     if (PLAN_TASKS.has(live.task)) return { object: "plan", chapter: live.chapterNumber, running };
     return { object: "writing", chapter: live.chapterNumber ?? chapterInProgress(state, gate), scene: live.sceneNumber, running };
   }
   const object = objectOfPhase(state);
-  if (current) return { object: current.object, chapter: current.chapter, running };
+  if (current) return { object: current.object, chapter: current.chapter, ...(current.scene !== undefined ? { scene: current.scene } : {}), running };
   return { object, chapter: object === "writing" ? chapterInProgress(state, gate) : undefined, running };
 }
 
@@ -272,6 +322,7 @@ function requestedChapters(ctx: Pick<Context, "state" | "status" | "gate" | "pla
       add(OBJECT_OF_PHASE[phase], selection.input.chapters.filter((number) => !held.has(number)));
     }
   }
+  for (const unit of queueUnits(state.editorial)) add(unit.object, [unit.chapter]);
   const alive = status === "running" || status === "paused" || status === "waiting-author" || status === "error";
   const plan = state.plan;
   if (!selection && alive && plan) {
@@ -303,17 +354,19 @@ function buildContext(input: DotsInput): Context {
   const planWaits = Boolean(plan?.chapters.length && (gate || (status === "waiting-author" && !plan.approved)));
   const current = status === "running" || input.live ? currentRunOf(state) : null;
   const outcomes: Context["outcomes"] = { plan: new Map(), scripting: new Map(), writing: new Map() };
+  const sceneOutcomes: Context["sceneOutcomes"] = { plan: new Map(), scripting: new Map(), writing: new Map() };
   const selection = selectionOf(state);
   const editorial = state?.editorial;
-  if (selection && editorial) {
-    const done = new Map(editorial.done.map((entry) => [entry.runId, entry.status]));
-    for (const run of selection.runs) {
-      if (run.chapter === undefined) continue;
-      const ended = done.get(run.runId);
-      const mark = ended ? runOutcomeMark(ended) : null;
-      // A run that was approved is already in the ledger of its object, which says it better; with no ledger it is all there is to know.
-      if (mark && !(mark === "done" && input.units?.[LEDGER_OF_PHASE[run.phase]])) outcomes[OBJECT_OF_PHASE[run.phase]].set(run.chapter, mark);
-    }
+  const selected = new Set((selection?.runs ?? []).map((run) => run.runId));
+  const queued: Context["queued"] = { plan: new Set(), scripting: new Set(), writing: new Set() };
+  for (const unit of queueUnits(editorial)) {
+    if (!unit.ended) queued[unit.object].add(unit.chapter);
+    const mark = unit.ended ? runOutcomeMark(unit.ended) : null;
+    if (!mark) continue;
+    // A run of a selection that was approved is already in the ledger of its object, which says it better; the runs of a queue have no other word, so «approved» is «done in this run».
+    if (mark === "done" && selected.has(unit.runId) && input.units?.[LEDGER_OF_PHASE[unit.object === "plan" ? "design" : unit.object]]) continue;
+    if (unit.scene !== undefined) sceneOutcomes[unit.object].set(`${unit.chapter}:${unit.scene}`, stronger(sceneOutcomes[unit.object].get(`${unit.chapter}:${unit.scene}`) ?? "todo", mark));
+    else outcomes[unit.object].set(unit.chapter, stronger(outcomes[unit.object].get(unit.chapter) ?? "todo", mark));
   }
   const pending = state?.revision?.targets ? state.revision.targets.slice(Math.max(0, state.revision.cursor ?? 0)) : [];
   const rewrite = new Set(pending.map((target) => `${target.chapterNumber}:${target.sceneNumber}`));
@@ -329,6 +382,8 @@ function buildContext(input: DotsInput): Context {
     gate,
     planWaits,
     outcomes,
+    sceneOutcomes,
+    queued,
     current,
     requested: requestedChapters(base),
     rewrite,
@@ -348,7 +403,9 @@ function workingHere(ctx: Context, object: DotsObject, chapter: number): boolean
 
 function planMark(ctx: Context, number: number, row: UnitRow | undefined): DotMark {
   const inPlan = ctx.planChapters.get(number);
-  let mark: DotMark = row ? markOfPhase(row) : inPlan ? (ctx.state?.plan?.approved ? "done" : "ready") : "todo";
+  // A chapter the queue still has to work on is not done yet, whatever the approval of the plan as a whole says.
+  const queued = ctx.queued.plan.has(number);
+  let mark: DotMark = row ? markOfPhase(row) : inPlan ? (ctx.state?.plan?.approved && !queued ? "done" : "ready") : "todo";
   if (inPlan && ctx.planWaits) mark = stronger(mark, "waiting");
   const task = ctx.input.live?.task;
   if (inPlan && ctx.focus.running && task && (task === "plan" || task === "replan" || task === "plan-review" || task === "plan-reader")) {
@@ -417,6 +474,7 @@ export function progressDots(input: DotsInput): ProgressDots {
   const numbers = new Set<number>([...(input.chapters ?? []).map((chapter) => chapter.number), ...ctx.planChapters.keys(), ...design.keys(), ...scripting.keys(), ...writing.keys()]);
   const selection = selectionOf(ctx.state);
   for (const number of selection?.input.chapters ?? []) numbers.add(number);
+  for (const unit of queueUnits(ctx.state?.editorial)) numbers.add(unit.chapter);
   const order = [...numbers].filter((number) => Number.isSafeInteger(number) && number > 0).sort((left, right) => left - right);
   const currentChapter = ctx.focus.running ? ctx.focus.chapter : undefined;
 
@@ -439,8 +497,9 @@ export function progressDots(input: DotsInput): ProgressDots {
     const scriptScenes: DotScene[] = sceneNumbers(scriptEntry?.scenes.keys(), planned?.scenes.map((scene) => scene.number)).map((scene) => {
       const row = scriptEntry?.scenes.get(scene);
       let mark: DotMark = row ? markOfPhase(row) : "todo";
-      if (ctx.focus.running && ctx.focus.object === "scripting" && ctx.focus.chapter === number && live?.sceneNumber === scene) mark = "working";
-      return { number: scene, state: STATE_OF_MARK.scripting[mark], mark, requested: requested("scripting", number), current: mark === "working" && live?.sceneNumber === scene };
+      mark = stronger(mark, ctx.sceneOutcomes.scripting.get(`${number}:${scene}`));
+      if (ctx.focus.running && ctx.focus.object === "scripting" && ctx.focus.chapter === number && (live?.sceneNumber ?? ctx.focus.scene) === scene) mark = "working";
+      return { number: scene, state: STATE_OF_MARK.scripting[mark], mark, requested: requested("scripting", number), current: mark === "working" && (live?.sceneNumber ?? ctx.focus.scene) === scene };
     });
     const script = scriptingChapterMark(ctx, number, scriptEntry?.chapter, scriptScenes);
     scriptingItems.push({ number, ...head, state: STATE_OF_MARK.scripting[script], mark: script, requested: requested("scripting", number), current: script === "working" && ctx.focus.object === "scripting" && currentChapter === number, scenes: scriptScenes });
@@ -452,7 +511,8 @@ export function progressDots(input: DotsInput): ProgressDots {
       let mark: DotMark = row ? markOfPhase(row) : "todo";
       if (planned && plannedScene) mark = stronger(mark, planSceneMark(ctx, planned, plannedScene));
       else if (ctx.rewrite.has(`${number}:${scene}`)) mark = stronger(mark, "review");
-      const sceneWorking = ctx.focus.running && ctx.focus.object === "writing" && ctx.focus.chapter === number && live?.sceneNumber === scene && Boolean(live.task && WRITING_TASKS.has(live.task));
+      mark = stronger(mark, ctx.sceneOutcomes.writing.get(`${number}:${scene}`));
+      const sceneWorking = ctx.focus.running && ctx.focus.object === "writing" && ctx.focus.chapter === number && ((live?.sceneNumber === scene && Boolean(live.task && (WRITING_TASKS.has(live.task) || live.task === "editorial"))) || (live?.sceneNumber === undefined && ctx.focus.scene === scene));
       if (sceneWorking) mark = "working";
       return { number: scene, state: STATE_OF_MARK.writing[mark], mark, requested: requested("writing", number), current: sceneWorking };
     });

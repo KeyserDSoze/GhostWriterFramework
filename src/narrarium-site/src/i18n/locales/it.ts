@@ -37,6 +37,7 @@ const it = {
     outline: "Sinossi",
     bible: "Bibbia",
     studio: "Studio",
+    runPresets: "Giri preimpostati",
     planning: "Pianificazione",
     canon: "Canone",
     currentChapter: "Capitolo corrente",

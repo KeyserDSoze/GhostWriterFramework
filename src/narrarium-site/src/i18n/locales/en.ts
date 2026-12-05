@@ -37,6 +37,7 @@ const en = {
     outline: "Synopsis",
     bible: "Bible",
     studio: "Studio",
+    runPresets: "Run presets",
     planning: "Planning",
     canon: "Canon",
     currentChapter: "Current chapter",

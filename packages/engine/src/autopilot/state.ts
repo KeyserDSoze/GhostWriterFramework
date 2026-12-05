@@ -4,6 +4,7 @@ import { WILDCARD_MAX_VOICES } from "../profiles/wildcards.js";
 import { asArray, asBoolean, asInteger, asNumber, asOneOf, asRecord, asString, asStringList } from "../util/json.js";
 import { clipText, countWords } from "../util/text.js";
 import { normalizeAutopilotEditorial } from "./editorial-runs.js";
+import { currentUnitOf, unitProgressOf } from "./current-unit.js";
 import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
@@ -1371,6 +1372,8 @@ export interface AutopilotSummaryContext {
   frozenChanges?: number | null;
   /** What the run saved last (`AutopilotStateSummary.checkpoint`), when a live run knows it. */
   checkpoint?: AutopilotCheckpointInfo | null;
+  /** The step that runs now (its chapter and scene), when a live run knows it. */
+  activity?: Pick<AutopilotActivity, "task" | "chapterNumber" | "sceneNumber" | "status"> | null;
 }
 
 /** The last error as the summary says it: as the state has it, and with its kind and its detail also under the names `kind` and `detail`. */
@@ -1390,7 +1393,8 @@ export function summarizeAutopilotState(state: AutopilotState, context: Autopilo
     status: state.status,
     phase: state.phase,
     message: state.message,
-    progress: autopilotProgress(state),
+    progress: { ...autopilotProgress(state), ...(unitProgressOf(state) ? { unit: unitProgressOf(state)! } : {}) },
+    ...(currentUnitOf(state, context.activity) ? { current: currentUnitOf(state, context.activity)! } : {}),
     question: state.question,
     lastError: summarizeLastError(state.lastError),
     runner: state.runner,

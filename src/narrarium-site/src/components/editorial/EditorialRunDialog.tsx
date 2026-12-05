@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Play, Plus, RotateCcw, Trash2, Users } from "lucide-react";
 import {
@@ -9,6 +9,7 @@ import {
   EDITORIAL_OBJECTIVE_MAX_CHARS,
   editorialBudgetOutlook,
   editorialPreset,
+  editorialTemplatesFor,
   estimateEditorialCalls,
   estimateEditorialCost,
   resolveEditorialConfig,
@@ -21,11 +22,13 @@ import {
   type TeamProfile,
 } from "narrarium-engine";
 import "@/i18n/editorial";
+import "@/i18n/editorialTemplates";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CheckRow, FIELD_CLASS, Fact, NumberSelect, Problem, RadioCard, Section, TOUCH_BUTTON, TextField, describedBy } from "@/components/editorial/formParts";
 import { Textarea } from "@/components/ui/textarea";
 import { BudgetOutlook } from "@/components/costs/budget/BudgetOutlook";
 import { formatDateTime, formatWhole, voteText } from "@/autopilot/format";
@@ -75,6 +78,7 @@ import {
   type ChapterBatchMode,
 } from "@/editorial/chapterBatch";
 import { listProblems } from "@/editorial/problemList";
+import { allTemplates, applyTemplate } from "@/editorial/runTemplates";
 import { redoForm, redoRequests, summarizeLastLoop, type LastLoop, type RedoTarget } from "@/editorial/redoLoop";
 
 interface EditorialRunDialogBaseProps {
@@ -145,11 +149,6 @@ type Outcome = { kind: "created"; error: string; saved: number; total: number } 
 /** The fields of the launcher a target fixes: in redo mode they have no section of their own, so what the engine says of them is said under the form. */
 const FIXED_BY_REDO: readonly EditorialFormField[] = ["preset", "scope", "versions"];
 
-/** What a button of the launcher needs to be reached by a finger: 44 px, and the compact size of the screen of a desk. */
-const TOUCH_BUTTON = "h-11 sm:h-9";
-
-const FIELD_CLASS = "h-11 w-full min-w-0 rounded-md border border-field bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:h-9";
-
 function bookLanguage(language: string | undefined): "it" | "en" | undefined {
   const value = language?.toLowerCase() ?? "";
   return value.startsWith("it") ? "it" : value.startsWith("en") ? "en" : undefined;
@@ -159,127 +158,8 @@ function lowerFirst(text: string): string {
   return text ? `${text.charAt(0).toLocaleLowerCase()}${text.slice(1)}` : text;
 }
 
-function describedBy(...ids: Array<string | false | null | undefined>): string | undefined {
-  const list = ids.filter(Boolean).join(" ");
-  return list || undefined;
-}
-
 function toggleNumber(list: readonly number[], number: number, on: boolean): number[] {
   return on ? [...list.filter((entry) => entry !== number), number] : list.filter((entry) => entry !== number);
-}
-
-function Problem({ id, text }: { id: string; text: string | null }) {
-  return text ? <p id={id} className="text-xs font-medium text-destructive">{text}</p> : null;
-}
-
-function TextField({ id, label, value, hint, problem, placeholder, note, disabled = false, onChange }: { id: string; label: string; value: string; hint?: string; problem: string | null; placeholder?: string; /** The id of a text that also describes the field (not an error of it). */ note?: string | false; disabled?: boolean; onChange: (value: string) => void }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
-      <Input
-        id={id}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        value={value}
-        placeholder={placeholder}
-        disabled={disabled}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={describedBy(hint && `${id}-hint`, problem && `${id}-problem`, note)}
-        className="h-11 sm:h-9"
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
-      <Problem id={`${id}-problem`} text={problem} />
-    </div>
-  );
-}
-
-/**
- * A number from `min` to `max` chosen from a list (whole numbers, or in steps of `step`: half marks for a vote), with a first entry for "none" (the empty value) when `emptyLabel`
- * is given. The value is always written with a point (what the engine reads); the entries show the decimal sign of the language. A value that is not in the list (a saved one) is
- * kept, so that it is seen and refused like any other.
- */
-function NumberSelect({ id, label, value, min, max, step = 1, emptyLabel, hint, problem, disabled = false, onChange }: { id: string; label: string; value: string; min: number; max: number; step?: number; emptyLabel?: string; hint?: string; problem: string | null; disabled?: boolean; onChange: (value: string) => void }) {
-  const { i18n } = useTranslation();
-  const locale = i18n.resolvedLanguage || i18n.language || "en";
-  const numbers = Array.from({ length: Math.floor((max - min) / step + 1e-9) + 1 }, (_unused, index) => String(min + index * step));
-  const shown = (number: string) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(number));
-  const typed = value.trim().replace(",", ".");
-  const extra = typed !== "" && !numbers.includes(typed) ? value.trim() : null;
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
-      <select
-        id={id}
-        value={extra ?? (typed === "" && emptyLabel === undefined ? String(min) : typed)}
-        disabled={disabled}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={describedBy(hint && `${id}-hint`, problem && `${id}-problem`)}
-        className={FIELD_CLASS}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
-        {extra !== null && <option value={extra}>{extra}</option>}
-        {numbers.map((number) => <option key={number} value={number}>{shown(number)}</option>)}
-      </select>
-      {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
-      <Problem id={`${id}-problem`} text={problem} />
-    </div>
-  );
-}
-
-function CheckRow({ id, label, hint, note, checked, disabled = false, onChange }: { id: string; label: string; hint?: string; note?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <div className="flex min-h-11 items-start gap-2 text-sm">
-      <input
-        id={id}
-        type="checkbox"
-        className="mt-0.5 h-5 w-5 shrink-0 accent-primary disabled:cursor-not-allowed"
-        checked={checked}
-        disabled={disabled}
-        aria-labelledby={`${id}-label`}
-        aria-describedby={describedBy(hint && `${id}-hint`, note && `${id}-note`)}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span className="min-w-0">
-        <label id={`${id}-label`} htmlFor={id} className={cn("font-medium", disabled ? "cursor-not-allowed opacity-75" : "cursor-pointer")}>{label}</label>
-        {hint && <span id={`${id}-hint`} className="block text-xs text-muted-foreground">{hint}</span>}
-        {note && <span id={`${id}-note`} className="block text-xs font-medium">{note}</span>}
-      </span>
-    </div>
-  );
-}
-
-function RadioCard({ id, name, checked, disabled = false, label, hint, onChange }: { id: string; name: string; checked: boolean; disabled?: boolean; label: string; hint: string; onChange: () => void }) {
-  return (
-    <label className={cn("flex min-h-11 items-start gap-2 rounded-lg border p-3 text-sm", checked ? "border-primary bg-primary/5" : "border-layer", disabled ? "cursor-not-allowed opacity-75" : "cursor-pointer")}>
-      <input id={id} type="radio" name={name} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={checked} disabled={disabled} aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} onChange={onChange} />
-      <span className="min-w-0">
-        <span id={`${id}-label`} className="font-medium">{label}</span>
-        <span id={`${id}-hint`} className="block text-xs text-muted-foreground">{hint}</span>
-      </span>
-    </label>
-  );
-}
-
-function Fact({ term, wide = false, children }: { term: string; wide?: boolean; children: ReactNode }) {
-  return (
-    <div className={cn("min-w-0", wide && "sm:col-span-2")}>
-      <dt className="text-xs text-muted-foreground">{term}</dt>
-      <dd className="break-words font-medium">{children}</dd>
-    </div>
-  );
-}
-
-/** A section of the form; with an `id` it can be given the focus (it is where a problem that has no single field leads to). */
-function Section({ legend, children, className, id }: { legend: string; children: ReactNode; className?: string; id?: string }) {
-  return (
-    <fieldset id={id} tabIndex={id ? -1 : undefined} className={cn("min-w-0 space-y-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
-      <legend className="mb-1 text-sm font-semibold">{legend}</legend>
-      {children}
-    </fieldset>
-  );
 }
 
 /**
@@ -306,8 +186,20 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const money = useMoney();
   const settings = useSettingsStore((store) => store.settings);
   const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, team, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, team, readers, saga, language, versions, auditors]);
-  const openingForm = () => (redo?.targets.length ? redoForm(redo.last, context, redo.targets[0]) : prefilledRunForm(context, prefill));
+  const uiLanguage = i18n.resolvedLanguage || i18n.language || "en";
+  const templates = useMemo(() => allTemplates(settings, uiLanguage), [settings, uiLanguage]);
+  // The form a launcher opens with, and the run preset it was filled from when a link asked for one (that fits the kind of work and that the author has).
+  const opening = (): { form: EditorialRunForm; applied: { name: string; left: number } | null } => {
+    if (redo?.targets.length) return { form: redoForm(redo.last, context, redo.targets[0]), applied: null };
+    const base = prefilledRunForm(context, prefill);
+    const asked = prefill?.template ? templates.find((entry) => entry.id === prefill.template && entry.kinds.includes(base.preset)) : undefined;
+    if (!asked) return { form: base, applied: null };
+    const filled = applyTemplate(base, asked, context);
+    return { form: filled.form, applied: { name: asked.name, left: filled.left } };
+  };
+  const openingForm = () => opening().form;
   const [form, setForm] = useState<EditorialRunForm>(openingForm);
+  const [applied, setApplied] = useState<{ name: string; left: number } | null>(() => opening().applied);
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [previewAt] = useState(() => new Date().toISOString());
@@ -319,7 +211,9 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const modeGroup = useRef<HTMLFieldSetElement | null>(null);
   useEffect(() => {
     if (!open) return;
-    setForm(openingForm());
+    const next = opening();
+    setForm(next.form);
+    setApplied(next.applied);
     setOutcome(null);
     setChapterMode("one");
     setPicked([]);
@@ -343,6 +237,19 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   }, [t, lng]);
 
   const preset = editorialPreset(form.preset);
+  // The run presets that fit the kind of work (the built-in ones, then the author's): choosing one fills the form, which stays editable and remembers where it came from.
+  const templateChoices = useMemo(() => editorialTemplatesFor(templates, form.preset), [templates, form.preset]);
+  const chooseTemplate = (id: string) => {
+    const chosen = templateChoices.find((entry) => entry.id === id);
+    if (!chosen) {
+      setApplied(null);
+      setForm((now) => { const { template: _template, ...rest } = now; return rest; });
+      return;
+    }
+    const filled = applyTemplate(form, chosen, context);
+    setForm(filled.form);
+    setApplied({ name: chosen.name, left: filled.left });
+  };
   // Several chapters: the estimate is of one run, for the first chapter, and said again for all of them; the single start is the one a single chapter has.
   const batchOffered = !redo && onStartMany !== undefined && chapterBatchOffered(form.preset, context);
   const batchTargets = useMemo(() => chapterBatchTargets(form.preset, context), [form.preset, context]);
@@ -634,7 +541,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                           disabled={sagaOnly}
                           label={t(`editorialRuns.preset.${id}.label`)}
                           hint={sagaOnly ? t("editorialRuns.dialog.preset.sagaOnly") : t(`editorialRuns.preset.${id}.hint`)}
-                          onChange={() => { setSwitched(false); setForm((now) => withPreset(now, id, context)); }}
+                          onChange={() => { setSwitched(false); setApplied(null); setForm((now) => withPreset(now, id, context)); }}
                         />
                       );
                     })}
@@ -652,6 +559,29 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               {designAllOffered && <Button type="button" size="sm" variant="outline" className={TOUCH_BUTTON} data-editorial-design-all="" onClick={designAll}>{t("editorialRuns.dialog.synopsisNote.designAll")}</Button>}
             </div>
           )}
+
+          <div data-editorial-template-picker="" className="flex min-w-0 flex-col gap-1">
+            <Label htmlFor={`${uid}-template`} className="text-sm font-semibold">{t("editorialTemplates.picker.label")}</Label>
+            <select
+              id={`${uid}-template`}
+              value={templateChoices.some((entry) => entry.id === form.template) ? form.template : ""}
+              className={cn(FIELD_CLASS, "sm:w-96")}
+              aria-describedby={describedBy(`${uid}-template-hint`, applied && `${uid}-template-applied`)}
+              onChange={(event) => chooseTemplate(event.target.value)}
+            >
+              <option value="">{t("editorialTemplates.picker.none")}</option>
+              {(["builtin", "own"] as const).map((group) => {
+                const entries = templateChoices.filter((entry) => Boolean(entry.builtin) === (group === "builtin"));
+                return entries.length ? <optgroup key={group} label={t(`editorialTemplates.picker.${group}`)}>{entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup> : null;
+              })}
+            </select>
+            <p id={`${uid}-template-hint`} className="text-xs text-muted-foreground">{t("editorialTemplates.picker.hint")} {t("editorialTemplates.picker.manage")}</p>
+            {applied && (
+              <p id={`${uid}-template-applied`} role="status" data-editorial-template-applied="" className="text-xs font-medium">
+                {t("editorialTemplates.picker.applied", { name: applied.name })}{applied.left > 0 ? ` ${t("editorialTemplates.picker.left", { count: applied.left })}` : ""}
+              </p>
+            )}
+          </div>
 
           <div className="flex min-w-0 flex-col gap-1">
             <Label htmlFor={`${uid}-mode`} className="text-sm font-semibold">{t("editorialRuns.dialog.mode.label")}</Label>

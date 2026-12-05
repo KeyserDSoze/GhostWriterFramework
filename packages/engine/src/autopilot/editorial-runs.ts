@@ -15,7 +15,7 @@ import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { advanceEnvironmentSelection, environmentSelectionPending, normalizeEnvironmentSelection, type EnvironmentSelection } from "./environment-runs.js";
 import { editorialDefaults } from "../editorial/defaults.js";
 import { graphContextProvider } from "../editorial/providers.js";
-import { EDITORIAL_FINAL_STATUSES, type EditorialPhase, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
+import { EDITORIAL_FINAL_STATUSES, EDITORIAL_PHASES, type EditorialPhase, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
 import { isItalian } from "../util/text.js";
 import type { TaskContext, TaskResult } from "./tasks.js";
 import type { AutopilotBrief, AutopilotState } from "./types.js";
@@ -38,7 +38,11 @@ export interface AutopilotEditorial {
    * The runs that ended in this session, with how they ended. `scope` is how the run named what it worked on («Chapter 5: The harbour», the label of its scope) and `preset`
    * the kind of run: they let the author be told which loops are over. Absent in the records of an engine that did not keep them.
    */
-  done: Array<{ runId: string; status: EditorialRunStatus; at: string; message?: string; scope?: string; preset?: string }>;
+  done: Array<{ runId: string; status: EditorialRunStatus; at: string; message?: string; scope?: string; preset?: string; chapter?: number; scene?: string }>;
+  /** What each run of the queue made at the start is about (the units of `runs`), so that the queue is told by chapter without reading the runs. */
+  queue?: AutopilotEditorialUnit[];
+  /** The phase of the run in progress, as the last step began it: «round 3 of 3, the Director decides». */
+  current?: AutopilotEditorialCurrent;
   purpose: AutopilotEditorialPurpose;
   startedAt: string;
   /** Steps carried out: the marker of progress of the task (so that the autopilot never takes two phases for one repeated step). */
@@ -52,7 +56,87 @@ export interface AutopilotEditorial {
   selection?: EnvironmentSelection;
 }
 
+/** What a run is about, structured: the chapter (and the scene) of its scope, whatever its label says. */
+export interface AutopilotEditorialUnit {
+  runId: string;
+  kind: "chapter" | "scene" | "book";
+  chapter?: number;
+  scene?: string;
+  preset?: string;
+  label?: string;
+}
+
+/** The phase the run in progress is in. */
+export interface AutopilotEditorialCurrent {
+  runId: string;
+  phase?: EditorialPhase;
+  round?: number;
+  /** The rounds the run is set to make at most. */
+  rounds?: number;
+}
+
 export const EDITORIAL_DONE_KEPT = 50;
+const QUEUE_KEPT = 200;
+
+const UNIT_KINDS = ["chapter", "scene", "book"] as const;
+
+/** The chapter number a scope reference names the old way (`chapter:7`, `chapter:007-slug`), when it does. */
+function chapterOfRef(ref: string): number | undefined {
+  const match = /^chapter:0*(\d+)(?:-|$)/.exec(ref);
+  return match ? Number(match[1]) : undefined;
+}
+
+/** The scene a scope reference names by its slot (`scene:007-the-wreck#003-arrival`: «3»); a scene named by its uid has no number to read. */
+function sceneOfRef(ref: string): string | undefined {
+  const match = /^scene:[^#]*#0*(\d+)(?:-|$)/.exec(ref);
+  return match ? match[1] : undefined;
+}
+
+/** The unit of a run: its scope as chapter, scene or book. */
+export function editorialUnitOfScope(runId: string, scope: Pick<EditorialRunState["config"]["scope"], "kind" | "ref" | "chapter" | "label">, preset?: string): AutopilotEditorialUnit {
+  const chapter = scope.chapter ?? chapterOfRef(scope.ref);
+  const scene = scope.kind === "scene" || scope.kind === "paragraph" ? sceneOfRef(scope.ref) : undefined;
+  const kind: AutopilotEditorialUnit["kind"] = scope.kind === "scene" || scope.kind === "paragraph" ? "scene" : scope.kind === "chapter" || (scope.kind === "finding" && chapter !== undefined) ? "chapter" : "book";
+  const label = readLabel(scope.label, DONE_SCOPE_MAX);
+  const name = readLabel(preset, DONE_PRESET_MAX);
+  return { runId, kind, ...(chapter !== undefined && kind !== "book" ? { chapter } : {}), ...(scene ? { scene } : {}), ...(name ? { preset: name } : {}), ...(label ? { label } : {}) };
+}
+
+function readUnit(entry: unknown): AutopilotEditorialUnit | null {
+  if (!entry || typeof entry !== "object") return null;
+  const record = entry as Record<string, unknown>;
+  if (!isEditorialRunId(record.runId) || !(UNIT_KINDS as readonly string[]).includes(record.kind as string)) return null;
+  const chapter = typeof record.chapter === "number" && Number.isSafeInteger(record.chapter) && record.chapter > 0 ? record.chapter : undefined;
+  const scene = readLabel(record.scene, 40);
+  const preset = readLabel(record.preset, DONE_PRESET_MAX);
+  const label = readLabel(record.label, DONE_SCOPE_MAX);
+  return { runId: record.runId as string, kind: record.kind as AutopilotEditorialUnit["kind"], ...(chapter !== undefined ? { chapter } : {}), ...(scene ? { scene } : {}), ...(preset ? { preset } : {}), ...(label ? { label } : {}) };
+}
+
+function readCurrent(value: unknown): AutopilotEditorialCurrent | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  if (!isEditorialRunId(record.runId)) return undefined;
+  const whole = (n: unknown) => (typeof n === "number" && Number.isSafeInteger(n) && n > 0 ? n : undefined);
+  const phase = typeof record.phase === "string" && (EDITORIAL_PHASES as readonly string[]).includes(record.phase) ? (record.phase as EditorialPhase) : undefined;
+  const round = whole(record.round);
+  const rounds = whole(record.rounds);
+  return { runId: record.runId as string, ...(phase ? { phase } : {}), ...(round ? { round } : {}), ...(rounds ? { rounds } : {}) };
+}
+
+/**
+ * What the run `runId` of the queue is about: the unit made at the start, else the chapter the selection says, else what its record in `done` kept. Nothing for a run
+ * the state does not know (an overview, a run of an older record).
+ */
+export function editorialUnitOf(editorial: AutopilotEditorial, runId: string): AutopilotEditorialUnit | null {
+  const queued = editorial.queue?.find((unit) => unit.runId === runId);
+  if (queued) return queued;
+  const selected = editorial.selection?.runs.find((run) => run.runId === runId);
+  if (selected?.chapter !== undefined) return { runId, kind: "chapter", chapter: selected.chapter };
+  const ended = editorial.done.find((entry) => entry.runId === runId);
+  if (ended && (ended.chapter !== undefined || ended.scene !== undefined)) return { runId, kind: ended.scene !== undefined ? "scene" : "chapter", ...(ended.chapter !== undefined ? { chapter: ended.chapter } : {}), ...(ended.scene !== undefined ? { scene: ended.scene } : {}), ...(ended.preset ? { preset: ended.preset } : {}), ...(ended.scope ? { label: ended.scope } : {}) };
+  return null;
+}
 
 /** How long the label of a scope is kept in the record of a run that ended (a label is a title, not a text). */
 const DONE_SCOPE_MAX = 200;
@@ -83,10 +167,12 @@ export function readEditorialStart(value: unknown): { runs: string[]; purpose: A
 }
 
 /** The scope and the preset of a record of a run that ended, read softly (an older record has none). */
-function doneLabels(entry: Record<string, unknown>): { scope?: string; preset?: string } {
+function doneLabels(entry: Record<string, unknown>): { scope?: string; preset?: string; chapter?: number; scene?: string } {
   const scope = readLabel(entry.scope, DONE_SCOPE_MAX);
   const preset = readLabel(entry.preset, DONE_PRESET_MAX);
-  return { ...(scope ? { scope } : {}), ...(preset ? { preset } : {}) };
+  const chapter = typeof entry.chapter === "number" && Number.isSafeInteger(entry.chapter) && entry.chapter > 0 ? entry.chapter : undefined;
+  const scene = readLabel(entry.scene, 40);
+  return { ...(scope ? { scope } : {}), ...(preset ? { preset } : {}), ...(chapter !== undefined ? { chapter } : {}), ...(scene ? { scene } : {}) };
 }
 
 /** The editorial part of a saved state, read softly: what is not of its shape is left out. */
@@ -98,6 +184,8 @@ export function normalizeAutopilotEditorial(value: unknown): AutopilotEditorial 
     ? (record.done as unknown[]).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object").filter((entry) => isEditorialRunId(entry.runId) && typeof entry.status === "string" && typeof entry.at === "string").map((entry) => ({ runId: entry.runId as string, status: entry.status as EditorialRunStatus, at: entry.at as string, ...(typeof entry.message === "string" ? { message: entry.message } : {}), ...doneLabels(entry) })).slice(-EDITORIAL_DONE_KEPT)
     : [];
   const selection = record.selection === undefined ? null : normalizeEnvironmentSelection(record.selection);
+  const queue = Array.isArray(record.queue) ? (record.queue as unknown[]).map(readUnit).filter((unit): unit is AutopilotEditorialUnit => unit !== null).slice(0, QUEUE_KEPT) : [];
+  const current = readCurrent(record.current);
   // A selection is kept once its work is done too (what it made and what it held, until the next start takes the record away).
   if (!runs.length && !done.length && !selection) return undefined;
   return {
@@ -108,6 +196,8 @@ export function normalizeAutopilotEditorial(value: unknown): AutopilotEditorial 
     cursor: typeof record.cursor === "number" && Number.isSafeInteger(record.cursor) && record.cursor >= 0 ? record.cursor : 0,
     ...(record.continuePlanning === true ? { continuePlanning: true as const } : {}),
     ...(selection ? { selection } : {}),
+    ...(queue.length ? { queue } : {}),
+    ...(current && runs.includes(current.runId) ? { current } : {}),
   };
 }
 
@@ -204,7 +294,9 @@ function moveToDone(state: AutopilotState, run: EditorialRunState, at: string): 
   editorial.runs = editorial.runs.filter((id) => id !== run.config.runId);
   const scope = readLabel(run.config.scope?.label, DONE_SCOPE_MAX);
   const preset = readLabel(run.config.preset, DONE_PRESET_MAX);
-  editorial.done = [...editorial.done.filter((entry) => entry.runId !== run.config.runId), { runId: run.config.runId, status: run.status, at, ...(run.stop?.message ? { message: run.stop.message } : {}), ...(scope ? { scope } : {}), ...(preset ? { preset } : {}) }].slice(-EDITORIAL_DONE_KEPT);
+  const unit = run.config.scope ? editorialUnitOfScope(run.config.runId, run.config.scope, run.config.preset) : null;
+  editorial.done = [...editorial.done.filter((entry) => entry.runId !== run.config.runId), { runId: run.config.runId, status: run.status, at, ...(run.stop?.message ? { message: run.stop.message } : {}), ...(scope ? { scope } : {}), ...(preset ? { preset } : {}), ...(unit?.chapter !== undefined ? { chapter: unit.chapter } : {}), ...(unit?.scene ? { scene: unit.scene } : {}) }].slice(-EDITORIAL_DONE_KEPT);
+  if (editorial.current?.runId === run.config.runId) delete editorial.current;
 }
 
 /**
@@ -275,6 +367,9 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
     runHash = (await readEditorialRunFromStore(ctx.store, runId))?.hash ?? runHash;
   }
   const planned = run;
+  const first = plan.steps[0];
+  editorial.current = { runId, ...(first?.phase ? { phase: first.phase } : {}), ...(first?.round ? { round: first.round } : {}), ...(run.config.rounds?.count ? { rounds: run.config.rounds.count } : {}) };
+  ctx.progressed?.();
   const settled = await executeEditorialPhase(plan.steps, run.config.limits.concurrency, (step) => executeEditorialStep(stepPorts, planned, step, material, payloads));
   const failure = phaseFailure(settled);
   if (failure !== undefined) throw failure;

@@ -119,6 +119,8 @@ export interface EditorialRunForm {
   /** Read the author's open notes on the chapter (a written chapter only). */
   annotations: boolean;
   feedback: EditorialFeedbackForm[];
+  /** The run preset the fields were filled from (`EditorialRunTemplate.id`); absent: from the kind's defaults or by hand. */
+  template?: string;
 }
 
 /** How the scope of a run is named (in the language of the book). */
@@ -307,6 +309,8 @@ export function formOfConfig(config: EditorialRunConfig, context: EditorialFormC
 /** What a link asks the launcher to open with, once the Studio checked it: a preset the book can use, and what of the rest the preset takes. */
 export interface EditorialPrefill {
   preset: EditorialPresetId;
+  /** The run preset (`EditorialRunTemplate.id`) the launcher fills its fields from, when the book and the author's presets have it. */
+  template?: string;
   chapter?: number;
   objective?: string;
   mode?: EditorialMode;
@@ -325,7 +329,7 @@ export function editorialPrefillOf(link: EditorialLink | null, context: Pick<Edi
   const choices = chapterChoices(context);
   const chapter = link.chapter !== undefined && definition.scopes.includes("chapter") && (!choices.length || choices.some((choice) => choice.number === link.chapter)) ? link.chapter : undefined;
   const mode = link.mode && (definition.modes as readonly string[]).includes(link.mode) ? (link.mode as EditorialMode) : undefined;
-  return { preset, ...(chapter !== undefined ? { chapter } : {}), ...(link.objective ? { objective: link.objective } : {}), ...(mode ? { mode } : {}) };
+  return { preset, ...(link.template ? { template: link.template } : {}), ...(chapter !== undefined ? { chapter } : {}), ...(link.objective ? { objective: link.objective } : {}), ...(mode ? { mode } : {}) };
 }
 
 /** The form a launcher opens with: the defaults, or the preset of a link with its chapter, objective and mode. */
@@ -343,7 +347,8 @@ export function prefilledRunForm(context: EditorialFormContext, prefill?: Editor
 /** The form with another preset: its defaults, and the part of the book kept when the preset works on it too. */
 export function withPreset(form: EditorialRunForm, preset: EditorialPresetId, context: EditorialFormContext): EditorialRunForm {
   const kinds = availableScopeKinds(preset, context);
-  return { ...form, preset, ...presetDefaults(preset), scopeKind: kinds.includes(form.scopeKind) ? form.scopeKind : kinds[0] ?? form.scopeKind, versions: [] };
+  const { template: _template, ...rest } = form;
+  return { ...rest, preset, ...presetDefaults(preset), scopeKind: kinds.includes(form.scopeKind) ? form.scopeKind : kinds[0] ?? form.scopeKind, versions: [] };
 }
 
 /** The scope the form names: an empty reference while what it works on is not chosen (the engine then says so). */

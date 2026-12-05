@@ -12,7 +12,8 @@ import { isProfileProblemStop } from "@/autopilot/stopReason";
 import { useAutopilotControl, type AutopilotControl } from "@/autopilot/useAutopilotControl";
 import { useTextDetail } from "@/autopilot/useLiveText";
 import { AttemptNow } from "@/components/autopilot/band/Attempt";
-import { CampaignChip, CycleList, FrozenChangesChip, HostChip, NextStepLine, PhaseList, PreviewLine, ProgressBars, SignalAge, StatusMessage, StatusPill, StepElapsed, StepNow } from "@/components/autopilot/band/parts";
+import { runsProgress } from "@/autopilot/whereNow";
+import { CampaignChip, CycleList, FrozenChangesChip, HostChip, NextStepLine, NowLine, PhaseList, PreviewLine, ProgressBars, SignalAge, StatusMessage, StatusPill, StepElapsed, StepNow } from "@/components/autopilot/band/parts";
 import { CostLine } from "@/components/autopilot/costs/CostLine";
 import { CheckpointLine } from "@/components/autopilot/live/CheckpointLine";
 import { LastDone } from "@/components/autopilot/live/LastDone";
@@ -135,6 +136,7 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
   const { summary, status, running, completed, roundFinished } = model;
   const compact = variant === "compact";
   const full = variant === "full";
+  const runs = runsProgress(summary);
   // «Last done» is in the band where the band has room for it (beside the step, under the commands); elsewhere it is in the details of the Overview.
   const lastDone = full && detail === "full" ? <LastDone bookId={bookId} className={commands ? "border-t pt-3" : undefined} /> : null;
 
@@ -155,12 +157,13 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
           <div className="space-y-2 p-3">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <StatusPill status={status} roundFinished={roundFinished} />
-              {summary.progress.chapters > 0 && <span className="text-xs font-medium tabular-nums text-muted-foreground">{t("autopilot.band.phases.chapters", { done: summary.progress.chaptersDone, total: summary.progress.chapters })}</span>}
+              {runs ? <span className="text-xs font-medium tabular-nums text-muted-foreground">{t("autopilot.whereNow.runs.short", { done: runs.done, total: runs.total })}</span> : summary.progress.chapters > 0 && <span className="text-xs font-medium tabular-nums text-muted-foreground">{t("autopilot.band.phases.chapters", { done: summary.progress.chaptersDone, total: summary.progress.chapters })}</span>}
               <FrozenChangesChip count={summary.frozenChanges} />
               <CampaignChip campaign={summary.campaign} spent={summary.stats} />
               {running && <StepElapsed bookId={bookId} className="ml-auto" />}
             </div>
             {running ? <StepNow bookId={bookId} compact hideElapsed wait={model.wait} /> : roundFinished ? <NextStepLine compact /> : model.message ? <StatusMessage compact>{model.message}</StatusMessage> : null}
+            {running && !model.wait && <NowLine summary={summary} compact />}
             <ProgressBars summary={summary} scenes={false} bare />
           </div>
         ) : (
@@ -168,8 +171,9 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
             <div className="min-w-0 space-y-3">
               {statusRow}
               {running ? <StepNow bookId={bookId} showPreview={full} wait={model.wait} model={!full} /> : roundFinished ? <NextStepLine /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null}
+              {running && !model.wait && <NowLine summary={summary} />}
               <ProgressBars summary={summary} />
-              {full && summary.progress.chapters > 0 && <PhaseList summary={summary} />}
+              {full && !runs && summary.progress.chapters > 0 && <PhaseList summary={summary} />}
               {full && model.cycle && <CycleList cycle={model.cycle} />}
               {/* Which model the step asks now, beside what it costs: the two lines that say where the money goes. */}
               {full && running && !model.wait && <AttemptNow bookId={bookId} className="-mb-1.5" />}
@@ -207,7 +211,7 @@ export function AutopilotBandDetails({ bookId, variant }: { bookId: string; vari
       {running && (text ? <StreamLines bookId={bookId} preview /> : <PreviewLine bookId={bookId} />)}
       {text && <LastDone bookId={bookId} />}
       {compact && <ProgressBars summary={summary} chapters={false} />}
-      {summary.progress.chapters > 0 && <PhaseList summary={summary} />}
+      {!runsProgress(summary) && summary.progress.chapters > 0 && <PhaseList summary={summary} />}
       {model.cycle && <CycleList cycle={model.cycle} />}
       {!completed && <CostLine model={model} />}
       <CheckpointLine bookId={bookId} />

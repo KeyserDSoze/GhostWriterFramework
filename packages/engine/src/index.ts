@@ -115,6 +115,7 @@ export * from "./quality/index.js";
 export * from "./editorial/index.js";
 export * from "./editorial/services.js";
 export * from "./autopilot/editorial-runs.js";
+export * from "./autopilot/current-unit.js";
 export * from "./autopilot/existing-content.js";
 // The selective autopilot (mandate 2 §9; B04, B34): chosen units and phases, planned from the consolidation states.
 export * from "./autopilot/environment-runs.js";

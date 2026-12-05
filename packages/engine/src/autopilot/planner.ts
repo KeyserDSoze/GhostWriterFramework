@@ -8,6 +8,7 @@ import { advanceRevisionCampaign, campaignChapter, chapterVote } from "./campaig
 import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
 import { blockersText, readerStanding } from "./review-readers.js";
 import { editorialReadyMessage } from "./editorial-runs.js";
+import { currentUnitOf } from "./current-unit.js";
 import { environmentSelectionPending } from "./environment-runs.js";
 import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
 import { assessChapterQuality, qualityBlockerSummary, requiredWildcardParticipants, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
@@ -289,6 +290,19 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
         next: text(language, "Go on with the book.", "Proseguire con il libro."),
       };
   }
+}
+
+/** The editorial step, named by the chapter (and the scene) the run in progress is about when the state says it: «The editorial room works on chapter 27». */
+function editorialDescriptor(state: AutopilotState, ctx: PlannerContext): TaskDescriptor {
+  const base = descriptor("editorial", "plan", ctx, {});
+  const unit = currentUnitOf(state);
+  if (!unit || unit.kind === "book" || unit.chapter === undefined) return base;
+  const scene = unit.kind === "scene" && unit.scene !== undefined ? unit.scene : undefined;
+  const title = scene !== undefined
+    ? text(ctx.language, `The editorial room works on chapter ${unit.chapter}, scene ${scene}`, `La squadra editoriale lavora al capitolo ${unit.chapter}, scena ${scene}`)
+    : text(ctx.language, `The editorial room works on chapter ${unit.chapter}`, `La squadra editoriale lavora al capitolo ${unit.chapter}`);
+  const sceneNumber = scene !== undefined && Number.isSafeInteger(Number(scene)) ? Number(scene) : undefined;
+  return { ...base, title, chapterNumber: unit.chapter, ...(sceneNumber !== undefined ? { sceneNumber } : {}) };
 }
 
 function descriptor(kind: AutopilotTaskKind, phase: AutopilotPhase, ctx: PlannerContext, params: Parameters<typeof describeTask>[2] & { reader?: string } = {}): TaskDescriptor {
@@ -974,7 +988,7 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   // The editorial runs the autopilot drives: one phase a step, then the run stops for the author. It does nothing else, whatever waits.
   if (state.editorial) {
     const runId = state.editorial.runs[0];
-    if (runId) return { kind: "task", task: { ...descriptor("editorial", "plan", ctx, {}), progressKey: `${runId}:${state.editorial.cursor}` } };
+    if (runId) return { kind: "task", task: { ...editorialDescriptor(state, ctx), progressKey: `${runId}:${state.editorial.cursor}` } };
     // The selective autopilot: the runs of a phase are over, and the next phase is planned (or the phase closed) by the same task.
     if (environmentSelectionPending(state.editorial.selection)) return { kind: "task", task: { ...descriptor("editorial", "plan", ctx, {}), progressKey: `selection:${state.editorial.cursor}` } };
     return { kind: "stop", status: "paused", message: editorialReadyMessage(state.editorial, ctx.language), code: "editorialReady" };

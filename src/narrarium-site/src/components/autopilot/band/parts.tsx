@@ -9,6 +9,7 @@ import { STATUS_BADGE, activityTitle, formatAgo, formatBytes, formatCost, format
 import { waitLineText, type RetryWait } from "@/autopilot/retry";
 import { lastSignalAt, useAutopilotStore } from "@/autopilot/store";
 import { useTextDetail } from "@/autopilot/useLiveText";
+import { runsProgress, runsValueText, whereNowText } from "@/autopilot/whereNow";
 import { AttemptNow } from "@/components/autopilot/band/Attempt";
 import { StreamLines } from "@/components/autopilot/live/StreamLines";
 import { cn } from "@/lib/utils";
@@ -272,9 +273,26 @@ export function ProgressBar({ label, name, now, max, valueText, text, className,
 export const ProgressBars = memo(function ProgressBars({ summary, chapters = true, scenes = true, className, context, bare = false }: { summary: AutopilotStateSummary; chapters?: boolean; scenes?: boolean; className?: string; context?: string; bare?: boolean }) {
   const { t } = useTranslation();
   const { progress } = summary;
+  const named = (label: string) => (context ? t("autopilot.band.named", { label, context }) : undefined);
+  // An editorial queue counts its runs: the chapters approved of the plan would stay at zero all the way, and say nothing of where the queue is.
+  const runs = runsProgress(summary);
+  if (runs) {
+    if (!chapters) return null;
+    return (
+      <div className={cn("grid gap-x-4 gap-y-2", className)}>
+        <ProgressBar
+          label={t("autopilot.whereNow.runs.label")}
+          name={named(t("autopilot.whereNow.runs.label"))}
+          now={runs.done}
+          max={runs.total}
+          valueText={runsValueText(t, runs)}
+          text={bare ? undefined : t("autopilot.whereNow.runs.value", { done: runs.done, total: runs.total })}
+        />
+      </div>
+    );
+  }
   if (progress.chapters === 0) return null;
   const both = chapters && scenes && progress.scenes > 0;
-  const named = (label: string) => (context ? t("autopilot.band.named", { label, context }) : undefined);
   return (
     <div className={cn("grid gap-x-4 gap-y-2", both && "sm:grid-cols-2", className)}>
       {chapters && (
@@ -299,6 +317,17 @@ export const ProgressBars = memo(function ProgressBars({ summary, chapters = tru
       )}
     </div>
   );
+});
+
+/**
+ * «Now: chapter 27 · round 3 of 3 · the Director decides»: where the run is, on one line. Nothing when the summary does not say (a run of the whole book with no phase yet still says
+ * «the whole book»). `compact` is for the mini-player: the same words in a line that is cut at two rows.
+ */
+export const NowLine = memo(function NowLine({ summary, compact = false, className }: { summary: Pick<AutopilotStateSummary, "current"> | null | undefined; compact?: boolean; className?: string }) {
+  const { t } = useTranslation();
+  const text = whereNowText(t, summary);
+  if (!text) return null;
+  return <p data-band-where-now className={cn("min-w-0 break-words text-sm font-medium leading-snug", compact && "line-clamp-2", className)}>{text}</p>;
 });
 
 /** The phases of the book as a short list: what is done has a check, what is in progress has a dot and a word for it, and a screen reader is told which is which. */

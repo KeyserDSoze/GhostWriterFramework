@@ -33,6 +33,7 @@ export type AppRouteContext =
   | { kind: "book-ghostwriters"; bookId: string }
   | { kind: "book-evaluation-style"; bookId: string }
   | { kind: "book-simulated-readers"; bookId: string }
+  | { kind: "book-presets"; bookId: string }
   | { kind: "book-provocateurs"; bookId: string }
   | { kind: "book-guardians"; bookId: string }
   | { kind: "reader"; bookId: string }
@@ -112,6 +113,9 @@ export function parseAppRoute(pathname: string): AppRouteContext {
 
   match = /^\/app\/books\/([^/]+)\/memory$/.exec(clean);
   if (match) return { kind: "book-memory", bookId: decodeURIComponent(match[1]) };
+
+  match = /^\/app\/books\/([^/]+)\/planning\/presets$/.exec(clean);
+  if (match) return { kind: "book-presets", bookId: decodeURIComponent(match[1]) };
 
   match = /^\/app\/books\/([^/]+)\/planning(?:\/(bible|studio|network|memory))?$/.exec(clean);
   if (match) return { kind: "book-outline", bookId: decodeURIComponent(match[1]), ...(match[2] ? { view: match[2] as "bible" | "studio" | "network" | "memory" } : {}) };
@@ -508,6 +512,8 @@ export function buildContextTitle(
     case "book-evaluation-style": return "Evaluation Style";
     case "book-simulated-readers":
       return "Simulated Readers";
+    case "book-presets":
+      return "Run presets";
     case "book-provocateurs":
       return "Provocateurs";
     case "book-guardians":
@@ -580,6 +586,8 @@ export function buildContextSummary(
     case "book-evaluation-style": return `Editing evaluation style for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-simulated-readers":
       return `Managing simulated readers for ${structure?.title ?? book?.name ?? "book"}.`;
+    case "book-presets":
+      return `Preparing the run presets (reusable recipes of editorial runs: rounds, participants, limits) for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-provocateurs":
       return `Managing the Provocateurs of the editorial team (who challenge the work with divergent ideas and objections) for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-guardians":
@@ -625,7 +633,7 @@ function buildNoteTargetPath(route: AppRouteContext, chapter: Chapter | null): s
   if (route.kind === "chapter" || route.kind === "paragraph" || route.kind === "chapter-workspace" || route.kind === "paragraph-workspace" || route.kind === "chapter-audit" || route.kind === "paragraph-audit") {
     return chapter ? `drafts/${chapter.slug}/notes.md` : null;
   }
-  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-auditors" || route.kind === "book-memory" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-scripting" || route.kind === "book-writing" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-provocateurs" || route.kind === "book-guardians" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
+  if (route.kind === "book" || route.kind === "book-dashboard" || route.kind === "book-saga" || route.kind === "book-auditors" || route.kind === "book-memory" || route.kind === "book-annotations" || route.kind === "book-outline" || route.kind === "book-scripting" || route.kind === "book-writing" || route.kind === "book-autopilot" || route.kind === "book-autopilot-settings" || route.kind === "book-director" || route.kind === "book-brainstormer" || route.kind === "book-assets" || route.kind === "book-ghostwriters" || route.kind === "book-evaluation-style" || route.kind === "book-simulated-readers" || route.kind === "book-presets" || route.kind === "book-provocateurs" || route.kind === "book-guardians" || route.kind === "reader" || route.kind === "book-export" || route.kind === "research" || route.kind === "research-detail" || route.kind === "canon" || route.kind === "book-settings" || route.kind === "book-audit" || route.kind === "app-home") {
     return "notes.md";
   }
   return null;
