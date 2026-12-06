@@ -21,7 +21,7 @@ import { readCandidateFile } from "./run-store.js";
 import { addUsage, type EditorialIdea, type EditorialRunState, type EditorialVerdict } from "./types.js";
 import { auditReportFileChange, auditReportPath, parseAuditReportFile, upsertLoopFindings } from "../quality/report.js";
 import type { QualityFinding } from "../quality/findings.js";
-import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, keepCurrentProseChanges, loadSynopsisCandidates, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
+import { directorChoicePrompt, directorChoiceTool, keepCurrentChanges, keepCurrentProseChanges, loadSynopsisCandidates, promoteProseCandidate, readDirectorChoice, readSynopsisCandidate, setAsideChanges, synopsisCandidateTargetKey, useDraftChanges, writeProseCandidate, writeSynopsisCandidate, type SynopsisCandidate } from "./versions/index.js";
 import { listWritingUnits } from "../writing/units.js";
 import { promotionDerivedChanges } from "../writing/derived.js";
 import { finalizeScriptRun } from "../script/editorial.js";
@@ -127,10 +127,40 @@ async function synopsisDrafts(state: EditorialRunState, payload: EditorialPayloa
   const candidates: string[] = [];
   const base = { run: state.config.runId, round: Math.max(0, ...state.candidates.filter((candidate) => candidate.id === state.proposed).map((candidate) => candidate.round)), origin: "editorial" as const, now };
   const completing = state.config.mode === "complete";
+  const existing = await loadSynopsisCandidates(store);
+  const planned = new Set<string>();
   const push = (input: Parameters<typeof writeSynopsisCandidate>[0]) => {
-    const id = newUid("candidate");
-    changes.push(writeSynopsisCandidate({ ...input, id }));
-    candidates.push(id);
+    const key = synopsisCandidateTargetKey(input.target);
+    if (planned.has(key)) return;
+    planned.add(key);
+    const sameTarget = existing.filter((candidate) => synopsisCandidateTargetKey(candidate.target) === key);
+    const sameRun = sameTarget.filter((candidate) => candidate.run === state.config.runId);
+    // A retry of a run that was already decided never creates another proposal or resurrects its old one.
+    if (sameRun.some((candidate) => candidate.status !== "proposed")) return;
+    const own = [...sameRun.filter((candidate) => candidate.status === "proposed" && candidate.origin !== "previous")]
+      .sort((left, right) => right.created_at.localeCompare(left.created_at) || right.id.localeCompare(left.id))[0];
+    const id = own?.id ?? newUid("candidate");
+    const next = writeSynopsisCandidate({ ...input, id, ...(own?.hash ? { existing: { hash: own.hash } } : {}) });
+    const unchanged = own
+      && own.op === input.op
+      && own.target.kind === input.target.kind
+      && own.base_hash === (input.op === "create" ? null : input.active?.hash ?? null)
+      && own.base_digest === (input.op === "create" ? "" : input.active?.contentDigest ?? "")
+      && own.run === input.run
+      && (own.round ?? 0) === (input.round ?? 0)
+      && own.origin === input.origin
+      && own.title === (input.title ?? "").trim()
+      && own.body === input.body.replace(/\r\n?/g, "\n").trim()
+      && (own.ghostwriter ?? "") === (input.ghostwriter?.trim() ?? "")
+      && JSON.stringify(own.design ?? null) === JSON.stringify(input.design ?? null)
+      && own.note === (input.note ?? "").trim();
+    if (!unchanged) changes.push(next);
+    // The replacement and every superseded file use their read hashes in this one atomic finalization.
+    for (const older of sameTarget) {
+      if (older.id === id || older.status !== "proposed" || older.origin === "previous") continue;
+      changes.push(...setAsideChanges(older, "superseded", "author", now, { preferred: id, rationale: `Superseded by ${id}, the proposal from the newer run ${state.config.runId}.` }));
+    }
+    if (!unchanged) candidates.push(id);
   };
   if (payload.kind === "overview") {
     const book = outline.book;
@@ -433,7 +463,7 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
     for (const change of drafts.changes) {
       if (!change.path.startsWith("editorial/candidates/synopsis/") || change.content === null) continue;
       const candidate = readSynopsisCandidate(change.content, change.path).value;
-      if (!candidate) continue;
+      if (!candidate || !drafts.candidates.includes(candidate.id)) continue;
       const entry = candidate.target.kind === "book" ? undefined : entryOf(outline, candidate.target.number ?? 0);
       const book = candidate.target.kind === "book" ? outline.book ?? undefined : undefined;
       const active = book ? { title: book.title, body: book.body, contentDigest: book.contentDigest, frontmatter: book.frontmatter, ...(book.hash ? { hash: book.hash } : {}), path: OUTLINE_BOOK_FILE } : entry ? { ...entry } : null;

@@ -4,6 +4,7 @@ import { isItalian } from "../../util/text.js";
 import { askDirectorChoice } from "../finalize.js";
 import { editorialRunInstructions } from "../instructions/operations.js";
 import { chooseSynopsisDraft, listSynopsisDrafts, synopsisDraftUnit, type SynopsisDraftChoiceResult, type SynopsisDraftView } from "./synopsis-choice.js";
+import { BatchedBookStore } from "./batched-book-store.js";
 import { mergeVersions } from "./merge.js";
 import { isPreviousVersion } from "./synopsis.js";
 
@@ -11,11 +12,10 @@ import { isPreviousVersion } from "./synopsis.js";
  * «Resolve the proposals»: what the author asks of the Director — or of the Director and the Brainstormer — for the drafts of the Synopsis that wait for a choice,
  * so that they think about it. For each draft still to choose:
  *
- * - `director`: the Director compares the entry and the draft, blind, and chooses (a real call); the choice is applied with the same checks as the author's own
- *   (the draft as it was read, stale, set aside, locked decisions, a frozen written chapter, a deletion), and the book records that the Director decided it;
- * - `director-brainstormer`: the same choice, and when the Director says that neither version is right as it is (it asks the author, or prefers the draft but says it
- *   needs work first), the Director and the Brainstormer make a new version from both (a creative merge: the Director instructs, the Brainstormer adds ideas, the
- *   Director validates), which the Director adopts only when it is valid, fresh and unlocked.
+ * - `director`: the Director compares the entry and the draft, blind, and recommends a choice (a real call); with `adoptMode: "preapproved"` a valid choice is applied
+ *   with the same checks as the author's own, while `review` leaves it to the author;
+ * - `director-brainstormer`: the same comparison; when the Director says that neither version is right as it is, the two make a new version from both (a creative
+ *   merge: the Director instructs, the Brainstormer adds ideas, the Director validates). Only preapproval lets the Director adopt it, and only when valid, fresh and unlocked.
  *
  * The versions a use replaced (origin `previous`, see `isPreviousVersion`) are not proposals: the Director never resolves them on its own (they are decided only when named in `candidateIds`).
  * Nothing is applied that the author's own choice would have refused: a locked decision, a frozen chapter and a deletion stay for the author, and are said.
@@ -23,6 +23,7 @@ import { isPreviousVersion } from "./synopsis.js";
  */
 
 export type SynopsisResolveBy = "director" | "director-brainstormer";
+export type SynopsisResolveAdoptMode = "review" | "preapproved";
 
 /** What happened to one draft. `left`: it stays for the author (the detail says why). */
 export type SynopsisResolveOutcome = "used" | "kept" | "merged" | "left";
@@ -40,8 +41,39 @@ export interface SynopsisResolved {
 
 export interface SynopsisResolveRequest {
   by: SynopsisResolveBy;
+  /** `preapproved` is the author's per-job authorization to adopt valid choices; `review` only recommends and leaves every decision for the author. */
+  adoptMode?: SynopsisResolveAdoptMode;
+  /** `end` keeps one in-memory working copy and commits it once after the batch; default is the existing one-commit-per-choice behaviour. */
+  publish?: "immediate" | "end";
   /** Only these drafts (`cand-…`); none: every proposal still to choose (never a version a use replaced: those are resolved only when named here). */
   candidateIds?: readonly string[];
+}
+
+export type SynopsisResolveStep = "reading" | "comparing" | "applying" | "merging";
+
+export interface SynopsisResolveUsage {
+  calls: number;
+  cost?: number;
+  tokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedInputTokens?: number;
+}
+
+export interface SynopsisResolveDraftEvent {
+  id: string;
+  target: string;
+  index: number;
+  total: number;
+  status: "started" | "step" | "done";
+  step: SynopsisResolveStep;
+  outcome?: SynopsisResolveOutcome;
+  failed?: boolean;
+  /** Every target queued for this job, in processing order. */
+  queue: readonly { id: string; target: string }[];
+  /** What has finished so far (a snapshot, never a mutable reference). */
+  result: SynopsisResolveResult;
+  usage: SynopsisResolveUsage;
 }
 
 export interface SynopsisResolvePorts {
@@ -49,9 +81,11 @@ export interface SynopsisResolvePorts {
   ai: (request: Omit<AiRequest, "signal">) => Promise<AiResponse>;
   now: () => Date;
   language: string;
+  /** Stable, host-owned tag used to find this job's calls in the existing AI call recorder. */
+  jobId?: string;
   signal?: AbortSignal;
-  /** Told as each draft begins and ends, for a host that shows it. */
-  onDraft?: (event: { id: string; index: number; total: number; status: "started" | "done" }) => void;
+  /** Told as a draft starts, moves between visible stages, and ends. */
+  onDraft?: (event: SynopsisResolveDraftEvent) => void;
 }
 
 /** What the host did with the choices the Director made (set by the autopilot session, which knows how the book is published): present only when it tried to publish. */
@@ -62,13 +96,17 @@ export interface SynopsisResolvePublication {
 }
 
 export interface SynopsisResolveResult {
+  /** Present for jobs made by an adopt-mode-aware host; older saved results remain readable. */
+  adoptMode?: SynopsisResolveAdoptMode;
+  /** Whether this resolution wrote a book commit (including a merged version left for review). */
+  committed?: boolean;
   drafts: SynopsisResolved[];
   /** Whether the choices were published to where the book is kept; absent when nothing was decided or the book is not published. */
   publication?: SynopsisResolvePublication;
   /** What could not be read in the Synopsis' drafts (said, never silent). */
   problems: string[];
-  /** The calls made and what they cost (`cost` is absent when a call's price is unknown). */
-  usage: { calls: number; cost?: number };
+  /** The calls made and what they cost (`cost` is absent when a call's price is unknown; tokens are estimated only when the provider gives them). */
+  usage: SynopsisResolveUsage;
 }
 
 function fieldText(value: unknown): string {
@@ -88,29 +126,53 @@ const targetOf = (view: SynopsisDraftView): string => (view.candidate.target.kin
 export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request: SynopsisResolveRequest): Promise<SynopsisResolveResult> {
   const italian = isItalian(ports.language);
   const say = (en: string, it: string) => (italian ? it : en);
-  const listed = await listSynopsisDrafts(ports.store, { language: ports.language, now: ports.now() });
+  const adoptMode = request.adoptMode ?? "review";
+  const batched = request.publish === "end" ? new BatchedBookStore(ports.store) : null;
+  const store = batched ?? ports.store;
+  const listed = await listSynopsisDrafts(store, { language: ports.language, now: ports.now() });
   const wanted = request.candidateIds ? new Set(request.candidateIds) : null;
   const pending = listed.drafts.filter((view) => view.state === "pending" && (wanted ? wanted.has(view.candidate.id) : !isPreviousVersion(view.candidate)));
-  const usage: { calls: number; cost: number; unknown: boolean } = { calls: 0, cost: 0, unknown: false };
+  const meter: { calls: number; cost: number; unknownCost: boolean; inputTokens: number; outputTokens: number; cachedInputTokens: number } = { calls: 0, cost: 0, unknownCost: false, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
+  const drafts: SynopsisResolved[] = [];
+  let step: SynopsisResolveStep = "reading";
+  let currentId = "";
+  const usage = (): SynopsisResolveUsage => ({
+    calls: meter.calls,
+    ...(meter.unknownCost ? {} : { cost: meter.cost }),
+    ...(meter.inputTokens + meter.outputTokens > 0 ? { tokens: meter.inputTokens + meter.outputTokens, inputTokens: meter.inputTokens, outputTokens: meter.outputTokens, cachedInputTokens: meter.cachedInputTokens } : {}),
+  });
   const counted: SynopsisResolvePorts["ai"] = async (call) => {
     ports.signal?.throwIfAborted();
-    const response = await ports.ai(call);
+    const tagged = ports.jobId ? { ...call, trace: { ...call.trace, runId: ports.jobId, step, origin: "resolve", requestKey: `${ports.jobId}/${currentId}/${step}/${call.label}` } } : call;
+    const response = await ports.ai(tagged);
     // A reply that arrives after the stop is not acted on: what was decided before it stays, and nothing more is applied.
     ports.signal?.throwIfAborted();
-    usage.calls += 1;
-    if (response.costKnown === false && response.cost === undefined) usage.unknown = true;
-    else usage.cost += response.cost ?? 0;
+    meter.calls += 1;
+    if (response.costKnown === false && response.cost === undefined) meter.unknownCost = true;
+    else meter.cost += response.cost ?? 0;
+    meter.inputTokens += response.usage?.inputTokens ?? 0;
+    meter.outputTokens += response.usage?.outputTokens ?? 0;
+    meter.cachedInputTokens += response.usage?.cachedInputTokens ?? 0;
     return response;
   };
-  const drafts: SynopsisResolved[] = [];
   let index = 0;
+  let committed = false;
+  try {
   for (const view of pending) {
     ports.signal?.throwIfAborted();
     index += 1;
     const { candidate } = view;
     const id = candidate.id;
     const target = targetOf(view);
-    ports.onDraft?.({ id, index, total: pending.length, status: "started" });
+    const candidateNow = () => new Date(ports.now().getTime() + index - 1);
+    currentId = id;
+    step = "reading";
+    let failed = false;
+    const emit = (status: SynopsisResolveDraftEvent["status"], chosenStep = step, outcome?: SynopsisResolveOutcome): void => {
+      const current = usage();
+      ports.onDraft?.({ id, target, index, total: pending.length, status, step: chosenStep, ...(outcome ? { outcome } : {}), ...(failed ? { failed: true } : {}), queue: pending.map((item) => ({ id: item.candidate.id, target: targetOf(item) })), result: { adoptMode, drafts: [...drafts], problems: [...listed.problems], usage: { ...current } }, usage: { ...current } });
+    };
+    emit("started");
     const left = (detail: string, rationale?: string) => drafts.push({ id, target, outcome: "left", detail, ...(rationale ? { rationale } : {}) });
     try {
       if (view.locks.length) {
@@ -128,7 +190,9 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
       const scope = candidate.target.kind === "book"
         ? { kind: "book" as const, ref: "book:self", label: "" }
         : { kind: "chapter" as const, ref: `chapter:${candidate.target.number ?? 0}`, label: "", chapter: candidate.target.number };
-      const instructions = await editorialRunInstructions(ports.store, { preset: candidate.target.kind === "book" ? "book-overview" : "chapter-design", scope } as unknown as Parameters<typeof editorialRunInstructions>[1]).catch(() => "");
+      step = "comparing";
+      emit("step");
+      const instructions = await editorialRunInstructions(store, { preset: candidate.target.kind === "book" ? "book-overview" : "chapter-design", scope } as unknown as Parameters<typeof editorialRunInstructions>[1]).catch(() => "");
       const choice = await askDirectorChoice({ ai: counted, language: ports.language }, {
         current: entryText(view.active),
         draft: entryText(candidate),
@@ -140,13 +204,25 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
         continue;
       }
       const rationale = choice.rationale;
-      const ports2 = { store: ports.store, now: ports.now, language: ports.language };
+      const ports2 = { store, now: candidateNow, language: ports.language };
+      if (adoptMode === "preapproved") {
+        step = "applying";
+        emit("step");
+      }
       if (choice.choice === "current") {
+        if (adoptMode === "review") {
+          left(say("The Director recommends keeping the current entry: it waits for your approval.", "Il Direttore raccomanda di tenere la voce attuale: aspetta la tua approvazione."), rationale);
+          continue;
+        }
         const result = await chooseSynopsisDraft(ports2, { candidateId: id, action: "keep_current", ...(candidate.hash ? { expectedHash: candidate.hash } : {}), rationale, decidedBy: "director", journalBy: "autopilot" });
         drafts.push(outcomeOf(result, id, target, "kept", rationale, say));
         continue;
       }
       if (choice.choice === "draft" && choice.applicable) {
+        if (adoptMode === "review") {
+          left(say("The Director recommends using the draft: it waits for your approval.", "Il Direttore raccomanda di usare la bozza: aspetta la tua approvazione."), rationale);
+          continue;
+        }
         const result = await chooseSynopsisDraft(ports2, { candidateId: id, action: "use", ...(candidate.hash ? { expectedHash: candidate.hash } : {}), rationale, decidedBy: "director", authorDelegated: true, journalBy: "autopilot" });
         drafts.push(outcomeOf(result, id, target, "used", rationale, say));
         continue;
@@ -158,30 +234,41 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
           : say("The Director asks you to choose.", "Il Direttore chiede a te di scegliere."), rationale);
         continue;
       }
-      const merged = await mergeVersions({ store: ports.store, ai: counted, now: ports.now, language: ports.language, ...(ports.signal ? { signal: ports.signal } : {}) }, {
+      step = "merging";
+      emit("step");
+      const merged = await mergeVersions({ store, ai: counted, now: candidateNow, language: ports.language, ...(ports.signal ? { signal: ports.signal } : {}) }, {
         unit: synopsisDraftUnit(candidate),
         a: { kind: "current" },
         b: { kind: "candidate", id },
         mode: "creative",
         brainstormer: true,
-        apply: "delegate",
+        apply: adoptMode === "preapproved" ? "delegate" : "never",
         by: "director",
         idempotencyKey: `resolve:${id}:${candidate.hash ?? ""}`,
       });
       const why = merged.record.delegation?.reason ?? merged.problems[0];
       if (merged.record.delegation?.applied) {
-        drafts.push({ id, target, outcome: "merged", detail: say("The Director and the Brainstormer made a version from both, and the Director adopted it.", "Il Direttore e il Brainstormer hanno fatto una versione da entrambe, e il Direttore l'ha adottata."), rationale });
+        drafts.push({ id, target, outcome: "merged", detail: say("The Director and the Brainstormer made a version from both, and the Director adopted it with your preapproval.", "Il Direttore e il Brainstormer hanno fatto una versione da entrambe, e il Direttore l'ha adottata con la tua preapprovazione."), rationale });
+      } else if (adoptMode === "review" && merged.candidate?.valid) {
+        left(say("The Director and the Brainstormer made a version from both: it waits for your approval.", "Il Direttore e il Brainstormer hanno fatto una versione da entrambe: aspetta la tua approvazione."), rationale);
       } else {
         left(say(`The Director and the Brainstormer made a version from both, but it was not adopted${why ? ` (${why})` : ""}: it waits for you.`, `Il Direttore e il Brainstormer hanno fatto una versione da entrambe, ma non è stata adottata${why ? ` (${why})` : ""}: ti aspetta.`), rationale);
       }
     } catch (error) {
       if (ports.signal?.aborted) throw error;
+      failed = true;
       left(say(`Not resolved: ${error instanceof Error ? error.message : String(error)}`, `Non risolta: ${error instanceof Error ? error.message : String(error)}`));
     } finally {
-      ports.onDraft?.({ id, index, total: pending.length, status: "done" });
+      const outcome = [...drafts].reverse().find((entry) => entry.id === id)?.outcome;
+      emit("done", step, outcome);
     }
   }
-  return { drafts, problems: listed.problems, usage: { calls: usage.calls, ...(usage.unknown ? {} : { cost: usage.cost }) } };
+  } finally {
+    // A cancelled bulk job still keeps every completed choice in the book. There is one commit;
+    // the host then gets one publication attempt and can retry it without losing any decision.
+    committed = (await batched?.flush("Synopsis: resolve the Director's proposals")) ?? drafts.some((draft) => draft.outcome !== "left");
+  }
+  return { adoptMode, committed, drafts, problems: listed.problems, usage: usage() };
 }
 
 function outcomeOf(result: SynopsisDraftChoiceResult, id: string, target: string, done: "used" | "kept", rationale: string, say: (en: string, it: string) => string): SynopsisResolved {

@@ -40,7 +40,15 @@ async function candidates(page: Page): Promise<Array<{ chapter: number; status: 
 }
 
 let ai: StubProvider;
-test.beforeAll(async () => { ai = await startProvider({ answers: { editorial_version: (user) => editorialVersion(user) } }); });
+test.beforeAll(async () => { ai = await startProvider({ answers: {
+  editorial_version: (user) => editorialVersion(user),
+  director_version_choice: (user) => {
+    const a = user.indexOf("VERSION A");
+    const b = user.indexOf("VERSION B");
+    const draft = a >= 0 && b > a && /In chapter \d+ Mira follows the figures/.test(user.slice(a, b)) ? "A" : "B";
+    return { choice: draft, rationale: "The draft follows the ledger in every chapter.", strengths: { [draft]: ["The ledger drives the plan"] }, weaknesses: { [draft === "A" ? "B" : "A"]: ["The promise is not connected chapter by chapter"] }, risks: [], evidence: [], decision_applicable: true };
+  },
+} }); });
 test.afterAll(async () => { await ai.close(); });
 
 async function proposeSynopsis(page: Page): Promise<void> {
@@ -80,17 +88,33 @@ for (const mode of ["director", "director-brainstormer"] as const) {
     await page.keyboard.press("Escape");
 
     await card.getByRole("button", { name: mode === "director" ? "Resolve with the Director" : "Resolve with Director and Brainstormer" }).click();
-    const dialog = page.getByRole("dialog", { name: mode === "director" ? "Resolve with the Director" : "Resolve with Director and Brainstormer" });
+    const dialog = page.getByRole("dialog", { name: "Resolve drafts" });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("It never touches what is yours");
+    await expect(dialog).toContainText("It never bypasses what is yours");
     await expect(dialog.getByRole("checkbox", { name: "Do the same for all the next rounds" })).not.toBeChecked();
+    // Review-only leaves recommendations for the author. This test expects the Director's choices in the book, so request explicit one-run preapproval.
+    await dialog.getByRole("checkbox", { name: "Preapprove valid Director choices for this run" }).check();
     await dialog.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(dialog.locator("[data-resolution-progress]")).toBeVisible();
+
+    // The operation outlives the dialog: the Studio's live sidebar names every target and its outcome as work advances.
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await card.getByRole("link", { name: "See the result in the Studio" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/planning/studio#synopsis-drafts$`));
+    const sidebar = page.locator("[data-resolution-sidebar]:visible");
+    await expect(sidebar).toBeVisible({ timeout: 30_000 });
+    await expect(sidebar.getByRole("list", { name: "3 drafts" }).getByRole("listitem")).toHaveCount(3);
+    await expect.poll(async () => (await candidates(page)).filter((draft) => draft.origin !== "previous").map((draft) => draft.status), { timeout: 120_000 }).toEqual(["applied", "applied", "applied"]);
+
+    await page.getByRole("navigation", { name: BOOK.name, exact: true }).getByRole("link", { name: "Live", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/autopilot$`));
+    await page.locator("[data-editorial-ready]").getByRole("button", { name: "Show the result" }).click();
+    await expect(dialog).toBeVisible();
     const results = dialog.getByRole("list", { name: "What happened to each proposal" });
-    await expect(results.getByRole("listitem")).toHaveCount(3, { timeout: 120_000 });
-    // The entry a draft replaced is kept as a draft of its own (origin «previous»): not a proposal, so the Director does not decide it.
+    await expect(results.getByRole("listitem")).toHaveCount(3, { timeout: 30_000 });
     const after = (await candidates(page)).filter((draft) => draft.origin !== "previous");
-    expect(after.map((draft) => draft.status).every((status) => status !== "proposed" || mode === "director-brainstormer"), "every proposal was decided (or left, with its reason)").toBe(true);
-    expect(after.some((draft) => draft.status === "applied" || draft.status === "kept_current"), "the Director decided at least one").toBe(true);
+    expect(after.map((draft) => draft.status)).toEqual(["applied", "applied", "applied"]);
+    await expect(dialog).toContainText("valid Director choices were adopted automatically");
     await expect(dialog.getByRole("button", { name: "Close" }).first()).toBeVisible();
   });
 }

@@ -1435,13 +1435,14 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           books.assertNotInMaintenance();
           const runtime = books.get(params[0]);
           const body = asObject(await readBody(request, SMALL_BODY));
-          const unknown = Object.keys(body).filter((key) => key !== "by" && key !== "rest");
-          if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).join(", ")} cannot be sent here. The body is { "by": "director" | "director-brainstormer", "rest"?: true }.`);
+          const unknown = Object.keys(body).filter((key) => key !== "by" && key !== "adoptMode" && key !== "rest");
+          if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).join(", ")} cannot be sent here. The body is { "by": "director" | "director-brainstormer", "adoptMode"?: "review" | "preapproved", "rest"?: true }.`);
           if (body.by !== "director" && body.by !== "director-brainstormer") throw new HttpError(400, "invalid_request", "`by` must be \"director\" or \"director-brainstormer\".");
+          if (body.adoptMode !== undefined && body.adoptMode !== "review" && body.adoptMode !== "preapproved") throw new HttpError(400, "invalid_request", "`adoptMode` must be \"review\" or \"preapproved\".");
           if (body.rest !== undefined && typeof body.rest !== "boolean") throw new HttpError(400, "invalid_request", "`rest` must be true or false.");
           if (runtime.session.running) throw new HttpError(409, "busy", "The autopilot of this book is running: pause it first, then resolve the proposals.");
           try {
-            return runtime.resolution.start(runtime.session, { by: body.by, ...(body.rest ? { rest: true } : {}) });
+            return runtime.resolution.start(runtime.session, { by: body.by, adoptMode: body.adoptMode === "preapproved" ? "preapproved" : "review", ...(body.rest ? { rest: true } : {}) });
           } catch (error) {
             if ((error as { code?: string }).code === "busy") throw new HttpError(409, "busy", (error as Error).message);
             throw error;

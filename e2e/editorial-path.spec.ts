@@ -193,8 +193,9 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   await expect(synopsisRun.locator("[data-editorial-not-applied]")).toHaveText("Not applied to the book: the drafts wait for you.");
   await expect(synopsisRun.locator("[data-editorial-drafts]")).toHaveAttribute("href", "#studio-drafts");
   const studioDrafts = page.locator("#studio-drafts");
-  await expect(studioDrafts.locator("[data-pending-synopsis]")).toContainText("3 drafts of the Synopsis wait for your choice.", { timeout: 30_000 });
+  await expect(studioDrafts.locator("[data-pending-synopsis]")).toContainText("3 Synopsis chapters to decide · 3 drafts.", { timeout: 30_000 });
   const drafts = studioDrafts.locator("[data-synopsis-drafts]");
+  await expect(drafts.locator("[data-show-drafts]")).toBeChecked();
   await expect(drafts.getByRole("heading", { name: "Drafts of the Synopsis" })).toBeVisible();
   const cardsOf = (chapter: number) => drafts.locator(`[data-drafts-group='${chapter}'] [data-draft-candidate]`);
   // The proposals of a chapter: never the version a use replaced, which is kept beside the new one as a draft of its own.
@@ -211,15 +212,15 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
 
   // The author uses the draft of chapter 1 and keeps the entry of chapter 2; chapter 3 waits. Only the entry she used changes.
   await proposalsOf(1).locator("[data-draft-action='use']").click();
-  await expect(proposalsOf(1).locator("[data-draft-outcome='used']")).toContainText("The draft is now in the Synopsis.", { timeout: 30_000 });
-  await expect(proposalsOf(1)).toHaveAttribute("data-draft-state", "applied");
-  const replaced = drafts.locator("[data-drafts-group='1'] [data-draft-origin='previous']");
-  await expect(replaced).toHaveCount(1, { timeout: 30_000 });
-  await expect(replaced.locator("[data-version='active'] [data-version-text]")).toHaveText(PLAN(1));
-  await expect(replaced.locator("[data-version='draft'] [data-version-text]")).toHaveText(ENTRY(1));
+  await expect(proposalsOf(1)).toHaveAttribute("data-draft-state", "applied", { timeout: 30_000 });
+  await expect(drafts.locator("[data-drafts-group='1'] [data-active-only]")).toContainText(PLAN(1));
+  await drafts.locator("[data-show-previous]").check();
+  const previousPair = drafts.locator("[data-drafts-group='1'] li[data-draft-origin='previous']");
+  await expect(previousPair).toBeVisible();
+  await expect(previousPair.locator("[data-version='active'] [data-version-text]")).toHaveText(PLAN(1));
+  await expect(previousPair.locator("[data-version='draft'] [data-version-text]")).toHaveText(ENTRY(1));
   await cardsOf(2).locator("[data-draft-action='keep']").click();
-  await expect(cardsOf(2).locator("[data-draft-outcome='kept']")).toHaveText("The current version stays. The draft is kept in the history.", { timeout: 30_000 });
-  await expect(cardsOf(2)).toHaveAttribute("data-draft-state", "kept_current");
+  await expect(cardsOf(2)).toHaveAttribute("data-draft-state", "kept_current", { timeout: 30_000 });
   await expect(cardsOf(3)).toHaveAttribute("data-draft-state", "pending");
   const chosen = await textsUnder(page, "outline/");
   // The journal of the Synopsis (outline/changes.yml) records the series: it is the only other file of outline/ that may change.

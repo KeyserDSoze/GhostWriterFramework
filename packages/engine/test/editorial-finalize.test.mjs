@@ -45,6 +45,31 @@ test("a Synopsis run that waits for the author leaves candidates outside outline
   assert.equal(engine.ideaStatusOf(idea), "accepted", "with the Director's decision");
 });
 
+test("a Synopsis finalization is one candidate per target across rounds, a rerun supersedes the old proposal, and finalization is idempotent", async () => {
+  const store = book();
+  const request = { preset: "chapter-design", mode: "refine", scope: { kind: "chapter", ref: "chapter:2", chapter: 2, label: "Chapter 2" } };
+  const first = await run(store, { ...request, rounds: { count: 3, mode: "exact" } });
+  const firstFiles = files(store, "editorial/candidates/synopsis/");
+  assert.equal(firstFiles.length, 1, "round-internal versions do not create Synopsis proposal files");
+  const firstCandidate = engine.readSynopsisCandidate(store.files.get(firstFiles[0]), firstFiles[0]).value;
+  const retry = await engine.finalizeEditorialRun({ store, ai: (input) => createFakeAutopilotAi().complete(input), now: () => NOW, language: "en" }, { state: first.state });
+  assert.equal(retry.changes.filter((change) => change.path.startsWith("editorial/candidates/synopsis/")).length, 0, "the same run reuses its candidate");
+  assert.equal(files(store, "editorial/candidates/synopsis/").length, 1);
+
+  const second = await run(store, request);
+  const candidates = engine.listSynopsisCandidates(files(store, "editorial/candidates/synopsis/").map((path) => ({ path, content: store.files.get(path) }))).candidates;
+  const old = candidates.find((candidate) => candidate.id === firstCandidate.id);
+  const newest = candidates.find((candidate) => candidate.run === second.state.config.runId);
+  assert.equal(old.status, "superseded");
+  assert.equal(old.superseded_by, newest.id);
+  assert.equal(newest.status, "proposed");
+  assert.equal(candidates.filter((candidate) => candidate.status === "proposed").length, 1);
+
+  await run(store, { preset: "chapter-design", mode: "refine", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1" } });
+  const afterOtherTarget = engine.listSynopsisCandidates(files(store, "editorial/candidates/synopsis/").map((path) => ({ path, content: store.files.get(path) }))).candidates;
+  assert.equal(afterOtherTarget.find((candidate) => candidate.id === newest.id).status, "proposed", "a draft for chapter 1 does not supersede chapter 2");
+});
+
 test("a rejected idea is told to the next run so that it is not proposed again (A38)", async () => {
   const store = book();
   const rejecting = createFakeAutopilotAi({ editorialDecision: (request) => {

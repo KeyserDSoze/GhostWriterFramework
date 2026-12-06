@@ -587,7 +587,7 @@ export class FakeBookServer {
         if (server.running) throw new ServerRequestError("The autopilot of this book is running: pause it first, then resolve the proposals.", 409, "busy");
         if (server.resolveJob.state === "running") throw new ServerRequestError("The proposals of this book are being resolved already.", 409, "busy");
         server.resolveRequests.push(input);
-        server.resolveJob = { state: "running", by: input.by, ...(input.rest ? { rest: true } : {}), startedAt: "2026-12-03T10:00:00.000Z" };
+        server.resolveJob = { state: "running", by: input.by, ...(input.adoptMode ? { adoptMode: input.adoptMode } : {}), ...(input.rest ? { rest: true } : {}), startedAt: "2026-12-03T10:00:00.000Z" };
         return structuredClone(server.resolveJob);
       },
       async resolveProposalsStatus(_bookId: string) {

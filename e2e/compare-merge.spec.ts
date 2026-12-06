@@ -105,8 +105,10 @@ test("two versions of an entry are merged with a prompt: Director, Ghostwriter, 
 
   await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   const drafts = page.locator("[data-synopsis-drafts]");
+  const showDrafts = drafts.locator("[data-show-drafts]");
+  await expect(showDrafts).toBeChecked({ timeout: 30_000 });
   const cards = drafts.locator("[data-drafts-group='1'] [data-draft-candidate]");
-  const b = drafts.locator(`[data-draft-candidate='${DRAFT_ID}']`);
+  let b = drafts.locator(`li[data-draft-candidate='${DRAFT_ID}']`);
   await expect(b).toBeVisible({ timeout: 30_000 });
   await expect(cards).toHaveCount(1);
   const bar = b.getByRole("toolbar");
@@ -120,7 +122,7 @@ test("two versions of an entry are merged with a prompt: Director, Ghostwriter, 
   await expect(prompt).toBeFocused();
   await prompt.fill(PROMPT);
   await form.getByRole("button", { name: "Merge", exact: true }).click();
-  await expect(b.locator("[data-draft-outcome='merged']")).toHaveText("C is ready: a new proposal, next to A and B. Nothing changed in the book.", { timeout: 60_000 });
+  await expect(cards).toHaveCount(2, { timeout: 60_000 });
 
   // Three calls, in order: the Director's instructions, the Ghostwriter's C, the Director's validation; the Director read A, B and the prompt.
   expect(ai.calls.slice(asked).map((call) => call.tool)).toEqual(["merge_director_instructions", "merge_version", "merge_validation"]);
@@ -128,13 +130,19 @@ test("two versions of an entry are merged with a prompt: Director, Ghostwriter, 
   expect(instructed.at(-1)).toContain(B_BODY);
   expect(instructed.at(-1)).toContain(PROMPT);
 
-  // C is a new draft of chapter 1, beside the entry (A, on its left) and beside B, which is still there; nothing of the Synopsis changed.
-  await expect(cards).toHaveCount(2);
-  const c = drafts.locator("[data-drafts-group='1'] [data-draft-candidate][data-draft-shown='merge_proposed']");
-  await expect(c).toHaveCount(1);
+  // C is the selected draft of chapter 1. The dropdown still selects B, which remains beside C; nothing of the Synopsis changed.
+  const made = (await filesUnder(page, BOOK.repo, "editorial/candidates/synopsis/")).find((file) => file.path !== `editorial/candidates/synopsis/${DRAFT_ID}.md`)!;
+  const cId = /([^/]+)\.md$/.exec(made.path)![1];
+  const select = drafts.locator("[data-draft-select='1']");
+  await expect(select).toBeVisible();
+  await select.selectOption(DRAFT_ID);
+  b = drafts.locator(`li[data-draft-candidate='${DRAFT_ID}']`);
+  await expect(b.locator("[data-version='draft']")).toContainText(B_BODY);
+  await select.selectOption(cId);
+  const c = drafts.locator(`li[data-draft-candidate='${cId}']`);
+  await expect(c).toHaveAttribute("data-draft-shown", "merge_proposed");
   await expect(c.locator("[data-version='active']")).toContainText(ENTRY);
   await expect(c.locator("[data-version='draft']")).toContainText(C_BODY);
-  await expect(b.locator("[data-version='draft']")).toContainText(B_BODY);
   const provenance = c.locator("[data-version-provenance='merge']");
   await expect(provenance.locator("[data-provenance-prompt]")).toContainText(PROMPT);
   await expect(provenance.locator("[data-provenance-parents]")).toContainText(DRAFT_ID);

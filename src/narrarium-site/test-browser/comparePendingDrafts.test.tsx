@@ -30,7 +30,7 @@ async function book(): Promise<MemoryBookStore> {
     [`chapters/${SLUG}/chapter.md`]: renderMarkdown({ type: "chapter", id: `chapter:${SLUG}`, number: 2, title: "The Key" }, "# The Key"),
     [`chapters/${SLUG}/001-the-stone.md`]: renderMarkdown({ type: "paragraph", id: `paragraph:${SLUG}:001-the-stone`, chapter: `chapter:${SLUG}`, number: 1, title: "The stone" }, "Under the stone."),
   });
-  for (const [id, number, status] of [["cand-a", 1, "proposed"], ["cand-b", 2, "proposed"], ["cand-c", 2, "kept_current"]] as const) {
+  for (const [id, number, status] of [["cand-a", 1, "proposed"], ["cand-b", 2, "proposed"], ["cand-c", 2, "kept_current"], ["cand-d", 2, "proposed"]] as const) {
     const path = outlineChapterPath(number);
     const file = (await store.read(path))!;
     const entry = (await readOutlineChapter(path, number, file.content, file.hash)).entry;
@@ -59,7 +59,7 @@ describe.each(["en", "it"])("the drafts that wait for a choice, in the Studio (%
       if (!found?.querySelector("[data-pending-synopsis]")) throw new Error("not counted yet");
       return found;
     });
-    expect(summary.querySelector("[data-pending-synopsis]")).toHaveTextContent(t("compare.pending.synopsis", { count: 2 }));
+    expect(summary.querySelector("[data-pending-synopsis]")).toHaveTextContent(t("compare.pending.synopsis", { count: 2, drafts: 3 }));
     const open = within(summary).getByRole("link", { name: t("compare.pending.openSynopsis") });
     expect(open).toHaveAttribute("href", "#synopsis-drafts");
     open.click();
@@ -106,7 +106,7 @@ describe.each(["en", "it"])("the version a use replaced is not a draft that wait
       if (!found) throw new Error("not counted yet");
       return found;
     });
-    expect(summary).toHaveTextContent(t("compare.pending.synopsis", { count: 1 }));
+    expect(summary).toHaveTextContent(t("compare.pending.synopsis", { count: 1, drafts: 1 }));
     expect(summary).not.toHaveTextContent(t("compare.pending.stale", { count: 1 }));
   });
 });

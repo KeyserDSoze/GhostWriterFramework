@@ -147,8 +147,8 @@ describe("a book this browser hosts", () => {
     const release = hold();
 
     // It answers once the work is under way: the progress is read from the job, which is not waited for.
-    await runtime.resolveProposals(BOOK.id, { by: "director" });
-    expect(job()).toMatchObject({ state: "running", by: "director" });
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved" });
+    expect(job()).toMatchObject({ state: "running", by: "director", adoptMode: "preapproved" });
     await gate.reached;
     expect(job()?.progress).toEqual({ index: 1, total: 2 });
     // The book is held for as long as it goes on: nothing else is started on it meanwhile.
@@ -175,7 +175,7 @@ describe("a book this browser hosts", () => {
     expect(calls).toEqual(["director_version_choice"]);
 
     calls = [];
-    await runtime.resolveProposals(BOOK.id, { by: "director-brainstormer" });
+    await runtime.resolveProposals(BOOK.id, { by: "director-brainstormer", adoptMode: "preapproved" });
     await vi.waitFor(() => expect(job()?.by).toBe("director-brainstormer"));
     await vi.waitFor(() => expect(job()?.state).toBe("done"), { timeout: 15_000 });
     expect(["merged", "left"]).toContain(job()?.result?.drafts[0].outcome);
@@ -198,7 +198,7 @@ describe("a book this browser hosts", () => {
     await propose(local, 3, "DRAFT-MARK The storm spares the wall.");
     // The first draft is decided; the Director is on the second when the author cancels.
     const release = hold(1);
-    await runtime.resolveProposals(BOOK.id, { by: "director" });
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved" });
     await gate.reached;
     expect(job()?.progress?.index).toBe(2);
     await runtime.cancelProposalsResolution(BOOK.id);
@@ -257,9 +257,9 @@ describe("a book the personal server hosts", () => {
 
   it("asks the server, follows its job until it is done, and reads the book again", async () => {
     const refresh = vi.spyOn(runtime, "refresh");
-    await runtime.resolveProposals(BOOK.id, { by: "director-brainstormer", rest: true });
-    expect(server.resolveRequests).toEqual([{ by: "director-brainstormer", rest: true }]);
-    expect(job()).toMatchObject({ state: "running", by: "director-brainstormer", rest: true });
+    await runtime.resolveProposals(BOOK.id, { by: "director-brainstormer", adoptMode: "preapproved", rest: true });
+    expect(server.resolveRequests).toEqual([{ by: "director-brainstormer", adoptMode: "preapproved", rest: true }]);
+    expect(job()).toMatchObject({ state: "running", by: "director-brainstormer", adoptMode: "preapproved", rest: true });
     expect(operation()?.kind).toBe("resolveProposals");
 
     server.resolveProgress(2, 3);
@@ -284,9 +284,9 @@ describe("a book the personal server hosts", () => {
     await vi.waitFor(() => expect(job()?.state).toBe("done"));
   });
 
-  it("sends only `by` when «for all the next ones» is not chosen", async () => {
+  it("sends the explicit review mode, without «for all the next ones» unless it is chosen", async () => {
     await runtime.resolveProposals(BOOK.id, { by: "director" });
-    expect(server.resolveRequests).toEqual([{ by: "director" }]);
+    expect(server.resolveRequests).toEqual([{ by: "director", adoptMode: "review" }]);
   });
 
   it("shows the error of a job that failed on the server", async () => {

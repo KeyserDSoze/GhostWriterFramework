@@ -240,21 +240,23 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   await regenerate.getByRole("link", { name: "Compare it in the Studio", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/planning/studio`), { timeout: 30_000 });
   const drafts = page.locator("[data-synopsis-drafts]");
+  await expect(drafts.locator("[data-show-drafts]")).toBeChecked();
   // The proposal (never the version it replaces, which appears beside it once it is used).
-  const card = drafts.locator("[data-drafts-group='1'] [data-draft-candidate]:not([data-draft-origin='previous'])");
+  const card = drafts.locator("[data-drafts-group='1'] li[data-draft-candidate]:not([data-draft-origin='previous'])");
   await expect(card).toHaveCount(1, { timeout: 30_000 });
   await expect(card).toHaveAttribute("data-draft-state", "pending");
   await expect(card.locator("[data-version='active'] [data-version-text]")).toHaveText(ENTRIES[0].body);
   await expect(card.locator("[data-version='draft'] [data-version-text]")).toHaveText(ENTRY_AI);
   asked = ai.asked.length;
   await card.locator("[data-draft-action='use']").click();
-  await expect(card.locator("[data-draft-outcome='used']")).toContainText("The draft is now in the Synopsis.", { timeout: 30_000 });
-  await expect(card).toHaveAttribute("data-draft-state", "applied");
-  // The entry it replaced stays beside it as a draft of its own, to compare and use again: the new entry on the left, the previous one on the right.
-  const previous = drafts.locator("[data-drafts-group='1'] [data-draft-origin='previous']");
+  await expect(drafts.locator("[data-drafts-group='1'] [data-active-only]")).toContainText(ENTRY_AI, { timeout: 30_000 });
+  await expect(drafts.locator("[data-drafts-group='1'] [data-draft-candidate]:not([data-draft-origin='previous'])")).toHaveAttribute("data-draft-state", "applied");
+  // The entry it replaced is available through «Show previous»: the new entry on the left, the previous one on the right.
+  await drafts.locator("[data-show-previous]").check();
+  const previous = drafts.locator("[data-drafts-group='1'] [data-draft-columns]");
   await expect(previous).toHaveCount(1, { timeout: 30_000 });
   await expect(previous.locator("[data-version='active'] [data-version-text]")).toHaveText(ENTRY_AI);
-  await expect(previous.locator("[data-version='draft'] [data-version-text]")).toHaveText(ENTRIES[0].body);
+  await expect(previous.locator("[data-version='previous'] [data-version-text]")).toHaveText(ENTRIES[0].body);
   expect(ai.asked.length, "using a proposal asks no AI").toBe(asked);
   const adopted = await entries(page);
   expect(adopted.map((entry) => [entry.number, entry.title, entry.body, entry.uid])).toEqual([[1, ENTRIES[0].title, ENTRY_AI, CHAPTER_UID], [2, ENTRIES[1].title, ENTRIES[1].body, handWritten[1].uid]]);

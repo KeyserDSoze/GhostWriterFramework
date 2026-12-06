@@ -294,10 +294,12 @@ async function expectReachable(page: Page, controls: Locator, name: string): Pro
 test.describe("the comparison and the Audit at 390x844", () => {
   test("a draft of the Synopsis: the entry above, the draft below, readable, nothing sideways, every action reached and «Keep current» by a tap; side by side on a wide screen", async ({ page }) => {
     await openBook(page, await compareBook(), `app/books/${COMPARE_BOOK.id}/planning/studio`);
-    const card = page.locator(`[data-draft-candidate='${DRAFT_ID}']`);
+    const drafts = page.locator("[data-synopsis-drafts]");
+    await expect(drafts.locator("[data-show-drafts]")).toBeChecked({ timeout: 30_000 });
+    let card = page.locator(`li[data-draft-candidate='${DRAFT_ID}']`);
     await expect(card).toBeVisible({ timeout: 30_000 });
-    const active = card.locator("[data-version='active']");
-    const draft = card.locator("[data-version='draft']");
+    let active = card.locator("[data-version='active']");
+    let draft = card.locator("[data-version='draft']");
     await expect(active).toContainText(ENTRY);
     await expect(draft).toContainText(DRAFT);
     await active.scrollIntoViewIfNeeded();
@@ -309,8 +311,15 @@ test.describe("the comparison and the Audit at 390x844", () => {
     await expectNoSidewaysScroll(page);
     await expectReachable(page, card.locator("[data-draft-action]:visible"), "the action");
     await card.locator("[data-draft-action='keep']").tap();
-    await expect(card.locator("[data-draft-outcome='kept']")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(`[data-draft-candidate='${DRAFT_ID}']`)).toHaveAttribute("data-draft-state", "kept_current", { timeout: 30_000 });
+    await expect(drafts.locator("[data-show-drafts]")).not.toBeChecked();
 
+    // Reopen the resolved draft (the toggle now includes resolved candidates), then measure its comparison on the wide layout.
+    await drafts.locator("[data-show-drafts]").check();
+    card = page.locator(`li[data-draft-candidate='${DRAFT_ID}']`);
+    active = card.locator("[data-version='active']");
+    draft = card.locator("[data-version='draft']");
+    await expect(card).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 900 });
     await active.scrollIntoViewIfNeeded();
     const [left, right] = [await boxOf(active), await boxOf(draft)];

@@ -111,6 +111,8 @@ export interface SynopsisCandidate {
   note: string;
   decisions: string[];
   status: SynopsisCandidateStatus;
+  /** The newer candidate that replaced this one (only for `superseded`). */
+  superseded_by?: string;
   choice?: SynopsisCandidateChoice;
   history: SynopsisCandidateEvent[];
   /** The text of the entry it proposes. */
@@ -120,7 +122,7 @@ export interface SynopsisCandidate {
 }
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-const KNOWN_KEYS = new Set(["type", "id", "target", "op", "to", "base_hash", "base_digest", "run", "round", "origin", "created_at", "title", "ghostwriter", "design", "note", "decisions", "status", "choice", "history"]);
+const KNOWN_KEYS = new Set(["type", "id", "target", "op", "to", "base_hash", "base_digest", "run", "round", "origin", "created_at", "title", "ghostwriter", "design", "note", "decisions", "status", "superseded_by", "choice", "history"]);
 
 /** Where a candidate of the Synopsis is kept. */
 export function synopsisCandidatePath(id: string): string {
@@ -168,6 +170,7 @@ export function serializeSynopsisCandidate(candidate: Omit<SynopsisCandidate, "p
     note: candidate.note,
     decisions: candidate.decisions,
     status: candidate.status,
+    superseded_by: candidate.superseded_by,
     choice: candidate.choice ? Object.fromEntries(Object.entries(candidate.choice).filter(([, value]) => value !== undefined)) : undefined,
     history: candidate.history,
     ...(candidate.extra ?? {}),
@@ -283,6 +286,9 @@ export function readSynopsisCandidate(content: string | null | undefined, path?:
     return [{ at, from, to, by: event.by }];
   });
   const extra = Object.fromEntries(Object.entries(fm).filter(([key]) => !KNOWN_KEYS.has(key)));
+  const supersededBy = typeof fm.superseded_by === "string" && ID.test(fm.superseded_by) ? fm.superseded_by : undefined;
+  // Older version operations kept this link in `extra`; expose both forms for compatibility with readers of existing files.
+  if (supersededBy) extra.superseded_by = supersededBy;
   const number = positive(target.number);
   const to = positive(fm.to);
   const round = positive(fm.round);
@@ -306,6 +312,7 @@ export function readSynopsisCandidate(content: string | null | undefined, path?:
       note: typeof fm.note === "string" ? fm.note.trim() : "",
       decisions: Array.isArray(fm.decisions) ? fm.decisions.filter((entry): entry is string => typeof entry === "string") : [],
       status: status ?? "proposed",
+      ...(typeof fm.superseded_by === "string" && ID.test(fm.superseded_by) ? { superseded_by: fm.superseded_by } : {}),
       ...(choice ? { choice } : {}),
       history,
       body: document.body,
@@ -371,9 +378,9 @@ export function synopsisCandidateState(candidate: SynopsisCandidate, active: Syn
   return "pending";
 }
 
-function chosen(candidate: SynopsisCandidate, status: SynopsisCandidateStatus, choice: SynopsisCandidateChoice, by: string): BookFileChange {
-  const { path, hash, ...rest } = candidate;
-  const next = { ...rest, status, choice, history: [...candidate.history, { at: choice.applied_at ?? choice.at, from: candidate.status, to: status, by }] };
+function chosen(candidate: SynopsisCandidate, status: SynopsisCandidateStatus, choice: SynopsisCandidateChoice, by: string, supersededBy?: string): BookFileChange {
+  const { path, hash, superseded_by: _previous, ...rest } = candidate;
+  const next = { ...rest, status, ...(supersededBy ? { superseded_by: supersededBy } : {}), choice, history: [...candidate.history, { at: choice.applied_at ?? choice.at, from: candidate.status, to: status, by }] };
   return { path, content: serializeSynopsisCandidate(next), expectedHash: hash };
 }
 
@@ -391,7 +398,48 @@ export function setAsideChanges(candidate: SynopsisCandidate, status: "discarded
   if (candidate.status === "applied" || candidate.status === "kept_current" || candidate.status === "adopted") throw new EditorialVersionError("applied", `The draft ${candidate.id} was already chosen (${candidate.status}): it cannot be set aside.`);
   const rationale = options.rationale?.trim() || (options.preferred ? `In favour of ${options.preferred}.` : "");
   const choice: SynopsisCandidateChoice = { action: "set_aside", by, at: now.toISOString(), ...(rationale ? { rationale } : {}), base_hash: candidate.base_hash, draft_hash: synopsisDraftHash(candidate) };
-  return [chosen(candidate, status, choice, by)];
+  return [chosen(candidate, status, choice, by, status === "superseded" ? options.preferred : undefined)];
+}
+
+/** A stable key for the entry (or book description) a Synopsis candidate proposes to change. */
+export function synopsisCandidateTargetKey(target: Pick<SynopsisCandidateTarget, "kind" | "number" | "uid">): string {
+  if (target.kind === "book") return "book";
+  return target.number !== undefined ? `chapter:${target.number}` : target.uid ? `uid:${target.uid}` : "chapter:?";
+}
+
+export interface SynopsisDraftConsolidation {
+  changes: BookFileChange[];
+  superseded: string[];
+  targets: number;
+}
+
+/**
+ * Consolidates noisy legacy proposals after explicit author maintenance: for each target, the newest proposed candidate remains, and only older proposed
+ * candidates are marked superseded. Previous versions, applied, kept-current, adopted, discarded, stale-recorded and already superseded candidates survive untouched.
+ * The returned changes are one caller-owned atomic commit; no file is written here.
+ */
+export async function consolidateSynopsisDrafts(store: Pick<BookStore, "list" | "read" | "readMany">, options: { now: Date; by?: "author" | "director" }): Promise<SynopsisDraftConsolidation> {
+  const candidates = await loadSynopsisCandidates(store);
+  const groups = new Map<string, SynopsisCandidate[]>();
+  for (const candidate of candidates) {
+    if (candidate.status !== "proposed" || candidate.origin === "previous") continue;
+    const key = synopsisCandidateTargetKey(candidate.target);
+    groups.set(key, [...(groups.get(key) ?? []), candidate]);
+  }
+  const changes: BookFileChange[] = [];
+  const superseded: string[] = [];
+  let targets = 0;
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    targets += 1;
+    const ordered = [...group].sort((left, right) => right.created_at.localeCompare(left.created_at) || right.id.localeCompare(left.id));
+    const newest = ordered[0];
+    for (const older of ordered.slice(1)) {
+      changes.push(...setAsideChanges(older, "superseded", options.by ?? "author", options.now, { preferred: newest.id, rationale: `Superseded by the newest proposal ${newest.id} for the same target.` }));
+      superseded.push(older.id);
+    }
+  }
+  return { changes, superseded, targets };
 }
 
 /** Who uses a draft and when, the files kept as a version first, and the approvals and context some candidates need. */

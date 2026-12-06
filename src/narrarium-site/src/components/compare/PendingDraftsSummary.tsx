@@ -24,6 +24,7 @@ export interface PendingDraftsSummaryProps {
 
 interface Counts {
   synopsis: number;
+  synopsisDrafts: number;
   stale: number;
   prose: Array<{ slug: string; title: string }>;
 }
@@ -46,7 +47,7 @@ export default function PendingDraftsSummary({ book, branch, refreshKey, synopsi
         const [synopsis, prose] = await Promise.all([loadSynopsisDrafts(storeOutlineSource(store), language), pendingProseChapters(store)]);
         if (!live) return;
         const pending = pendingCounts(synopsis.items);
-        setCounts({ synopsis: pending.toChoose, stale: pending.stale, prose });
+        setCounts({ synopsis: pending.toChoose, synopsisDrafts: pending.drafts, stale: pending.stale, prose });
         setStatus("ready");
       } catch (error) {
         if (!live) return;
@@ -69,7 +70,7 @@ export default function PendingDraftsSummary({ book, branch, refreshKey, synopsi
       <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold"><FileStack className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{t("compare.pending.title")}</h3>
       {(counts.synopsis > 0 || counts.stale > 0) && (
         <div data-pending-synopsis="" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span>{counts.synopsis > 0 ? t("compare.pending.synopsis", { count: counts.synopsis }) : t("compare.pending.synopsisNone")}</span>
+          <span>{counts.synopsis > 0 ? t("compare.pending.synopsis", { count: counts.synopsis, drafts: counts.synopsisDrafts }) : t("compare.pending.synopsisNone")}</span>
           {counts.stale > 0 && <span className="text-muted-foreground">{t("compare.pending.stale", { count: counts.stale })}</span>}
           <a href={synopsisHref} className="inline-flex min-h-9 items-center font-medium text-primary underline-offset-4 hover:underline" onClick={() => onOpenSynopsis?.()}>{t("compare.pending.openSynopsis")}</a>
         </div>

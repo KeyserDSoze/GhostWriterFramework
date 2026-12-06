@@ -105,11 +105,25 @@ const present = <T extends Element>(find: () => T | null | undefined, timeout = 
   if (!element) throw new Error("the element is not there yet");
   return element;
 }, { timeout });
-const card = (id: string) => document.querySelector<HTMLElement>(`[data-draft-candidate='${id}']`);
+const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
+const revealDraftCard = (id: string) => {
+  const shown = shownCard(id);
+  if (shown) return shown;
+  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
+  if (!toggle) return null;
+  if (!toggle.checked) fireEvent.click(toggle);
+  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
+  const menu = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
+  if (menu && menu.value !== id) fireEvent.change(menu, { target: { value: id } });
+  return shownCard(id);
+};
+const card = (id: string) => revealDraftCard(id);
 const bulk = () => document.querySelector<HTMLElement>("[data-drafts-bulk]")!;
 const select = async (...ids: string[]) => {
-  await present(() => card(ids[0]));
-  for (const id of ids) fireEvent.click(within(card(id)!).getByRole("checkbox"));
+  for (const id of ids) {
+    const selected = await present(() => card(id));
+    fireEvent.click(within(selected).getByRole("checkbox"));
+  }
 };
 const comparisons = (store: MemoryBookStore) => Object.keys(store.toObject()).filter((path) => path.startsWith("editorial/comparisons/"));
 

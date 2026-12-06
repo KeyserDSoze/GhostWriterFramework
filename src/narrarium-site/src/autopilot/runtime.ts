@@ -65,7 +65,7 @@ import { AutopilotOperationBusyError, BookOperations, type AutopilotOperationKin
 import { copyServerCalls, ensureCallsHost } from "@/autopilot/calls/host";
 import { isRecording } from "@/autopilot/calls/recording";
 import { pageEnding, setLocalRuns } from "@/autopilot/localRuns";
-import { ProposalsResolveError, dismissProposalsJob, resultWasSeen, useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { ProposalsResolveError, dismissProposalsJob, resolutionStatusFromEvent, resultWasSeen, useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { autoResumeOn, decideResume, forgetRun, interruptedRuns, noteResume, recentResumes, rememberRun, rememberStep, type ResumeDecision, type ResumeIntent } from "@/autopilot/resume";
 import { wireBrowserCalls } from "@/autopilot/calls/wire";
 import { PLAN_FULL_LIST_LIMIT } from "@/autopilot/planWindow";
@@ -1385,7 +1385,7 @@ export class BrowserAutopilotRuntime {
    */
   async resolveProposals(bookId: string, request: ResolveProposalsRequest): Promise<void> {
     const book = findBook(bookId);
-    const input: ResolveProposalsRequest = { by: request.by, ...(request.rest ? { rest: true } : {}) };
+    const input: ResolveProposalsRequest = { by: request.by, adoptMode: request.adoptMode ?? "review", ...(request.rest ? { rest: true } : {}) };
     const jobs = useProposalsResolution.getState();
     if (autopilotHostOf(book) === "server") {
       return this.holdForResolution(bookId, async (started) => {
@@ -1409,16 +1409,19 @@ export class BrowserAutopilotRuntime {
       const session = this.localSession(book, resolveBookBranch(book));
       if (session.running || await this.lockHeldElsewhere(book.id)) throw new AutopilotBusyError(browserLabel());
       const controller = new AbortController();
+      const startedAtDate = new Date();
+      const jobId = `resolve_${startedAtDate.getTime()}`;
       this.resolutions.set(book.id, controller);
-      jobs.set(bookId, { state: "running", by: input.by, ...(input.rest ? { rest: true } : {}), startedAt: new Date().toISOString() });
+      jobs.set(bookId, { state: "running", host: "browser", jobId, by: input.by, adoptMode: input.adoptMode, ...(input.rest ? { rest: true } : {}), startedAt: startedAtDate.toISOString(), active: 0, queued: 0, completed: 0 });
       started();
       try {
         const result = await session.resolveProposals({
           ...input,
+          jobId,
           signal: controller.signal,
           onDraft: (event) => {
             const current = useProposalsResolution.getState().jobs[bookId];
-            if (event.status === "started" && current) jobs.set(bookId, { ...current, progress: { index: event.index, total: event.total } });
+            if (current) jobs.set(bookId, resolutionStatusFromEvent(current, event, "browser"));
           },
         });
         const current = useProposalsResolution.getState().jobs[bookId];

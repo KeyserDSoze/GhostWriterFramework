@@ -191,7 +191,7 @@ export function VersionActionBar(props: VersionActionBarProps) {
               size="sm"
               variant={action === "use" ? "default" : "outline"}
               {...{ [actionAttribute]: action }}
-              className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto"
+              className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11"
               disabled={waiting || Boolean(state.disabled)}
               aria-describedby={reasonId(action)}
               {...(opens ? { "aria-expanded": open === action, "aria-controls": `${id}-${action}` } : {})}
@@ -217,8 +217,8 @@ export function VersionActionBar(props: VersionActionBarProps) {
           <Textarea id={`${id}-regenerate-prompt`} ref={fieldRef} data-version-prompt="regenerate" rows={3} value={regeneratePrompt} placeholder={t("versionActions.regenerate.placeholder")} aria-invalid={tried && !regeneratePrompt.trim()} aria-describedby={tried && !regeneratePrompt.trim() ? `${id}-regenerate-empty` : undefined} onChange={(event) => setRegeneratePrompt(event.target.value)} />
           {tried && !regeneratePrompt.trim() && <p id={`${id}-regenerate-empty`} role="alert" className="text-xs text-destructive">{t("versionActions.regenerate.empty")}</p>}
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Button type="submit" size="sm" data-version-submit="regenerate" className="h-auto min-h-10 w-full whitespace-normal sm:min-h-9 sm:w-auto" disabled={waiting}><Wand2 aria-hidden="true" />{t("versionActions.regenerate.submit")}</Button>
-            <Button type="button" size="sm" variant="ghost" className="h-auto min-h-10 w-full whitespace-normal sm:min-h-9 sm:w-auto" onClick={close}>{t("versionActions.cancel")}</Button>
+            <Button type="submit" size="sm" data-version-submit="regenerate" className="h-auto min-h-11 w-full whitespace-normal sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" disabled={waiting}><Wand2 aria-hidden="true" />{t("versionActions.regenerate.submit")}</Button>
+            <Button type="button" size="sm" variant="ghost" className="h-auto min-h-11 w-full whitespace-normal sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" onClick={close}>{t("versionActions.cancel")}</Button>
           </div>
         </form>
       )}
@@ -230,7 +230,7 @@ export function VersionActionBar(props: VersionActionBarProps) {
           {options.length > 1 && (
             <div className="space-y-1">
               <Label htmlFor={`${id}-merge-with`}>{t("versionActions.merge.withLabel")}</Label>
-              <select id={`${id}-merge-with`} data-version-merge-with="" value={withIndex} onChange={(event) => setWithIndex(Number(event.target.value))} className="flex min-h-10 w-full rounded-md border border-field bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <select id={`${id}-merge-with`} data-version-merge-with="" value={withIndex} onChange={(event) => setWithIndex(Number(event.target.value))} className="flex min-h-11 w-full rounded-md border border-field bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {options.map((option, index) => <option key={`${index}-${option.label}`} value={index}>{option.label}</option>)}
               </select>
             </div>
@@ -256,8 +256,8 @@ export function VersionActionBar(props: VersionActionBarProps) {
             </label>
           )}
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Button type="submit" size="sm" data-version-submit="merge" className="h-auto min-h-10 w-full whitespace-normal sm:min-h-9 sm:w-auto" disabled={waiting}><GitMerge aria-hidden="true" />{t("versionActions.merge.submit")}</Button>
-            <Button type="button" size="sm" variant="ghost" className="h-auto min-h-10 w-full whitespace-normal sm:min-h-9 sm:w-auto" onClick={close}>{t("versionActions.cancel")}</Button>
+            <Button type="submit" size="sm" data-version-submit="merge" className="h-auto min-h-11 w-full whitespace-normal sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" disabled={waiting}><GitMerge aria-hidden="true" />{t("versionActions.merge.submit")}</Button>
+            <Button type="button" size="sm" variant="ghost" className="h-auto min-h-11 w-full whitespace-normal sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" onClick={close}>{t("versionActions.cancel")}</Button>
           </div>
         </form>
       )}

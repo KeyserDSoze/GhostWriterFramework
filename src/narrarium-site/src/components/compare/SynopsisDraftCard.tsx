@@ -295,21 +295,23 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
 
   const others = [...siblings].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at));
   return (
-    <li data-draft-candidate={candidate.id} data-draft-state={item.state} data-draft-shown={item.shown} data-draft-origin={candidate.origin} aria-label={t("compare.card.label", { what: label, date: formatDateTime(candidate.created_at) })} className="min-w-0 space-y-3 rounded-xl border border-layer bg-background/60 p-3">
-      <div className="flex items-start gap-3">
-        <input
-          type="checkbox"
-          className="mt-1 h-4 w-4 shrink-0 accent-primary"
-          checked={selected}
-          disabled={busy}
-          aria-label={t("compare.actions.select", { what: label })}
-          onChange={(event) => onSelect(event.target.checked)}
-        />
+    <li id={`draft-${encodeURIComponent(candidate.id)}`} tabIndex={-1} data-draft-candidate={candidate.id} data-draft-state={item.state} data-draft-shown={item.shown} data-draft-origin={candidate.origin} aria-label={t("compare.card.label", { what: label, date: formatDateTime(candidate.created_at) })} className="min-w-0 scroll-mt-24 space-y-3 rounded-xl border border-layer bg-background/60 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <div className="flex items-start gap-1">
+        <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-primary"
+            checked={selected}
+            disabled={busy}
+            aria-label={t("compare.actions.select", { what: label })}
+            onChange={(event) => onSelect(event.target.checked)}
+          />
+        </label>
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <DraftStateBadge shown={item.shown} />
             {opBadge && <Badge variant="outline" data-draft-op={candidate.op}>{opBadge}</Badge>}
-          </p>
+          </div>
           <p data-draft-meta="" className="break-words text-xs text-muted-foreground">{meta}</p>
           {candidate.note && <p data-draft-note="" className="break-words text-sm"><span className="font-medium">{t(candidate.origin === "previous" ? "compare.meta.previousNote" : "compare.meta.note")}</span> {candidate.note}</p>}
           {candidate.choice && (
@@ -358,17 +360,17 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
         onMerge={props.onMerge}
         onRedo={props.onRedo}
       >
-        <Button type="button" size="sm" variant="outline" data-draft-action="combine" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" aria-expanded={combining} disabled={busy || reasons.combine !== null} onClick={() => setCombining((open) => !open)}>
+        <Button type="button" size="sm" variant="outline" data-draft-action="combine" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" aria-expanded={combining} disabled={busy || reasons.combine !== null} onClick={() => setCombining((open) => !open)}>
           <PenLine aria-hidden="true" />{t("compare.actions.combine")}
         </Button>
-        <Button type="button" size="sm" variant="ghost" data-draft-action="diff" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" aria-expanded={showDiff} onClick={() => setShowDiff((open) => !open)}>
+        <Button type="button" size="sm" variant="ghost" data-draft-action="diff" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" aria-expanded={showDiff} onClick={() => setShowDiff((open) => !open)}>
           <GitCompare aria-hidden="true" />{t(showDiff ? "compare.actions.hideDiff" : "compare.actions.diff")}
         </Button>
-        <Button type="button" size="sm" variant="ghost" data-draft-action="history" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" aria-expanded={showHistory} onClick={() => setShowHistory((open) => !open)}>
+        <Button type="button" size="sm" variant="ghost" data-draft-action="history" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" aria-expanded={showHistory} onClick={() => setShowHistory((open) => !open)}>
           <History aria-hidden="true" />{t(showHistory ? "compare.actions.hideHistory" : "compare.actions.history")}
         </Button>
         {offersAgain(item) && (
-          <Button type="button" size="sm" data-draft-action="again" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" disabled={busy || again !== null} onClick={props.onAgain}>
+          <Button type="button" size="sm" data-draft-action="again" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" disabled={busy || again !== null} onClick={props.onAgain}>
             <RefreshCw aria-hidden="true" />{t("compare.actions.again")}
           </Button>
         )}

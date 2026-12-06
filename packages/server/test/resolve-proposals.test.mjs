@@ -40,8 +40,9 @@ test("the request answers at once and the Director resolves the drafts that wait
     await book(client, bookId);
     done(await rpc.call("synopsis_request", { chapter: 2, prompt: "Make it sharper." }));
     assert.equal((await client.resolveProposalsStatus(bookId)).state, "idle");
-    const started = await client.resolveProposals(bookId, { by: "director" });
+    const started = await client.resolveProposals(bookId, { by: "director", adoptMode: "preapproved" });
     assert.equal(started.state, "running");
+    assert.equal(started.adoptMode, "preapproved");
     await finishedStatus(client, bookId);
     const status = await client.resolveProposalsStatus(bookId);
     assert.equal(status.state, "done", JSON.stringify(status));
@@ -59,6 +60,7 @@ test("it is refused while the autopilot of the book runs, or one resolution is g
     done(await rpc.call("synopsis_request", { chapter: 2, prompt: "Make it sharper." }));
     await assert.rejects(client.resolveProposals(bookId, { by: "everyone" }), (error) => error.status === 400);
     await assert.rejects(client.resolveProposals(bookId, { by: "director", extra: 1 }), (error) => error.status === 400);
+    await assert.rejects(client.resolveProposals(bookId, { by: "director", adoptMode: "automatic" }), (error) => error.status === 400);
     const first = await client.resolveProposals(bookId, { by: "director", rest: true });
     assert.equal(first.state, "running");
     await finishedStatus(client, bookId);
@@ -81,6 +83,14 @@ test("a resolution that goes on stops when asked, and says it was cancelled", as
     done(await rpc.call("synopsis_request", { chapter: 2, prompt: "Make it sharper." }));
     await client.resolveProposals(bookId, { by: "director" });
     await until(async () => (await client.resolveProposalsStatus(bookId)).progress !== undefined, 10_000);
+    const running = await client.resolveProposalsStatus(bookId);
+    assert.equal(running.host, "server");
+    assert.equal(running.active, 1);
+    assert.equal(running.queued, 0);
+    assert.equal(running.rows?.length, 1);
+    assert.equal(running.rows?.[0]?.state, "running");
+    assert.equal(running.current?.id, running.rows?.[0]?.id);
+    assert.match(running.jobId, /^resolve_/);
     await assert.rejects(client.resolveProposals(bookId, { by: "director" }), (error) => error.status === 409 && error.code === "busy");
     await client.cancelResolveProposals(bookId);
     release();

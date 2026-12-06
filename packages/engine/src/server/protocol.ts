@@ -5,7 +5,7 @@ import type { DirectorOpinion } from "../director/opinion.js";
 import type { FrozenChapterResult, FrozenStatus } from "../autopilot/frozen.js";
 import type { BookCorrectionsDecision, ReviewBookInput, ReviseChaptersInput, RevisionCampaignResult } from "../autopilot/campaign.js";
 import type { ReviseAnnotationsInput } from "../autopilot/annotations.js";
-import type { SynopsisResolveBy, SynopsisResolveResult } from "../editorial/versions/synopsis-resolve.js";
+import type { SynopsisResolveAdoptMode, SynopsisResolveBy, SynopsisResolveOutcome, SynopsisResolveResult, SynopsisResolveStep, SynopsisResolveUsage } from "../editorial/versions/synopsis-resolve.js";
 import type { AutopilotEvent, AutopilotLiveOptions, AutopilotPauseMode, AutopilotSnapshot, AutopilotStateSummary, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import type { AiCallField } from "../autopilot/calls/types.js";
 import type { AiLoopPolicy, AiRetryPolicyOverride } from "../ai/retry.js";
@@ -622,17 +622,38 @@ export interface ListMcpClientsResponse {
  */
 export interface ResolveProposalsRequest {
   by: SynopsisResolveBy;
+  /** Per-job author approval. Separate from `by` (who decides) and `rest` (the policy for future runs). */
+  adoptMode?: SynopsisResolveAdoptMode;
   rest?: boolean;
+}
+
+export interface ResolveProposalRow {
+  id: string;
+  target: string;
+  state: "waiting" | "running" | "done" | "error";
+  outcome?: SynopsisResolveOutcome | "failed";
+  step?: SynopsisResolveStep;
 }
 
 export interface ResolveProposalsStatus {
   state: "idle" | "running" | "done" | "failed" | "cancelled";
   by?: SynopsisResolveBy;
+  adoptMode?: SynopsisResolveAdoptMode;
   rest?: boolean;
+  /** Correlation id of this operation and of the task in the existing AI-call recorder. */
+  jobId?: string;
+  host?: "browser" | "server";
   startedAt?: string;
   finishedAt?: string;
-  /** The draft the Director is on now (`index` of `total`). */
+  /** Compatibility progress; detailed rows are authoritative when present. */
   progress?: { index: number; total: number };
+  active?: number;
+  queued?: number;
+  completed?: number;
+  counts?: { active: number; queued: number; completed: number; errors: number; used: number; kept: number; merged: number; left: number };
+  rows?: ResolveProposalRow[];
+  current?: { id: string; target: string; step: SynopsisResolveStep };
+  usage?: SynopsisResolveUsage;
   /** What happened to each draft, once it is `done` (and what a cancelled or failed one had done so far is in the book). */
   result?: SynopsisResolveResult & { rest?: { runs: number } };
   /** Why it `failed`, in a sentence. */

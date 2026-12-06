@@ -26,6 +26,15 @@ async function propose(store, number, text) {
   return result.candidate.id;
 }
 
+async function proposeDeletion(store, number) {
+  const path = `outline/chapters/${String(number).padStart(3, "0")}.md`;
+  const file = await store.read(path);
+  const entry = (await engine.readOutlineChapter(path, number, file.content, file.hash)).entry;
+  const id = `cand-delete-${number}`;
+  await store.commit([engine.writeSynopsisCandidate({ id, target: { kind: "entry", number }, op: "delete", active: { hash: entry.hash, contentDigest: entry.contentDigest }, origin: "editorial", now: NOW })], "a deletion proposal");
+  return id;
+}
+
 /** The Director's choice, as the labels of the blind comparison say it: `pick(draftText)` says which of the two texts it prefers. */
 function director(pick, calls) {
   return {
@@ -52,7 +61,7 @@ test("by the Director: the draft it prefers becomes the entry and the other is k
   const b = await propose(store, 3, "DRAFT-MARK The storm spares the wall.");
   const calls = [];
   const ai = director((user) => (user.includes("The tide turns") ? "draft" : "current"), calls);
-  const result = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director" });
+  const result = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director", adoptMode: "preapproved" });
   // The drafts are listed oldest first (the same minute: by id): the outcome of each is what counts.
   assert.deepEqual(Object.fromEntries(result.drafts.map((entry) => [entry.id, entry.outcome])), { [a]: "used", [b]: "kept" }, JSON.stringify(result.drafts));
   assert.equal(result.drafts.length, 2);
@@ -68,16 +77,52 @@ test("by the Director: the draft it prefers becomes the entry and the other is k
   assert.match(String(journal), /autopilot|director/i);
 });
 
+test("review recommends; preapproved adopts valid choices, and the author did not have to approve each one", async () => {
+  const reviewStore = book();
+  const reviewId = await propose(reviewStore, 1, "DRAFT-MARK review");
+  const review = await engine.resolveSynopsisDrafts(ports(reviewStore, director(() => "draft", [])), { by: "director", adoptMode: "review" });
+  assert.equal(review.adoptMode, "review");
+  assert.equal(review.drafts[0].outcome, "left");
+  assert.match(review.drafts[0].detail, /waits for your approval/);
+  assert.doesNotMatch(reviewStore.files.get(`editorial/candidates/synopsis/${reviewId}.md`), /^status: applied$/m);
+
+  const approvedStore = book();
+  const approvedId = await propose(approvedStore, 1, "DRAFT-MARK preapproved");
+  const approved = await engine.resolveSynopsisDrafts(ports(approvedStore, director(() => "draft", [])), { by: "director", adoptMode: "preapproved" });
+  assert.equal(approved.adoptMode, "preapproved");
+  assert.equal(approved.drafts[0].outcome, "used");
+  assert.match(approvedStore.files.get(`editorial/candidates/synopsis/${approvedId}.md`), /^status: applied$/m);
+  const previous = [...approvedStore.files].find(([path, content]) => path.startsWith("editorial/candidates/synopsis/") && /origin: previous/m.test(content));
+  assert.ok(previous, "preapproved adoption keeps the replaced entry as the one previous version");
+});
+
 test("a locked decision, a frozen written chapter and a deletion stay for the author, and the Director is not even asked", async () => {
   const store = book({ "bible/decisions.md": DECISIONS });
   const locked = await propose(store, 2, "DRAFT-MARK Elio dies at the pier.");
   const calls = [];
-  const result = await engine.resolveSynopsisDrafts(ports(store, director(() => "draft", calls)), { by: "director" });
+  const result = await engine.resolveSynopsisDrafts(ports(store, director(() => "draft", calls)), { by: "director", adoptMode: "preapproved" });
   assert.equal(result.drafts[0].id, locked);
   assert.equal(result.drafts[0].outcome, "left");
   assert.match(result.drafts[0].detail, /locked decision|decisione bloccata/);
   assert.deepEqual(calls, []);
   assert.match(engine.parseMarkdown(store.files.get("outline/chapters/002.md")).body, /Mira waits/);
+
+  const frozenStore = book({ "chapters/002-pier/chapter.md": "---\ntype: chapter\nid: chapter:002-pier\nnumber: 2\ntitle: The pier\nfrozen:\n  at: 2026-12-01T00:00:00.000Z\n  by: author\n  digest: 0123456789abcdef\n  files: {}\n---\n\n# The pier\n" });
+  await propose(frozenStore, 2, "DRAFT-MARK frozen change");
+  const frozenCalls = [];
+  const frozen = await engine.resolveSynopsisDrafts(ports(frozenStore, director(() => "draft", frozenCalls)), { by: "director", adoptMode: "preapproved" });
+  assert.equal(frozen.drafts[0].outcome, "left");
+  assert.match(frozen.drafts[0].detail, /frozen/);
+  assert.deepEqual(frozenCalls, []);
+
+  const deletionStore = book();
+  await proposeDeletion(deletionStore, 3);
+  const deletionCalls = [];
+  const deletion = await engine.resolveSynopsisDrafts(ports(deletionStore, director(() => "draft", deletionCalls)), { by: "director-brainstormer", adoptMode: "preapproved" });
+  assert.equal(deletion.drafts[0].outcome, "left");
+  assert.match(deletion.drafts[0].detail, /deletes/);
+  assert.deepEqual(deletionCalls, []);
+  assert.match(engine.parseMarkdown(deletionStore.files.get("outline/chapters/003.md")).body, /storm breaks/);
 });
 
 test("when the Director says the draft needs work first, or asks the author, it is left to the author with its reason; one that fails does not stop the next", async () => {
@@ -88,7 +133,7 @@ test("when the Director says the draft needs work first, or asks the author, it 
   const calls = [];
   const base = director(() => "draft", calls);
   const ai = { async complete(request) { asked += 1; if (asked === 1) throw new Error("The provider is down."); return base.complete(request); } };
-  const result = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director" });
+  const result = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director", adoptMode: "preapproved" });
   assert.equal(result.drafts.length, 2);
   const outcomes = Object.fromEntries(result.drafts.map((entry) => [entry.id, entry]));
   assert.equal(Object.values(outcomes).filter((entry) => entry.outcome === "left").length, 1, "the one that failed is left to the author");
@@ -97,7 +142,7 @@ test("when the Director says the draft needs work first, or asks the author, it 
   void first; void second;
   const store2 = book();
   const third = await propose(store2, 1, "DRAFT-MARK The tide turns.");
-  const result2 = await engine.resolveSynopsisDrafts(ports(store2, director(() => "draft-not-applicable", [])), { by: "director" });
+  const result2 = await engine.resolveSynopsisDrafts(ports(store2, director(() => "draft-not-applicable", [])), { by: "director", adoptMode: "preapproved" });
   assert.equal(result2.drafts[0].id, third);
   assert.equal(result2.drafts[0].outcome, "left");
   assert.match(result2.drafts[0].detail, /needs work/);
@@ -109,10 +154,10 @@ test("only the drafts asked for are resolved, and a draft that is not pending is
   const a = await propose(store, 1, "DRAFT-MARK The tide turns.");
   const b = await propose(store, 3, "DRAFT-MARK The storm spares the wall.");
   const calls = [];
-  const result = await engine.resolveSynopsisDrafts(ports(store, director(() => "draft", calls)), { by: "director", candidateIds: [b] });
+  const result = await engine.resolveSynopsisDrafts(ports(store, director(() => "draft", calls)), { by: "director", adoptMode: "preapproved", candidateIds: [b] });
   assert.deepEqual(result.drafts.map((entry) => entry.id), [b]);
   assert.doesNotMatch(store.files.get(`editorial/candidates/synopsis/${a}.md`), /^status: (applied|kept_current)$/m, "the draft not asked for is untouched");
-  const again = await engine.resolveSynopsisDrafts(ports(store, director(() => "draft", calls)), { by: "director", candidateIds: [b] });
+  const again = await engine.resolveSynopsisDrafts(ports(store, director(() => "draft", calls)), { by: "director", adoptMode: "preapproved", candidateIds: [b] });
   assert.deepEqual(again.drafts, [], "what is applied is not pending any more");
 });
 
@@ -129,13 +174,32 @@ test("by the Director and the Brainstormer: when the Director asks the author, t
       return createFakeAutopilotAi({ answer: () => undefined }).complete(request);
     },
   };
-  const alone = await engine.resolveSynopsisDrafts(ports(book(), ai), { by: "director" });
+  const alone = await engine.resolveSynopsisDrafts(ports(book(), ai), { by: "director", adoptMode: "preapproved" });
   assert.deepEqual(alone.drafts, []);
-  const result = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director-brainstormer" });
+  const result = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director-brainstormer", adoptMode: "preapproved" });
   assert.equal(result.drafts.length >= 1, true);
   assert.equal(result.drafts[0].id, id);
   assert.ok(["merged", "left"].includes(result.drafts[0].outcome), result.drafts[0].outcome);
   assert.ok(names.length > 1, "the Director and the Brainstormer were asked more than the choice");
+});
+
+test("preapproval never adopts an invalid Director-Brainstormer merge", async () => {
+  const store = book();
+  const id = await propose(store, 1, "DRAFT-MARK The tide turns at night.");
+  const chooser = director(() => "needs_author", []);
+  const inner = createFakeAutopilotAi({ answer: (request) => {
+    if (request.json?.name === "merge_director_instructions") return { verdict: "merge", summary: "Keep both.", keep_from_a: ["the tide"], keep_from_b: ["the turn"], instructions: ["Combine them."], constraints: [], conflicts: [], rationale: "Both matter." };
+    if (request.json?.name === "merge_version") return { rationale: "Combined.", kept_from_a: ["the tide"], kept_from_b: ["the turn"], version: { title: "The tide again", text: "The tide turns at night.", design: { goal: "Survive." } } };
+    if (request.json?.name === "merge_validation") return { valid: false, problems: ["The merged design is invalid."], repair: ["Repair it."], fix_parts: [], rationale: "Invalid." };
+    return undefined;
+  } });
+  const ai = { async complete(request) { return request.json?.name === "director_version_choice" ? chooser.complete(request) : inner.complete(request); } };
+  const result = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director-brainstormer", adoptMode: "preapproved", publish: "end" });
+  assert.equal(result.drafts[0].id, id);
+  assert.equal(result.drafts[0].outcome, "left");
+  assert.match(result.drafts[0].detail, /not adopted|non è stata adottata/);
+  assert.match(engine.parseMarkdown(store.files.get("outline/chapters/001.md")).body, /The tide comes in/);
+  assert.doesNotMatch(store.files.get(`editorial/candidates/synopsis/${id}.md`), /^status: applied$/m);
 });
 
 test("an aborted resolution stops at once, and what was applied stays applied", async () => {
@@ -146,7 +210,7 @@ test("an aborted resolution stops at once, and what was applied stays applied", 
   const base = director(() => "draft", []);
   let asked = 0;
   const ai = { async complete(request) { asked += 1; const answer = await base.complete(request); if (asked === 2) controller.abort(); return answer; } };
-  await assert.rejects(engine.resolveSynopsisDrafts({ ...ports(store, ai), signal: controller.signal }, { by: "director" }), /abort/i);
+  await assert.rejects(engine.resolveSynopsisDrafts({ ...ports(store, ai), signal: controller.signal }, { by: "director", adoptMode: "preapproved" }), /abort/i);
   const applied = [a, b].filter((id) => /^status: applied$/m.test(store.files.get(`editorial/candidates/synopsis/${id}.md`)));
   assert.equal(applied.length, 1, "the first was applied before the stop, and the reply that came after it was not acted on");
 });
@@ -169,15 +233,43 @@ function paused(store) {
   return make;
 }
 
+test("a resolution batch commits and publishes once, and a publication failure keeps every decision in the book", async () => {
+  const store = book();
+  await propose(store, 1, "DRAFT-MARK The tide turns.");
+  await propose(store, 3, "DRAFT-MARK The storm spares the wall.");
+  let commits = 0;
+  let publications = 0;
+  const commit = store.commit.bind(store);
+  store.commit = async (changes, message) => { commits += 1; return commit(changes, message); };
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai: director(() => "draft", []), host: "server", hostLabel: "test", retryDelayMs: 0, now: () => NOW, hooks: { afterRun: async () => { publications += 1; } } });
+  const result = await session.resolveProposals({ by: "director", adoptMode: "preapproved" });
+  assert.equal(commits, 1, "all decisions are one atomic book commit");
+  assert.equal(publications, 1, "the finished batch is published once");
+  assert.equal(result.publication.published, true);
+  assert.equal(result.drafts.filter((draft) => draft.outcome === "used").length, 2, JSON.stringify(result.drafts));
+
+  const failedStore = book();
+  await propose(failedStore, 1, "DRAFT-MARK Saved despite publication failure.");
+  const failed = new TestingAutopilotSession({ bookId: "book", store: failedStore, ai: director(() => "draft", []), host: "server", hostLabel: "test", retryDelayMs: 0, now: () => NOW, hooks: { afterRun: async () => { throw new Error("GitHub refused it"); } } });
+  const failure = await failed.resolveProposals({ by: "director", adoptMode: "preapproved" });
+  assert.equal(failure.publication.published, false);
+  assert.match(failedStore.files.get("outline/chapters/001.md"), /Saved despite publication failure/);
+});
+
 test("the session resolves the drafts when the autopilot is not running, with the host's own AI", async () => {
   const store = book();
   const a = await propose(store, 1, "DRAFT-MARK The tide turns.");
   const calls = [];
   const session = paused(store)(director(() => "draft", calls));
   const events = [];
-  const result = await session.resolveProposals({ by: "director", onDraft: (event) => events.push(`${event.status}:${event.index}/${event.total}`) });
+  const result = await session.resolveProposals({ by: "director", adoptMode: "preapproved", onDraft: (event) => events.push(event) });
   assert.deepEqual(result.drafts.map((entry) => [entry.id, entry.outcome]), [[a, "used"]]);
-  assert.deepEqual(events, ["started:1/1", "done:1/1"]);
+  assert.deepEqual(events.map((event) => `${event.status}:${event.step}:${event.index}/${event.total}`), ["started:reading:1/1", "step:comparing:1/1", "step:applying:1/1", "done:applying:1/1"]);
+  assert.deepEqual(events.at(-1).queue, [{ id: a, target: "chapter 1" }]);
+  assert.equal(events.at(-1).outcome, "used");
+  assert.equal(events.at(-1).result.drafts[0].outcome, "used");
+  assert.equal(events.at(-1).usage.calls, 1);
+  assert.equal(events.at(-1).usage.tokens, 15);
   assert.equal(result.rest, undefined);
 });
 
@@ -193,7 +285,7 @@ test("the session refuses while a run is active: pause it first", async () => {
   const session = paused(store)(ai);
   await session.start({ editorial: { runs: [runId] } });
   await arrived;
-  await assert.rejects(session.resolveProposals({ by: "director" }), (error) => error instanceof engine.AutopilotBusyError);
+  await assert.rejects(session.resolveProposals({ by: "director", adoptMode: "preapproved" }), (error) => error instanceof engine.AutopilotBusyError);
   session.pause("now");
   release();
   await session.waitForIdle();

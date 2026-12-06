@@ -83,8 +83,8 @@ function runtime() {
   const store = () => useProposalsResolution.getState();
   return {
     ...makeRuntime(),
-    resolveProposals: vi.fn(async (bookId: string, request: { by: "director" | "director-brainstormer"; rest?: boolean }) => {
-      store().set(bookId, { state: "running", by: request.by, ...(request.rest ? { rest: true } : {}), startedAt: T0 });
+    resolveProposals: vi.fn(async (bookId: string, request: { by: "director" | "director-brainstormer"; adoptMode?: "review" | "preapproved"; rest?: boolean }) => {
+      store().set(bookId, { state: "running", by: request.by, ...(request.adoptMode ? { adoptMode: request.adoptMode } : {}), ...(request.rest ? { rest: true } : {}), startedAt: T0 });
     }),
     cancelProposalsResolution: vi.fn(async () => undefined),
     readProposalsResolution: vi.fn(async () => undefined),
@@ -305,7 +305,7 @@ describe("the dialog", () => {
     seedReady();
     show();
     const shown = await openDialog();
-    expect(shown).toHaveAccessibleName(t("autopilot.resolve.dialog.title.director"));
+    expect(shown).toHaveAccessibleName(t("autopilot.resolve.live.title"));
     expect(shown).toHaveAccessibleDescription(t("autopilot.resolve.dialog.does.director"));
     expect(within(shown).getByText(t("autopilot.resolve.dialog.never"))).toBeInTheDocument();
     // The words say what stays for the author, and that only the Synopsis is decided.
@@ -317,6 +317,9 @@ describe("the dialog", () => {
     const rest = within(shown).getByRole("checkbox", { name: t("autopilot.resolve.dialog.rest") });
     expect(rest).not.toBeChecked();
     expect(rest).toHaveAccessibleDescription(t("autopilot.resolve.dialog.restHelp"));
+    const preapproved = within(shown).getByRole("checkbox", { name: t("autopilot.resolve.dialog.preapproved") });
+    expect(preapproved).not.toBeChecked();
+    expect(preapproved).toHaveAccessibleDescription(t("autopilot.resolve.dialog.reviewHelp"));
     expect(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.start") })).toBeEnabled();
   });
 
@@ -324,7 +327,7 @@ describe("the dialog", () => {
     seedReady();
     show();
     const shown = await openDialog(byBoth);
-    expect(shown).toHaveAccessibleName(t("autopilot.resolve.dialog.title.directorBrainstormer"));
+    expect(shown).toHaveAccessibleName(t("autopilot.resolve.live.title"));
     expect(shown).toHaveAccessibleDescription(t("autopilot.resolve.dialog.does.directorBrainstormer"));
     expect(t("autopilot.resolve.dialog.does.directorBrainstormer")).toMatch(/Brainstormer/);
     expect(t("autopilot.resolve.dialog.does.directorBrainstormer")).toMatch(/valid/);
@@ -335,25 +338,29 @@ describe("the dialog", () => {
     show();
     let shown = await openDialog();
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.start") }));
-    await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director" }));
+    await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director", adoptMode: "review" }));
 
     setJob(null);
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.close") }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     mocks.runtime.resolveProposals.mockClear();
     shown = await openDialog(byBoth);
+    const preapproved = within(shown).getByRole("checkbox", { name: t("autopilot.resolve.dialog.preapproved") });
+    fireEvent.click(preapproved);
+    expect(preapproved).toHaveAccessibleDescription(t("autopilot.resolve.dialog.preapprovedWarning"));
     fireEvent.click(within(shown).getByRole("checkbox", { name: t("autopilot.resolve.dialog.rest") }));
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.start") }));
-    await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director-brainstormer", rest: true }));
+    await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director-brainstormer", adoptMode: "preapproved", rest: true }));
   });
 
   it("says which proposal the Director is on, as a status and a progress bar, and can be cancelled while it goes on", async () => {
     seedReady();
     show();
     const shown = await openDialog();
-    setJob({ state: "running", by: "director", startedAt: T0, progress: { index: 2, total: 5 } });
+    setJob({ state: "running", by: "director", adoptMode: "preapproved", startedAt: T0, progress: { index: 2, total: 5 } });
     const status = await within(shown).findByRole("status");
     expect(status).toHaveTextContent(t("autopilot.resolve.dialog.progress", { index: 2, total: 5 }));
+    expect(within(card()).getByRole("status")).toHaveTextContent(t("autopilot.resolve.mode.preapprovedShort"));
     expect(within(shown).getByRole("progressbar", { name: t("autopilot.resolve.dialog.progressLabel") })).toHaveAttribute("aria-valuenow", "2");
     expect(within(shown).getByRole("progressbar")).toHaveAttribute("aria-valuemax", "5");
     // The options are not offered while it goes on: it is not started twice.
@@ -453,7 +460,7 @@ describe("the dialog", () => {
     seedReady({ message: "Il giro editoriale è finito." });
     show();
     const shown = await openDialog(() => screen.getByRole("button", { name: "Risolvi con Direttore e Brainstormer" }));
-    expect(shown).toHaveAccessibleName("Risolvi con Direttore e Brainstormer");
+    expect(shown).toHaveAccessibleName("Risolvi le bozze");
     setJob({ state: "done", by: "director-brainstormer", startedAt: T0, finishedAt: T0, result: { drafts: [{ id: "a", target: "chapter 2", outcome: "left", detail: "The chapter is written and frozen: its entry changes only with your approval." }, { id: "b", target: "chapter 1", outcome: "used", detail: "The Director chose the draft and it is now the entry." }], problems: [], usage: { calls: 2 }, rest: { runs: 2 } } });
     const rows = within(await within(shown).findByRole("list", { name: "Cosa è successo a ogni proposta" })).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Capitolo 2");

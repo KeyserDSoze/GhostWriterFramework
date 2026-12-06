@@ -1,6 +1,8 @@
 import type { AiCallStore } from "./calls/port.js";
 import { redactSecrets } from "../ai/redact.js";
-import type { AiPort } from "../ai/types.js";
+import type { AiPort, AiRequest } from "../ai/types.js";
+import { resolveAiRequestId } from "../ai/retry.js";
+import { RunCalls } from "./calls/run-calls.js";
 import { AUTOPILOT_CHECKPOINTS_DIRECTORY, listReplyCheckpoints, removalOf } from "../checkpoints/journal.js";
 import { cancelEditorialRun as cancelStoredEditorialRun } from "../editorial/driver.js";
 import type { EditorialRunState } from "../editorial/types.js";
@@ -11,7 +13,7 @@ import { AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE, AUTOPILOT_STATE_FILE, typ
 import { SnapshotCache, loadBookSnapshot, type BookSnapshot } from "../book/snapshot.js";
 import { isBookConflictError, type BookFileChange, type BookStore } from "../book/store.js";
 import { askDirector, type AskDirectorResult } from "../director/opinion.js";
-import { resolveSynopsisDrafts, type SynopsisResolveBy, type SynopsisResolvePorts, type SynopsisResolveResult } from "../editorial/versions/synopsis-resolve.js";
+import { resolveSynopsisDrafts, type SynopsisResolveAdoptMode, type SynopsisResolveBy, type SynopsisResolvePorts, type SynopsisResolveResult } from "../editorial/versions/synopsis-resolve.js";
 import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { delegateQueuedEditorialRuns } from "./resolve.js";
 import { parseMarkdown } from "../markdown/frontmatter.js";
@@ -1054,24 +1056,78 @@ export class AutopilotSession {
    * result to the author have it decided by the Director. Only with no run active (`AutopilotBusyError`: pause it first); the calls are the host's own AI, with the
    * usual accounting. Answers what happened to each draft, what it cost, and what `rest` changed.
    */
-  async resolveProposals(input: { by: SynopsisResolveBy; rest?: boolean; signal?: AbortSignal; onDraft?: SynopsisResolvePorts["onDraft"] }): Promise<SynopsisResolveResult & { rest?: { runs: number } }> {
+  async resolveProposals(input: { by: SynopsisResolveBy; adoptMode?: SynopsisResolveAdoptMode; rest?: boolean; jobId?: string; signal?: AbortSignal; onDraft?: SynopsisResolvePorts["onDraft"] }): Promise<SynopsisResolveResult & { rest?: { runs: number } }> {
     if (this.running || this.starting) throw new AutopilotBusyError(this.config.hostLabel);
     const snapshot = await loadBookSnapshot(this.config.store, this.bookCache);
     const language = languageCode(snapshot.book.language) || "en";
-    const result = await resolveSynopsisDrafts({ store: this.config.store, ai: (request) => this.config.ai.complete(request), now: this.now, language, ...(input.signal ? { signal: input.signal } : {}), ...(input.onDraft ? { onDraft: input.onDraft } : {}) }, { by: input.by });
-    const decided = result.drafts.some((draft) => draft.outcome !== "left");
-    if (!input.rest) return this.withPublication(result, decided);
-    const saved = await this.mutate("Autopilot: the Director decides the rest", (state) => {
-      const existing = normalizeExistingContentPolicy({ ...(state.options.existing ?? {}), synopsis: "delegate", prose: "delegate", script: "delegate" }, state.options.existing);
-      const selection = state.editorial?.selection;
-      return {
-        ...state,
-        options: { ...state.options, existing },
-        ...(selection ? { editorial: { ...state.editorial!, selection: { ...selection, input: { ...selection.input, decision: "director" as const } } } } : {}),
+    const jobId = input.jobId ?? randomId("resolve");
+    const taskStarted = this.now().toISOString();
+    const recorder = this.config.calls ? new RunCalls({
+      store: this.config.calls,
+      bookId: this.config.bookId,
+      accountScope: this.config.callsAccountScope ?? null,
+      host: this.config.host,
+      ...(this.config.callsBudgetBytes !== undefined ? { budgetBytes: this.config.callsBudgetBytes } : {}),
+      secrets: () => this.config.callsSecrets?.() ?? [],
+      now: this.now,
+      onFailure: () => undefined,
+    }) : null;
+    let sequence = 0;
+    let taskStatus: "done" | "failed" | "stopped" = "done";
+    recorder?.saveTask({ bookId: this.config.bookId, activityId: jobId, title: "Resolve drafts", kind: "director-review", chapter: null, scene: null, status: "running", startedAt: taskStarted, endedAt: null });
+    const ai = async (request: Omit<AiRequest, "signal">): Promise<Awaited<ReturnType<AiPort["complete"]>>> => {
+      const complete = request;
+      const call = recorder?.start({
+        runId: jobId, activityId: jobId, seq: ++sequence, stepAttempt: 1, task: "director-review", chapter: null, scene: null,
+        label: complete.label, capability: complete.capability, system: complete.system, user: complete.user,
+        structured: Boolean(complete.json), tool: null, toolSchemaHash: null,
+        maxOutputTokens: complete.maxOutputTokens ?? null, temperature: complete.temperature ?? null,
+        requestId: resolveAiRequestId(complete.trace), ...(complete.trace ? { trace: { ...(complete.trace.round !== undefined ? { round: complete.trace.round } : {}), ...(complete.trace.step ? { step: complete.trace.step } : {}), ...(complete.trace.agent ? { agent: complete.trace.agent } : {}), ...(complete.trace.family ? { family: complete.trace.family } : {}) } } : {}),
+      });
+      const recorded = {
+        ...complete,
+        ...(call ? {
+          onText: (text: string) => { call.onText(text); complete.onText?.(text); },
+          onStructuredText: (text: string) => { call.onText(text); complete.onStructuredText?.(text); },
+          onAttempt: (attempt: Parameters<NonNullable<AiRequest["onAttempt"]>>[0]) => { call.onAttempt(attempt); complete.onAttempt?.(attempt); },
+          onAttemptEnd: (end: Parameters<NonNullable<AiRequest["onAttemptEnd"]>>[0]) => { call.onAttemptEnd(end); complete.onAttemptEnd?.(end); },
+        } : {}),
       };
-    });
-    const runs = await delegateQueuedEditorialRuns(this.config.store, saved, this.now());
-    return this.withPublication({ ...result, rest: { runs } }, true);
+      try {
+        const response = await this.config.ai.complete(recorded);
+        call?.end("ok", { response });
+        return response;
+      } catch (error) {
+        call?.end(input.signal?.aborted ? "aborted" : "failed", { error });
+        throw error;
+      }
+    };
+    let partial: SynopsisResolveResult | undefined;
+    try {
+      const result = await resolveSynopsisDrafts({ store: this.config.store, ai, now: this.now, language, jobId, ...(input.signal ? { signal: input.signal } : {}), onDraft: (event) => { partial = event.result; input.onDraft?.(event); } }, { by: input.by, adoptMode: input.adoptMode ?? "review", publish: "end" });
+      const decided = result.committed ?? result.drafts.some((draft) => draft.outcome !== "left");
+      if (!input.rest) return await this.withPublication(result, decided);
+      const saved = await this.mutate("Autopilot: the Director decides the rest", (state) => {
+        const existing = normalizeExistingContentPolicy({ ...(state.options.existing ?? {}), synopsis: "delegate", prose: "delegate", script: "delegate" }, state.options.existing);
+        const selection = state.editorial?.selection;
+        return {
+          ...state,
+          options: { ...state.options, existing },
+          ...(selection ? { editorial: { ...state.editorial!, selection: { ...selection, input: { ...selection.input, decision: "director" as const } } } } : {}),
+        };
+      });
+      const runs = await delegateQueuedEditorialRuns(this.config.store, saved, this.now());
+      return await this.withPublication({ ...result, rest: { runs } }, true);
+    } catch (error) {
+      taskStatus = input.signal?.aborted ? "stopped" : "failed";
+      // The batched store is flushed before an abort escapes. Publish that durable partial batch
+      // once here; the host still reports the job as cancelled and the author can sync a failed push.
+      if (input.signal?.aborted && partial?.drafts.some((draft) => draft.outcome !== "left")) await this.withPublication(partial, true);
+      throw error;
+    } finally {
+      recorder?.saveTask({ bookId: this.config.bookId, activityId: jobId, title: "Resolve drafts", kind: "director-review", chapter: null, scene: null, status: taskStatus, startedAt: taskStarted, endedAt: this.now().toISOString() });
+      recorder?.prune();
+    }
   }
 
   /**

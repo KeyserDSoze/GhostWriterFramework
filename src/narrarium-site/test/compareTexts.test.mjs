@@ -100,7 +100,7 @@ test("every text the components ask for exists, with the plural forms and the ke
   for (const [, reason] of pairBlocks[1].matchAll(/"(\w+)"/g)) assert.ok(english.has(`compare.pair.block.${reason}`) || english.has(`compare.disabled.${reason}`), reason);
   for (const side of ["a", "b"]) for (const key of [`compare.pair.sides.${side}`, `compare.pair.pane.${side}`]) assert.ok(english.has(key), key);
   for (const plural of ["compare.pair.merged.more"]) assert.ok(english.has(`${plural}_one`) && english.has(`${plural}_other`) && italian.has(`${plural}_one`) && italian.has(`${plural}_other`), plural);
-  for (const plural of ["compare.bulk.calls", "compare.bulk.selected", "compare.pending.synopsis", "compare.pending.prose", "compare.pending.stale", "compare.prose.stale"]) {
+  for (const plural of ["compare.bulk.calls", "compare.bulk.selected", "compare.pending.synopsis", "compare.pending.prose", "compare.pending.stale", "compare.prose.stale", "compare.view.toDecide", "compare.view.groupDrafts", "compare.view.showDrafts", "compare.filter.drafts"]) {
     assert.ok(english.has(`${plural}_one`) && english.has(`${plural}_other`), plural);
     assert.ok(italian.has(`${plural}_one`) && italian.has(`${plural}_other`), plural);
   }

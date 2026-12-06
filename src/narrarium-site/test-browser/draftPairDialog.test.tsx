@@ -159,7 +159,19 @@ const present = <T extends Element>(find: () => T | null | undefined, timeout = 
 const dialog = () => document.querySelector<HTMLElement>("[data-pair-dialog]");
 const pane = (side: "a" | "b") => dialog()!.querySelector<HTMLElement>(`[data-pair-pane='${side}']`)!;
 const action = (name: string) => dialog()!.querySelector<HTMLButtonElement>(`[data-pair-action='${name}']`)!;
-const card = (id: string) => document.querySelector<HTMLElement>(`[data-draft-candidate='${id}']`);
+const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
+const revealDraftCard = (id: string) => {
+  const shown = shownCard(id);
+  if (shown) return shown;
+  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
+  if (!toggle) return null;
+  if (!toggle.checked) fireEvent.click(toggle);
+  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
+  const select = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
+  if (select && select.value !== id) fireEvent.change(select, { target: { value: id } });
+  return shownCard(id);
+};
+const card = (id: string) => revealDraftCard(id);
 const candidate = (store: MemoryBookStore, id: string) => readSynopsisCandidate(store.files.get(synopsisCandidatePath(id))).value!;
 const synopsisFiles = (store: MemoryBookStore) => Object.fromEntries(Object.entries(store.toObject()).filter(([path]) => path.startsWith("outline/")));
 const changedPaths = (before: Record<string, string>, after: Record<string, string>) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((path) => before[path] !== after[path]).sort();
@@ -299,8 +311,8 @@ describe("«Keep this one»", () => {
     expect(pane("a").querySelector("[data-pair-choice='set_aside']")).toHaveTextContent(t("compare.pair.outcome.inFavour", { draft: "cand-new" }));
     expect(within(pane("b")).getByRole("button", { name: t("compare.pair.decide.keep") })).toBeDisabled();
     expect(pane("b").querySelector("[data-pair-reason='alreadyAside']")).toHaveTextContent(t("compare.pair.block.alreadyAside"));
-    expect(card("cand-old")).toHaveAttribute("data-draft-shown", "superseded");
-    expect(card("cand-new")).toHaveAttribute("data-draft-state", "pending");
+    expect(candidate(store, "cand-old")).toMatchObject({ status: "superseded" });
+    expect(candidate(store, "cand-new")).toMatchObject({ status: "proposed" });
   });
 
   it("keeps A and sets B aside; closing the window loses nothing, and the group offers no comparison once there is one draft left", async () => {
@@ -314,7 +326,7 @@ describe("«Keep this one»", () => {
     fireEvent.keyDown(dialog()!, { key: "Escape" });
     await waitFor(() => expect(dialog()).toBeNull());
     await waitFor(() => expect(document.querySelector("[data-pair-open='1']")).toBeNull());
-    expect(card("cand-old")).toHaveAttribute("data-draft-state", "pending");
+    expect(candidate(store, "cand-old")).toMatchObject({ status: "proposed" });
   });
 
   it("says in words that the book changed while the author was choosing, and writes nothing", async () => {
@@ -370,12 +382,11 @@ describe("«Use this one directly»", () => {
     expect(mocks.ai.calls).toEqual([]);
     expect(onChanged).toHaveBeenCalled();
     await waitFor(() => expect(dialog()!.querySelector("[data-pair-status]")).toHaveAttribute("data-pair-status", "usedB"));
-    expect(card("cand-new")).toHaveAttribute("data-draft-state", "applied");
+    expect(candidate(store, "cand-new")).toMatchObject({ status: "applied" });
     // The version it replaced is not set aside with the other draft: it is a draft of the chapter to compare and use again, and either pane can show it.
     expect(candidate(store, previous.replace(/^editorial\/candidates\/synopsis\/|\.md$/g, "")).status).toBe("proposed");
     const labels = [...pane("a").querySelectorAll("option")].map((option) => option.textContent ?? "");
     expect(labels.filter((label) => label.includes(t("compare.origin.previous")))).toHaveLength(1);
-    expect(card(previous.replace(/^editorial\/candidates\/synopsis\/|\.md$/g, ""))).toHaveAttribute("data-draft-shown", "previous_version");
   });
 
   it("uses a draft against the entry itself, and a draft against the kept entry — without setting anything else aside", async () => {
@@ -477,8 +488,8 @@ describe("«Have the Director merge them»", () => {
     expect(dialog()!.querySelector("[data-pair-outcome='merged']")).toHaveTextContent(t("versionActions.outcome.merged"));
     expect(dialog()!.querySelector("[data-pair-status]")).toHaveAttribute("data-pair-status", "mergedWaits");
     expect(onChanged).toHaveBeenCalled();
-    // The merged draft is a draft of the chapter like the others: the panel behind lists it, and either pane can show it.
-    await present(() => card(id));
+    // The merged draft is a draft of the chapter like the others: either pane can show it.
+    expect(candidate(store, id)).toMatchObject({ status: "proposed" });
     expect([...pane("a").querySelectorAll("option")].map((option) => option.getAttribute("value"))).toContain(`candidate:${id}`);
   });
 

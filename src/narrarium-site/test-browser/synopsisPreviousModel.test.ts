@@ -16,7 +16,7 @@ import {
   type SynopsisCandidate,
 } from "narrarium-engine";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
-import { combinedChange, draftAdoption, filterCounts, filterOf, loadSynopsisDrafts, pendingCounts, planBulk, type SynopsisDraftItem, type SynopsisDraftsView } from "@/compare/synopsisCompareModel";
+import { combinedChange, draftAdoption, draftChoiceOf, filterCounts, filterOf, loadSynopsisDrafts, pendingCounts, pendingReviewDrafts, planBulk, previousDraftOf, type SynopsisDraftItem, type SynopsisDraftsView } from "@/compare/synopsisCompareModel";
 import { useDraftCommit } from "@/compare/synopsisActions";
 import { storeOutlineSource } from "@/outline/outlineSource";
 
@@ -172,6 +172,27 @@ describe("using a draft keeps the version it replaced as a draft", () => {
 });
 
 describe("the previous versions are not proposals to decide", () => {
+  it("counts unique targets to decide separately from their candidate documents", async () => {
+    const store = new MemoryBookStore(files());
+    await addDraft(store, "cand-template", 1, NEW);
+    const template = (await load(store)).items[0];
+    const proposals = Array.from({ length: 71 }, (_, index): SynopsisDraftItem => ({
+      ...template,
+      group: String(index % 37 + 1),
+      candidate: { ...template.candidate, id: `candidate-${index}` },
+    }));
+    const excluded: SynopsisDraftItem[] = [
+      { ...template, state: "applied", candidate: { ...template.candidate, id: "adopted" } },
+      { ...template, candidate: { ...template.candidate, id: "previous", origin: "previous" } },
+      { ...template, candidate: { ...template.candidate, id: "superseded", status: "superseded" } },
+    ];
+    expect(filterCounts([...proposals, ...excluded])).toMatchObject({ toChoose: 37, all: 74 });
+    expect(pendingCounts([...proposals, ...excluded])).toEqual({ toChoose: 37, drafts: 71, stale: 0 });
+
+    const bookProposal = { ...template, group: "book", candidate: { ...template.candidate, id: "book-description", target: { kind: "book" as const } } };
+    expect(pendingCounts([...proposals, bookProposal])).toEqual({ toChoose: 38, drafts: 72, stale: 0 });
+  });
+
   it("are left out of the counts of the drafts that wait and of the drafts out of date; they have a count of their own", async () => {
     const store = new MemoryBookStore(files());
     await addDraft(store, "cand-one", 1, NEW);
@@ -179,7 +200,7 @@ describe("the previous versions are not proposals to decide", () => {
     let view = await use(store, "cand-one");
     expect(previousOf(view)).toHaveLength(1);
     // One real proposal waits (chapter 2); the previous version of chapter 1 does not count.
-    expect(pendingCounts(view.items)).toEqual({ toChoose: 1, stale: 0 });
+    expect(pendingCounts(view.items)).toEqual({ toChoose: 1, drafts: 1, stale: 0 });
     expect(filterOf(previousOf(view)[0])).toBe("previous");
     let counts = filterCounts(view.items);
     expect(counts).toMatchObject({ all: 3, toChoose: 1, previous: 1, adopted: 1, kept: 0, stale: 0 });
@@ -187,7 +208,7 @@ describe("the previous versions are not proposals to decide", () => {
     store.write(outlineChapterPath(1), serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira arrived long ago.", origin: "author", frontmatter: { uid: "ch-arrival-01" } }));
     view = await load(store);
     expect(previousOf(view)[0].state).toBe("stale");
-    expect(pendingCounts(view.items)).toEqual({ toChoose: 1, stale: 0 });
+    expect(pendingCounts(view.items)).toEqual({ toChoose: 1, drafts: 1, stale: 0 });
     counts = filterCounts(view.items);
     expect(counts).toMatchObject({ toChoose: 1, previous: 1, stale: 0 });
     expect(filterOf(previousOf(view)[0])).toBe("previous");
@@ -215,6 +236,30 @@ describe("the previous versions are not proposals to decide", () => {
   });
 });
 
+describe("the three-version comparison model", () => {
+  it("ends adoption in active plus one previous, with no pending review draft", async () => {
+    const store = new MemoryBookStore(files());
+    await addDraft(store, "cand-one", 1, NEW);
+    const view = await use(store, "cand-one");
+    const chapter = view.groups.find((group) => group.key === "1")!.items;
+    expect(pendingReviewDrafts(chapter)).toEqual([]);
+    expect(previousDraftOf(chapter)?.candidate.body).toBe(OLD);
+    expect(draftChoiceOf(chapter)?.candidate.id).toBe("cand-one");
+  });
+
+  it("opens new reviews one at a time and defaults multiple proposals to the newest", async () => {
+    const store = new MemoryBookStore(files());
+    await addDraft(store, "cand-old", 1, "An older proposal.");
+    await addDraft(store, "cand-new", 1, NEW);
+    store.write(synopsisCandidatePath("cand-new"), store.files.get(synopsisCandidatePath("cand-new"))!.replace("2026-12-01T09:00:00.000Z", "2026-12-02T09:00:00.000Z"));
+    const view = await load(store);
+    const chapter = view.groups.find((group) => group.key === "1")!.items;
+    expect(pendingReviewDrafts(chapter).map((item) => item.candidate.id).sort()).toEqual(["cand-new", "cand-old"]);
+    expect(draftChoiceOf(chapter)?.candidate.id).toBe("cand-new");
+    expect(draftChoiceOf(chapter, "cand-old")?.candidate.id).toBe("cand-old");
+  });
+});
+
 describe("undoing a use", () => {
   it("restores the entry; the previous version, made on the file the use wrote, goes out of date and stays readable (it is not removed)", async () => {
     const store = new MemoryBookStore(files());
@@ -232,6 +277,6 @@ describe("undoing a use", () => {
     expect(itemOf(after, previous.candidate.id).state).toBe("stale");
     expect(itemOf(after, previous.candidate.id).candidate.body).toBe(OLD);
     expect(read(store, previous.candidate.id).status).toBe("proposed");
-    expect(pendingCounts(after.items)).toEqual({ toChoose: 0, stale: 0 });
+    expect(pendingCounts(after.items)).toEqual({ toChoose: 0, drafts: 0, stale: 0 });
   });
 });

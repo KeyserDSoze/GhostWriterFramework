@@ -1,13 +1,14 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitCompareArrows, Loader2, RefreshCw } from "lucide-react";
-import { BookConflictError, decisionConflictText, loadVersionComparisons, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type PendingVersionOperation, type VersionComparisonRecord, type VersionMergeStep } from "narrarium-engine";
+import { BookConflictError, consolidateSynopsisDrafts, decisionConflictText, loadVersionComparisons, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type PendingVersionOperation, type VersionComparisonRecord, type VersionMergeStep } from "narrarium-engine";
 import "@/i18n/compare";
 import "@/i18n/versionActions";
 import { Button } from "@/components/ui/button";
 import { SynopsisBulkBar, type BulkResult } from "@/components/compare/SynopsisBulkBar";
 import { RedoJobBanner, type RedoBannerChapter } from "@/components/compare/RedoJobBanner";
 import { SynopsisDraftCard } from "@/components/compare/SynopsisDraftCard";
+import { SideBySide, VersionBody } from "@/components/compare/VersionColumns";
 import type { DirectorPanelState } from "@/components/compare/DirectorRecommendation";
 import type { VersionActionId, VersionMergeAsk, VersionMergeOption } from "@/components/compare/VersionActionBar";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
@@ -15,18 +16,26 @@ import type { EditorialWrittenChapter } from "@/editorial/chapters";
 import { lastLoopOf, redoTargetOf, type LastLoop, type RedoTarget } from "@/editorial/redoLoop";
 import { offersPair, pairDefaults, redoChapterStates, type PairChapter, type RedoJob } from "@/compare/draftPair";
 import { formatDateTime } from "@/autopilot/format";
+import { scrollBehavior } from "@/lib/motion";
 import { askDirectorVersionChoice, type DirectorAsk } from "@/compare/directorChoice";
 import { versionUnitInstructions } from "@/narrarium/unitInstructions";
 import { continueOperation, keepDirectorChoice, loadPendingOperations, mergedInputsChanged, runVersionMerge, runVersionReaders, runVersionRegeneration, type VersionActionsHost } from "@/compare/versionActions";
 import {
   SYNOPSIS_FILTERS,
+  activeVersion,
   combinedChange,
   compareAgainChanges,
   draftAdoption,
+  draftChoiceOf,
+  draftVersion,
   filterCounts,
+  isReviewDraft,
   keepChanges,
   loadSynopsisDrafts,
+  pendingCounts,
+  pendingReviewDrafts,
   planBulk,
+  previousDraftOf,
   versionUnitOf,
   visibleGroups,
   type BulkAction,
@@ -40,6 +49,9 @@ import { commitWithJournal } from "@/outline/outlineJournal";
 import { asChangeSet, mergeOutcome, messageOf, outcomeOfError, readersOutcome, synopsisWhere, useDraftCommit, type CardOutcome } from "@/compare/synopsisActions";
 import type { OutlineSource } from "@/outline/outlineSource";
 import { useSettingsStore } from "@/store/settingsStore";
+import { useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { ResolutionProgressResponsive } from "@/components/autopilot/ResolutionProgressPanel";
+import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import type { BookEntry } from "@/types/settings";
 
 const RedoLoopHost = lazy(() => import("@/components/compare/RedoLoopHost"));
@@ -85,13 +97,22 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const settings = useSettingsStore((state) => state.settings);
+  const resolutionJob = useProposalsResolution((state) => state.jobs[book.id]);
+  const { commands } = useAutopilotActions(book.id);
+  const readResolution = useRef(commands.readResolveProposals);
+  readResolution.current = commands.readResolveProposals;
   const [view, setView] = useState<SynopsisDraftsView | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState<SynopsisFilter>("all");
+  const [showDrafts, setShowDrafts] = useState(false);
+  const [showResolvedDrafts, setShowResolvedDrafts] = useState(false);
+  const [showPrevious, setShowPrevious] = useState(false);
+  const [draftChoices, setDraftChoices] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<Record<string, CardOutcome>>({});
+  const [confirmConsolidation, setConfirmConsolidation] = useState(false);
   const [directors, setDirectors] = useState<Record<string, DirectorPanelState>>({});
   const [plan, setPlan] = useState<BulkPlan | null>(null);
   const [results, setResults] = useState<BulkResult[] | null>(null);
@@ -103,7 +124,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const [progress, setProgress] = useState<Record<string, string>>({});
   const [readers, setReaders] = useState<Record<string, VersionComparisonRecord>>({});
   // The operations of the Synopsis that stopped half-way (a merge, a regeneration, a reading), listed on the draft they are about, with «Continue».
-  const [pending, setPending] = useState<PendingVersionOperation[]>([]);
+  const [pendingOperations, setPendingOperations] = useState<PendingVersionOperation[]>([]);
   const [continuing, setContinuing] = useState<string | null>(null);
   // «Redo the loop»: what it is redone for and the loop that made the newest of the drafts (the dialog opens with its settings), and what was started.
   const [redo, setRedo] = useState<{ targets: RedoTarget[]; last: LastLoop | null; previous: Record<string, string> } | null>(null);
@@ -123,7 +144,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       const kept = store ? await loadVersionComparisons(store).catch(() => []) : [];
       const stopped = host ? await loadPendingOperations(host).catch(() => []) : [];
       if (mine !== sequence.current) return null;
-      setPending(stopped.filter((operation) => operation.level === "design"));
+      setPendingOperations(stopped.filter((operation) => operation.level === "design"));
       const latest: Record<string, VersionComparisonRecord> = {};
       for (const record of kept) {
         if (record.judge !== "readers" || record.level !== "design" || record.b.ref.kind !== "candidate" || record.a.ref.kind !== "current") continue;
@@ -144,14 +165,41 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+  useEffect(() => {
+    void readResolution.current();
+  }, [book.id]);
+  useEffect(() => {
+    if (resolutionJob?.state === "done" || resolutionJob?.state === "cancelled" || resolutionJob?.state === "failed") {
+      setShowDrafts(false);
+      void load();
+    }
+  }, [resolutionJob?.state, load]);
 
   // A reading that ends after the panel is gone changes nothing (it would only set the state of a panel that is not there).
   useEffect(() => () => { sequence.current += 1; }, []);
 
   const counts = useMemo(() => filterCounts(view?.items ?? []), [view]);
+  const pendingSummary = useMemo(() => pendingCounts(view?.items ?? []), [view]);
+  const pendingDrafts = useMemo(() => pendingReviewDrafts(view?.items ?? []), [view]);
+  const pendingIds = useMemo(() => pendingDrafts.map((item) => item.candidate.id).sort().join("\n"), [pendingDrafts]);
+  const lastPendingIds = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastPendingIds.current !== pendingIds) {
+      lastPendingIds.current = pendingIds;
+      setShowDrafts(pendingIds.length > 0);
+      setShowResolvedDrafts(false);
+      if (!pendingIds.length) setSelected(new Set());
+    }
+  }, [pendingIds]);
   const groups = useMemo(() => (view ? visibleGroups(view.groups, filter) : []), [view, filter]);
-  const shown = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const selectableDrafts = useMemo(() => groups.flatMap((group) => group.items.filter((item) => isReviewDraft(item) || (showPrevious && item.candidate.origin === "previous"))), [groups, showPrevious]);
+  const shown = useMemo(() => showDrafts ? (showResolvedDrafts ? selectableDrafts : selectableDrafts.filter((item) => item.state === "pending" || item.state === "stale" || draftChoices[item.group] === item.candidate.id)) : [], [showDrafts, showResolvedDrafts, selectableDrafts, draftChoices]);
   const selectedItems = useMemo(() => (view ? view.items.filter((item) => selected.has(item.candidate.id)) : []), [view, selected]);
+  const previousCount = useMemo(() => view?.groups.filter((group) => previousDraftOf(group.items)).length ?? 0, [view]);
+  const consolidationCount = useMemo(() => (view?.groups ?? []).reduce((total, group) => {
+    const proposed = group.items.filter((item) => item.candidate.status === "proposed" && item.candidate.origin !== "previous");
+    return total + Math.max(0, proposed.length - 1);
+  }, 0), [view]);
 
   const labelOf = useCallback((item: SynopsisDraftItem) => {
     if (item.candidate.target.kind === "book") return t("compare.synopsis.book");
@@ -235,7 +283,10 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const combine = async (item: SynopsisDraftItem, version: CombinedVersion): Promise<boolean> => {
     let saved = false;
     await act(item, async () => {
-      await source!.commit([combinedChange(item, version, new Date())], `Synopsis: a version of ${where(item)} written by the author from the draft ${item.candidate.id}`);
+      const change = combinedChange(item, version, new Date());
+      const id = change.path.split("/").pop()?.replace(/\.md$/, "");
+      await source!.commit([change], `Synopsis: a version of ${where(item)} written by the author from the draft ${item.candidate.id}`);
+      if (id) setDraftChoices((previous) => ({ ...previous, [item.group]: id }));
       saved = true;
       return { kind: "combined" };
     });
@@ -320,7 +371,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       }
     });
   };
-  const pendingOf = (item: SynopsisDraftItem) => pending.filter((operation) => operation.refs.some((ref) => sameVersionRef(ref, { kind: "candidate", id: item.candidate.id })));
+  const pendingOf = (item: SynopsisDraftItem) => pendingOperations.filter((operation) => operation.refs.some((ref) => sameVersionRef(ref, { kind: "candidate", id: item.candidate.id })));
 
   /** The versions a draft can be merged with (A): the current entry, then the other drafts of its chapter that still say something. */
   const mergeWithOf = (item: SynopsisDraftItem, siblings: readonly SynopsisDraftItem[]): VersionMergeOption[] => [
@@ -514,6 +565,23 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     if (wrote) onChanged?.();
   };
 
+  const consolidate = async () => {
+    if (!source || !store || busy) return;
+    setBusy("consolidate");
+    try {
+      const result = await consolidateSynopsisDrafts(store, { by: "author", now: new Date() });
+      if (result.changes.length) await source.commit(result.changes, `Synopsis: keep the newest proposal for ${result.targets} targets`);
+      setConfirmConsolidation(false);
+      await load();
+      if (result.changes.length) onChanged?.();
+    } catch (error) {
+      setLoadError(messageOf(error));
+      setStatus("failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (!source) return null;
 
   // ─── Comparing two drafts of a chapter ────────────────────────────────────
@@ -547,6 +615,16 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     else next.delete(candidateId);
     return next;
   });
+  const revealCandidate = (item: SynopsisDraftItem) => {
+    setDraftChoices((previous) => ({ ...previous, [item.group]: item.candidate.id }));
+    setFilter("all");
+    setShowDrafts(true);
+    window.setTimeout(() => {
+      [...document.querySelectorAll<HTMLElement>("[data-draft-candidate]")]
+        .find((node) => node.dataset.draftCandidate === item.candidate.id)
+        ?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+    }, 0);
+  };
 
   return (
     <section id={id} aria-labelledby={headingId} data-synopsis-drafts="" className="min-w-0 space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
@@ -554,6 +632,9 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         <GitCompareArrows className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t("compare.synopsis.title")}
       </h2>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("compare.synopsis.intro")}</p>
+      {resolutionJob && <div className="lg:hidden"><ResolutionProgressResponsive bookId={book.id} job={resolutionJob} navigate /></div>}
+      <div className={resolutionJob ? "min-w-0 space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4 lg:space-y-0" : "min-w-0 space-y-3"}>
+      <div className="min-w-0 space-y-3">
       {redoJob && (
         <RedoJobBanner
           title={t("compare.redo.banner.title", { chapters: redoWords(redoJob.targets) })}
@@ -620,92 +701,95 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       {view && view.items.length === 0 && <p data-drafts-empty="" className="text-sm text-muted-foreground">{t("compare.synopsis.empty")}</p>}
       {view && view.items.length > 0 && (
         <>
-          <div data-drafts-filters="" role="group" aria-label={t("compare.filter.label")} className="flex flex-wrap gap-2">
-            {SYNOPSIS_FILTERS.map((entry) => (
-              <Button key={entry} type="button" size="sm" variant={filter === entry ? "default" : "outline"} data-drafts-filter={entry} aria-pressed={filter === entry} className="h-auto min-h-9 whitespace-normal text-left" onClick={() => setFilter(entry)}>
-                {t(FILTER[entry])}
-                <span className="rounded-full border border-current/30 px-1.5 text-xs tabular-nums">{counts[entry]}</span>
-              </Button>
-            ))}
+          {consolidationCount > 0 && (
+            <div data-drafts-consolidate="" role="note" className="space-y-2 rounded-lg border border-amber-700/30 bg-amber-500/10 p-3 text-sm dark:border-amber-300/30">
+              <p className="font-medium">{t("compare.consolidate.title", { count: consolidationCount })}</p>
+              <p className="text-muted-foreground">{t("compare.consolidate.detail")}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" data-consolidate-confirm={confirmConsolidation ? "yes" : "no"} disabled={busy !== null} onClick={() => confirmConsolidation ? void consolidate() : setConfirmConsolidation(true)}>{busy === "consolidate" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{t(confirmConsolidation ? "compare.consolidate.confirm" : "compare.consolidate.action")}</Button>
+                {confirmConsolidation && <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => setConfirmConsolidation(false)}>{t("compare.consolidate.cancel")}</Button>}
+              </div>
+            </div>
+          )}
+          {pendingSummary.toChoose > 0 && <p data-drafts-to-decide="" className="text-sm font-medium">{t("compare.view.toDecide", { count: pendingSummary.toChoose, drafts: pendingSummary.drafts })}</p>}
+          <div data-drafts-view-controls="" className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-layer px-3 py-2 text-sm [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5">
+              <input type="checkbox" data-show-drafts="" className="h-4 w-4 accent-primary" checked={showDrafts} onChange={(event) => { setShowDrafts(event.target.checked); setShowResolvedDrafts(event.target.checked); if (!event.target.checked) setSelected(new Set()); }} />
+              {t("compare.view.showDrafts", { count: pendingDrafts.length })}
+            </label>
+            <label className={`flex min-h-11 items-center gap-2 rounded-md border border-layer px-3 py-2 text-sm [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5 ${previousCount ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}>
+              <input type="checkbox" data-show-previous="" className="h-4 w-4 accent-primary" checked={showPrevious && previousCount > 0} disabled={previousCount === 0} onChange={(event) => setShowPrevious(event.target.checked)} />
+              {t("compare.view.showPrevious")}
+            </label>
           </div>
-          <SynopsisBulkBar
-            shown={shown}
-            selectedCount={selectedItems.length}
-            allShownSelected={allShownSelected}
-            onSelectShown={selectShown}
-            plan={plan}
-            results={results}
-            busy={busy !== null}
-            directorReady={directorApplicable.length}
-            labelOf={labelOf}
-            onAsk={askBulk}
-            onConfirm={() => void confirmBulk()}
-            onCancel={() => setPlan(null)}
-            onApplyDirector={() => void applyDirectorBulk()}
-          />
-          {groups.length === 0 && <p data-drafts-none-shown="" className="text-sm text-muted-foreground">{t("compare.synopsis.emptyFilter")}</p>}
+          {showDrafts && (
+            <>
+              <div data-drafts-filters="" role="group" aria-label={t("compare.filter.label")} className="flex flex-wrap gap-2">
+                {SYNOPSIS_FILTERS.map((entry) => (
+                  <Button key={entry} type="button" size="sm" variant={filter === entry ? "default" : "outline"} data-drafts-filter={entry} aria-pressed={filter === entry} className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" onClick={() => { setFilter(entry); if (entry === "previous") { setShowPrevious(true); setShowDrafts(false); } }}>
+                    {t(FILTER[entry])}
+                    <span className="rounded-full border border-current/30 px-1.5 text-xs tabular-nums">{entry === "toChoose" ? pendingSummary.toChoose : counts[entry]}</span>
+                    {entry === "toChoose" && pendingSummary.drafts > 0 && <span className="text-xs opacity-80">{t("compare.filter.drafts", { count: pendingSummary.drafts })}</span>}
+                  </Button>
+                ))}
+              </div>
+              <SynopsisBulkBar shown={shown} selectedCount={selectedItems.length} allShownSelected={allShownSelected} onSelectShown={selectShown} plan={plan} results={results} busy={busy !== null} directorReady={directorApplicable.length} labelOf={labelOf} onAsk={askBulk} onConfirm={() => void confirmBulk()} onCancel={() => setPlan(null)} onApplyDirector={() => void applyDirectorBulk()} />
+              {groups.length === 0 && <p data-drafts-none-shown="" className="text-sm text-muted-foreground">{t("compare.synopsis.emptyFilter")}</p>}
+            </>
+          )}
           <ol className="space-y-5" aria-label={t("compare.synopsis.title")}>
-            {groups.map((group) => {
+            {(showDrafts ? groups : view.groups).map((group) => {
               const all = view.groups.find((entry) => entry.key === group.key)?.items ?? group.items;
+              const active = all.find((entry) => entry.active) ?? all[0];
+              const previous = previousDraftOf(all);
+              const choices = group.items.filter((entry) => isReviewDraft(entry) || (showPrevious && entry.candidate.origin === "previous"));
+              const comparable = showResolvedDrafts ? choices : choices.filter((entry) => entry.state === "pending" || entry.state === "stale" || draftChoices[group.key] === entry.candidate.id);
+              const selectedChoice = comparable.find((entry) => entry.candidate.id === draftChoices[group.key]);
+              const item = selectedChoice ?? draftChoiceOf(comparable) ?? [...comparable].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at))[0] ?? null;
+              const groupPending = pendingCounts(all);
               const groupLabel = group.kind === "book" ? t("compare.synopsis.book") : t("compare.synopsis.chapter", { number: group.number ?? 0 });
               return (
                 <li key={group.key} data-drafts-group={group.key} aria-labelledby={`${headingId}-group-${group.key}`} className="min-w-0 space-y-2">
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                    <h3 id={`${headingId}-group-${group.key}`} className="min-w-0 break-words text-base font-semibold">
-                      {groupLabel}{group.kind === "chapter" && group.title ? ` · ${group.title}` : ""}
-                    </h3>
-                    {offersPair(all) && (
-                      <Button type="button" size="sm" variant="outline" data-pair-open={group.key} className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto" disabled={busy !== null} onClick={() => openGroupPair(group.key)}>
-                        <GitCompareArrows aria-hidden="true" />{t(group.kind === "book" ? "compare.pair.openBook" : "compare.pair.open")}
-                      </Button>
-                    )}
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <h3 id={`${headingId}-group-${group.key}`} className="min-w-0 break-words text-base font-semibold">{groupLabel}{group.kind === "chapter" && group.title ? ` · ${group.title}` : ""}</h3>
+                      {groupPending.toChoose > 0 && <span data-group-drafts-to-decide="" className="rounded-full border border-amber-700/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-900 dark:border-amber-300/30 dark:text-amber-100">{t("compare.view.groupDrafts", { count: groupPending.drafts })}</span>}
+                    </div>
+                    {showDrafts && offersPair(all) && <Button type="button" size="sm" variant="outline" data-pair-open={group.key} className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" disabled={busy !== null} onClick={() => openGroupPair(group.key)}><GitCompareArrows aria-hidden="true" />{t(group.kind === "book" ? "compare.pair.openBook" : "compare.pair.open")}</Button>}
                   </div>
-                  <ul className="space-y-3">
-                    {group.items.map((item) => (
-                      <SynopsisDraftCard
-                        key={item.candidate.id}
-                        item={item}
-                        siblings={all.filter((other) => other.candidate.id !== item.candidate.id)}
-                        label={labelOf(item)}
-                        decisionsReadable={view.decisions.readable}
-                        selected={selected.has(item.candidate.id)}
-                        onSelect={(on) => select(item.candidate.id, on)}
-                        busy={busy !== null}
-                        working={busy === item.candidate.id}
-                        outcome={outcomes[item.candidate.id] ?? null}
-                        director={directors[item.candidate.id] ?? null}
-                        versionsHref={versionsHref ?? `/app/books/${encodeURIComponent(book.id)}/planning/studio`}
-                        onKeep={() => void keep(item)}
-                        onUse={(approved) => void adopt(item, approved)}
-                        onDirector={() => director(item)}
-                        onApplyDirector={(approved) => applyDirector(item, approved)}
-                        onCloseDirector={() => setDirectors((previous) => without(previous, item.candidate.id))}
-                        onCombine={(version) => combine(item, version)}
-                        onAgain={() => void again(item)}
-                        onMerge={(ask) => merge(item, ask)}
-                        onRegenerate={(prompt) => regenerate(item, prompt)}
-                        onReaders={() => askReaders(item)}
-                        onRedo={() => void openRedo([item])}
-                        mergeWith={mergeWithOf(item, all.filter((other) => other.candidate.id !== item.candidate.id))}
-                        versionBusy={versionBusy[item.candidate.id] ?? null}
-                        progress={progress[item.candidate.id] ?? null}
-                        readers={readers[item.candidate.id] ?? null}
-                        pending={pendingOf(item)}
-                        continuing={continuing}
-                        onContinue={(operation) => continueOne(item, operation)}
-                        onReload={() => {
-                          setOutcomes((previous) => without(previous, item.candidate.id));
-                          void load();
-                        }}
-                      />
-                    ))}
-                  </ul>
+                  {showDrafts && comparable.length > 1 && (
+                    <label className="block text-sm font-medium">{t("compare.view.chooseDraft")}
+                      <select data-draft-select={group.key} className="mt-1 min-h-11 w-full rounded-md border border-field bg-background px-3 [@media(pointer:fine)]:min-h-9" value={item?.candidate.id ?? ""} onChange={(event) => setDraftChoices((current) => ({ ...current, [group.key]: event.target.value }))}>
+                        {[...comparable].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at)).map((choice) => <option key={choice.candidate.id} value={choice.candidate.id}>{formatDateTime(choice.candidate.created_at)} · {choice.candidate.title || choice.candidate.id}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {showDrafts && item ? (
+                    <ul className="space-y-3">
+                      <SynopsisDraftCard key={item.candidate.id} item={item} siblings={all.filter((other) => other.candidate.id !== item.candidate.id)} label={labelOf(item)} decisionsReadable={view.decisions.readable} selected={selected.has(item.candidate.id)} onSelect={(on) => select(item.candidate.id, on)} busy={busy !== null} working={busy === item.candidate.id} outcome={outcomes[item.candidate.id] ?? null} director={directors[item.candidate.id] ?? null} versionsHref={versionsHref ?? `/app/books/${encodeURIComponent(book.id)}/planning/studio`} onKeep={() => void keep(item)} onUse={(approved) => void adopt(item, approved)} onDirector={() => director(item)} onApplyDirector={(approved) => applyDirector(item, approved)} onCloseDirector={() => setDirectors((previous) => without(previous, item.candidate.id))} onCombine={(version) => combine(item, version)} onAgain={() => void again(item)} onMerge={(ask) => merge(item, ask)} onRegenerate={(prompt) => regenerate(item, prompt)} onReaders={() => askReaders(item)} onRedo={() => void openRedo([item])} mergeWith={mergeWithOf(item, all.filter((other) => other.candidate.id !== item.candidate.id))} versionBusy={versionBusy[item.candidate.id] ?? null} progress={progress[item.candidate.id] ?? null} readers={readers[item.candidate.id] ?? null} pending={pendingOf(item)} continuing={continuing} onContinue={(operation) => continueOne(item, operation)} onReload={() => { setOutcomes((previous) => without(previous, item.candidate.id)); void load(); }} />
+                    </ul>
+                  ) : showPrevious && previous ? (
+                    <SideBySide kind="draft" left={{ version: "previous", label: t("compare.version.previous"), children: <VersionBody version={draftVersion(previous)} empty={t("compare.version.emptyText")} /> }} right={{ version: "active", label: t("compare.version.active"), children: <VersionBody version={activeVersion(active!)} empty={t("compare.version.noEntry")} /> }} />
+                  ) : (
+                    <div data-active-only="" role="group" aria-label={t("compare.version.active")} className="min-w-0 rounded-lg border-l-4 border-primary/60 bg-primary/5 p-3">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">{t("compare.version.active")}</p>
+                      <VersionBody version={active ? activeVersion(active) : null} empty={t("compare.version.noEntry")} />
+                    </div>
+                  )}
+                  {all.filter((entry) => !showDrafts || !item || entry.candidate.id !== item.candidate.id).map((entry) => (
+                    <span key={entry.candidate.id} tabIndex={-1} aria-hidden="true" data-draft-candidate={entry.candidate.id} data-draft-state={entry.state} data-draft-origin={entry.candidate.origin} className="sr-only" onFocus={() => revealCandidate(entry)}>
+                      {outcomes[entry.candidate.id] ? <span data-draft-outcome={outcomes[entry.candidate.id].kind}>{t("compare.synopsis.reviewComplete")}</span> : labelOf(entry)}
+                    </span>
+                  ))}
                 </li>
               );
             })}
           </ol>
         </>
       )}
+      </div>
+      {resolutionJob && <div className="hidden lg:block"><ResolutionProgressResponsive bookId={book.id} job={resolutionJob} navigate /></div>}
+      </div>
     </section>
   );
 }

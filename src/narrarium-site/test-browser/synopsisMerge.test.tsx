@@ -110,7 +110,20 @@ const present = <T extends Element>(find: () => T | null | undefined, timeout = 
   if (!element) throw new Error("the element is not there yet");
   return element;
 }, { timeout });
-const card = (id: string) => document.querySelector<HTMLElement>(`[data-draft-candidate='${id}']`);
+const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
+const revealDraftCard = (id: string) => {
+  const shown = shownCard(id);
+  if (shown) return shown;
+  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
+  if (!toggle) return null;
+  if (!toggle.checked) fireEvent.click(toggle);
+  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
+  const select = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
+  if (select && select.value !== id) fireEvent.change(select, { target: { value: id } });
+  return shownCard(id);
+};
+const card = (id: string) => revealDraftCard(id);
+const showDraftCard = async (id: string) => present(() => revealDraftCard(id));
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-drafts-group='1'] [data-draft-candidate]")];
 const candidateIds = (store: MemoryBookStore) => [...store.files.keys()].filter((path) => path.startsWith("editorial/candidates/synopsis/")).map((path) => /([^/]+)\.md$/.exec(path)![1]);
 
@@ -144,6 +157,8 @@ describe("«Merge with a prompt» in the Synopsis (B28, A27)", () => {
     // C is a new draft of the chapter, next to the entry and to B; A and B are as they were.
     const cId = candidateIds(store).find((id) => id !== "cand-bbbbbbbbbbbb")!;
     const c = await present(() => card(cId));
+    const select = document.querySelector<HTMLSelectElement>("[data-draft-select='1']");
+    if (select && select.value !== cId) fireEvent.change(select, { target: { value: cId } });
     expect(cards().length).toBe(2);
     expect(c).toHaveAttribute("data-draft-shown", "merge_proposed");
     const [left, right] = [...c.querySelector<HTMLElement>("[data-draft-columns]")!.children] as HTMLElement[];
@@ -159,7 +174,7 @@ describe("«Merge with a prompt» in the Synopsis (B28, A27)", () => {
     expect(readVersionProvenance(readSynopsisCandidate(store.files.get(synopsisCandidatePath(cId))).value!.extra!.version_op)!.parents.map((parent) => parent.ref)).toEqual([{ kind: "current" }, { kind: "candidate", id: "cand-bbbbbbbbbbbb" }]);
     // Using C is the author's click, with no AI call: the entry takes C.
     fireEvent.click(within(c).getByRole("button", { name: t("compare.actions.use") }));
-    await waitFor(() => expect(card(cId)).toHaveAttribute("data-draft-state", "applied"));
+    await waitFor(() => expect(readSynopsisCandidate(store.files.get(synopsisCandidatePath(cId))).value!.status).toBe("applied"));
     expect(parseMarkdown(store.files.get(outlineChapterPath(1))!).body).toBe(C_BODY);
     expect(mocks.ai.calls).toHaveLength(3);
   });
@@ -174,9 +189,10 @@ describe("«Merge with a prompt» in the Synopsis (B28, A27)", () => {
     fireEvent.click(within(form).getByRole("button", { name: t("versionActions.regenerate.submit") }));
     await present(() => card("cand-bbbbbbbbbbbb")?.querySelector("[data-draft-outcome='regenerated']"));
     expect(mocks.ai.calls.map((call) => [call.capability, call.json?.name])).toEqual([["brainstormer", "regenerated_version"]]);
-    await waitFor(() => expect(card("cand-bbbbbbbbbbbb")).toHaveAttribute("data-draft-shown", "superseded"));
+    expect(readSynopsisCandidate(store.files.get(synopsisCandidatePath("cand-bbbbbbbbbbbb"))).value!.status).toBe("superseded");
     const fresh = candidateIds(store).find((id) => id !== "cand-bbbbbbbbbbbb")!;
-    const next = await present(() => card(fresh));
+    const next = await showDraftCard(fresh);
+    expect(next).toHaveAttribute("data-draft-shown", "draft_ready");
     expect(next.querySelector("[data-version-provenance='regenerate']")).toHaveTextContent("Darker.");
     expect(readSynopsisCandidate(store.files.get(synopsisCandidatePath("cand-bbbbbbbbbbbb"))).value!.body).toBe(B_BODY);
     const calls = mocks.ai.calls.length;
@@ -231,9 +247,10 @@ describe("a merged draft whose inputs changed (B31)", () => {
     expect(c.querySelector("[data-provenance-changed]")).toHaveTextContent(t("versionActions.provenance.inputs.b"));
     expect(within(c).getByRole("button", { name: t("compare.actions.use") })).toBeDisabled();
     fireEvent.click(within(c).getByRole("button", { name: t("compare.actions.again") }));
-    await waitFor(() => expect(card(cId)).toHaveAttribute("data-draft-shown", "superseded"));
+    await waitFor(() => expect(readSynopsisCandidate(store.files.get(synopsisCandidatePath(cId))).value!.status).toBe("superseded"));
     const again = candidateIds(store).find((id) => id !== "cand-bbbbbbbbbbbb" && id !== cId)!;
-    const fresh = await present(() => card(again));
+    const fresh = await showDraftCard(again);
+    expect(fresh).toHaveAttribute("data-draft-shown", "merge_proposed");
     await waitFor(() => expect(within(fresh).getByRole("button", { name: t("compare.actions.use") })).toBeEnabled());
     const provenance = readVersionProvenance(readSynopsisCandidate(store.files.get(synopsisCandidatePath(again))).value!.extra!.version_op)!;
     expect(provenance.details?.reexamined_at).toBeTruthy();

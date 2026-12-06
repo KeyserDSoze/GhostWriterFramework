@@ -94,10 +94,26 @@ function open(store: MemoryBookStore) {
 
 const section = () => waitFor(() => {
   const found = document.querySelector<HTMLElement>("[data-synopsis-drafts]");
-  if (!found?.querySelector("[data-draft-candidate]")) throw new Error("the drafts are not shown yet");
+  if (!found) throw new Error("the drafts are not ready yet");
+  const pending = found.querySelector("[data-drafts-to-decide]");
+  const toggle = found.querySelector<HTMLInputElement>("[data-show-drafts]");
+  if (pending && (!toggle?.checked || !found.querySelector("li[data-draft-candidate]"))) throw new Error("the pending drafts have not opened yet");
+  if (!pending && !found.querySelector("li[data-draft-candidate], [data-active-only]")) throw new Error("the drafts are not shown yet");
   return found;
 });
-const card = (id: string) => document.querySelector<HTMLElement>(`[data-draft-candidate='${id}']`)!;
+const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
+const revealDraftCard = (id: string) => {
+  const shown = shownCard(id);
+  if (shown) return shown;
+  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
+  if (!toggle) return null;
+  if (!toggle.checked) fireEvent.click(toggle);
+  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
+  const menu = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
+  if (menu && menu.value !== id) fireEvent.change(menu, { target: { value: id } });
+  return shownCard(id);
+};
+const card = (id: string) => revealDraftCard(id)!;
 /** Waits until an element is there, and gives it. */
 const present = <T extends Element>(find: () => T | null | undefined) => waitFor(() => {
   const element = find();
@@ -148,6 +164,21 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   assertProvidersClean();
+});
+
+it("offers explicit maintenance to keep the newest pending proposal per chapter", async () => {
+  const store = new MemoryBookStore(bookFiles());
+  await addCandidate(store, { id: "cand-legacy-a", number: 1, title: "Earlier", body: "Earlier proposal." });
+  await addCandidate(store, { id: "cand-legacy-z", number: 1, title: "Newest", body: "Newest proposal." });
+  open(store);
+  const found = await section();
+  const banner = within(found).getByText(t("compare.consolidate.title", { count: 1 })).closest("[data-drafts-consolidate]") as HTMLElement;
+  fireEvent.click(within(banner).getByRole("button", { name: t("compare.consolidate.action") }));
+  expect(candidateIn(store, "cand-legacy-a").status).toBe("proposed");
+  fireEvent.click(within(banner).getByRole("button", { name: t("compare.consolidate.confirm") }));
+  await waitFor(() => expect(candidateIn(store, "cand-legacy-a").status).toBe("superseded"));
+  expect(candidateIn(store, "cand-legacy-a").superseded_by).toBe("cand-legacy-z");
+  expect(candidateIn(store, "cand-legacy-z").status).toBe("proposed");
 });
 
 describe.each(["en", "it"])("the drafts of the Synopsis, side by side (%s)", (language) => {
@@ -215,15 +246,15 @@ describe.each(["en", "it"])("the drafts of the Synopsis, side by side (%s)", (la
     await section();
     const before = store.toObject();
     fireEvent.click(action("cand-one", "keep"));
-    await waitFor(() => expect(card("cand-one")).toHaveAttribute("data-draft-state", "kept_current"));
+    await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("kept_current"));
+    await waitFor(() => expect(document.querySelector<HTMLInputElement>("[data-show-drafts]")).not.toBeChecked());
     expect(changedPaths(before, store.toObject())).toEqual([path]);
     expect(store.commits).toHaveLength(1);
     const kept = candidateIn(store, "cand-one");
     expect(kept).toMatchObject({ status: "kept_current", body: DRAFT_BODY, choice: { action: "keep_current", by: "author" } });
     expect(kept.history[kept.history.length - 1]).toMatchObject({ from: "proposed", to: "kept_current", by: "author" });
     expect(ai.calls).toEqual([]);
-    expect(card("cand-one").querySelector("[data-draft-outcome='kept']")).toHaveTextContent(t("compare.outcome.kept"));
-    expect(card("cand-one").querySelector("[data-draft-badge]")).toHaveTextContent(t("compare.state.current_confirmed"));
+    await waitFor(() => expect(document.querySelector("[data-active-only]")).not.toBeNull());
     expect(onChanged).toHaveBeenCalled();
   });
 });
@@ -237,7 +268,8 @@ describe("the choices of the author", () => {
     await section();
     const before = store.toObject();
     fireEvent.click(action("cand-one", "use"));
-    await waitFor(() => expect(card("cand-one")).toHaveAttribute("data-draft-state", "applied"));
+    await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("applied"));
+    await waitFor(() => expect(document.querySelector<HTMLInputElement>("[data-show-drafts]")).not.toBeChecked());
     const changed = changedPaths(before, store.toObject());
     const version = changed.find((entry) => /^history\/design\/.*-restore\.json$/.test(entry))!;
     // The choice is a ChangeSet of the book: its record and the archive of what it replaced go with it, in the same commit.
@@ -255,7 +287,9 @@ describe("the choices of the author", () => {
     expect(readDesignSnapshot(store.files.get(version))!.files[outlineChapterPath(1)]).toBe(old);
     expect(candidateIn(store, "cand-one")).toMatchObject({ status: "applied", choice: { action: "use_draft", by: "author" } });
     expect(ai.calls).toEqual([]);
-    expect(card("cand-one").querySelector("[data-draft-outcome='used']")).toHaveTextContent(t("compare.outcome.used"));
+    await waitFor(() => expect(document.querySelector("[data-active-only]")).toHaveTextContent(DRAFT_BODY));
+    const resolved = card("cand-one");
+    expect(resolved.querySelector("[data-draft-outcome='used']")).toHaveTextContent(t("compare.outcome.used"));
   });
 
   it("asks an explicit confirmation before a draft deletes an entry, and deletes it only then", async () => {
@@ -300,8 +334,14 @@ describe("the choices of the author", () => {
     fireEvent.change(text, { target: { value: "Mira arrives at dusk; the tide is wrong and only she sees it." } });
     fireEvent.change(within(form).getByLabelText(t("compare.combine.noteLabel")), { target: { value: "The dusk of the draft, the calm of mine." } });
     fireEvent.click(within(form).getByRole("button", { name: t("compare.combine.save") }));
-    await waitFor(() => expect(document.querySelectorAll("[data-drafts-group='1'] [data-draft-candidate]")).toHaveLength(2));
-    const third = [...document.querySelectorAll<HTMLElement>("[data-drafts-group='1'] [data-draft-candidate]")].map((element) => element.getAttribute("data-draft-candidate")).find((id) => id !== "cand-one")!;
+    const third = await waitFor(() => {
+      const candidates = [...document.querySelectorAll<HTMLElement>("[data-drafts-group='1'] [data-draft-candidate]")];
+      const made = candidates.find((element) => element.getAttribute("data-draft-origin") === "merge");
+      const selected = document.querySelector<HTMLSelectElement>("[data-draft-select='1']")?.value;
+      if (!made || selected !== made.getAttribute("data-draft-candidate")) throw new Error("the combined draft is not selected yet");
+      return made.getAttribute("data-draft-candidate")!;
+    });
+    expect(third).not.toBe("cand-one");
     const made = candidateIn(store, third);
     expect(made).toMatchObject({ status: "proposed", origin: "merge", body: "Mira arrives at dusk; the tide is wrong and only she sees it.", note: "The dusk of the draft, the calm of mine." });
     expect(store.files.get(outlineChapterPath(1))).toBe(entryBefore);
@@ -426,9 +466,8 @@ describe("«Let the Director choose»", () => {
     await addCandidate(store, { id: "cand-same", number: 2, title: "The key", body: "Mira finds the key." });
     open(store);
     await section();
-    expect(card("cand-same")).toHaveAttribute("data-draft-state", "identical");
-    expect(action("cand-same", "director")).toBeDisabled();
-    expect(card("cand-same").querySelector("[data-draft-reason='identical']")).toHaveTextContent(t("compare.disabled.identical"));
+    expect(document.querySelector("[data-active-only]")).not.toBeNull();
+    expect(document.querySelector("[data-show-drafts]")).not.toBeChecked();
     expect(ai.calls).toEqual([]);
   });
 });
@@ -456,11 +495,16 @@ describe("the differences, the history and the filters", () => {
   it("filters the drafts by where they stand", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
+    await addCandidate(store, { id: "cand-zero", number: 1, title: "Arrival earlier", body: "Mira arrives before sunset." });
     await addCandidate(store, { id: "cand-three", number: 3, title: "The vault", body: "Mira breaks into the vault." });
     store.write(outlineChapterPath(3), serializeOutlineChapter({ number: 3, title: "The vault", body: "Mira opens the vault, at last.", origin: "author" }));
     open(store);
     const found = await section();
     const filters = found.querySelector<HTMLElement>("[data-drafts-filters]")!;
+    const toChoose = within(filters).getByRole("button", { name: new RegExp(t("compare.filter.toChoose")) });
+    expect(toChoose).toHaveTextContent("1");
+    expect(toChoose).toHaveTextContent(t("compare.filter.drafts", { count: 2 }));
+    expect(found.querySelector("[data-drafts-to-decide]")).toHaveTextContent(t("compare.view.toDecide", { count: 1, drafts: 2 }));
     expect(within(filters).getByRole("button", { name: new RegExp(t("compare.filter.stale")) })).toHaveTextContent("1");
     fireEvent.click(within(filters).getByRole("button", { name: new RegExp(t("compare.filter.stale")) }));
     await waitFor(() => expect(card("cand-one")).toBeNull());
@@ -528,5 +572,50 @@ describe("the choices for several drafts at once", () => {
     expect(store.files.get(outlineChapterPath(2))).toBe(entryTwo);
     expect(readSynopsisCandidate(store.files.get(two)).value!.status).toBe("proposed");
     expect(ai.calls).toEqual([]);
+  });
+});
+
+describe("the simplified Synopsis version view", () => {
+  it("shows one active version after a choice and puts the previous version on the left only when requested", async () => {
+    const store = new MemoryBookStore(bookFiles());
+    await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
+    open(store);
+    const found = await section();
+    expect(found.querySelector<HTMLInputElement>("[data-show-drafts]")).toBeChecked();
+    fireEvent.click(action("cand-one", "use"));
+    const active = await present(() => found.querySelector<HTMLElement>("[data-drafts-group='1'] [data-active-only]"));
+    expect(active).toHaveTextContent(DRAFT_BODY);
+    expect(found.querySelector<HTMLInputElement>("[data-show-drafts]")).not.toBeChecked();
+
+    fireEvent.click(found.querySelector<HTMLInputElement>("[data-show-previous]")!);
+    const columns = await present(() => found.querySelector<HTMLElement>("[data-draft-columns]"));
+    const [left, right] = [...columns.children] as HTMLElement[];
+    expect(left).toHaveAttribute("data-version", "previous");
+    expect(left).toHaveTextContent(ACTIVE_BODY);
+    expect(right).toHaveAttribute("data-version", "active");
+    expect(right).toHaveTextContent(DRAFT_BODY);
+  });
+
+  it("shows new drafts automatically, can hide them, and selects the newest of several from a dropdown", async () => {
+    const store = new MemoryBookStore(bookFiles());
+    await addCandidate(store, { id: "cand-a", number: 1, title: "First proposal", body: "The first proposal." });
+    await addCandidate(store, { id: "cand-z", number: 1, title: "Newest proposal", body: "The newest proposal." });
+    open(store);
+    const found = await section();
+    const toggle = found.querySelector<HTMLInputElement>("[data-show-drafts]")!;
+    const select = found.querySelector<HTMLSelectElement>("[data-draft-select='1']")!;
+    expect(toggle).toBeChecked();
+    expect(select).toHaveValue("cand-z");
+    expect(card("cand-z").querySelector("[data-version='draft']")).toHaveTextContent("The newest proposal.");
+    expect(found.querySelectorAll("[data-draft-columns]")).toHaveLength(1);
+    expect(found.querySelectorAll("li[data-draft-candidate]")).toHaveLength(1);
+
+    fireEvent.change(select, { target: { value: "cand-a" } });
+    await waitFor(() => expect(card("cand-a")).toBeInTheDocument());
+    fireEvent.click(toggle);
+    expect(found.querySelector<HTMLElement>("[data-drafts-group='1'] [data-active-only]")).toHaveTextContent(ACTIVE_BODY);
+    expect(toggle).not.toBeChecked();
+    expect(found.querySelector("[data-drafts-filters]")).toBeNull();
+    expect(found.querySelector("[data-drafts-bulk]")).toBeNull();
   });
 });

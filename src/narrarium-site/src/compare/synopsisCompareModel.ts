@@ -271,19 +271,46 @@ export function matchesFilter(item: Pick<SynopsisDraftItem, "state" | "candidate
   return filter === "all" || filterOf(item) === filter;
 }
 
+/** Candidate-document counts for every filter except `toChoose`, which counts unique chapters/targets so the dashboard says how many decisions remain. */
 export function filterCounts(items: readonly SynopsisDraftItem[]): Record<SynopsisFilter, number> {
   const counts = Object.fromEntries(SYNOPSIS_FILTERS.map((filter) => [filter, 0])) as Record<SynopsisFilter, number>;
+  const toChoose = new Set<string>();
   for (const item of items) {
     counts.all += 1;
     const filter = filterOf(item);
-    if (filter) counts[filter] += 1;
+    if (filter === "toChoose") toChoose.add(item.group);
+    else if (filter) counts[filter] += 1;
   }
+  counts.toChoose = toChoose.size;
   return counts;
 }
 
 /** The groups with only the drafts the filter shows (and none left empty). */
 export function visibleGroups(groups: readonly SynopsisDraftGroup[], filter: SynopsisFilter): SynopsisDraftGroup[] {
   return groups.map((group) => ({ ...group, items: group.items.filter((item) => matchesFilter(item, filter)) })).filter((group) => group.items.length > 0);
+}
+
+/** A real proposal made by a new review, not the archived entry kept as the previous version. */
+export function isReviewDraft(item: Pick<SynopsisDraftItem, "candidate">): boolean {
+  return item.candidate.origin !== "previous" && item.candidate.status !== "superseded";
+}
+
+/** Drafts that wait for a decision; these open the comparison automatically when a review produces them. */
+export function pendingReviewDrafts(items: readonly SynopsisDraftItem[]): SynopsisDraftItem[] {
+  return items.filter((item) => isReviewDraft(item) && (item.state === "pending" || item.state === "stale"));
+}
+
+/** The one archived entry shown as the previous version (newest if an older book contains more than one). */
+export function previousDraftOf(items: readonly SynopsisDraftItem[]): SynopsisDraftItem | null {
+  return [...items]
+    .filter((item) => item.candidate.origin === "previous" && (item.state === "pending" || item.state === "stale"))
+    .sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at))[0] ?? null;
+}
+
+/** One draft selected for a group: keep the user's choice, otherwise the newest proposal. */
+export function draftChoiceOf(items: readonly SynopsisDraftItem[], selectedId?: string): SynopsisDraftItem | null {
+  const drafts = [...items].filter(isReviewDraft).sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at) || right.candidate.id.localeCompare(left.candidate.id));
+  return drafts.find((item) => item.candidate.id === selectedId) ?? drafts[0] ?? null;
 }
 
 function stateReason(item: SynopsisDraftItem): DisabledReason {
@@ -560,8 +587,9 @@ export async function loadSynopsisDrafts(source: OutlineSource, language: string
   return { items, groups: groupDrafts(items), problems, outline, files, decisions, ...constitutionOf(text, language) };
 }
 
-/** How many drafts wait for a choice, and how many are out of date: the versions a use replaced (`previous`) are neither, they have their own list. */
-export function pendingCounts(items: readonly SynopsisDraftItem[]): { toChoose: number; stale: number } {
+/** How many targets wait for a choice, how many candidate documents make the proposals, and how many documents are out of date. Archived previous versions are neither proposals nor out-of-date drafts. */
+export function pendingCounts(items: readonly SynopsisDraftItem[]): { toChoose: number; drafts: number; stale: number } {
+  const pending = items.filter((item) => filterOf(item) === "toChoose");
   const counts = filterCounts(items);
-  return { toChoose: counts.toChoose, stale: counts.stale };
+  return { toChoose: counts.toChoose, drafts: pending.length, stale: counts.stale };
 }

@@ -75,6 +75,29 @@ test("a candidate entry lives outside the Synopsis; keeping the current one chan
   assert.deepEqual(kept.history.map((entry) => [entry.from, entry.to, entry.by]), [["proposed", "kept_current", "author"]]);
 });
 
+test("consolidating Synopsis drafts keeps the newest proposed candidate per target and leaves previous and decided candidates untouched", async () => {
+  const { store, active } = await synopsisBook();
+  const old = await candidateIn(store, active, { id: "cand-oldaaaaaaaa", run: "run-old", now: NOW });
+  const previous = await candidateIn(store, active, { id: "cand-prevvvvvvvv", run: "run-old", origin: "previous", now: LATER });
+  const kept = await candidateIn(store, active, { id: "cand-keptttttttt", run: "run-old", now: LATER });
+  await store.commit(versions.keepCurrentChanges(kept.candidate, "author", LATER), "keep");
+  const applied = await candidateIn(store, active, { id: "cand-applieddddd", run: "run-old", now: LATER });
+  store.write(applied.change.path, store.files.get(applied.change.path).replace(/^status: proposed$/m, "status: applied"));
+  const newest = await candidateIn(store, active, { id: "cand-newbbbbbbbb", run: "run-new", now: new Date("2026-11-28T10:00:00.000Z") });
+  const result = await versions.consolidateSynopsisDrafts(store, { by: "author", now: LATER });
+  assert.deepEqual(result.superseded, [old.candidate.id]);
+  assert.equal(result.targets, 1);
+  assert.equal(result.changes.length, 1);
+  await store.commit(result.changes, "consolidate drafts");
+  const after = await versions.loadSynopsisCandidates(store);
+  assert.equal(after.find((candidate) => candidate.id === old.candidate.id).status, "superseded");
+  assert.equal(after.find((candidate) => candidate.id === old.candidate.id).superseded_by, newest.candidate.id);
+  assert.equal(after.find((candidate) => candidate.id === previous.candidate.id).status, "proposed");
+  assert.equal(after.find((candidate) => candidate.id === kept.candidate.id).status, "kept_current");
+  assert.equal(after.find((candidate) => candidate.id === applied.candidate.id).status, "applied");
+  assert.equal(after.find((candidate) => candidate.id === newest.candidate.id).status, "proposed");
+});
+
 test("using the draft writes the entry from the candidate, keeping the keys and the uid of the active entry, after a restore version, and marks it applied", async () => {
   const { store, file, active } = await synopsisBook();
   const { candidate } = await candidateIn(store, active);

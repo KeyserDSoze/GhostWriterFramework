@@ -117,8 +117,9 @@ export function EditorialReadyCard({ bookId }: { bookId: string }) {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <span className="flex items-center gap-1.5">
               {job.state === "running" && <Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
-              <span>{line}</span>
+              <span>{t("autopilot.resolve.live.title")}: {line}</span>
             </span>
+            <span className="text-xs text-muted-foreground">{t("autopilot.resolve.live.operation", { host: job.host ?? "browser" })}{job.adoptMode ? ` · ${t(job.adoptMode === "preapproved" ? "autopilot.resolve.mode.preapprovedShort" : "autopilot.resolve.mode.reviewShort")}` : ""}{job.usage ? ` · ${t("autopilot.resolve.live.usage", { calls: job.usage.calls, tokens: job.usage.tokens ?? 0, cost: job.usage.cost?.toFixed(4) ?? "—" })}` : ""}</span>
             <Button type="button" size="sm" variant="outline" className={TARGET} onClick={() => setDialog(job.by ?? "director")}>
               {job.state === "running" ? t("autopilot.resolve.show") : t("autopilot.resolve.showResult")}
             </Button>

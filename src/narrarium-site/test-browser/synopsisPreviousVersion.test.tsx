@@ -70,17 +70,47 @@ const section = () => waitFor(() => {
   if (!found?.querySelector("[data-draft-candidate]")) throw new Error("the drafts are not shown yet");
   return found;
 });
-const card = (id: string) => document.querySelector<HTMLElement>(`[data-draft-candidate='${id}']`)!;
+const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
 const present = <T extends Element>(find: () => T | null | undefined) => waitFor(() => {
   const element = find();
   if (!element) throw new Error("the element is not there yet");
   return element;
 });
+const revealDraftCard = (id: string) => {
+  const shown = shownCard(id);
+  if (shown) return shown;
+  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
+  if (!toggle) return null;
+  const markerBefore = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
+  if (markerBefore?.getAttribute("data-draft-origin") === "previous") {
+    const previousToggle = document.querySelector<HTMLInputElement>("[data-show-previous]");
+    if (previousToggle && !previousToggle.checked) fireEvent.click(previousToggle);
+  }
+  if (!toggle.checked) fireEvent.click(toggle);
+  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
+  const menu = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
+  if (menu && menu.value !== id) fireEvent.change(menu, { target: { value: id } });
+  return shownCard(id);
+};
+const card = (id: string) => revealDraftCard(id)!;
+const showDraftCard = async (id: string) => present(() => revealDraftCard(id));
+const showPrevious = async () => {
+  const toggle = document.querySelector<HTMLInputElement>("[data-show-previous]")!;
+  expect(toggle.closest("label")).toHaveTextContent(t("compare.view.showPrevious"));
+  if (!toggle.checked) fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toBeChecked());
+};
 const action = (id: string, name: string) => card(id).querySelector<HTMLButtonElement>(`[data-draft-action='${name}']`)!;
 const candidateIn = (store: MemoryBookStore, id: string) => readSynopsisCandidate(store.files.get(synopsisCandidatePath(id))).value!;
-const previousCards = (chapter = "1") => [...document.querySelectorAll<HTMLElement>(`[data-drafts-group='${chapter}'] [data-draft-origin='previous']`)];
 const column = (id: string, side: "active" | "draft") => card(id).querySelector<HTMLElement>(`[data-version='${side}']`)!;
 const idOf = (element: Element) => element.getAttribute("data-draft-candidate")!;
+const previousIdIn = (store: MemoryBookStore, chapter: number) => [...store.files.keys()]
+  .filter((path) => path.startsWith("editorial/candidates/synopsis/"))
+  .map((path) => /([^/]+)\.md$/.exec(path)![1])
+  .find((id) => {
+    const candidate = candidateIn(store, id);
+    return candidate.origin === "previous" && candidate.target.kind === "entry" && candidate.target.number === chapter && candidate.status === "proposed";
+  })!;
 
 beforeEach(async () => {
   await i18n.changeLanguage("en");
@@ -98,11 +128,17 @@ describe.each(["en", "it"])("the version a draft replaced stays as a draft (%s)"
     open(store);
     await section();
     fireEvent.click(action("cand-one", "use"));
-    await waitFor(() => expect(card("cand-one")).toHaveAttribute("data-draft-state", "applied"));
-    expect(card("cand-one").querySelector("[data-draft-outcome='used']")).toHaveTextContent(t("compare.outcome.used"));
-    const previous = await present(() => previousCards()[0]);
-    expect(previousCards()).toHaveLength(1);
-    const id = idOf(previous);
+    await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("applied"));
+    await waitFor(() => expect(document.querySelector("[data-active-only]")).toHaveTextContent(DRAFT_BODY));
+    const id = previousIdIn(store, 1);
+    await showPrevious();
+    const versions = document.querySelector<HTMLElement>("[data-drafts-group='1'] [data-draft-columns]")!;
+    expect(versions.querySelector("[data-version='previous']")).toHaveTextContent(ACTIVE_BODY);
+    expect(versions.querySelector("[data-version='active']")).toHaveTextContent(DRAFT_BODY);
+    const applied = await showDraftCard("cand-one");
+    expect(applied).toHaveAttribute("data-draft-state", "applied");
+    expect(applied.querySelector("[data-draft-outcome='used']")).toHaveTextContent(t("compare.outcome.used"));
+    const previous = await showDraftCard(id);
     // Labelled: the state in words with an icon, where it comes from in its own words (no «proposed by»), and why it is there.
     expect(previous).toHaveAttribute("data-draft-state", "pending");
     expect(previous).toHaveAttribute("data-draft-shown", "previous_version");
@@ -141,26 +177,25 @@ describe.each(["en", "it"])("the version a draft replaced stays as a draft (%s)"
     open(store);
     await section();
     fireEvent.click(action("cand-one", "use"));
-    const first = idOf(await present(() => previousCards()[0]));
+    await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("applied"));
+    const first = previousIdIn(store, 1);
+    await showDraftCard(first);
     fireEvent.click(action(first, "use"));
-    await waitFor(() => expect(card(first)).toHaveAttribute("data-draft-state", "applied"));
+    await waitFor(() => expect(candidateIn(store, first).status).toBe("applied"));
     expect(store.commits).toHaveLength(2);
     const entry = parseMarkdown(store.files.get(outlineChapterPath(1))!);
     expect(entry.body).toBe(ACTIVE_BODY);
     expect(entry.frontmatter).toMatchObject({ title: "Arrival", uid: "ch-arrival-01", design: { goal: "Bring Mira home.", pov: ["Mira Vale"] } });
     // The one that waits now is the draft that had replaced it, whole.
-    const waiting = await waitFor(() => {
-      const found = previousCards().filter((element) => element.getAttribute("data-draft-state") === "pending");
-      if (found.length !== 1) throw new Error("the new previous version is not listed yet");
-      return found[0];
-    });
-    const id = idOf(waiting);
+    const id = previousIdIn(store, 1);
     expect(id).not.toBe(first);
+    await showDraftCard(id);
     expect(column(id, "draft")).toHaveTextContent(DRAFT_BODY);
     expect(column(id, "draft")).toHaveTextContent("Arrival by night");
     expect(column(id, "draft").querySelector("[data-design-field='goal'] dd")).toHaveTextContent("Bring Mira home, too late.");
     expect(candidateIn(store, id)).toMatchObject({ origin: "previous", status: "proposed", body: DRAFT_BODY });
     // And the first previous version, used, is in use now.
+    await showDraftCard(first);
     expect(card(first).querySelector("[data-draft-badge]")).toHaveTextContent(t("compare.state.draft_adopted"));
   });
 
@@ -175,17 +210,20 @@ describe.each(["en", "it"])("the version a draft replaced stays as a draft (%s)"
     fireEvent.change(within(form).getByLabelText(t("compare.combine.noteLabel")), { target: { value: "The dusk of mine, the tide of the draft." } });
     fireEvent.click(within(form).getByRole("button", { name: t("compare.combine.save") }));
     const third = await waitFor(() => {
-      const ids = [...document.querySelectorAll<HTMLElement>("[data-drafts-group='1'] [data-draft-candidate]")].map(idOf).filter((id) => id !== "cand-one");
+      const ids = [...document.querySelectorAll<HTMLElement>("[data-drafts-group='1'] [data-draft-candidate]")]
+        .filter((element) => element.getAttribute("data-draft-origin") === "merge")
+        .map(idOf);
       if (ids.length !== 1) throw new Error("the combined draft is not listed yet");
       return ids[0];
     });
     expect(card(third)).toHaveAttribute("data-draft-origin", "merge");
+    await showDraftCard(third);
     fireEvent.click(action(third, "use"));
-    await waitFor(() => expect(card(third)).toHaveAttribute("data-draft-state", "applied"));
+    await waitFor(() => expect(candidateIn(store, third).status).toBe("applied"));
     expect(parseMarkdown(store.files.get(outlineChapterPath(1))!).body).toBe(COMBINED_BODY);
-    const previous = await present(() => previousCards()[0]);
-    expect(previousCards()).toHaveLength(1);
-    const id = idOf(previous);
+    const id = previousIdIn(store, 1);
+    await showPrevious();
+    const previous = await showDraftCard(id);
     expect(column(id, "draft")).toHaveTextContent(ACTIVE_BODY);
     expect(column(id, "active")).toHaveTextContent(COMBINED_BODY);
     expect(candidateIn(store, id)).toMatchObject({ origin: "previous", title: "Arrival", body: ACTIVE_BODY, design: { goal: "Bring Mira home.", pov: ["Mira Vale"] } });
@@ -204,16 +242,17 @@ describe.each(["en", "it"])("the version a draft replaced stays as a draft (%s)"
     fireEvent.click(within(summary).getByRole("button", { name: t("compare.bulk.confirm") }));
     await waitFor(() => expect(found.querySelector("[data-bulk-result='cand-one']")).toHaveAttribute("data-bulk-outcome", "used"));
     expect(store.commits).toHaveLength(1);
-    await waitFor(() => expect(previousCards("1")).toHaveLength(1));
-    await waitFor(() => expect(previousCards("2")).toHaveLength(1));
-    const previousTwo = idOf(previousCards("2")[0]);
+    await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("applied"));
+    await waitFor(() => expect(candidateIn(store, "cand-two").status).toBe("applied"));
+    const previousOne = previousIdIn(store, 1);
+    const previousTwo = previousIdIn(store, 2);
     expect(candidateIn(store, previousTwo)).toMatchObject({ origin: "previous", title: "The key", body: "Mira finds the key.", target: { kind: "entry", number: 2 } });
     expect(store.commits[0].paths.filter((path) => path.startsWith("editorial/candidates/synopsis/"))).toHaveLength(4);
-    // «Select all shown» selects them too, and the bulk choice plans them like any draft.
-    const filters = found.querySelector<HTMLElement>("[data-drafts-filters]")!;
-    fireEvent.click(filters.querySelector("[data-drafts-filter='previous']")!);
-    await waitFor(() => expect(card("cand-one")).toBeNull());
-    fireEvent.click(within(found.querySelector<HTMLElement>("[data-drafts-bulk]")!).getByLabelText(t("compare.bulk.selectShown")));
+    // Previous versions are hidden by default, but opening draft mode and choosing each one lets them take part in a bulk choice.
+    for (const id of [previousOne, previousTwo]) {
+      const previous = await showDraftCard(id);
+      fireEvent.click(within(previous).getByRole("checkbox"));
+    }
     await waitFor(() => expect(found.querySelector("[data-drafts-bulk]")).toHaveTextContent(t("compare.bulk.selected", { count: 2 })));
     fireEvent.click(found.querySelector<HTMLButtonElement>("[data-bulk-action='use']")!);
     const again = await present(() => found.querySelector<HTMLElement>("[data-bulk-summary='use']"));

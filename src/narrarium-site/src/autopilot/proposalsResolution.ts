@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ResolveProposalsStatus, SynopsisResolveBy, SynopsisResolved } from "narrarium-engine";
+import type { ResolveProposalRow, ResolveProposalsStatus, SynopsisResolveBy, SynopsisResolveDraftEvent, SynopsisResolved } from "narrarium-engine";
 import i18n from "@/i18n";
 import { planningHref } from "@/autopilot/pageRoute";
 
@@ -14,6 +14,30 @@ export const RESOLVE_BY: readonly SynopsisResolveBy[] = ["director", "director-b
 
 /** The key of the texts of one way, by the name it has in the engine. */
 export const RESOLVE_KEY: Record<SynopsisResolveBy, "director" | "directorBrainstormer"> = { director: "director", "director-brainstormer": "directorBrainstormer" };
+
+/** One browser event, in the same wire shape as the personal server. This is the single status a live panel reads. */
+export function resolutionStatusFromEvent(previous: ResolveProposalsStatus, event: SynopsisResolveDraftEvent, host: "browser" | "server"): ResolveProposalsStatus {
+  const prior = new Map((previous.rows ?? []).map((row) => [row.id, row]));
+  const rows: ResolveProposalRow[] = event.queue.map((queued) => {
+    const old = prior.get(queued.id);
+    if (queued.id !== event.id) return old ?? { ...queued, state: "waiting" };
+    if (event.status === "done") return { ...queued, state: event.failed ? "error" : "done", step: event.step, ...(event.outcome ? { outcome: event.outcome } : {}), ...(event.failed ? { outcome: "failed" as const } : {}) };
+    return { ...queued, state: "running", step: event.step };
+  });
+  const active = rows.filter((row) => row.state === "running").length;
+  const completed = rows.filter((row) => row.state === "done" || row.state === "error").length;
+  const counts = {
+    active,
+    queued: rows.filter((row) => row.state === "waiting").length,
+    completed,
+    errors: rows.filter((row) => row.state === "error").length,
+    used: rows.filter((row) => row.outcome === "used").length,
+    kept: rows.filter((row) => row.outcome === "kept").length,
+    merged: rows.filter((row) => row.outcome === "merged").length,
+    left: rows.filter((row) => row.outcome === "left").length,
+  };
+  return { ...previous, host, progress: { index: event.index, total: event.total }, active, queued: counts.queued, completed, counts, rows, current: event.status === "done" ? undefined : { id: event.id, target: event.target, step: event.step }, usage: event.usage, result: event.result };
+}
 
 // Whether the autopilot is paused because its editorial runs are over lives in `editorialRound`, which the launcher and the cards read without this store.
 export { editorialReady } from "@/autopilot/editorialRound";
@@ -97,6 +121,9 @@ const LEFT: ReadonlyArray<{ key: string; pattern: RegExp; param?: { name: string
   { key: "unreadable", pattern: /^(?:The Director's choice could not be read: nothing was applied|La scelta del Direttore non si è potuta leggere: non è stato applicato nulla)\.$/ },
   { key: "needsWork", pattern: /^(?:The Director prefers the draft but says it needs work first: it is left to you|Il Direttore preferisce la bozza ma dice che va prima lavorata: la lascia a te)\.$/ },
   { key: "asksYou", pattern: /^(?:The Director asks you to choose|Il Direttore chiede a te di scegliere)\.$/ },
+  { key: "recommendsCurrent", pattern: /^(?:The Director recommends keeping the current entry: it waits for your approval|Il Direttore raccomanda di tenere la voce attuale: aspetta la tua approvazione)\.$/ },
+  { key: "recommendsDraft", pattern: /^(?:The Director recommends using the draft: it waits for your approval|Il Direttore raccomanda di usare la bozza: aspetta la tua approvazione)\.$/ },
+  { key: "mergedForReview", pattern: /^(?:The Director and the Brainstormer made a version from both: it waits for your approval|Il Direttore e il Brainstormer hanno fatto una versione da entrambe: aspetta la tua approvazione)\.$/ },
   { key: "mergedNotAdopted", pattern: /^(?:The Director and the Brainstormer made a version from both, but it was not adopted(?: \(([\s\S]*)\))?: it waits for you|Il Direttore e il Brainstormer hanno fatto una versione da entrambe, ma non è stata adottata(?: \(([\s\S]*)\))?: ti aspetta)\.$/ },
 ];
 

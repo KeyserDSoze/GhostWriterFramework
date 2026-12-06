@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.169.3",
+    "date": "2026-12-06",
+    "en": {
+      "title": "See and follow the Director while the drafts are being resolved",
+      "summary": "Resolving drafts now has a live sidebar, automatic-apply control, one publication at the end, and a simple active/previous/draft comparison.",
+      "changes": [
+        "Studio: «Resolve drafts» is a visible job, separate from the Autopilot. A side panel (drawer on mobile) lists every draft, its stage, what is waiting/running/done/left, calls, tokens, cost and whether it runs in the browser or on the personal server. A click takes you to the draft; «Follow live» is off by default and, when on, scrolls to the one just reached. The dialog shows the same progress and the final publication status.",
+        "One publication at the end: a bulk Director resolution now saves the choices locally and publishes once when it ends. If publication fails, the choices stay in the book and only publication needs retrying.",
+        "Before starting you choose Review or Pre-approved. Pre-approved authorizes valid Director choices (including Director+Brainstormer merges) without a click per draft. Locked decisions, frozen chapters, deletions, stale or invalid drafts always remain for you. «For all later runs» remains a separate policy.",
+        "The Synopsis is simpler: after a decision only the active version shows; «Show previous version» compares previous on the left with active on the right; a new review automatically shows active on the left with the newest draft on the right, and «Show drafts» can hide it. With multiple drafts a selector chooses one. Counts say chapters/targets first and drafts second.",
+        "One final proposal per target: a new run supersedes the old pending proposal; the same run finalized again cannot create a duplicate. Existing duplicates can be consolidated with a confirmed action. Version 0.1.71 of the engine and 0.1.59 of the server."
+      ]
+    },
+    "it": {
+      "title": "Vedere e seguire il Direttore mentre risolve le bozze",
+      "summary": "La risoluzione delle bozze ora ha una barra live, il controllo dell'applicazione automatica, una pubblicazione finale e un confronto semplice attiva/precedente/bozza.",
+      "changes": [
+        "Studio: «Risolvi le bozze» è un lavoro visibile, separato dall'Autopilot. Un pannello laterale (cassetto sul telefono) elenca ogni bozza, la sua fase, cosa aspetta/lavora/finito/lasciato, chiamate, token, costo e se gira nel browser o sul server personale. Un clic ti porta alla bozza; «Segui in diretta» è spento di default e, quando lo accendi, scorre sulla bozza appena raggiunta. Il dialogo mostra lo stesso avanzamento e lo stato della pubblicazione finale.",
+        "Una pubblicazione finale: una risoluzione massiva del Direttore salva le scelte in locale e pubblica una sola volta quando finisce. Se la pubblicazione fallisce, le scelte restano nel libro e si riprova solo la pubblicazione.",
+        "Prima di iniziare scegli Revisione o Pre-approvato. Pre-approvato autorizza le scelte valide del Direttore (anche un merge Direttore+Brainstormer) senza un clic per bozza. Decisioni bloccate, capitoli congelati, cancellazioni, bozze superate o non valide restano sempre a te. «Per tutti i prossimi giri» resta una politica separata.",
+        "La Sinossi è più semplice: dopo una decisione resta solo la versione attiva; «Mostra versione precedente» confronta precedente a sinistra e attiva a destra; una nuova review mostra attiva a sinistra e la bozza più recente a destra, e «Mostra bozze» la nasconde. Con più bozze un menu ne sceglie una. I conteggi dicono prima capitoli/voci e poi bozze.",
+        "Una proposta finale per voce: un nuovo giro mette da parte la vecchia proposta in attesa; rifinalizzare lo stesso giro non crea un duplicato. I doppioni già esistenti si consolidano con un'azione confermata. Motore 0.1.71 e server 0.1.59."
+      ]
+    }
+  },
+  {
     "version": "0.169.2",
     "date": "2026-12-05",
     "en": {

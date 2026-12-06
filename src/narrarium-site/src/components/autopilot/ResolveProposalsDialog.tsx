@@ -9,7 +9,7 @@ import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { RESOLVE_KEY, ProposalsResolveError, resolvedRow, studioHref, useProposalsResolution, type ResolvedRow } from "@/autopilot/proposalsResolution";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
-import { ProgressBar } from "@/components/autopilot/band/parts";
+import { ResolutionProgressPanel } from "@/components/autopilot/ResolutionProgressPanel";
 import { cn } from "@/lib/utils";
 
 const OUTCOME_STYLE: Record<ResolvedRow["outcome"], { icon: typeof Check; tone: string }> = {
@@ -40,6 +40,7 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
   const { commands } = useAutopilotActions(bookId);
   const control = useAutopilotControl(bookId);
   const [rest, setRest] = useState(false);
+  const [preapproved, setPreapproved] = useState(false);
   const [starting, setStarting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -61,7 +62,7 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
   async function start() {
     setStarting(true);
     setProblem(null);
-    await commands.resolveProposals({ by, ...(rest ? { rest: true } : {}) }, {
+    await commands.resolveProposals({ by, adoptMode: preapproved ? "preapproved" : "review", ...(rest ? { rest: true } : {}) }, {
       onError: (error) => {
         const code = error instanceof ProposalsResolveError ? error.code : undefined;
         void loadAutopilotRuntime()
@@ -88,13 +89,20 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent hideCloseButton className="max-h-[90dvh] max-w-xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Clapperboard className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t(`autopilot.resolve.dialog.title.${key}`)}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Clapperboard className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t("autopilot.resolve.live.title")}</DialogTitle>
           <DialogDescription>{t(`autopilot.resolve.dialog.does.${key}`)}</DialogDescription>
         </DialogHeader>
 
         {!job || job.state === "idle" ? (
           <div className="space-y-4">
             <p className="text-sm">{t("autopilot.resolve.dialog.never")}</p>
+            <div className="space-y-1 rounded-md border p-3">
+              <label htmlFor={`${id}-preapproved`} className={cn("flex min-h-6 cursor-pointer items-start gap-2 text-sm font-medium", "[@media(pointer:coarse)]:min-h-11")}>
+                <input id={`${id}-preapproved`} type="checkbox" checked={preapproved} disabled={starting} aria-describedby={`${id}-preapproved-help`} onChange={(event) => setPreapproved(event.target.checked)} className="mt-0.5 h-4 w-4 [@media(pointer:coarse)]:h-5 [@media(pointer:coarse)]:w-5" />
+                <span>{t("autopilot.resolve.dialog.preapproved")}</span>
+              </label>
+              <p id={`${id}-preapproved-help`} className="pl-6 text-xs text-muted-foreground [@media(pointer:coarse)]:pl-7">{t(preapproved ? "autopilot.resolve.dialog.preapprovedWarning" : "autopilot.resolve.dialog.reviewHelp")}</p>
+            </div>
             <div className="space-y-1">
               <label htmlFor={`${id}-rest`} className={cn("flex min-h-6 cursor-pointer items-start gap-2 text-sm font-medium", "[@media(pointer:coarse)]:min-h-11")}>
                 <input id={`${id}-rest`} type="checkbox" checked={rest} disabled={starting} aria-describedby={`${id}-rest-help`} onChange={(event) => setRest(event.target.checked)} className="mt-0.5 h-4 w-4 [@media(pointer:coarse)]:h-5 [@media(pointer:coarse)]:w-5" />
@@ -120,14 +128,7 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
         ) : running ? (
           <div className="space-y-4">
             <p className="text-sm">{t("autopilot.resolve.dialog.never")}</p>
-            {/* One status, polite: it changes at each proposal, not at each step of the Director. */}
-            <div role="status" aria-live="polite" className="flex items-center gap-2 text-sm font-medium">
-              <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-              <span>{job.progress ? t("autopilot.resolve.dialog.progress", { index: job.progress.index, total: job.progress.total }) : t("autopilot.resolve.dialog.progressWaiting")}</span>
-            </div>
-            {job.progress && (
-              <ProgressBar label={t("autopilot.resolve.dialog.progressLabel")} now={job.progress.index} max={job.progress.total} valueText={t("autopilot.resolve.dialog.progress", { index: job.progress.index, total: job.progress.total })} />
-            )}
+            <ResolutionProgressPanel bookId={bookId} job={job} compact />
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" className={TARGET} onClick={onClose}>{t("autopilot.resolve.dialog.close")}</Button>
               <Button type="button" variant="outline" className={TARGET} disabled={cancelling} onClick={() => void stop()}>
@@ -153,10 +154,12 @@ function Result({ bookId, onClose, resume }: { bookId: string; onClose: () => vo
   const restRuns = result?.rest?.runs ?? 0;
   return (
     <div className="space-y-4">
+      <ResolutionProgressPanel bookId={bookId} job={job} compact />
       {job.state === "failed" && (
         <p role="alert" className="rounded-md bg-red-500/10 p-2 text-sm text-red-700 dark:text-red-300">{t("autopilot.resolve.dialog.failed", { error: job.error ?? "" })}</p>
       )}
       {job.state === "cancelled" && <p className="text-sm">{t("autopilot.resolve.dialog.cancelled")}</p>}
+      {job.adoptMode && <p className="text-xs text-muted-foreground">{t(job.adoptMode === "preapproved" ? "autopilot.resolve.mode.preapproved" : "autopilot.resolve.mode.review")}</p>}
       {job.state === "done" && rows.length === 0 && <p className="text-sm">{t("autopilot.resolve.dialog.none")}</p>}
       {rows.length > 0 && (
         <ul aria-label={t("autopilot.resolve.dialog.resultList")} className="space-y-2">

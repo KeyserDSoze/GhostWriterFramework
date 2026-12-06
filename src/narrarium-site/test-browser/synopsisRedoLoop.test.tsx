@@ -108,7 +108,20 @@ const present = <T extends Element>(find: () => T | null | undefined, timeout = 
   if (!element) throw new Error("the element is not there yet");
   return element;
 }, { timeout });
-const card = (id: string) => document.querySelector<HTMLElement>(`[data-draft-candidate='${id}']`);
+const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
+const revealDraftCard = (id: string) => {
+  const shown = shownCard(id);
+  if (shown) return shown;
+  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
+  if (!toggle) return null;
+  if (!toggle.checked) fireEvent.click(toggle);
+  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
+  const menu = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
+  if (menu && menu.value !== id) fireEvent.change(menu, { target: { value: id } });
+  return shownCard(id);
+};
+const card = (id: string) => revealDraftCard(id);
+const showDraftCard = async (id: string) => present(() => revealDraftCard(id));
 const bulk = () => document.querySelector<HTMLElement>("[data-drafts-bulk]")!;
 const hostNow = () => document.querySelector<HTMLElement>("[data-redo-host]");
 const targetsOf = (host: HTMLElement) => JSON.parse(host.getAttribute("data-targets")!) as Array<{ kind: string; number?: number }>;
@@ -175,7 +188,10 @@ describe("«Redo the loop» for the selected drafts", () => {
     const before = store.toObject();
     open(store);
     await present(() => card("cand-one"));
-    for (const id of ["cand-one", "cand-two", "cand-two-b", "cand-gone", "cand-new"]) fireEvent.click(within(card(id)!).getByRole("checkbox"));
+    for (const id of ["cand-one", "cand-two", "cand-two-b", "cand-gone", "cand-new"]) {
+      const visible = await showDraftCard(id);
+      fireEvent.click(within(visible).getByRole("checkbox"));
+    }
     fireEvent.click(bulk().querySelector<HTMLButtonElement>("[data-bulk-action='redo']")!);
     const summary = await present(() => bulk().querySelector<HTMLElement>("[data-bulk-summary='redo']"));
     expect(summary).toHaveTextContent(t("compare.bulk.summary.redo", { count: 2 }));
