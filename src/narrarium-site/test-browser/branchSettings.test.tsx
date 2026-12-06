@@ -96,19 +96,19 @@ describe("the branches in the GitHub tab", () => {
     expect(rows[2]).toHaveTextContent("used 3 days ago · created in Narrarium");
   });
 
-  it("make the automatic sync of the book obvious, off included, and set it for this book alone", async () => {
+  it("makes batched publication obvious, including off, and sets it for this book alone", async () => {
     show();
-    const select = screen.getByRole("combobox", { name: "Automatic sync of this book" });
-    expect(optionNames(select)).toEqual(["Like the other books (When the book opens and when you come back to it)", "Off", "When the book opens and when you come back to it", "Also every 5 minutes"]);
+    const select = screen.getByRole("combobox", { name: "Publish local changes to GitHub" });
+    expect(optionNames(select)).toEqual(["Like the other books (Every 5 minutes while this page is open)", "Every 5 minutes while this page is open", "Manual only (Sync now)", "Off"]);
     chooseOption(select, "Off");
     await flush();
-    expect(memoryNow().autoSync).toBe("off");
+    expect(memoryNow().syncCadence).toBe("off");
     expect(saved).toHaveBeenCalled();
-    expect(screen.getByTestId("auto-sync-off")).toHaveTextContent("Automatic sync is off for this book: nothing comes from GitHub or is published until you sync.");
-    chooseOption(screen.getByRole("combobox", { name: "Automatic sync of this book" }), /^Like the other books/);
+    expect(screen.getByRole("switch", { name: "Publish at official editorial checkpoints" })).toBeDisabled();
+    chooseOption(screen.getByRole("combobox", { name: "Publish local changes to GitHub" }), /^Like the other books/);
     await flush();
-    expect(memoryNow().autoSync).toBeUndefined();
-    expect(screen.queryByTestId("auto-sync-off")).toBeNull();
+    expect(memoryNow().syncCadence).toBeUndefined();
+    expect(screen.getByRole("switch", { name: "Publish at official editorial checkpoints" })).toBeEnabled();
   });
 
   it("rename (a name in this list only), keep in sync or not, and forget, never the branch open here", async () => {
@@ -133,7 +133,7 @@ describe("the branches in the GitHub tab", () => {
     useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, branchMemory: { "writer/novel": labelBranch(memoryOf(), "main", "Principale", ago(1)) } } });
     show();
     expect(screen.getByRole("heading", { name: "Rami su cui hai lavorato" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Sincronizzazione automatica di questo libro" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Pubblica su GitHub le modifiche locali" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dimentica feature/ending" })).toBeEnabled();
   });
 });

@@ -22,11 +22,12 @@ import i18n from "@/i18n";
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
 import { createEmptyAssistantSession, useAssistantStore, type AssistantMessage } from "@/assistant/store";
 import { captureImmediateMutation, commitImmediateMutation } from "@/assistant/immediateMutation";
-import { getLocalFile, getLocalRepositoryStatusSnapshot, listDirtyLocalFiles, mutateLocalTextFilesAtomically } from "@/repository/localRepository";
+import { getLocalFile, getLocalRepositoryStatusSnapshot, listDirtyLocalFiles, listUnpushedLocalCommits, mutateLocalTextFilesAtomically } from "@/repository/localRepository";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
+import { syncFullRepository } from "@/repository/repositoryService";
 import { sha256Text } from "@/repository/safeRepositoryMutation";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
-import { useRepositorySyncStore } from "@/store/repositorySyncStore";
+import { triggerCurrentRepositorySync, useRepositorySyncStore } from "@/store/repositorySyncStore";
 import { resetAssistantSessionIndex } from "@/assistant/sessionIndex";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
@@ -88,10 +89,17 @@ async function setup(options: { proposalOverNote?: boolean } = {}) {
   }
   session.messages = [{ id: "ask", role: "user", text: "make the classic ghostwriter warmer, add a modern one" }, message];
   useAssistantStore.setState({ open: true, busy: false, sessions: [], sessionAccountIdentity: null, sessionsLoading: false, currentSession: session });
+  useRepositorySyncStore.getState().setCurrent({
+    busy: false,
+    sync: async () => {
+      await syncFullRepository({ bookId: linked.book.id, owner: linked.book.owner, repo: linked.book.repo, branch: "main", accountIdentity: localWorkspaceScope(), token: linked.token });
+      return true;
+    },
+  });
 }
 
 beforeEach(async () => { toasts.length = 0; await resetLocalWorkspace(); await i18n.changeLanguage("en"); });
-afterEach(async () => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); useRepositorySyncStore.getState().setConflict(null); await i18n.changeLanguage("en"); });
+afterEach(async () => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); useRepositorySyncStore.setState({ current: null, conflict: null }); await i18n.changeLanguage("en"); });
 
 const status = async () => (await getLocalRepositoryStatusSnapshot(linked.book.owner, linked.book.repo, "main", localWorkspaceScope()))!.status;
 const mount = () => render(<MemoryRouter initialEntries={[`/app/books/${linked.book.id}/ghostwriters`]}><AssistantPanel /></MemoryRouter>);
@@ -99,7 +107,7 @@ const mount = () => render(<MemoryRouter initialEntries={[`/app/books/${linked.b
 describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilot on a book with work not sent yet, in %s", (language) => {
   beforeEach(async () => { await i18n.changeLanguage(language); });
 
-  it("applies it, sends it with the rest by the sync, says so, and undoes it the same way", async () => {
+  it("applies it as local commits, sends all work when the repository is explicitly synced, and undoes it the same way", async () => {
     await setup();
     githubUnchanged();
     expect(await status()).toMatchObject({ ahead: 1, dirty: 1 });
@@ -107,41 +115,53 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
 
     fireEvent.click(await screen.findByRole("button", { name: i18n.t("pageCopilot.review.apply") }));
 
-    await waitFor(() => expect(github.updateRef).toHaveBeenCalled());
+    await waitFor(() => expect(toasts.map((toast) => toast.description)).toContain(i18n.t("copilotApply.saved.held")));
+    expect(github.getRef).not.toHaveBeenCalled();
+    expect(github.updateRef).not.toHaveBeenCalled();
+    expect(await status()).toMatchObject({ ahead: 1, dirty: 1 });
+    expect((await listUnpushedLocalCommits(linked.meta.id)).map((commit) => commit.message)).toContain("Apply 2 Copilot file updates");
+    expect(await getLocalFile(linked.meta.id, "ghostwriters/modern.md", scope())).toMatchObject({ text: MODERN_NEW });
+    expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: NOTE_EDITED });
+    expect(JSON.stringify(toasts)).not.toMatch(/must be clean|Push or discard/);
+
+    await expect(triggerCurrentRepositorySync()).resolves.toBe(true);
+    expect(github.updateRef).toHaveBeenCalledTimes(1);
     const pushed = github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> };
     expect(pushed.tree.map((entry) => entry.path).sort()).toEqual(["ghostwriters/classic.md", "ghostwriters/modern.md", "notes/note.md", "outline/book.md"]);
     expect(github.updateRef.mock.calls.every(([call]) => (call as { force?: boolean }).force !== true)).toBe(true);
-    await waitFor(async () => expect(await status()).toMatchObject({ ahead: 0, dirty: 0 }));
-    expect(await getLocalFile(linked.meta.id, "ghostwriters/modern.md", scope())).toMatchObject({ text: MODERN_NEW });
-    expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: NOTE_EDITED });
-    // The author is told what was sent, in their language, and no raw error reaches them.
-    const synced = i18n.t("copilotApply.appliedSynced", { count: 2 });
-    await waitFor(() => expect(toasts.map((toast) => toast.title)).toContain(synced));
-    expect(synced).toContain(language === "en" ? "Applied and synchronised: 1 change of yours and 2 earlier ones" : "Applicato e sincronizzato: 1 tua modifica e 2 precedenti");
-    expect(JSON.stringify(toasts)).not.toMatch(/must be clean|Push or discard/);
+    expect(await status()).toMatchObject({ ahead: 0, dirty: 0 });
 
-    // Undo is a change like the others: saved on top and sent by the sync.
+    // Undo is a local change like the others: it is held, then sent by the next explicit repository sync.
     github.updateRef.mockClear();
     github.createTree.mockClear();
+    github.getRef.mockClear();
     github.getRef.mockResolvedValue({ data: { object: { sha: "pushed-head" } } });
     // GitHub has the ghostwriter the apply sent, so that taking it back is a deletion it can make.
     github.getTree.mockResolvedValue({ data: { truncated: false, tree: ["ghostwriters/classic.md", "ghostwriters/modern.md", "outline/book.md", "notes/note.md"].map((path, index) => ({ path, type: "blob", sha: `blob-${index}` })) } });
     fireEvent.click(await screen.findByRole("button", { name: i18n.t("pageCopilot.review.undo") }));
-    await waitFor(() => expect(github.updateRef).toHaveBeenCalled());
+    await waitFor(async () => expect(await getLocalFile(linked.meta.id, "ghostwriters/classic.md", scope())).toMatchObject({ text: CLASSIC }));
+    expect(github.getRef).not.toHaveBeenCalled();
+    expect(github.updateRef).not.toHaveBeenCalled();
+    expect(await listUnpushedLocalCommits(linked.meta.id)).toHaveLength(1);
+
+    await expect(triggerCurrentRepositorySync()).resolves.toBe(true);
+    expect(github.updateRef).toHaveBeenCalledTimes(1);
     expect((github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path).sort()).toEqual(["ghostwriters/classic.md", "ghostwriters/modern.md"]);
-    expect(await getLocalFile(linked.meta.id, "ghostwriters/classic.md", scope())).toMatchObject({ text: CLASSIC });
+    expect(await status()).toMatchObject({ ahead: 0, dirty: 0 });
   }, 60_000);
 
-  it("is applied and kept on this device when GitHub cannot be reached, and says what to do", async () => {
+  it("is applied as a held local commit without contacting GitHub, and no files are lost", async () => {
     await setup();
     github.getRef.mockRejectedValue(new TypeError("Failed to fetch"));
     mount();
 
     fireEvent.click(await screen.findByRole("button", { name: i18n.t("pageCopilot.review.apply") }));
 
-    await waitFor(() => expect(toasts.map((toast) => toast.description)).toContain(i18n.t("copilotApply.saved.unreachable")));
+    await waitFor(() => expect(toasts.map((toast) => toast.description)).toContain(i18n.t("copilotApply.saved.held")));
     expect(toasts.every((toast) => toast.variant !== "destructive")).toBe(true);
     expect(await getLocalFile(linked.meta.id, "ghostwriters/modern.md", scope())).toMatchObject({ text: MODERN_NEW });
+    expect((await listUnpushedLocalCommits(linked.meta.id)).map((commit) => commit.message)).toContain("Apply 2 Copilot file updates");
+    expect(github.getRef).not.toHaveBeenCalled();
     expect(github.updateRef).not.toHaveBeenCalled();
     expect(screen.queryByText(/must be clean|Push or discard/)).toBeNull();
     expect((await listDirtyLocalFiles(linked.meta.id)).map((file) => file.path)).toEqual(["notes/note.md"]);
@@ -161,9 +181,16 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     expect(await getLocalFile(linked.meta.id, "ghostwriters/modern.md", scope())).toBeNull();
 
     fireEvent.click(within(choice).getByRole("button", { name: i18n.t("copilotApply.conflictChoice.useProposalFor", { file: "notes/note.md" }) }));
-    await waitFor(() => expect(github.updateRef).toHaveBeenCalled());
-    expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: "# Note\n\nThe Copilot's line.\n" });
+    await waitFor(async () => expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: "# Note\n\nThe Copilot's line.\n" }));
+    expect(github.getRef).not.toHaveBeenCalled();
+    expect(github.updateRef).not.toHaveBeenCalled();
+    expect((await listUnpushedLocalCommits(linked.meta.id)).map((commit) => commit.message)).toContain("Apply 1 Copilot file update");
     await waitFor(() => expect(screen.queryByRole("group", { name: i18n.t("copilotApply.conflictChoice.title") })).toBeNull());
+
+    await expect(triggerCurrentRepositorySync()).resolves.toBe(true);
+    expect(github.updateRef).toHaveBeenCalledTimes(1);
+    expect((github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path).sort()).toEqual(["notes/note.md", "outline/book.md"]);
+    expect(await status()).toMatchObject({ ahead: 0, dirty: 0 });
   }, 60_000);
 
   it("keeps the author's version when asked to: the proposal is not applied, and nothing is lost", async () => {

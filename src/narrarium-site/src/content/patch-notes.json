@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.11",
+    "date": "2026-12-06",
+    "en": {
+      "title": "Batched sync tests match the new release behavior",
+      "summary": "Copilot, branch settings and the repository tests now verify local holding and one manual batch publication.",
+      "changes": [
+        "The Copilot apply flow is tested as local/batched first and one Full sync afterwards; branch publication copy and the 25-row Router table, including repository-merge, are covered. User-visible behavior remains the recovery and batched-publication flow of 0.169.10."
+      ]
+    },
+    "it": {
+      "title": "I test del sync a lotti seguono il nuovo comportamento",
+      "summary": "Copilot, impostazioni dei rami e repository ora verificano il salvataggio locale e una pubblicazione manuale unica.",
+      "changes": [
+        "Il flusso di applicazione del Copilot è testato prima come locale/a lotti e poi con un Full sync; i testi di pubblicazione dei rami e le 25 righe del Router, repository-merge compresa, sono coperti. Il comportamento visibile resta quello della 0.169.10."
+      ]
+    }
+  },
+  {
     "version": "0.169.10",
     "date": "2026-12-06",
     "en": {

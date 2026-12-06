@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const local = vi.hoisted(() => ({ copies: [] as Array<{ branch: string; owner: string; repo: string; cloneComplete: boolean; pendingBranch?: unknown }>, status: {} as Record<string, { dirty: number; ahead: number }> }));
 const remoteList = vi.hoisted(() => ({ cached: new Map<string, string>(), fresh: null as Map<string, string> | null, calls: 0 }));
-const actions = vi.hoisted(() => ({ switchBranch: vi.fn(async () => undefined), createBranch: vi.fn(async () => ({})), setBookAutoSyncMode: vi.fn(async () => undefined) }));
+const actions = vi.hoisted(() => ({ switchBranch: vi.fn(async () => undefined), createBranch: vi.fn(async () => ({})), updateBranchMemory: vi.fn(async () => undefined) }));
 const syncRequests = vi.hoisted(() => [] as Array<[string, string, string | undefined]>);
 const toasts = vi.hoisted(() => vi.fn());
 
@@ -24,7 +24,7 @@ vi.mock("@/components/ui/use-toast", async (importOriginal) => ({ ...(await impo
 import i18n from "@/i18n";
 import { BranchSwitcherDialog, type BranchSwitcherDialogProps } from "@/components/branches/BranchSwitcherDialog";
 import { recordBranchUse } from "@/branches/memory";
-import { labelBranch, setBookAutoSync } from "@/branches/memoryEdits";
+import { labelBranch } from "@/branches/memoryEdits";
 import { useBranchSyncStore } from "@/branches/syncStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookBranchMemory, type BookEntry } from "@/types/settings";
@@ -124,20 +124,20 @@ describe("the branch switcher", () => {
   });
 
   it("says plainly when the automatic sync of the book is off, and switches it in one place", async () => {
-    const { view } = show({}, setBookAutoSync(memoryOf(), "off", ago(1)));
+    const { view } = show({}, { ...memoryOf(), syncCadence: "off" });
     await flush();
-    const toggle = screen.getByRole("switch", { name: "Automatic sync of this book" });
+    const toggle = screen.getByRole("switch", { name: "Publish this book automatically every 5 minutes" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
     // Said with the current branch, at the top, and where it is switched.
     expect(within(screen.getByTestId("branch-switcher")).getByTestId("auto-sync-off")).toHaveTextContent("Automatic sync is off for this book");
     expect(within(screen.getByTestId("branch-switcher")).getAllByText("Automatic sync is off for this book")).toHaveLength(2);
     fireEvent.click(toggle);
-    expect(actions.setBookAutoSyncMode).toHaveBeenCalledWith("book-1", "on");
+    expect(actions.updateBranchMemory).toHaveBeenCalledWith("book-1", expect.any(Function));
     view.unmount();
     show();
     await flush();
-    fireEvent.click(screen.getByRole("switch", { name: "Automatic sync of this book" }));
-    expect(actions.setBookAutoSyncMode).toHaveBeenLastCalledWith("book-1", "off");
+    fireEvent.click(screen.getByRole("switch", { name: "Publish this book automatically every 5 minutes" }));
+    expect(actions.updateBranchMemory).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "Sync the branches now" }));
     expect(syncRequests).toEqual([["book-1", "manual", "main"]]);
   });
