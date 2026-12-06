@@ -272,14 +272,13 @@ describe.each(["en", "it"] as const)("the editorial runs of the Studio (%s)", (l
 });
 
 describe("what the author does with a run", () => {
-  it("says once, above the runs of a book hosted on a personal server older than this release, that the server must be updated: a start it refuses keeps the run, with the same words", async () => {
+  it("says once, above the runs of a book hosted on a personal server older than this release, that the server must be updated: the server is checked before a run is written", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor");
     const hosted = { ...book, book: { ...book.book, autopilotHost: "server" as const } };
     const connection = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: "f".repeat(64) };
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [hosted.book], personalServer: connection } });
     useAutopilotStore.setState({ server: { status: "online", info: { name: "narrarium-server", apiVersion: 1, serverVersion: "0.1.48", engineVersion: "0.1.48", serverId: "s", label: "Home", git: true, features: [] }, message: null, books: [], updates: null, connection } });
     const said = t("personalServer.updateRequired.text", { version: "0.1.48", required: MIN_SERVER_VERSION });
-    mocks.runtime.start.mockRejectedValueOnce(new Error(said));
     show(hosted);
     await screen.findByText(t("editorialRuns.section.empty"));
     const notice = document.querySelector("[data-server-update-required]") as HTMLElement;
@@ -288,12 +287,14 @@ describe("what the author does with a run", () => {
     fireEvent.click(screen.getByRole("button", { name: t("editorialRuns.section.new") }));
     const dialog = await screen.findByRole("dialog", { name: t("editorialRuns.dialog.title") });
     fireEvent.click(within(dialog).getByRole("radio", { name: t("editorialRuns.preset.book-review.label") }));
-    fireEvent.click(within(dialog).getByRole("button", { name: t("editorialRuns.dialog.start") }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(t("editorialRuns.dialog.createdNotStarted", { error: said }));
-    // A book that runs in this browser is told nothing of the server (the run that was kept is listed).
+    const start = within(dialog).getByRole("button", { name: t("editorialRuns.dialog.start") });
+    expect(start).toBeDisabled();
+    expect(mocks.runtime.assertEditorialStartReady).not.toHaveBeenCalled();
+    expect(mocks.runtime.start).not.toHaveBeenCalled();
+    // A book that runs in this browser is told nothing of the server (no run was written).
     cleanup();
     show(book);
-    await waitFor(() => expect(runItems()).toHaveLength(1));
+    await waitFor(() => expect(runItems()).toHaveLength(0));
     expect(document.querySelector("[data-server-update-required]")).toBeNull();
   });
 
@@ -316,7 +317,7 @@ describe("what the author does with a run", () => {
 
     fireEvent.click(action(runId, t("editorialRuns.run.continue")));
     await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledTimes(2));
-    expect(mocks.runtime.start).toHaveBeenLastCalledWith(book.book.id, { editorial: { runs: [runId] } });
+    expect(mocks.runtime.start).toHaveBeenLastCalledWith(book.book.id, { editorial: { runs: [runId] } }, { signal: expect.any(AbortSignal) });
     expect(await screen.findByText(t("editorialRuns.outcome.continued"))).toBeInTheDocument();
   });
 

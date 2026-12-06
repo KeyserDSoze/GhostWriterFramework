@@ -33,6 +33,7 @@ vi.mock("@/autopilot/browserStore", async (importOriginal) => ({
 vi.mock("@/autopilot/browserAi", () => ({ createBrowserAi: () => ({ complete: (request: Parameters<typeof mocks.ai.complete>[0]) => mocks.ai.complete(request) }) }));
 vi.mock("@/autopilot/loader", () => ({
   loadAutopilotRuntime: async () => ({
+    assertEditorialStartReady: async () => undefined,
     // The autopilot of the tab carries a run out with the engine's driver: here, the same driver, to the end of the run.
     start: async (_bookId: string, options?: { editorial?: { runs?: string[] } }) => {
       const { driveEditorialRun } = await import("narrarium-engine");

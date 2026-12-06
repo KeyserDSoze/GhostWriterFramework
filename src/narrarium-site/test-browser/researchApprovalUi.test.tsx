@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newEditorialRunState, resolveEditorialConfig, runStatePath, serializeEditorialRun, stopRun, type EditorialRunState } from "narrarium-engine";
 
 const runtime = vi.hoisted(() => ({ start: vi.fn(async () => undefined) }));
-vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => ({ start: runtime.start, describeError: (error: unknown) => String(error), refresh: async () => null }) }));
+vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => ({ start: runtime.start, assertEditorialStartReady: async () => undefined, describeError: (error: unknown) => String(error), refresh: async () => null }) }));
 
 import i18n from "@/i18n";
 import "@/i18n/editorial";

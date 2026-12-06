@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.7",
+    "date": "2026-12-06",
+    "en": {
+      "title": "Server readiness and Studio recovery tests follow the new flow",
+      "summary": "The release tests now verify that old servers block before a run is written and that only the first matching reconnect banner is used in the mobile check.",
+      "changes": [
+        "Old personal servers now have a test that matches version 0.1.59 and proves the start is blocked before a run is written. Editorial/research/scripting test hosts expose readiness, and the mobile reconnect check uses the visible banner deterministically. User-visible behavior remains 0.169.6."
+      ]
+    },
+    "it": {
+      "title": "I test di disponibilità del server e recupero dello Studio seguono il nuovo flusso",
+      "summary": "I test ora verificano che i server vecchi blocchino prima di scrivere un giro e che il controllo mobile usi il banner di riconnessione visibile.",
+      "changes": [
+        "I server personali vecchi hanno un test allineato alla versione 0.1.59 e si prova che l'avvio è bloccato prima che un giro sia scritto. Gli host di test editoriali, ricerca e Scripting espongono la disponibilità, e il controllo mobile usa in modo deterministico il banner visibile. Il comportamento per l'utente resta quello della 0.169.6."
+      ]
+    }
+  },
+  {
     "version": "0.169.6",
     "date": "2026-12-06",
     "en": {

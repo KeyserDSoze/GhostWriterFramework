@@ -259,7 +259,7 @@ test("a phone shows a persistent GitHub-disconnected warning and reconnect actio
   const banner = page.locator('[data-repository-sync-banner="no-credential"]');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText("GitHub is disconnected on this device");
-  const reconnect = banner.getByRole("link", { name: "Connect GitHub" });
+  const reconnect = banner.getByRole("link", { name: "Connect GitHub" }).first();
   await expect(reconnect).toBeVisible();
   const box = await reconnect.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
