@@ -529,6 +529,8 @@ export const AUDITORS_CAPABILITY = "auditors";
 export const SCRIPT_CAPABILITY = "script";
 /** The router's task of the merge of two versions (the Director's and the Ghostwriter's merge of a draft and a final): while it has no route of its own it follows the Default route, which it used. */
 export const MERGE_CAPABILITY = "merge";
+/** The router's task for a proposal that reconciles a local repository with GitHub; it follows Copilot when no dedicated route is set. */
+export const REPOSITORY_MERGE_CAPABILITY = "repository-merge";
 /**
  * The task a task follows while it has no route of its own: its route is the followed task's, and a model the author allows the followed task is allowed
  * it too (not the other way round). Without that route either, it is resolved as the followed task is, with its own tags first: the models tagged for it,
@@ -548,6 +550,7 @@ export const AI_CAPABILITY_FOLLOWS: Readonly<Record<string, string>> = Object.fr
   [AUDITORS_CAPABILITY]: REVIEW_CAPABILITY,
   [SCRIPT_CAPABILITY]: "default",
   [MERGE_CAPABILITY]: "default",
+  [REPOSITORY_MERGE_CAPABILITY]: COPILOT_CAPABILITY,
 });
 
 /** A task, then the task it follows, then the one that follows, and so on (`AI_CAPABILITY_FOLLOWS`): the order in which a task takes a route and a tag. Never loops. */

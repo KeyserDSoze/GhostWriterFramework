@@ -114,7 +114,7 @@ describe("a change the Copilot applies", () => {
     const result = await commitAndPushTextFileMutation({ token: linked.token, book: linked.book, branch: linked.branch, expectedRemoteHeadSha: "remote-head", message: "Apply 1 Copilot file update", mutations: [{ path: "book.md", content: "# Book, revised\n", expectedCurrentHash: before!.currentHash }] });
 
     expect(result.mode).toBe("local");
-    expect(network.github().length).toBeGreaterThan(0);
+    expect(network.github().length).toBe(0);
     expect((await getLocalFile(linked.meta.id, "book.md", captureRepositoryOperationScope()))?.text).toBe("# Book, revised\n");
     expect((await getLocalRepositoryStatusSnapshot(linked.book.owner, linked.book.repo, linked.branch, localWorkspaceScope()))?.status.ahead).toBe(1);
   });
@@ -129,10 +129,10 @@ describe("a change the Copilot applies", () => {
     const result = await commitAndPushTextFileMutation({ token: linked.token, book: linked.book, branch: linked.branch, expectedRemoteHeadSha: "remote-head", message: "Apply 1 Copilot file update", mutations: [{ path: "book.md", content: "# Book, revised\n", expectedCurrentHash: book!.currentHash }] });
 
     // Not a refusal («The local working copy must be clean…», issue #124): applied, saved here, and the sync that tried to send it found no GitHub.
-    expect(result.delivery).toEqual({ kind: "saved", reason: "unreachable", earlier: 1 });
+    expect(result.delivery).toEqual({ kind: "saved", reason: "held", earlier: 0 });
     expect((await getLocalFile(linked.meta.id, "book.md", captureRepositoryOperationScope()))?.text).toBe("# Book, revised\n");
     expect((await getLocalFile(linked.meta.id, "plot.md", captureRepositoryOperationScope()))?.text).toBe("# Plot, edited\n");
-    expect(network.github().length).toBeGreaterThan(0);
+    expect(network.github().length).toBe(0);
   });
 });
 
@@ -186,7 +186,7 @@ describe("a credential GitHub refuses (revoked, expired)", () => {
     expect(first.mode).toBe("local");
     expect((await getLocalFile(linked.meta.id, "book.md", captureRepositoryOperationScope()))?.text).toBe("# Book, revised\n");
     const refused = requests.length;
-    expect(refused).toBeGreaterThan(0);
+    expect(refused).toBe(0);
 
     const second = await commitAndPushTextFileMutation({ token: linked.token, book: linked.book, branch: linked.branch, expectedRemoteHeadSha: "remote-head", message: "Apply 1 Copilot file update", mutations: [{ path: "notes/gate.md", content: "# The gate\n", expectedCurrentHash: null }] });
     expect(second.mode).toBe("local");

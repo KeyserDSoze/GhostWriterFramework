@@ -234,7 +234,7 @@ export async function commitAndPushTextFileMutation(input: {
     }
     throw error;
   }
-  if (!wantsPush) return { commitSha: localCommit.id, mode: "local" };
+  if (!wantsPush) return { commitSha: localCommit.id, mode: "local", delivery: { kind: "saved", reason: "held", earlier } };
   if (!publish) {
     const reason = local.remoteKind === "none" ? "local-book" : local.pendingBranch ? "branch-unpublished" : !isUsableGitHubToken(input.token) ? "no-credential" : "offline";
     return { commitSha: localCommit.id, mode: "local", delivery: { kind: "saved", reason, earlier } };

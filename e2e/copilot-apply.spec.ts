@@ -112,7 +112,7 @@ test("a page proposal of the Copilot is applied on a book with a local commit an
   const first = panel.locator('[data-page-review="ghostwriters"]');
   await expect(first).toBeVisible({ timeout: 30_000 });
   await first.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByText(/It is saved on this device\. GitHub could not be reached/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/It is saved on this device\. Part of your work is still waiting to be sent/).first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => (await workingCopy(page)).unsent, { timeout: 20_000 }).toEqual(["Apply 1 Copilot file update"]);
   expect(network.pushes).toEqual([]);
 
@@ -130,7 +130,13 @@ test("a page proposal of the Copilot is applied on a book with a local commit an
   await expect(second.getByRole("button", { name: "Apply" })).toBeVisible({ timeout: 30_000 });
   await second.getByRole("button", { name: "Apply" }).click();
 
-  await expect(page.getByText("Applied and synchronised: 1 change of yours and 2 earlier ones").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/It is saved on this device\. Part of your work is still waiting to be sent/).first()).toBeVisible({ timeout: 20_000 });
+  expect(network.trees).toHaveLength(0);
+  // The scheduled sync sends the batch; an author can do the same now, in one publish.
+  await panel.getByRole("button", { name: "Close", exact: true }).first().click();
+  await page.getByTestId("repository-pill").click();
+  await page.getByRole("menu").getByRole("button", { name: "Full sync", exact: true }).click({ force: true });
+  await expect.poll(() => network.trees.length, { timeout: 30_000 }).toBe(1);
   await expect(page.getByText(/local working copy must be clean|Push or discard/)).toHaveCount(0);
   // One push, in order: the first proposal, the author's edit and this proposal in the same commit, on top of GitHub's head, never forced.
   expect(network.trees).toHaveLength(1);

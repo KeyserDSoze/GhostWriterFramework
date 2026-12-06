@@ -7,7 +7,8 @@
       "summary": "The app explains and recovers divergent GitHub copies directly, batches remote publication every five minutes, and lets the AI Router choose the repository-merge model.",
       "changes": [
         "When GitHub and the device differ, the banner opens recovery choices directly: GitHub copy, local copy, file by file, or AI-assisted merge. An unavailable credential no longer starts an endless download; reconnect or continue locally. The AI merge uses the repository-merge route in the AI Router.",
-        "Local saves stay immediate, while remote publishing is batched to every five minutes by default, with Sync now and official checkpoint publication. The sync banner shows pending changes and the next sync time; the existing branch-status display is kept."
+        "Local saves stay immediate, while remote publishing is batched to every five minutes by default, with Sync now and official checkpoint publication. The sync banner shows pending changes and the next sync time; the existing branch-status display is kept.",
+        "Engine 0.1.72 and personal server 0.1.60: repository-merge is a router capability, following Copilot when no dedicated route is selected."
       ]
     },
     "it": {
@@ -15,7 +16,8 @@
       "summary": "L'app spiega e recupera copie GitHub divergenti, raggruppa la pubblicazione remota ogni cinque minuti e lascia al Router AI scegliere il modello del merge.",
       "changes": [
         "Quando GitHub e il dispositivo divergono, la barra apre direttamente le scelte di recupero: copia GitHub, copia locale, file per file o merge assistito dall'AI. Una credenziale mancante non avvia più un download infinito; riconnetti o prosegui in locale. Il merge AI usa la rotta repository-merge del Router AI.",
-        "I salvataggi locali restano immediati, mentre la pubblicazione remota viene raggruppata ogni cinque minuti di default, con Sincronizza ora e pubblicazione nei punti ufficiali. La barra mostra le modifiche in attesa e il prossimo sync; resta visibile anche lo stato dei rami."
+        "I salvataggi locali restano immediati, mentre la pubblicazione remota viene raggruppata ogni cinque minuti di default, con Sincronizza ora e pubblicazione nei punti ufficiali. La barra mostra le modifiche in attesa e il prossimo sync; resta visibile anche lo stato dei rami.",
+        "Motore 0.1.72 e server personale 0.1.60: repository-merge è una capacità del router e segue il Copilot quando non è scelta una rotta dedicata."
       ]
     }
   },
@@ -731,12 +733,16 @@
     "en": {
       "title": "Concise stop diagnostics",
       "summary": "No-progress errors stay readable in the panel and copied report.",
-      "changes": ["The report shows the repeat count and progress marker."]
+      "changes": [
+        "The report shows the repeat count and progress marker."
+      ]
     },
     "it": {
       "title": "Diagnostiche di stop concise",
       "summary": "Gli errori senza progressi restano leggibili nel pannello e nel report copiato.",
-      "changes": ["Il report mostra il numero di ripetizioni e il marcatore di avanzamento."]
+      "changes": [
+        "Il report mostra il numero di ripetizioni e il marcatore di avanzamento."
+      ]
     }
   },
   {
@@ -745,12 +751,16 @@
     "en": {
       "title": "Solution batches continue",
       "summary": "Large finding lists no longer stop after three successful batches.",
-      "changes": ["Browser and server track each batch; real stalls are reported."]
+      "changes": [
+        "Browser and server track each batch; real stalls are reported."
+      ]
     },
     "it": {
       "title": "I lotti di soluzioni proseguono",
       "summary": "Le lunghe liste di problemi non si fermano più dopo tre lotti riusciti.",
-      "changes": ["Browser e server tracciano ogni lotto; i blocchi reali sono segnalati."]
+      "changes": [
+        "Browser e server tracciano ogni lotto; i blocchi reali sono segnalati."
+      ]
     }
   },
   {

@@ -39,7 +39,7 @@ async function setup() {
 
 test("local push recovery accepts a descendant only with generated ancestry and exact revisions", async () => {
   const file = await setup();
-  await expect(commitAndPushTextFileMutation({ token: "token", book: { id: "book", owner: "owner", repo: "repo" } as any, branch: "main", expectedRemoteHeadSha: "source", message: "Update", mutations: [{ path: "plot.md", content: "new", expectedCurrentHash: file.currentHash }] })).resolves.toMatchObject({ commitSha: "descendant", mode: "local", delivery: { kind: "published", earlier: 0, pulled: 0 } });
+  await expect(commitAndPushTextFileMutation({ token: "token", book: { id: "book", owner: "owner", repo: "repo" } as any, branch: "main", expectedRemoteHeadSha: "source", push: true, message: "Update", mutations: [{ path: "plot.md", content: "new", expectedCurrentHash: file.currentHash }] })).resolves.toMatchObject({ commitSha: "descendant", mode: "local", delivery: { kind: "published", earlier: 0, pulled: 0 } });
   expect(await listUnpushedLocalCommits(repoId)).toEqual([]);
   expect(await getLocalFile(repoId, "plot.md", captureRepositoryOperationScope())).toMatchObject({ text: "new", status: "clean" });
 });
@@ -47,7 +47,7 @@ test("local push recovery accepts a descendant only with generated ancestry and 
 test("local push recovery rejects matching content without generated ancestry and restores local state", async () => {
   const file = await setup();
   git.getCommit.mockResolvedValue({ data: { parents: [{ sha: "source" }] } });
-  await expect(commitAndPushTextFileMutation({ token: "token", book: { id: "book", owner: "owner", repo: "repo" } as any, branch: "main", expectedRemoteHeadSha: "source", message: "Update", mutations: [{ path: "plot.md", content: "new", expectedCurrentHash: file.currentHash }] })).rejects.toBeInstanceOf(RepositoryConflictError);
+  await expect(commitAndPushTextFileMutation({ token: "token", book: { id: "book", owner: "owner", repo: "repo" } as any, branch: "main", expectedRemoteHeadSha: "source", push: true, message: "Update", mutations: [{ path: "plot.md", content: "new", expectedCurrentHash: file.currentHash }] })).rejects.toBeInstanceOf(RepositoryConflictError);
   expect(await listUnpushedLocalCommits(repoId)).toEqual([]);
   expect(await getLocalFile(repoId, "plot.md", captureRepositoryOperationScope())).toMatchObject({ text: "old", status: "clean" });
   expect(git.getTree).not.toHaveBeenCalled();
@@ -61,7 +61,7 @@ test("a retry whose content already matches the synced file succeeds without ano
     token: "token",
     book: { id: "book", owner: "owner", repo: "repo" } as any,
     branch: "main",
-    expectedRemoteHeadSha: "source",
+    expectedRemoteHeadSha: "source", push: true,
     message: "Update",
     mutations: [{ path: "plot.md", content: "old", expectedCurrentHash: file.currentHash }],
   })).resolves.toEqual({ commitSha: "source", mode: "local" });
