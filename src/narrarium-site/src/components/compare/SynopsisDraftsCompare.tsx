@@ -225,7 +225,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       revealTimer.current = undefined;
       [...document.querySelectorAll<HTMLElement>("[data-draft-candidate]")]
         .find((node) => node.dataset.draftCandidate === item.candidate.id)
-        ?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "center" });
     }, 0);
   };
 

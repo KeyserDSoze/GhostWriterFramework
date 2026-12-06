@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.8",
+    "date": "2026-12-06",
+    "en": {
+      "title": "The live draft view and GitHub mobile check are stable",
+      "summary": "Queued scrolling tolerates hosts without scrollIntoView, and the mobile actions test uses the intended reconnect link.",
+      "changes": [
+        "Following a draft no longer throws a hidden error when the host lacks scrollIntoView. The mobile GitHub actions test now scopes the Connect GitHub link to the tools panel."
+      ]
+    },
+    "it": {
+      "title": "La vista live delle bozze e il controllo GitHub mobile sono stabili",
+      "summary": "Lo scorrimento in coda tollera host senza scrollIntoView e il test mobile usa il collegamento di riconnessione giusto.",
+      "changes": [
+        "Seguire una bozza non genera più un errore nascosto quando l'host non ha scrollIntoView. Il test delle azioni GitHub mobile ora cerca Connetti GitHub nel pannello degli strumenti."
+      ]
+    }
+  },
+  {
     "version": "0.169.7",
     "date": "2026-12-06",
     "en": {

@@ -832,7 +832,7 @@ test("a GitHub book without a credential works from its working copy, saves as l
   await page.locator("[data-tools-toggle]").click();
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await expect(page.getByText("Commit history and pull requests need GitHub: connect GitHub to use them.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Connect GitHub" })).toBeVisible();
+  await expect(page.locator("#floating-tools").getByRole("link", { name: "Connect GitHub" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Commits", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "PRs", exact: true })).toHaveCount(0);
   expect(github).toEqual([]);
