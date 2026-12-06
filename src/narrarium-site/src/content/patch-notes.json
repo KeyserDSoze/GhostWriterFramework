@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.12",
+    "date": "2026-12-06",
+    "en": {
+      "title": "Batched sync coverage is complete",
+      "summary": "The remaining Copilot, branch and routing tests now exercise local holding, explicit push and the repository-merge capability.",
+      "changes": [
+        "Immediate-save tests explicitly opt into push when testing publication and reconciliation. Copilot apply tests now verify local holding and one manual sync; branch and routing tests cover the 5-minute publication switch and repository-merge. The app behavior remains 0.169.10."
+      ]
+    },
+    "it": {
+      "title": "Copertura completa del sync a lotti",
+      "summary": "I test rimanenti di Copilot, rami e routing verificano l'attesa locale, il push esplicito e repository-merge.",
+      "changes": [
+        "I test di salvataggio immediato chiedono il push esplicitamente quando provano pubblicazione e riconciliazione. I test del Copilot verificano l'attesa locale e un sync manuale; rami e routing coprono il toggle di pubblicazione a 5 minuti e repository-merge. Il comportamento dell'app resta quello della 0.169.10."
+      ]
+    }
+  },
+  {
     "version": "0.169.11",
     "date": "2026-12-06",
     "en": {

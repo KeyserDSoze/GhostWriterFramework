@@ -53,7 +53,7 @@ it("a Copilot change that the automatic sync published in the meantime is kept, 
     expect(result.outcome).toBe("pushed");
   };
 
-  const applied = await commitAndPushTextFileMutation({ token: TOKEN, book, branch: "main", expectedRemoteHeadSha: local!.remoteHeadSha, message: "Apply 1 Copilot file update", mutations: [{ path: PATH, content: "# The gate\n\nIt was open.\n", expectedCurrentHash: before!.currentHash }] });
+  const applied = await commitAndPushTextFileMutation({ token: TOKEN, book, branch: "main", expectedRemoteHeadSha: local!.remoteHeadSha, message: "Apply 1 Copilot file update", mutations: [{ path: PATH, content: "# The gate\n\nIt was open.\n", expectedCurrentHash: before!.currentHash }], push: true });
 
   expect(applied.commitSha).toBe(github.server!.head("main"));
   expect(github.server!.filesOf("main").get(PATH)).toBe("# The gate\n\nIt was open.\n");

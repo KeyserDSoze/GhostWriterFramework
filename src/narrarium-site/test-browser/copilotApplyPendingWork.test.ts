@@ -71,7 +71,7 @@ describe("a change of the Copilot on a book with work that GitHub does not have 
     expect((await status(linked)).status).toMatchObject({ ahead: 1, dirty: 1 });
     githubUnchanged();
 
-    const result = await applyProposal(linked);
+    const result = await applyProposal(linked, undefined, true);
 
     expect(result.delivery).toEqual({ kind: "published", earlier: 2, pulled: 0 });
     const pushed = github.createTree.mock.calls[0][0] as { base_tree: string; tree: Array<{ path: string }> };
@@ -87,21 +87,21 @@ describe("a change of the Copilot on a book with work that GitHub does not have 
   it("is applied when the book has only local commits, and when it has only an unsaved edit", async () => {
     const onlyCommits = await bookWithPendingWork({ dirty: false });
     githubUnchanged();
-    expect((await applyProposal(onlyCommits)).delivery).toEqual({ kind: "published", earlier: 1, pulled: 0 });
+    expect((await applyProposal(onlyCommits, undefined, true)).delivery).toEqual({ kind: "published", earlier: 1, pulled: 0 });
     expect((await status(onlyCommits)).status).toMatchObject({ ahead: 0, dirty: 0 });
 
     await resetLocalWorkspace();
     vi.clearAllMocks();
     const onlyDirty = await bookWithPendingWork({ commits: false });
     githubUnchanged();
-    expect((await applyProposal(onlyDirty)).delivery).toEqual({ kind: "published", earlier: 1, pulled: 0 });
+    expect((await applyProposal(onlyDirty, undefined, true)).delivery).toEqual({ kind: "published", earlier: 1, pulled: 0 });
     expect((await status(onlyDirty)).status).toMatchObject({ ahead: 0, dirty: 0 });
   });
 
   it("goes the short way, one commit and no sync, when there is nothing else to send", async () => {
     const linked = await bookWithPendingWork({ commits: false, dirty: false });
     githubUnchanged();
-    const result = await applyProposal(linked);
+    const result = await applyProposal(linked, undefined, true);
     expect(result.delivery).toEqual({ kind: "published", earlier: 0, pulled: 0 });
     expect((github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path)).toEqual(["book.md"]);
   });
@@ -110,7 +110,7 @@ describe("a change of the Copilot on a book with work that GitHub does not have 
     const linked = await bookWithPendingWork();
     github.getRef.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    const result = await applyProposal(linked);
+    const result = await applyProposal(linked, undefined, true);
 
     expect(result.delivery).toEqual({ kind: "saved", reason: "unreachable", earlier: 2 });
     expect(await getLocalFile(linked.meta.id, "book.md", scope())).toMatchObject({ text: BOOK_NEW });
@@ -129,10 +129,10 @@ describe("a change of the Copilot on a book with work that GitHub does not have 
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const offline = await applyProposal(linked);
     online.mockRestore();
-    expect(offline.delivery).toEqual({ kind: "saved", reason: "offline", earlier: 2 });
+    expect(offline.delivery).toEqual({ kind: "saved", reason: "held", earlier: 0 });
     expect(github.getRef).not.toHaveBeenCalled();
     const kept = await commitAndPushTextFileMutation({ token: "", book: linked.book, branch: linked.branch, expectedRemoteHeadSha: linked.meta.remoteHeadSha, message: "Again", mutations: [{ path: "notes/other.md", content: "# Other\n", expectedCurrentHash: null }] });
-    expect(kept.delivery).toMatchObject({ kind: "saved", reason: "no-credential" });
+    expect(kept.delivery).toMatchObject({ kind: "saved", reason: "held" });
     expect(github.getRef).not.toHaveBeenCalled();
   });
 
@@ -147,7 +147,7 @@ describe("a change of the Copilot on a book with work that GitHub does not have 
       throw new TypeError("Failed to fetch");
     }));
 
-    const result = await applyProposal(linked);
+    const result = await applyProposal(linked, undefined, true);
 
     expect(result.delivery).toMatchObject({ kind: "conflict", earlier: 2 });
     expect(github.updateRef).not.toHaveBeenCalled();
@@ -160,7 +160,7 @@ describe("a change of the Copilot on a book with work that GitHub does not have 
   it("does not touch the work it is not about: a change that is asked to stay local still works with pending work, and says nothing of delivery", async () => {
     const linked = await bookWithPendingWork();
     const local = await applyProposal(linked, undefined, false);
-    expect(local.delivery).toBeUndefined();
+    expect(local.delivery).toMatchObject({ kind: "saved", reason: "held" });
     expect(github.getRef).not.toHaveBeenCalled();
     expect(await listDirtyLocalFiles(linked.meta.id)).toHaveLength(1);
   });
