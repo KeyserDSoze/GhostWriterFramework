@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.169.6",
+    "date": "2026-12-06",
+    "en": {
+      "title": "GitHub is visible on mobile; server and Studio actions recover cleanly",
+      "summary": "Disconnected GitHub, sync conflicts, Director follow-up, and outdated personal-server starts now have explicit recovery paths.",
+      "changes": [
+        "GitHub: a persistent banner in the top area says when the repository is disconnected, out of date, or unreadable, including on mobile, before a local edit is easy to miss. Reconnect and retry have 44px targets. Conflicts stay reopenable after dismissal and offer use/re-clone from GitHub, publish all local files after explicit confirmation, per-file choices, or an AI-assisted merge proposal; nothing is overwritten silently.",
+        "Studio: automatic scrolling follows the Director only with Follow live on, stops while you decide, and advances when a decision is made. A blocked draft has Decide anyway / merge the two and Go to next. The progress panel and dialogue remain live and the bulk operation still publishes once at the end.",
+        "Personal server: operations require version 0.1.59+, are checked before runs are created, have a 45-second deadline and cancel/retry states, preserve saved-but-not-started batches, and offer an in-app update with finite restart polling. Saved runs are not dispatched twice."
+      ]
+    },
+    "it": {
+      "title": "GitHub si vede sul telefono; server e Studio si recuperano bene",
+      "summary": "GitHub disconnesso, conflitti di sync, seguito del Direttore e avvii su server vecchio ora hanno percorsi di recupero espliciti.",
+      "changes": [
+        "GitHub: una barra persistente in alto dice quando il repository è disconnesso, non aggiornato o illeggibile, anche su telefono, prima che una modifica locale passi inosservata. Riconnetti e riprova hanno bersagli da 44px. I conflitti restano riapribili dopo la chiusura e offrono usa/reclona GitHub, pubblica tutti i file locali dopo conferma esplicita, scelte per file o una proposta di merge assistito dall'AI; nulla viene sovrascritto in silenzio.",
+        "Studio: lo scorrimento automatico segue il Direttore solo con Segui in diretta acceso, si ferma mentre decidi e avanza dopo la decisione. Una bozza bloccata offre Decidi comunque / unisci le due e Vai alla prossima. Il pannello e il dialogo restano live e l'operazione in blocco pubblica ancora una volta sola alla fine.",
+        "Server personale: le operazioni richiedono la versione 0.1.59+, vengono controllate prima di creare i giri, hanno un limite di 45 secondi e stati annulla/riprova, conservano i batch salvati ma non avviati e offrono l'aggiornamento nell'app con polling limitato del riavvio. I giri salvati non vengono dispatchati due volte."
+      ]
+    }
+  },
+  {
     "version": "0.169.5",
     "date": "2026-12-06",
     "en": {

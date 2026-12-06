@@ -145,7 +145,13 @@ export function targetText(target: string, t: Say = (key, options) => i18n.t(key
   return target;
 }
 
-/** What happened to a draft, in the words of the app: the outcome by its name, and its detail by what it is (the engine's sentence, when it is not one the app knows). */
+/** A completed batch row the Director deliberately left because neither version was decidable as it stood. */
+export function resolutionNeedsAuthor(item: Pick<SynopsisResolved, "outcome" | "detail">): boolean {
+  if (item.outcome !== "left") return false;
+  return /^(?:The Director asks you to choose|The Director prefers the draft but says it needs work first|Il Direttore chiede a te di scegliere|Il Direttore preferisce la bozza ma dice che va prima lavorata)[:.]/.test(item.detail.trim());
+}
+
+/** What happened to a draft, in the words of the app: its outcome and the detail the engine supplied. */
 export function resolvedRow(item: SynopsisResolved, t: Say = (key, options) => i18n.t(key, options) as string): ResolvedRow {
   let detail = item.detail;
   if (item.outcome !== "left" && OUTCOME_TEXT.has(item.outcome)) detail = t(`autopilot.resolve.outcomeText.${item.outcome}`);

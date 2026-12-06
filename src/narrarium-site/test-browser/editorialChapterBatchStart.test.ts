@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinReaderPersonas, builtinTeamProfiles, readEditorialRun, runStatePath } from "narrarium-engine";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
 
-const mocks = vi.hoisted(() => ({ store: null as unknown, runtime: { start: null as unknown, describeError: null as unknown } as { start: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn> } }));
+const mocks = vi.hoisted(() => ({ store: null as unknown, runtime: { start: null as unknown, describeError: null as unknown, assertEditorialStartReady: null as unknown } as { start: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn>; assertEditorialStartReady: ReturnType<typeof vi.fn> } }));
 vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.runtime }));
 vi.mock("@/autopilot/browserStore", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/autopilot/browserStore")>()), createBrowserBookStore: () => mocks.store }));
 
@@ -36,6 +36,7 @@ beforeEach(() => {
   mocks.store = store;
   mocks.runtime.start = vi.fn(async () => undefined);
   mocks.runtime.describeError = vi.fn((error: unknown) => (error instanceof Error ? error.message : String(error)));
+  mocks.runtime.assertEditorialStartReady = vi.fn(async () => undefined);
 });
 
 describe("starting a loop for each chapter", () => {
@@ -46,7 +47,7 @@ describe("starting a loop for each chapter", () => {
     expect(started.runIds).toHaveLength(4);
     expect(runIdsIn().sort()).toEqual([...started.runIds].sort());
     expect(mocks.runtime.start).toHaveBeenCalledTimes(1);
-    expect(mocks.runtime.start).toHaveBeenCalledWith(BOOK.id, { editorial: { runs: started.runIds } });
+    expect(mocks.runtime.start).toHaveBeenCalledWith(BOOK.id, { editorial: { runs: started.runIds } }, { signal: expect.any(AbortSignal) });
     const states = started.runIds.map(stateOf);
     expect(states.map((state) => state.config.scope.ref)).toEqual(["chapter:1", "chapter:2", "chapter:3", "chapter:4"]);
     expect(states.map((state) => state.config.scope.label)).toEqual(["Chapter 1: The Gate", "Chapter 2: The Harbour", "Chapter 3: The Vault", "Chapter 4: The Tower"]);

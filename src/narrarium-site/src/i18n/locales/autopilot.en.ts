@@ -113,6 +113,8 @@ const autopilotEn = {
         elapsed: "Elapsed {{value}}",
         summary: "Active {{active}} · queued {{queued}} · completed {{completed}} · failed {{errors}}",
         follow: "Follow live",
+        phase: { active: "Director is active", blocked: "Waiting for your decision", readyNext: "Ready for next draft" },
+        queuedNext: "Queued next: {{target}}",
         drafts_one: "{{count}} draft",
         drafts_other: "{{count}} drafts",
         row: { waiting: "Waiting", running: "Running", done: "Done", error: "Failed" },

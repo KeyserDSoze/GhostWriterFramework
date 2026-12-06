@@ -113,6 +113,8 @@ const autopilotIt = {
         elapsed: "Trascorso {{value}}",
         summary: "Attive {{active}} · in coda {{queued}} · completate {{completed}} · non riuscite {{errors}}",
         follow: "Segui in tempo reale",
+        phase: { active: "Il Direttore è al lavoro", blocked: "Aspetta una tua decisione", readyNext: "Pronto per la prossima bozza" },
+        queuedNext: "Prossima in coda: {{target}}",
         drafts_one: "{{count}} bozza",
         drafts_other: "{{count}} bozze",
         row: { waiting: "In attesa", running: "In corso", done: "Completata", error: "Non riuscita" },

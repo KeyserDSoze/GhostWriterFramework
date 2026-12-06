@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MIN_SERVER_VERSION } from "narrarium-engine";
@@ -165,6 +165,30 @@ describe.each(["en", "it"] as const)("the notice of a personal server to update 
     const notice = screen.getByRole("note");
     expect(notice).toHaveTextContent(t("personalServer.updateRequired.text", { version: OLD, required: MIN_SERVER_VERSION }));
     expect(within(notice).getByRole("link", { name: t("personalServer.updateRequired.open") })).toHaveAttribute("href", "/app/settings/server");
+  });
+
+  it("requests the server's verified updater from the blocking notice, without leaving for Settings", async () => {
+    useAutopilotStore.setState({ server: online(OLD) });
+    let requested = false;
+    const requestUpdate = vi.fn(async (version: string, installed: string) => {
+      expect(version).toBe(MIN_SERVER_VERSION);
+      expect(installed).toBe(OLD);
+      requested = true;
+      return { accepted: true };
+    });
+    mocks.server = {
+      verified: () => ({
+        info: { ...SERVER_INFO, serverVersion: requested ? MIN_SERVER_VERSION : OLD },
+        client: {
+          updates: async () => ({ installedVersion: OLD, latestVersion: MIN_SERVER_VERSION, canRequest: true, reason: "available" }),
+          requestUpdate,
+          info: async () => ({ ...SERVER_INFO, serverVersion: requested ? MIN_SERVER_VERSION : OLD }),
+        },
+      }),
+    } as never;
+    show();
+    fireEvent.click(within(screen.getByRole("note")).getByRole("button", { name: t("personalServer.updateRequired.update") }));
+    await vi.waitFor(() => expect(requestUpdate).toHaveBeenCalledTimes(1));
   });
 
   it("says it of a server that gives no version it can read", () => {

@@ -187,6 +187,8 @@ export default {
       fromDraft: "from the draft",
       blind: "The Director read the two versions without knowing which one is in the book.",
       needsAuthor: "The Director leaves this choice to you: nothing is applied.",
+      decideAnyway: "Decide anyway / merge the two",
+      goNext: "Go to next",
       notApplicable: "The Director says the draft needs work before it can be used: edit or combine it, or choose yourself.",
       apply: "Apply the Director's choice",
       close: "Close",

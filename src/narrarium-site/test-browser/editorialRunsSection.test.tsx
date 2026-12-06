@@ -24,7 +24,7 @@ import {
 } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({
-  runtime: null as unknown as { start: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> },
+  runtime: null as unknown as { start: ReturnType<typeof vi.fn>; assertEditorialStartReady: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> },
 }));
 vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.runtime }));
 
@@ -138,6 +138,7 @@ beforeEach(async () => {
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   mocks.runtime = {
     start: vi.fn(async () => undefined),
+    assertEditorialStartReady: vi.fn(async () => undefined),
     describeError: vi.fn((error: unknown) => (error instanceof Error ? error.message : String(error))),
     refresh: vi.fn(async () => null),
   };
@@ -343,7 +344,7 @@ describe("what the author does with a run", () => {
     show(book);
     await waitFor(() => expect(runItems()).toHaveLength(4));
     fireEvent.click(action(PAUSED, t("editorialRuns.run.resume")));
-    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith(book.book.id, { editorial: { runs: [PAUSED] } }));
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith(book.book.id, { editorial: { runs: [PAUSED] } }, { signal: expect.any(AbortSignal) }));
     expect(await readRun(book, PAUSED)).toMatchObject({ status: "queued" });
     expect(await screen.findByText(t("editorialRuns.outcome.resumed"))).toBeInTheDocument();
   });

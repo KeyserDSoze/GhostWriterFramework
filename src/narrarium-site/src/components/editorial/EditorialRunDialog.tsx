@@ -24,6 +24,9 @@ import {
 import "@/i18n/editorial";
 import "@/i18n/editorialTemplates";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ServerUpdateNotice, ServerVersionStatus } from "@/components/autopilot/ServerUpdateNotice";
+import { useServerConnection } from "@/autopilot/serverConnection";
+import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -124,12 +127,12 @@ export interface EditorialRunDialogProps extends EditorialRunDialogBaseProps {
    * Creates the run and starts it. `problems`: the engine refused the request, nothing was written. `error` with `runId`: the run is in the book but did
    * not start (it can be continued later); `error` without it: it could not be created.
    */
-  onStart: (request: EditorialRunRequest) => Promise<{ problems?: string[]; error?: string; runId?: string }>;
+  onStart: (request: EditorialRunRequest, signal?: AbortSignal) => Promise<{ problems?: string[]; error?: string; runId?: string }>;
   /**
    * Creates one run for each request (all with the settings of the form, the chapter the only difference) and has the autopilot carry them out one after the other: what «Some
    * chapters» and «All the chapters» start for a preset that works on a chapter. The answer is the one of `onStartRedo`. Absent: the launcher works on one chapter at a time.
    */
-  onStartMany?: (requests: EditorialRunRequest[]) => Promise<EditorialRedoResult>;
+  onStartMany?: (requests: EditorialRunRequest[], signal?: AbortSignal) => Promise<EditorialRedoResult>;
   redo?: undefined;
   onStartRedo?: undefined;
 }
@@ -138,7 +141,7 @@ export interface EditorialRedoDialogProps extends EditorialRunDialogBaseProps {
   /** The «redo» mode: the launcher opens with the settings of the loop that made the draft, with one round, for the targets; its preset, its part of the book and its versions are the targets'. */
   redo: EditorialRedoInput;
   /** Starts the quick loop with one request for each target, all with the settings of the form (it writes the runs and hands them to the autopilot). */
-  onStartRedo: (requests: EditorialRunRequest[]) => Promise<EditorialRedoResult>;
+  onStartRedo: (requests: EditorialRunRequest[], signal?: AbortSignal) => Promise<EditorialRedoResult>;
   /** Not used in this mode. */
   onStart?: EditorialRunDialogProps["onStart"];
   onStartMany?: undefined;
@@ -185,6 +188,8 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const uid = useId();
   const money = useMoney();
   const settings = useSettingsStore((store) => store.settings);
+  const server = useServerConnection();
+  const serverOutdated = book.autopilotHost === "server" && server.status === "online" && serverNeedsUpdate(server.info);
   const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, team, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, team, readers, saga, language, versions, auditors]);
   const uiLanguage = i18n.resolvedLanguage || i18n.language || "en";
   const templates = useMemo(() => allTemplates(settings, uiLanguage), [settings, uiLanguage]);
@@ -201,6 +206,8 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const [form, setForm] = useState<EditorialRunForm>(openingForm);
   const [applied, setApplied] = useState<{ name: string; left: number } | null>(() => opening().applied);
   const [submitting, setSubmitting] = useState(false);
+  const submitAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => submitAbort.current?.abort(), []);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [previewAt] = useState(() => new Date().toISOString());
   const [chapterMode, setChapterMode] = useState<ChapterBatchMode>("one");
@@ -350,7 +357,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const redoCount = redoTargets.length;
   const runCount = redo ? redoCount : batching ? batchNumbers.length : 1;
   const many = runCount > 1;
-  const blocked = problems.length > 0 || (redo !== undefined && redoCount === 0) || (batching && batchNumbers.length === 0);
+  const blocked = serverOutdated || problems.length > 0 || (redo !== undefined && redoCount === 0) || (batching && batchNumbers.length === 0);
   const lastLoop = redo?.last ? summarizeLastLoop(redo.last.config) : null;
   const lastDate = redo?.last ? formatDateTime(redo.last.createdAt) : "";
   const everyTargetIsAnEntry = redoTargets.every((target) => target.kind === "entry");
@@ -441,16 +448,18 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
     if (blocked || submitting) return;
     setSubmitting(true);
     setOutcome(null);
+    const controller = new AbortController();
+    submitAbort.current = controller;
     try {
       let result: EditorialRedoResult;
       if (redo) {
         if (!onStartRedo) return;
-        result = await onStartRedo(redoRequests(form, redo.targets, context, labeler));
+        result = await onStartRedo(redoRequests(form, redo.targets, context, labeler), controller.signal);
       } else if (batching && batchNumbers.length > 1) {
         if (!onStartMany) return;
-        result = await onStartMany(chapterBatchRequests(form, batchNumbers, context, labeler));
+        result = await onStartMany(chapterBatchRequests(form, batchNumbers, context, labeler), controller.signal);
       } else if (onStart) {
-        const started = await onStart(request);
+        const started = await onStart(request, controller.signal);
         result = { ...(started.problems ? { problems: started.problems } : {}), ...(started.error ? { error: started.error } : {}), ...(started.runId ? { runIds: [started.runId] } : {}) };
       } else return;
       const saved = result.runIds?.length ?? 0;
@@ -461,6 +470,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
     } catch (error) {
       setOutcome({ kind: "notCreated", error: error instanceof Error ? error.message : String(error) });
     } finally {
+      if (submitAbort.current === controller) submitAbort.current = null;
       setSubmitting(false);
     }
   };
@@ -477,6 +487,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
         </DialogHeader>
 
         <div className="min-w-0 space-y-5">
+          {book.autopilotHost === "server" && <><ServerVersionStatus /><ServerUpdateNotice /></>}
           {redo && (
             <>
               <div role="group" aria-labelledby={`${uid}-redo-for`} data-editorial-redo-targets="" className="min-w-0 space-y-1 rounded-lg border border-layer p-3">
@@ -1082,7 +1093,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             <Button type="button" data-editorial-close="" onClick={() => onOpenChange(false)}>{t("editorialRuns.dialog.close")}</Button>
           ) : (
             <>
-              <Button type="button" variant="ghost" disabled={submitting} onClick={() => onOpenChange(false)}>{t("editorialRuns.dialog.cancel")}</Button>
+              <Button type="button" variant="ghost" data-editorial-cancel-start={submitting ? "" : undefined} onClick={() => { if (submitting) submitAbort.current?.abort(); else onOpenChange(false); }}>{t(submitting ? "editorialRuns.dialog.cancelStart" : "editorialRuns.dialog.cancel")}</Button>
               <Button type="button" data-editorial-start="" disabled={blocked || submitting} aria-describedby={blocked ? `${uid}-problems` : undefined} onClick={() => void submit()}>
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
                 {submitting ? t("editorialRuns.dialog.starting") : redo ? (many ? t("editorialRuns.redo.startMany", { count: redoCount, ...redoContext }) : t("editorialRuns.redo.start")) : many ? t("editorialRuns.dialog.startMany", { count: runCount }) : t("editorialRuns.dialog.start")}

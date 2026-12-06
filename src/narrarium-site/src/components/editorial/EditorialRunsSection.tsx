@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EditorialRunDialog } from "@/components/editorial/EditorialRunDialog";
 import { EditorialRunView } from "@/components/editorial/EditorialRunView";
 import { EditorialStatusBadge } from "@/components/editorial/EditorialStatusBadge";
-import { ServerUpdateNotice } from "@/components/autopilot/ServerUpdateNotice";
+import { ServerUpdateNotice, ServerVersionStatus } from "@/components/autopilot/ServerUpdateNotice";
 import { useBookAutopilotView } from "@/autopilot/hooks";
 import { LocalWorkingCopyMissingError } from "@/autopilot/browserStore";
 import { formatDate } from "@/autopilot/format";
@@ -76,6 +76,8 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   const [expanded, setExpanded] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState<{ runId: string; action: RunAction } | null>(null);
+  const actionAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => actionAbort.current?.abort(), []);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [room, setRoom] = useState<EditorialRoom | null>(null);
   const [opening, setOpening] = useState(false);
@@ -131,6 +133,10 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
         return t("editorialRuns.errors.conflict");
       case "working-copy":
         return t("editorialRuns.errors.workingCopy");
+      case "cancelled":
+        return t("editorialRuns.errors.cancelled");
+      case "timeout":
+        return t("editorialRuns.errors.timeout");
       case "refused":
         return t("editorialRuns.errors.refused", { detail: error.detail });
       case "failed":
@@ -158,11 +164,14 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   const act = async (entry: EditorialRunEntry, action: RunAction) => {
     setBusy({ runId: entry.runId, action });
     setOutcome(null);
+    const controller = new AbortController();
+    actionAbort.current = controller;
     const result = action === "continue"
-      ? await continueEditorialRun(book, entry.runId)
+      ? await continueEditorialRun(book, entry.runId, { signal: controller.signal })
       : action === "resume"
-        ? await resumeRun(book, branch, entry.runId)
+        ? await resumeRun(book, branch, entry.runId, new Date(), { signal: controller.signal })
         : await cancelRun(book, branch, entry.runId);
+    if (actionAbort.current === controller) actionAbort.current = null;
     if (!alive.current) return;
     setBusy(null);
     setAsking(null);
@@ -230,8 +239,8 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
     setDialog(true);
   };
 
-  const onStart = async (request: EditorialRunRequest): Promise<{ problems?: string[]; error?: string; runId?: string }> => {
-    const result = await startEditorialRun({ book, branch, request });
+  const onStart = async (request: EditorialRunRequest, signal?: AbortSignal): Promise<{ problems?: string[]; error?: string; runId?: string }> => {
+    const result = await startEditorialRun({ book, branch, request, ...(signal ? { signal } : {}) });
     if (result.runId) await load();
     if (result.problems.length) return { problems: result.problems };
     // The launcher frames it («saved but not started», «could not be created»): the runtime's own words, or the problem, go inside.
@@ -241,8 +250,8 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   };
 
   // One run for each of several chapters: all in the book first, then the autopilot is asked once to carry them out in order. The launcher frames what goes wrong.
-  const onStartMany = async (requests: EditorialRunRequest[]): Promise<{ problems?: string[]; error?: string; runIds?: string[] }> => {
-    const result = await startEditorialRuns({ book, branch, requests });
+  const onStartMany = async (requests: EditorialRunRequest[], signal?: AbortSignal): Promise<{ problems?: string[]; error?: string; runIds?: string[] }> => {
+    const result = await startEditorialRuns({ book, branch, requests, ...(signal ? { signal } : {}) });
     if (result.runIds.length) await load();
     if (result.problems.length && !result.runIds.length) return { problems: result.problems };
     if (result.problems.length) return { error: result.problems.join(" "), runIds: result.runIds };
@@ -277,7 +286,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
 
       {running && <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.autopilotBusy")}</p>}
       {/* The runs of a book hosted on the personal server start there: an older server says so once, and starts nothing until it is updated. */}
-      {book.autopilotHost === "server" && <ServerUpdateNotice className="max-w-3xl" />}
+      {book.autopilotHost === "server" && <><ServerVersionStatus className="max-w-3xl" /><ServerUpdateNotice className="max-w-3xl" /></>}
       {room && room.problems.length > 0 && <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.participantsFailed", { detail: room.problems.join("; ") })}</p>}
 
       <div ref={outcomeRef} tabIndex={-1} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -292,6 +301,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
           <p role="status" data-editorial-outcome={outcome?.kind ?? ""} className={outcome ? "text-sm font-medium" : "sr-only"}>{outcome ? (outcome.count !== undefined && outcome.count > 1 ? t("editorialRuns.outcome.startedMany", { count: outcome.count }) : t(`editorialRuns.outcome.${outcome.kind}`)) : ""}</p>
         )}
       </div>
+      {busy && busy.action !== "cancel" && <Button type="button" size="sm" variant="ghost" onClick={() => actionAbort.current?.abort()}><XCircle className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.cancelOperation")}</Button>}
 
       {loadError && (
         <Alert variant="destructive">

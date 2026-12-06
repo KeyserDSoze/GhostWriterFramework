@@ -5,7 +5,7 @@ import { newEditorialRunState, resolveEditorialConfig, runStatePath, serializeEd
 
 const mocks = vi.hoisted(() => ({
   conflict: false,
-  runtime: null as unknown as { start: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> },
+  runtime: null as unknown as { start: ReturnType<typeof vi.fn>; assertEditorialStartReady: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> },
 }));
 vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.runtime }));
 // The working copy as it is, except that its next commit may find the file changed since it was read (another tab, the autopilot).
@@ -68,6 +68,7 @@ beforeEach(async () => {
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   mocks.runtime = {
     start: vi.fn(async () => undefined),
+    assertEditorialStartReady: vi.fn(async () => undefined),
     describeError: vi.fn((error: unknown) => (error instanceof Error ? error.message : String(error))),
     refresh: vi.fn(async () => null),
   };

@@ -621,6 +621,28 @@ describe("«Ask the readers» and «Let the Director choose» about the two", ()
     await present(() => dialog()?.querySelector("[data-version-readers]"));
   });
 
+  it.each([
+    ["en", "Decide anyway / merge the two"],
+    ["it", "Decidi comunque / unisci le due"],
+  ])("offers a direct creative merge in %s when the Director leaves the pair to the author", async (language, mergeLabel) => {
+    await i18n.changeLanguage(language);
+    resetStores();
+    setAiOperationAccountScope(localWorkspaceScope());
+    useSettingsStore.setState({ settings: routeOf("director", [compatible("director")]) });
+    mocks.ai = answers({
+      director_version_choice: () => ({ choice: "needs_author", rationale: "Both drafts protect different turning points.", strengths: { A: [], B: [] }, weaknesses: { A: [], B: [] }, risks: [], evidence: [], decision_applicable: false }),
+    });
+    const store = await book();
+    await openChapter(store);
+    fireEvent.click(action("director"));
+    const panel = await present(() => dialog()!.querySelector<HTMLElement>("[data-director-panel='ready']"));
+    expect(panel).toHaveTextContent(language === "it" ? t("compare.director.needsAuthor") : t("compare.director.needsAuthor"));
+    const calls = mocks.ai.calls.length;
+    fireEvent.click(within(panel).getByRole("button", { name: mergeLabel }));
+    await present(() => dialog()!.querySelector<HTMLElement>("[data-pair-merged]"));
+    expect(mocks.ai.calls.length).toBe(calls + 3);
+  });
+
   it("asks the Director once, blind, between A and B; its choice is only a recommendation in the words of the pair, and nothing is written until the author follows it", async () => {
     resetStores();
     setAiOperationAccountScope(localWorkspaceScope());

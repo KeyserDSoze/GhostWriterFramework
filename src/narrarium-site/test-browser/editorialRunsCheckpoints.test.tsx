@@ -56,6 +56,7 @@ beforeEach(async () => {
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   mocks.runtime = {
     start: vi.fn(async () => undefined),
+    assertEditorialStartReady: vi.fn(async () => undefined),
     describeError: vi.fn((error: unknown) => (error instanceof Error ? error.message : String(error))),
     refresh: vi.fn(async () => null),
     isRunningHere: vi.fn(() => false),
@@ -83,7 +84,7 @@ describe.each(["en", "it"] as const)("the Studio and the saved replies of a run 
     expect(within(runItem(WAITING)!).getByText(t("editorialRuns.status.awaiting_agent"))).toBeInTheDocument();
     expect(action(WAITING, t("editorialRuns.run.continue"))).toBeNull();
     fireEvent.click(action(WAITING, t("editorialRuns.run.resume"))!);
-    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith(book.book.id, { editorial: { runs: [WAITING] } }));
+    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith(book.book.id, { editorial: { runs: [WAITING] } }, { signal: expect.any(AbortSignal) }));
     const resumed = await readRun(book, WAITING);
     expect(resumed).toMatchObject({ status: "queued" });
     expect(resumed).not.toHaveProperty("stop");

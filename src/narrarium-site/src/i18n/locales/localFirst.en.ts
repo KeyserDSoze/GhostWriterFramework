@@ -26,6 +26,12 @@ const localFirstEn = {
     incompleteNoCredential: "The copy of this book on this device is incomplete: connect GitHub to finish downloading it.",
     incompleteOffline: "The copy of this book on this device is incomplete: connect to the internet to finish downloading it.",
     connectGitHub: "Connect GitHub",
+    disconnectedBannerNoCredential: "GitHub is disconnected on this device. {{count}} local changes are saved here, but editing can create a sync conflict. Connect GitHub before continuing if you expect an up-to-date copy.",
+    disconnectedBannerOffline: "This device is offline. {{count}} local changes are saved here, but GitHub may have changed too. Reconnect before syncing.",
+    waitForConnection: "Waiting for connection",
+    divergedBanner: "GitHub and this device both changed the book. Nothing was overwritten. Review the conflicts before either version is published.",
+    repositoryStatusReadFailed: "The local repository status could not be read. The last status is not reliable; retry before editing or syncing.",
+    retrySync: "Retry",
   },
 };
 

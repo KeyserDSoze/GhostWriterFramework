@@ -503,8 +503,8 @@ export class FakeBookServer {
         await server.serve("syncGitHub");
         return server.summary(bookId);
       },
-      async startAutopilot(bookId: string, options: { limits?: { steps?: number; chapters?: number }; options?: unknown }) {
-        await server.serve("startAutopilot");
+      async startAutopilot(bookId: string, options: { limits?: { steps?: number; chapters?: number }; options?: unknown }, requestSignal?: AbortSignal) {
+        await server.serve("startAutopilot", requestSignal ?? signal);
         server.started.push(options);
         if (server.engine) {
           const session = server.session(bookId);

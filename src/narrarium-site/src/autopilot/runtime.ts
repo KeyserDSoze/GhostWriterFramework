@@ -797,12 +797,12 @@ export class BrowserAutopilotRuntime {
     if (summary) useAutopilotStore.setState((state) => ({ summaries: { ...state.summaries, [bookId]: summary } }));
   }
 
-  async start(bookId: string, options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
+  async start(bookId: string, options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}, control: { signal?: AbortSignal } = {}): Promise<void> {
     if (!options.afterRestart && !options.acknowledgePlanningGate && !options.continueQualityReview) {
       const snapshot = await this.refresh(bookId, { join: true }).catch(() => null);
       const state = snapshot?.state ?? null;
       const standalonePlanning = options.editorial !== undefined || Boolean(state?.editorial?.runs.length);
-      if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
+      if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options, control.signal));
       if (state && pendingPlanningGate(state)) {
         useQualityReviewStore.getState().close();
         usePlanningContinuationStore.getState().request({
@@ -860,7 +860,14 @@ export class BrowserAutopilotRuntime {
         return;
       }
     }
-    return this.operations.run(bookId, "start", () => this.startNow(bookId, options));
+    return this.operations.run(bookId, "start", () => this.startNow(bookId, options, control.signal));
+  }
+
+  /** Prove the personal server's identity and protocol version before any editorial run files are created. Stopping an existing run is deliberately not gated. */
+  async assertEditorialStartReady(bookId: string, signal?: AbortSignal): Promise<void> {
+    const book = findBook(bookId);
+    if (autopilotHostOf(book) !== "server") return;
+    assertServerCurrent((await this.requireServer(signal)).info);
   }
 
   /** Persist an exact planning acknowledgement without starting the next phase. */
@@ -906,7 +913,7 @@ export class BrowserAutopilotRuntime {
     this.budgetOverrun.add(bookId);
   }
 
-  private async startNow(bookId: string, requested: StartOptions & { force?: boolean; afterRestart?: boolean }): Promise<void> {
+  private async startNow(bookId: string, requested: StartOptions & { force?: boolean; afterRestart?: boolean }, signal?: AbortSignal): Promise<void> {
     const book = findBook(bookId);
     // The money cap the budgets leave (the engine's own cap, see `startWithBudgets`), from what the book holds now: a book without budgets is not read.
     const overrun = this.budgetOverrun.delete(bookId);
@@ -914,13 +921,15 @@ export class BrowserAutopilotRuntime {
     const startOptions = withTeamAccount(startWithBudgets(book, requested, overrun));
     if (autopilotHostOf(book) === "server") {
       // Check the server before the book's changes are handed to it: one older than this release is updated first, and nothing is started on it.
-      assertServerCurrent((await this.requireServer()).info);
+      assertServerCurrent((await this.requireServer(signal)).info);
+      signal?.throwIfAborted();
       const { afterRestart: _local, ...options } = startOptions;
       const { limits, ...unlimited } = options;
       const limited = hasRunLimit(limits);
-      await this.syncNow(book.id, { push: true, throwOnError: true });
-      const { client } = await this.requireServer();
-      this.applySnapshot(bookId, await client.startAutopilot(book.id, limited ? options : unlimited));
+      await this.syncNow(book.id, { push: true, throwOnError: true, ...(signal ? { signal } : {}) });
+      signal?.throwIfAborted();
+      const { client } = await this.requireServer(signal);
+      this.applySnapshot(bookId, await client.startAutopilot(book.id, limited ? options : unlimited, signal));
       return;
     }
     const options = startOptions;

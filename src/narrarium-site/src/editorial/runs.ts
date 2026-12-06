@@ -51,6 +51,10 @@ export interface EditorialRunEntry {
 export type EditorialActionError =
   | { kind: "conflict" }
   | { kind: "working-copy" }
+  /** The operation was stopped by the author before a start answer arrived. Runs saved before that are still in the book. */
+  | { kind: "cancelled" }
+  /** The operation deadline elapsed; the server start answer is unknown, so the saved runs must be checked rather than started again blindly. */
+  | { kind: "timeout" }
   /** The runtime refused to start (the autopilot is busy, another tab holds the book…): `detail` is the runtime's own description, in words. */
   | { kind: "refused"; detail: string }
   | { kind: "failed"; detail: string };
@@ -85,6 +89,18 @@ export interface EditorialVersionFile {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+const EDITORIAL_START_DEADLINE_MS = 45_000;
+
+function editorialStartDeadline(signal?: AbortSignal, timeoutMs = EDITORIAL_START_DEADLINE_MS): { signal: AbortSignal; timedOut: () => boolean; dispose: () => void } {
+  const controller = new AbortController();
+  let timedOut = false;
+  const abort = () => controller.abort(signal?.reason);
+  const timer = setTimeout(() => { timedOut = true; controller.abort(new DOMException("The editorial start did not answer in time.", "TimeoutError")); }, timeoutMs);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
+  return { signal: controller.signal, timedOut: () => timedOut, dispose: () => { clearTimeout(timer); signal?.removeEventListener("abort", abort); } };
 }
 
 /** The kind of an error of the working copy or of the engine: a conflict, a working copy that is not ready, or anything else with its message. */
@@ -131,23 +147,29 @@ export async function loadEditorialRuns(book: BookEntry, branch: string): Promis
 }
 
 /** Asks the autopilot to carry out a run that is in the book (one phase per step, until the run is over). */
-export async function continueEditorialRun(book: BookEntry, runId: string): Promise<{ error?: EditorialActionError }> {
-  return continueEditorialRuns(book, [runId]);
+export async function continueEditorialRun(book: BookEntry, runId: string, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<{ error?: EditorialActionError }> {
+  return continueEditorialRuns(book, [runId], options);
 }
 
 /** Asks the autopilot to carry out several runs that are in the book, one after the other in this order (each phase a step, each run until it is over). */
-export async function continueEditorialRuns(book: BookEntry, runIds: readonly string[]): Promise<{ error?: EditorialActionError }> {
+export async function continueEditorialRuns(book: BookEntry, runIds: readonly string[], options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<{ error?: EditorialActionError }> {
   let runtime: Awaited<ReturnType<typeof loadAutopilotRuntime>>;
   try {
     runtime = await loadAutopilotRuntime();
   } catch (error) {
     return { error: editorialErrorOf(error) };
   }
+  const deadline = editorialStartDeadline(options.signal, options.timeoutMs);
   try {
-    await runtime.start(book.id, { editorial: { runs: [...runIds] } });
+    await runtime.assertEditorialStartReady(book.id, deadline.signal);
+    await runtime.start(book.id, { editorial: { runs: [...runIds] } }, { signal: deadline.signal });
     return {};
   } catch (error) {
+    if (deadline.timedOut()) return { error: { kind: "timeout" } };
+    if (deadline.signal.aborted || options.signal?.aborted) return { error: { kind: "cancelled" } };
     return { error: { kind: "refused", detail: runtime.describeError(error) } };
+  } finally {
+    deadline.dispose();
   }
 }
 
@@ -163,11 +185,22 @@ export interface StartedEditorialRuns {
  * Creates one run for each request (all checked by the engine before the first is written) and asks the autopilot, once, to carry them out one after the other: «Redo the loop» of
  * several chapters. A start the autopilot refuses leaves the runs in the book, and the error says why.
  */
-export async function startEditorialRuns(input: { book: BookEntry; branch: string; requests: readonly EditorialRunRequest[]; now?: () => Date }): Promise<StartedEditorialRuns> {
+export async function startEditorialRuns(input: { book: BookEntry; branch: string; requests: readonly EditorialRunRequest[]; now?: () => Date; signal?: AbortSignal; timeoutMs?: number }): Promise<StartedEditorialRuns> {
   if (!input.requests.length) return { runIds: [], problems: [] };
   const now = input.now ?? (() => new Date());
   const problems = input.requests.flatMap((request) => resolveEditorialConfig({ request, runId: "run-preview0", now: now().toISOString(), createdBy: "author" }).problems);
   if (problems.length) return { runIds: [], problems: [...new Set(problems)] };
+  const readiness = editorialStartDeadline(input.signal, input.timeoutMs);
+  try {
+    const runtime = await loadAutopilotRuntime();
+    await runtime.assertEditorialStartReady(input.book.id, readiness.signal);
+  } catch (error) {
+    if (readiness.timedOut()) return { runIds: [], problems: [], error: { kind: "timeout" } };
+    if (readiness.signal.aborted) return { runIds: [], problems: [], error: { kind: "cancelled" } };
+    return { runIds: [], problems: [], error: editorialErrorOf(error) };
+  } finally {
+    readiness.dispose();
+  }
   const store = createBrowserBookStore(input.book, input.branch);
   const runIds: string[] = [];
   for (const request of input.requests) {
@@ -180,7 +213,7 @@ export async function startEditorialRuns(input: { book: BookEntry; branch: strin
       return { runIds, problems: [], error: editorialErrorOf(error) };
     }
   }
-  const started = await continueEditorialRuns(input.book, runIds);
+  const started = await continueEditorialRuns(input.book, runIds, { signal: input.signal, timeoutMs: input.timeoutMs });
   return { runIds, problems: [], ...(started.error ? { error: started.error } : {}) };
 }
 
@@ -188,7 +221,18 @@ export async function startEditorialRuns(input: { book: BookEntry; branch: strin
  * Creates the run in the book (one commit of the working copy, by the engine) and asks the autopilot to carry it out. A request the engine refuses writes
  * nothing and comes back with its problems; a start the autopilot refuses leaves the run in the book, and the error says why.
  */
-export async function startEditorialRun(input: { book: BookEntry; branch: string; request: EditorialRunRequest; now?: () => Date }): Promise<StartedEditorialRun> {
+export async function startEditorialRun(input: { book: BookEntry; branch: string; request: EditorialRunRequest; now?: () => Date; signal?: AbortSignal; timeoutMs?: number }): Promise<StartedEditorialRun> {
+  const readiness = editorialStartDeadline(input.signal, input.timeoutMs);
+  try {
+    const runtime = await loadAutopilotRuntime();
+    await runtime.assertEditorialStartReady(input.book.id, readiness.signal);
+  } catch (error) {
+    if (readiness.timedOut()) return { problems: [], error: { kind: "timeout" } };
+    if (readiness.signal.aborted) return { problems: [], error: { kind: "cancelled" } };
+    return { problems: [], error: editorialErrorOf(error) };
+  } finally {
+    readiness.dispose();
+  }
   const store = createBrowserBookStore(input.book, input.branch);
   let created: Awaited<ReturnType<typeof createEditorialRun>>;
   try {
@@ -199,7 +243,7 @@ export async function startEditorialRun(input: { book: BookEntry; branch: string
   }
   if (!created.state) return { problems: created.problems };
   const runId = created.state.config.runId;
-  const started = await continueEditorialRun(input.book, runId);
+  const started = await continueEditorialRuns(input.book, [runId], { signal: input.signal, timeoutMs: input.timeoutMs });
   return { runId, state: created.state, problems: [], ...(started.error ? { error: started.error } : {}) };
 }
 
@@ -219,14 +263,14 @@ export async function cancelRun(book: BookEntry, branch: string, runId: string, 
 }
 
 /** Resumes a paused run, or one that waits for an agent that could not be reached, then asks the autopilot to go on with it. A refused start leaves it resumed, to be continued later. */
-export async function resumeRun(book: BookEntry, branch: string, runId: string, now: Date = new Date()): Promise<{ state?: EditorialRunState | null; error?: EditorialActionError }> {
+export async function resumeRun(book: BookEntry, branch: string, runId: string, now: Date = new Date(), control: { signal?: AbortSignal } = {}): Promise<{ state?: EditorialRunState | null; error?: EditorialActionError }> {
   let state: EditorialRunState | null;
   try {
     state = await resumeEditorialRun(createBrowserBookStore(book, branch), runId, now);
   } catch (error) {
     return { error: editorialErrorOf(error) };
   }
-  const started = await continueEditorialRun(book, runId);
+  const started = await continueEditorialRun(book, runId, control);
   return { state, ...(started.error ? { error: started.error } : {}) };
 }
 

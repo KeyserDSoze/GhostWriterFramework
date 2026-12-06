@@ -187,6 +187,8 @@ export default {
       fromDraft: "dalla bozza",
       blind: "Il Direttore ha letto le due versioni senza sapere quale è nel libro.",
       needsAuthor: "Il Direttore lascia a te questa scelta: non viene applicato nulla.",
+      decideAnyway: "Decidi comunque / unisci le due",
+      goNext: "Vai alla prossima",
       notApplicable: "Secondo il Direttore la bozza va rivista prima di poterla usare: modificala o combinala, oppure scegli tu.",
       apply: "Applica la scelta del Direttore",
       close: "Chiudi",

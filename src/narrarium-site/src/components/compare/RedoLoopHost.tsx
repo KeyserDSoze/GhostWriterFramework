@@ -47,6 +47,10 @@ export default function RedoLoopHost({ open, onOpenChange, book, branch, languag
         return t("editorialRuns.errors.conflict");
       case "working-copy":
         return t("editorialRuns.errors.workingCopy");
+      case "cancelled":
+        return t("editorialRuns.errors.cancelled");
+      case "timeout":
+        return t("editorialRuns.errors.timeout");
       case "refused":
         return t("editorialRuns.errors.refused", { detail: error.detail });
       default:
@@ -54,10 +58,10 @@ export default function RedoLoopHost({ open, onOpenChange, book, branch, languag
     }
   };
 
-  const onStartRedo = async (requests: EditorialRunRequest[]): Promise<{ problems?: string[]; error?: string; runIds?: string[] }> => {
-    const result = await startEditorialRuns({ book, branch, requests });
-    if (result.problems.length) return { problems: result.problems };
+  const onStartRedo = async (requests: EditorialRunRequest[], signal?: AbortSignal): Promise<{ problems?: string[]; error?: string; runIds?: string[] }> => {
+    const result = await startEditorialRuns({ book, branch, requests, ...(signal ? { signal } : {}) });
     if (result.runIds.length) onStarted({ runIds: result.runIds, targets });
+    if (result.problems.length) return result.runIds.length ? { error: result.problems.join(" "), runIds: result.runIds } : { problems: result.problems };
     if (result.error) return { error: result.error.kind === "refused" || result.error.kind === "failed" ? result.error.detail : errorText(result.error), ...(result.runIds.length ? { runIds: result.runIds } : {}) };
     return {};
   };

@@ -260,6 +260,21 @@ describe.each(["en", "it"])("the drafts of the Synopsis, side by side (%s)", (la
 });
 
 describe("the choices of the author", () => {
+  it("queues the next pending draft after the author decides the first", async () => {
+    const store = new MemoryBookStore(bookFiles());
+    await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
+    await addCandidate(store, { id: "cand-two", number: 2, title: "The key in the lamp", body: "Mira finds the key in the lamp." });
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scroll });
+    open(store);
+    await section();
+    fireEvent.click(action("cand-one", "keep"));
+    await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("kept_current"));
+    await waitFor(() => expect(card("cand-two")).toBeInTheDocument());
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    expect(document.querySelector<HTMLInputElement>("[data-show-drafts]")).toBeChecked();
+  });
+
   it("«Use draft» writes the entry with its uid and keys kept, keeps the Synopsis and the Bible as a version to restore, and asks no AI (A24)", async () => {
     const store = new MemoryBookStore(bookFiles());
     const path = await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });

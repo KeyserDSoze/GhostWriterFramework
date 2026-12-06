@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, Check, Circle, GitMerge, Loader2 } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, Circle, GitMerge, Loader2 } from "lucide-react";
 import type { AiCallRecord, ResolveProposalRow, ResolveProposalsStatus } from "narrarium-engine";
 import { useCallsSource } from "@/autopilot/calls/sourceHook";
-import { targetText } from "@/autopilot/proposalsResolution";
+import { resolutionNeedsAuthor, targetText } from "@/autopilot/proposalsResolution";
+import { Button } from "@/components/ui/button";
 import { scrollBehavior } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { ProgressBar } from "@/components/autopilot/band/parts";
@@ -62,17 +63,46 @@ function CallTrace({ call, bookId }: { call: AiCallRecord; bookId: string }) {
   );
 }
 
+interface ResolutionProgressProps {
+  bookId: string;
+  job: ResolveProposalsStatus;
+  navigate?: boolean;
+  compact?: boolean;
+  /** A host that reveals a draft in its own view before scrolling to it. */
+  onNavigate?: (id: string) => void;
+  /** A decision form/card has focus: live following waits instead of moving the page. */
+  deciding?: boolean;
+  /** Director could not choose this draft: ask it to merge the two versions, or show the next. */
+  onDecideAnyway?: (id: string) => void;
+  onGoNext?: (id: string) => void;
+  decisionBusy?: boolean;
+}
+
 /** The live operation is deliberately separate from the autopilot run. */
-export function ResolutionProgressPanel({ bookId, job, navigate = false, compact = false }: { bookId: string; job: ResolveProposalsStatus; navigate?: boolean; compact?: boolean }) {
+export function ResolutionProgressPanel({ bookId, job, navigate = false, compact = false, onNavigate, deciding = false, onDecideAnyway, onGoNext, decisionBusy = false }: ResolutionProgressProps) {
   const { t } = useTranslation();
   const source = useCallsSource(bookId);
   const [now, setNow] = useState(() => Date.now());
   const [follow, setFollow] = useState(false);
   const [calls, setCalls] = useState<AiCallRecord[]>([]);
-  const previousCurrent = useRef<string | undefined>(undefined);
+  const [queuedTarget, setQueuedTarget] = useState<{ id: string; target: string } | null>(null);
+  const [draftFocused, setDraftFocused] = useState(false);
+  const lastFollowedCurrent = useRef<string | undefined>(job.current?.id);
+  const navigationTimer = useRef<number | undefined>(undefined);
   const rows = job.rows ?? job.result?.drafts.map((draft) => ({ id: draft.id, target: draft.target, state: "done" as const, outcome: draft.outcome })) ?? [];
   const current = job.current?.id;
+  const next = rows.find((row) => row.state === "waiting") ?? null;
+  const phase = current ? "active" : rows.some((row) => row.outcome === "left") ? "blocked" : next ? "ready-next" : "active";
+  const resultById = new Map((job.result?.drafts ?? []).map((draft) => [draft.id, draft]));
   const summary = `${job.completed ?? rows.filter((row) => row.state === "done" || row.state === "error").length}/${rows.length}`;
+  const navigateTo = (id: string) => {
+    if (navigationTimer.current !== undefined) window.clearTimeout(navigationTimer.current);
+    navigationTimer.current = window.setTimeout(() => {
+      navigationTimer.current = undefined;
+      if (onNavigate) onNavigate(id);
+      else scrollToDraftCandidate(id);
+    }, 0);
+  };
 
   useEffect(() => {
     if (job.state !== "running") return;
@@ -94,10 +124,36 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
   }, [bookId, job.jobId, job.state, source]);
 
   useEffect(() => {
-    const before = previousCurrent.current;
-    previousCurrent.current = current;
-    if (navigate && follow && before && current && before !== current) scrollToDraftCandidate(current);
-  }, [current, follow, navigate]);
+    const update = () => setDraftFocused(document.activeElement instanceof HTMLElement && Boolean(document.activeElement.closest("[data-draft-candidate]")));
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", update);
+    update();
+    return () => {
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!follow) {
+      lastFollowedCurrent.current = current;
+      return;
+    }
+    if (!navigate || !current || lastFollowedCurrent.current === current) return;
+    lastFollowedCurrent.current = current;
+    setQueuedTarget({ id: current, target: job.current?.target ?? "" });
+  }, [current, follow, job.current?.target, navigate]);
+
+  useEffect(() => {
+    const focusInDraft = document.activeElement instanceof HTMLElement && Boolean(document.activeElement.closest("[data-draft-candidate]"));
+    if (!queuedTarget || !follow || deciding || draftFocused || focusInDraft) return;
+    navigateTo(queuedTarget.id);
+    setQueuedTarget(null);
+  }, [queuedTarget, follow, deciding, draftFocused, onNavigate]);
+
+  useEffect(() => () => {
+    if (navigationTimer.current !== undefined) window.clearTimeout(navigationTimer.current);
+  }, []);
 
   const usage = useMemo(() => job.usage ?? job.result?.usage, [job.usage, job.result?.usage]);
   return (
@@ -106,6 +162,8 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
         <h2 className="text-sm font-semibold">{t("autopilot.resolve.live.title")}</h2>
         <p className="text-muted-foreground">{t("autopilot.resolve.live.operation", { host: job.host ?? "browser" })} · {t("autopilot.resolve.live.elapsed", { value: elapsed(job, now) })}</p>
         <p className="text-muted-foreground">{t("autopilot.resolve.live.summary", { active: job.active ?? 0, queued: job.queued ?? rows.filter((row) => row.state === "waiting").length, completed: job.completed ?? 0, errors: job.counts?.errors ?? 0 })}</p>
+        <p data-resolution-state={phase} className="font-medium">{t(`autopilot.resolve.live.phase.${phase === "ready-next" ? "readyNext" : phase}`)}</p>
+        {(queuedTarget || next) && <p data-resolution-queued-next="" className="text-muted-foreground">{t("autopilot.resolve.live.queuedNext", { target: targetText((queuedTarget ?? next!).target, t) })}</p>}
       </header>
       {job.state === "running" && (
         <div role="status" aria-live="polite" className="flex items-center gap-2 font-medium">
@@ -123,12 +181,19 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
       <ul aria-label={t("autopilot.resolve.live.drafts", { count: rows.length })} className="max-h-80 space-y-1 overflow-y-auto">
         {rows.map((row: ResolveProposalRow) => {
           const Icon = row.state === "running" ? Loader2 : row.outcome ? OUTCOME_ICON[row.outcome] : Circle;
-          const label = row.outcome ? t(`autopilot.resolve.outcome.${row.outcome}`) : t(`autopilot.resolve.live.row.${row.state}`);
-          return <li key={row.id} className={cn("rounded-md border p-2", row.state === "running" && "border-primary bg-primary/5")}>
-            <button type="button" className="flex min-h-11 w-full items-start gap-2 text-left [@media(pointer:fine)]:min-h-6" disabled={!navigate} onClick={() => scrollToDraftCandidate(row.id)}>
+          const result = resultById.get(row.id);
+          const blocked = Boolean(result && resolutionNeedsAuthor(result));
+          const rowPhase = row.state === "running" ? "active" : blocked ? "blocked" : row.id === next?.id && !current ? "ready-next" : "queued";
+          const label = blocked ? t("autopilot.resolve.live.phase.blocked") : row.outcome ? t(`autopilot.resolve.outcome.${row.outcome}`) : rowPhase === "ready-next" ? t("autopilot.resolve.live.phase.readyNext") : t(`autopilot.resolve.live.row.${row.state}`);
+          return <li key={row.id} data-resolution-row-state={rowPhase} className={cn("rounded-md border p-2", row.state === "running" && "border-primary bg-primary/5", blocked && "border-amber-600/50 bg-amber-500/10")}>
+            <button type="button" className="flex min-h-11 w-full items-start gap-2 text-left [@media(pointer:fine)]:min-h-6" disabled={!navigate} onClick={() => navigateTo(row.id)}>
               <Icon className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", row.state === "running" && "motion-safe:animate-spin")} aria-hidden="true" />
               <span className="min-w-0"><span className="block break-words font-medium">{targetText(row.target, t)}</span><span className="block text-muted-foreground">{label}{row.step ? ` · ${t(`autopilot.resolve.live.step.${row.step}`)}` : ""}</span></span>
             </button>
+            {blocked && (onDecideAnyway || onGoNext) && <div className="mt-2 flex flex-wrap gap-2">
+              {onDecideAnyway && <Button type="button" size="sm" data-resolution-decide-anyway={row.id} disabled={decisionBusy || job.state === "running"} onClick={() => onDecideAnyway(row.id)}><GitMerge aria-hidden="true" />{t("compare.director.decideAnyway")}</Button>}
+              {onGoNext && <Button type="button" size="sm" variant="outline" data-resolution-go-next={row.id} disabled={decisionBusy} onClick={() => onGoNext(row.id)}>{t("compare.director.goNext")}<ChevronRight aria-hidden="true" /></Button>}
+            </div>}
           </li>;
         })}
       </ul>
@@ -139,13 +204,13 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
   );
 }
 
-export function ResolutionProgressResponsive({ bookId, job, navigate }: { bookId: string; job: ResolveProposalsStatus; navigate?: boolean }) {
+export function ResolutionProgressResponsive(props: ResolutionProgressProps) {
   const { t } = useTranslation();
   return <>
     <details className="rounded-xl border bg-card p-3 lg:hidden" data-resolution-drawer>
-      <summary className="flex min-h-11 cursor-pointer items-center justify-between text-xs font-medium"><span>{t("autopilot.resolve.live.title")}</span><span className="text-muted-foreground">{job.completed ?? 0}/{job.rows?.length ?? job.progress?.total ?? 0}</span></summary>
-      <ResolutionProgressPanel bookId={bookId} job={job} navigate={navigate} compact />
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between text-xs font-medium"><span>{t("autopilot.resolve.live.title")}</span><span className="text-muted-foreground">{props.job.completed ?? 0}/{props.job.rows?.length ?? props.job.progress?.total ?? 0}</span></summary>
+      <ResolutionProgressPanel {...props} compact />
     </details>
-    <aside className="sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto lg:block" data-resolution-sidebar><ResolutionProgressPanel bookId={bookId} job={job} navigate={navigate} /></aside>
+    <aside className="sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto lg:block" data-resolution-sidebar><ResolutionProgressPanel {...props} /></aside>
   </>;
 }

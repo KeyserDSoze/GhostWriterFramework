@@ -233,6 +233,39 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   });
 }
 
+test("a phone shows a persistent GitHub-disconnected warning and reconnect action before local editing", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockNetwork(page, { owner: "ada", repo: "glass-harbor", branch: "main", conflicts: false });
+  await seed(page, {
+    repositoryId: `${ACCOUNT_IDENTITY}::ada/glass-harbor#main`,
+    owner: "ada",
+    repo: "glass-harbor",
+    branch: "main",
+    conflicts: false,
+    book: { id: BOOK_ID, owner: "ada", repo: "glass-harbor", name: "The Glass Harbor", tokenIndex: null, activeBranch: "main", addedAt: "2024-01-01T00:00:00.000Z" },
+  });
+  await page.goto(`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`);
+  await expect(page.getByRole("button", { name: "Edit paragraph" })).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => {
+    for (const key of Object.keys(sessionStorage)) if (key.includes("narrarium-settings-credentials")) sessionStorage.removeItem(key);
+  });
+  await page.route("https://api.github.com/**", (route) => route.fulfill({ status: 401, json: { message: "Bad credentials" } }));
+  await page.reload();
+  const update = page.getByRole("dialog", { name: "New version available" });
+  if (await update.isVisible()) await update.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Edit paragraph" })).toBeVisible({ timeout: 30_000 });
+
+  const banner = page.locator('[data-repository-sync-banner="no-credential"]');
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText("GitHub is disconnected on this device");
+  const reconnect = banner.getByRole("link", { name: "Connect GitHub" });
+  await expect(reconnect).toBeVisible();
+  const box = await reconnect.boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  expect(await banner.evaluate((element) => element.getBoundingClientRect().width <= window.innerWidth)).toBe(true);
+});
+
 test("a book made on this device and then put on GitHub shows the status of its copy, never that there is no copy", async ({ page }) => {
   test.setTimeout(90_000);
   const localRepositoryId = "0f6f1a52-3c5e-4a43-9f53-2f0a7e2b9c11";

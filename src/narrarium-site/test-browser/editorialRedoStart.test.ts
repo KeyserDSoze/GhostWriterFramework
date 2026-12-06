@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { builtinReaderPersonas, builtinTeamProfiles, readEditorialRun, resolveEditorialConfig, runStatePath, type EditorialRunRequest } from "narrarium-engine";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
 
-const mocks = vi.hoisted(() => ({ store: null as unknown, runtime: { start: null as unknown, describeError: null as unknown } as { start: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn> } }));
+const mocks = vi.hoisted(() => ({ store: null as unknown, runtime: { start: null as unknown, describeError: null as unknown, assertEditorialStartReady: null as unknown } as { start: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn>; assertEditorialStartReady: ReturnType<typeof vi.fn> } }));
 vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.runtime }));
 vi.mock("@/autopilot/browserStore", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/autopilot/browserStore")>()), createBrowserBookStore: () => mocks.store }));
 
@@ -29,6 +29,7 @@ beforeEach(() => {
   mocks.store = store;
   mocks.runtime.start = vi.fn(async () => undefined);
   mocks.runtime.describeError = vi.fn((error: unknown) => (error instanceof Error ? error.message : String(error)));
+  mocks.runtime.assertEditorialStartReady = vi.fn(async () => undefined);
 });
 
 const runIdsIn = () => [...store.files.keys()].filter((path) => /^editorial\/runs\/[^/]+\/run\.json$/.test(path)).map((path) => /runs\/([^/]+)\//.exec(path)![1]);
@@ -41,7 +42,7 @@ describe("starting the runs of a quick loop", () => {
     expect(started.runIds).toHaveLength(3);
     expect(runIdsIn().sort()).toEqual([...started.runIds].sort());
     expect(mocks.runtime.start).toHaveBeenCalledTimes(1);
-    expect(mocks.runtime.start).toHaveBeenCalledWith(BOOK.id, { editorial: { runs: started.runIds } });
+    expect(mocks.runtime.start).toHaveBeenCalledWith(BOOK.id, { editorial: { runs: started.runIds } }, { signal: expect.any(AbortSignal) });
     const scopes = started.runIds.map((runId) => readEditorialRun(store.files.get(runStatePath(runId))!, runStatePath(runId)).config.scope.ref);
     expect(scopes).toEqual(["chapter:1", "chapter:2", "chapter:3"]);
   });
@@ -62,6 +63,23 @@ describe("starting the runs of a quick loop", () => {
     expect(started.runIds).toHaveLength(2);
     expect(started.error).toEqual({ kind: "refused", detail: "The autopilot is busy." });
     expect(runIdsIn()).toHaveLength(2);
+  });
+
+  it("checks a personal server before writing any batch, so an old server leaves no saved runs", async () => {
+    mocks.runtime.assertEditorialStartReady = vi.fn(async () => { throw new Error("Update the personal server first."); });
+    const started = await startEditorialRuns({ book: BOOK, branch: "main", requests: requests(3) });
+    expect(started).toEqual({ runIds: [], problems: [], error: { kind: "failed", detail: "Update the personal server first." } });
+    expect(runIdsIn()).toEqual([]);
+    expect(mocks.runtime.start).not.toHaveBeenCalled();
+  });
+
+  it("times out with actionable state after saving all runs, and does not start the batch twice", async () => {
+    mocks.runtime.start = vi.fn(async (_bookId, _options, control: { signal: AbortSignal }) => new Promise<never>((_resolve, reject) => control.signal.addEventListener("abort", () => reject(control.signal.reason), { once: true })));
+    const started = await startEditorialRuns({ book: BOOK, branch: "main", requests: requests(3), timeoutMs: 10 });
+    expect(started.runIds).toHaveLength(3);
+    expect(started.error).toEqual({ kind: "timeout" });
+    expect(mocks.runtime.start).toHaveBeenCalledTimes(1);
+    expect(runIdsIn()).toHaveLength(3);
   });
 
   it("does nothing for no request", async () => {

@@ -3,7 +3,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newEditorialRunState, resolveEditorialConfig, runStatePath, serializeEditorialRun, stopRun, type EditorialRunState } from "narrarium-engine";
 
-vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => ({ start: vi.fn(async () => undefined), describeError: vi.fn((error: unknown) => String(error)), refresh: vi.fn(async () => null) }) }));
+vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => ({ start: vi.fn(async () => undefined), assertEditorialStartReady: vi.fn(async () => undefined), describeError: vi.fn((error: unknown) => String(error)), refresh: vi.fn(async () => null) }) }));
 
 import i18n from "@/i18n";
 import "@/i18n/editorial";

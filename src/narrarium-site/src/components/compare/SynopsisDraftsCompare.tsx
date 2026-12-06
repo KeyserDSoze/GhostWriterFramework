@@ -79,6 +79,7 @@ export interface SynopsisDraftsCompareProps {
 
 const FILTER = { all: "compare.filter.all", toChoose: "compare.filter.toChoose", previous: "compare.filter.previous", adopted: "compare.filter.adopted", kept: "compare.filter.kept", stale: "compare.filter.stale" } as const;
 const DIRECTOR_CHOICE = { current: "compare.director.choice.current", draft: "compare.director.choice.draft", needs_author: "compare.director.choice.needs_author" } as const;
+const DECIDED_OUTCOMES = new Set<CardOutcome["kind"]>(["kept", "directorKept", "used", "directorUsed"]);
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   if (!(key in record)) return record;
@@ -117,6 +118,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const [plan, setPlan] = useState<BulkPlan | null>(null);
   const [results, setResults] = useState<BulkResult[] | null>(null);
   const sequence = useRef(0);
+  const revealTimer = useRef<number | undefined>(undefined);
   const directorsRef = useRef(directors);
   directorsRef.current = directors;
   // The universal comparison (merge, regenerate, ask the readers): what each draft is doing now, and what the readers said of it.
@@ -175,8 +177,11 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     }
   }, [resolutionJob?.state, load]);
 
-  // A reading that ends after the panel is gone changes nothing (it would only set the state of a panel that is not there).
-  useEffect(() => () => { sequence.current += 1; }, []);
+  // A reading or queued scroll that ends after the panel is gone changes nothing.
+  useEffect(() => () => {
+    sequence.current += 1;
+    if (revealTimer.current !== undefined) window.clearTimeout(revealTimer.current);
+  }, []);
 
   const counts = useMemo(() => filterCounts(view?.items ?? []), [view]);
   const pendingSummary = useMemo(() => pendingCounts(view?.items ?? []), [view]);
@@ -210,9 +215,27 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const where = (item: SynopsisDraftItem) => synopsisWhere(item.candidate);
   const lockTexts = (locks: readonly DecisionConflict[]) => locks.map((conflict) => decisionConflictText(conflict, i18n.language)).join(" ");
 
+  const revealItem = (item: SynopsisDraftItem) => {
+    setDraftChoices((previous) => ({ ...previous, [item.group]: item.candidate.id }));
+    setFilter("all");
+    setShowDrafts(true);
+    if (revealTimer.current !== undefined) window.clearTimeout(revealTimer.current);
+    // State changes and expensive book reloads finish before the browser is asked to move. A newer request replaces this one.
+    revealTimer.current = window.setTimeout(() => {
+      revealTimer.current = undefined;
+      [...document.querySelectorAll<HTMLElement>("[data-draft-candidate]")]
+        .find((node) => node.dataset.draftCandidate === item.candidate.id)
+        ?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+    }, 0);
+  };
+
   const settle = async (candidateId: string, outcome: CardOutcome, wrote: boolean) => {
     setOutcomes((previous) => ({ ...previous, [candidateId]: outcome }));
-    await load();
+    const fresh = await load();
+    if (DECIDED_OUTCOMES.has(outcome.kind) && fresh) {
+      const next = pendingReviewDrafts(fresh.items).find((item) => item.candidate.id !== candidateId);
+      if (next) revealItem(next);
+    }
     if (wrote) onChanged?.();
   };
 
@@ -615,15 +638,27 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     else next.delete(candidateId);
     return next;
   });
-  const revealCandidate = (item: SynopsisDraftItem) => {
-    setDraftChoices((previous) => ({ ...previous, [item.group]: item.candidate.id }));
-    setFilter("all");
-    setShowDrafts(true);
-    window.setTimeout(() => {
-      [...document.querySelectorAll<HTMLElement>("[data-draft-candidate]")]
-        .find((node) => node.dataset.draftCandidate === item.candidate.id)
-        ?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
-    }, 0);
+  const revealCandidate = (item: SynopsisDraftItem) => revealItem(item);
+  const itemFor = (candidateId: string) => view?.items.find((item) => item.candidate.id === candidateId) ?? null;
+  const nextPendingAfter = (candidateId: string): SynopsisDraftItem | null => {
+    const ordered = view?.items.filter((item) => isReviewDraft(item) && item.state === "pending") ?? [];
+    if (ordered.length < 2) return null;
+    const at = ordered.findIndex((item) => item.candidate.id === candidateId);
+    return ordered[at + 1] ?? ordered[0] ?? null;
+  };
+  const decideAnyway = (item: SynopsisDraftItem) => {
+    const a = mergeWithOf(item, []).find((option) => option.ref.kind === "current")?.ref ?? { kind: "current" as const };
+    merge(item, { a, prompt: "", mode: "creative", brainstormer: false });
+  };
+  const resolutionPanelProps = {
+    bookId: book.id,
+    job: resolutionJob!,
+    navigate: true,
+    deciding: busy !== null || Object.values(directors).some((state) => state.status === "asking" || state.status === "ready"),
+    decisionBusy: busy !== null || Object.keys(versionBusy).length > 0,
+    onNavigate: (candidateId: string) => { const item = itemFor(candidateId); if (item) revealCandidate(item); },
+    onDecideAnyway: (candidateId: string) => { const item = itemFor(candidateId); if (item) decideAnyway(item); },
+    onGoNext: (candidateId: string) => { const nextItem = nextPendingAfter(candidateId); if (nextItem) revealCandidate(nextItem); },
   };
 
   return (
@@ -632,7 +667,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         <GitCompareArrows className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t("compare.synopsis.title")}
       </h2>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("compare.synopsis.intro")}</p>
-      {resolutionJob && <div className="lg:hidden"><ResolutionProgressResponsive bookId={book.id} job={resolutionJob} navigate /></div>}
+      {resolutionJob && <div className="lg:hidden"><ResolutionProgressResponsive {...resolutionPanelProps} /></div>}
       <div className={resolutionJob ? "min-w-0 space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4 lg:space-y-0" : "min-w-0 space-y-3"}>
       <div className="min-w-0 space-y-3">
       {redoJob && (
@@ -766,7 +801,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
                   )}
                   {showDrafts && item ? (
                     <ul className="space-y-3">
-                      <SynopsisDraftCard key={item.candidate.id} item={item} siblings={all.filter((other) => other.candidate.id !== item.candidate.id)} label={labelOf(item)} decisionsReadable={view.decisions.readable} selected={selected.has(item.candidate.id)} onSelect={(on) => select(item.candidate.id, on)} busy={busy !== null} working={busy === item.candidate.id} outcome={outcomes[item.candidate.id] ?? null} director={directors[item.candidate.id] ?? null} versionsHref={versionsHref ?? `/app/books/${encodeURIComponent(book.id)}/planning/studio`} onKeep={() => void keep(item)} onUse={(approved) => void adopt(item, approved)} onDirector={() => director(item)} onApplyDirector={(approved) => applyDirector(item, approved)} onCloseDirector={() => setDirectors((previous) => without(previous, item.candidate.id))} onCombine={(version) => combine(item, version)} onAgain={() => void again(item)} onMerge={(ask) => merge(item, ask)} onRegenerate={(prompt) => regenerate(item, prompt)} onReaders={() => askReaders(item)} onRedo={() => void openRedo([item])} mergeWith={mergeWithOf(item, all.filter((other) => other.candidate.id !== item.candidate.id))} versionBusy={versionBusy[item.candidate.id] ?? null} progress={progress[item.candidate.id] ?? null} readers={readers[item.candidate.id] ?? null} pending={pendingOf(item)} continuing={continuing} onContinue={(operation) => continueOne(item, operation)} onReload={() => { setOutcomes((previous) => without(previous, item.candidate.id)); void load(); }} />
+                      <SynopsisDraftCard key={item.candidate.id} item={item} siblings={all.filter((other) => other.candidate.id !== item.candidate.id)} label={labelOf(item)} decisionsReadable={view.decisions.readable} selected={selected.has(item.candidate.id)} onSelect={(on) => select(item.candidate.id, on)} busy={busy !== null} working={busy === item.candidate.id} outcome={outcomes[item.candidate.id] ?? null} director={directors[item.candidate.id] ?? null} versionsHref={versionsHref ?? `/app/books/${encodeURIComponent(book.id)}/planning/studio`} onKeep={() => void keep(item)} onUse={(approved) => void adopt(item, approved)} onDirector={() => director(item)} onApplyDirector={(approved) => applyDirector(item, approved)} onCloseDirector={() => setDirectors((previous) => without(previous, item.candidate.id))} onDecideDirectorAnyway={() => decideAnyway(item)} onDirectorGoNext={nextPendingAfter(item.candidate.id) ? () => { const next = nextPendingAfter(item.candidate.id); if (next) revealCandidate(next); } : undefined} onCombine={(version) => combine(item, version)} onAgain={() => void again(item)} onMerge={(ask) => merge(item, ask)} onRegenerate={(prompt) => regenerate(item, prompt)} onReaders={() => askReaders(item)} onRedo={() => void openRedo([item])} mergeWith={mergeWithOf(item, all.filter((other) => other.candidate.id !== item.candidate.id))} versionBusy={versionBusy[item.candidate.id] ?? null} progress={progress[item.candidate.id] ?? null} readers={readers[item.candidate.id] ?? null} pending={pendingOf(item)} continuing={continuing} onContinue={(operation) => continueOne(item, operation)} onReload={() => { setOutcomes((previous) => without(previous, item.candidate.id)); void load(); }} />
                     </ul>
                   ) : showPrevious && previous ? (
                     <SideBySide kind="draft" left={{ version: "previous", label: t("compare.version.previous"), children: <VersionBody version={draftVersion(previous)} empty={t("compare.version.emptyText")} /> }} right={{ version: "active", label: t("compare.version.active"), children: <VersionBody version={activeVersion(active!)} empty={t("compare.version.noEntry")} /> }} />
@@ -788,7 +823,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         </>
       )}
       </div>
-      {resolutionJob && <div className="hidden lg:block"><ResolutionProgressResponsive bookId={book.id} job={resolutionJob} navigate /></div>}
+      {resolutionJob && <div className="hidden lg:block"><ResolutionProgressResponsive {...resolutionPanelProps} /></div>}
       </div>
     </section>
   );

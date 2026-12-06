@@ -22,7 +22,7 @@ export const SERVER_PACKAGE_NAME = "narrarium-server";
  * can do; an older one is asked to update, once, and nothing runs on it until it is (`serverUpdateRequired`). Raised with the release of a server whose
  * routes or behaviour the app needs.
  */
-export const MIN_SERVER_VERSION = "0.1.49";
+export const MIN_SERVER_VERSION = "0.1.59";
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 

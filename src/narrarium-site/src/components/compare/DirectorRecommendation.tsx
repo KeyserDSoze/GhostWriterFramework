@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Clapperboard, Loader2, RotateCcw } from "lucide-react";
+import { AlertTriangle, ChevronRight, Clapperboard, GitMerge, Loader2, RotateCcw } from "lucide-react";
 import "@/i18n/compare";
 import { Button } from "@/components/ui/button";
 import type { DirectorAsk } from "@/compare/directorChoice";
@@ -29,6 +29,10 @@ export interface DirectorRecommendationProps {
   onApply: () => void;
   onRetry: () => void;
   onClose: () => void;
+  /** The Director could not choose: ask it to make one version from the two. */
+  onDecideAnyway?: () => void;
+  /** Leave this blocked choice and inspect the next draft. */
+  onGoNext?: () => void;
   words?: DirectorWords;
 }
 
@@ -51,7 +55,7 @@ function Items({ label, items }: { label: string; items: readonly string[] }) {
  * weaknesses of each, the risks and the passages it quotes. Nothing is applied until the author clicks «Apply the Director's choice»; a reply that cannot
  * be used, or a call that failed, says so and offers to ask again.
  */
-export function DirectorRecommendation({ state, applying, blocked, onApply, onRetry, onClose, words }: DirectorRecommendationProps) {
+export function DirectorRecommendation({ state, applying, blocked, onApply, onRetry, onClose, onDecideAnyway, onGoNext, words }: DirectorRecommendationProps) {
   const { t } = useTranslation();
   const id = useId();
   const focusRef = useRef<HTMLParagraphElement | null>(null);
@@ -120,7 +124,13 @@ export function DirectorRecommendation({ state, applying, blocked, onApply, onRe
       )}
       <p className="text-xs text-muted-foreground">{t("compare.director.blind")}</p>
       {choice.choice === "needs_author" ? (
-        <p data-director-needs-author="" className="text-sm font-medium">{t("compare.director.needsAuthor")}</p>
+        <div className="space-y-2">
+          <p data-director-needs-author="" className="text-sm font-medium">{t("compare.director.needsAuthor")}</p>
+          {(onDecideAnyway || onGoNext) && <div className="flex flex-wrap gap-2">
+            {onDecideAnyway && <Button type="button" size="sm" data-director-decide-anyway="" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying} onClick={onDecideAnyway}><GitMerge aria-hidden="true" />{t("compare.director.decideAnyway")}</Button>}
+            {onGoNext && <Button type="button" size="sm" variant="outline" data-director-go-next="" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying} onClick={onGoNext}>{t("compare.director.goNext")}<ChevronRight aria-hidden="true" /></Button>}
+          </div>}
+        </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" data-director-apply="" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying || Boolean(reason)} aria-describedby={reason ? `${id}-blocked` : undefined} onClick={onApply}>

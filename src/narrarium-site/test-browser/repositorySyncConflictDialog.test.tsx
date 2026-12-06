@@ -35,8 +35,11 @@ const RESULT: SyncResult = { pulled: 0, keptLocal: 3, committed: 3, pushed: 3, u
 function renderDialog(onApply: (resolutions: Record<string, RepositorySyncConflictResolution>, control: ConflictApplyControl) => Promise<ConflictApplyOutcome>, conflicts = CONFLICTS) {
   const onClose = vi.fn();
   const onReload = vi.fn();
-  const view = render(<RepositorySyncConflictDialog conflicts={conflicts} onApply={onApply} onClose={onClose} onReload={onReload} />);
-  return { ...view, onClose, onReload, dialog: () => screen.getByRole("dialog") };
+  const onUseGitHub = vi.fn(async (): Promise<{ kind: "done"; reload: boolean }> => ({ kind: "done", reload: true }));
+  const onUseLocal = vi.fn(async (): Promise<{ kind: "done"; reload: boolean }> => ({ kind: "done", reload: false }));
+  const onAskAi = vi.fn();
+  const view = render(<RepositorySyncConflictDialog conflicts={conflicts} targetLabel="octo/book#main" onApply={onApply} onUseGitHub={onUseGitHub} onUseLocal={onUseLocal} onAskAi={onAskAi} onClose={onClose} onReload={onReload} />);
+  return { ...view, onClose, onReload, onUseGitHub, onUseLocal, onAskAi, dialog: () => screen.getByRole("dialog") };
 }
 
 const radio = (choice: "local" | "remote", path: string) => screen.getByRole("radio", { name: t(choice === "local" ? "repositoryConflicts.choice.localFor" : "repositoryConflicts.choice.remoteFor", { path }) });
@@ -64,6 +67,31 @@ test("lists every file with its two versions to keep, and applies only when each
 
   await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
   expect(onApply.mock.calls[0][0]).toEqual({ "autopilot/activity.json": "local", "autopilot/state.json": "remote", "evaluations/director/book.md": "local" });
+});
+
+test("offers safe whole-book recovery paths, explicit local overwrite confirmation, and optional AI help", async () => {
+  const { onUseGitHub, onUseLocal, onAskAi } = renderDialog(vi.fn());
+
+  fireEvent.click(screen.getByRole("button", { name: t("repositoryConflicts.recovery.useGitHub") }));
+  expect(onUseGitHub).not.toHaveBeenCalled();
+  expect(screen.getByText(t("repositoryConflicts.recovery.gitHubConfirmText"))).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: t("repositoryConflicts.recovery.confirmGitHub") }));
+  await waitFor(() => expect(onUseGitHub).toHaveBeenCalledTimes(1));
+
+  cleanup();
+  const local = renderDialog(vi.fn());
+  fireEvent.click(screen.getByRole("button", { name: t("repositoryConflicts.recovery.useLocal") }));
+  const confirm = screen.getByRole("checkbox", { name: t("repositoryConflicts.recovery.localConfirmLabel", { target: "octo/book#main" }) });
+  expect(local.onUseLocal).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: t("repositoryConflicts.recovery.confirmLocal") })).toBeDisabled();
+  fireEvent.click(confirm);
+  fireEvent.click(screen.getByRole("button", { name: t("repositoryConflicts.recovery.confirmLocal") }));
+  await waitFor(() => expect(local.onUseLocal).toHaveBeenCalledTimes(1));
+
+  cleanup();
+  const ai = renderDialog(vi.fn());
+  fireEvent.click(screen.getByRole("button", { name: t("repositoryConflicts.recovery.askAi") }));
+  expect(ai.onAskAi).toHaveBeenCalledTimes(1);
 });
 
 test("one choice for every file, and the window closes from Cancel or Escape while nothing runs", () => {
@@ -218,7 +246,7 @@ test("a list replaced while choosing starts again with no choice, and says why",
   fireEvent.click(applyButton());
   await screen.findByText(t("repositoryConflicts.notice.stale"));
   const replaced = [conflict("autopilot/state.json", "{\n  \"version\": 410\n}\n", "{\n  \"version\": 413\n}\n")];
-  view.rerender(<RepositorySyncConflictDialog conflicts={replaced} onApply={onApply} onClose={view.onClose} onReload={view.onReload} />);
+  view.rerender(<RepositorySyncConflictDialog conflicts={replaced} targetLabel="octo/book#main" onApply={onApply} onUseGitHub={view.onUseGitHub} onUseLocal={view.onUseLocal} onAskAi={view.onAskAi} onClose={view.onClose} onReload={view.onReload} />);
   await waitFor(() => expect(radio("local", "autopilot/state.json")).not.toBeChecked());
   expect(screen.queryByText("autopilot/activity.json")).toBeNull();
   expect(screen.getByText(t("repositoryConflicts.notice.stale"))).toBeInTheDocument();

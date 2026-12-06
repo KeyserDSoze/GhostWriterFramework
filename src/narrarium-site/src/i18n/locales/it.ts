@@ -62,6 +62,8 @@ const it = {
     syncUnpublished_one: "{{count}} tua modifica è ancora solo su questo dispositivo: la pubblica il prossimo sync.",
     syncUnpublished_other: "{{count}} tue modifiche sono ancora solo su questo dispositivo: le pubblica il prossimo sync.",
     conflictContextChanged: "Il libro, branch o account selezionato è cambiato. Riapri il sync dal repository corretto.",
+    conflictBanner: "Il sync con GitHub richiede attenzione: {{count}} file sono cambiati sia su questo dispositivo sia su GitHub. Niente è stato sovrascritto.",
+    openConflictResolver: "Risolvi i conflitti",
     viewStatus: "Visualizza stato",
     viewChangedFiles: "Vedi file modificati",
     clean: "Pulito",
@@ -1174,10 +1176,17 @@ const it = {
     title: "Server personale",
     description: "Fai girare autopilot e direttore sul tuo computer, anche a browser chiuso.",
     updateRequired: {
+      version: "Server personale {{version}}",
       text: "Il tuo server personale è alla versione {{version}}: Narrarium richiede la {{required}} o successiva — aggiornalo. Fino ad allora non vi si avvia nulla (l'autopilot, i giri editoriali); questo browser può ancora eseguirli.",
       textUnknown: "Il tuo server personale non dice quale versione sia: Narrarium richiede la {{required}} o successiva — aggiornalo. Fino ad allora non vi si avvia nulla (l'autopilot, i giri editoriali); questo browser può ancora eseguirli.",
-      open: "Aggiornalo in Impostazioni › Server personale",
+      open: "Impostazioni del server personale",
       below: "Aggiornalo da «Versione e aggiornamenti» qui sotto, oppure riavvialo con npx narrarium-server.",
+      update: "Controlla e aggiorna il server",
+      updateTo: "Aggiorna il server alla {{version}}",
+      updating: "Aggiorno il server…",
+      retry: "Controlla e riprova l'aggiornamento",
+      stopWaiting: "Smetti di aspettare",
+      timeout: "Il server non è ripartito sulla {{version}} entro il limite. Controllalo, poi riprova.",
     },
   }
 };

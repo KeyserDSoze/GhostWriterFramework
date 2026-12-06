@@ -239,8 +239,8 @@ export class NarrariumServerClient {
    * Start or resume the autopilot: `POST …/autopilot/start`, with the request as it is given (the brief, the options, the `limits` of this run, `force`, the editorial
    * runs to drive, the acknowledgement of a planning gate, the continuation of a quality review). What the server refuses comes back as a `ServerRequestError`.
    */
-  startAutopilot(bookId: string, options: StartOptions & { force?: boolean } = {}): Promise<AutopilotSnapshot> {
-    return this.request("POST", bookRoute(bookId, "/autopilot/start"), options, { timeoutMs: 300_000 });
+  startAutopilot(bookId: string, options: StartOptions & { force?: boolean } = {}, signal?: AbortSignal): Promise<AutopilotSnapshot> {
+    return this.request("POST", bookRoute(bookId, "/autopilot/start"), options, { timeoutMs: 300_000, ...(signal ? { signal } : {}) });
   }
 
   /** Ask the Director (or the Director and the Brainstormer) to resolve the drafts of the Synopsis that wait: `POST …/autopilot/resolve`, answers at once with the status; `409 busy` while a run is active. */

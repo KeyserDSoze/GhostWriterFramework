@@ -56,6 +56,9 @@ export interface SynopsisDraftCardProps {
   onDirector: () => void;
   onApplyDirector: (approved: boolean) => void;
   onCloseDirector: () => void;
+  /** The Director left the choice to the author: make a creative merge of the two, or inspect the next draft. */
+  onDecideDirectorAnyway?: () => void;
+  onDirectorGoNext?: () => void;
   onCombine: (version: CombinedVersion) => Promise<boolean>;
   onAgain: () => void;
   onReload: () => void;
@@ -406,6 +409,8 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
           onApply={applyDirector}
           onRetry={props.onDirector}
           onClose={props.onCloseDirector}
+          onDecideAnyway={props.onDecideDirectorAnyway}
+          onGoNext={props.onDirectorGoNext}
         />
       )}
 

@@ -45,6 +45,7 @@ import { UpdatePromptRuns } from "@/components/layout/UpdatePromptRuns";
 import { useAutoResume } from "@/autopilot/useAutoResume";
 import { usePlanningContinuationStore } from "@/autopilot/planningContinuationStore";
 import { useQualityReviewStore } from "@/autopilot/qualityReviewStore";
+import { RepositorySyncBanner } from "@/components/layout/RepositorySyncBanner";
 
 const AssistantPanel = lazy(() =>
   withAutopilotTranslations(() => import("@/components/assistant/AssistantPanel"))().then((module) => ({ default: module.AssistantPanel })),
@@ -224,6 +225,7 @@ export function Shell() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar onOpenMobileNav={navDrawer.show} />
+        <RepositorySyncBanner />
         {offlineConflict && <div className="border-b border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"><div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2"><span className="mr-auto">{t("settings.offlineConflict", { fields: offlineConflict.changedKeys.join(", ") })}</span><Button size="sm" variant="destructive" onClick={() => void resolveOfflineConflict("local")}>{t("settings.keepOfflineChanges")}</Button><Button size="sm" variant="outline" onClick={() => void resolveOfflineConflict("cloud")}>{t("settings.useCloudSettings")}</Button></div></div>}
         {/* relative: what a page positions in it without a box of its own (its hidden texts for screen readers) is placed and clipped here, not by the
             document, which would otherwise grow taller than the window and lift the whole app when <main> is scrolled to its end or to an anchor. */}

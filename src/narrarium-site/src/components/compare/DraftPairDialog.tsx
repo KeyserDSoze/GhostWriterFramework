@@ -226,11 +226,14 @@ export default function DraftPairDialog({ open, onOpenChange, source, host, lang
     if (!failed && DECIDING.has(result.kind) && fresh) {
       const next = nextUndecided(fresh, chapter.key);
       if (next) {
-        moved.current = true;
+        // The decision is committed and read back first. Navigation is queued so focus/scroll cannot race the render that removed the old card.
         setNotice(`${outcomeText(result)} ${t("compare.pair.step.moved", { from: chapter.label, to: next.label })}`);
-        setKey(next.key);
-        running.current = false;
-        setBusy(null);
+        window.setTimeout(() => {
+          moved.current = true;
+          setKey(next.key);
+          running.current = false;
+          setBusy(null);
+        }, 0);
         return;
       }
     }
@@ -554,6 +557,11 @@ export default function DraftPairDialog({ open, onOpenChange, source, host, lang
               onApply={applyDirector}
               onRetry={() => void askDirector()}
               onClose={() => setDirectors((previous) => { const next = { ...previous }; delete next[pairKey]; return next; })}
+              onDecideAnyway={() => merge({ a: refs.a, prompt: "", mode: "creative", brainstormer: false })}
+              onGoNext={(() => {
+                const next = nextUndecided(view, chapter.key);
+                return next ? () => go(next.key) : undefined;
+              })()}
             />
           )}
           {readers[pairKey] && <VersionReadersPanel record={readers[pairKey]} />}

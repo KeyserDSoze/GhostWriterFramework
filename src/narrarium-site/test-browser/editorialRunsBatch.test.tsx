@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OUTLINE_BOOK_FILE, outlineChapterPath, runStatePath, serializeOutlineBook, serializeOutlineChapter, type OutlineChapterEntry } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({
-  runtime: null as unknown as { start: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> },
+  runtime: null as unknown as { start: ReturnType<typeof vi.fn>; assertEditorialStartReady: ReturnType<typeof vi.fn>; describeError: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> },
 }));
 vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.runtime }));
 
@@ -55,6 +55,7 @@ beforeEach(async () => {
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   mocks.runtime = {
     start: vi.fn(async () => undefined),
+    assertEditorialStartReady: vi.fn(async () => undefined),
     describeError: vi.fn((error: unknown) => (error instanceof Error ? error.message : String(error))),
     refresh: vi.fn(async () => null),
   };
