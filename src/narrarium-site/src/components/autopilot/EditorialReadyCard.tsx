@@ -1,11 +1,11 @@
-import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
+import { Suspense, lazy, useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Clapperboard, Loader2 } from "lucide-react";
+import { BookOpen, Clapperboard } from "lucide-react";
 import type { SynopsisResolveBy } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { editorialReady, finishedRounds, ROUNDS_LISTED, studioResultHref, type FinishedRound } from "@/autopilot/editorialRound";
-import { dismissProposalsJob, RESOLVE_BY, RESOLVE_KEY, useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { dismissProposalsJob, RESOLVE_BY, RESOLVE_KEY } from "@/autopilot/proposalsResolution";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
 import { useBookAutopilotView } from "@/autopilot/hooks";
@@ -36,8 +36,8 @@ function leadText(t: Say, rounds: readonly FinishedRound[]): string {
  * The card of an autopilot that stopped on purpose because its editorial runs are over (`editorialReady`). It is the place that says what happens now: which rounds ended and how
  * (their chapters, when the engine said them), then three steps — look at the drafts in the Studio next to the active version, decide them, and the autopilot stays stopped until it is
  * resumed (it does not wait for a check on a step, and nobody decides for the author unless the Director is asked). The main action leads to the drafts in the Studio; asking the Director,
- * or the Director and the Brainstormer, is the alternative, and opens the dialog that explains what it does and never does. A job that goes on is said under the buttons, with the way
- * back to the dialog, and a job that ended while the dialog was closed has its result waiting there. Nothing is resumed by itself.
+ * or the Director and the Brainstormer, is the alternative, and opens the dialog that explains what it does and never does. Where a job is, and the way to stop it, is the card of the job
+ * (`ResolutionJobCard`), next to this one: it is not said twice. Nothing is resumed by itself.
  */
 export function EditorialReadyCard({ bookId }: { bookId: string }) {
   const { t } = useTranslation();
@@ -46,17 +46,9 @@ export function EditorialReadyCard({ bookId }: { bookId: string }) {
   const alternativeHintId = useId();
   const view = useBookAutopilotView(bookId);
   const control = useAutopilotControl(bookId);
-  const { busy, operation, commands } = useAutopilotActions(bookId);
-  const job = useProposalsResolution((store) => store.jobs[bookId]);
+  const { busy, operation } = useAutopilotActions(bookId);
   const [dialog, setDialog] = useState<SynopsisResolveBy | null>(null);
   const ready = !control.running && editorialReady(view.snapshot?.state, control.status);
-  const read = useRef(commands.readResolveProposals);
-  read.current = commands.readResolveProposals;
-
-  // A job of the personal server that goes on, or one that ended while the page was away, is found when the card appears.
-  useEffect(() => {
-    if (ready) void read.current();
-  }, [ready, bookId]);
 
   if (!ready) return null;
   // Another operation holds the book (a start on its way, the job itself): the buttons are there, and wait.
@@ -70,13 +62,6 @@ export function EditorialReadyCard({ bookId }: { bookId: string }) {
     dismissProposalsJob(bookId);
     setDialog(null);
   };
-  const line = job
-    ? job.state === "running"
-      ? job.progress ? t("autopilot.resolve.running", { index: job.progress.index, total: job.progress.total }) : t("autopilot.resolve.runningStart")
-      : job.state === "done" ? t("autopilot.resolve.finished")
-        : job.state === "cancelled" ? t("autopilot.resolve.dialog.cancelled")
-          : t("autopilot.resolve.dialog.failed", { error: job.error ?? "" })
-    : "";
 
   return (
     <section aria-labelledby={titleId} data-editorial-ready className="space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
@@ -110,21 +95,6 @@ export function EditorialReadyCard({ bookId }: { bookId: string }) {
             </Button>
           ))}
         </div>
-      </div>
-      {/* Always there, so that a screen reader hears it appear; it changes at each proposal, not at each step. */}
-      <div role="status" aria-live="polite" className="empty:hidden">
-        {job && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="flex items-center gap-1.5">
-              {job.state === "running" && <Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
-              <span>{t("autopilot.resolve.live.title")}: {line}</span>
-            </span>
-            <span className="text-xs text-muted-foreground">{t("autopilot.resolve.live.operation", { host: job.host ?? "browser" })}{job.adoptMode ? ` · ${t(job.adoptMode === "preapproved" ? "autopilot.resolve.mode.preapprovedShort" : "autopilot.resolve.mode.reviewShort")}` : ""}{job.usage ? ` · ${t("autopilot.resolve.live.usage", { calls: job.usage.calls, tokens: job.usage.tokens ?? 0, cost: job.usage.cost?.toFixed(4) ?? "—" })}` : ""}</span>
-            <Button type="button" size="sm" variant="outline" className={TARGET} onClick={() => setDialog(job.by ?? "director")}>
-              {job.state === "running" ? t("autopilot.resolve.show") : t("autopilot.resolve.showResult")}
-            </Button>
-          </div>
-        )}
       </div>
       {dialog && (
         <Suspense fallback={null}>

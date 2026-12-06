@@ -105,8 +105,10 @@ test("two versions of an entry are merged with a prompt: Director, Ghostwriter, 
 
   await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   const drafts = page.locator("[data-synopsis-drafts]");
-  const showDrafts = drafts.locator("[data-show-drafts]");
-  await expect(showDrafts).toBeChecked({ timeout: 30_000 });
+  // What waits is shown first: the view «To decide» is the one chosen.
+  const pendingView = drafts.locator("[data-drafts-view='pending']");
+  await expect(pendingView).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+  await expect(pendingView).toContainText("1");
   const cards = drafts.locator("[data-drafts-group='1'] [data-draft-candidate]");
   let b = drafts.locator(`li[data-draft-candidate='${DRAFT_ID}']`);
   await expect(b).toBeVisible({ timeout: 30_000 });
@@ -174,8 +176,11 @@ test("two alternatives of a Brainstorming run are merged with a prompt in the de
   const runBefore = await files(`editorial/runs/${runId}/`);
   const synopsisBefore = await files("outline/");
 
-  // The Studio lists the run; its detail compares its alternatives: round 1 (A) and round 2 (B), side by side.
+  // The Studio lists the run — ended, under «Ended runs», closed until the author opens it —; its detail compares its alternatives: round 1 (A) and round 2 (B), side by side.
   await page.goto(`app/books/${BRAINSTORM_BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
+  const endedRuns = page.locator("[data-editorial-runs] [data-editorial-history]");
+  await expect(endedRuns.locator("summary")).toHaveText("Ended runs (1)", { timeout: 30_000 });
+  await endedRuns.locator("summary").click();
   const run = page.locator(`[data-editorial-run='${runId}']`);
   await expect(run).toBeVisible({ timeout: 30_000 });
   await run.getByRole("button", { name: /^Details/ }).click();

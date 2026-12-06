@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Clapperboard, ExternalLink, FileText, ListTree, Loader2, Lock, LockOpen, PenLine, Play, Save, Users, Wand2, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, Clapperboard, ExternalLink, FileText, Hourglass, ListTree, Loader2, MoreHorizontal, PenLine, Play, RotateCcw, Save, Users, Wand2, X } from "lucide-react";
+import { designEntryUnit } from "narrarium-engine";
 import { splitScriptFile } from "narrarium/script";
 import type { ScriptingChapterView, ScriptingSceneView } from "narrarium-engine/script";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
 import { UnitFlagChips, UnitPhaseChip } from "@/components/environment/UnitPhaseChip";
 import { UnitInstructionsPanel } from "@/components/environment/UnitInstructionsPanel";
+import { ConsolidationOutcomes, consolidationOutcomeRows, type ConsolidationOutcomeRow } from "@/components/environment/ConsolidationOutcomes";
 import { GenerateScriptsDialog, type GenerateScriptsAsk } from "@/components/script/GenerateScriptsDialog";
 import { ScriptCompare } from "@/components/script/ScriptCompare";
 import { ScriptEditor } from "@/components/script/ScriptEditor";
 import { ScriptEvaluations, evaluationRunning } from "@/components/script/ScriptEvaluations";
 import { useScriptBlockActions } from "@/components/script/useScriptBlockActions";
 import { useScriptDocument } from "@/components/script/useScriptDocument";
+import { studioResultHref } from "@/autopilot/editorialRound";
+import { approvedAsItIs, waitingSynopsisDrafts } from "@/environment/designReadiness";
 import { designHref, scriptingHref, writingHref } from "@/environment/routes";
 import { useBookUnits } from "@/environment/useBookUnits";
 import { useBookStructure } from "@/hooks/useBookStructure";
@@ -35,6 +40,9 @@ import "@/i18n/scripting";
  */
 
 type Feedback = { tone: "ok" | "error"; text: string } | null;
+
+/** The height of a control on a touch screen. */
+const COARSE = "[@media(pointer:coarse)]:min-h-11";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -157,15 +165,29 @@ function SceneCard({ host, view, scene, open, editing, structure, bookId, busy, 
           <p className="text-sm text-muted-foreground">{t("scripting.scene.noScript")}</p>
         )}
       </div>
+      {/* What is done most with a scene's Script stays in sight; its page, and asking the readers or the Director, are in «More». */}
       <div role="toolbar" aria-label={t("scripting.scene.actions", { number: scene.number })} aria-orientation="horizontal" onKeyDown={moveToolbarFocus} className="flex flex-wrap gap-2">
-        {!editing && <Button size="sm" variant="outline" onClick={onEdit} data-scene-edit={scene.slot}><PenLine className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.editHere")}</Button>}
-        {scene.prosePath && view.chapter.written && <Button asChild size="sm" variant="outline"><Link to={`/app/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(view.chapter.slug)}/paragraphs/${paragraphNumber}/workspace/script`}><ExternalLink className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.openWorkspace")}</Link></Button>}
-        <Button size="sm" variant="outline" disabled={busy} onClick={onGenerate} data-scene-generate={scene.slot}><Wand2 className="h-4 w-4" aria-hidden="true" />{scene.script ? t("scripting.scene.regenerate") : t("scripting.scene.generate")}</Button>
+        {!editing && <Button size="sm" variant="outline" className={COARSE} onClick={onEdit} data-scene-edit={scene.slot}><PenLine className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.editHere")}</Button>}
+        <Button size="sm" variant="outline" className={COARSE} disabled={busy} onClick={onGenerate} data-scene-generate={scene.slot}><Wand2 className="h-4 w-4" aria-hidden="true" />{scene.script ? t("scripting.scene.regenerate") : t("scripting.scene.generate")}</Button>
         {scene.script && (consolidated
-          ? <Button size="sm" variant="outline" disabled={busy} onClick={() => onConsolidate(true)} data-scene-reopen={scene.slot}><LockOpen className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.reopen")}</Button>
-          : <Button size="sm" variant="outline" disabled={busy || !scene.state.ref} onClick={() => onConsolidate(false)} data-scene-consolidate={scene.slot}><Lock className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.consolidate")}</Button>)}
-        {scene.script && <Button size="sm" variant="outline" disabled={busy} onClick={() => onAsk("readers")} data-scene-ask-readers={scene.slot}><Users className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.askReaders")}</Button>}
-        {scene.script && <Button size="sm" variant="outline" disabled={busy} onClick={() => onAsk("director")} data-scene-ask-director={scene.slot}><Clapperboard className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.askDirector")}</Button>}
+          ? <Button size="sm" variant="outline" className={COARSE} disabled={busy} aria-label={t("scripting.scene.reopenFor", { number: scene.number })} onClick={() => onConsolidate(true)} data-scene-reopen={scene.slot}><RotateCcw className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.reopen")}</Button>
+          : <Button size="sm" variant="outline" className={COARSE} disabled={busy || !scene.state.ref} aria-label={t("scripting.scene.approveFor", { number: scene.number })} onClick={() => onConsolidate(false)} data-scene-consolidate={scene.slot}><CheckCircle2 className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.approve")}</Button>)}
+        {(scene.script || (scene.prosePath && view.chapter.written)) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="ghost" className={COARSE} disabled={busy} aria-label={t("scripting.scene.more", { number: scene.number })} data-scene-more={scene.slot}><MoreHorizontal className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.moreLabel")}</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {scene.prosePath && view.chapter.written && (
+                <DropdownMenuItem asChild className={cn("gap-2", COARSE)}>
+                  <Link to={`/app/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(view.chapter.slug)}/paragraphs/${paragraphNumber}/workspace/script`}><ExternalLink className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.openWorkspace")}</Link>
+                </DropdownMenuItem>
+              )}
+              {scene.script && <DropdownMenuItem className={cn("gap-2", COARSE)} onSelect={() => onAsk("readers")} data-scene-ask-readers={scene.slot}><Users className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.askReaders")}</DropdownMenuItem>}
+              {scene.script && <DropdownMenuItem className={cn("gap-2", COARSE)} onSelect={() => onAsk("director")} data-scene-ask-director={scene.slot}><Clapperboard className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.askDirector")}</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </section>
   );
@@ -189,7 +211,7 @@ export function ScriptingChapterPage() {
   const host = useMemo<ScriptingHost | null>(() => (bookKey && ready && bookRef.current ? { book: bookRef.current, branch, language } : null), [bookKey, branch, ready, language]);
   const source = useMemo(() => (bookKey && ready && structure && bookRef.current ? browserOutlineSource(bookRef.current, branch) : null), [bookKey, branch, ready, structure]);
   const [version, setVersion] = useState(0);
-  const units = useBookUnits(source, { refreshKey: version });
+  const units = useBookUnits(source, { drafts: true, refreshKey: version });
   const [view, setView] = useState<ScriptingChapterView | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -199,6 +221,12 @@ export function ScriptingChapterPage() {
   const [generate, setGenerate] = useState<{ scene?: { slot: string; title: string } } | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  // What approving the chapter's Synopsis entry did (in Design), said in the entry's section and focused there.
+  const [entryOutcome, setEntryOutcome] = useState<ConsolidationOutcomeRow[] | null>(null);
+  const entryOutcomeRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (entryOutcome) entryOutcomeRef.current?.focus();
+  }, [entryOutcome]);
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
 
   useEffect(() => {
@@ -262,7 +290,8 @@ export function ScriptingChapterPage() {
   const chapterTitle = view.chapter.title.trim() || t("scripting.page.untitled");
   const chapterConsolidated = view.state.phase === "consolidated";
   const hasScripts = view.scenes.some((scene) => scene.script);
-  const notConsolidated = view.design?.phase !== "consolidated";
+  // The Scripts are generated from the entry as it is now: unless it is approved as it is, the dialog says so.
+  const notConsolidated = !(view.design && approvedAsItIs(view.design));
   const say = (tone: "ok" | "error", text: string) => setFeedback({ tone, text });
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -300,6 +329,18 @@ export function ScriptingChapterPage() {
     else say("error", t("scripting.generate.failed", { reason: outcome?.reason ?? "" }));
     refresh();
   });
+  // The chapter's Synopsis entry, approved here in Design (consolidated: the base of its Scripts and prose), unless a draft of it waits for a choice.
+  const entry = view.chapter.entry;
+  const entryUnit = entry ? designEntryUnit(entry) : null;
+  const entryApproved = !notConsolidated;
+  const entryDrafts = entry ? waitingSynopsisDrafts(units.synopsisCandidates, [entry]).get(entry.number) ?? 0 : 0;
+  const entryAgain = Boolean(view.design && (view.design.phase === "consolidated" || view.design.flags.reopened));
+  const approveEntry = () => run(async () => {
+    if (!entry || !entryUnit) return;
+    const outcomes = await units.consolidate("design", [entryUnit], entryDrafts ? new Map([[entryUnit.ref, t("environments.approval.heldDrafts")]]) : undefined);
+    setEntryOutcome(consolidationOutcomeRows(outcomes, new Map([[entryUnit.ref, { number: entry.number, title: entry.title }]]), t("scripting.page.untitled")));
+    refresh();
+  });
   const toggleAll = () => setOpen(open.size === view.scenes.length ? new Set() : new Set(view.scenes.map((scene) => scene.slot)));
   const instructionsUid = /^chapter:(ch-[0-9a-z]+)$/.exec(view.ref)?.[1];
 
@@ -320,21 +361,29 @@ export function ScriptingChapterPage() {
       </header>
 
       <div role="toolbar" aria-label={t("scripting.actions.label")} aria-orientation="horizontal" onKeyDown={moveToolbarFocus} className="flex flex-wrap gap-2" data-scripting-actions="">
-        <Button size="sm" disabled={busy} onClick={() => setGenerate({})} data-scripting-generate=""><Wand2 className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.generate")}</Button>
+        <Button size="sm" className={COARSE} disabled={busy} onClick={() => setGenerate({})} data-scripting-generate=""><Wand2 className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.generate")}</Button>
         {hasScripts && (chapterConsolidated
-          ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void consolidate([view.ref, ...view.scenes.filter((scene) => scene.state.phase === "consolidated").map((scene) => scene.ref)], true)} data-scripting-reopen=""><LockOpen className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.reopen")}</Button>
-          : <Button size="sm" variant="outline" disabled={busy} onClick={() => void consolidate([view.ref, ...view.scenes.filter((scene) => scene.script).map((scene) => scene.ref)], false)} data-scripting-consolidate=""><Lock className="h-4 w-4" aria-hidden="true" />{view.state.phase === "reopened" ? t("scripting.actions.reconsolidate") : t("scripting.actions.consolidate")}</Button>)}
-        {hasScripts && <Button size="sm" variant="outline" disabled={busy} onClick={() => void ask("readers")} data-scripting-ask-readers=""><Users className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.askReaders")}</Button>}
-        {hasScripts && <Button size="sm" variant="outline" disabled={busy} onClick={() => void ask("director")} data-scripting-ask-director=""><Clapperboard className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.askDirector")}</Button>}
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => {
-          const started = await startScriptingRun(host, { chapter: view.chapter.number, title: chapterTitle });
-          if (started.problems.length) throw new Error(started.problems.join("; "));
-          if (started.error) say("error", t("scripting.outcome.refused", { reason: "detail" in started.error ? started.error.detail : started.error.kind }));
-          else say("ok", t("scripting.outcome.runStarted"));
-          refresh();
-        })} data-scripting-run=""><Play className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.run")}</Button>
-        {view.chapter.written && <Button asChild size="sm" variant="ghost"><Link to={writingHref(bookId, { slug: view.chapter.slug, number: view.chapter.number })}><PenLine className="h-4 w-4" aria-hidden="true" />{t("scripting.page.writing")}</Link></Button>}
-        {busy && <span role="status" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("scripting.actions.working")}</span>}
+          ? <Button size="sm" variant="outline" className={COARSE} disabled={busy} onClick={() => void consolidate([view.ref, ...view.scenes.filter((scene) => scene.state.phase === "consolidated").map((scene) => scene.ref)], true)} data-scripting-reopen=""><RotateCcw className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.reopen")}</Button>
+          : <Button size="sm" variant="outline" className={COARSE} disabled={busy} onClick={() => void consolidate([view.ref, ...view.scenes.filter((scene) => scene.script).map((scene) => scene.ref)], false)} data-scripting-consolidate=""><CheckCircle2 className="h-4 w-4" aria-hidden="true" />{view.state.phase === "reopened" ? t("scripting.actions.approveAgain") : t("scripting.actions.approve")}</Button>)}
+        {view.chapter.written && <Button asChild size="sm" variant="ghost" className={COARSE}><Link to={writingHref(bookId, { slug: view.chapter.slug, number: view.chapter.number })}><PenLine className="h-4 w-4" aria-hidden="true" />{t("scripting.page.writing")}</Link></Button>}
+        {/* Asking the readers or the Director and a whole Scripting run are in «More»: the row keeps to generating and approving the Scripts. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" className={COARSE} disabled={busy} aria-label={t("scripting.actions.more")} data-scripting-more=""><MoreHorizontal className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.moreLabel")}</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {hasScripts && <DropdownMenuItem className={cn("gap-2", COARSE)} onSelect={() => void ask("readers")} data-scripting-ask-readers=""><Users className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.askReaders")}</DropdownMenuItem>}
+            {hasScripts && <DropdownMenuItem className={cn("gap-2", COARSE)} onSelect={() => void ask("director")} data-scripting-ask-director=""><Clapperboard className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.askDirector")}</DropdownMenuItem>}
+            <DropdownMenuItem className={cn("gap-2", COARSE)} onSelect={() => void run(async () => {
+              const started = await startScriptingRun(host, { chapter: view.chapter.number, title: chapterTitle });
+              if (started.problems.length) throw new Error(started.problems.join("; "));
+              if (started.error) say("error", t("scripting.outcome.refused", { reason: "detail" in started.error ? started.error.detail : started.error.kind }));
+              else say("ok", t("scripting.outcome.runStarted"));
+              refresh();
+            })} data-scripting-run=""><Play className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.run")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {busy && <span role="status" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("scripting.actions.working")}</span>}
       </div>
       {feedback && <p role={feedback.tone === "error" ? "alert" : "status"} data-scripting-feedback={feedback.tone} className={cn("text-sm", feedback.tone === "error" ? "text-destructive" : "text-emerald-800 dark:text-emerald-300")}>{feedback.text}</p>}
 
@@ -346,8 +395,30 @@ export function ScriptingChapterPage() {
         </div>
         {view.chapter.entry ? (
           <>
-            <p className="text-sm font-medium">{view.chapter.entry.title}</p>
-            <p className={cn("text-xs", notConsolidated ? "text-amber-900 dark:text-amber-200" : "text-emerald-800 dark:text-emerald-300")}>{notConsolidated ? t("scripting.synopsis.notConsolidated") : t("scripting.synopsis.consolidated")}</p>
+            <p className="text-sm font-medium" lang={structure?.language}>{view.chapter.entry.title}</p>
+            <p data-scripting-entry-state={entryApproved ? "consolidated" : view.design?.flags.modified ? "modified" : "open"} className={cn("text-xs", entryApproved ? "text-emerald-800 dark:text-emerald-300" : "text-amber-900 dark:text-amber-200")}>
+              {entryApproved ? t("scripting.synopsis.consolidated") : view.design?.flags.modified ? t("scripting.synopsis.modified") : t("scripting.synopsis.notConsolidated")}
+            </p>
+            {!entryApproved && entryUnit && (
+              <div data-scripting-approve-entry={entryUnit.empty ? "empty" : entryDrafts ? "drafts" : "ready"} className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-3">
+                <p className="text-xs text-muted-foreground">{t("scripting.synopsis.approveHint")}</p>
+                {entryUnit.empty ? (
+                  <p className="text-sm">{t("scripting.synopsis.blockedEmpty")}</p>
+                ) : entryDrafts ? (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <Hourglass className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="min-w-0">{t("scripting.synopsis.blockedDrafts")}</span>
+                    <Link to={studioResultHref(bookId)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("scripting.synopsis.openDrafts")}</Link>
+                  </p>
+                ) : (
+                  <Button size="sm" className="h-auto min-h-9 whitespace-normal text-left [@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => void approveEntry()} data-scripting-approve-entry-button="">
+                    {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                    {busy ? t("scripting.synopsis.approving") : entryAgain ? t("scripting.synopsis.approveAgain") : t("scripting.synopsis.approve")}
+                  </Button>
+                )}
+              </div>
+            )}
+            {entryOutcome && <ConsolidationOutcomes ref={entryOutcomeRef} rows={entryOutcome} {...(structure?.language ? { language: structure.language } : {})} />}
             <div id="scripting-synopsis-body" hidden={!synopsisOpen} className="space-y-2">
               <p className="whitespace-pre-wrap break-words text-sm">{view.chapter.entry.body}</p>
               {designLines(view.chapter.entry.frontmatter.design).length > 0 && (

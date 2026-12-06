@@ -254,6 +254,10 @@ const memoryEn = {
       archive: "Archive them",
       archiving: "Archiving…",
       held: "Archiving waits until the journal and the archive can be read.",
+      confirm_one: "Move {{count}} decided idea to the archive? It stays listed under «Archived»; the journal lets its consultation go.",
+      confirm_other: "Move {{count}} decided ideas to the archive? They stay listed under «Archived»; the journal lets their consultations go.",
+      confirmYes: "Yes, archive them",
+      confirmNo: "Not now",
     },
     agents: {
       title: "What the agents are told",

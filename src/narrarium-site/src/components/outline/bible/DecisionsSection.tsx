@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock, LockOpen } from "lucide-react";
 import { BIBLE_DECISIONS_FILE, answerQuestion, askQuestion, captureDecision, setDecisionStatus, type BibleDecision, type BibleQuestion } from "narrarium-engine";
@@ -111,7 +111,7 @@ function DecisionRow({ decision, busy, onToggle }: { decision: BibleDecision; bu
       {decision.reason && <p className="text-xs text-muted-foreground">{t("bibleStudio.decisions.why", { reason: decision.reason })}</p>}
       {scope && <p className="text-xs text-muted-foreground">{t("bibleStudio.decisions.covers", { scope })}</p>}
       {decision.avoid.length > 0 && <p className="text-xs text-muted-foreground">{t("bibleStudio.decisions.avoid", { phrases: decision.avoid.map((phrase) => `«${phrase}»`).join(", ") })}</p>}
-      <Button type="button" size="sm" variant={locked ? "outline" : "default"} disabled={busy} onClick={onToggle} aria-label={t(locked ? "bibleStudio.decisions.unlockFor" : "bibleStudio.decisions.lockFor", { id: decision.id })}>
+      <Button type="button" size="sm" variant={locked ? "outline" : "default"} className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={onToggle} aria-label={t(locked ? "bibleStudio.decisions.unlockFor" : "bibleStudio.decisions.lockFor", { id: decision.id })}>
         {locked ? <LockOpen className="h-4 w-4" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
         {t(locked ? "bibleStudio.decisions.unlock" : "bibleStudio.decisions.lock")}
       </Button>
@@ -123,8 +123,14 @@ function CaptureForm({ busy, onCapture, batch }: { busy: boolean; batch: DraftBa
   const { t } = useTranslation();
   const id = useId();
   const [form, setForm] = useState({ decision: "", reason: "", chapters: "", avoid: "" });
+  const [missing, setMissing] = useState(false);
+  const decisionRef = useRef<HTMLTextAreaElement | null>(null);
   const submit = async (lock: boolean) => {
-    if (!form.decision.trim()) return false;
+    if (!form.decision.trim()) {
+      setMissing(true);
+      decisionRef.current?.focus();
+      return false;
+    }
     const saved = await onCapture({ decision: form.decision, reason: form.reason, chapters: numbersOf(form.chapters), avoid: linesOf(form.avoid) }, lock);
     if (saved) setForm({ decision: "", reason: "", chapters: "", avoid: "" });
     return saved;
@@ -138,7 +144,8 @@ function CaptureForm({ busy, onCapture, batch }: { busy: boolean; batch: DraftBa
       <h4 id={`${id}-title`} className="text-sm font-semibold">{t("bibleStudio.decisions.add.title")}</h4>
       <div className="space-y-1">
         <Label htmlFor={`${id}-decision`} className="text-xs font-medium">{t("bibleStudio.decisions.add.decision")}</Label>
-        <AutoTextarea id={`${id}-decision`} value={form.decision} minRows={2} maxHeight={200} disabled={busy} onChange={(event) => setForm({ ...form, decision: event.target.value })} className="text-sm" />
+        <AutoTextarea ref={decisionRef} id={`${id}-decision`} value={form.decision} minRows={2} maxHeight={200} disabled={busy} aria-invalid={missing || undefined} aria-describedby={missing ? `${id}-missing` : undefined} onChange={(event) => { setForm({ ...form, decision: event.target.value }); setMissing(false); }} className="text-sm" />
+        {missing && <p id={`${id}-missing`} role="alert" className="text-xs font-medium text-destructive">{t("bibleStudio.decisions.add.missing")}</p>}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1">
@@ -157,8 +164,8 @@ function CaptureForm({ busy, onCapture, batch }: { busy: boolean; batch: DraftBa
         <p id={`${id}-avoid-hint`} className="text-xs text-muted-foreground">{t("bibleStudio.decisions.add.avoidHint")}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" variant="outline" disabled={busy || !form.decision.trim()}>{t("bibleStudio.decisions.add.capture")}</Button>
-        <Button type="button" size="sm" disabled={busy || !form.decision.trim()} onClick={() => void submit(true)}><Lock className="h-4 w-4" aria-hidden="true" />{t("bibleStudio.decisions.add.captureLocked")}</Button>
+        <Button type="submit" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={busy}>{t("bibleStudio.decisions.add.capture")}</Button>
+        <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => void submit(true)}><Lock className="h-4 w-4" aria-hidden="true" />{t("bibleStudio.decisions.add.captureLocked")}</Button>
       </div>
     </form>
   );
@@ -168,8 +175,14 @@ function QuestionsBlock({ questions, busy, onAsk, onAnswer, batch }: { questions
   const { t } = useTranslation();
   const id = useId();
   const [asking, setAsking] = useState("");
+  const [missing, setMissing] = useState(false);
+  const askRef = useRef<HTMLInputElement | null>(null);
   const ask = async () => {
-    if (!asking.trim()) return false;
+    if (!asking.trim()) {
+      setMissing(true);
+      askRef.current?.focus();
+      return false;
+    }
     const saved = await onAsk(asking);
     if (saved) setAsking("");
     return saved;
@@ -188,9 +201,10 @@ function QuestionsBlock({ questions, busy, onAsk, onAnswer, batch }: { questions
       <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
         <div className="min-w-0 flex-1 space-y-1">
           <Label htmlFor={`${id}-ask`} className="text-xs font-medium">{t("bibleStudio.questions.askLabel")}</Label>
-          <Input id={`${id}-ask`} value={asking} disabled={busy} onChange={(event) => setAsking(event.target.value)} className="h-9" />
+          <Input ref={askRef} id={`${id}-ask`} value={asking} disabled={busy} aria-invalid={missing || undefined} aria-describedby={missing ? `${id}-ask-missing` : undefined} onChange={(event) => { setAsking(event.target.value); setMissing(false); }} className="h-9 [@media(pointer:coarse)]:h-11" />
         </div>
-        <Button type="submit" size="sm" variant="outline" disabled={busy || !asking.trim()}>{t("bibleStudio.questions.askSend")}</Button>
+        <Button type="submit" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={busy}>{t("bibleStudio.questions.askSend")}</Button>
+        {missing && <p id={`${id}-ask-missing`} role="alert" className="w-full text-xs font-medium text-destructive">{t("bibleStudio.questions.askMissing")}</p>}
       </form>
     </div>
   );
@@ -201,9 +215,16 @@ function QuestionRow({ question, busy, onAnswer, batch }: { question: BibleQuest
   const id = useId();
   const [answer, setAnswer] = useState("");
   const [asDecision, setAsDecision] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const answerRef = useRef<HTMLTextAreaElement | null>(null);
   const open = question.status === "open";
   const submit = async () => {
-    if (!open || !answer.trim()) return false;
+    if (!open) return false;
+    if (!answer.trim()) {
+      setMissing(true);
+      answerRef.current?.focus();
+      return false;
+    }
     const saved = await onAnswer(question, answer, asDecision);
     if (saved) setAnswer("");
     return saved;
@@ -221,13 +242,14 @@ function QuestionRow({ question, busy, onAnswer, batch }: { question: BibleQuest
         <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <div className="space-y-1">
             <Label htmlFor={`${id}-answer`} className="text-xs font-medium">{t("bibleStudio.questions.answerFor", { id: question.id })}</Label>
-            <AutoTextarea id={`${id}-answer`} value={answer} minRows={2} maxHeight={200} disabled={busy} onChange={(event) => setAnswer(event.target.value)} className="text-sm" />
+            <AutoTextarea ref={answerRef} id={`${id}-answer`} value={answer} minRows={2} maxHeight={200} disabled={busy} aria-invalid={missing || undefined} aria-describedby={missing ? `${id}-answer-missing` : undefined} onChange={(event) => { setAnswer(event.target.value); setMissing(false); }} className="text-sm" />
+            {missing && <p id={`${id}-answer-missing`} role="alert" className="text-xs font-medium text-destructive">{t("bibleStudio.questions.answerMissing")}</p>}
           </div>
           <label className="flex min-h-6 items-center gap-2 text-xs [@media(pointer:coarse)]:min-h-11">
             <input type="checkbox" checked={asDecision} disabled={busy} onChange={(event) => setAsDecision(event.target.checked)} className="h-4 w-4" />
             {t("bibleStudio.questions.alsoDecision")}
           </label>
-          <Button type="submit" size="sm" disabled={busy || !answer.trim()}>{t("bibleStudio.questions.send")}</Button>
+          <Button type="submit" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={busy}>{t("bibleStudio.questions.send")}</Button>
         </form>
       )}
     </li>

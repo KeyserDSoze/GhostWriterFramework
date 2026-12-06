@@ -21,6 +21,8 @@ import { LiveAnnouncer, TextDetailToggle } from "@/components/autopilot/live/Liv
 import { StreamLines } from "@/components/autopilot/live/StreamLines";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useFocusBook } from "@/autopilot/useFocusBook";
+import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
+import { useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { useReserveSpace } from "@/hooks/useReserveSpace";
 import { useUiStore } from "@/store/uiStore";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -31,6 +33,7 @@ import { DotsStrip } from "@/components/autopilot/progress/ProgressDots";
 import { useProgressDots } from "@/autopilot/useProgressDots";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
 import { QuickCommands } from "@/components/autopilot/QuickCommands";
+import { ResolutionJobSummary } from "@/components/autopilot/ResolutionJobSummary";
 import { ProfileProblemsNotice, RunErrorNotice } from "@/components/autopilot/StopNotices";
 import { isErrorKind } from "@/autopilot/errorModel";
 import { isProfileProblemStop } from "@/autopilot/stopReason";
@@ -293,10 +296,27 @@ function ActiveBookCard({ book }: { book: ActiveBook }) {
   return <MiniPlayer bookId={book.id} announce={false} compact heading={heading} />;
 }
 
-/** The “This book” tab: the mini-player of the book of the page. */
+/** The “This book” tab: the mini-player of the book of the page, and the Director deciding its drafts while it does (where it runs, how far it is, the way to stop it). */
 function DockBookPanel({ bookId, announce }: { bookId: string; announce: boolean }) {
   useAutopilotRefresh(bookId);
-  return <MiniPlayer bookId={bookId} announce={announce} />;
+  const job = useProposalsResolution((store) => store.jobs[bookId]);
+  const { commands } = useAutopilotActions(bookId);
+  const read = useRef(commands.readResolveProposals);
+  read.current = commands.readResolveProposals;
+  // A job of the personal server (started from the Studio, or from another device) is found when the tab opens.
+  useEffect(() => {
+    void read.current();
+  }, [bookId]);
+  return (
+    <div className="space-y-3">
+      {job?.state === "running" && (
+        <div className="rounded-xl border border-primary/40 bg-primary/5 p-3" data-dock-resolution>
+          <ResolutionJobSummary bookId={bookId} job={job} studioLink compact />
+        </div>
+      )}
+      <MiniPlayer bookId={bookId} announce={announce} />
+    </div>
+  );
 }
 
 /**

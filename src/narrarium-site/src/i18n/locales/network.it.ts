@@ -7,6 +7,9 @@ const networkIt = {
       done: "Ogni capitolo e ogni scena ha il suo identificativo stabile: i collegamenti reggono a rinomine e riordini.",
       partly: "Alcuni file sono rimasti com'erano: {{problems}}",
       conflict: "Il libro è cambiato nel frattempo: non è stato scritto nulla. Riprova.",
+      confirm: "Aggiungere un identificativo stabile a {{chapters}} capitoli e {{scenes}} scene? Ai loro file si aggiunge solo la chiave «uid», in un solo commit: nessun testo cambia.",
+      confirmYes: "Sì, aggiungili",
+      confirmNo: "Non ora",
     },
     title: "Rete",
     intro: "I fili, gli archi, chi sa cosa e le cause del libro come un'unica struttura, il grafo narrativo, letta dai suoi file. Ogni vista qui sotto viene da lì; non si salva nulla oltre a quello che cambi tu.",
@@ -453,6 +456,7 @@ const networkIt = {
         submit: "Aggiungi il filo",
         added: "«{{thread}}» è aggiunto: aprilo per dargli i suoi punti.",
         invalid: "Il filo non si può scrivere:",
+        missing: "Scrivi prima il titolo del filo.",
       },
     },
     chapter: {

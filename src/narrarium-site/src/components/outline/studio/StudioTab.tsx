@@ -1,12 +1,13 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BookMarked, Sparkles } from "lucide-react";
+import { BookMarked, FileDiff, GitBranchPlus, History, Scale } from "lucide-react";
 import { lockedDecisions, openQuestions, type AutopilotState, type OutlineChapterEntry } from "narrarium-engine";
 import "@/i18n/design";
 import "@/i18n/bibleStudio";
 import { Button } from "@/components/ui/button";
-import { BrainstormPageButton } from "@/components/assistant/brainstorm/BrainstormLauncher";
+import { StudioDisclosure } from "@/components/outline/studio/StudioDisclosure";
+import { StudioOverview } from "@/components/outline/studio/StudioOverview";
 import { useBibleFiles } from "@/components/outline/bible/useBibleFiles";
 import { useAutopilotRefresh, useBookAutopilotView } from "@/autopilot/hooks";
 import { composeBible } from "@/outline/bibleModel";
@@ -15,15 +16,16 @@ import type { BrainstormingTarget } from "@/assistant/store";
 import type { BookStructure } from "@/types/book";
 import type { BookEntry } from "@/types/settings";
 import { writtenChaptersOf } from "@/editorial/chapters";
+import { editorialRunDetailHref } from "@/editorial/links";
 import { STUDIO_DRAFTS_ANCHOR } from "@/autopilot/editorialRound";
 import { scrollBehavior } from "@/lib/motion";
 
 const DesignHistory = lazy(() => import("@/components/outline/studio/DesignHistory"));
 const EditorialRunsSection = lazy(() => import("@/components/editorial/EditorialRunsSection"));
 const SynopsisDraftsCompare = lazy(() => import("@/components/compare/SynopsisDraftsCompare"));
-const PendingDraftsSummary = lazy(() => import("@/components/compare/PendingDraftsSummary"));
 const ChangeSetsPanel = lazy(() => import("@/components/memory/ChangeSetsPanel").then((module) => ({ default: module.ChangeSetsPanel })));
 const AlternativesSection = lazy(() => import("@/components/sandbox/AlternativesSection"));
+const ConsolidateDesignCard = lazy(() => import("@/components/environment/ConsolidateDesignCard").then((module) => ({ default: module.ConsolidateDesignCard })));
 
 /** The two ways a link names the drafts of the editorial runs: the section of the comparison, and the block that holds it (older links). */
 const DRAFTS_HASHES: ReadonlySet<string> = new Set([STUDIO_DRAFTS_ANCHOR, "studio-drafts"]);
@@ -51,7 +53,7 @@ function useFollowDraftsLink() {
     if (!element) return;
     element.scrollIntoView?.({ block: "start", behavior: scrollBehavior() });
     element.focus({ preventScroll: true });
-    // The parts above the drafts (the runs, the summary) load after the first paint and push the block down: it is brought back into view while the page settles, and left alone
+    // The parts above the drafts (the overview, the runs) load after the first paint and push the block down: it is brought back into view while the page settles, and left alone
     // the moment the author scrolls, taps, clicks or types.
     let stopped = false;
     let lastTop = element.getBoundingClientRect().top;
@@ -92,17 +94,20 @@ export interface StudioTabProps {
   entries: readonly OutlineChapterEntry[];
   refresh: () => Promise<void>;
   refreshKey: string;
-  brainstormTarget: BrainstormingTarget | null;
+  /** Not read: Brainstorming is opened by the button of the page's header. The Synopsis page still passes it; it goes when the page stops doing so. */
+  brainstormTarget?: BrainstormingTarget | null;
   onShowTab: (tab: string) => void;
 }
 
 /**
- * The Studio of the plan: the editorial runs (the launcher, with its presets and modes, opened also by the links of the other pages), the drafts they made beside the
- * active versions, the alternatives explored beside the book, the related changes applied together, the versions of the Synopsis and the Bible, what the book agreed,
- * and the Brainstorming to talk it through.
+ * The Studio of the plan, in the order the author works in it: at the top what waits and the one button that starts a new editorial run (with where the work runs, and the Director's
+ * resolution while there is one); the editorial runs, the ones that ask for attention in sight and the ended ones kept closed; the drafts the runs made beside the active versions,
+ * where the author decides; the approval of the entries that are ready, which comes next; and, closed until opened, the tools — the alternatives explored beside the book, the related
+ * changes applied together, the versions of the Synopsis and the Bible, and what the book agreed.
  */
-export function StudioTab({ book, branch, structure, source, state: fileState, entries, refresh, refreshKey, brainstormTarget, onShowTab }: StudioTabProps) {
+export function StudioTab({ book, branch, structure, source, state: fileState, entries, refresh, refreshKey, onShowTab }: StudioTabProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   // The autopilot moves the editorial runs on one phase at a time: the Studio reads its snapshot, the live one of the session winning over the file's.
   useAutopilotRefresh(book.id);
   const view = useBookAutopilotView(book.id);
@@ -111,6 +116,9 @@ export function StudioTab({ book, branch, structure, source, state: fileState, e
   const [studioWrites, setStudioWrites] = useState(0);
   const studioChanged = () => setStudioWrites((count) => count + 1);
   const drafts = useFollowDraftsLink();
+  // «New editorial run» is the overview's; the launcher it opens is the runs section's, which may still be loading when the author asks.
+  const [launchRequest, setLaunchRequest] = useState(0);
+  const [launcherBusy, setLauncherBusy] = useState(false);
 
   // What the book agreed: the decisions and the findings of the checks, read from the book (the Bible's reading).
   const bible = useBibleFiles(source, refreshKey);
@@ -122,61 +130,67 @@ export function StudioTab({ book, branch, structure, source, state: fileState, e
     findings: data.findings.length,
     warnings: data.findings.filter((finding) => finding.severity === "warning").length,
   } : null), [data]);
+  const key = `${refreshKey}|${studioWrites}`;
 
   return (
-    <div data-studio className="flex flex-col gap-5">
+    <div data-studio className="flex flex-col gap-4">
+      <StudioOverview book={book} opening={launcherBusy} onNewRun={() => setLaunchRequest((count) => count + 1)} />
+
       <Suspense fallback={null}>
-        <EditorialRunsSection book={book} branch={branch} entries={entries} chapters={editorialChapters} language={structure?.language} refreshKey={`${refreshKey}|${studioWrites}`} />
+        <EditorialRunsSection book={book} branch={branch} entries={entries} chapters={editorialChapters} language={structure?.language} refreshKey={key} launchRequest={launchRequest} onLauncherBusy={setLauncherBusy} />
       </Suspense>
 
       {/* The drafts the editorial runs made, beside the active versions: the author keeps, uses, asks the Director or combines (§11). */}
-      <div ref={drafts} id="studio-drafts" role="group" aria-label={t("design.studio.drafts")} tabIndex={-1} className="space-y-3 scroll-mt-20 focus:outline-none">
+      <div ref={drafts} id="studio-drafts" role="group" aria-label={t("design.studio.drafts")} tabIndex={-1} className="scroll-mt-20 focus:outline-none">
         <Suspense fallback={null}>
-          <PendingDraftsSummary book={book} branch={branch} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} />
-        </Suspense>
-        <Suspense fallback={null}>
-          <SynopsisDraftsCompare book={book} branch={branch} source={source} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} written={editorialChapters} onChanged={studioChanged} />
+          <SynopsisDraftsCompare book={book} branch={branch} source={source} refreshKey={key} language={structure?.language} written={editorialChapters} onChanged={studioChanged} />
         </Suspense>
       </div>
 
-      {/* Alternatives explored beside the book (sandboxes): edited, worked on in rounds, compared, promoted only by choice. */}
+      {/* What comes after the drafts are decided: approving the entries of the Synopsis (their consolidation in Design), with what still holds some of them back. */}
       <Suspense fallback={null}>
-        <AlternativesSection book={book} branch={branch} language={structure?.language} refreshKey={`${refreshKey}|${studioWrites}`} onChanged={() => { studioChanged(); void refresh(); }} />
+        <ConsolidateDesignCard book={book} branch={branch} source={source} language={structure?.language} context="studio" onDone={() => { studioChanged(); void refresh(); }} />
       </Suspense>
 
-      {/* The related changes applied together (ChangeSets), each undoable while nothing changed since. */}
-      <Suspense fallback={null}>
-        <ChangeSetsPanel book={book} branch={branch} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} />
-      </Suspense>
+      <div role="group" aria-label={t("design.studio.tools.label")} data-studio-tools="" className="flex flex-col gap-2">
+        {/* Alternatives explored beside the book (sandboxes): edited, worked on in rounds, compared, promoted only by choice. */}
+        <StudioDisclosure id="studio-alternatives" icon={GitBranchPlus} title={t("design.studio.tools.alternatives.title")} summary={t("design.studio.tools.alternatives.summary")}>
+          <Suspense fallback={null}>
+            <AlternativesSection book={book} branch={branch} language={structure?.language} refreshKey={key} onChanged={() => { studioChanged(); void refresh(); }} />
+          </Suspense>
+        </StudioDisclosure>
 
-      <Suspense fallback={null}><DesignHistory source={source} refresh={refresh} refreshKey={`${refreshKey}|${studioWrites}`} language={structure?.language} onChanged={studioChanged} /></Suspense>
+        {/* The related changes applied together (ChangeSets), each undoable while nothing changed since; the run one came from opens among the runs above. */}
+        <StudioDisclosure id="studio-changes" icon={FileDiff} title={t("design.studio.tools.changes.title")} summary={t("design.studio.tools.changes.summary")}>
+          <Suspense fallback={null}>
+            <ChangeSetsPanel book={book} branch={branch} refreshKey={key} language={structure?.language} onOpenRun={(runId) => navigate(editorialRunDetailHref(book.id, runId))} />
+          </Suspense>
+        </StudioDisclosure>
 
-      {agreed && (
-        <section aria-labelledby="studio-agreed-title" data-studio-agreed className="space-y-2 rounded-2xl border border-layer bg-card p-4 shadow-sm">
-          <h2 id="studio-agreed-title" className="text-base font-semibold">{t("bibleStudio.studio.title")}</h2>
-          {agreed.locked + agreed.questions + agreed.findings === 0
-            ? <p className="text-sm text-muted-foreground">{t("bibleStudio.studio.none")}</p>
-            : (
-              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                <li data-agreed="locked">{t("bibleStudio.studio.locked", { count: agreed.locked })}</li>
-                <li data-agreed="questions">{t("bibleStudio.studio.questions", { count: agreed.questions })}</li>
-                <li data-agreed="findings">{t("bibleStudio.studio.findings", { count: agreed.findings })}{agreed.warnings > 0 && <> ({t("bibleStudio.studio.warnings", { count: agreed.warnings })})</>}</li>
-              </ul>
+        <StudioDisclosure id="studio-versions" icon={History} title={t("design.studio.tools.versions.title")} summary={t("design.studio.tools.versions.summary")}>
+          <Suspense fallback={null}><DesignHistory source={source} refresh={refresh} refreshKey={key} language={structure?.language} onChanged={studioChanged} /></Suspense>
+        </StudioDisclosure>
+
+        {agreed && (
+          <StudioDisclosure
+            id="studio-agreed"
+            icon={Scale}
+            title={t("bibleStudio.studio.title")}
+            data={{ "data-studio-agreed": "" }}
+            summary={agreed.locked + agreed.questions + agreed.findings === 0 ? t("bibleStudio.studio.none") : (
+              <span className="flex flex-wrap gap-x-3">
+                <span data-agreed="locked">{t("bibleStudio.studio.locked", { count: agreed.locked })}</span>
+                <span data-agreed="questions">{t("bibleStudio.studio.questions", { count: agreed.questions })}</span>
+                <span data-agreed="findings">{t("bibleStudio.studio.findings", { count: agreed.findings })}{agreed.warnings > 0 && <> ({t("bibleStudio.studio.warnings", { count: agreed.warnings })})</>}</span>
+              </span>
             )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => onShowTab("bible")}><BookMarked className="h-4 w-4" aria-hidden="true" />{t("bibleStudio.studio.open")}</Button>
-          </div>
-        </section>
-      )}
-
-      <section aria-labelledby="studio-brainstorm-title" className="flex flex-col gap-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:flex-row sm:items-center">
-        <Sparkles className="hidden h-5 w-5 shrink-0 text-primary sm:block" aria-hidden="true" />
-        <div className="min-w-0 flex-1 space-y-1">
-          <h2 id="studio-brainstorm-title" className="text-base font-semibold">{t("design.studio.brainstorm.title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("design.studio.brainstorm.body")}</p>
-        </div>
-        <BrainstormPageButton target={brainstormTarget} />
-      </section>
+          >
+            <div className="rounded-2xl border border-layer bg-card p-4 shadow-sm">
+              <Button type="button" size="sm" variant="outline" className="h-auto min-h-11 whitespace-normal [@media(pointer:fine)]:min-h-9" onClick={() => onShowTab("bible")}><BookMarked className="h-4 w-4" aria-hidden="true" />{t("bibleStudio.studio.open")}</Button>
+            </div>
+          </StudioDisclosure>
+        )}
+      </div>
     </div>
   );
 }

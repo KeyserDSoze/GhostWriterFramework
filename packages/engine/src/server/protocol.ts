@@ -20,9 +20,10 @@ export const SERVER_PACKAGE_NAME = "narrarium-server";
 /**
  * The oldest personal server this release of Narrarium works with: the server of this release. A personal server is not asked feature by feature what it
  * can do; an older one is asked to update, once, and nothing runs on it until it is (`serverUpdateRequired`). Raised with the release of a server whose
- * routes or behaviour the app needs.
+ * routes or behaviour the app needs (0.1.61: «Resolve the proposals» takes the drafts named, `candidateIds`, and judges only the newest draft of each entry —
+ * an older server knows neither, and would compare every draft of an entry with it, one by one).
  */
-export const MIN_SERVER_VERSION = "0.1.59";
+export const MIN_SERVER_VERSION = "0.1.61";
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
@@ -616,15 +617,26 @@ export interface ListMcpClientsResponse {
 }
 
 /**
- * «Resolve the proposals» on the server: `POST /api/v1/books/:id/autopilot/resolve` with `{ by, rest? }` starts the Director (or the Director and the Brainstormer) on the drafts of the
- * Synopsis that wait for a choice, and answers at once with the status; the work goes on in the server and is read with `GET` (`ResolveProposalsStatus`) until it is `done`, and stopped
- * with `DELETE`. Only with no run active (`409 busy`). With `rest` the proposals that come later are decided the same way (see `AutopilotSession.resolveProposals`).
+ * «Resolve the proposals» on the server: `POST /api/v1/books/:id/autopilot/resolve` with `{ by, adoptMode?, rest?, candidateIds? }` starts the Director (or the Director and the Brainstormer) on the
+ * drafts of the Synopsis that wait for a choice — the newest of each entry is judged, the older ones are set aside — and answers at once with the status; the work goes on in the server and
+ * is read with `GET` (`ResolveProposalsStatus`) until it is `done`, and stopped with `DELETE`. Only with no run active (`409 busy`). With `rest` the proposals that come later are decided the same
+ * way (see `AutopilotSession.resolveProposals`); with `candidateIds` only the drafts named (at most `RESOLVE_PROPOSALS_MAX_CANDIDATES`, each a candidate id): the two together are refused (`400`).
  */
 export interface ResolveProposalsRequest {
   by: SynopsisResolveBy;
   /** Per-job author approval. Separate from `by` (who decides) and `rest` (the policy for future runs). */
   adoptMode?: SynopsisResolveAdoptMode;
   rest?: boolean;
+  /** Only these drafts (`cand-…`, the Studio's selection); absent: every proposal still to choose. Never together with `rest`. */
+  candidateIds?: string[];
+}
+
+/** The most drafts one request of «Resolve the proposals» may name (`ResolveProposalsRequest.candidateIds`). */
+export const RESOLVE_PROPOSALS_MAX_CANDIDATES = 1000;
+
+/** Whether a text is the id of a draft of the Synopsis as a request of «Resolve the proposals» names it (`cand-…`). */
+export function isResolvableCandidateId(value: unknown): value is string {
+  return typeof value === "string" && /^cand-[A-Za-z0-9._-]{1,95}$/.test(value);
 }
 
 export interface ResolveProposalRow {
@@ -640,6 +652,8 @@ export interface ResolveProposalsStatus {
   by?: SynopsisResolveBy;
   adoptMode?: SynopsisResolveAdoptMode;
   rest?: boolean;
+  /** How many drafts the request named (`candidateIds`); absent: every draft still to choose was asked. */
+  requested?: number;
   /** Correlation id of this operation and of the task in the existing AI-call recorder. */
   jobId?: string;
   host?: "browser" | "server";

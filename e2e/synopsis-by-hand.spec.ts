@@ -68,9 +68,13 @@ test("B02: the whole Synopsis written by hand — chapters added, written, moved
 
   // A chapter moved up, then one inserted before the first: the entries follow with their uids.
   const storm = written[1].uid;
-  await page.locator("[data-outline-entry='2']").getByRole("button", { name: "Move chapter 2 up", exact: true }).click();
+  // The moves and the inserts are in «More» of each entry: the row of an entry keeps to what is used most.
+  await page.locator("[data-outline-entry='2']").getByRole("button", { name: "More for chapter 2", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move up", exact: true }).click();
   await expect(page.getByText("Chapter 2 is now chapter 1.").first()).toBeVisible({ timeout: 30_000 });
-  await page.locator("[data-outline-entry='1']").getByRole("button", { name: "Insert a chapter before chapter 1", exact: true }).click();
+  await expect(page.locator("[data-outline-entry='1']").getByRole("button", { name: "More for chapter 1", exact: true }), "the focus follows the entry it moved").toBeFocused();
+  await page.locator("[data-outline-entry='1']").getByRole("button", { name: "More for chapter 1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Insert a chapter before", exact: true }).click();
   await expect(page.getByText(/Chapter 1 inserted/).first()).toBeVisible({ timeout: 30_000 });
   await write(page, 1, "The Prologue", "The harbour before Mira.");
   const after = await entries(page);

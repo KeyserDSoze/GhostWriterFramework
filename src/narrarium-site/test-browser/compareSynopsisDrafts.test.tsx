@@ -18,6 +18,7 @@ import {
   serializeOutlineChapter,
   synopsisCandidatePath,
   writeSynopsisCandidate,
+  type ResolveProposalsStatus,
   type SynopsisCandidateInput,
 } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
@@ -30,11 +31,13 @@ import { MemoryBookStore } from "narrarium-engine/testing";
 import i18n from "@/i18n";
 import "@/i18n/compare";
 import SynopsisDraftsCompare from "@/components/compare/SynopsisDraftsCompare";
+import { useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { storeOutlineSource } from "@/outline/outlineSource";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { assertProvidersClean, failReply, hang } from "./helpers/fakeProvider";
 import { accessibilityProblems } from "./helpers/a11y";
 import { ROUTED, noCallExpected, useRoutedProvider, type RoutedCall, type RoutedProvider } from "./helpers/routedProvider";
+import { readSection, revealDraftCard, showMode } from "./helpers/synopsisDrafts";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -92,27 +95,7 @@ function open(store: MemoryBookStore) {
   return { onChanged };
 }
 
-const section = () => waitFor(() => {
-  const found = document.querySelector<HTMLElement>("[data-synopsis-drafts]");
-  if (!found) throw new Error("the drafts are not ready yet");
-  const pending = found.querySelector("[data-drafts-to-decide]");
-  const toggle = found.querySelector<HTMLInputElement>("[data-show-drafts]");
-  if (pending && (!toggle?.checked || !found.querySelector("li[data-draft-candidate]"))) throw new Error("the pending drafts have not opened yet");
-  if (!pending && !found.querySelector("li[data-draft-candidate], [data-active-only]")) throw new Error("the drafts are not shown yet");
-  return found;
-});
-const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
-const revealDraftCard = (id: string) => {
-  const shown = shownCard(id);
-  if (shown) return shown;
-  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
-  if (!toggle) return null;
-  if (!toggle.checked) fireEvent.click(toggle);
-  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
-  const menu = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
-  if (menu && menu.value !== id) fireEvent.change(menu, { target: { value: id } });
-  return shownCard(id);
-};
+const section = () => waitFor(readSection);
 const card = (id: string) => revealDraftCard(id)!;
 /** Waits until an element is there, and gives it. */
 const present = <T extends Element>(find: () => T | null | undefined) => waitFor(() => {
@@ -166,39 +149,56 @@ afterEach(() => {
   assertProvidersClean();
 });
 
-it("switches between all chapters and one chapter with jump, previous and next controls above and below", async () => {
+it("switches between all chapters and one chapter with jump, previous and next controls above and below, saying the chapter and where it is (never a raw key)", async () => {
   const store = new MemoryBookStore(bookFiles());
   await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
   open(store);
   const found = await section();
-  expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(3);
+  // What waits is chapter 1; the whole book has the three chapters.
+  expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(1);
+  showMode("book");
+  await waitFor(() => expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(3));
   fireEvent.click(found.querySelector<HTMLButtonElement>("[data-studio-chapters-one]")!);
   await waitFor(() => expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(1));
+  expect(found.querySelector("[data-studio-chapters-one]")).toHaveAttribute("aria-pressed", "true");
   expect(found.querySelectorAll("[data-studio-chapter-controls]")).toHaveLength(2);
-  expect(found.querySelector("[data-studio-chapter-position]")).toHaveTextContent(t("compare.view.chapterPosition", { current: 1, total: 3 }));
+  const position = () => found.querySelector("[data-studio-chapter-position]");
+  expect(position()).toHaveTextContent(t("compare.view.chapterPosition", { number: 1, current: 1, total: 3 }));
+  expect(position()).toHaveTextContent("Chapter 1 · 1 of 3");
   fireEvent.change(found.querySelector<HTMLSelectElement>("[data-studio-chapter-jump]")!, { target: { value: "3" } });
   await waitFor(() => expect(found.querySelector("[data-drafts-group='3']")).toBeInTheDocument());
+  expect(position()).toHaveTextContent("Chapter 3 · 3 of 3");
   expect(new URL(window.location.href).searchParams.get("studioChapter")).toBe("3");
   fireEvent.click(found.querySelector<HTMLButtonElement>("[data-studio-chapter-previous]")!);
   await waitFor(() => expect(found.querySelector("[data-drafts-group='2']")).toBeInTheDocument());
+  expect(found).not.toHaveTextContent(/compare\.view/);
   fireEvent.click(found.querySelector<HTMLButtonElement>("[data-studio-chapters-all]")!);
   await waitFor(() => expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(3));
   expect(new URL(window.location.href).searchParams.has("studioChapter")).toBe(false);
 });
 
-it("offers explicit maintenance to keep the newest pending proposal per chapter", async () => {
+it("keeps only the newest draft of each chapter on request, in «History and tidying up», after a confirmation", async () => {
   const store = new MemoryBookStore(bookFiles());
   await addCandidate(store, { id: "cand-legacy-a", number: 1, title: "Earlier", body: "Earlier proposal." });
   await addCandidate(store, { id: "cand-legacy-z", number: 1, title: "Newest", body: "Newest proposal." });
   open(store);
   const found = await section();
-  const banner = within(found).getByText(t("compare.consolidate.title", { count: 1 })).closest("[data-drafts-consolidate]") as HTMLElement;
-  fireEvent.click(within(banner).getByRole("button", { name: t("compare.consolidate.action") }));
+  const maintenance = found.querySelector<HTMLDetailsElement>("[data-drafts-maintenance]")!;
+  // Closed until the author opens it: the list of what waits comes first.
+  expect(maintenance.open).toBe(false);
+  expect(maintenance.querySelector("summary")).toHaveTextContent(t("compare.maintenance.title"));
+  const tidy = maintenance.querySelector<HTMLElement>("[data-drafts-keep-newest]")!;
+  expect(tidy).toHaveTextContent(t("compare.maintenance.keepNewest.title", { count: 1 }));
+  // Never the word «consolidate», which in Design means approving the entries.
+  expect(tidy).not.toHaveTextContent(/consolidat/i);
+  fireEvent.click(within(tidy).getByRole("button", { name: t("compare.maintenance.keepNewest.action") }));
   expect(candidateIn(store, "cand-legacy-a").status).toBe("proposed");
-  fireEvent.click(within(banner).getByRole("button", { name: t("compare.consolidate.confirm") }));
+  expect(store.commits).toHaveLength(0);
+  fireEvent.click(within(tidy).getByRole("button", { name: t("compare.maintenance.keepNewest.confirm") }));
   await waitFor(() => expect(candidateIn(store, "cand-legacy-a").status).toBe("superseded"));
   expect(candidateIn(store, "cand-legacy-a").superseded_by).toBe("cand-legacy-z");
   expect(candidateIn(store, "cand-legacy-z").status).toBe("proposed");
+  await waitFor(() => expect(tidy).toHaveTextContent(t("compare.maintenance.keepNewest.none")));
 });
 
 describe.each(["en", "it"])("the drafts of the Synopsis, side by side (%s)", (language) => {
@@ -263,36 +263,47 @@ describe.each(["en", "it"])("the drafts of the Synopsis, side by side (%s)", (la
     const store = new MemoryBookStore(bookFiles());
     const path = await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
     const { onChanged } = open(store);
-    await section();
+    const found = await section();
     const before = store.toObject();
     fireEvent.click(action("cand-one", "keep"));
     await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("kept_current"));
-    await waitFor(() => expect(document.querySelector<HTMLInputElement>("[data-show-drafts]")).not.toBeChecked());
+    // The chapter stays in the list, decided, with what was done and its entry as it is: nothing waits any more.
+    const group = found.querySelector<HTMLElement>("[data-drafts-group='1']")!;
+    await waitFor(() => expect(group.querySelector("[data-group-outcome='kept']")).toHaveTextContent(t("compare.outcome.kept")));
+    expect(group.querySelector("[data-group-state='decided']")).toHaveTextContent(t("studioNavigator.states.decided"));
+    expect(group.querySelector("[data-active-only]")).toHaveTextContent(ACTIVE_BODY);
+    expect(group.querySelector("li[data-draft-candidate]")).toBeNull();
+    expect(found.querySelector("[data-drafts-view='pending']")).toHaveTextContent("0");
+    expect(found.querySelector("[data-drafts-announcer]")).toHaveTextContent(t("compare.outcome.kept"));
     expect(changedPaths(before, store.toObject())).toEqual([path]);
     expect(store.commits).toHaveLength(1);
     const kept = candidateIn(store, "cand-one");
     expect(kept).toMatchObject({ status: "kept_current", body: DRAFT_BODY, choice: { action: "keep_current", by: "author" } });
     expect(kept.history[kept.history.length - 1]).toMatchObject({ from: "proposed", to: "kept_current", by: "author" });
     expect(ai.calls).toEqual([]);
-    await waitFor(() => expect(document.querySelector("[data-active-only]")).not.toBeNull());
     expect(onChanged).toHaveBeenCalled();
   });
 });
 
 describe("the choices of the author", () => {
-  it("queues the next pending draft after the author decides the first", async () => {
+  it("queues the next pending draft after the author decides the first: brought into view with the focus, the decided chapter staying where it was", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
     await addCandidate(store, { id: "cand-two", number: 2, title: "The key in the lamp", body: "Mira finds the key in the lamp." });
     const scroll = vi.fn();
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scroll });
     open(store);
-    await section();
+    const found = await section();
+    expect(found.querySelector("[data-drafts-view='pending']")).toHaveTextContent("2");
     fireEvent.click(action("cand-one", "keep"));
     await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("kept_current"));
     await waitFor(() => expect(card("cand-two")).toBeInTheDocument());
     await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
-    expect(document.querySelector<HTMLInputElement>("[data-show-drafts]")).toBeChecked();
+    expect(scroll.mock.instances[0]).toBe(card("cand-two"));
+    expect(card("cand-two")).toHaveFocus();
+    expect(found).toHaveAttribute("data-drafts-mode", "pending");
+    expect(found.querySelector("[data-drafts-view='pending']")).toHaveTextContent("1");
+    expect([...found.querySelectorAll("[data-drafts-group]")].map((group) => group.getAttribute("data-drafts-group"))).toEqual(["1", "2"]);
   });
 
   it("«Use draft» writes the entry with its uid and keys kept, keeps the Synopsis and the Bible as a version to restore, and asks no AI (A24)", async () => {
@@ -300,11 +311,11 @@ describe("the choices of the author", () => {
     const path = await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
     const old = store.files.get(outlineChapterPath(1))!;
     open(store);
-    await section();
+    const found = await section();
     const before = store.toObject();
     fireEvent.click(action("cand-one", "use"));
     await waitFor(() => expect(candidateIn(store, "cand-one").status).toBe("applied"));
-    await waitFor(() => expect(document.querySelector<HTMLInputElement>("[data-show-drafts]")).not.toBeChecked());
+    await waitFor(() => expect(found.querySelector("[data-drafts-group='1'] [data-group-outcome='used']")).toHaveTextContent(t("compare.outcome.used")));
     const changed = changedPaths(before, store.toObject());
     const version = changed.find((entry) => /^history\/design\/.*-restore\.json$/.test(entry))!;
     // The choice is a ChangeSet of the book: its record and the archive of what it replaced go with it, in the same commit.
@@ -322,8 +333,12 @@ describe("the choices of the author", () => {
     expect(readDesignSnapshot(store.files.get(version))!.files[outlineChapterPath(1)]).toBe(old);
     expect(candidateIn(store, "cand-one")).toMatchObject({ status: "applied", choice: { action: "use_draft", by: "author" } });
     expect(ai.calls).toEqual([]);
-    await waitFor(() => expect(document.querySelector("[data-active-only]")).toHaveTextContent(DRAFT_BODY));
+    const group = found.querySelector<HTMLElement>("[data-drafts-group='1']")!;
+    expect(group.querySelector("[data-active-only]")).toHaveTextContent(DRAFT_BODY);
+    // The draft used stays readable in the history, with what happened to it.
     const resolved = card("cand-one");
+    expect(found).toHaveAttribute("data-drafts-mode", "adopted");
+    expect(resolved).toHaveAttribute("data-draft-state", "applied");
     expect(resolved.querySelector("[data-draft-outcome='used']")).toHaveTextContent(t("compare.outcome.used"));
   });
 
@@ -386,19 +401,27 @@ describe("the choices of the author", () => {
     expect(ai.calls).toEqual([]);
   });
 
-  it("turns off the actions of a draft whose entry changed since, and compares it again on the entry as it is now (A30)", async () => {
+  it("keeps a draft whose entry changed since apart, its actions off, and compares it again on the entry as it is now, into the drafts to decide (A30)", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
     store.write(outlineChapterPath(1), serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira arrives at the glass harbor, alone.", origin: "author", frontmatter: { uid: "ch-arrival-01" } }));
     open(store);
-    await section();
+    const found = await section();
+    // Out of date, it waits for nobody: the chapter is not to decide, and the draft is in the history.
+    expect(found).toHaveAttribute("data-drafts-mode", "book");
+    expect(found.querySelector("[data-drafts-view='pending']")).toHaveTextContent("0");
+    expect(found.querySelector("[data-drafts-history-mode='stale']")).toHaveTextContent("1");
     expect(card("cand-one")).toHaveAttribute("data-draft-state", "stale");
+    expect(found).toHaveAttribute("data-drafts-mode", "stale");
+    expect(found.querySelector("[data-drafts-history-active='stale']")).toHaveTextContent(t("compare.view.historyActive", { what: t("compare.maintenance.modes.stale") }));
     for (const name of ["keep", "use", "director", "combine"]) expect(action("cand-one", name)).toBeDisabled();
     expect(card("cand-one").querySelector("[data-draft-reason='stale']")).toHaveTextContent(t("compare.disabled.stale"));
     fireEvent.click(action("cand-one", "again"));
+    await waitFor(() => expect(found).toHaveAttribute("data-drafts-mode", "pending"));
     await waitFor(() => expect(document.querySelectorAll("[data-drafts-group='1'] [data-draft-candidate]")).toHaveLength(2));
     const fresh = [...document.querySelectorAll<HTMLElement>("[data-drafts-group='1'] [data-draft-candidate]")].map((element) => element.getAttribute("data-draft-candidate")).find((id) => id !== "cand-one")!;
-    expect(card(fresh)).toHaveAttribute("data-draft-state", "pending");
+    expect(document.querySelector(`li[data-draft-candidate='${fresh}']`)).toHaveAttribute("data-draft-state", "pending");
+    expect(found.querySelector("[data-drafts-view='pending']")).toHaveTextContent("1");
     expect(candidateIn(store, fresh)).toMatchObject({ status: "proposed", body: DRAFT_BODY, run: "run-7" });
     expect(candidateIn(store, "cand-one").status).toBe("superseded");
     expect(parseMarkdown(store.files.get(outlineChapterPath(1))!).body).toBe("Mira arrives at the glass harbor, alone.");
@@ -446,6 +469,8 @@ describe("«Let the Director choose»", () => {
     expect(panel).toHaveTextContent("Sharper stakes");
     expect(panel).toHaveTextContent("The night may feel rushed.");
     expect(panel).toHaveTextContent("the tide is already wrong");
+    // The single card's Director is asked from this browser, and says so (a book on the personal server too).
+    expect(panel.querySelector("[data-director-asked-by='browser']")).toHaveTextContent(t("compare.director.from.browser"));
     // The Director's choice is kept in the book, a comparison of its own (§8: persisted); nothing of the Synopsis changes before the click.
     await waitFor(() => expect(changedPaths(before, store.toObject()).some((path) => /^editorial\/comparisons\/cmp-[0-9a-z]+\.json$/.test(path))).toBe(true));
     expect(changedPaths(before, store.toObject()).filter((path) => !path.startsWith("editorial/comparisons/"))).toEqual([]);
@@ -499,10 +524,17 @@ describe("«Let the Director choose»", () => {
   it("does not ask the Director to choose between two identical versions, and says why", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-same", number: 2, title: "The key", body: "Mira finds the key." });
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scroll });
     open(store);
-    await section();
-    expect(document.querySelector("[data-active-only]")).not.toBeNull();
-    expect(document.querySelector("[data-show-drafts]")).not.toBeChecked();
+    const found = await section();
+    // A draft that says what the entry says waits for nobody: the list shows the book, and the draft is with the entries kept.
+    expect(found).toHaveAttribute("data-drafts-mode", "book");
+    expect(found.querySelector("[data-drafts-group='2'] [data-active-only]")).toHaveTextContent("Mira finds the key.");
+    expect(found.querySelector("[data-drafts-view='pending']")).toHaveTextContent("0");
+    expect(card("cand-same")).toHaveAttribute("data-draft-state", "identical");
+    expect(action("cand-same", "director")).toBeDisabled();
+    expect(card("cand-same").querySelector("[data-draft-reason='identical']")).toHaveTextContent(t("compare.disabled.identical"));
     expect(ai.calls).toEqual([]);
   });
 });
@@ -524,10 +556,10 @@ describe("the differences, the history and the filters", () => {
     fireEvent.click(action("cand-one", "history"));
     const history = await present(() => card("cand-one").querySelector<HTMLElement>("[data-draft-history]"));
     expect(history.querySelector("[data-history-candidate='cand-old']")).toHaveTextContent("run-3");
-    expect(within(history).getByRole("link", { name: t("compare.history.versions") })).toHaveAttribute("href", "/app/books/book-1/planning/studio");
+    expect(within(history).getByRole("link", { name: t("compare.history.versions") })).toHaveAttribute("href", "/app/books/book-1/planning/studio#studio-versions");
   });
 
-  it("filters the drafts by where they stand", async () => {
+  it("lists by view what waits and what a use replaced, and keeps the history apart, each with the count it says", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
     await addCandidate(store, { id: "cand-zero", number: 1, title: "Arrival earlier", body: "Mira arrives before sunset." });
@@ -535,23 +567,81 @@ describe("the differences, the history and the filters", () => {
     store.write(outlineChapterPath(3), serializeOutlineChapter({ number: 3, title: "The vault", body: "Mira opens the vault, at last.", origin: "author" }));
     open(store);
     const found = await section();
-    const filters = found.querySelector<HTMLElement>("[data-drafts-filters]")!;
-    const toChoose = within(filters).getByRole("button", { name: new RegExp(t("compare.filter.toChoose")) });
-    expect(toChoose).toHaveTextContent("1");
-    expect(toChoose).toHaveTextContent(t("compare.filter.drafts", { count: 2 }));
-    expect(found.querySelector("[data-drafts-to-decide]")).toHaveTextContent(t("compare.view.toDecide", { count: 1, drafts: 2 }));
-    expect(within(filters).getByRole("button", { name: new RegExp(t("compare.filter.stale")) })).toHaveTextContent("1");
-    fireEvent.click(within(filters).getByRole("button", { name: new RegExp(t("compare.filter.stale")) }));
-    await waitFor(() => expect(card("cand-one")).toBeNull());
-    expect(card("cand-three")).not.toBeNull();
-    fireEvent.click(within(filters).getByRole("button", { name: new RegExp(t("compare.filter.toChoose")) }));
-    await waitFor(() => expect(card("cand-three")).toBeNull());
+    const views = found.querySelector<HTMLElement>("[data-drafts-views]")!;
+    expect(views).toHaveAttribute("role", "group");
+    const pending = within(views).getByRole("button", { name: new RegExp(t("compare.view.modes.pending")) });
+    // One chapter waits, with its two drafts; the chapter whose entry changed after its draft waits for nobody.
+    expect(pending).toHaveAttribute("aria-pressed", "true");
+    expect(pending).toHaveTextContent("1");
+    expect(pending).toHaveTextContent(t("compare.view.chapters", { count: 1 }));
+    expect(found.querySelector("[data-drafts-group='1'] [data-group-drafts-to-decide]")).toHaveTextContent(t("compare.view.groupDrafts", { count: 2 }));
+    expect([...found.querySelectorAll("[data-drafts-group]")].map((group) => group.getAttribute("data-drafts-group"))).toEqual(["1"]);
+    // The newest of the two is shown first (the id decides between two of the same moment); the other is in the menu.
+    expect(found.querySelector<HTMLSelectElement>("[data-draft-select='1']")?.value).toBe("cand-zero");
     expect(card("cand-one")).not.toBeNull();
+    const previous = within(views).getByRole("button", { name: new RegExp(t("compare.view.modes.previous")) });
+    expect(previous).toHaveTextContent("0");
+    fireEvent.click(previous);
+    await waitFor(() => expect(found.querySelector("[data-drafts-none-shown]")).toHaveTextContent(t("compare.view.empty.previous")));
+    expect(found.querySelector("li[data-draft-candidate]")).toBeNull();
+    // The history: out of date, one draft.
+    const stale = found.querySelector<HTMLButtonElement>("[data-drafts-history-mode='stale']")!;
+    expect(stale).toHaveTextContent("1");
+    fireEvent.click(stale);
+    await waitFor(() => expect(document.querySelector("li[data-draft-candidate='cand-three']")).not.toBeNull());
+    expect(document.querySelector("li[data-draft-candidate='cand-one']")).toBeNull();
+    expect(stale).toHaveAttribute("aria-pressed", "true");
+    expect(pending).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(within(found.querySelector<HTMLElement>("[data-drafts-history-active]")!).getByRole("button", { name: t("compare.view.backToPending") }));
+    await waitFor(() => expect(document.querySelector("li[data-draft-candidate='cand-three']")).toBeNull());
+    expect(pending).toHaveAttribute("aria-pressed", "true");
+    // The draft the author picked in the chapter's menu is still the one it shows.
+    expect(document.querySelector("li[data-draft-candidate='cand-one']")).not.toBeNull();
+    // The whole book: every chapter, the one that waits with its draft, the others with their entry.
+    fireEvent.click(within(views).getByRole("button", { name: new RegExp(t("compare.view.modes.book")) }));
+    await waitFor(() => expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(3));
+    expect(found.querySelector("[data-drafts-group='1'] li[data-draft-candidate]")).not.toBeNull();
+    expect(found.querySelector("[data-drafts-group='3'] [data-active-only]")).toHaveTextContent("Mira opens the vault, at last.");
+    expect(found.querySelector("[data-drafts-group='3']")).toHaveAttribute("data-chapter-state", "decided");
   });
 });
 
-describe("the choices for several drafts at once", () => {
-  it("keeps the current entries of the selected drafts after a summary, skips a stale one and says what happened to each (A31)", async () => {
+describe("the choices for the drafts selected", () => {
+  it("shows the bar of the choices only while drafts are selected, and «Select all» selects the drafts the list shows", async () => {
+    const store = new MemoryBookStore(bookFiles());
+    await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
+    await addCandidate(store, { id: "cand-zero", number: 1, title: "Arrival earlier", body: "Mira arrives before sunset." });
+    await addCandidate(store, { id: "cand-two", number: 2, title: "The key", body: "Mira steals the key." });
+    open(store);
+    const found = await section();
+    expect(found.querySelector("[data-drafts-bulk]")).toBeNull();
+    const all = found.querySelector<HTMLInputElement>("[data-select-all]")!;
+    // Two chapters wait: two cards (the other draft of chapter 1 is in its menu, never selected unseen).
+    expect(all.closest("label")).toHaveTextContent(t("compare.view.selectAll", { count: 2 }));
+    fireEvent.click(within(card("cand-two")).getByRole("checkbox"));
+    const bar = await present(() => found.querySelector<HTMLElement>("[data-drafts-bulk]"));
+    expect(bar).toHaveTextContent(t("compare.bulk.selected", { count: 1 }));
+    expect(all.indeterminate).toBe(true);
+    expect(bar.querySelectorAll("[data-bulk-action]")).toHaveLength(5);
+    // Sticky at the bottom of the screen while the list scrolls, above the floating buttons of a phone.
+    expect(bar.className).toMatch(/(^|\s)sticky(\s|$)/);
+    fireEvent.click(all);
+    await waitFor(() => expect(bar).toHaveTextContent(t("compare.bulk.selected", { count: 2 })));
+    expect(all).toBeChecked();
+    expect(all.indeterminate).toBe(false);
+    expect(within(card("cand-zero")).getByRole("checkbox")).toBeChecked();
+    expect(document.querySelector("li[data-draft-candidate='cand-one']")).toBeNull();
+    fireEvent.click(within(bar).getByRole("button", { name: t("compare.bulk.clear") }));
+    await waitFor(() => expect(found.querySelector("[data-drafts-bulk]")).toBeNull());
+    expect(all).not.toBeChecked();
+    // A selection is of what the list shows: changing the view lets it go.
+    fireEvent.click(within(card("cand-two")).getByRole("checkbox"));
+    await present(() => found.querySelector("[data-drafts-bulk]"));
+    showMode("previous");
+    await waitFor(() => expect(found.querySelector("[data-drafts-bulk]")).toBeNull());
+  });
+
+  it("keeps the current entries of the selected drafts after a summary, says what happened to each (A31), and leaves out a draft out of date", async () => {
     const store = new MemoryBookStore(bookFiles());
     const two = await addCandidate(store, { id: "cand-two", number: 2, title: "The key", body: "Mira steals the key." });
     const three = await addCandidate(store, { id: "cand-three", number: 3, title: "The vault", body: "Mira breaks into the vault." });
@@ -560,12 +650,11 @@ describe("the choices for several drafts at once", () => {
     open(store);
     const found = await section();
     fireEvent.click(within(card("cand-two")).getByRole("checkbox"));
-    fireEvent.click(within(card("cand-three")).getByRole("checkbox"));
-    const bulk = found.querySelector<HTMLElement>("[data-drafts-bulk]")!;
+    const bulk = await present(() => found.querySelector<HTMLElement>("[data-drafts-bulk]"));
     fireEvent.click(bulk.querySelector<HTMLButtonElement>("[data-bulk-action='keep']")!);
     const summary = await present(() => found.querySelector<HTMLElement>("[data-bulk-summary='keep']"));
     expect(summary).toHaveTextContent(t("compare.bulk.summary.keep", { count: 1 }));
-    expect(summary.querySelector("[data-bulk-skip='cand-three']")).toHaveTextContent(t("compare.bulk.skip.stale"));
+    expect(summary.querySelector("[data-bulk-summary] p")).toHaveFocus();
     expect(store.commits).toHaveLength(0);
     fireEvent.click(within(summary).getByRole("button", { name: t("compare.bulk.confirm") }));
     const results = await waitFor(() => {
@@ -574,14 +663,24 @@ describe("the choices for several drafts at once", () => {
       return list;
     });
     expect(results.querySelector("[data-bulk-result='cand-two']")).toHaveAttribute("data-bulk-outcome", "kept");
-    expect(results.querySelector("[data-bulk-result='cand-three']")).toHaveAttribute("data-bulk-outcome", "skipped");
-    expect(results.querySelector("[data-bulk-result='cand-three']")).toHaveTextContent(t("compare.bulk.skip.stale"));
     expect(readSynopsisCandidate(store.files.get(two)).value!.status).toBe("kept_current");
+    expect(store.commits).toHaveLength(1);
+    // What happened stays said until the author closes it, the selection gone with the choice.
+    expect(found.querySelector("[data-drafts-bulk]")).not.toHaveTextContent(t("compare.bulk.selected", { count: 1 }));
+    fireEvent.click(within(results).getByRole("button", { name: t("compare.bulk.closeResults") }));
+    await waitFor(() => expect(found.querySelector("[data-drafts-bulk]")).toBeNull());
+    // The draft out of date, selected in its part of the history: nothing to keep, said why, and the choice cannot be confirmed.
+    fireEvent.click(within(card("cand-three")).getByRole("checkbox"));
+    fireEvent.click((await present(() => found.querySelector<HTMLElement>("[data-drafts-bulk]"))).querySelector<HTMLButtonElement>("[data-bulk-action='keep']")!);
+    const skipped = await present(() => found.querySelector<HTMLElement>("[data-bulk-summary='keep']"));
+    expect(skipped).toHaveTextContent(t("compare.bulk.summary.keep", { count: 0 }));
+    expect(skipped.querySelector("[data-bulk-skip='cand-three']")).toHaveTextContent(t("compare.bulk.skip.stale"));
+    expect(within(skipped).getByRole("button", { name: t("compare.bulk.confirm") })).toBeDisabled();
     expect(store.files.get(three)).toBe(staleBefore);
     expect(ai.calls).toEqual([]);
   });
 
-  it("uses the valid drafts of the selection in one commit, never a locked chapter, and counts the AI calls of the Director before asking", async () => {
+  it("uses the valid drafts of the selection in one commit, never a locked chapter, and says before asking the Director which drafts it leaves to the author without a call", async () => {
     const locked = captureDecision(null, { decision: "Chapter 2 stays as the author wrote it.", by: "author", status: "locked", chapters: [2] }, NOW) as { content: string };
     const store = new MemoryBookStore(bookFiles({ [BIBLE_DECISIONS_FILE]: locked.content }));
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
@@ -594,8 +693,10 @@ describe("the choices for several drafts at once", () => {
     fireEvent.click(within(card("cand-two")).getByRole("checkbox"));
     fireEvent.click(found.querySelector<HTMLButtonElement>("[data-bulk-action='director']")!);
     const ask = await present(() => found.querySelector<HTMLElement>("[data-bulk-summary='director']"));
-    expect(ask).toHaveTextContent(t("compare.bulk.calls", { count: 1 }));
-    expect(ask.querySelector("[data-bulk-skip='cand-two']")).toHaveTextContent(t("compare.bulk.skip.locked"));
+    // Both are judged, one for each chapter; the locked one is left to the author without a call, so one call is made.
+    expect(ask.querySelector("[data-director-job-judged]")).toHaveTextContent(t("compare.directorJob.judged", { count: 2 }));
+    expect(ask.querySelector("[data-director-job-left='cand-two']")).toHaveTextContent(t("compare.directorJob.leftReason.locked"));
+    expect(ask.querySelector("[data-director-job-calls]")).toHaveTextContent(t("compare.directorJob.calls", { count: 1 }));
     fireEvent.click(within(ask).getByRole("button", { name: t("compare.bulk.cancel") }));
     fireEvent.click(found.querySelector<HTMLButtonElement>("[data-bulk-action='use']")!);
     const summary = await present(() => found.querySelector<HTMLElement>("[data-bulk-summary='use']"));
@@ -610,47 +711,98 @@ describe("the choices for several drafts at once", () => {
   });
 });
 
-describe("the simplified Synopsis version view", () => {
-  it("shows one active version after a choice and puts the previous version on the left only when requested", async () => {
+describe("the views of the drafts", () => {
+  it("shows the entry after a choice, and the version it replaced in «Previous versions», beside the entry, to use again", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
     open(store);
     const found = await section();
-    expect(found.querySelector<HTMLInputElement>("[data-show-drafts]")).toBeChecked();
+    expect(found).toHaveAttribute("data-drafts-mode", "pending");
+    const previousView = found.querySelector<HTMLButtonElement>("[data-drafts-view='previous']")!;
+    expect(previousView).toHaveTextContent("0");
     fireEvent.click(action("cand-one", "use"));
     const active = await present(() => found.querySelector<HTMLElement>("[data-drafts-group='1'] [data-active-only]"));
     expect(active).toHaveTextContent(DRAFT_BODY);
-    expect(found.querySelector<HTMLInputElement>("[data-show-drafts]")).not.toBeChecked();
+    await waitFor(() => expect(previousView).toHaveTextContent("1"));
 
-    fireEvent.click(found.querySelector<HTMLInputElement>("[data-show-previous]")!);
-    const columns = await present(() => found.querySelector<HTMLElement>("[data-draft-columns]"));
-    const [left, right] = [...columns.children] as HTMLElement[];
-    expect(left).toHaveAttribute("data-version", "previous");
-    expect(left).toHaveTextContent(ACTIVE_BODY);
-    expect(right).toHaveAttribute("data-version", "active");
-    expect(right).toHaveTextContent(DRAFT_BODY);
+    fireEvent.click(previousView);
+    expect(previousView).toHaveAttribute("aria-pressed", "true");
+    const previous = await present(() => found.querySelector<HTMLElement>("[data-drafts-group='1'] li[data-draft-origin='previous']"));
+    const [left, right] = [...previous.querySelector<HTMLElement>("[data-draft-columns]")!.children] as HTMLElement[];
+    expect(left).toHaveAttribute("data-version", "active");
+    expect(left).toHaveTextContent(DRAFT_BODY);
+    expect(right).toHaveAttribute("data-version", "draft");
+    expect(right).toHaveTextContent(t("compare.version.previous"));
+    expect(right).toHaveTextContent(ACTIVE_BODY);
+    // It is a version to use again, with the choices of any draft.
+    expect(previous.querySelector("[data-draft-action='use']")).toBeEnabled();
   });
 
-  it("shows new drafts automatically, can hide them, and selects the newest of several from a dropdown", async () => {
+  it("opens on what waits, picks the newest of several drafts of a chapter, and shows the whole book on request", async () => {
     const store = new MemoryBookStore(bookFiles());
     await addCandidate(store, { id: "cand-a", number: 1, title: "First proposal", body: "The first proposal." });
     await addCandidate(store, { id: "cand-z", number: 1, title: "Newest proposal", body: "The newest proposal." });
     open(store);
     const found = await section();
-    const toggle = found.querySelector<HTMLInputElement>("[data-show-drafts]")!;
     const select = found.querySelector<HTMLSelectElement>("[data-draft-select='1']")!;
-    expect(toggle).toBeChecked();
+    expect(found).toHaveAttribute("data-drafts-mode", "pending");
     expect(select).toHaveValue("cand-z");
+    expect([...select.options].map((option) => option.value)).toEqual(["cand-z", "cand-a"]);
     expect(card("cand-z").querySelector("[data-version='draft']")).toHaveTextContent("The newest proposal.");
     expect(found.querySelectorAll("[data-draft-columns]")).toHaveLength(1);
     expect(found.querySelectorAll("li[data-draft-candidate]")).toHaveLength(1);
+    expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(1);
 
     fireEvent.change(select, { target: { value: "cand-a" } });
     await waitFor(() => expect(card("cand-a")).toBeInTheDocument());
-    fireEvent.click(toggle);
-    expect(found.querySelector<HTMLElement>("[data-drafts-group='1'] [data-active-only]")).toHaveTextContent(ACTIVE_BODY);
-    expect(toggle).not.toBeChecked();
-    expect(found.querySelector("[data-drafts-filters]")).toBeNull();
+    showMode("book");
+    await waitFor(() => expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(3));
+    // The chapter that waits keeps the draft the author picked; the others show their entry.
+    expect(found.querySelector("[data-drafts-group='1'] li[data-draft-candidate='cand-a']")).not.toBeNull();
+    expect(found.querySelector<HTMLElement>("[data-drafts-group='2'] [data-active-only]")).toHaveTextContent("Mira finds the key.");
     expect(found.querySelector("[data-drafts-bulk]")).toBeNull();
+  });
+
+  it("puts the progress of the Director's resolution at the top of the drafts on a phone, open, and beside them on a wide screen, once, without what the Studio's summary says", async () => {
+    const store = new MemoryBookStore(bookFiles());
+    await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
+    await addCandidate(store, { id: "cand-two", number: 2, title: "The key in the lamp", body: "Mira finds the key in the lamp." });
+    const job: ResolveProposalsStatus = { state: "running", host: "server", startedAt: NOW.toISOString(), rows: [{ id: "cand-one", target: "chapter 1", state: "running", step: "comparing" }, { id: "cand-two", target: "chapter 2", state: "waiting" }], progress: { index: 1, total: 2 } };
+    useProposalsResolution.getState().set(BOOK.id, job);
+    try {
+      open(store);
+      const found = await section();
+      const inline = await present(() => found.querySelector<HTMLElement>("[data-resolution-inline]"));
+      // Not a closed disclosure: the panel itself, before the list of the drafts.
+      expect(inline.closest("details")).toBeNull();
+      expect(inline.querySelector("[data-resolution-progress]")).not.toBeNull();
+      expect(inline.compareDocumentPosition(found.querySelector("ol")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(found.querySelector("[data-resolution-sidebar]")).toBeNull();
+      // The summary of the job (where it runs, how far, Stop) is the Studio's, at its top: the drafts show the drafts the Director goes through, never a second Stop.
+      expect(found.querySelectorAll("[data-resolution-progress]")).toHaveLength(1);
+      expect(found.querySelector("[data-resolution-stop]")).toBeNull();
+      expect(found.querySelector("[data-resolution-progress] [data-resolution-host]")).toBeNull();
+      expect(inline.querySelectorAll("[data-resolution-row-state]")).toHaveLength(2);
+      // The chapters say where the Director is: the one it reads now, and the one it will get to.
+      expect(found.querySelector("[data-drafts-group='1']")).toHaveAttribute("data-chapter-state", "active");
+      expect(found.querySelector("[data-drafts-group='1'] [data-group-state='active']")).toHaveTextContent(t("studioNavigator.states.active"));
+      expect(found.querySelector("[data-drafts-group='2'] [data-group-state='queued']")).toHaveTextContent(t("studioNavigator.states.queued"));
+      cleanup();
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: /min-width: 1024px/.test(query), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn() }));
+      open(store);
+      const wide = await section();
+      const sidebar = await present(() => wide.querySelector<HTMLElement>("[data-resolution-sidebar]"));
+      expect(sidebar.className).toMatch(/sticky/);
+      expect(sidebar.tagName).toBe("ASIDE");
+      expect(sidebar).toHaveAccessibleName(t("compare.synopsis.jobSide"));
+      expect(wide.querySelector("[data-resolution-inline]")).toBeNull();
+      // One panel, the sidebar's: nothing mounted twice, nothing folded away.
+      expect(wide.querySelectorAll("[data-resolution-progress]")).toHaveLength(1);
+      expect(sidebar.querySelector("[data-resolution-progress]")).not.toBeNull();
+      expect(wide.querySelector("[data-resolution-drawer]")).toBeNull();
+      expect(wide.querySelector("[data-resolution-stop]")).toBeNull();
+    } finally {
+      useProposalsResolution.getState().set(BOOK.id, null);
+    }
   });
 });

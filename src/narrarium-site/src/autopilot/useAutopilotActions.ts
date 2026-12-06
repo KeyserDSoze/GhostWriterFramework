@@ -70,9 +70,10 @@ export interface AutopilotCommands {
    */
   handover: (request: HandoverRequest, options?: { saveSettings?: () => Promise<unknown>; onError?: (error: unknown) => boolean }) => Promise<boolean>;
   /**
-   * «Resolve the proposals»: the Director, or the Director and the Brainstormer, decide the drafts of the Synopsis that wait for a choice (`rest`: and the ones to come). It answers once the
-   * work is under way; where it is, and what it did, is the job of the book (`useProposalsResolution`). A refusal that `onError` handles (it answers `true`: the dialog says it in words) is
-   * not said in a toast.
+   * «Resolve the proposals»: the Director, or the Director and the Brainstormer, decide the drafts of the Synopsis that wait for a choice — all of them, or the ones `candidateIds` names (the
+   * Studio's selection; the newest draft of each chapter is judged, the older ones are set aside) —, and with `rest` the ones to come (never with `candidateIds`). It answers once the work is
+   * under way; where it is, and what it did, is the job of the book (`useProposalsResolution`). A refusal that `onError` handles (it answers `true`: the dialog says it in words) is not said in
+   * a toast.
    */
   resolveProposals: (request: ResolveProposalsRequest, options?: { onError?: (error: unknown) => boolean }) => Promise<boolean>;
   /** Stop the resolution that goes on: what was decided stays decided. */

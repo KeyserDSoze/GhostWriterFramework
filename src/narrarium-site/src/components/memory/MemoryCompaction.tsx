@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Archive, Loader2 } from "lucide-react";
 import { IDEAS_JOURNAL_KEEP_DAYS } from "narrarium-engine";
@@ -24,6 +24,8 @@ export interface MemoryCompactionProps {
 export function MemoryCompaction({ waiting, archived, held, busy, archiving, onArchive }: MemoryCompactionProps) {
   const { t } = useTranslation();
   const id = useId();
+  // Archiving moves many decisions at once: asked once more, with how many, before it is written.
+  const [asking, setAsking] = useState(false);
   return (
     <section aria-labelledby={`${id}-title`} data-memory-compaction="" className="space-y-2 rounded-xl border border-layer bg-card p-3 text-sm">
       <h3 id={`${id}-title`} className="flex items-center gap-2 font-medium"><Archive className="h-4 w-4 text-primary" aria-hidden="true" />{t("editorialMemory.compaction.title")}</h3>
@@ -35,13 +37,20 @@ export function MemoryCompaction({ waiting, archived, held, busy, archiving, onA
             : <p className="font-medium">{waiting > 0 ? t("editorialMemory.compaction.waiting", { count: waiting }) : t("editorialMemory.compaction.none")}</p>}
           {archived > 0 && <p className="text-muted-foreground">{t("editorialMemory.compaction.kept", { count: archived })}</p>}
         </div>
-        {!held && waiting > 0 && (
-          <Button type="button" size="sm" className="sm:shrink-0" disabled={busy} onClick={onArchive}>
-            {archiving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
+        {!held && waiting > 0 && !asking && (
+          <Button type="button" size="sm" className="sm:shrink-0 [@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => setAsking(true)}>
+            {archiving ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
             {archiving ? t("editorialMemory.compaction.archiving") : t("editorialMemory.compaction.archive")}
           </Button>
         )}
       </div>
+      {!held && waiting > 0 && asking && (
+        <div role="group" aria-labelledby={`${id}-ask`} data-memory-compaction-confirm="" className="flex flex-wrap items-center gap-2 rounded-lg border border-layer p-2">
+          <p id={`${id}-ask`} className="w-full font-medium">{t("editorialMemory.compaction.confirm", { count: waiting })}</p>
+          <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => { setAsking(false); onArchive(); }}><Archive className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.compaction.confirmYes")}</Button>
+          <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" autoFocus onClick={() => setAsking(false)}>{t("editorialMemory.compaction.confirmNo")}</Button>
+        </div>
+      )}
     </section>
   );
 }

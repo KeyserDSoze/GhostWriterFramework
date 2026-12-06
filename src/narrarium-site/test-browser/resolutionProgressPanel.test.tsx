@@ -1,15 +1,20 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResolveProposalsStatus } from "narrarium-engine";
+
+const mocks = vi.hoisted(() => ({ runtime: { cancelProposalsResolution: (() => undefined) as (bookId: string) => unknown } }));
 
 vi.mock("@/autopilot/calls/sourceHook", () => ({
   useCallsSource: () => ({ available: false, reason: "no-store", pollMs: 0, listTasks: vi.fn(), readTask: vi.fn(), readText: vi.fn(), keep: vi.fn(), deleteAll: vi.fn() }),
 }));
+vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.runtime }));
 
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import "@/i18n/compare";
 import { ResolutionProgressPanel, ResolutionProgressResponsive } from "@/components/autopilot/ResolutionProgressPanel";
+
+const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 
 const job = (current = "cand-1"): ResolveProposalsStatus => ({
   state: "running", host: "server", jobId: "resolve_1", by: "director", startedAt: "2026-12-05T10:00:00.000Z",
@@ -28,15 +33,70 @@ beforeEach(async () => { await i18n.changeLanguage("en"); });
 afterEach(() => cleanup());
 
 describe("Resolve drafts progress", () => {
-  it("shows the operation, host, exact counts, live rows and costs without implying author acceptance", () => {
+  it("shows the operation, where it runs in words, exact counts, live rows and costs without implying author acceptance", () => {
     render(<ResolutionProgressPanel bookId="book-1" job={job()} navigate />);
     expect(screen.getByRole("heading", { name: "Resolve drafts" })).toBeInTheDocument();
-    expect(screen.getByText(/Host: server · Elapsed/)).toBeInTheDocument();
+    const where = document.querySelector("[data-resolution-host]");
+    expect(where).toHaveAttribute("data-resolution-host", "server");
+    expect(where).toHaveTextContent(t("autopilot.host.server"));
+    expect(screen.queryByText(/Host: /), "never the raw value of the host").toBeNull();
+    expect(screen.getByText(/^Elapsed /)).toBeInTheDocument();
     expect(screen.getByText(/Active 1 · queued 1 · completed 0/)).toBeInTheDocument();
     expect(screen.getByText("1 AI calls · 15 tokens · 0.0020 cost")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Follow live" })).not.toBeChecked();
     expect(screen.getByText(/Running · Comparing/)).toBeInTheDocument();
     expect(screen.queryByText(/accepted/i)).not.toBeInTheDocument();
+    // How far it is, as the job's summary says it: the draft it is on, and the drafts examined of those it judges.
+    expect(screen.getByRole("status")).toHaveTextContent("Draft 1 of 2: Chapter 1");
+    const bar = screen.getByRole("progressbar", { name: t("autopilot.resolve.job.progressLabel") });
+    expect(bar).toHaveAttribute("aria-valuenow", "0");
+    expect(bar).toHaveAttribute("aria-valuemax", "2");
+    expect(bar).toHaveAttribute("aria-valuetext", "0 of 2");
+  });
+
+  it("has the way to stop it in its header while it goes on, saying that what is decided stays; none once it ended", async () => {
+    const cancel = vi.fn(async () => undefined);
+    mocks.runtime.cancelProposalsResolution = cancel;
+    const view = render(<ResolutionProgressPanel bookId="book-1" job={job()} />);
+    const stop = within(document.querySelector("header")!).getByRole("button", { name: t("autopilot.resolve.job.stop") });
+    expect(stop).toHaveAccessibleDescription(t("autopilot.resolve.job.stopHint"));
+    expect(stop.className).toContain("[@media(pointer:coarse)]:h-11");
+    fireEvent.click(stop);
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith("book-1"));
+    expect(screen.getByRole("button", { name: t("autopilot.resolve.job.stopping") })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.resolve.job.stopping") }));
+    expect(cancel, "it is asked once").toHaveBeenCalledTimes(1);
+    view.rerender(<ResolutionProgressPanel bookId="book-1" job={{ ...job(), state: "cancelled", current: undefined }} />);
+    expect(screen.queryByRole("button", { name: t("autopilot.resolve.job.stop") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("autopilot.resolve.job.stopping") })).toBeNull();
+  });
+
+  it("says how many drafts were selected and how many older ones were set aside, in English and in Italian", async () => {
+    const selected: ResolveProposalsStatus = { ...job(), host: "browser", requested: 3, result: { drafts: [], superseded: ["cand-0"], problems: [], usage: { calls: 0 } } };
+    const view = render(<ResolutionProgressPanel bookId="book-1" job={selected} />);
+    expect(document.querySelector("[data-resolution-host]")).toHaveTextContent(t("autopilot.host.browser"));
+    expect(document.querySelector("[data-resolution-requested]")).toHaveTextContent("3 drafts selected.");
+    expect(document.querySelector("[data-resolution-superseded]")).toHaveTextContent("1 older draft set aside: of each chapter only the newest is judged.");
+    await i18n.changeLanguage("it");
+    view.rerender(<ResolutionProgressPanel bookId="book-1" job={{ ...selected, requested: 1 }} />);
+    expect(document.querySelector("[data-resolution-host]")).toHaveTextContent("Questo browser");
+    expect(document.querySelector("[data-resolution-requested]")).toHaveTextContent("1 bozza selezionata.");
+    expect(document.querySelector("[data-resolution-superseded]")).toHaveTextContent("1 bozza più vecchia messa da parte");
+    expect(screen.getByRole("button", { name: "Ferma" })).toBeInTheDocument();
+    view.rerender(<ResolutionProgressPanel bookId="book-1" job={{ ...selected, requested: undefined }} />);
+    expect(document.querySelector("[data-resolution-requested]"), "every draft was asked: nothing to count").toBeNull();
+  });
+
+  it("next to the job's summary leaves out what the summary says: the title, where, the line and bar of progress, and the stop", () => {
+    render(<ResolutionProgressPanel bookId="book-1" job={{ ...job(), result: { drafts: [], superseded: ["cand-0"], problems: [], usage: { calls: 0 } } }} compact summarized />);
+    expect(screen.queryByRole("heading", { name: "Resolve drafts" })).toBeNull();
+    expect(document.querySelector("[data-resolution-host]")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByRole("button", { name: t("autopilot.resolve.job.stop") })).toBeNull();
+    expect(document.querySelector("[data-resolution-superseded]")).toBeNull();
+    expect(screen.getByRole("list", { name: "2 drafts" })).toBeInTheDocument();
+    expect(screen.getByText(/Active 1 · queued 1 · completed 0/)).toBeInTheDocument();
   });
 
   it("queues scrolling on click, or after a changed current id when Follow live was chosen", async () => {
@@ -85,7 +145,7 @@ describe("Resolve drafts progress", () => {
     const waiting: ResolveProposalsStatus = {
       ...job("cand-1"), state: "done", current: undefined, active: 0, queued: 1, completed: 1,
       rows: [{ id: "cand-1", target: "chapter 1", state: "done", outcome: "left" }, { id: "cand-2", target: "chapter 2", state: "waiting" }],
-      result: { drafts: [{ id: "cand-1", target: "chapter 1", outcome: "left", detail: language === "it" ? "Il Direttore chiede a te di scegliere." : "The Director asks you to choose." }], problems: [], usage: { calls: 1 } },
+      result: { drafts: [{ id: "cand-1", target: "chapter 1", outcome: "left", detail: language === "it" ? "Il Direttore chiede a te di scegliere." : "The Director asks you to choose." }], superseded: [], problems: [], usage: { calls: 1 } },
     };
     render(<ResolutionProgressPanel bookId="book-1" job={waiting} navigate onDecideAnyway={merge} onGoNext={goNext} />);
     expect(document.querySelector("[data-resolution-state='blocked']")).toHaveTextContent(blocked);

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { consolidateUnits, designUnits, loadConsolidationLedger, parseOutline, renderMarkdown, serializeOutlineChapter } from "narrarium-engine";
+import { consolidateUnits, designUnits, loadConsolidationLedger, parseOutline, readConsolidationLedger, renderMarkdown, serializeOutlineChapter, writeSynopsisCandidate } from "narrarium-engine";
 import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import { openMenu, polyfillRadix } from "./helpers/radix";
 
@@ -122,6 +122,11 @@ const present = (find: () => HTMLElement | null, timeout = 5000) => waitFor(() =
   return found!;
 }, { timeout });
 const chapterActions = () => within(screen.getByRole("toolbar", { name: t("scripting.actions.label") }));
+/** An action of the chapter kept in its «More» menu. */
+const chapterMore = (name: string) => {
+  const menu = openMenu(chapterActions().getByRole("button", { name: t("scripting.actions.more") }));
+  fireEvent.click(within(menu).getByRole("menuitem", { name }));
+};
 const prose = () => [QUAY, LANTERN].map((path) => mocks.store.files.get(path));
 
 async function generate(mode: "missing" | "all" = "all") {
@@ -185,6 +190,40 @@ describe("the Scripting page of a chapter", () => {
     expect(screen.getByRole("region", { name: t("scripting.synopsis.title") })).toHaveTextContent(t("scripting.synopsis.notConsolidated"));
   });
 
+  it("approves the chapter's Synopsis entry right there, in Design (not its Scripts), says what happened and where it stands", async () => {
+    await openChapter(2, "The Storm", 2);
+    const synopsis = screen.getByRole("region", { name: t("scripting.synopsis.title") });
+    expect(synopsis.querySelector("[data-scripting-entry-state]")).toHaveAttribute("data-scripting-entry-state", "open");
+    expect(synopsis).toHaveTextContent(t("scripting.synopsis.approveHint"));
+    const approve = within(synopsis).getByRole("button", { name: t("scripting.synopsis.approve") });
+    // The two approvals are told apart: the entry of the Synopsis here, the chapter's Scripts in the toolbar.
+    expect(t("scripting.synopsis.approve")).not.toBe(t("scripting.actions.approve"));
+    const before = new Map(mocks.store.files);
+    await act(async () => { fireEvent.click(approve); });
+    await waitFor(() => expect(readConsolidationLedger(mocks.store.files.get("editorial/consolidation/design.yml"), "design").value.records.map((record) => [record.ref, record.status])).toEqual([["chapter:ch-arrival00001", "consolidated"], ["chapter:2", "consolidated"]]));
+    const outcome = await present(() => synopsis.querySelector<HTMLElement>("[data-consolidation-results]"));
+    expect(outcome).toHaveTextContent(`${t("environments.hub.chapter", { number: 2 })} — The Storm: ${t("environments.consolidation.outcome.consolidated")}`);
+    await waitFor(() => expect(document.activeElement, "the focus goes to what happened").toBe(outcome));
+    await waitFor(() => expect(synopsis.querySelector("[data-scripting-entry-state]")).toHaveAttribute("data-scripting-entry-state", "consolidated"));
+    expect(within(synopsis).queryByRole("button", { name: t("scripting.synopsis.approve") })).toBeNull();
+    expect(JSON.stringify((await loadConsolidationLedger(mocks.store, "scripting")).ledger.records), "no Script is approved by approving the entry").toBe("[]");
+    const changed = [...mocks.store.files.keys()].filter((path) => mocks.store.files.get(path) !== before.get(path)).sort();
+    expect(changed).toEqual(["editorial/consolidation/baselines/design/chapter_2.md", "editorial/consolidation/design.yml"]);
+    expect(mocks.ai.calls, "no AI call").toHaveLength(0);
+  });
+
+  it("holds the approval of the entry while a draft of it waits for a choice, and says where to decide it", async () => {
+    const outline = await parseOutline(await mocks.store.readMany([...mocks.store.files.keys()].filter((path) => path.startsWith("outline/"))));
+    const entry = outline.chapters.find((candidate) => candidate.number === 2)!;
+    await mocks.store.commit([writeSynopsisCandidate({ target: { kind: "entry", number: 2 }, op: "update", active: { hash: entry.hash, contentDigest: entry.contentDigest }, origin: "editorial", now: new Date("2026-12-03T10:00:00.000Z"), title: "The Storm", body: "The sea wall breaks at night." })], "a draft of the Synopsis");
+    await openChapter(2, "The Storm", 2);
+    const synopsis = screen.getByRole("region", { name: t("scripting.synopsis.title") });
+    await waitFor(() => expect(synopsis.querySelector("[data-scripting-approve-entry]")).toHaveAttribute("data-scripting-approve-entry", "drafts"));
+    expect(synopsis).toHaveTextContent(t("scripting.synopsis.blockedDrafts"));
+    expect(within(synopsis).getByRole("link", { name: t("scripting.synopsis.openDrafts") })).toHaveAttribute("href", `${ROOT}/planning/studio#synopsis-drafts`);
+    expect(within(synopsis).queryByRole("button", { name: t("scripting.synopsis.approve") })).toBeNull();
+  });
+
   it("B11 + B18: «Generate scene scripts» makes a proposal — no Script overwritten, no prose — compared scene by scene, two columns on a wide screen and one under the other on a phone; «Use the proposal» writes the Scripts with the ledger", async () => {
     await openChapter();
     const before = mocks.store.files.get(QUAY_SCRIPT);
@@ -237,7 +276,7 @@ describe("the Scripting page of a chapter", () => {
   it("«Start a Scripting run» asks the preset's voices of the team that take part in Scripting: one that takes part only in Design is not asked", async () => {
     await mocks.store.commit([{ path: "provocateurs/devils-advocate.md", content: "---\nworkflows: [design]\n---\n", expectedHash: null }], "a voice only for Design");
     await openChapter();
-    await act(async () => { fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.run") })); });
+    chapterMore(t("scripting.actions.run"));
     await waitFor(() => expect(screen.getByText(t("scripting.outcome.runStarted"))).toBeInTheDocument(), { timeout: 15000 });
     const run = [...mocks.store.files].find(([path]) => /^editorial\/runs\/[^/]+\/run\.json$/.test(path));
     const { config } = JSON.parse(run![1]);
@@ -294,10 +333,10 @@ describe("the Scripting page of a chapter", () => {
     expect(mocks.store.files.get(QUAY_SCRIPT)).toMatch(/\[gesture id=b-look\] She looks at the empty moorings\./);
   });
 
-  it("B17: the chapter's Scripts are consolidated and reopened; the prose and the drafts stay as they are", async () => {
+  it("B17: the chapter's Scripts are approved (consolidated) and reopened; the prose and the drafts stay as they are", async () => {
     await openChapter();
     const proseBefore = prose();
-    await act(async () => { fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.consolidate") })); });
+    await act(async () => { fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.approve") })); });
     await waitFor(() => expect(screen.getByText(t("scripting.outcome.consolidated"))).toBeInTheDocument());
     expect(JSON.stringify((await loadConsolidationLedger(mocks.store, "scripting")).ledger)).toMatch(/"consolidated"/);
     await waitFor(() => expect(chapterActions().getByRole("button", { name: t("scripting.actions.reopen") })).toBeInTheDocument());
@@ -310,7 +349,10 @@ describe("the Scripting page of a chapter", () => {
   it("B15: the readers and the Director are asked from the page; what they said (the Script's criteria, the verdict) is shown and kept with the run, and nothing is rewritten", async () => {
     await openChapter();
     const before = new Map([...mocks.store.files].filter(([path]) => path.startsWith("scripts/") || path.startsWith("chapters/")));
-    await act(async () => { fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.askReaders") })); });
+    // The row of the chapter keeps to generating and approving its Scripts; asking is in «More».
+    expect(chapterActions().getAllByRole("button").map((button) => button.textContent)).toEqual([t("scripting.actions.generate"), t("scripting.actions.approve"), t("scripting.actions.moreLabel")]);
+    expect(chapterActions().getByRole("link", { name: t("scripting.page.writing") })).toBeInTheDocument();
+    chapterMore(t("scripting.actions.askReaders"));
     const evaluation = await present(() => document.querySelector<HTMLElement>("[data-script-evaluation] [data-script-reader]")?.closest<HTMLElement>("[data-script-evaluation]") ?? null, 8000);
     expect(within(evaluation).getAllByText(t("scripting.evaluations.criteria.staging")).length).toBeGreaterThan(0);
     expect(mocks.ai.calls.some((call) => call.json?.name === "editorial_script_reading")).toBe(true);
@@ -318,7 +360,7 @@ describe("the Scripting page of a chapter", () => {
     expect(runs).toHaveLength(1);
     expect(JSON.parse(mocks.store.files.get(runs[0])!).config).toMatchObject({ preset: "chapter-scripting", mode: "evaluate" });
 
-    await act(async () => { fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.askDirector") })); });
+    chapterMore(t("scripting.actions.askDirector"));
     await waitFor(() => expect(document.querySelectorAll("[data-script-evaluation]")).toHaveLength(2), { timeout: 8000 });
     await waitFor(() => expect(document.querySelector("[data-script-director]")).not.toBeNull());
     for (const [path, content] of before) expect(mocks.store.files.get(path), path).toBe(content);
@@ -333,6 +375,9 @@ describe("the hub of Scripting", () => {
     await screen.findByRole("heading", { level: 1, name: t("environments.hub.scriptingTitle") });
     const planned = await present(() => document.getElementById("environment-chapter-2"));
     expect(within(planned).getByRole("link", { name: t("environments.hub.open.scripting", { number: 2 }) })).toHaveAttribute("href", `${ROOT}/scripting/2`);
+    // Before any click it says for how many chapters it works.
+    const generateButton = await present(() => document.querySelector<HTMLElement>("[data-scripting-generate-consolidated]"));
+    expect(generateButton).toHaveAccessibleDescription(t("scripting.hub.generateHint", { count: 1, total: 2 }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: t("scripting.hub.generateConsolidated") })); });
     const dialog = await screen.findByRole("dialog");
     const chosen = within(dialog).getAllByRole("checkbox");

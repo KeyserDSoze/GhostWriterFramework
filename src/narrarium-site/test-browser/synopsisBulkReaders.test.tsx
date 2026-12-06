@@ -30,6 +30,7 @@ import "@/i18n/versionActions";
 import SynopsisDraftsCompare from "@/components/compare/SynopsisDraftsCompare";
 import { storeOutlineSource } from "@/outline/outlineSource";
 import type { BookEntry } from "@/types/settings";
+import { revealDraftCard } from "./helpers/synopsisDrafts";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -105,18 +106,6 @@ const present = <T extends Element>(find: () => T | null | undefined, timeout = 
   if (!element) throw new Error("the element is not there yet");
   return element;
 }, { timeout });
-const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
-const revealDraftCard = (id: string) => {
-  const shown = shownCard(id);
-  if (shown) return shown;
-  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
-  if (!toggle) return null;
-  if (!toggle.checked) fireEvent.click(toggle);
-  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
-  const menu = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
-  if (menu && menu.value !== id) fireEvent.change(menu, { target: { value: id } });
-  return shownCard(id);
-};
 const card = (id: string) => revealDraftCard(id);
 const bulk = () => document.querySelector<HTMLElement>("[data-drafts-bulk]")!;
 const select = async (...ids: string[]) => {
@@ -137,12 +126,20 @@ describe("«Ask the readers» for the selected drafts", () => {
   it("says first how many drafts are read, which are left out and why, and how many AI calls it makes; nothing is asked before the author confirms", async () => {
     const store = await book();
     open(store);
-    await select("cand-one", "cand-two", "cand-three");
+    await select("cand-one", "cand-two");
     fireEvent.click(bulk().querySelector<HTMLButtonElement>("[data-bulk-action='readers']")!);
     const summary = await present(() => bulk().querySelector<HTMLElement>("[data-bulk-summary='readers']"));
     expect(summary).toHaveTextContent(t("compare.bulk.summary.readers", { count: 2 }));
     expect(summary).toHaveTextContent(t("compare.bulk.readersCalls", { count: 6, readers: 3 }));
-    expect(summary.querySelector("[data-bulk-skip='cand-three']")).toHaveTextContent(t("compare.bulk.skip.stale"));
+    expect(summary.querySelector("[data-bulk-skip]")).toBeNull();
+    fireEvent.click(within(summary).getByRole("button", { name: t("compare.bulk.cancel") }));
+    // The draft out of date, selected where it is kept (the history): left out, and why.
+    await select("cand-three");
+    fireEvent.click(bulk().querySelector<HTMLButtonElement>("[data-bulk-action='readers']")!);
+    const stale = await present(() => bulk().querySelector<HTMLElement>("[data-bulk-summary='readers']"));
+    expect(stale).toHaveTextContent(t("compare.bulk.summary.readers", { count: 0 }));
+    expect(stale.querySelector("[data-bulk-skip='cand-three']")).toHaveTextContent(t("compare.bulk.skip.stale"));
+    expect(within(stale).getByRole("button", { name: t("compare.bulk.confirm") })).toBeDisabled();
     expect(mocks.ai.calls).toHaveLength(0);
     expect(comparisons(store)).toEqual([]);
   });
@@ -151,7 +148,7 @@ describe("«Ask the readers» for the selected drafts", () => {
     const store = await book();
     const before = store.toObject();
     const { onChanged } = open(store);
-    await select("cand-one", "cand-two", "cand-three");
+    await select("cand-one", "cand-two");
     fireEvent.click(bulk().querySelector<HTMLButtonElement>("[data-bulk-action='readers']")!);
     const summary = await present(() => bulk().querySelector<HTMLElement>("[data-bulk-summary='readers']"));
     fireEvent.click(within(summary).getByRole("button", { name: t("compare.bulk.confirm") }));
@@ -168,8 +165,10 @@ describe("«Ask the readers» for the selected drafts", () => {
     expect(results.querySelector("[data-bulk-result='cand-one']")).toHaveAttribute("data-bulk-outcome", "judged");
     expect(results.querySelector("[data-bulk-result='cand-one']")).toHaveTextContent(t("compare.bulk.readersDetail", { draft: 3, current: 0, tie: 0 }));
     expect(results.querySelector("[data-bulk-result='cand-two']")).toHaveAttribute("data-bulk-outcome", "judged");
-    expect(results.querySelector("[data-bulk-result='cand-three']")).toHaveAttribute("data-bulk-outcome", "skipped");
+    expect(results.querySelector("[data-bulk-result='cand-three']")).toBeNull();
     for (const id of ["cand-one", "cand-two"]) await present(() => card(id)?.querySelector("[data-version-readers]"));
+    // The readers can be asked again: the selection stays.
+    expect(bulk().querySelector("[data-bulk-action='readers']")).not.toBeNull();
     expect(card("cand-three")?.querySelector("[data-version-readers]")).toBeNull();
 
     const after = store.toObject();
@@ -177,7 +176,6 @@ describe("«Ask the readers» for the selected drafts", () => {
     expect(changed.sort()).toEqual(comparisons(store).sort());
     expect(comparisons(store)).toHaveLength(2);
     expect(onChanged, "the Synopsis did not change").not.toHaveBeenCalled();
-    expect(bulk().querySelector("[data-bulk-action='readers']")).not.toBeNull();
   });
 
   it("leaves out a draft that deletes or moves an entry, and a draft that has no current entry to be read against", async () => {
@@ -216,11 +214,11 @@ describe("«Ask the readers» for the selected drafts", () => {
     expect(results.querySelector("[data-bulk-result='cand-two']")).toHaveAttribute("data-bulk-outcome", "failed");
   });
 
-  it("is offered with the other choices for several drafts, in Italian too", async () => {
+  it("is offered with the other choices for the drafts selected, in Italian too", async () => {
     await i18n.changeLanguage("it");
     const store = await book();
     open(store);
-    await present(() => card("cand-one"));
+    await select("cand-one");
     const button = bulk().querySelector<HTMLButtonElement>("[data-bulk-action='readers']")!;
     expect(button).toHaveTextContent(t("compare.bulk.actions.readers"));
     expect(t("compare.bulk.actions.readers")).not.toBe("compare.bulk.actions.readers");

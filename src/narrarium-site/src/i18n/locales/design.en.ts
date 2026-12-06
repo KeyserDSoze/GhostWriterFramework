@@ -32,8 +32,8 @@ const designEn = {
         storyDesign: "Story design",
         context: "World context",
         none: "Not written yet: the design of the autopilot writes it.",
-        description: "The description of the book is in the Synopsis.",
-        editDescription: "Edit the description",
+        description: "The idea of the book («Idea, promise or pitch») is in the Synopsis.",
+        editDescription: "Edit the idea of the book",
       },
       themes: {
         themes: "Themes",
@@ -95,9 +95,27 @@ const designEn = {
     },
     studio: {
       drafts: "Drafts of the editorial runs, next to the active versions",
-      brainstorm: {
-        title: "Talk it through with the Brainstorming",
-        body: "The Brainstorming reads the Synopsis and its designs, and proposes changes you apply with one click: a design for an entry of yours, a better reveal, another twist.",
+      overview: {
+        label: "The Studio at a glance",
+        loading: "Reading the drafts of the Synopsis…",
+        toDecide: "To decide: {{chapters}} ({{drafts}})",
+        chapters_one: "{{count}} chapter",
+        chapters_other: "{{count}} chapters",
+        drafts_one: "{{count}} draft",
+        drafts_other: "{{count}} drafts",
+        decided_one: "decided {{decided}} of {{count}} chapter",
+        decided_other: "decided {{decided}} of {{count}} chapters",
+        allDecided_one: "The drafts of {{count}} chapter are all decided.",
+        allDecided_other: "The drafts of all {{count}} chapters are decided.",
+        none: "No draft of the Synopsis yet: an editorial run makes them.",
+        host: "Runs on",
+        hostHint: "Where the autopilot carries out the editorial runs and the Director's resolutions of this book.",
+      },
+      tools: {
+        label: "More tools of the Studio",
+        alternatives: { title: "Alternatives", summary: "Copies of the book to try another way without touching it" },
+        changes: { title: "Related changes", summary: "Changes applied together, each one undoable while nothing changed since" },
+        versions: { title: "Versions of the Synopsis and the Bible", summary: "Kept before every restore and when you ask: compare and restore" },
       },
     },
     history: {

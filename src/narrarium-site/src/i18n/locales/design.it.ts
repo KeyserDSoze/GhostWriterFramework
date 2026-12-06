@@ -32,8 +32,8 @@ const designIt = {
         storyDesign: "Progetto della storia",
         context: "Contesto del mondo",
         none: "Non ancora scritto: lo scrive la progettazione dell'autopilot.",
-        description: "La descrizione del libro è nella Sinossi.",
-        editDescription: "Modifica la descrizione",
+        description: "L'idea del libro («Idea, promessa o pitch») è nella Sinossi.",
+        editDescription: "Modifica l'idea del libro",
       },
       themes: {
         themes: "Temi",
@@ -95,9 +95,27 @@ const designIt = {
     },
     studio: {
       drafts: "Bozze dei giri editoriali, accanto alle versioni attive",
-      brainstorm: {
-        title: "Ragionaci con il Brainstorming",
-        body: "Il Brainstorming legge la Sinossi e i suoi progetti, e propone modifiche che applichi con un clic: un progetto per una tua voce, una rivelazione migliore, un altro colpo di scena.",
+      overview: {
+        label: "Lo Studio in breve",
+        loading: "Leggo le bozze della Sinossi…",
+        toDecide: "Da decidere: {{chapters}} ({{drafts}})",
+        chapters_one: "{{count}} capitolo",
+        chapters_other: "{{count}} capitoli",
+        drafts_one: "{{count}} bozza",
+        drafts_other: "{{count}} bozze",
+        decided_one: "deciso {{decided}} di {{count}} capitolo",
+        decided_other: "decisi {{decided}} di {{count}} capitoli",
+        allDecided_one: "Le bozze di {{count}} capitolo sono tutte decise.",
+        allDecided_other: "Le bozze di tutti i {{count}} capitoli sono decise.",
+        none: "Ancora nessuna bozza della Sinossi: le prepara un giro editoriale.",
+        host: "Gira su",
+        hostHint: "Dove l'autopilot esegue i giri editoriali e le risoluzioni del Direttore di questo libro.",
+      },
+      tools: {
+        label: "Altri strumenti dello Studio",
+        alternatives: { title: "Alternative", summary: "Copie del libro per provare un'altra strada senza toccarlo" },
+        changes: { title: "Modifiche collegate", summary: "Modifiche applicate insieme, ognuna annullabile finché nulla è cambiato" },
+        versions: { title: "Versioni della Sinossi e della Bibbia", summary: "Conservate prima di ogni ripristino e quando lo chiedi: confronta e ripristina" },
       },
     },
     history: {

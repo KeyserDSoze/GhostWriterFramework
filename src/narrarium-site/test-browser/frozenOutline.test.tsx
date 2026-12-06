@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAutopilotState, outlineChapterPath, parseOutline, serializeOutlineChapter, type AutopilotState, type FrozenEditsMode, type PlannedChapter } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
-import { polyfillRadix } from "./helpers/radix";
+import { openMenu, polyfillRadix } from "./helpers/radix";
 
 const mocks = vi.hoisted(() => ({
   store: null as unknown as InstanceType<typeof import("narrarium-engine/testing").MemoryBookStore>,
@@ -264,7 +264,8 @@ describe.each<Language>(["en", "it"])("what the Outline page says before the ent
   });
 
   const askToDelete = async (number: number) => {
-    fireEvent.click(screen.getByRole("button", { name: t("outline.entry.remove", { number }) }));
+    const menu = openMenu(within(entryOf(number)).getByRole("button", { name: t("outline.entry.more", { number }) }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: t("outline.entry.remove") }));
     return screen.findByRole("alertdialog");
   };
 

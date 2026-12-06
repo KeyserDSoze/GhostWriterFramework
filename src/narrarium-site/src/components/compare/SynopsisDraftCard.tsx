@@ -10,7 +10,7 @@ import "@/i18n/versionActions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FileDiff } from "@/components/diff/DiffView";
-import { DirectorRecommendation, type DirectorPanelState } from "@/components/compare/DirectorRecommendation";
+import { DirectorRecommendation, type DirectorAskedBy, type DirectorPanelState } from "@/components/compare/DirectorRecommendation";
 import { SynopsisCombineEditor } from "@/components/compare/SynopsisCombineEditor";
 import { VersionActionBar, type VersionActionId, type VersionMergeAsk, type VersionMergeOption } from "@/components/compare/VersionActionBar";
 import { VersionPendingOperations, VersionProvenancePanel, VersionReadersPanel } from "@/components/compare/VersionInsights";
@@ -50,6 +50,10 @@ export interface SynopsisDraftCardProps {
   working: boolean;
   outcome: CardOutcome | null;
   director: DirectorPanelState | null;
+  /** Who asked the Director what the card shows: this browser, or a resolution of the proposals (default: this browser). */
+  directorAskedBy?: DirectorAskedBy;
+  /** Why the Director's choice cannot be applied yet (a resolution of the proposals still at work), when it cannot. */
+  directorHold?: string | null;
   versionsHref: string;
   onKeep: () => void;
   onUse: (approved: boolean) => void;
@@ -213,7 +217,7 @@ export function DraftStateBadge({ shown, attribute = "data-draft-badge" }: { sho
   const Icon = state.icon;
   return (
     <Badge variant="outline" {...{ [attribute]: shown }} className={`gap-1 ${state.tone}`}>
-      <Icon className={`h-3.5 w-3.5 shrink-0 ${shown === "generating" ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
+      <Icon className={`h-3.5 w-3.5 shrink-0 ${shown === "generating" ? "motion-safe:animate-spin" : ""}`} aria-hidden="true" />
       {t(state.key)}
     </Badge>
   );
@@ -260,7 +264,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
   const opBadge = candidate.op === "create" ? t("compare.op.create") : candidate.op === "delete" ? t("compare.op.delete") : candidate.op === "move" ? t("compare.op.move", { to: candidate.to ?? 0 }) : null;
   const directorChoice = director?.status === "ready" ? director.choice.choice : null;
   // A draft gone stale is never applied, nor kept; a locked chapter only keeps its entry.
-  const directorBlocked = item.state === "stale" ? t("compare.disabled.stale") : directorChoice === "draft" && item.locks.length ? t("compare.disabled.locked", { decisions: lockText }) : null;
+  const directorBlocked = item.state === "stale" ? t("compare.disabled.stale") : directorChoice === "draft" && item.locks.length ? t("compare.disabled.locked", { decisions: lockText }) : props.directorHold ?? null;
 
   const outcomeText = outcome ? cardOutcomeText(outcome, t) : "";
   const failure = outcome !== null && FAILED_OUTCOMES.has(outcome.kind);
@@ -331,7 +335,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
         left={{ version: "active", label: t("compare.version.active"), children: <VersionBody version={activeVersion(item)} empty={t("compare.version.noEntry")} /> }}
         right={{
           version: "draft",
-          label: t("compare.version.draft"),
+          label: t(candidate.origin === "previous" ? "compare.version.previous" : "compare.version.draft"),
           children: candidate.op === "delete"
             ? <p className="text-sm font-medium">{t("compare.version.deletes")}</p>
             : (
@@ -378,7 +382,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
           </Button>
         )}
       </VersionActionBar>
-      {props.progress && <p role="status" data-version-progress="" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{props.progress}</p>}
+      {props.progress && <p role="status" data-version-progress="" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />{props.progress}</p>}
       {shownReasons.map((reason) => (
         <p key={reason} data-draft-reason={reason} className="break-words text-xs text-muted-foreground">
           {reason === "locked" ? t(REASON.locked, { decisions: lockText }) : t(REASON[reason])}
@@ -393,10 +397,10 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
             {confirming === "merge" ? t("versionActions.confirm.invalidMerge") : candidate.op === "delete" ? t("compare.confirm.delete", { number }) : t("compare.confirm.move", { number, to: candidate.to ?? 0 })}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="destructive" data-draft-confirm-button="" className="h-auto min-h-9 whitespace-normal text-left" disabled={busy} onClick={confirm}>
+            <Button type="button" size="sm" variant="destructive" data-draft-confirm-button="" className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" disabled={busy} onClick={confirm}>
               {confirming === "merge" ? t("versionActions.confirm.button") : t(candidate.op === "delete" ? "compare.confirm.deleteButton" : "compare.confirm.moveButton")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal text-left" onClick={() => setConfirming(null)}>{t("compare.confirm.cancel")}</Button>
+            <Button type="button" size="sm" variant="ghost" className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" onClick={() => setConfirming(null)}>{t("compare.confirm.cancel")}</Button>
           </div>
         </div>
       )}
@@ -406,6 +410,7 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
           state={director}
           applying={working}
           blocked={directorBlocked}
+          askedBy={props.directorAskedBy ?? "browser"}
           onApply={applyDirector}
           onRetry={props.onDirector}
           onClose={props.onCloseDirector}
@@ -457,18 +462,18 @@ export function SynopsisDraftCard(props: SynopsisDraftCardProps) {
           ) : (
             <p className="text-sm text-muted-foreground">{t("compare.history.none")}</p>
           )}
-          <Link to={versionsHref} className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">{t("compare.history.versions")}</Link>
+          <Link to={versionsHref} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline [@media(pointer:fine)]:min-h-9">{t("compare.history.versions")}</Link>
         </div>
       )}
 
       {working && !director && (
-        <p role="status" data-draft-working="" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t("compare.actions.working")}</p>
+        <p role="status" data-draft-working="" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />{t("compare.actions.working")}</p>
       )}
       {outcome && (
         <div className="space-y-1">
           <p ref={outcomeRef} tabIndex={-1} role="status" data-draft-outcome={outcome.kind} className={`break-words rounded text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${failure ? "text-destructive" : ""}`}>{outcomeText}</p>
           {(outcome.kind === "conflict" || outcome.kind === "stale") && (
-            <Button type="button" size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal text-left" onClick={props.onReload}>
+            <Button type="button" size="sm" variant="outline" className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" onClick={props.onReload}>
               <RefreshCw aria-hidden="true" />{t("compare.reload")}
             </Button>
           )}

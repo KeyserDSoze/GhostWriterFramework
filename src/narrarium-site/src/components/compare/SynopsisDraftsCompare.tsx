@@ -1,15 +1,18 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { GitCompareArrows, Loader2, RefreshCw } from "lucide-react";
-import { BookConflictError, consolidateSynopsisDrafts, decisionConflictText, loadVersionComparisons, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type PendingVersionOperation, type VersionComparisonRecord, type VersionMergeStep } from "narrarium-engine";
+import { AlertTriangle, GitCompareArrows, History, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { AutopilotBusyError, BookConflictError, consolidateSynopsisDrafts, decisionConflictText, loadVersionComparisons, planSynopsisDraftCleanup, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type DirectorVersionChoice, type PendingVersionOperation, type SynopsisDraftCleanup, type SynopsisResolveAdoptMode, type SynopsisResolveBy, type VersionComparisonRecord, type VersionMergeStep } from "narrarium-engine";
 import "@/i18n/compare";
 import "@/i18n/versionActions";
+import "@/i18n/shell";
 import { Button } from "@/components/ui/button";
-import { SynopsisBulkBar, type BulkResult } from "@/components/compare/SynopsisBulkBar";
+import { SynopsisBulkBar, type BulkResult, type DirectorAdviceCounts } from "@/components/compare/SynopsisBulkBar";
+import type { DirectorJobProblem } from "@/components/compare/DirectorJobConfirm";
 import { RedoJobBanner, type RedoBannerChapter } from "@/components/compare/RedoJobBanner";
-import { SynopsisDraftCard } from "@/components/compare/SynopsisDraftCard";
-import { SideBySide, VersionBody } from "@/components/compare/VersionColumns";
-import type { DirectorPanelState } from "@/components/compare/DirectorRecommendation";
+import { SynopsisDraftCard, cardOutcomeText } from "@/components/compare/SynopsisDraftCard";
+import { VersionBody } from "@/components/compare/VersionColumns";
+import type { DirectorAskedBy, DirectorPanelState } from "@/components/compare/DirectorRecommendation";
 import type { VersionActionId, VersionMergeAsk, VersionMergeOption } from "@/components/compare/VersionActionBar";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import type { EditorialWrittenChapter } from "@/editorial/chapters";
@@ -17,43 +20,51 @@ import { lastLoopOf, redoTargetOf, type LastLoop, type RedoTarget } from "@/edit
 import { offersPair, pairDefaults, redoChapterStates, type PairChapter, type RedoJob } from "@/compare/draftPair";
 import { formatDateTime } from "@/autopilot/format";
 import { scrollBehavior } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { askDirectorVersionChoice, type DirectorAsk } from "@/compare/directorChoice";
 import { versionUnitInstructions } from "@/narrarium/unitInstructions";
 import { continueOperation, keepDirectorChoice, loadPendingOperations, mergedInputsChanged, runVersionMerge, runVersionReaders, runVersionRegeneration, type VersionActionsHost } from "@/compare/versionActions";
+import { pendingProseChapters } from "@/compare/proseCompareModel";
 import {
-  SYNOPSIS_FILTERS,
+  DRAFTS_HISTORY,
+  DRAFTS_VIEWS,
   activeVersion,
   combinedChange,
   compareAgainChanges,
+  directorChoiceApplicable,
   draftAdoption,
-  draftChoiceOf,
-  draftVersion,
-  filterCounts,
+  draftsInMode,
   isReviewDraft,
   keepChanges,
   loadSynopsisDrafts,
-  pendingCounts,
-  pendingReviewDrafts,
+  olderPendingCount,
+  pickDraft,
   planBulk,
-  previousDraftOf,
+  planDirectorJob,
+  shelfCounts,
+  shelfOf,
   versionUnitOf,
-  visibleGroups,
   type BulkAction,
   type BulkPlan,
   type CombinedVersion,
+  type DirectorJobPlan,
+  type DraftsHistory,
+  type DraftsMode,
+  type SynopsisDraftGroup,
   type SynopsisDraftItem,
   type SynopsisDraftsView,
-  type SynopsisFilter,
 } from "@/compare/synopsisCompareModel";
 import { commitWithJournal } from "@/outline/outlineJournal";
 import { asChangeSet, mergeOutcome, messageOf, outcomeOfError, readersOutcome, synopsisWhere, useDraftCommit, type CardOutcome } from "@/compare/synopsisActions";
 import type { OutlineSource } from "@/outline/outlineSource";
 import { useSettingsStore } from "@/store/settingsStore";
 import { triggerOfficialRepositoryCheckpoint } from "@/store/repositorySyncStore";
-import { useProposalsResolution } from "@/autopilot/proposalsResolution";
-import { ResolutionProgressResponsive } from "@/components/autopilot/ResolutionProgressPanel";
+import { ProposalsResolveError, useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { loadAutopilotRuntime } from "@/autopilot/loader";
+import { ResolutionProgressPanel } from "@/components/autopilot/ResolutionProgressPanel";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
-import { advanceStudioChoiceAfterDecision, clearStudioChapterNavigation, publishStudioChapterNavigation, selectStudioChapter, studioNavigationItems, useStudioChapterNavigation } from "@/outline/studioChapterNavigation";
+import { advanceStudioChoiceAfterDecision, clearStudioChapterNavigation, publishStudioChapterNavigation, selectStudioChapter, studioNavigationItems, studioProgress, useStudioChapterNavigation, type StudioChapterNavigationItem } from "@/outline/studioChapterNavigation";
 import type { BookEntry } from "@/types/settings";
 
 const RedoLoopHost = lazy(() => import("@/components/compare/RedoLoopHost"));
@@ -71,17 +82,43 @@ export interface SynopsisDraftsCompareProps {
   language?: string;
   /** Something was written: the other parts of the page read the book again. */
   onChanged?: () => void;
-  /** Where the versions of the Synopsis are (the Studio's history); default: the Studio of the book. */
+  /** Where the versions of the Synopsis are (the Studio's history); default: the versions of the Studio of the book. */
   versionsHref?: string;
-  /** The id of the section, for the links to it (`PendingDraftsSummary`). */
+  /** The id of the section, for the links to it. */
   id?: string;
   /** The written chapters of the book, for the launcher «Redo the loop» opens (what it estimates); default: none. */
   written?: readonly EditorialWrittenChapter[];
 }
 
-const FILTER = { all: "compare.filter.all", toChoose: "compare.filter.toChoose", previous: "compare.filter.previous", adopted: "compare.filter.adopted", kept: "compare.filter.kept", stale: "compare.filter.stale" } as const;
-const DIRECTOR_CHOICE = { current: "compare.director.choice.current", draft: "compare.director.choice.draft", needs_author: "compare.director.choice.needs_author" } as const;
+const VIEW = { pending: "compare.view.modes.pending", book: "compare.view.modes.book", previous: "compare.view.modes.previous" } as const;
+const HISTORY = { adopted: "compare.maintenance.modes.adopted", kept: "compare.maintenance.modes.kept", stale: "compare.maintenance.modes.stale" } as const;
+const EMPTY = { pending: "compare.view.empty.pending", book: "compare.view.empty.book", previous: "compare.view.empty.previous", history: "compare.view.empty.history" } as const;
 const DECIDED_OUTCOMES = new Set<CardOutcome["kind"]>(["kept", "directorKept", "used", "directorUsed"]);
+/** The width from which the progress of a resolution stands beside the drafts (Tailwind's `lg`). */
+const WIDE = "(min-width: 1024px)";
+
+/** The Director's advice for a draft, from a resolution of the proposals: its choice, and where it was asked. */
+interface JobAdvice {
+  choice: DirectorVersionChoice;
+  host: "browser" | "server";
+  /** The resolution it came from (a closed advice comes back only with another resolution). */
+  job: string;
+}
+
+/** What «Delete the drafts already decided» did: the drafts deleted by kind, the ones of the kinds asked that were kept (another draft refers to them, or an operation may still use them), or why nothing was. */
+type CleanupOutcome =
+  | { kind: "done"; decided: number; previous: number; pending: number; kept: number }
+  | { kind: "conflict" }
+  | { kind: "failed"; message: string };
+
+/** The message of the commit of a clean-up: what it deleted, by kind. */
+function cleanupMessage(plan: Pick<SynopsisDraftCleanup, "decided" | "previous" | "pending">): string {
+  const total = plan.decided.length + plan.previous.length + plan.pending.length;
+  const plural = (count: number) => (count === 1 ? "" : "s");
+  if (!plan.previous.length && !plan.pending.length) return `Synopsis: delete ${total} decided draft${plural(total)}`;
+  const parts = [`${plan.decided.length} decided`, ...(plan.previous.length ? [`${plan.previous.length} previous version${plural(plan.previous.length)}`] : []), ...(plan.pending.length ? [`${plan.pending.length} still to decide`] : [])];
+  return `Synopsis: delete ${total} draft${plural(total)} (${parts.join(", ")})`;
+}
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   if (!(key in record)) return record;
@@ -90,11 +127,20 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return next;
 }
 
+const isHistory = (mode: DraftsMode): mode is DraftsHistory => (DRAFTS_HISTORY as readonly string[]).includes(mode);
+
+/** The drafts of a chapter a mode offers to choose: what waits (in «To decide» and «The whole book»), the versions a use replaced, or a part of the history. */
+const choicesOf = (group: SynopsisDraftGroup, mode: DraftsMode) => draftsInMode(group.items, mode);
+
 /**
  * The drafts of the Synopsis (what an editorial run, the autopilot, Brainstorming or the author proposed, never applied on its own), each next to the entry
- * it would replace: the active one on the left, the draft on the right (one above the other on a phone). For each, the author keeps the current entry, uses
- * the draft (the Synopsis and the Bible kept first as a version to restore), lets the Director choose (a real call; its recommendation is applied only with
- * one more click), or writes a third version; or does it for several at once, after a summary. What the panel shows is what the book says after each commit.
+ * it would replace: the active one on the left, the draft on the right (one above the other on a phone). One switch says what the list shows — the chapters
+ * whose drafts wait («To decide»), every chapter of the book, or the entries a use replaced — and the history of what was decided is kept apart, with the
+ * tidying up (the older drafts set aside, the drafts already decided deleted). For each draft the author keeps the current entry, uses the draft (the Synopsis and
+ * the Bible kept first as a version to restore), lets the Director choose (a call from this browser; its recommendation is applied only with one more click), or
+ * writes a third version; or does it for the drafts selected, after a summary. For the drafts selected the Director decides in a resolution of the proposals,
+ * carried out by the autopilot where the book's work runs: its advice comes back on the cards, applied draft by draft or all together. What the panel shows is
+ * what the book says after each commit.
  */
 export default function SynopsisDraftsCompare({ book, branch, source, refreshKey, language = "en", onChanged, versionsHref, id = "synopsis-drafts", written = [] }: SynopsisDraftsCompareProps) {
   const { t, i18n } = useTranslation();
@@ -102,28 +148,47 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const settings = useSettingsStore((state) => state.settings);
   const resolutionJob = useProposalsResolution((state) => state.jobs[book.id]);
   const chapterNavigation = useStudioChapterNavigation(book.id);
+  const wide = useMediaQuery(WIDE);
   const { commands } = useAutopilotActions(book.id);
   const readResolution = useRef(commands.readResolveProposals);
   readResolution.current = commands.readResolveProposals;
   const [view, setView] = useState<SynopsisDraftsView | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [loadError, setLoadError] = useState("");
-  const [filter, setFilter] = useState<SynopsisFilter>("all");
-  const [showDrafts, setShowDrafts] = useState(false);
-  const [showResolvedDrafts, setShowResolvedDrafts] = useState(false);
-  const [showPrevious, setShowPrevious] = useState(false);
+  // What the list shows: the author's choice, or (until there is one) what waits when something does, and the whole book otherwise.
+  const [chosenMode, setChosenMode] = useState<DraftsMode | null>(null);
+  // The chapters the author decided while this list was open: they stay in it, with what was done, until the list changes what it shows.
+  const [pinned, setPinned] = useState<ReadonlyMap<string, string>>(new Map());
+  const [announcement, setAnnouncement] = useState("");
+  const [prose, setProse] = useState<Array<{ slug: string; title: string }>>([]);
   const [draftChoices, setDraftChoices] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<Record<string, CardOutcome>>({});
-  const [confirmConsolidation, setConfirmConsolidation] = useState(false);
+  const [confirmKeepNewest, setConfirmKeepNewest] = useState(false);
   const [directors, setDirectors] = useState<Record<string, DirectorPanelState>>({});
-  const [plan, setPlan] = useState<BulkPlan | null>(null);
+  const [plan, setPlan] = useState<BulkPlan | DirectorJobPlan | null>(null);
   const [results, setResults] = useState<BulkResult[] | null>(null);
+  // «Let the Director decide»: the request on its way, and why it was refused.
+  const [directorStarting, setDirectorStarting] = useState(false);
+  const [directorProblem, setDirectorProblem] = useState<DirectorJobProblem | null>(null);
+  // The Director's advice of a resolution of the proposals, kept for this visit (the job may be closed: its advice stays on the drafts it is about), and the advice the author closed.
+  const [jobAdvice, setJobAdvice] = useState<Record<string, JobAdvice>>({});
+  const [dismissedAdvice, setDismissedAdvice] = useState<Readonly<Record<string, string>>>({});
+  // «Delete the drafts already decided»: what the book has of each kind, the confirmation with its options, and what was done.
+  const [cleanupAvailable, setCleanupAvailable] = useState<SynopsisDraftCleanup["available"] | null>(null);
+  const [cleanupCountError, setCleanupCountError] = useState("");
+  const [cleanupConfirm, setCleanupConfirm] = useState<{ previous: boolean; pending: boolean } | null>(null);
+  const [cleanupOutcome, setCleanupOutcome] = useState<CleanupOutcome | null>(null);
+  const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  const cleanupTitleRef = useRef<HTMLParagraphElement | null>(null);
+  const cleanupOutcomeRef = useRef<HTMLParagraphElement | null>(null);
   const sequence = useRef(0);
   const revealTimer = useRef<number | undefined>(undefined);
   const directorsRef = useRef(directors);
   directorsRef.current = directors;
+  const historyRef = useRef<HTMLDivElement | null>(null);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
   // The universal comparison (merge, regenerate, ask the readers): what each draft is doing now, and what the readers said of it.
   const [versionBusy, setVersionBusy] = useState<Record<string, VersionActionId>>({});
   const [progress, setProgress] = useState<Record<string, string>>({});
@@ -148,6 +213,8 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       // What the readers said is kept in the book: the latest comparison of each draft with its entry is shown again after a reload.
       const kept = store ? await loadVersionComparisons(store).catch(() => []) : [];
       const stopped = host ? await loadPendingOperations(host).catch(() => []) : [];
+      // The chapters whose prose has a proposal to choose: said in one line, with the way to each.
+      const proposals = store ? await pendingProseChapters(store).catch(() => []) : [];
       if (mine !== sequence.current) return null;
       setPendingOperations(stopped.filter((operation) => operation.level === "design"));
       const latest: Record<string, VersionComparisonRecord> = {};
@@ -156,6 +223,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         if (!latest[record.b.ref.id]) latest[record.b.ref.id] = record;
       }
       setReaders((previous) => ({ ...latest, ...previous }));
+      setProse(proposals);
       setView(next);
       setStatus("ready");
       return next;
@@ -173,12 +241,21 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   useEffect(() => {
     void readResolution.current();
   }, [book.id]);
+  // A resolution writes its choices in the book when it ends: the drafts are read again then.
   useEffect(() => {
-    if (resolutionJob?.state === "done" || resolutionJob?.state === "cancelled" || resolutionJob?.state === "failed") {
-      setShowDrafts(false);
-      void load();
-    }
+    if (resolutionJob?.state === "done" || resolutionJob?.state === "cancelled" || resolutionJob?.state === "failed") void load();
   }, [resolutionJob?.state, load]);
+  // What the Director advised in a resolution of the proposals (a draft it compared and left to the author): kept for this visit on the draft it is about, for as long as that draft waits.
+  const advised = (resolutionJob?.result?.drafts ?? []).filter((draft) => draft.outcome === "left" && draft.choice);
+  const advisedKey = advised.map((draft) => `${draft.id}:${draft.choice!.choice}:${draft.choice!.rationale}`).join("\n");
+  const resolutionIdentity = resolutionJob ? resolutionJob.jobId ?? resolutionJob.startedAt ?? "" : "";
+  const resolutionHost = resolutionJob?.host === "server" ? "server" : "browser";
+  useEffect(() => {
+    const drafts = (useProposalsResolution.getState().jobs[book.id]?.result?.drafts ?? []).filter((draft) => draft.outcome === "left" && draft.choice);
+    if (!drafts.length) return;
+    setJobAdvice((previous) => ({ ...previous, ...Object.fromEntries(drafts.map((draft) => [draft.id, { choice: draft.choice!, host: resolutionHost, job: resolutionIdentity }])) }));
+  }, [advisedKey, book.id, resolutionHost, resolutionIdentity]);
+  const jobRunning = resolutionJob?.state === "running";
 
   // A reading or queued scroll that ends after the panel is gone changes nothing.
   useEffect(() => () => {
@@ -186,21 +263,12 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     if (revealTimer.current !== undefined) window.clearTimeout(revealTimer.current);
   }, []);
 
-  const counts = useMemo(() => filterCounts(view?.items ?? []), [view]);
-  const pendingSummary = useMemo(() => pendingCounts(view?.items ?? []), [view]);
-  const pendingDrafts = useMemo(() => pendingReviewDrafts(view?.items ?? []), [view]);
-  const pendingIds = useMemo(() => pendingDrafts.map((item) => item.candidate.id).sort().join("\n"), [pendingDrafts]);
-  const lastPendingIds = useRef<string | null>(null);
-  useEffect(() => {
-    if (lastPendingIds.current !== pendingIds) {
-      lastPendingIds.current = pendingIds;
-      setShowDrafts(pendingIds.length > 0);
-      setShowResolvedDrafts(false);
-      if (!pendingIds.length) setSelected(new Set());
-    }
-  }, [pendingIds]);
-  const groups = useMemo(() => (view ? visibleGroups(view.groups, filter) : []), [view, filter]);
   const navigationItems = useMemo(() => (view ? studioNavigationItems(view, resolutionJob) : []), [view, resolutionJob]);
+  const navigationOf = useMemo(() => new Map(navigationItems.map((item) => [item.key, item])), [navigationItems]);
+  const counted = useMemo(() => studioProgress(navigationItems), [navigationItems]);
+  const shelves = useMemo(() => shelfCounts(view?.items ?? []), [view]);
+  const olderCount = useMemo(() => olderPendingCount(view?.groups ?? []), [view]);
+  const mode: DraftsMode = chosenMode ?? (counted.toDecide > 0 || pinned.size > 0 ? "pending" : "book");
   const allGroups = useMemo(() => {
     if (!view) return [];
     const existing = new Map(view.groups.map((group) => [group.key, group]));
@@ -208,6 +276,12 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     const extra = view.groups.filter((group) => group.kind === "chapter" && !chapters.some((chapter) => chapter.key === group.key));
     return existing.has("book") ? [existing.get("book")!, ...chapters, ...extra] : [...chapters, ...extra];
   }, [view]);
+  // The chapters the list shows: those that wait (with the ones just decided), every chapter, or those that have what the mode asks for.
+  const listGroups = useMemo(() => {
+    if (mode === "book") return allGroups;
+    if (mode === "pending") return allGroups.filter((group) => navigationOf.get(group.key)?.unresolved || pinned.has(group.key));
+    return allGroups.filter((group) => choicesOf(group, mode).length > 0);
+  }, [allGroups, mode, navigationOf, pinned]);
   useEffect(() => {
     if (view) publishStudioChapterNavigation(book.id, navigationItems);
     else clearStudioChapterNavigation(book.id);
@@ -220,14 +294,26 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     const requested = Number(new URL(window.location.href).searchParams.get("studioChapter"));
     if (Number.isInteger(requested) && requested > 0) chapterNavigation.selectChapterNumber(requested);
   }, [chapterNavigation.selectChapterNumber, navigationItems.length]);
-  const selectableDrafts = useMemo(() => groups.flatMap((group) => group.items.filter((item) => isReviewDraft(item) || (showPrevious && item.candidate.origin === "previous"))), [groups, showPrevious]);
-  const shown = useMemo(() => showDrafts ? (showResolvedDrafts ? selectableDrafts : selectableDrafts.filter((item) => item.state === "pending" || item.state === "stale" || draftChoices[item.group] === item.candidate.id)) : [], [showDrafts, showResolvedDrafts, selectableDrafts, draftChoices]);
+  const displayedGroups = chapterNavigation.view === "one" && chapterNavigation.selectedKey
+    ? (() => {
+        const found = listGroups.find((group) => group.key === chapterNavigation.selectedKey) ?? allGroups.find((group) => group.key === chapterNavigation.selectedKey);
+        return found ? [found] : [];
+      })()
+    : listGroups;
+  // The draft each chapter shows as a card in this mode (none: the chapter shows its entry). A chapter the author just decided, with nothing left to choose in it, shows its entry with what was done.
+  const groupDisplay = (group: SynopsisDraftGroup) => {
+    const waiting = mode === "pending" || mode === "book";
+    const choices = choicesOf(group, mode);
+    const decidedNow = waiting && !choices.length ? pinned.get(group.key) : undefined;
+    return { choices, decidedNow, item: pickDraft(choices, draftChoices[group.key]) };
+  };
+  const shownCards = displayedGroups.flatMap((group) => {
+    const { item } = groupDisplay(group);
+    return item ? [item] : [];
+  });
+  // What can stay selected: the drafts the chapters of this mode offer (the one of each chapter on screen, and the others of its menu), also while one chapter at a time is shown.
+  const selectableIds = listGroups.flatMap((group) => groupDisplay(group).choices.map((item) => item.candidate.id)).join("\n");
   const selectedItems = useMemo(() => (view ? view.items.filter((item) => selected.has(item.candidate.id)) : []), [view, selected]);
-  const previousCount = useMemo(() => view?.groups.filter((group) => previousDraftOf(group.items)).length ?? 0, [view]);
-  const consolidationCount = useMemo(() => (view?.groups ?? []).reduce((total, group) => {
-    const proposed = group.items.filter((item) => item.candidate.status === "proposed" && item.candidate.origin !== "previous");
-    return total + Math.max(0, proposed.length - 1);
-  }, 0), [view]);
   const authorActing = busy !== null || Object.values(directors).some((state) => state.status === "asking" || state.status === "ready");
   const completedRows = useRef(new Map<string, string>());
   const completedQueue = useRef<Array<{ id: string; target: string; blocked: boolean }>>([]);
@@ -271,6 +357,24 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     }, 0);
   }, [chapterNavigation.revision, chapterNavigation.selectedKey, chapterNavigation.view]);
 
+  // The selection is of what the list offers: a draft that leaves it (another view, a choice made, a draft set aside) leaves the selection too.
+  useEffect(() => {
+    const offered = new Set(selectableIds ? selectableIds.split("\n") : []);
+    setSelected((previous) => ([...previous].every((candidateId) => offered.has(candidateId)) ? previous : new Set([...previous].filter((candidateId) => offered.has(candidateId)))));
+  }, [selectableIds]);
+
+  // What a choice for several would do was read for the drafts selected then: another selection asks for it again.
+  useEffect(() => {
+    setPlan(null);
+  }, [selected]);
+
+  /** What the list shows, chosen by the author: the chapters just decided leave it, and so does the selection. */
+  const setMode = (next: DraftsMode) => {
+    setChosenMode(next);
+    setPinned(new Map());
+    setPlan(null);
+  };
+
   const labelOf = useCallback((item: SynopsisDraftItem) => {
     if (item.candidate.target.kind === "book") return t("compare.synopsis.book");
     const number = item.candidate.target.number ?? 0;
@@ -280,27 +384,54 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const where = (item: SynopsisDraftItem) => synopsisWhere(item.candidate);
   const lockTexts = (locks: readonly DecisionConflict[]) => locks.map((conflict) => decisionConflictText(conflict, i18n.language)).join(" ");
 
+  /** Shows a draft: the list switches to where it is kept when it is not there, its chapter is opened when asked, and the card is brought into view with the focus. */
   const revealItem = (item: SynopsisDraftItem, navigate = true) => {
+    const shelf = shelfOf(item);
+    const target: DraftsMode = shelf === "pending" ? (mode === "book" ? "book" : "pending") : shelf ?? "book";
+    if (target !== mode) setMode(target);
     if (navigate) chapterNavigation.selectChapter(item.group);
     setDraftChoices((previous) => ({ ...previous, [item.group]: item.candidate.id }));
-    setFilter("all");
-    setShowDrafts(true);
     if (revealTimer.current !== undefined) window.clearTimeout(revealTimer.current);
     // State changes and expensive book reloads finish before the browser is asked to move. A newer request replaces this one.
     revealTimer.current = window.setTimeout(() => {
       revealTimer.current = undefined;
-      [...document.querySelectorAll<HTMLElement>("[data-draft-candidate]")]
-        .find((node) => node.dataset.draftCandidate === item.candidate.id)
-        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "center" });
+      const card = [...document.querySelectorAll<HTMLElement>("li[data-draft-candidate]")].find((node) => node.dataset.draftCandidate === item.candidate.id);
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView?.({ behavior: scrollBehavior(), block: "center" });
     }, 0);
   };
 
-  const settle = async (candidateId: string, outcome: CardOutcome, wrote: boolean) => {
+  /** What waits next after a decision: another draft of the same chapter, otherwise the first one of a later chapter in the order of the Synopsis (from the start again after the last). */
+  const nextPendingIn = (fresh: SynopsisDraftsView, after: SynopsisDraftItem): SynopsisDraftItem | null => {
+    const same = fresh.groups.find((group) => group.key === after.group);
+    const left = same ? draftsInMode(same.items, "pending") : [];
+    if (left.length) return left[0];
+    const at = fresh.groups.findIndex((group) => group.key === after.group);
+    const waiting = fresh.groups.filter((group) => draftsInMode(group.items, "pending").length > 0);
+    const next = waiting.find((group) => fresh.groups.indexOf(group) > at) ?? waiting[0];
+    return next ? draftsInMode(next.items, "pending")[0] ?? null : null;
+  };
+
+  const settle = async (item: SynopsisDraftItem, outcome: CardOutcome, wrote: boolean) => {
+    const candidateId = item.candidate.id;
     setOutcomes((previous) => ({ ...previous, [candidateId]: outcome }));
+    const decided = DECIDED_OUTCOMES.has(outcome.kind);
+    if (decided) {
+      setPinned((previous) => new Map(previous).set(item.group, candidateId));
+      setAnnouncement(`${labelOf(item)}: ${cardOutcomeText(outcome, t)}`);
+    }
     const fresh = await load();
-    if (DECIDED_OUTCOMES.has(outcome.kind) && fresh) {
-      const next = pendingReviewDrafts(fresh.items).find((item) => item.candidate.id !== candidateId);
-      if (next && !chapterNavigation.followLive) revealItem(next, false);
+    if (decided && fresh && !chapterNavigation.followLive) {
+      const next = nextPendingIn(fresh, item);
+      if (next) revealItem(next, false);
+    }
+    // The draft made again on the entry as it is now waits for a choice: it is shown among the drafts to decide.
+    if (outcome.kind === "again" && fresh) {
+      const remade = draftsInMode(fresh.groups.find((group) => group.key === item.group)?.items ?? [], "pending")[0];
+      if (remade) {
+        setAnnouncement(`${labelOf(item)}: ${cardOutcomeText(outcome, t)}`);
+        revealItem(remade, false);
+      }
     }
     if (wrote) onChanged?.();
   };
@@ -315,9 +446,9 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     try {
       const outcome = await run();
       advance = DECIDED_OUTCOMES.has(outcome.kind);
-      await settle(candidateId, outcome, outcome.kind !== "locked");
+      await settle(item, outcome, outcome.kind !== "locked");
     } catch (error) {
-      await settle(candidateId, outcomeOfError(error), false);
+      await settle(item, outcomeOfError(error), false);
     } finally {
       setBusy(null);
     }
@@ -357,8 +488,36 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     void askDirector(item);
   };
 
+  /** The Director's advice of a resolution of the proposals for a draft that still waits, unless the author closed it. */
+  const adviceOf = (item: SynopsisDraftItem): JobAdvice | null => {
+    const advice = jobAdvice[item.candidate.id];
+    if (!advice || item.state !== "pending" || dismissedAdvice[item.candidate.id] === advice.job) return null;
+    return advice;
+  };
+  /** What the card says of the Director: what it was asked from this browser, otherwise its advice from a resolution of the proposals. */
+  const recommendationOf = (item: SynopsisDraftItem): DirectorPanelState | null => {
+    const asked = directors[item.candidate.id];
+    if (asked) return asked;
+    const advice = adviceOf(item);
+    return advice ? { status: "ready", choice: advice.choice } : null;
+  };
+  const askedByOf = (item: SynopsisDraftItem): DirectorAskedBy => {
+    const advice = directors[item.candidate.id] ? null : adviceOf(item);
+    return !advice ? "browser" : advice.host === "server" ? "jobServer" : "jobBrowser";
+  };
+  const closeDirector = (item: SynopsisDraftItem) => {
+    const candidateId = item.candidate.id;
+    setDirectors((previous) => without(previous, candidateId));
+    const advice = jobAdvice[candidateId];
+    if (advice) setDismissedAdvice((previous) => ({ ...previous, [candidateId]: advice.job }));
+  };
+
   const applyDirector = (item: SynopsisDraftItem, approved: boolean) => {
-    const state = directorsRef.current[item.candidate.id];
+    const asked = directorsRef.current[item.candidate.id];
+    const advice = asked ? null : adviceOf(item);
+    // The advice of a resolution is applied once it has ended: until then the resolution may still write the book.
+    if (advice && jobRunning) return;
+    const state = asked ?? (advice ? { status: "ready" as const, choice: advice.choice } : undefined);
     if (state?.status !== "ready" || state.choice.choice === "needs_author") return;
     const choice = state.choice;
     void act(item, async () => {
@@ -504,18 +663,46 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     return parts.join(` ${t("compare.redo.and")} `);
   };
 
-  // ─── Several at once ──────────────────────────────────────────────────────
+  // ─── The drafts selected ──────────────────────────────────────────────────
 
   const askBulk = (action: BulkAction) => {
     if (!view) return;
     setResults(null);
-    setPlan(planBulk(action, selectedItems, view.decisions.readable));
+    setDirectorProblem(null);
+    setPlan(action === "director" ? planDirectorJob(selectedItems) : planBulk(action, selectedItems, view.decisions.readable));
+  };
+
+  /**
+   * «Let the Director decide»: a resolution of the proposals for exactly the drafts selected, by the Director (or the Director and the Brainstormer), recommending or applying its
+   * valid choices as the author asked; the autopilot carries it out where the book's work runs. Its refusals (a personal server too old, the book busy) are said here.
+   */
+  const startDirector = async (current: DirectorJobPlan, by: SynopsisResolveBy, adoptMode: SynopsisResolveAdoptMode) => {
+    if (directorStarting || jobRunning) return;
+    setDirectorStarting(true);
+    setDirectorProblem(null);
+    let said: Promise<void> | null = null;
+    const started = await commands.resolveProposals({ by, adoptMode, candidateIds: current.ids }, {
+      onError: (error) => {
+        const code = error instanceof ProposalsResolveError ? error.code : error instanceof AutopilotBusyError ? "busy" as const : undefined;
+        said = loadAutopilotRuntime()
+          .then((runtime) => runtime.describeError(error))
+          .catch(() => messageOf(error))
+          .then((message) => setDirectorProblem({ message, ...(code ? { code } : {}) }));
+        return true;
+      },
+    });
+    if (said) await said;
+    setDirectorStarting(false);
+    if (!started) return;
+    setPlan(null);
+    setSelected(new Set());
+    setAnnouncement(t("compare.directorJob.started", { count: current.judged.length }));
   };
 
   const skippedResults = (current: BulkPlan): BulkResult[] => current.skipped.map(({ item, reason }) => ({ id: item.candidate.id, label: labelOf(item), outcome: "skipped", detail: t(`compare.bulk.skip.${reason}`) }));
 
   const confirmBulk = async () => {
-    if (!source || !view || !plan || busy) return;
+    if (!source || !view || !plan || plan.action === "director" || busy) return;
     const current = plan;
     setPlan(null);
     // «Redo the loop» is set up in the launcher: nothing is asked or written here.
@@ -581,16 +768,6 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
           }
         }
         setResults([...read, ...skipped]);
-      } else {
-        // One call of the Director a draft, in turn; nothing is applied until the author says so.
-        const asked: BulkResult[] = [];
-        for (const item of current.run) {
-          const answer = await askDirector(item);
-          asked.push(answer.status === "ready"
-            ? { id: item.candidate.id, label: labelOf(item), outcome: "recommended", detail: t(DIRECTOR_CHOICE[answer.choice.choice]) }
-            : { id: item.candidate.id, label: labelOf(item), outcome: answer.status === "unusable" ? "unusable" : "failed", detail: answer.status === "failed" && answer.timeout ? t("compare.director.timeout") : answer.message });
-        }
-        setResults([...asked, ...skipped]);
       }
       if (current.action === "keep" || current.action === "use") setSelected(new Set());
     } catch (error) {
@@ -607,19 +784,27 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     }
   };
 
-  /** The Director's recommendations of the last series that can be applied together: never a stale or locked draft, a deletion or a move (those are confirmed one by one). */
-  const directorApplicable = (view?.items ?? []).filter((item) => {
-    const state = directors[item.candidate.id];
-    if (!results?.some((result) => result.id === item.candidate.id && result.outcome === "recommended")) return false;
-    if (state?.status !== "ready" || state.choice.choice === "needs_author") return false;
-    if (item.state !== "pending" || item.locks.length) return false;
-    if (state.choice.choice === "draft" && (!state.choice.applicable || item.candidate.op === "delete" || item.candidate.op === "move")) return false;
-    return true;
+  /**
+   * The Director's advice of a resolution that can be applied together, once the resolution has ended: never a draft that waits no more, a locked entry, a deletion or a move (those are
+   * confirmed one by one), a choice it left to the author or a draft it says needs work (`directorChoiceApplicable`). Advice the author asked again from this browser is the card's.
+   */
+  const advisedItems = (view?.items ?? []).flatMap((item) => {
+    const advice = directors[item.candidate.id] ? null : adviceOf(item);
+    return advice ? [{ item, choice: advice.choice }] : [];
   });
+  const directorApplicable = jobRunning ? [] : advisedItems.filter(({ item, choice }) => directorChoiceApplicable(item, choice));
+  const adviceCounts: DirectorAdviceCounts | null = advisedItems.length ? {
+    ready: directorApplicable.length,
+    use: directorApplicable.filter(({ choice }) => choice.choice === "draft").length,
+    keep: directorApplicable.filter(({ choice }) => choice.choice === "current").length,
+    others: advisedItems.length - directorApplicable.length,
+  } : null;
 
   const applyDirectorBulk = async () => {
-    if (!source || !view || busy || !directorApplicable.length) return;
+    if (!source || !view || busy || jobRunning || !directorApplicable.length) return;
+    const applying = directorApplicable;
     setBusy("bulk");
+    setPlan(null);
     const now = new Date();
     const changes: BookFileChange[] = [];
     const done: BulkResult[] = [];
@@ -627,16 +812,14 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     let versionKept = false;
     let wrote = false;
     try {
-      for (const item of directorApplicable) {
-        const state = directors[item.candidate.id];
-        if (state?.status !== "ready") continue;
-        if (state.choice.choice === "current") {
-          changes.push(...keepChanges(item, "director", now, state.choice.rationale));
+      for (const { item, choice } of applying) {
+        if (choice.choice === "current") {
+          changes.push(...keepChanges(item, "director", now, choice.rationale));
           done.push({ id: item.candidate.id, label: labelOf(item), outcome: "kept" });
           continue;
         }
         try {
-          const adoption = await draftAdoption(item, view, { by: "director", now, language, rationale: state.choice.rationale, keepVersion: !versionKept });
+          const adoption = await draftAdoption(item, view, { by: "director", now, language, rationale: choice.rationale, keepVersion: !versionKept });
           if (adoption.locks.length) {
             refused.push({ id: item.candidate.id, label: labelOf(item), outcome: "skipped", detail: t("compare.bulk.skip.locked") });
             continue;
@@ -650,12 +833,11 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       }
       if (changes.length) await commitWithJournal(source, await asChangeSet(source, changes, `Synopsis: the Director's choices for ${done.length} drafts`, "director", done.map((result) => result.id)), `Synopsis: the Director's choices for ${done.length} drafts`, { by: "author", language, note: "The Director's choices, applied by the author" });
       wrote = changes.length > 0;
-      setDirectors((previous) => done.reduce((next, result) => without(next, result.id), previous));
       setResults([...done, ...refused]);
       setSelected(new Set());
     } catch (error) {
       const detail = error instanceof BookConflictError ? t("compare.outcome.conflict") : messageOf(error);
-      setResults(directorApplicable.map((item): BulkResult => ({ id: item.candidate.id, label: labelOf(item), outcome: "failed", detail })));
+      setResults(applying.map(({ item }): BulkResult => ({ id: item.candidate.id, label: labelOf(item), outcome: "failed", detail })));
     } finally {
       setBusy(null);
     }
@@ -666,13 +848,14 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     }
   };
 
-  const consolidate = async () => {
-    if (!source || !store || busy) return;
-    setBusy("consolidate");
+  /** «Keep only the newest draft of each chapter»: the older proposals of a chapter are set aside in favour of its newest, in one commit, after a confirmation. */
+  const keepNewest = async () => {
+    if (!source || !store || busy || jobRunning) return;
+    setBusy("tidy");
     try {
       const result = await consolidateSynopsisDrafts(store, { by: "author", now: new Date() });
       if (result.changes.length) await source.commit(result.changes, `Synopsis: keep the newest proposal for ${result.targets} targets`);
-      setConfirmConsolidation(false);
+      setConfirmKeepNewest(false);
       await load();
       if (result.changes.length) onChanged?.();
     } catch (error) {
@@ -682,6 +865,67 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       setBusy(null);
     }
   };
+
+  // ─── «Delete the drafts already decided» ──────────────────────────────────
+
+  /** How many drafts of each kind the book has (decided, previous versions, still to decide): read when «History and tidying up» is open, and again after every reading of the drafts. */
+  const countCleanup = useCallback(async () => {
+    if (!store) return;
+    try {
+      const counted = await planSynopsisDraftCleanup(store, { language, now: new Date() });
+      setCleanupAvailable(counted.available);
+      setCleanupCountError("");
+    } catch (error) {
+      setCleanupCountError(messageOf(error));
+    }
+  }, [store, language]);
+  useEffect(() => {
+    if (maintenanceOpen) void countCleanup();
+  }, [maintenanceOpen, view, countCleanup]);
+  const cleanupAsked = cleanupConfirm !== null;
+  useEffect(() => {
+    if (cleanupAsked) cleanupTitleRef.current?.focus();
+  }, [cleanupAsked]);
+
+  /**
+   * Deletes, in one commit, what the author confirmed: the drafts already decided, and the previous versions and the drafts still to decide when asked. The engine plans it again now
+   * (`planSynopsisDraftCleanup`): a draft another one still refers to, or that an operation may still use, stays, and the outcome says so. Git keeps every file deleted.
+   */
+  const runCleanup = async () => {
+    if (!source || !store || !cleanupConfirm || busy || jobRunning) return;
+    const options = cleanupConfirm;
+    setBusy("cleanup");
+    setCleanupOutcome(null);
+    let wrote = false;
+    try {
+      const planned = await planSynopsisDraftCleanup(store, { language, now: new Date(), previous: options.previous, pending: options.pending });
+      const deleted = planned.decided.length + planned.previous.length + planned.pending.length;
+      if (planned.changes.length) {
+        await source.commit(planned.changes, cleanupMessage(planned));
+        wrote = true;
+      }
+      const asked = planned.available.decided + (options.previous ? planned.available.previous : 0) + (options.pending ? planned.available.pending : 0);
+      setCleanupOutcome({ kind: "done", decided: planned.decided.length, previous: planned.previous.length, pending: planned.pending.length, kept: Math.max(0, asked - deleted) });
+      setCleanupConfirm(null);
+    } catch (error) {
+      setCleanupOutcome(error instanceof BookConflictError ? { kind: "conflict" } : { kind: "failed", message: messageOf(error) });
+    } finally {
+      setBusy(null);
+    }
+    await load();
+    window.setTimeout(() => cleanupOutcomeRef.current?.focus(), 0);
+    if (wrote) {
+      onChanged?.();
+      await triggerOfficialRepositoryCheckpoint();
+    }
+  };
+
+  // The box «Select all» says whether some of the drafts shown are selected.
+  const someShownSelected = shownCards.some((item) => selected.has(item.candidate.id));
+  const allShownSelected = shownCards.length > 0 && shownCards.every((item) => selected.has(item.candidate.id));
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = someShownSelected && !allShownSelected;
+  }, [someShownSelected, allShownSelected]);
 
   if (!source) return null;
 
@@ -701,10 +945,9 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     if (refs) setPairOpen({ kind: "group", start: key, chapters: [{ key, label: groupLabelOf(key), ...refs }] });
   };
   const pairChapters = pairOpen ? (pairOpen.kind === "group" ? pairOpen.chapters : jobPairChapters) : [];
-  const allShownSelected = shown.length > 0 && shown.every((item) => selected.has(item.candidate.id));
   const selectShown = (on: boolean) => setSelected((previous) => {
     const next = new Set(previous);
-    for (const item of shown) {
+    for (const item of shownCards) {
       if (on) next.add(item.candidate.id);
       else next.delete(item.candidate.id);
     }
@@ -728,13 +971,6 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     const a = mergeWithOf(item, []).find((option) => option.ref.kind === "current")?.ref ?? { kind: "current" as const };
     merge(item, { a, prompt: "", mode: "creative", brainstormer: false });
   };
-  const baseDisplayGroups = showDrafts && filter !== "all" ? groups : allGroups;
-  const displayedGroups = chapterNavigation.view === "one" && chapterNavigation.selectedKey
-    ? (() => {
-        const found = baseDisplayGroups.find((group) => group.key === chapterNavigation.selectedKey) ?? allGroups.find((group) => group.key === chapterNavigation.selectedKey);
-        return found ? [found] : [];
-      })()
-    : baseDisplayGroups;
   const numberedNavigationItems = chapterNavigation.chapters.filter((chapter) => chapter.number !== undefined);
   const selectedNavigation = chapterNavigation.chapters.find((chapter) => chapter.key === chapterNavigation.selectedKey) ?? chapterNavigation.chapters[0];
   const selectedPosition = selectedNavigation?.number === undefined ? -1 : numberedNavigationItems.findIndex((chapter) => chapter.number === selectedNavigation.number);
@@ -744,26 +980,29 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   };
   const chapterControls = (position: "top" | "bottom") => chapterNavigation.view === "one" && selectedNavigation ? (
     <div data-studio-chapter-controls={position} className="flex flex-wrap items-center gap-2 rounded-lg border border-layer bg-muted/30 p-2 text-sm">
-      <Button type="button" size="sm" variant="outline" data-studio-chapter-previous onClick={chapterNavigation.previous}>{t("compare.view.chapterPrevious")}</Button>
+      <Button type="button" size="sm" variant="outline" data-studio-chapter-previous className="h-auto min-h-11 whitespace-normal [@media(pointer:fine)]:min-h-9" onClick={chapterNavigation.previous}>{t("compare.view.chapterPrevious")}</Button>
       <span className="px-1 font-medium tabular-nums" data-studio-chapter-position>
-        {selectedNavigation.number === undefined ? t("compare.view.bookPosition", { current: chapterNavigation.chapters.findIndex((chapter) => chapter.key === selectedNavigation.key) + 1, total: chapterNavigation.chapters.length }) : t("compare.view.chapterPosition", { current: selectedPosition + 1, total: numberedNavigationItems.length })}
+        {selectedNavigation.number === undefined
+          ? t("compare.view.bookPosition", { current: chapterNavigation.chapters.findIndex((chapter) => chapter.key === selectedNavigation.key) + 1, total: chapterNavigation.chapters.length })
+          : t("compare.view.chapterPosition", { number: selectedNavigation.number, current: selectedPosition + 1, total: numberedNavigationItems.length })}
       </span>
-      <Button type="button" size="sm" variant="outline" data-studio-chapter-next onClick={chapterNavigation.next}>{t("compare.view.chapterNext")}</Button>
+      <Button type="button" size="sm" variant="outline" data-studio-chapter-next className="h-auto min-h-11 whitespace-normal [@media(pointer:fine)]:min-h-9" onClick={chapterNavigation.next}>{t("compare.view.chapterNext")}</Button>
       {numberedNavigationItems.length > 0 && <label className="flex items-center gap-2">
         <span>{t("compare.view.jumpChapter")}</span>
-        <select data-studio-chapter-jump className="min-h-9 rounded-md border border-field bg-background px-2" value={selectedNavigation.number ?? ""} onChange={(event) => { if (event.target.value) chapterNavigation.selectChapterNumber(Number(event.target.value)); }}>
+        <select data-studio-chapter-jump className="min-h-11 rounded-md border border-field bg-background px-2 [@media(pointer:fine)]:min-h-9" value={selectedNavigation.number ?? ""} onChange={(event) => { if (event.target.value) chapterNavigation.selectChapterNumber(Number(event.target.value)); }}>
           <option value="" disabled>{t("compare.view.jumpPlaceholder")}</option>
           {numberedNavigationItems.map((chapter) => <option key={chapter.key} value={chapter.number}>{chapter.number}</option>)}
         </select>
       </label>}
-      <Button type="button" size="sm" variant="secondary" data-studio-next-choice onClick={chapterNavigation.nextChoice} disabled={!chapterNavigation.chapters.some((chapter) => chapter.unresolved)}>{t("compare.view.nextChoice")}</Button>
+      <Button type="button" size="sm" variant="secondary" data-studio-next-choice className="h-auto min-h-11 whitespace-normal [@media(pointer:fine)]:min-h-9" onClick={chapterNavigation.nextChoice} disabled={!chapterNavigation.chapters.some((chapter) => chapter.unresolved)}>{t("compare.view.nextChoice")}</Button>
     </div>
   ) : null;
+  const showJob = Boolean(resolutionJob && resolutionJob.state !== "idle");
   const resolutionPanelProps = {
     bookId: book.id,
     job: resolutionJob!,
     navigate: true,
-    deciding: busy !== null || Object.values(directors).some((state) => state.status === "asking" || state.status === "ready"),
+    deciding: authorActing,
     decisionBusy: busy !== null || Object.keys(versionBusy).length > 0,
     followLive: chapterNavigation.followLive,
     onFollowLiveChange: chapterNavigation.setFollowLive,
@@ -771,16 +1010,55 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     onDecideAnyway: (candidateId: string) => { const item = itemFor(candidateId); if (item) decideAnyway(item); },
     onGoNext: (candidateId: string) => { const nextItem = nextPendingAfter(candidateId); if (nextItem) revealCandidate(nextItem); },
   };
+  /** A word of where a chapter stands, beside its title, when it says more than the list does. */
+  const stateChip = (state: StudioChapterNavigationItem | undefined, decidedNow: string | undefined) => {
+    if (decidedNow) return <span data-group-state="decided" className="rounded-full border border-emerald-700/40 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-900 dark:border-emerald-300/40 dark:text-emerald-100">{t("studioNavigator.states.decided")}</span>;
+    if (!state || state.state === "untouched") return null;
+    if (state.state === "pending") return <span data-group-drafts-to-decide="" className="rounded-full border border-amber-700/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-900 dark:border-amber-300/30 dark:text-amber-100">{t("compare.view.groupDrafts", { count: state.drafts })}</span>;
+    if (state.state === "decided" && mode !== "book") return null;
+    return <span data-group-state={state.state} className={cn("rounded-full border px-2 py-0.5 text-xs", state.state === "decided" ? "border-emerald-700/40 bg-emerald-500/10 text-emerald-900 dark:border-emerald-300/40 dark:text-emerald-100" : state.state === "waiting" ? "border-amber-700/50 bg-amber-500/15 font-medium text-amber-950 dark:border-amber-300/50 dark:text-amber-100" : "border-sky-700/40 bg-sky-500/10 font-medium text-sky-950 dark:border-sky-300/40 dark:text-sky-100")}>{t(`studioNavigator.states.${state.state}`)}</span>;
+  };
+  // What the tidying up waits for: a resolution of the proposals that may still write the drafts, or another choice being saved.
+  const maintenanceBlocked = jobRunning ? t("compare.maintenance.blockedJob") : (busy !== null && busy !== "cleanup") || Object.keys(versionBusy).length > 0 || directorStarting ? t("compare.maintenance.blockedBusy") : null;
+  const cleanupWanted = cleanupAvailable && cleanupConfirm ? cleanupAvailable.decided + (cleanupConfirm.previous ? cleanupAvailable.previous : 0) + (cleanupConfirm.pending ? cleanupAvailable.pending : 0) : 0;
+  const cleanupOutcomeText = (outcome: CleanupOutcome): string => {
+    if (outcome.kind === "conflict") return t("compare.maintenance.cleanup.conflict");
+    if (outcome.kind === "failed") return t("compare.maintenance.cleanup.failed", { message: outcome.message });
+    const total = outcome.decided + outcome.previous + outcome.pending;
+    const parts = [
+      ...(outcome.decided ? [t("compare.maintenance.cleanup.decided", { count: outcome.decided })] : []),
+      ...(outcome.previous ? [t("compare.maintenance.cleanup.previousDone", { count: outcome.previous })] : []),
+      ...(outcome.pending ? [t("compare.maintenance.cleanup.pendingDone", { count: outcome.pending })] : []),
+    ];
+    const said = total ? `${t("compare.maintenance.cleanup.done", { count: total })}: ${parts.join(", ")}.` : t("compare.maintenance.cleanup.nothing");
+    return outcome.kept ? `${said} ${t("compare.maintenance.cleanup.kept", { count: outcome.kept })}` : said;
+  };
+  const cleanupLine = cleanupOutcome ? <p ref={cleanupOutcomeRef} tabIndex={-1} role="status" data-cleanup-outcome={cleanupOutcome.kind} className={cn("rounded break-words text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", cleanupOutcome.kind === "done" ? "font-medium" : "text-destructive")}>{cleanupOutcomeText(cleanupOutcome)}</p> : null;
+  const emptyText = t(isHistory(mode) ? EMPTY.history : EMPTY[mode]);
+  const hasDrafts = Boolean(view && view.items.length > 0);
 
   return (
-    <section id={id} aria-labelledby={headingId} data-synopsis-drafts="" className="min-w-0 space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
-      <h2 id={headingId} className="flex items-center gap-2 text-lg font-semibold">
-        <GitCompareArrows className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t("compare.synopsis.title")}
-      </h2>
-      <p className="max-w-3xl text-sm text-muted-foreground">{t("compare.synopsis.intro")}</p>
-      {resolutionJob && <div className="lg:hidden"><ResolutionProgressResponsive {...resolutionPanelProps} /></div>}
-      <div className={resolutionJob ? "min-w-0 space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4 lg:space-y-0" : "min-w-0 space-y-3"}>
-      <div className="min-w-0 space-y-3">
+    <section id={id} aria-labelledby={headingId} data-synopsis-drafts="" data-drafts-mode={mode} className="min-w-0 space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
+      <div className="space-y-1">
+        <h2 id={headingId} className="flex items-center gap-2 text-lg font-semibold">
+          <GitCompareArrows className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t("compare.synopsis.title")}
+        </h2>
+        <p className="max-w-3xl text-sm text-muted-foreground">{t("compare.synopsis.intro")}</p>
+        <details data-drafts-help="" className="group max-w-3xl text-sm">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center rounded font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-7">{t("compare.synopsis.help")}</summary>
+          <div className="space-y-2 pb-1 pt-1 text-muted-foreground">
+            <p>{t("compare.synopsis.helpBody")}</p>
+            <p>{t("compare.synopsis.helpViews")}</p>
+            <p>{t("compare.synopsis.helpDirector")}</p>
+          </div>
+        </details>
+      </div>
+      <p role="status" data-drafts-announcer="" className="sr-only">{announcement}</p>
+      {/* The resolution of the proposals, while the book has one: its summary (where it runs, how far it is, Stop) is at the top of the Studio; here, the drafts it goes through.
+          On a phone it is in sight at the top of the drafts, never folded away; on a wide screen it stays beside them. */}
+      {showJob && !wide && <div data-resolution-inline="" className="rounded-xl border border-layer bg-card p-3 shadow-sm"><ResolutionProgressPanel {...resolutionPanelProps} compact summarized /></div>}
+      <div className={showJob && wide ? "min-w-0 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-4" : "min-w-0"}>
+      <div className="min-w-0 space-y-3 self-start">
       {redoJob && (
         <RedoJobBanner
           title={t("compare.redo.banner.title", { chapters: redoWords(redoJob.targets) })}
@@ -827,111 +1105,195 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         </Suspense>
       )}
       {status === "loading" && !view && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("compare.synopsis.loading")}</p>
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("compare.synopsis.loading")}</p>
       )}
       {status === "failed" && (
         <div role="alert" className="space-y-2">
           <p className="text-sm font-medium text-destructive">{t("compare.synopsis.failed")}</p>
           {loadError && <p className="break-words text-xs text-muted-foreground">{loadError}</p>}
-          <Button type="button" size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal text-left" onClick={() => void load()}><RefreshCw aria-hidden="true" />{t("compare.reload")}</Button>
+          <Button type="button" size="sm" variant="outline" className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" onClick={() => void load()}><RefreshCw aria-hidden="true" />{t("compare.reload")}</Button>
+        </div>
+      )}
+      {prose.length > 0 && (
+        <div data-pending-prose="" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-layer bg-muted/30 px-3 py-2 text-sm">
+          <span>{t("compare.synopsis.prose", { count: prose.length })}</span>
+          <ul className="flex flex-wrap gap-x-3 gap-y-1">
+            {prose.map((chapter) => (
+              <li key={chapter.slug}>
+                <Link to={`/app/books/${encodeURIComponent(book.id)}/chapters/${encodeURIComponent(chapter.slug)}`} className="inline-flex min-h-11 items-center break-words font-medium text-primary underline-offset-4 hover:underline [@media(pointer:fine)]:min-h-7">{chapter.title}</Link>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {view && view.problems.length > 0 && (
         <details className="rounded-lg border border-layer">
-          <summary className="flex min-h-9 cursor-pointer items-center rounded-lg px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("compare.synopsis.problems", { count: view.problems.length })}</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-9">{t("compare.synopsis.problems", { count: view.problems.length })}</summary>
           <ul className="space-y-0.5 border-t px-3 py-2 text-xs">
             {view.problems.map((problem) => <li key={problem} className="break-words">{problem}</li>)}
           </ul>
         </details>
       )}
-      {view && view.items.length === 0 && <p data-drafts-empty="" className="text-sm text-muted-foreground">{t("compare.synopsis.empty")}</p>}
-      {view && view.items.length > 0 && (
+      {view && !hasDrafts && <p data-drafts-empty="" className="text-sm text-muted-foreground">{t("compare.synopsis.empty")}</p>}
+      {/* A clean-up that deleted every draft: what it did is still said, where the list was. */}
+      {view && !hasDrafts && cleanupLine}
+      {view && hasDrafts && (
         <>
-          {consolidationCount > 0 && (
-            <div data-drafts-consolidate="" role="note" className="space-y-2 rounded-lg border border-amber-700/30 bg-amber-500/10 p-3 text-sm dark:border-amber-300/30">
-              <p className="font-medium">{t("compare.consolidate.title", { count: consolidationCount })}</p>
-              <p className="text-muted-foreground">{t("compare.consolidate.detail")}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" data-consolidate-confirm={confirmConsolidation ? "yes" : "no"} disabled={busy !== null} onClick={() => confirmConsolidation ? void consolidate() : setConfirmConsolidation(true)}>{busy === "consolidate" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{t(confirmConsolidation ? "compare.consolidate.confirm" : "compare.consolidate.action")}</Button>
-                {confirmConsolidation && <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => setConfirmConsolidation(false)}>{t("compare.consolidate.cancel")}</Button>}
-              </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div data-drafts-views="" role="group" aria-label={t("compare.view.label")} className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1 sm:inline-grid">
+              {DRAFTS_VIEWS.map((entry) => {
+                const count = entry === "pending" ? counted.toDecide : entry === "previous" ? shelves.previous : null;
+                return (
+                  <button
+                    key={entry}
+                    type="button"
+                    data-drafts-view={entry}
+                    aria-pressed={mode === entry}
+                    onClick={() => setMode(entry)}
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-center text-sm font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-3 [@media(pointer:fine)]:min-h-9"
+                  >
+                    <span>{t(VIEW[entry])}</span>
+                    {count !== null && <span aria-hidden="true" className="rounded-full border border-current/30 px-1.5 text-xs tabular-nums">{count}</span>}
+                    {count !== null && <span className="sr-only">({t("compare.view.chapters", { count })})</span>}
+                  </button>
+                );
+              })}
             </div>
-          )}
-          {pendingSummary.toChoose > 0 && <p data-drafts-to-decide="" className="text-sm font-medium">{t("compare.view.toDecide", { count: pendingSummary.toChoose, drafts: pendingSummary.drafts })}</p>}
-          {chapterNavigation.chapters.length > 0 && <div data-studio-chapter-view="" role="group" aria-label={t("compare.view.chapterView")} className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant={chapterNavigation.view === "all" ? "default" : "outline"} aria-pressed={chapterNavigation.view === "all"} data-studio-chapters-all className="h-auto whitespace-normal" onClick={chapterNavigation.showAll}>{t("compare.view.allChapters")}</Button>
-            <Button type="button" size="sm" variant={chapterNavigation.view === "one" ? "default" : "outline"} aria-pressed={chapterNavigation.view === "one"} data-studio-chapters-one className="h-auto whitespace-normal" onClick={openOneChapter}>{t("compare.view.oneChapter")}</Button>
-          </div>}
-          {chapterControls("top")}
-          <div data-drafts-view-controls="" className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-layer px-3 py-2 text-sm [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5">
-              <input type="checkbox" data-show-drafts="" className="h-4 w-4 accent-primary" checked={showDrafts} onChange={(event) => { setShowDrafts(event.target.checked); setShowResolvedDrafts(event.target.checked); if (!event.target.checked) setSelected(new Set()); }} />
-              {t("compare.view.showDrafts", { count: pendingDrafts.length })}
-            </label>
-            <label className={`flex min-h-11 items-center gap-2 rounded-md border border-layer px-3 py-2 text-sm [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5 ${previousCount ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}>
-              <input type="checkbox" data-show-previous="" className="h-4 w-4 accent-primary" checked={showPrevious && previousCount > 0} disabled={previousCount === 0} onChange={(event) => setShowPrevious(event.target.checked)} />
-              {t("compare.view.showPrevious")}
-            </label>
+            {chapterNavigation.chapters.length > 0 && <div data-studio-chapter-view="" role="group" aria-label={t("compare.view.chapterView")} className="inline-flex gap-1 rounded-xl border border-layer p-1">
+              <button type="button" aria-pressed={chapterNavigation.view === "all"} data-studio-chapters-all className="min-h-11 rounded-lg px-3 text-sm font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-muted aria-pressed:text-foreground [@media(pointer:fine)]:min-h-9" onClick={chapterNavigation.showAll}>{t("compare.view.allChapters")}</button>
+              <button type="button" aria-pressed={chapterNavigation.view === "one"} data-studio-chapters-one className="min-h-11 rounded-lg px-3 text-sm font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-muted aria-pressed:text-foreground [@media(pointer:fine)]:min-h-9" onClick={openOneChapter}>{t("compare.view.oneChapter")}</button>
+            </div>}
           </div>
-          {showDrafts && (
-            <>
-              <div data-drafts-filters="" role="group" aria-label={t("compare.filter.label")} className="flex flex-wrap gap-2">
-                {SYNOPSIS_FILTERS.map((entry) => (
-                  <Button key={entry} type="button" size="sm" variant={filter === entry ? "default" : "outline"} data-drafts-filter={entry} aria-pressed={filter === entry} className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" onClick={() => { setFilter(entry); if (entry === "previous") { setShowPrevious(true); setShowDrafts(false); } }}>
-                    {t(FILTER[entry])}
-                    <span className="rounded-full border border-current/30 px-1.5 text-xs tabular-nums">{entry === "toChoose" ? pendingSummary.toChoose : counts[entry]}</span>
-                    {entry === "toChoose" && pendingSummary.drafts > 0 && <span className="text-xs opacity-80">{t("compare.filter.drafts", { count: pendingSummary.drafts })}</span>}
+          <details data-drafts-maintenance="" className="rounded-lg border border-layer" onToggle={(event) => setMaintenanceOpen(event.currentTarget.open)}>
+            <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-9">
+              <History className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="font-medium">{t("compare.maintenance.title")}</span>
+              <span className="text-xs text-muted-foreground">{t("compare.maintenance.summary")}</span>
+            </summary>
+            <div className="space-y-3 border-t border-layer p-3">
+              <div role="group" aria-label={t("compare.maintenance.history")} data-drafts-history="" className="flex flex-wrap gap-2">
+                {DRAFTS_HISTORY.map((entry) => (
+                  <Button key={entry} type="button" size="sm" variant={mode === entry ? "default" : "outline"} data-drafts-history-mode={entry} aria-pressed={mode === entry} className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" onClick={() => { setMode(entry); window.setTimeout(() => historyRef.current?.focus(), 0); }}>
+                    {t(HISTORY[entry])}
+                    <span className="rounded-full border border-current/30 px-1.5 text-xs tabular-nums">{shelves[entry]}</span>
                   </Button>
                 ))}
               </div>
-              <SynopsisBulkBar shown={shown} selectedCount={selectedItems.length} allShownSelected={allShownSelected} onSelectShown={selectShown} plan={plan} results={results} busy={busy !== null} directorReady={directorApplicable.length} labelOf={labelOf} onAsk={askBulk} onConfirm={() => void confirmBulk()} onCancel={() => setPlan(null)} onApplyDirector={() => void applyDirectorBulk()} />
-              {groups.length === 0 && <p data-drafts-none-shown="" className="text-sm text-muted-foreground">{t("compare.synopsis.emptyFilter")}</p>}
-            </>
+              <div data-drafts-keep-newest="" className="space-y-2 text-sm">
+                {olderCount > 0 ? (
+                  <>
+                    <p className="font-medium">{t("compare.maintenance.keepNewest.title", { count: olderCount })}</p>
+                    <p className="text-muted-foreground">{t("compare.maintenance.keepNewest.detail")}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" size="sm" variant="outline" data-keep-newest-confirm={confirmKeepNewest ? "yes" : "no"} className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" disabled={busy !== null || jobRunning} aria-describedby={jobRunning ? `${headingId}-maintenance-blocked` : undefined} onClick={() => (confirmKeepNewest ? void keepNewest() : setConfirmKeepNewest(true))}>
+                        {busy === "tidy" && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}{t(confirmKeepNewest ? "compare.maintenance.keepNewest.confirm" : "compare.maintenance.keepNewest.action")}
+                      </Button>
+                      {confirmKeepNewest && <Button type="button" size="sm" variant="ghost" className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" disabled={busy !== null} onClick={() => setConfirmKeepNewest(false)}>{t("compare.maintenance.keepNewest.cancel")}</Button>}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-muted-foreground">{t("compare.maintenance.keepNewest.none")}</p>
+                )}
+              </div>
+              {maintenanceBlocked && <p id={`${headingId}-maintenance-blocked`} data-maintenance-blocked={jobRunning ? "job" : "busy"} className="text-sm text-muted-foreground">{maintenanceBlocked}</p>}
+              <div data-drafts-cleanup="" className="space-y-2 border-t border-layer pt-3 text-sm">
+                <p className="flex items-center gap-2 font-medium"><Trash2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{t("compare.maintenance.cleanup.title")}</p>
+                <p className="text-muted-foreground">{t("compare.maintenance.cleanup.detail")}</p>
+                {cleanupCountError ? (
+                  <p role="alert" className="break-words text-destructive">{t("compare.maintenance.cleanup.failedCount", { message: cleanupCountError })}</p>
+                ) : !cleanupAvailable ? (
+                  <p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("compare.maintenance.cleanup.loading")}</p>
+                ) : cleanupAvailable.decided + cleanupAvailable.previous + cleanupAvailable.pending === 0 ? (
+                  <p data-cleanup-none="" className="text-muted-foreground">{t("compare.maintenance.cleanup.none")}</p>
+                ) : !cleanupConfirm ? (
+                  <Button type="button" size="sm" variant="outline" data-cleanup-open={cleanupAvailable.decided} className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" disabled={Boolean(maintenanceBlocked)} aria-describedby={maintenanceBlocked ? `${headingId}-maintenance-blocked` : undefined} onClick={() => { setCleanupOutcome(null); setCleanupConfirm({ previous: false, pending: false }); }}>
+                    <Trash2 aria-hidden="true" />{t("compare.maintenance.cleanup.action", { count: cleanupAvailable.decided })}
+                  </Button>
+                ) : (
+                  <div role="group" aria-labelledby={`${headingId}-cleanup`} data-cleanup-confirm="" className="space-y-2 rounded-lg border border-destructive/40 p-3">
+                    <p id={`${headingId}-cleanup`} ref={cleanupTitleRef} tabIndex={-1} className="rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("compare.maintenance.cleanup.confirmTitle", { count: cleanupAvailable.decided })}</p>
+                    <p className="text-muted-foreground">{t("compare.maintenance.cleanup.confirmBody")}</p>
+                    <label className="flex min-h-11 cursor-pointer items-start gap-2 [@media(pointer:fine)]:min-h-9">
+                      <input type="checkbox" data-cleanup-previous="" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={cleanupConfirm.previous} disabled={cleanupAvailable.previous === 0 || busy !== null} aria-labelledby={`${headingId}-cleanup-previous-name`} aria-describedby={`${headingId}-cleanup-previous`} onChange={(event) => setCleanupConfirm({ ...cleanupConfirm, previous: event.target.checked })} />
+                      <span className="min-w-0">
+                        <span id={`${headingId}-cleanup-previous-name`} className="block">{t("compare.maintenance.cleanup.previous", { count: cleanupAvailable.previous })}</span>
+                        <span id={`${headingId}-cleanup-previous`} className="block text-xs text-muted-foreground">{t("compare.maintenance.cleanup.previousHelp")}</span>
+                      </span>
+                    </label>
+                    <label className="flex min-h-11 cursor-pointer items-start gap-2 [@media(pointer:fine)]:min-h-9">
+                      <input type="checkbox" data-cleanup-pending="" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={cleanupConfirm.pending} disabled={cleanupAvailable.pending === 0 || busy !== null} aria-labelledby={`${headingId}-cleanup-pending-name`} aria-describedby={`${headingId}-cleanup-pending`} onChange={(event) => setCleanupConfirm({ ...cleanupConfirm, pending: event.target.checked })} />
+                      <span className="min-w-0">
+                        <span id={`${headingId}-cleanup-pending-name`} className="block">{t("compare.maintenance.cleanup.pending", { count: cleanupAvailable.pending })}</span>
+                        <span id={`${headingId}-cleanup-pending`} data-cleanup-pending-warning="" className={cn("flex items-start gap-1 text-xs", cleanupConfirm.pending ? "font-medium text-amber-900 dark:text-amber-100" : "text-muted-foreground")}><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{t("compare.maintenance.cleanup.pendingWarning")}</span>
+                      </span>
+                    </label>
+                    <p data-cleanup-git="" className="text-xs text-muted-foreground">{t("compare.maintenance.cleanup.git")}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" size="sm" variant="destructive" data-cleanup-run={cleanupWanted} className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" disabled={busy !== null || cleanupWanted === 0 || jobRunning} onClick={() => void runCleanup()}>
+                        {busy === "cleanup" ? <Loader2 className="motion-safe:animate-spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
+                        {busy === "cleanup" ? t("compare.maintenance.cleanup.deleting") : t("compare.maintenance.cleanup.run", { count: cleanupWanted })}
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" disabled={busy === "cleanup"} onClick={() => setCleanupConfirm(null)}>{t("compare.maintenance.cleanup.cancel")}</Button>
+                    </div>
+                  </div>
+                )}
+                {cleanupLine}
+              </div>
+            </div>
+          </details>
+          {isHistory(mode) && (
+            <div ref={historyRef} tabIndex={-1} data-drafts-history-active={mode} className="flex flex-wrap items-center gap-2 rounded-lg border border-layer bg-muted/40 p-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="font-medium">{t("compare.view.historyActive", { what: t(HISTORY[mode]) })}</span>
+              <Button type="button" size="sm" variant="outline" className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" onClick={() => setMode(counted.toDecide > 0 ? "pending" : "book")}>{t("compare.view.backToPending")}</Button>
+            </div>
           )}
-          <ol className="space-y-5" aria-label={t("compare.synopsis.title")}>
+          {chapterControls("top")}
+          {shownCards.length > 0 && (
+            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm [@media(pointer:fine)]:min-h-9">
+              <input ref={selectAllRef} type="checkbox" data-select-all="" className="h-4 w-4 accent-primary" checked={allShownSelected} disabled={busy !== null} onChange={(event) => selectShown(event.target.checked)} />
+              {t("compare.view.selectAll", { count: shownCards.length })}
+            </label>
+          )}
+          {listGroups.length === 0 && chapterNavigation.view !== "one" && <p data-drafts-none-shown="" className="text-sm text-muted-foreground">{emptyText}</p>}
+          <ol className="space-y-5" aria-label={t(isHistory(mode) ? HISTORY[mode] : VIEW[mode])}>
             {displayedGroups.map((group) => {
               const all = view.groups.find((entry) => entry.key === group.key)?.items ?? group.items;
-              const active = all.find((entry) => entry.active) ?? all[0];
+              const active = all.find((entry) => entry.active);
               const outlineChapter = group.kind === "chapter" ? view.outline.chapters.find((chapter) => chapter.number === group.number) : undefined;
               const outlineEntry = group.kind === "book" ? view.outline.book : outlineChapter;
               const outlineVersion = outlineEntry ? { title: outlineEntry.title, body: outlineEntry.body, ...(outlineChapter?.ghostwriter ? { ghostwriter: outlineChapter.ghostwriter } : {}), ...(outlineEntry.frontmatter && typeof outlineEntry.frontmatter.design === "object" && outlineEntry.frontmatter.design !== null ? { design: outlineEntry.frontmatter.design as Record<string, unknown> } : {}) } : null;
               const activeDisplay = active ? activeVersion(active) : outlineVersion;
-              const previous = previousDraftOf(all);
-              const choices = group.items.filter((entry) => isReviewDraft(entry) || (showPrevious && entry.candidate.origin === "previous"));
-              const comparable = showResolvedDrafts ? choices : choices.filter((entry) => entry.state === "pending" || entry.state === "stale" || draftChoices[group.key] === entry.candidate.id);
-              const selectedChoice = comparable.find((entry) => entry.candidate.id === draftChoices[group.key]);
-              const item = selectedChoice ?? draftChoiceOf(comparable) ?? [...comparable].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at))[0] ?? null;
-              const groupPending = pendingCounts(all);
+              const { choices, decidedNow, item } = groupDisplay(group);
               const groupLabel = group.kind === "book" ? t("compare.synopsis.book") : t("compare.synopsis.chapter", { number: group.number ?? 0 });
+              const outcome = decidedNow ? outcomes[decidedNow] : undefined;
               return (
-                <li key={group.key} data-drafts-group={group.key} tabIndex={-1} aria-labelledby={`${headingId}-group-${group.key}`} className="min-w-0 scroll-mt-24 space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <li key={group.key} data-drafts-group={group.key} data-chapter-state={navigationOf.get(group.key)?.state} tabIndex={-1} aria-labelledby={`${headingId}-group-${group.key}`} className="min-w-0 scroll-mt-24 space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h3 id={`${headingId}-group-${group.key}`} className="min-w-0 break-words text-base font-semibold">{groupLabel}{group.kind === "chapter" && group.title ? ` · ${group.title}` : ""}</h3>
-                      {groupPending.toChoose > 0 && <span data-group-drafts-to-decide="" className="rounded-full border border-amber-700/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-900 dark:border-amber-300/30 dark:text-amber-100">{t("compare.view.groupDrafts", { count: groupPending.drafts })}</span>}
+                      {stateChip(navigationOf.get(group.key), decidedNow)}
                     </div>
-                    {showDrafts && offersPair(all) && <Button type="button" size="sm" variant="outline" data-pair-open={group.key} className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:min-h-9 sm:w-auto [@media(pointer:coarse)]:min-h-11" disabled={busy !== null} onClick={() => openGroupPair(group.key)}><GitCompareArrows aria-hidden="true" />{t(group.kind === "book" ? "compare.pair.openBook" : "compare.pair.open")}</Button>}
+                    {(mode === "pending" || mode === "book") && !decidedNow && offersPair(all) && <Button type="button" size="sm" variant="outline" data-pair-open={group.key} className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:w-auto [@media(pointer:fine)]:min-h-9" disabled={busy !== null} onClick={() => openGroupPair(group.key)}><GitCompareArrows aria-hidden="true" />{t(group.kind === "book" ? "compare.pair.openBook" : "compare.pair.open")}</Button>}
                   </div>
-                  {showDrafts && comparable.length > 1 && (
+                  {choices.length > 1 && (
                     <label className="block text-sm font-medium">{t("compare.view.chooseDraft")}
                       <select data-draft-select={group.key} className="mt-1 min-h-11 w-full rounded-md border border-field bg-background px-3 [@media(pointer:fine)]:min-h-9" value={item?.candidate.id ?? ""} onChange={(event) => setDraftChoices((current) => ({ ...current, [group.key]: event.target.value }))}>
-                        {[...comparable].sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at)).map((choice) => <option key={choice.candidate.id} value={choice.candidate.id}>{formatDateTime(choice.candidate.created_at)} · {choice.candidate.title || choice.candidate.id}</option>)}
+                        {choices.map((choice) => <option key={choice.candidate.id} value={choice.candidate.id}>{formatDateTime(choice.candidate.created_at)} · {choice.candidate.title || choice.candidate.id}</option>)}
                       </select>
                     </label>
                   )}
-                  {showDrafts && item ? (
+                  {outcome && <p data-group-outcome={outcome.kind} className="break-words text-sm font-medium">{cardOutcomeText(outcome, t)}</p>}
+                  {item ? (
                     <ul className="space-y-3">
-                      <SynopsisDraftCard key={item.candidate.id} item={item} siblings={all.filter((other) => other.candidate.id !== item.candidate.id)} label={labelOf(item)} decisionsReadable={view.decisions.readable} selected={selected.has(item.candidate.id)} onSelect={(on) => select(item.candidate.id, on)} busy={busy !== null} working={busy === item.candidate.id} outcome={outcomes[item.candidate.id] ?? null} director={directors[item.candidate.id] ?? null} versionsHref={versionsHref ?? `/app/books/${encodeURIComponent(book.id)}/planning/studio`} onKeep={() => void keep(item)} onUse={(approved) => void adopt(item, approved)} onDirector={() => director(item)} onApplyDirector={(approved) => applyDirector(item, approved)} onCloseDirector={() => setDirectors((previous) => without(previous, item.candidate.id))} onDecideDirectorAnyway={() => decideAnyway(item)} onDirectorGoNext={nextPendingAfter(item.candidate.id) ? () => { const next = nextPendingAfter(item.candidate.id); if (next) revealCandidate(next); } : undefined} onCombine={(version) => combine(item, version)} onAgain={() => void again(item)} onMerge={(ask) => merge(item, ask)} onRegenerate={(prompt) => regenerate(item, prompt)} onReaders={() => askReaders(item)} onRedo={() => void openRedo([item])} mergeWith={mergeWithOf(item, all.filter((other) => other.candidate.id !== item.candidate.id))} versionBusy={versionBusy[item.candidate.id] ?? null} progress={progress[item.candidate.id] ?? null} readers={readers[item.candidate.id] ?? null} pending={pendingOf(item)} continuing={continuing} onContinue={(operation) => continueOne(item, operation)} onReload={() => { setOutcomes((previous) => without(previous, item.candidate.id)); void load(); }} />
+                      <SynopsisDraftCard key={item.candidate.id} item={item} siblings={all.filter((other) => other.candidate.id !== item.candidate.id)} label={labelOf(item)} decisionsReadable={view.decisions.readable} selected={selected.has(item.candidate.id)} onSelect={(on) => select(item.candidate.id, on)} busy={busy !== null} working={busy === item.candidate.id} outcome={outcomes[item.candidate.id] ?? null} director={recommendationOf(item)} versionsHref={versionsHref ?? `/app/books/${encodeURIComponent(book.id)}/planning/studio#studio-versions`} onKeep={() => void keep(item)} onUse={(approved) => void adopt(item, approved)} onDirector={() => director(item)} onApplyDirector={(approved) => applyDirector(item, approved)} directorAskedBy={askedByOf(item)} directorHold={jobRunning && !directors[item.candidate.id] && adviceOf(item) ? t("compare.director.hold") : null} onCloseDirector={() => closeDirector(item)} onDecideDirectorAnyway={() => decideAnyway(item)} onDirectorGoNext={nextPendingAfter(item.candidate.id) ? () => { const next = nextPendingAfter(item.candidate.id); if (next) revealCandidate(next); } : undefined} onCombine={(version) => combine(item, version)} onAgain={() => void again(item)} onMerge={(ask) => merge(item, ask)} onRegenerate={(prompt) => regenerate(item, prompt)} onReaders={() => askReaders(item)} onRedo={() => void openRedo([item])} mergeWith={mergeWithOf(item, all.filter((other) => other.candidate.id !== item.candidate.id))} versionBusy={versionBusy[item.candidate.id] ?? null} progress={progress[item.candidate.id] ?? null} readers={readers[item.candidate.id] ?? null} pending={pendingOf(item)} continuing={continuing} onContinue={(operation) => continueOne(item, operation)} onReload={() => { setOutcomes((previous) => without(previous, item.candidate.id)); void load(); }} />
                     </ul>
-                  ) : showPrevious && previous ? (
-                    <SideBySide kind="draft" left={{ version: "previous", label: t("compare.version.previous"), children: <VersionBody version={draftVersion(previous)} empty={t("compare.version.emptyText")} /> }} right={{ version: "active", label: t("compare.version.active"), children: <VersionBody version={activeVersion(active!)} empty={t("compare.version.noEntry")} /> }} />
                   ) : (
                     <div data-active-only="" role="group" aria-label={t("compare.version.active")} className="min-w-0 rounded-lg border-l-4 border-primary/60 bg-primary/5 p-3">
                       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">{t("compare.version.active")}</p>
                       <VersionBody version={activeDisplay} empty={t("compare.version.noEntry")} />
                     </div>
                   )}
-                  {all.filter((entry) => !showDrafts || !item || entry.candidate.id !== item.candidate.id).map((entry) => (
+                  {all.filter((entry) => !item || entry.candidate.id !== item.candidate.id).map((entry) => (
                     <span key={entry.candidate.id} tabIndex={-1} aria-hidden="true" data-draft-candidate={entry.candidate.id} data-draft-state={entry.state} data-draft-origin={entry.candidate.origin} className="sr-only" onFocus={() => revealCandidate(entry)}>
                       {outcomes[entry.candidate.id] ? <span data-draft-outcome={outcomes[entry.candidate.id].kind}>{t("compare.synopsis.reviewComplete")}</span> : labelOf(entry)}
                     </span>
@@ -941,10 +1303,30 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
             })}
           </ol>
           {chapterControls("bottom")}
+          <SynopsisBulkBar
+            selectedCount={selectedItems.length}
+            onClearSelection={() => setSelected(new Set())}
+            plan={plan}
+            results={results}
+            busy={busy !== null}
+            working={busy === "bulk"}
+            director={{ host: book.autopilotHost === "server" ? "server" : "browser", starting: directorStarting, running: jobRunning, problem: directorProblem, onStart: (by, adoptMode) => { if (plan?.action === "director") void startDirector(plan, by, adoptMode); } }}
+            advice={adviceCounts}
+            labelOf={labelOf}
+            onAsk={askBulk}
+            onConfirm={() => void confirmBulk()}
+            onCancel={() => { setPlan(null); setDirectorProblem(null); }}
+            onApplyDirector={() => void applyDirectorBulk()}
+            onCloseResults={() => setResults(null)}
+          />
         </>
       )}
       </div>
-      {resolutionJob && <div className="hidden lg:block"><ResolutionProgressResponsive {...resolutionPanelProps} /></div>}
+      {showJob && wide && (
+        <div className="min-w-0 lg:self-stretch">
+          <aside data-resolution-sidebar="" aria-label={t("compare.synopsis.jobSide")} className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto"><ResolutionProgressPanel {...resolutionPanelProps} summarized /></aside>
+        </div>
+      )}
       </div>
     </section>
   );

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AutopilotActivity } from "narrarium-engine";
@@ -14,6 +14,7 @@ import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { AutopilotDock } from "@/components/autopilot/AutopilotDock";
 import { AutopilotLauncher } from "@/components/autopilot/AutopilotLauncher";
 import { useAutopilotStore } from "@/autopilot/store";
+import { useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useUiStore } from "@/store/uiStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
@@ -62,6 +63,7 @@ beforeEach(async () => {
 afterEach(async () => {
   cleanup();
   vi.useRealTimers();
+  useProposalsResolution.setState({ jobs: {} });
   useAutopilotStore.setState({ views: {}, summaries: {}, live: {}, feed: [], dockOpen: false, pageDockOpen: false, dockTab: "live", dockFocusBook: null, whereIntent: null, server: { status: "disabled", info: null, message: null, books: [], updates: null, connection: null } });
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   useUiStore.setState({ autopilotText: "full" });
@@ -162,6 +164,38 @@ describe("the live panel as a mini-player", () => {
     seedRun({ status: "waiting-author", dockOpen: true, question: { id: "q-1", kind: "director", question: "Keep the ending open?", context: "", options: [], askedAt: "2026-11-21T10:00:00.000Z" } });
     show("/app/books/book-1", "book");
     expect(within(open()).getByRole("link", { name: new RegExp("Keep the ending open\\?") })).toHaveAttribute("href", "/app/books/book-1/autopilot");
+  });
+});
+
+describe("the Director deciding the drafts, in the tab of the book", () => {
+  const JOB = { state: "running" as const, host: "server" as const, by: "director" as const, adoptMode: "review" as const, startedAt: "2026-11-21T10:00:00.000Z", progress: { index: 3, total: 37 }, completed: 2, current: { id: "cand-3", target: "chapter 3", step: "comparing" as const } };
+
+  it("is there while it goes on, in the small form: where it runs in words, how far it is, the way to stop it and the way to the Studio", async () => {
+    const runtime = { ...makeRuntime(), cancelProposalsResolution: vi.fn(async () => undefined), readProposalsResolution: vi.fn(async () => undefined) };
+    mocks.runtime = runtime as never;
+    seedRun({ status: "paused", dockOpen: true });
+    act(() => useProposalsResolution.getState().set("book-1", JOB));
+    show("/app/books/book-1", "book");
+    const box = open().querySelector<HTMLElement>("[data-dock-resolution]")!;
+    const summary = within(box).getByRole("region", { name: t("autopilot.resolve.job.title") });
+    expect(summary.querySelector("[data-resolution-host]")).toHaveTextContent(t("autopilot.host.server"));
+    expect(within(summary).getByRole("status")).toHaveTextContent(t("autopilot.resolve.job.workingOn", { index: 3, total: 37, target: t("autopilot.resolve.target.chapter", { number: 3 }) }));
+    expect(within(summary).getByRole("progressbar", { name: t("autopilot.resolve.job.progressLabel") })).toHaveAttribute("aria-valuenow", "2");
+    expect(within(summary).getByRole("link", { name: t("autopilot.resolve.job.studio") })).toHaveAttribute("href", "/app/books/book-1/planning/studio");
+    fireEvent.click(within(summary).getByRole("button", { name: t("autopilot.resolve.job.stop") }));
+    await waitFor(() => expect(runtime.cancelProposalsResolution).toHaveBeenCalledWith("book-1"));
+    // The tab asks the personal server for a job it may have (started from the Studio or another device).
+    await waitFor(() => expect(runtime.readProposalsResolution).toHaveBeenCalledWith("book-1"));
+  });
+
+  it("is not there when nothing goes on: a job that ended is said on the Autopilot page, not in the mini-player", () => {
+    seedRun({ status: "paused", dockOpen: true });
+    show("/app/books/book-1", "book");
+    expect(open().querySelector("[data-dock-resolution]")).toBeNull();
+    act(() => useProposalsResolution.getState().set("book-1", { ...JOB, state: "done", finishedAt: "2026-11-21T10:05:00.000Z" }));
+    expect(open().querySelector("[data-dock-resolution]")).toBeNull();
+    act(() => useProposalsResolution.getState().set("book-1", JOB));
+    expect(open().querySelector("[data-dock-resolution]")).not.toBeNull();
   });
 });
 

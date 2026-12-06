@@ -1051,12 +1051,14 @@ export class AutopilotSession {
 
   /**
    * «Resolve the proposals»: the Director (`director`), or the Director and the Brainstormer (`director-brainstormer`), decide the drafts of the Synopsis that wait for a
-   * choice (see `resolveSynopsisDrafts`), with the checks of the author's own choice. With `rest` the author also says that the ones to come are decided the same way:
-   * the autopilot's policy for what exists becomes «the Director decides», the selection's final decision is the Director's, and the runs already queued that left their
-   * result to the author have it decided by the Director. Only with no run active (`AutopilotBusyError`: pause it first); the calls are the host's own AI, with the
-   * usual accounting. Answers what happened to each draft, what it cost, and what `rest` changed.
+   * choice (see `resolveSynopsisDrafts`: the newest of each entry is judged, the older ones are set aside), with the checks of the author's own choice. `candidateIds`
+   * limits it to the drafts named (the Studio's selection). With `rest` the author also says that the ones to come are decided the same way: the autopilot's policy for
+   * what exists becomes «the Director decides», the selection's final decision is the Director's, and the runs already queued that left their result to the author have it
+   * decided by the Director — a policy of the whole book, so it is refused together with `candidateIds` (`Error`). Only with no run active (`AutopilotBusyError`: pause it
+   * first); the calls are the host's own AI, with the usual accounting. Answers what happened to each draft, what it cost, and what `rest` changed.
    */
-  async resolveProposals(input: { by: SynopsisResolveBy; adoptMode?: SynopsisResolveAdoptMode; rest?: boolean; jobId?: string; signal?: AbortSignal; onDraft?: SynopsisResolvePorts["onDraft"] }): Promise<SynopsisResolveResult & { rest?: { runs: number } }> {
+  async resolveProposals(input: { by: SynopsisResolveBy; adoptMode?: SynopsisResolveAdoptMode; rest?: boolean; candidateIds?: readonly string[]; jobId?: string; signal?: AbortSignal; onDraft?: SynopsisResolvePorts["onDraft"] }): Promise<SynopsisResolveResult & { rest?: { runs: number } }> {
+    if (input.rest && input.candidateIds) throw new Error("«Decide the next ones the same way» is a policy of the whole book: it cannot be asked together with a selection of drafts (candidateIds).");
     if (this.running || this.starting) throw new AutopilotBusyError(this.config.hostLabel);
     const snapshot = await loadBookSnapshot(this.config.store, this.bookCache);
     const language = languageCode(snapshot.book.language) || "en";
@@ -1104,7 +1106,7 @@ export class AutopilotSession {
     };
     let partial: SynopsisResolveResult | undefined;
     try {
-      const result = await resolveSynopsisDrafts({ store: this.config.store, ai, now: this.now, language, jobId, ...(input.signal ? { signal: input.signal } : {}), onDraft: (event) => { partial = event.result; input.onDraft?.(event); } }, { by: input.by, adoptMode: input.adoptMode ?? "review", publish: "end" });
+      const result = await resolveSynopsisDrafts({ store: this.config.store, ai, now: this.now, language, jobId, ...(input.signal ? { signal: input.signal } : {}), onDraft: (event) => { partial = event.result; input.onDraft?.(event); } }, { by: input.by, adoptMode: input.adoptMode ?? "review", publish: "end", ...(input.candidateIds ? { candidateIds: input.candidateIds } : {}) });
       const decided = result.committed ?? result.drafts.some((draft) => draft.outcome !== "left");
       if (!input.rest) return await this.withPublication(result, decided);
       const saved = await this.mutate("Autopilot: the Director decides the rest", (state) => {
@@ -1120,9 +1122,9 @@ export class AutopilotSession {
       return await this.withPublication({ ...result, rest: { runs } }, true);
     } catch (error) {
       taskStatus = input.signal?.aborted ? "stopped" : "failed";
-      // The batched store is flushed before an abort escapes. Publish that durable partial batch
+      // The batched store is flushed before an abort escapes. Publish that durable partial batch (the choices made, the older drafts set aside)
       // once here; the host still reports the job as cancelled and the author can sync a failed push.
-      if (input.signal?.aborted && partial?.drafts.some((draft) => draft.outcome !== "left")) await this.withPublication(partial, true);
+      if (input.signal?.aborted && (partial?.drafts.some((draft) => draft.outcome !== "left") || partial?.superseded.length)) await this.withPublication(partial, true);
       throw error;
     } finally {
       recorder?.saveTask({ bookId: this.config.bookId, activityId: jobId, title: "Resolve drafts", kind: "director-review", chapter: null, scene: null, status: taskStatus, startedAt: taskStarted, endedAt: this.now().toISOString() });

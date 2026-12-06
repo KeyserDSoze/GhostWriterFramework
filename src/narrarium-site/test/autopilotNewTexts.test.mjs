@@ -330,3 +330,46 @@ test("the error panel and the live regions around it use the words of the site, 
   assert.ok(placeholders(it_.countdown.announceStart).includes("time") && placeholders(en_.countdown.announceStart).includes("time"));
   assert.ok(!placeholders(en_.countdown.announceNow).length);
 });
+
+test("the summary of the Director's job says where it runs, how far it is and how to stop it, in the bundle loaded with the autopilot, in both languages, written in Italian and with the same values to fill in", () => {
+  const keys = [...leaves(autopilotEn.autopilot.resolve.job, "autopilot.resolve.job"), "autopilot.resolve.dialog.newest", "autopilot.resolve.dialog.whereBrowser", "autopilot.resolve.dialog.whereServer"];
+  assert.ok(keys.length > 25, `the summary has its texts (saw ${keys.length})`);
+  for (const key of keys) {
+    for (const [language, locale] of [["en", autopilotEn], ["it", autopilotIt]]) {
+      assert.equal(typeof get(locale, key), "string", `${language}: ${key}`);
+      assert.ok(get(locale, key).trim(), `${language}: ${key} is not empty`);
+    }
+    assert.equal(get(en, key), undefined, `${key} is not repeated in the always-loaded bundle`);
+    assert.deepEqual(placeholders(get(autopilotIt, key)), placeholders(get(autopilotEn, key)), key);
+  }
+  assert.deepEqual(leaves(autopilotIt.autopilot.resolve.job, "autopilot.resolve.job").sort(), leaves(autopilotEn.autopilot.resolve.job, "autopilot.resolve.job").sort());
+  const same = keys.filter((key) => get(autopilotIt, key) === get(autopilotEn, key) && !/^\{\{[a-z]+\}\} \w+ \{\{[a-z]+\}\}$/.test(get(autopilotEn, key)));
+  assert.deepEqual(same, [], "texts copied from English");
+  for (const base of ["autopilot.resolve.job.superseded", "autopilot.resolve.job.requested"]) {
+    for (const locale of [autopilotEn, autopilotIt]) {
+      assert.equal(typeof get(locale, `${base}_one`), "string", `${base}_one`);
+      assert.ok(placeholders(get(locale, `${base}_other`)).includes("count"), `${base}_other says how many`);
+    }
+  }
+});
+
+test("the Director's job is said in the words of the site: where it runs as the band says it, never the raw host, and the stop in Italian", () => {
+  const job = autopilotIt.autopilot.resolve.job;
+  assert.equal(job.title, "Il Direttore decide le bozze");
+  assert.equal(job.stop, "Ferma");
+  assert.equal(job.stopping, "Mi fermo…");
+  assert.equal(job.studio, "Apri nello Studio");
+  assert.equal(job.close, "Chiudi");
+  assert.match(job.superseded_other, /bozze più vecchie messe da parte/);
+  assert.match(job.stopHint, /resta deciso/);
+  assert.match(autopilotEn.autopilot.resolve.job.stopHint, /stays decided/);
+  assert.deepEqual([autopilotIt.autopilot.host.browser, autopilotIt.autopilot.host.server], ["Questo browser", "Server personale"]);
+  assert.deepEqual([autopilotEn.autopilot.host.browser, autopilotEn.autopilot.host.server], ["This browser", "Personal server"]);
+  for (const locale of [autopilotEn, autopilotIt]) {
+    assert.equal(get(locale, "autopilot.resolve.live.operation"), undefined, "the host is a chip in words, not «Host: {{host}}»");
+    assert.equal(get(locale, "autopilot.resolve.dialog.cancel"), undefined, "the job has one way to stop it: the summary's");
+  }
+  assert.match(autopilotEn.autopilot.resolve.dialog.whereBrowser, /keep this tab open/);
+  assert.match(autopilotIt.autopilot.resolve.dialog.whereBrowser, /tieni aperta questa scheda/);
+  assert.match(autopilotIt.autopilot.resolve.dialog.newest, /solo la più recente/);
+});

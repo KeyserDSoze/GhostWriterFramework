@@ -5,7 +5,7 @@ import { OUTLINE_CHANGES_FILE, createAutopilotState, outlineChapterPath, outline
 
 const withoutJournal = (files: Record<string, string>) => Object.fromEntries(Object.entries(files).filter(([path]) => path !== OUTLINE_CHANGES_FILE));
 import { MemoryBookStore } from "narrarium-engine/testing";
-import { chooseOption, optionNames, polyfillRadix } from "./helpers/radix";
+import { chooseOption, openMenu, optionNames, polyfillRadix } from "./helpers/radix";
 
 const mocks = vi.hoisted(() => ({
   store: null as unknown as InstanceType<typeof import("narrarium-engine/testing").MemoryBookStore>,
@@ -88,6 +88,12 @@ const button = (name: string) => screen.getByRole("button", { name }) as HTMLBut
 async function press(name: string) {
   await waitFor(() => expect(button(name)).toBeEnabled());
   fireEvent.click(button(name));
+}
+/** The «More» menu of an entry (its moves, inserts and deletion), once the page is idle. */
+const more = (number: number) => within(entryOf(number)).getByRole("button", { name: t("outline.entry.more", { number }) });
+async function choose(number: number, item: string) {
+  await waitFor(() => expect(more(number)).toBeEnabled());
+  fireEvent.click(within(openMenu(more(number))).getByRole("menuitem", { name: item }));
 }
 const file = (number: number) => mocks.store.files.get(outlineChapterPath(number));
 const frontmatterOf = (number: number) => parseMarkdown(file(number) ?? "").frontmatter;
@@ -194,7 +200,7 @@ describe("an outline of mixed entries", () => {
     await mixed();
     const before = mocks.store.toObject();
 
-    fireEvent.click(button(t("outline.entry.insertAfter", { number: 2 })));
+    await choose(2, t("outline.entry.insertAfter"));
     await waitFor(() => expect(frontmatterOf(13).title).toBe("Mine 12"));
     expect(frontmatterOf(3).title).toBeUndefined();
     await waitFor(() => expect(document.activeElement).toBe(titleField(3)));
@@ -204,11 +210,13 @@ describe("an outline of mixed entries", () => {
     const journal = parseOutlineJournal(mocks.store.toObject()[OUTLINE_CHANGES_FILE]);
     expect(journal.series.map((series) => [series.by, series.chapters[0]?.chapter, series.chapters[0]?.change])).toEqual([["author", 3, "created"], ["author", 3, "moved"]]);
 
-    await press(t("outline.entry.moveDown", { number: 5 }));
+    await choose(5, t("outline.entry.moveDown"));
     await waitFor(() => expect(frontmatterOf(6).title).toBe("Planned 5"));
     expect(frontmatterOf(5).title).toBe("Mine 6");
+    // The focus follows the entry it moved, on its «More», for the next move.
+    await waitFor(() => expect(document.activeElement).toBe(more(6)));
 
-    await press(t("outline.entry.remove", { number: 1 }));
+    await choose(1, t("outline.entry.remove"));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(t("outline.delete.written"))).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: t("outline.delete.confirm") }));

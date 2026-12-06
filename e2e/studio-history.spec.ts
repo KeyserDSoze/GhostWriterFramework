@@ -68,6 +68,12 @@ test("the Studio restores a version only once confirmed, and Brainstorming offer
 
   // The version saved before chapter 1 was rewritten: compared, and restored once confirmed.
   await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
+  // The versions are a tool of the Studio, closed in one line until the author opens it.
+  const versionsTool = page.locator("details#studio-versions");
+  await expect(versionsTool.locator("summary")).toContainText("Versions of the Synopsis and the Bible", { timeout: 30_000 });
+  await expect(page.locator("[data-design-history]")).toHaveCount(0);
+  await versionsTool.locator("summary").click();
+  await expect(versionsTool).toHaveAttribute("open", "");
   const history = page.locator("[data-design-history]");
   const version = history.locator("[data-history-version='request']");
   await expect(version).toContainText("saved by you", { timeout: 30_000 });
@@ -87,8 +93,9 @@ test("the Studio restores a version only once confirmed, and Brainstorming offer
   // Brainstorming: under a conversation, «Capture this decision» fills in the request, and the request reaches the log of decisions once the author applies it.
   await page.getByRole("link", { name: "Synopsis", exact: true }).click();
   await expect(page).toHaveURL(/\/planning$/);
-  // The button in the header of the page (the card of the Studio, still in the page, has one too).
-  const brainstorm = page.locator("[data-brainstorm-open]").first();
+  // The button in the header of the page: the one way to Brainstorming in Design.
+  const brainstorm = page.locator("[data-brainstorm-open]");
+  await expect(brainstorm).toHaveCount(1);
   await expect(brainstorm).toBeVisible();
   await brainstorm.click();
   const panel = page.locator('[data-assistant-mode="brainstorming"]');

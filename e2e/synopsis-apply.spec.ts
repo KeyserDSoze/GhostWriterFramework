@@ -88,7 +88,8 @@ test("the Synopsis is changed on its page, its journal tells it, and applying it
   await page.getByLabel("What happens in chapter 1", { exact: true }).fill("Mira arrives at night, and the vault is the first thing she sees.");
   await page.getByRole("button", { name: "Save chapter 1", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Chapter 1 saved." })).toBeVisible();
-  await page.getByRole("button", { name: "Move chapter 4 up", exact: true }).click();
+  await page.getByRole("button", { name: "More for chapter 4", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move up", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Chapter 4 is now chapter 3." })).toBeVisible();
   await page.getByRole("button", { name: "Add a chapter at the end", exact: true }).click();
   await expect(page.getByLabel("Hypothetical title of chapter 5", { exact: true })).toBeFocused();

@@ -27,6 +27,22 @@ export function designHref(bookId: string, chapter?: EnvironmentChapter): string
   return `${bookRoot(bookId)}/planning${chapter?.number ? `#outline-chapter-${chapter.number}` : ""}`;
 }
 
+/**
+ * The states the entries of the Synopsis are filtered by (§5.2): every entry; those to approve (with content, not approved as they are now); those with a
+ * draft that waits for the author's choice; the consolidated ones; those changed since they were approved; the reopened ones; the empty ones.
+ */
+export const SYNOPSIS_STATE_FILTERS = ["all", "toApprove", "decision", "consolidated", "modified", "reopened", "todo"] as const;
+export type SynopsisStateFilter = (typeof SYNOPSIS_STATE_FILTERS)[number];
+
+export function isSynopsisStateFilter(value: string | null | undefined): value is SynopsisStateFilter {
+  return (SYNOPSIS_STATE_FILTERS as readonly string[]).includes(value ?? "");
+}
+
+/** The Synopsis with its entries filtered by a state (`?state=`, read by the page). */
+export function synopsisStateHref(bookId: string, state: SynopsisStateFilter): string {
+  return `${bookRoot(bookId)}/planning${state === "all" ? "" : `?state=${state}`}`;
+}
+
 /** The Scripts of a chapter in Scripting, or the hub of Scripting with the chapter in view when it has no folder yet. */
 export function scriptingHref(bookId: string, chapter?: EnvironmentChapter): string {
   if (chapter?.slug) return `${bookRoot(bookId)}/scripting/${encodeURIComponent(chapter.slug)}`;

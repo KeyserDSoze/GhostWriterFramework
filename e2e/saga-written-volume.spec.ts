@@ -215,9 +215,10 @@ test("B70: a written volume of a saga — one chapter's design reopened, a resea
   await expect(page.locator("[data-outline-entry='3']")).toBeVisible({ timeout: 30_000 });
   for (const chapter of CHAPTERS) await expect(page.locator(`[data-outline-entry='${chapter.number}'] [data-unit-phase='consolidated']`)).toBeVisible({ timeout: 30_000 });
   await page.getByRole("checkbox", { name: "Select chapter 2", exact: true }).check();
-  const bar = page.getByRole("group", { name: "Consolidation of the selected chapters", exact: true });
-  await expect(bar).toContainText("1 chapter selected");
-  await bar.getByRole("button", { name: "Reopen selected", exact: true }).click();
+  const bar = page.getByRole("group", { name: "Selected entries", exact: true });
+  await expect(bar).toContainText("1 entry selected");
+  await bar.getByRole("button", { name: "Reopen the selected entries", exact: true }).click();
+  await page.getByRole("dialog", { name: "Reopen 1 Synopsis entry?" }).getByRole("button", { name: "Reopen 1 entry", exact: true }).click();
   await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='reopened']")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-outline-entry='1'] [data-unit-phase='consolidated']")).toBeVisible();
   await expect(page.locator("[data-outline-entry='3'] [data-unit-phase='consolidated']")).toBeVisible();
@@ -317,7 +318,8 @@ test("B70: a written volume of a saga — one chapter's design reopened, a resea
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='reopened']")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("checkbox", { name: "Select chapter 2", exact: true }).check();
-  await bar.getByRole("button", { name: "Consolidate selected", exact: true }).click();
+  await bar.getByRole("button", { name: "Approve the selected entries", exact: true }).click();
+  await page.getByRole("dialog", { name: "Approve 1 Synopsis entry?" }).getByRole("button", { name: "Approve 1 entry", exact: true }).click();
   await expect(page.locator("[data-consolidation-results] [data-consolidation-outcome='reconsolidated']")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='consolidated']")).toBeVisible();
   const final = await records(page, "design");

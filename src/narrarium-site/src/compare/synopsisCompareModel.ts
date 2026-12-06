@@ -15,11 +15,13 @@ import {
   readVersionProvenance,
   serializeSynopsisCandidate,
   synopsisCandidateState,
+  synopsisCandidateTargetKey,
   useDraftChanges as adoptDraftChanges,
   writeSynopsisCandidate,
   type BibleDecisions,
   type BookFileChange,
   type DecisionConflict,
+  type DirectorVersionChoice,
   type EditorialChoiceAction,
   type EditorialChoiceItemState,
   type ParsedOutline,
@@ -42,8 +44,16 @@ import type { OutlineSource } from "@/outline/outlineSource";
  * the Synopsis' source, gathers what the panel shows and plans the choices made for several drafts at once.
  */
 
-export const SYNOPSIS_FILTERS = ["all", "toChoose", "previous", "adopted", "kept", "stale"] as const;
-export type SynopsisFilter = (typeof SYNOPSIS_FILTERS)[number];
+/** The three ways the Studio lists the drafts: what waits for the author, the whole book chapter by chapter, and the versions a use replaced. */
+export const DRAFTS_VIEWS = ["pending", "book", "previous"] as const;
+export type DraftsView = (typeof DRAFTS_VIEWS)[number];
+/** What was decided of the drafts, shown on request: the drafts used, the ones the author kept the entry over, and the ones the entry changed after. */
+export const DRAFTS_HISTORY = ["adopted", "kept", "stale"] as const;
+export type DraftsHistory = (typeof DRAFTS_HISTORY)[number];
+/** What the list of the drafts shows: one of the views, or a part of the history. */
+export type DraftsMode = DraftsView | DraftsHistory;
+/** Where a draft is kept: waiting for a choice, a version a use replaced, or a part of the history. */
+export type DraftShelf = "pending" | "previous" | DraftsHistory;
 
 /** Why an action of a draft is off. */
 export type DisabledReason = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "combineOp" | "gone" | "inputs";
@@ -52,6 +62,8 @@ export type DisabledReason = "stale" | "applied" | "kept" | "identical" | "disca
 export type BulkSkip = "stale" | "applied" | "kept" | "identical" | "discarded" | "locked" | "decisions" | "confirm" | "sameChapter" | "noText" | "noEntry";
 
 export type BulkAction = "keep" | "use" | "director" | "readers" | "redo";
+/** The choices for the drafts selected that are planned here and carried out by the panel; the Director's is a resolution of the proposals (`planDirectorJob`), carried out by the autopilot. */
+export type PanelBulkAction = Exclude<BulkAction, "director">;
 
 /** The readers asked for each draft when no one is named: the first enabled readers of the panel (the engine's `VERSION_READERS_DEFAULT`). */
 export const BULK_READERS_PER_DRAFT = 3;
@@ -246,15 +258,16 @@ export function versionDifferences(before: VersionView | null, after: VersionVie
 // ─── Where a draft stands ───────────────────────────────────────────────────
 
 /**
- * Where a draft is listed. The version a use replaced (`previous`) is not a proposal: while it waits (or is out of date) it is listed under «Replaced versions», never among
- * the drafts to choose or the drafts out of date, so it is not counted as either; once it was used or kept it is shown like any other draft.
+ * Where a draft is kept. A draft that waits for a choice is `pending`. The version a use replaced (`previous`) is not a proposal: while it waits (or is out of date) it is kept apart,
+ * never among the drafts to choose or the history, so it is counted as neither; once it was used or kept it is history like any other draft. A draft replaced by a newer one, or
+ * let go, is kept nowhere: the history of its chapter says it.
  */
-export function filterOf(item: Pick<SynopsisDraftItem, "state" | "candidate">): Exclude<SynopsisFilter, "all"> | null {
+export function shelfOf(item: Pick<SynopsisDraftItem, "state" | "candidate">): DraftShelf | null {
   if (item.candidate.status === "superseded") return null;
   if (isPreviousVersion(item.candidate) && (item.state === "pending" || item.state === "stale")) return "previous";
   switch (item.state) {
     case "pending":
-      return "toChoose";
+      return "pending";
     case "applied":
       return "adopted";
     case "kept_current":
@@ -267,50 +280,42 @@ export function filterOf(item: Pick<SynopsisDraftItem, "state" | "candidate">): 
   }
 }
 
-export function matchesFilter(item: Pick<SynopsisDraftItem, "state" | "candidate">, filter: SynopsisFilter): boolean {
-  return filter === "all" || filterOf(item) === filter;
+/** The newer draft first (the id breaks a tie, the same way every time). */
+export function newestFirst(left: Pick<SynopsisDraftItem, "candidate">, right: Pick<SynopsisDraftItem, "candidate">): number {
+  return right.candidate.created_at.localeCompare(left.candidate.created_at) || right.candidate.id.localeCompare(left.candidate.id);
 }
 
-/** Candidate-document counts for every filter except `toChoose`, which counts unique chapters/targets so the dashboard says how many decisions remain. */
-export function filterCounts(items: readonly SynopsisDraftItem[]): Record<SynopsisFilter, number> {
-  const counts = Object.fromEntries(SYNOPSIS_FILTERS.map((filter) => [filter, 0])) as Record<SynopsisFilter, number>;
-  const toChoose = new Set<string>();
+/** The drafts of a chapter a mode lists, the newest first: the ones that wait (in «To decide» and «The whole book»), the versions a use replaced, or a part of the history. */
+export function draftsInMode(items: readonly SynopsisDraftItem[], mode: DraftsMode): SynopsisDraftItem[] {
+  const shelf: DraftShelf = mode === "book" ? "pending" : mode;
+  return items.filter((item) => shelfOf(item) === shelf).sort(newestFirst);
+}
+
+/** The draft a chapter shows: the one the author picked among those listed, otherwise the newest. */
+export function pickDraft(choices: readonly SynopsisDraftItem[], picked?: string): SynopsisDraftItem | null {
+  return choices.find((item) => item.candidate.id === picked) ?? choices[0] ?? null;
+}
+
+/** How many chapters have a version a use replaced waiting, and how many drafts each part of the history holds. */
+export function shelfCounts(items: readonly SynopsisDraftItem[]): Record<"previous" | DraftsHistory, number> {
+  const previous = new Set<string>();
+  const counts: Record<DraftsHistory, number> = { adopted: 0, kept: 0, stale: 0 };
   for (const item of items) {
-    counts.all += 1;
-    const filter = filterOf(item);
-    if (filter === "toChoose") toChoose.add(item.group);
-    else if (filter) counts[filter] += 1;
+    const shelf = shelfOf(item);
+    if (shelf === "previous") previous.add(item.group);
+    else if (shelf && shelf !== "pending") counts[shelf] += 1;
   }
-  counts.toChoose = toChoose.size;
-  return counts;
+  return { previous: previous.size, ...counts };
 }
 
-/** The groups with only the drafts the filter shows (and none left empty). */
-export function visibleGroups(groups: readonly SynopsisDraftGroup[], filter: SynopsisFilter): SynopsisDraftGroup[] {
-  return groups.map((group) => ({ ...group, items: group.items.filter((item) => matchesFilter(item, filter)) })).filter((group) => group.items.length > 0);
+/** The proposals that are older than another proposal of their chapter still waiting: «Keep only the newest draft of each chapter» sets them aside. */
+export function olderPendingCount(groups: readonly SynopsisDraftGroup[]): number {
+  return groups.reduce((total, group) => total + Math.max(0, group.items.filter((item) => item.candidate.status === "proposed" && !isPreviousVersion(item.candidate)).length - 1), 0);
 }
 
 /** A real proposal made by a new review, not the archived entry kept as the previous version. */
 export function isReviewDraft(item: Pick<SynopsisDraftItem, "candidate">): boolean {
   return item.candidate.origin !== "previous" && item.candidate.status !== "superseded";
-}
-
-/** Drafts that wait for a decision; these open the comparison automatically when a review produces them. */
-export function pendingReviewDrafts(items: readonly SynopsisDraftItem[]): SynopsisDraftItem[] {
-  return items.filter((item) => isReviewDraft(item) && (item.state === "pending" || item.state === "stale"));
-}
-
-/** The one archived entry shown as the previous version (newest if an older book contains more than one). */
-export function previousDraftOf(items: readonly SynopsisDraftItem[]): SynopsisDraftItem | null {
-  return [...items]
-    .filter((item) => item.candidate.origin === "previous" && (item.state === "pending" || item.state === "stale"))
-    .sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at))[0] ?? null;
-}
-
-/** One draft selected for a group: keep the user's choice, otherwise the newest proposal. */
-export function draftChoiceOf(items: readonly SynopsisDraftItem[], selectedId?: string): SynopsisDraftItem | null {
-  const drafts = [...items].filter(isReviewDraft).sort((left, right) => right.candidate.created_at.localeCompare(left.candidate.created_at) || right.candidate.id.localeCompare(left.candidate.id));
-  return drafts.find((item) => item.candidate.id === selectedId) ?? drafts[0] ?? null;
 }
 
 function stateReason(item: SynopsisDraftItem): DisabledReason {
@@ -357,15 +362,15 @@ export function againReason(item: SynopsisDraftItem): DisabledReason | null {
 // ─── Several at once ────────────────────────────────────────────────────────
 
 export interface BulkPlan {
-  action: BulkAction;
+  action: PanelBulkAction;
   /** The drafts the action is carried out on. */
   run: SynopsisDraftItem[];
   skipped: Array<{ item: SynopsisDraftItem; reason: BulkSkip }>;
-  /** The AI calls it makes (the Director's: one a draft). */
+  /** The AI calls it makes (the readers': up to `BULK_READERS_PER_DRAFT` a draft). */
   calls: number;
 }
 
-function skipOf(action: BulkAction, item: SynopsisDraftItem, decisionsReadable: boolean, chapters: ReadonlySet<string>): BulkSkip | null {
+function skipOf(action: PanelBulkAction, item: SynopsisDraftItem, decisionsReadable: boolean, chapters: ReadonlySet<string>): BulkSkip | null {
   // «Redo the loop» makes another draft of the entry (or of the description of the book): a deletion or a move has no text to make again, and a draft for an entry that does not exist yet has
   // none to redo it on. Any other draft can be redone, whatever it came to (out of date, kept, already used): the new draft is made on the entry as it is now.
   if (action === "redo") {
@@ -390,7 +395,6 @@ function skipOf(action: BulkAction, item: SynopsisDraftItem, decisionsReadable: 
     return item.active ? null : "noEntry";
   }
   if (action === "keep") return item.state === "kept_current" ? "kept" : null;
-  if (action === "director" && item.state === "kept_current") return "kept";
   // Deleting or moving an entry is confirmed for that draft alone.
   if (item.candidate.op === "delete" || item.candidate.op === "move") return "confirm";
   if (!decisionsReadable) return "decisions";
@@ -400,7 +404,7 @@ function skipOf(action: BulkAction, item: SynopsisDraftItem, decisionsReadable: 
 }
 
 /** What a choice made for several drafts does: the drafts it is carried out on, those it leaves out and why, and the AI calls it makes. Never a stale draft or a locked chapter. */
-export function planBulk(action: BulkAction, selected: readonly SynopsisDraftItem[], decisionsReadable: boolean): BulkPlan {
+export function planBulk(action: PanelBulkAction, selected: readonly SynopsisDraftItem[], decisionsReadable: boolean): BulkPlan {
   const run: SynopsisDraftItem[] = [];
   const skipped: BulkPlan["skipped"] = [];
   const chapters = new Set<string>();
@@ -414,7 +418,79 @@ export function planBulk(action: BulkAction, selected: readonly SynopsisDraftIte
       chapters.add(item.group);
     }
   }
-  return { action, run, skipped, calls: action === "director" ? run.length : action === "readers" ? run.length * BULK_READERS_PER_DRAFT : 0 };
+  return { action, run, skipped, calls: action === "readers" ? run.length * BULK_READERS_PER_DRAFT : 0 };
+}
+
+// ─── The Director decides the drafts selected ───────────────────────────────
+
+/** A draft selected that the Director does not judge: it waits for no choice any more. */
+export type DirectorJobSkip = Extract<BulkSkip, "stale" | "applied" | "kept" | "identical" | "discarded">;
+/** A draft the Director leaves to the author without comparing it, as the author's own choice would refuse it: a locked decision, a deletion. */
+export type DirectorJobLeft = "locked" | "deletion";
+
+/**
+ * What «Let the Director decide» does with the drafts selected, said before it starts: the request names every draft selected (`ids`), and the resolution of the
+ * proposals (`resolveSynopsisDrafts`) judges, of the ones that still wait, only the newest of each entry, in the order of the Synopsis; the older ones of that entry are set
+ * aside in its favour before anything is asked.
+ */
+export interface DirectorJobPlan {
+  action: "director";
+  /** Every draft selected, in the order of the list: what the request names (`candidateIds`). */
+  ids: string[];
+  /** The draft of each entry the Director judges, in the order of the Synopsis. */
+  judged: SynopsisDraftItem[];
+  /** The older drafts selected of an entry whose newest one is judged. */
+  setAside: SynopsisDraftItem[];
+  /** How many entries have more than one draft selected that waits. */
+  severalEntries: number;
+  skipped: Array<{ item: SynopsisDraftItem; reason: DirectorJobSkip }>;
+  left: Array<{ item: SynopsisDraftItem; reason: DirectorJobLeft }>;
+  /** The Director's comparisons: one AI call for each draft it compares (the Brainstormer adds the calls of a new version, when they make one). */
+  calls: number;
+}
+
+const DIRECTOR_JOB_SKIP: Partial<Record<SynopsisCandidateState, DirectorJobSkip>> = { applied: "applied", stale: "stale", identical: "identical", discarded: "discarded", kept_current: "kept" };
+
+/** The newer of two drafts first, as the resolution orders them: the later `created_at`, then the greater id. */
+const newerFirst = (left: SynopsisDraftItem, right: SynopsisDraftItem): number => right.candidate.created_at.localeCompare(left.candidate.created_at) || right.candidate.id.localeCompare(left.candidate.id);
+/** Where an entry comes in the Synopsis: the description of the book first, then the chapters in order. */
+const placeOf = (item: SynopsisDraftItem): number => (item.candidate.target.kind === "book" ? 0 : item.candidate.target.number ?? Number.MAX_SAFE_INTEGER);
+/** The entry a draft is about, as the resolution tells them apart (a new entry with neither a number nor a uid is an entry of its own). */
+const entryOf = (item: SynopsisDraftItem): string => {
+  const key = synopsisCandidateTargetKey(item.candidate.target);
+  return key === "chapter:?" ? `draft:${item.candidate.id}` : key;
+};
+
+export function planDirectorJob(selected: readonly SynopsisDraftItem[]): DirectorJobPlan {
+  const skipped: DirectorJobPlan["skipped"] = [];
+  const entries = new Map<string, SynopsisDraftItem[]>();
+  for (const item of selected) {
+    const reason = DIRECTOR_JOB_SKIP[item.state];
+    if (reason) skipped.push({ item, reason });
+    else entries.set(entryOf(item), [...(entries.get(entryOf(item)) ?? []), item]);
+  }
+  const judged: SynopsisDraftItem[] = [];
+  const setAside: SynopsisDraftItem[] = [];
+  let severalEntries = 0;
+  for (const drafts of entries.values()) {
+    const [newest, ...older] = [...drafts].sort(newerFirst);
+    judged.push(newest);
+    setAside.push(...older);
+    if (older.length) severalEntries += 1;
+  }
+  judged.sort((left, right) => placeOf(left) - placeOf(right) || -newerFirst(left, right));
+  const left = judged.flatMap((item): DirectorJobPlan["left"] => (item.locks.length ? [{ item, reason: "locked" }] : item.candidate.op === "delete" ? [{ item, reason: "deletion" }] : []));
+  return { action: "director", ids: selected.map((item) => item.candidate.id), judged, setAside, severalEntries, skipped, left, calls: judged.length - left.length };
+}
+
+/**
+ * Whether the Director's choice for a draft can be applied with the others, in one change: never a draft that waits no more (out of date, decided), a locked entry, a deletion
+ * or a move (those are confirmed one by one), a choice the Director left to the author, or a draft it says needs work first.
+ */
+export function directorChoiceApplicable(item: SynopsisDraftItem, choice: Pick<DirectorVersionChoice, "choice" | "applicable">): boolean {
+  if (choice.choice === "needs_author" || item.state !== "pending" || item.locks.length) return false;
+  if (choice.choice === "current") return true;
+  return choice.applicable && item.candidate.op !== "delete" && item.candidate.op !== "move";
 }
 
 // ─── What the choices write ─────────────────────────────────────────────────
@@ -585,11 +661,4 @@ export async function loadSynopsisDrafts(source: OutlineSource, language: string
   const items: SynopsisDraftItem[] = [];
   for (const candidate of candidates) items.push(await draftItem(candidate, context, language, options.inputsChanged));
   return { items, groups: groupDrafts(items), problems, outline, files, decisions, ...constitutionOf(text, language) };
-}
-
-/** How many targets wait for a choice, how many candidate documents make the proposals, and how many documents are out of date. Archived previous versions are neither proposals nor out-of-date drafts. */
-export function pendingCounts(items: readonly SynopsisDraftItem[]): { toChoose: number; drafts: number; stale: number } {
-  const pending = items.filter((item) => filterOf(item) === "toChoose");
-  const counts = filterCounts(items);
-  return { toChoose: counts.toChoose, drafts: pending.length, stale: counts.stale };
 }

@@ -10,6 +10,7 @@ import "@/i18n/environmentCopilot";
 import "@/i18n/environments";
 import "@/i18n/environmentSwitcher";
 import "@/i18n/memory";
+import "@/i18n/outline";
 import "@/i18n/researchers";
 import "@/i18n/researchOrigin";
 import "@/i18n/researchRuns";
@@ -43,22 +44,25 @@ const LABELS: Record<string, Label[]> = {
     "nav.groupDesign", "nav.groupScripting", "nav.groupWriting", "nav.scriptingHub", "nav.writingHub", "nav.outline", "nav.bible", "nav.studio", "nav.network", "nav.memory", "nav.autopilotSettings", "nav.autopilotLive", "audit.title",
     ...["todo", "working", "review", "decision", "consolidated", "reopened"].map((phase) => `environments.phase.design.${phase}`),
     ...["modified", "stale", "upstreamReopened", "proposal"].map((flag) => `environments.flag.${flag}`),
-    ...["consolidate", "reconsolidate", "reopen", "selectShown", "consolidateSelected", "reopenSelected", "filterLabel", "filter.all", "autopilotSelected"].map((key) => `environments.consolidation.${key}`),
-    "scripting.actions.consolidate", "scripting.actions.reconsolidate", "scripting.actions.reopen", "writing.chapter.consolidate", "writing.chapter.reconsolidate", "writing.chapter.reopen",
+    ...["approve", "approveAgain", "reopen", "selectShown", "approveSelected", "reopenSelected", "filterLabel", "filter.all", "filter.toApprove", "autopilotSelected"].map((key) => `environments.consolidation.${key}`),
+    "environments.approval.title", ["environments.approval.approve_other", { count: "N" }],
+    "scripting.synopsis.approve", "scripting.actions.approve", "scripting.actions.approveAgain", "scripting.actions.reopen", "scripting.scene.approve", "scripting.scene.reopen", "scripting.hub.generateConsolidated",
+    "writing.chapter.consolidate", "writing.chapter.reconsolidate", "writing.chapter.reopen",
     ...["title", "bookTitle", "add", "scopeLabel", "save", "edit", "disable", "enable", "conflictConfirm"].map((key) => `environments.instructions.${key}`),
     ...["action", "generate", "compare", "keep", "keepBook"].map((key) => `environments.regenerate.${key}`),
+    "outline.book.regenerate",
     ...["tab", "title", "phases", "wholeCycle", "units", "book", "prompt", "room", "readers", "rounds", "budget", "finalDecision", "perPhase", "decision", "gating", "includeConsolidated", "prepare", "again"].map((key) => `selectiveRun.${key}`),
     ["selectiveRun.start", { count: "N" }],
   ],
   "scene-scripts": [
     "nav.groupScripting", "nav.scriptingHub",
-    "scripting.synopsis.title", "scripting.synopsis.show", "scripting.synopsis.open", "scripting.page.expandAll", "scripting.page.writing",
-    ...["show", "editHere", "openWorkspace", "generate", "regenerate", "consolidate", "reopen", "save", "prose.none", "prose.written", "prose.stale"].map((key) => `scripting.scene.${key}`),
+    "scripting.synopsis.title", "scripting.synopsis.show", "scripting.synopsis.open", "scripting.synopsis.approve", "scripting.page.expandAll", "scripting.page.writing",
+    ...["show", "editHere", "openWorkspace", "generate", "regenerate", "approve", "reopen", "save", "prose.none", "prose.written", "prose.stale"].map((key) => `scripting.scene.${key}`),
     "scripting.proposals.title", "scripting.proposals.compare",
     ...["pending", "stale", "applied", "kept_current", "discarded", "generating", "failed"].map((state) => `scripting.proposals.state.${state}`),
     "scripting.evaluations.title",
     ...["events", "staging", "coherence", "rhythm", "clarity", "tension", "dialogue_intent", "credibility", "emotional_progression"].map((criterion) => `scripting.evaluations.criteria.${criterion}`),
-    ...["generate", "consolidate", "reopen", "run", "askReaders", "askDirector"].map((key) => `scripting.actions.${key}`),
+    ...["generate", "approve", "reopen", "run", "askReaders", "askDirector", "moreLabel"].map((key) => `scripting.actions.${key}`),
     "scripting.generate.scope", "scripting.generate.missing", "scripting.generate.prompt", "scripting.generate.start", "scripting.hub.generateConsolidated", "scripting.compare.confirmUse",
     ...["regenerate", "explain", "askDirector", "askReaders", "use", "discard"].map((key) => `scripting.block.${key}`),
     "scriptEditor.modes.blocks", "scriptEditor.modes.text", "scriptEditor.add.block", "scriptEditor.add.inside", "scriptEditor.block.duplicate", "scriptEditor.block.delete", "scriptEditor.block.addAfter", "scriptEditor.block.lock",
@@ -122,8 +126,8 @@ const LABELS: Record<string, Label[]> = {
     "editorialRuns.dialog.targets.legend", "editorialRuns.dialog.targets.score", "editorialRuns.dialog.targets.criteria", "editorialRuns.view.criteria",
   ],
   outline: [
-    "nav.groupDesign", "environments.consolidation.reconsolidate", "environments.consolidation.selectShown", "environments.consolidation.consolidateSelected", "environments.consolidation.reopenSelected",
-    "environments.consolidation.filterLabel", "environments.consolidation.autopilotSelected", "environments.regenerate.action", "selectiveRun.tab",
+    "nav.groupDesign", "environments.consolidation.approve", "environments.consolidation.approveAgain", "environments.consolidation.selectShown", "environments.consolidation.approveSelected", "environments.consolidation.reopenSelected",
+    "environments.consolidation.filterLabel", "environments.consolidation.filter.toApprove", "environments.consolidation.autopilotSelected", "environments.approval.title", ["environments.approval.approve_other", { count: "N" }], "environments.regenerate.action", "outline.book.regenerate", "outline.entry.moreLabel", "selectiveRun.tab",
     "versionActions.actions.readers", "versionActions.actions.regenerate", "versionActions.actions.merge",
   ],
   autopilot: [

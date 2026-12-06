@@ -10,7 +10,7 @@ vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.r
 
 import i18n from "@/i18n";
 import "@/i18n/editorial";
-import EditorialRunsSection from "@/components/editorial/EditorialRunsSection";
+import { EditorialRunsStudio } from "./helpers/editorialRuns";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { emptyView, useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -31,7 +31,7 @@ const FILES = [
 function show(book: LocalFirstBook) {
   render(
     <MemoryRouter>
-      <EditorialRunsSection book={book.book} branch={book.branch} entries={ENTRIES} chapters={[]} language="en" />
+      <EditorialRunsStudio book={book.book} branch={book.branch} entries={ENTRIES} chapters={[]} language="en" />
     </MemoryRouter>,
   );
 }

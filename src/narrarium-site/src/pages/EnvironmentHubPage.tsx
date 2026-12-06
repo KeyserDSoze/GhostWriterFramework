@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FileText, ListTree, Loader2, PenLine, Snowflake } from "lucide-react";
@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
 import { UnitFlagChips, UnitPhaseChip } from "@/components/environment/UnitPhaseChip";
 import { UnitInstructionsPanel } from "@/components/environment/UnitInstructionsPanel";
+import { ConsolidateDesignCard } from "@/components/environment/ConsolidateDesignCard";
 import { ScriptingHubActions } from "@/components/script/ScriptingHubActions";
+import { approvedAsItIs } from "@/environment/designReadiness";
 import { environmentChapters, type EnvironmentChapterRow } from "@/environment/model";
 import { designHref, scriptingChapterHref, scriptingHref, writingHref } from "@/environment/routes";
 import { useBookUnits } from "@/environment/useBookUnits";
@@ -44,6 +46,15 @@ function EnvironmentHub({ hub }: { hub: Hub }) {
   const language = structure?.language;
   const scriptingHost = useMemo<ScriptingHost | null>(() => (hub === "scripting" && bookKey && ready && bookRef.current ? { book: bookRef.current, branch, ...(language ? { language } : {}) } : null), [hub, bookKey, branch, ready, language]);
 
+  // The Scripts are generated from the entries approved as they are now (the engine's `consolidatedChapterNumbers`): how many, and the card that approves
+  // the others, shown while some wait (and kept once shown, so that it says what happened to each after a batch).
+  const entries = rows.filter((row) => row.design).length;
+  const approved = rows.filter((row) => row.design && approvedAsItIs(row.design)).length;
+  const [approving, setApproving] = useState(false);
+  useEffect(() => {
+    if (hub === "scripting" && units.loaded && approved < entries) setApproving(true);
+  }, [hub, units.loaded, approved, entries]);
+
   // A chapter asked for (`?chapter=N`, from another environment) is brought into view once the list is drawn.
   const shown = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -68,7 +79,8 @@ function EnvironmentHub({ hub }: { hub: Hub }) {
         {rows.length > 0 && <p className="text-xs text-muted-foreground">{t("environments.hub.summary", { count: rows.length, consolidated: designCounts.consolidated })}</p>}
       </header>
 
-      {hub === "scripting" && rows.length > 0 && <ScriptingHubActions host={scriptingHost} bookId={bookId} chapters={rows.map((row) => ({ number: row.number, title: row.title, ...(row.slug ? { slug: row.slug } : {}) }))} onDone={() => void units.reload()} />}
+      {hub === "scripting" && approving && <ConsolidateDesignCard book={book} branch={branch} source={source} {...(language ? { language } : {})} context="scripting" />}
+      {hub === "scripting" && rows.length > 0 && units.loaded && <ScriptingHubActions host={scriptingHost} bookId={bookId} chapters={rows.map((row) => ({ number: row.number, title: row.title, ...(row.slug ? { slug: row.slug } : {}) }))} approved={approved} entries={entries} onDone={() => void units.reload()} />}
 
       {units.failed && (
         <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3"><span>{t("environments.hub.loadFailed")}</span><Button size="sm" variant="outline" onClick={() => void units.reload()}>{t("environments.hub.retry")}</Button></AlertDescription></Alert>

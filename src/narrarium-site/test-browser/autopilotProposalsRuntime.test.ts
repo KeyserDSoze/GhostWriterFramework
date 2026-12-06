@@ -18,7 +18,7 @@ vi.mock("@/autopilot/browserAi", () => ({ createBrowserAi: () => mocks.ai }));
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { AutopilotOperationBusyError } from "@/autopilot/operations";
-import { ProposalsResolveError, useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { ProposalsResolveError, resolutionStatusFromEvent, useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { BrowserAutopilotRuntime } from "@/autopilot/runtime";
 import { emptyView, useAutopilotStore } from "@/autopilot/store";
 import { useAuthStore } from "@/store/authStore";
@@ -94,11 +94,13 @@ function outlineBook(): MemoryBookStore {
 }
 
 /** A draft of the Synopsis waits for a choice, as the Studio's «Propose» leaves it. */
-async function propose(store: MemoryBookStore, number: number, text: string): Promise<string> {
+async function propose(store: MemoryBookStore, number: number, text: string, at = NOW): Promise<string> {
   const ai = createFakeAutopilotAi({ answer: (request) => (request.json?.name === "synopsis_entry" ? { title: "Again", text, rationale: "As asked." } : undefined) });
-  const result = await requestSynopsisEntry({ store, ai: (request) => ai.complete(request), now: () => NOW }, { target: { kind: "entry", number }, prompt: "Make it sharper." });
+  const result = await requestSynopsisEntry({ store, ai: (request) => ai.complete(request), now: () => at }, { target: { kind: "entry", number }, prompt: "Make it sharper." });
   return result.candidate.id;
 }
+
+const statusOf = (store: MemoryBookStore, id: string) => /^status: ([a-z_]+)$/m.exec(store.files.get(`editorial/candidates/synopsis/${id}.md`) ?? "")?.[1];
 
 const bodyOf = (store: MemoryBookStore, number: number) => parseMarkdown(store.files.get(`outline/chapters/00${number}.md`) ?? "").body;
 const appliedDrafts = (store: MemoryBookStore) => [...store.files].filter(([path, text]) => path.startsWith("editorial/candidates/synopsis/") && /^status: applied$/m.test(text)).length;
@@ -240,6 +242,36 @@ describe("a book this browser hosts", () => {
     expect(calls).toEqual([]);
   });
 
+  it("resolves only the drafts named (the Studio's selection): the job says how many were asked, and of two drafts of one chapter only the newest is judged", async () => {
+    const older = await propose(local, 1, "DRAFT-MARK The tide turns at dawn.", new Date(NOW.getTime() - 60_000));
+    const newer = await propose(local, 1, "DRAFT-MARK The tide turns at night.");
+    const other = await propose(local, 3, "DRAFT-MARK The storm spares the wall.");
+    const release = hold();
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved", candidateIds: [older, newer, older] });
+    expect(job()).toMatchObject({ state: "running", host: "browser", requested: 2 });
+    await gate.reached;
+    // From the first draft on, the job says which older drafts were set aside, and keeps how many were asked.
+    expect(job()?.result?.superseded).toEqual([older]);
+    expect(job()?.requested).toBe(2);
+    expect(job()?.rows?.map((row) => row.id)).toEqual([newer]);
+    release();
+    await vi.waitFor(() => expect(job()?.state).toBe("done"), { timeout: 15_000 });
+    expect(job()?.result?.drafts.map((draft) => [draft.id, draft.outcome])).toEqual([[newer, "used"]]);
+    expect(job()?.result?.drafts[0].choice?.choice).toBe("draft");
+    expect(statusOf(local, older)).toBe("superseded");
+    expect(statusOf(local, other), "a draft not named is not touched").toBe("proposed");
+    expect(calls.filter((name) => name === "director_version_choice")).toHaveLength(1);
+  });
+
+  it("refuses a selection together with «for all the next ones» before anything starts: it is a policy of the whole book", async () => {
+    const id = await propose(local, 1, "DRAFT-MARK The tide turns.");
+    const error = await runtime.resolveProposals(BOOK.id, { by: "director", rest: true, candidateIds: [id] }).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(TypeError);
+    expect(job()).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(operation()).toBeNull();
+  });
+
   it("says why it failed, in the words of the app, when the work itself fails", async () => {
     await propose(local, 1, "DRAFT-MARK The tide turns.");
     const reading = vi.spyOn(local, "list").mockRejectedValue(new Error("The working copy is unreadable."));
@@ -264,7 +296,7 @@ describe("a book the personal server hosts", () => {
 
     server.resolveProgress(2, 3);
     await vi.waitFor(() => expect(job()?.progress).toEqual({ index: 2, total: 3 }));
-    server.resolveDone({ drafts: [{ id: "cand-1", target: "chapter 1", outcome: "used", detail: "The Director chose the draft and it is now the entry.", rationale: "It is sharper." }], problems: [], usage: { calls: 1, cost: 0.002 }, rest: { runs: 2 } });
+    server.resolveDone({ drafts: [{ id: "cand-1", target: "chapter 1", outcome: "used", detail: "The Director chose the draft and it is now the entry.", rationale: "It is sharper." }], superseded: [], problems: [], usage: { calls: 1, cost: 0.002 }, rest: { runs: 2 } });
     await vi.waitFor(() => expect(job()?.state).toBe("done"));
     expect(job()?.result?.rest).toEqual({ runs: 2 });
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -280,13 +312,30 @@ describe("a book the personal server hosts", () => {
     await runtime.resolveProposals(BOOK.id, { by: "director-brainstormer" });
     expect(server.resolveRequests, "no second job was asked for").toEqual([]);
     expect(job()).toMatchObject({ state: "running", by: "director", progress: { index: 1, total: 3 } });
-    server.resolveDone({ drafts: [], problems: [], usage: { calls: 0 } });
+    server.resolveDone({ drafts: [], superseded: [], problems: [], usage: { calls: 0 } });
     await vi.waitFor(() => expect(job()?.state).toBe("done"));
   });
 
   it("sends the explicit review mode, without «for all the next ones» unless it is chosen", async () => {
     await runtime.resolveProposals(BOOK.id, { by: "director" });
     expect(server.resolveRequests).toEqual([{ by: "director", adoptMode: "review" }]);
+  });
+
+  it("sends the drafts named, each once, to the server", async () => {
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved", candidateIds: ["cand-aaaaaaaaaaaa", "cand-bbbbbbbbbbbb", "cand-aaaaaaaaaaaa"] });
+    expect(server.resolveRequests).toEqual([{ by: "director", adoptMode: "preapproved", candidateIds: ["cand-aaaaaaaaaaaa", "cand-bbbbbbbbbbbb"] }]);
+    expect(job()?.state).toBe("running");
+  });
+
+  it("never sends anything to a server older than this release (it would compare every draft of a chapter, and does not know a selection): it asks to update it", async () => {
+    server.serverVersion = "0.1.60";
+    const error = await runtime.resolveProposals(BOOK.id, { by: "director", candidateIds: ["cand-aaaaaaaaaaaa"] }).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(ProposalsResolveError);
+    expect((error as ProposalsResolveError).code).toBe("server-old");
+    expect(runtime.describeError(error)).toBe(t("autopilot.resolve.errors.serverOld"));
+    expect(server.count("resolveProposals")).toBe(0);
+    expect(server.resolveRequests).toEqual([]);
+    expect(job()).toBeUndefined();
   });
 
   it("shows the error of a job that failed on the server", async () => {
@@ -329,12 +378,12 @@ describe("a book the personal server hosts", () => {
     expect(job()).toMatchObject({ state: "running", by: "director" });
     server.resolveProgress(1, 4);
     await vi.waitFor(() => expect(job()?.progress).toEqual({ index: 1, total: 4 }));
-    server.resolveDone({ drafts: [], problems: [], usage: { calls: 0, cost: 0 } });
+    server.resolveDone({ drafts: [], superseded: [], problems: [], usage: { calls: 0, cost: 0 } });
     await vi.waitFor(() => expect(job()?.state).toBe("done"));
   });
 
   it("shows a result that came while the page was away, and not again once the author closed it", async () => {
-    server.resolveJob = { state: "done", by: "director", startedAt: "2026-12-03T10:00:00.000Z", finishedAt: "2026-12-03T10:05:00.000Z", result: { drafts: [], problems: [], usage: { calls: 0 } } };
+    server.resolveJob = { state: "done", by: "director", startedAt: "2026-12-03T10:00:00.000Z", finishedAt: "2026-12-03T10:05:00.000Z", result: { drafts: [], superseded: [], problems: [], usage: { calls: 0 } } };
     await runtime.readProposalsResolution(BOOK.id);
     expect(job()?.state).toBe("done");
     runtime.dismissProposalsResolution(BOOK.id);
@@ -351,5 +400,22 @@ describe("a book the personal server hosts", () => {
     server.resolveRouteMissing = true;
     await expect(runtime.readProposalsResolution(BOOK.id)).resolves.toBeUndefined();
     expect(job()).toBeUndefined();
+  });
+});
+
+describe("the status of a job, from the events of this browser", () => {
+  it("keeps how many drafts were asked, and takes the older drafts set aside from the event, in the shape the server keeps", () => {
+    const started = { state: "running" as const, host: "browser" as const, by: "director" as const, requested: 3, startedAt: NOW.toISOString(), active: 0, queued: 0, completed: 0 };
+    const event = {
+      id: "cand-2", target: "chapter 2", index: 1, total: 2, status: "done" as const, step: "applying" as const, outcome: "used" as const,
+      queue: [{ id: "cand-2", target: "chapter 2" }, { id: "cand-4", target: "chapter 4" }],
+      result: { drafts: [{ id: "cand-2", target: "chapter 2", outcome: "used" as const, detail: "The Director chose the draft and it is now the entry." }], superseded: ["cand-1"], problems: [], usage: { calls: 1 } },
+      usage: { calls: 1 },
+    };
+    const status = resolutionStatusFromEvent(started, event, "browser");
+    expect(status.requested).toBe(3);
+    expect(status.result?.superseded).toEqual(["cand-1"]);
+    expect(status.rows).toEqual([{ id: "cand-2", target: "chapter 2", state: "done", step: "applying", outcome: "used" }, { id: "cand-4", target: "chapter 4", state: "waiting" }]);
+    expect(status).toMatchObject({ host: "browser", progress: { index: 1, total: 2 }, completed: 1, queued: 1, counts: { used: 1 } });
   });
 });

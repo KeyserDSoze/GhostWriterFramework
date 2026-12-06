@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, Share2, Waypoints } from "lucide-react";
 import { NARRATIVE_THREAD_KINDS, NARRATIVE_THREAD_PRIORITIES, compareGraphPositions, type BookStore, type GraphPosition } from "narrarium-engine";
@@ -148,13 +148,20 @@ function NewThreadForm({ store, file, onAdded, onReload }: { store: BookStore; f
   const { t } = useTranslation();
   const id = useId();
   const [fields, setFields] = useState<NewThread>(NEW_THREAD);
-  const [phase, setPhase] = useState<{ kind: "idle" | "saving" } | NetworkWriteFailure>({ kind: "idle" });
+  const [phase, setPhase] = useState<{ kind: "idle" | "saving" | "missing" } | NetworkWriteFailure>({ kind: "idle" });
   const saving = phase.kind === "saving";
   const title = fields.title.trim();
+  const titleRef = useRef<HTMLInputElement | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!title || saving) return;
+    if (saving) return;
+    // A thread without a title is not written: the form says so, and the title takes the focus.
+    if (!title) {
+      setPhase({ kind: "missing" });
+      titleRef.current?.focus();
+      return;
+    }
     setPhase({ kind: "saving" });
     const outcome = await addThread(store, file, { ...fields, title });
     if (outcome.kind !== "added") {
@@ -173,7 +180,7 @@ function NewThreadForm({ store, file, onAdded, onReload }: { store: BookStore; f
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
           <div className="flex min-w-0 flex-col gap-1">
             <Label htmlFor={`${id}-title`} className="text-xs font-medium">{t("network.threads.add.title")}</Label>
-            <Input id={`${id}-title`} value={fields.title} autoComplete="off" disabled={saving} className="h-11 sm:h-9" onChange={(event) => setFields({ ...fields, title: event.target.value })} />
+            <Input ref={titleRef} id={`${id}-title`} value={fields.title} autoComplete="off" disabled={saving} aria-invalid={phase.kind === "missing" || undefined} aria-describedby={phase.kind === "missing" ? `${id}-missing` : undefined} className="h-11 sm:h-9" onChange={(event) => { setFields({ ...fields, title: event.target.value }); if (phase.kind === "missing") setPhase({ kind: "idle" }); }} />
           </div>
           <SelectField id={`${id}-kind`} label={t("network.threads.add.kind")} value={fields.kind} onChange={(value) => setFields({ ...fields, kind: value as NewThread["kind"] })}>
             {NARRATIVE_THREAD_KINDS.map((kind) => <option key={kind} value={kind}>{t(`network.threadKinds.${kind}`)}</option>)}
@@ -182,10 +189,11 @@ function NewThreadForm({ store, file, onAdded, onReload }: { store: BookStore; f
             {NARRATIVE_THREAD_PRIORITIES.map((priority) => <option key={priority} value={priority}>{t(`network.priorities.${priority}`)}</option>)}
           </SelectField>
         </div>
-        <Button type="submit" size="sm" variant="outline" className="mt-3" disabled={saving || !title}>
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+        <Button type="submit" size="sm" variant="outline" className="mt-3 [@media(pointer:coarse)]:min-h-11" disabled={saving}>
+          {saving ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
           {t("network.threads.add.submit")}
         </Button>
+        {phase.kind === "missing" && <p id={`${id}-missing`} role="alert" className="mt-2 text-xs font-medium text-destructive">{t("network.threads.add.missing")}</p>}
       </fieldset>
       {phase.kind === "conflict" && (
         <Alert variant="destructive">

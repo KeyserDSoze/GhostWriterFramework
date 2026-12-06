@@ -20,9 +20,9 @@ function book(extra = {}) {
   });
 }
 
-async function propose(store, number, text) {
+async function propose(store, number, text, at = NOW) {
   const ai = createFakeAutopilotAi({ answer: (request) => (request.json?.name === "synopsis_entry" ? { title: `Chapter ${number} again`, text, rationale: "As asked." } : undefined) });
-  const result = await engine.requestSynopsisEntry({ store, ai: (request) => ai.complete(request), now: () => NOW }, { target: { kind: "entry", number }, prompt: "Make it sharper." });
+  const result = await engine.requestSynopsisEntry({ store, ai: (request) => ai.complete(request), now: () => at }, { target: { kind: "entry", number }, prompt: "Make it sharper." });
   return result.candidate.id;
 }
 
@@ -161,6 +161,100 @@ test("only the drafts asked for are resolved, and a draft that is not pending is
   assert.deepEqual(again.drafts, [], "what is applied is not pending any more");
 });
 
+const EARLIER = (seconds) => new Date(NOW.getTime() - seconds * 1000);
+const candidateOf = (store, id) => engine.readSynopsisCandidate(store.files.get(`editorial/candidates/synopsis/${id}.md`)).value;
+
+test("an entry with two drafts: the Director judges only the newest, and the older is set aside in its favour before anything is asked — in the one commit of the batch", async () => {
+  const store = book();
+  const older = await propose(store, 1, "DRAFT-MARK The tide turns at dawn.", EARLIER(60));
+  const other = await propose(store, 3, "DRAFT-MARK The storm spares the wall.", EARLIER(30));
+  const newer = await propose(store, 1, "DRAFT-MARK The tide turns at night.");
+  let commits = 0;
+  const commit = store.commit.bind(store);
+  store.commit = async (changes, message) => { commits += 1; return commit(changes, message); };
+  const asked = [];
+  const base = director(() => "draft", []);
+  const ai = { async complete(request) { asked.push(request.user); return base.complete(request); } };
+  const events = [];
+  const result = await engine.resolveSynopsisDrafts({ ...ports(store, ai), onDraft: (event) => events.push(event) }, { by: "director", adoptMode: "preapproved", publish: "end" });
+  assert.deepEqual(result.drafts.map((entry) => [entry.id, entry.outcome]), [[newer, "used"], [other, "used"]], "one outcome per entry, in the order of the Synopsis");
+  assert.deepEqual(result.superseded, [older]);
+  assert.equal(asked.length, 2, "one call of the Director per entry");
+  assert.ok(asked.every((user) => !user.includes("at dawn")), "the older draft is never compared");
+  assert.equal(commits, 1, "the drafts set aside are in the one commit of the batch");
+  assert.equal(result.committed, true);
+  const aside = candidateOf(store, older);
+  assert.equal(aside.status, "superseded");
+  assert.equal(aside.superseded_by, newer);
+  assert.equal(aside.choice.action, "set_aside");
+  assert.equal(aside.choice.by, "author", "the author confirmed it when starting the resolution");
+  assert.match(aside.choice.rationale, /only the newest draft of this entry/);
+  assert.ok(aside.choice.rationale.includes(newer));
+  // The live snapshot says it from the first event on, and the queue has one row per entry.
+  assert.deepEqual(events[0].result.superseded, [older]);
+  assert.deepEqual(events[0].queue.map((row) => row.id), [newer, other]);
+  assert.deepEqual(events.at(-1).result.superseded, [older]);
+});
+
+test("the older draft is set aside in the language of the book, and with nothing to choose between nothing is set aside", async () => {
+  const store = book();
+  const older = await propose(store, 2, "DRAFT-MARK Mira aspetta all'alba.", EARLIER(60));
+  await propose(store, 2, "DRAFT-MARK Mira aspetta di notte.");
+  const result = await engine.resolveSynopsisDrafts({ ...ports(store, director(() => "current", [])), language: "it" }, { by: "director" });
+  assert.deepEqual(result.superseded, [older]);
+  assert.match(candidateOf(store, older).choice.rationale, /solo la bozza più recente di questa voce/);
+  const alone = book();
+  await propose(alone, 2, "DRAFT-MARK Mira leaves.");
+  assert.deepEqual((await engine.resolveSynopsisDrafts(ports(alone, director(() => "current", [])), { by: "director" })).superseded, []);
+});
+
+test("a selection that names only the older draft of an entry has it judged, and the newer one, not named, is not touched; naming both judges the newest", async () => {
+  const store = book();
+  const older = await propose(store, 1, "DRAFT-MARK The tide turns at dawn.", EARLIER(60));
+  const newer = await propose(store, 1, "DRAFT-MARK The tide turns at night.");
+  const asked = [];
+  const base = director(() => "current", []);
+  const ai = { async complete(request) { asked.push(request.user); return base.complete(request); } };
+  const one = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director", adoptMode: "review", candidateIds: [older] });
+  assert.deepEqual(one.drafts.map((entry) => entry.id), [older]);
+  assert.deepEqual(one.superseded, []);
+  assert.ok(asked[0].includes("at dawn"), "the draft named is the one compared");
+  assert.equal(candidateOf(store, newer).status, "proposed", "the newer draft, not named, is untouched");
+  assert.equal(candidateOf(store, older).status, "proposed", "a review leaves the draft to the author");
+  const both = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director", adoptMode: "review", candidateIds: [older, newer] });
+  assert.deepEqual(both.drafts.map((entry) => entry.id), [newer]);
+  assert.deepEqual(both.superseded, [older]);
+  assert.equal(candidateOf(store, older).status, "superseded");
+});
+
+test("every outcome after the comparison carries the Director's whole choice; one settled before it (a deletion, a lock) has none", async () => {
+  const store = book();
+  const used = await propose(store, 1, "DRAFT-MARK The tide turns.");
+  const recommended = await propose(store, 3, "DRAFT-MARK The storm spares the wall.");
+  const ai = director((user) => (user.includes("The tide turns") ? "draft" : "current"), []);
+  const adopted = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director", adoptMode: "preapproved", candidateIds: [used] });
+  assert.equal(adopted.drafts[0].outcome, "used");
+  assert.deepEqual(adopted.drafts[0].choice, { choice: "draft", rationale: "Because draft.", strengths: { current: [], draft: [] }, weaknesses: { current: [], draft: [] }, risks: [], evidence: [], applicable: true, blind: adopted.drafts[0].choice.blind });
+  const review = await engine.resolveSynopsisDrafts(ports(store, ai), { by: "director", adoptMode: "review", candidateIds: [recommended] });
+  assert.equal(review.drafts[0].outcome, "left");
+  assert.equal(review.drafts[0].choice.choice, "current", "the recommendation a review leaves to the author");
+  const deletionStore = book();
+  const deletion = await proposeDeletion(deletionStore, 3);
+  const settled = await engine.resolveSynopsisDrafts(ports(deletionStore, ai), { by: "director", adoptMode: "preapproved" });
+  assert.equal(settled.drafts[0].id, deletion);
+  assert.equal(settled.drafts[0].choice, undefined);
+});
+
+test("a resolution stopped at its first call keeps the older drafts set aside: the author confirmed it when starting", async () => {
+  const store = book();
+  const older = await propose(store, 1, "DRAFT-MARK The tide turns at dawn.", EARLIER(60));
+  await propose(store, 1, "DRAFT-MARK The tide turns at night.");
+  const controller = new AbortController();
+  const ai = { async complete() { controller.abort(); throw new DOMException("Aborted", "AbortError"); } };
+  await assert.rejects(engine.resolveSynopsisDrafts({ ...ports(store, ai), signal: controller.signal }, { by: "director", publish: "end" }), /abort/i);
+  assert.equal(candidateOf(store, older).status, "superseded");
+});
+
 test("by the Director and the Brainstormer: when the Director asks the author, the two make a version from both and the Director adopts it; by the Director alone it is left", async () => {
   const store = book();
   const id = await propose(store, 1, "DRAFT-MARK The tide turns.");
@@ -271,6 +365,33 @@ test("the session resolves the drafts when the autopilot is not running, with th
   assert.equal(events.at(-1).usage.calls, 1);
   assert.equal(events.at(-1).usage.tokens, 15);
   assert.equal(result.rest, undefined);
+});
+
+test("the session takes a selection of drafts, and refuses it together with «and the next ones», a policy of the whole book", async () => {
+  const store = book();
+  const a = await propose(store, 1, "DRAFT-MARK The tide turns.");
+  const b = await propose(store, 3, "DRAFT-MARK The storm spares the wall.");
+  const calls = [];
+  const session = paused(store)(director(() => "draft", calls));
+  await assert.rejects(session.resolveProposals({ by: "director", rest: true, candidateIds: [a] }), /whole book/);
+  assert.deepEqual(calls, [], "nothing was asked");
+  const result = await session.resolveProposals({ by: "director", adoptMode: "preapproved", candidateIds: [b] });
+  assert.deepEqual(result.drafts.map((entry) => [entry.id, entry.outcome]), [[b, "used"]]);
+  assert.equal(candidateOf(store, a).status, "proposed", "the draft not named waits");
+  assert.deepEqual(result.superseded, []);
+});
+
+test("a stopped resolution publishes the older drafts it set aside, once, even when the Director decided nothing yet", async () => {
+  const store = book();
+  const older = await propose(store, 1, "DRAFT-MARK The tide turns at dawn.", EARLIER(60));
+  await propose(store, 1, "DRAFT-MARK The tide turns at night.");
+  let publications = 0;
+  const controller = new AbortController();
+  const ai = { async complete() { controller.abort(); throw new DOMException("Aborted", "AbortError"); } };
+  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: () => NOW, hooks: { afterRun: async () => { publications += 1; } } });
+  await assert.rejects(session.resolveProposals({ by: "director", adoptMode: "preapproved", signal: controller.signal }), /abort/i);
+  assert.equal(candidateOf(store, older).status, "superseded");
+  assert.equal(publications, 1);
 });
 
 test("the session refuses while a run is active: pause it first", async () => {

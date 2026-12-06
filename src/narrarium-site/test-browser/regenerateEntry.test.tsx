@@ -37,6 +37,7 @@ describe("«Regenerate with a prompt» on an entry of the Synopsis (B05)", () =>
     const { store, calls } = setup();
     const generate = screen.getByRole("button", { name: t("environments.regenerate.generate") });
     expect((generate as HTMLButtonElement).disabled, "no prompt, no request").toBe(true);
+    expect(generate, "and it says why").toHaveAccessibleDescription(t("environments.regenerate.promptHint"));
     fireEvent.change(screen.getByLabelText(t("environments.regenerate.prompt")), { target: { value: "Make Mira count the boats." } });
     fireEvent.click(generate);
     await waitFor(() => expect(screen.getByText(t("environments.regenerate.done", { label: "Chapter 3 — The storm" }))).toBeTruthy());

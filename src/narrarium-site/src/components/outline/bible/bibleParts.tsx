@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Info, Loader2, Save } from "lucide-react";
 import { BookConflictError, type DesignFinding } from "narrarium-engine";
@@ -176,11 +176,15 @@ export function useRegisterBibleSave(id: string, dirty: boolean, save: () => boo
   }), [context, dirty, id, key]);
 }
 
+/** The save of a form of the Bible, with how it went; off while nothing changed, and then it says so. */
 export function SaveRow({ busy, disabled, label, message }: { busy: boolean; disabled: boolean; label: string; message: { tone: "ok" | "error"; text: string } | null }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const idle = disabled && !busy && !message;
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="submit" size="sm" disabled={busy || disabled}>{busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{label}</Button>
-      <p role="status" className={cn("text-xs", message?.tone === "error" ? "font-medium text-destructive" : "text-muted-foreground")}>{message?.text ?? ""}</p>
+      <Button type="submit" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={busy || disabled} aria-describedby={idle ? id : undefined}>{busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{label}</Button>
+      <p id={id} role="status" className={cn("text-xs", message?.tone === "error" ? "font-medium text-destructive" : "text-muted-foreground")}>{message?.text ?? (idle ? t("bibleStudio.save.nothing") : "")}</p>
     </div>
   );
 }

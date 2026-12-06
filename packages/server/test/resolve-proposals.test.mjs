@@ -49,7 +49,55 @@ test("the request answers at once and the Director resolves the drafts that wait
     assert.deepEqual(status.result.drafts.map((entry) => entry.outcome), ["used"]);
     assert.match(await onDisk(server, "outline/chapters/002.md"), /RESOLVE-DRAFT/);
     assert.equal(status.result.usage.calls, 1);
+    assert.equal(status.requested, undefined, "every draft was asked: no count of the drafts named");
   }, { ai: fake });
+});
+
+test("the request names the drafts to resolve: only those are judged, the status says how many were asked, and of two drafts of an entry only the newest is judged", async () => {
+  const fake = ai("draft");
+  await withServer(async (server, client) => {
+    const { rpc, bookId } = await mcpFixture(server, client);
+    await book(client, bookId);
+    const older = done(await rpc.call("synopsis_request", { chapter: 2, prompt: "Make it sharper." })).candidate;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const newer = done(await rpc.call("synopsis_request", { chapter: 2, prompt: "Make it darker." })).candidate;
+    const first = done(await rpc.call("synopsis_request", { chapter: 1, prompt: "Make it calmer." })).candidate;
+
+    const started = await client.resolveProposals(bookId, { by: "director", adoptMode: "preapproved", candidateIds: [first] });
+    assert.equal(started.requested, 1);
+    await finishedStatus(client, bookId);
+    let status = await client.resolveProposalsStatus(bookId);
+    assert.equal(status.state, "done", JSON.stringify(status));
+    assert.equal(status.requested, 1);
+    assert.deepEqual(status.result.drafts.map((entry) => [entry.id, entry.outcome]), [[first, "used"]]);
+    assert.equal(status.result.drafts[0].choice?.choice, "draft", "the Director's whole choice is in the status");
+    assert.deepEqual(status.result.superseded, []);
+    assert.match(await onDisk(server, `editorial/candidates/synopsis/${older}.md`), /^status: proposed$/m, "a draft not named is not touched");
+
+    await client.resolveProposals(bookId, { by: "director", adoptMode: "preapproved", candidateIds: [older, newer, older] });
+    await finishedStatus(client, bookId);
+    status = await client.resolveProposalsStatus(bookId);
+    assert.equal(status.state, "done", JSON.stringify(status));
+    assert.equal(status.requested, 2, "each draft is counted once");
+    assert.deepEqual(status.result.drafts.map((entry) => entry.id), [newer]);
+    assert.deepEqual(status.result.superseded, [older]);
+    assert.deepEqual(status.rows.map((row) => row.id), [newer], "one row per entry");
+    assert.match(await onDisk(server, `editorial/candidates/synopsis/${older}.md`), /^status: superseded$/m);
+  }, { ai: fake });
+});
+
+test("candidateIds is a list of at most 1000 ids of drafts, and never comes with «the next ones»: anything else is refused and nothing starts", async () => {
+  await withServer(async (server, client) => {
+    const { bookId } = await mcpFixture(server, client);
+    const refused = (body) => assert.rejects(client.resolveProposals(bookId, body), (error) => error.status === 400 && error.code === "invalid_request");
+    await refused({ by: "director", candidateIds: "cand-abcdef123456" });
+    await refused({ by: "director", candidateIds: ["outline/chapters/001.md"] });
+    await refused({ by: "director", candidateIds: [42] });
+    await refused({ by: "director", candidateIds: ["cand-"] });
+    await refused({ by: "director", candidateIds: Array.from({ length: 1001 }, (_, index) => `cand-${String(index).padStart(12, "0")}`) });
+    await refused({ by: "director", rest: true, candidateIds: ["cand-abcdef123456"] });
+    assert.equal((await client.resolveProposalsStatus(bookId)).state, "idle", "nothing was started");
+  });
 });
 
 test("it is refused while the autopilot of the book runs, or one resolution is going on; a body that is not {by, rest?} is refused", async () => {

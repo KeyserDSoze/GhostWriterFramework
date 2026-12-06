@@ -2,9 +2,9 @@ import type { AutopilotSession, ResolveProposalRow, ResolveProposalsRequest, Res
 
 /**
  * The resolution of the proposals that goes on in a book of this server («Resolve the proposals»: the Director, or the Director and the Brainstormer, decide the drafts of
- * the Synopsis that wait). It is a job of the book's runtime, in memory: one at a time, started by a request that answers at once and read with its status until it ends;
- * what it decided is in the book, so a server that stops loses only the report. The calls are the book's own AI (the owner's switch and caps hold), and the autopilot must not
- * be running (`AutopilotBusyError`, a `409 busy`).
+ * the Synopsis that wait — all of them, or the ones the request names — judging the newest of each entry and setting the older ones aside). It is a job of the book's runtime,
+ * in memory: one at a time, started by a request that answers at once and read with its status until it ends; what it decided is in the book, so a server that stops loses
+ * only the report. The calls are the book's own AI (the owner's switch and caps hold), and the autopilot must not be running (`AutopilotBusyError`, a `409 busy`).
  */
 export class ResolutionJob {
   private status: ResolveProposalsStatus = { state: "idle" };
@@ -19,17 +19,18 @@ export class ResolutionJob {
     return this.status.state === "running";
   }
 
-  /** Starts the job; throws `Error` with `code: "busy"` when one is going on. The work is not awaited. */
+  /** Starts the job; throws `Error` with `code: "busy"` when one is going on. The work is not awaited. `requested` says how many drafts the request named (`candidateIds`). */
   start(session: Pick<AutopilotSession, "resolveProposals">, request: ResolveProposalsRequest, now: () => Date = () => new Date()): ResolveProposalsStatus {
     if (this.running) throw Object.assign(new Error("The proposals of this book are being resolved already."), { code: "busy" });
     const controller = new AbortController();
     const startedAt = now().toISOString();
     const jobId = `resolve_${now().getTime()}`;
     const adoptMode = request.adoptMode ?? "review";
+    const candidateIds = request.candidateIds ? [...new Set(request.candidateIds)] : undefined;
     this.controller = controller;
-    this.status = { state: "running", host: "server", jobId, by: request.by, adoptMode, ...(request.rest ? { rest: true } : {}), startedAt, active: 0, queued: 0, completed: 0 };
+    this.status = { state: "running", host: "server", jobId, by: request.by, adoptMode, ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { requested: candidateIds.length } : {}), startedAt, active: 0, queued: 0, completed: 0 };
     void session
-      .resolveProposals({ by: request.by, adoptMode, jobId, ...(request.rest ? { rest: true } : {}), signal: controller.signal, onDraft: (event) => {
+      .resolveProposals({ by: request.by, adoptMode, jobId, ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}), signal: controller.signal, onDraft: (event) => {
         if (this.controller === controller) this.status = this.statusFrom(event);
       } })
       .then((result) => {

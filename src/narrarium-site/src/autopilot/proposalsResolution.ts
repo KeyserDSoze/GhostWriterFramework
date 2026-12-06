@@ -15,7 +15,7 @@ export const RESOLVE_BY: readonly SynopsisResolveBy[] = ["director", "director-b
 /** The key of the texts of one way, by the name it has in the engine. */
 export const RESOLVE_KEY: Record<SynopsisResolveBy, "director" | "directorBrainstormer"> = { director: "director", "director-brainstormer": "directorBrainstormer" };
 
-/** One browser event, in the same wire shape as the personal server. This is the single status a live panel reads. */
+/** One browser event, in the same wire shape as the personal server: what the job had (`requested`, the drafts the request named) stays, and the result the event carries (with the older drafts set aside, `superseded`) replaces the one before. This is the single status a live panel reads. */
 export function resolutionStatusFromEvent(previous: ResolveProposalsStatus, event: SynopsisResolveDraftEvent, host: "browser" | "server"): ResolveProposalsStatus {
   const prior = new Map((previous.rows ?? []).map((row) => [row.id, row]));
   const rows: ResolveProposalRow[] = event.queue.map((queued) => {
@@ -41,6 +41,31 @@ export function resolutionStatusFromEvent(previous: ResolveProposalsStatus, even
 
 // Whether the autopilot is paused because its editorial runs are over lives in `editorialRound`, which the launcher and the cards read without this store.
 export { editorialReady } from "@/autopilot/editorialRound";
+
+/** How far a job is, as its summary says it: the drafts decided of those it judges (one for each entry), the one it is on, and where. */
+export interface ResolutionJobProgress {
+  done: number;
+  total: number;
+  /** The draft it is on (1-based), while it goes on and has started one. */
+  index: number | null;
+  current: ResolveProposalsStatus["current"] | null;
+}
+
+export function resolutionJobProgress(job: ResolveProposalsStatus): ResolutionJobProgress {
+  const rows = job.rows ?? [];
+  const decided = job.result?.drafts.length ?? 0;
+  const total = Math.max(job.progress?.total ?? 0, rows.length, decided);
+  const finished = rows.filter((row) => row.state === "done" || row.state === "error").length;
+  const done = job.completed ?? (rows.length ? finished : job.state === "done" ? total : Math.max(decided, (job.progress?.index ?? 1) - 1));
+  return { done: Math.min(done, total), total, index: job.state === "running" ? job.progress?.index ?? null : null, current: job.state === "running" ? job.current ?? null : null };
+}
+
+/** What the Director did with the drafts so far, by outcome: from the counts of the status, else from its rows, else from its result. */
+export function resolutionOutcomeCounts(job: ResolveProposalsStatus): Record<"used" | "kept" | "merged" | "left", number> {
+  const outcomes: Array<string | undefined> = job.rows ? job.rows.map((row) => row.outcome) : (job.result?.drafts ?? []).map((draft) => draft.outcome);
+  const count = (key: "used" | "kept" | "merged" | "left") => job.counts?.[key] ?? outcomes.filter((outcome) => outcome === key).length;
+  return { used: count("used"), kept: count("kept"), merged: count("merged"), left: count("left") };
+}
 
 /** Why a resolution was not started: the autopilot works (or the server is already at it), or the personal server is older than the route. Its message is said in the words of the app. */
 export class ProposalsResolveError extends Error {

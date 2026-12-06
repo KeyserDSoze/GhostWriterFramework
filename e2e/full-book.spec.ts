@@ -240,7 +240,7 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   await regenerate.getByRole("link", { name: "Compare it in the Studio", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/planning/studio`), { timeout: 30_000 });
   const drafts = page.locator("[data-synopsis-drafts]");
-  await expect(drafts.locator("[data-show-drafts]")).toBeChecked();
+  await expect(drafts.locator("[data-drafts-view='pending']")).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   // The proposal (never the version it replaces, which appears beside it once it is used).
   const card = drafts.locator("[data-drafts-group='1'] li[data-draft-candidate]:not([data-draft-origin='previous'])");
   await expect(card).toHaveCount(1, { timeout: 30_000 });
@@ -251,12 +251,13 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   await card.locator("[data-draft-action='use']").click();
   await expect(drafts.locator("[data-drafts-group='1'] [data-active-only]")).toContainText(ENTRY_AI, { timeout: 30_000 });
   await expect(drafts.locator("[data-drafts-group='1'] [data-draft-candidate]:not([data-draft-origin='previous'])")).toHaveAttribute("data-draft-state", "applied");
-  // The entry it replaced is available through «Show previous»: the new entry on the left, the previous one on the right.
-  await drafts.locator("[data-show-previous]").check();
-  const previous = drafts.locator("[data-drafts-group='1'] [data-draft-columns]");
+  // The entry it replaced is in the view «Previous versions»: the new entry on the left, the previous one on the right.
+  await drafts.locator("[data-drafts-view='previous']").click();
+  const previous = drafts.locator("[data-drafts-group='1'] li[data-draft-origin='previous'] [data-draft-columns]");
   await expect(previous).toHaveCount(1, { timeout: 30_000 });
   await expect(previous.locator("[data-version='active'] [data-version-text]")).toHaveText(ENTRY_AI);
-  await expect(previous.locator("[data-version='previous'] [data-version-text]")).toHaveText(ENTRIES[0].body);
+  await expect(previous.locator("[data-version='draft']")).toContainText("Previous version");
+  await expect(previous.locator("[data-version='draft'] [data-version-text]")).toHaveText(ENTRIES[0].body);
   expect(ai.asked.length, "using a proposal asks no AI").toBe(asked);
   const adopted = await entries(page);
   expect(adopted.map((entry) => [entry.number, entry.title, entry.body, entry.uid])).toEqual([[1, ENTRIES[0].title, ENTRY_AI, CHAPTER_UID], [2, ENTRIES[1].title, ENTRIES[1].body, handWritten[1].uid]]);
@@ -269,9 +270,10 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   await expect(page.locator("[data-outline-entry='2']")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("checkbox", { name: "Select chapter 1", exact: true }).check();
   await page.getByRole("checkbox", { name: "Select chapter 2", exact: true }).check();
-  const bar = page.getByRole("group", { name: "Consolidation of the selected chapters", exact: true });
-  await expect(bar).toContainText("2 chapters selected");
-  await bar.getByRole("button", { name: "Consolidate selected", exact: true }).click();
+  const bar = page.getByRole("group", { name: "Selected entries", exact: true });
+  await expect(bar).toContainText("2 entries selected");
+  await bar.getByRole("button", { name: "Approve the selected entries", exact: true }).click();
+  await page.getByRole("dialog", { name: "Approve 2 Synopsis entries?" }).getByRole("button", { name: "Approve 2 entries", exact: true }).click();
   await expect(page.locator("[data-consolidation-results]")).toContainText("consolidated", { timeout: 30_000 });
   await expect(page.locator("[data-outline-entry='1'] [data-unit-phase='consolidated']")).toBeVisible();
   await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='consolidated']")).toBeVisible();
@@ -356,8 +358,13 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   // 7. The runs list opens the run's proposal in Scripting, compared with the Script (A). «Merge with a prompt»: the Director instructs (he reads A, B and
   //    the prompt), the Ghostwriter writes C, the Director validates it — three calls; C is a new proposal, A and B untouched.
   await page.reload({ waitUntil: "domcontentloaded" });
+  // A run that ended is kept under «Ended runs», closed until the author opens it.
+  const endedRuns = runs.locator("[data-editorial-history] > summary");
+  await expect(endedRuns).toHaveText("Ended runs (1)", { timeout: 30_000 });
+  await endedRuns.click();
   const runLink = runs.locator(`[data-editorial-run='${scripting.config.runId}'] [data-editorial-scripting]`);
   await expect(runLink).toHaveAttribute("href", `/app/books/${BOOK.id}/scripting/${CHAPTER}?run=${scripting.config.runId}`, { timeout: 30_000 });
+  await expect(runLink).toBeVisible();
   await runLink.click();
   await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/scripting/${CHAPTER}\\?run=${scripting.config.runId}$`), { timeout: 30_000 });
   const runCompare = page.locator(`[data-script-compare='${runProposal!.id}']`);

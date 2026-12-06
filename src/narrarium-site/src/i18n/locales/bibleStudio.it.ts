@@ -1,6 +1,9 @@
 /** Testi di decisioni, domande, cronologia, linee guida, tabella dei progetti, controlli e blocco delle modifiche (vedi `@/i18n/bibleStudio`). */
 const bibleStudioIt = {
   bibleStudio: {
+    save: {
+      nothing: "Ancora niente da salvare: cambia prima un campo.",
+    },
     themes: {
       audience: "Pubblico",
       audienceHint: "A chi è rivolto il libro: età, cosa legge, cosa si aspetta.",
@@ -35,6 +38,7 @@ const bibleStudioIt = {
         avoidHint: "Una per riga. Una modifica il cui nuovo testo ne contiene una viene fermata.",
         capture: "Aggiungila aperta",
         captureLocked: "Aggiungila e bloccala",
+        missing: "Scrivi prima la decisione.",
       },
       filterLabel: "Mostra",
       filter: { all: "Tutte", locked: "Bloccate", open: "Aperte" },
@@ -49,6 +53,8 @@ const bibleStudioIt = {
       alsoDecision: "Registra la risposta anche come decisione bloccata",
       askLabel: "La domanda",
       askSend: "Aggiungi la domanda",
+      askMissing: "Scrivi prima la domanda.",
+      answerMissing: "Scrivi prima la risposta.",
       answeredWith: "Risposta: {{answer}}",
       closed: "La domanda {{id}} ha una risposta.",
     },

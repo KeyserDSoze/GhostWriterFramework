@@ -128,9 +128,9 @@ test("the Scripting area: a chapter's Scripts proposed, compared, used, consolid
   expect(used[`scripts/${CHAPTER}/002-lantern.md`]).toMatch(/She stops at the empty moorings/);
   expect(await textsUnder(page, "chapters/")).toEqual(prose);
 
-  // 5. The chapter's Scripts consolidated, then reopened: the prose stays, marked as possibly stale.
-  await actions.getByRole("button", { name: "Consolidate the chapter's Scripts" }).click();
-  await expect(page.locator("[data-scripting-feedback='ok']")).toHaveText(/^Consolidated/, { timeout: 30_000 });
+  // 5. The chapter's Scripts approved (consolidated), then reopened: the prose stays, marked as possibly stale.
+  await actions.getByRole("button", { name: "Approve the chapter's Scripts" }).click();
+  await expect(page.locator("[data-scripting-feedback='ok']")).toHaveText(/^Approved/, { timeout: 30_000 });
   await actions.getByRole("button", { name: "Reopen the chapter's Scripts" }).click();
   await expect(page.locator("[data-scripting-feedback='ok']")).toHaveText(/^Reopened/, { timeout: 30_000 });
   await expect(scenes.nth(0).locator("[data-scene-prose]")).toHaveAttribute("data-scene-prose", "stale");
@@ -138,7 +138,8 @@ test("the Scripting area: a chapter's Scripts proposed, compared, used, consolid
 
   // 6. «Ask the readers»: an evaluation the autopilot carries out; the readers' judgements (the criteria of a Script) stay after a reload.
   const judged = await textsUnder(page, "scripts/");
-  await actions.getByRole("button", { name: "Ask the readers" }).click();
+  await actions.getByRole("button", { name: "More on the chapter's Scripts", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Ask the readers", exact: true }).click();
   await expect(page.locator("[data-scripting-feedback='ok']")).toHaveText(/^Asked/, { timeout: 30_000 });
   const evaluation = page.locator("[data-script-evaluation]").first();
   await expect(evaluation.locator("[data-script-reader]").first()).toBeVisible({ timeout: 120_000 });
@@ -164,6 +165,18 @@ test("the Scripting area: a chapter's Scripts proposed, compared, used, consolid
   await expect(compare.getByText(/^The current Scripts are kept/)).toBeVisible({ timeout: 30_000 });
   expect(await textsUnder(page, "scripts/")).toEqual(judged);
   expect(await textsUnder(page, "chapters/"), "the Scripting never writes prose").toEqual(prose);
+
+  // 8. The planned chapter 2: its Synopsis entry is not approved yet, and its page approves it right there, in Design (not its Scripts), on a phone too.
+  await page.goto(`app/books/${BOOK.id}/scripting/2`, { waitUntil: "domcontentloaded" });
+  const synopsis = page.locator("[data-scripting-synopsis]");
+  await expect(synopsis.locator("[data-scripting-entry-state]")).toHaveAttribute("data-scripting-entry-state", "open", { timeout: 30_000 });
+  await expect(synopsis).toContainText("Approving it consolidates it in Design");
+  await synopsis.getByRole("button", { name: "Approve the Synopsis entry", exact: true }).click();
+  await expect(synopsis.locator("[data-consolidation-results]")).toContainText("Chapter 2 — The Storm: approved: consolidated now", { timeout: 30_000 });
+  await expect(synopsis.locator("[data-consolidation-results]")).toBeFocused();
+  await expect(synopsis.locator("[data-scripting-entry-state]")).toHaveAttribute("data-scripting-entry-state", "consolidated", { timeout: 30_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "the page does not scroll sideways").toBe(true);
+  expect(await textsUnder(page, "scripts/"), "approving the entry writes no Script").toEqual(judged);
 });
 
 test("a Scripting run started from the Studio's launcher leaves a proposal of the chapter's Scripts, which the runs list opens in Scripting, compared", async ({ page }) => {
@@ -194,10 +207,12 @@ test("a Scripting run started from the Studio's launcher leaves a proposal of th
   expect(await textsUnder(page, "scripts/"), "a run of the Scripting overwrites no Script").toEqual(scripts);
   expect(await textsUnder(page, "chapters/"), "and writes no prose").toEqual(prose);
 
-  // The runs list links its proposal to the chapter's page in Scripting, which compares it.
+  // The runs list links its proposal to the chapter's page in Scripting, which compares it; the run ended, so it is under «Ended runs», opened by the author.
   await page.reload({ waitUntil: "domcontentloaded" });
+  await runs.locator("[data-editorial-history] > summary").click({ timeout: 30_000 });
   const link = runs.locator(`[data-editorial-run='${run.config.runId}'] [data-editorial-scripting]`);
   await expect(link).toHaveAttribute("href", `/app/books/${BOOK.id}/scripting/${CHAPTER}?run=${run.config.runId}`, { timeout: 30_000 });
+  await expect(link).toBeVisible();
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/scripting/${CHAPTER}\\?run=${run.config.runId}$`));
   const compare = page.locator("[data-script-compare]");

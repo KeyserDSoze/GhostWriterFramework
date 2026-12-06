@@ -104,7 +104,11 @@ describe.each(["en", "it"] as const)("the archive of the editorial memory (%s)",
     render(<MemoryRouter><MemoryView book={book.book} branch={book.branch} language="en" /></MemoryRouter>);
     await findItem("Tide");
     expect(panel()).toHaveTextContent(t("editorialMemory.compaction.waiting", { count: 2 }));
+    // Moving many decisions at once is asked first, with how many; nothing is written until the author confirms.
     fireEvent.click(within(panel()).getByRole("button", { name: t("editorialMemory.compaction.archive") }));
+    const ask = within(panel()).getByRole("group", { name: t("editorialMemory.compaction.confirm", { count: 2 }) });
+    expect(mocks.commits, "nothing is written before the author confirms").toEqual([]);
+    fireEvent.click(within(ask).getByRole("button", { name: t("editorialMemory.compaction.confirmYes") }));
     await waitFor(() => expect(panel()).toHaveTextContent(t("editorialMemory.compaction.none")));
     expect(document.querySelector("[data-memory-outcome]")).toHaveTextContent(t("editorialMemory.outcome.archived", { count: 2 }));
     expect(panel()).toHaveTextContent(t("editorialMemory.compaction.kept", { count: 2 }));

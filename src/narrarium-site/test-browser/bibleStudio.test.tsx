@@ -154,6 +154,36 @@ describe("the decisions and the open questions", () => {
     expect(within(section).getByLabelText(t("bibleStudio.decisions.add.decision"))).toHaveValue("");
   });
 
+  it("says what a form is missing instead of a button that stays off, and writes nothing without it", async () => {
+    const root = await bible({ "bible/decisions.md": log() });
+    const section = root.querySelector<HTMLElement>("#bible-decisions")!;
+    const before = mocks.store.files.get("bible/decisions.md");
+    const capture = within(section).getByRole("button", { name: t("bibleStudio.decisions.add.capture") });
+    expect(capture).toBeEnabled();
+    fireEvent.click(capture);
+    const decision = within(section).getByLabelText(t("bibleStudio.decisions.add.decision"));
+    expect(decision).toHaveAttribute("aria-invalid", "true");
+    expect(decision).toHaveAccessibleDescription(t("bibleStudio.decisions.add.missing"));
+    expect(document.activeElement).toBe(decision);
+    fireEvent.change(decision, { target: { value: "The sea" } });
+    expect(decision, "typing clears what was missing").not.toHaveAttribute("aria-invalid");
+
+    fireEvent.click(within(section).getByRole("button", { name: t("bibleStudio.questions.askSend") }));
+    expect(within(section).getByLabelText(t("bibleStudio.questions.askLabel"))).toHaveAccessibleDescription(t("bibleStudio.questions.askMissing"));
+    const question = section.querySelector<HTMLElement>("[data-question='q-001']")!;
+    fireEvent.click(within(question).getByRole("button", { name: t("bibleStudio.questions.send") }));
+    expect(within(question).getByLabelText(t("bibleStudio.questions.answerFor", { id: "q-001" }))).toHaveAccessibleDescription(t("bibleStudio.questions.answerMissing"));
+    expect(mocks.store.files.get("bible/decisions.md"), "nothing is written").toBe(before);
+  });
+
+  it("says why a save of the Bible is off while nothing changed", async () => {
+    const root = await bible({});
+    const themes = root.querySelector<HTMLElement>("#bible-themes")!;
+    const save = within(themes).getByRole("button", { name: t("design.bible.themes.save") });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(t("bibleStudio.save.nothing"));
+  });
+
   it("answers an open question, and records the answer as a locked decision when the author says so", async () => {
     const root = await bible({ "bible/decisions.md": log() });
     const questions = root.querySelector<HTMLElement>("[data-bible-questions]")!;
@@ -403,16 +433,23 @@ describe("the findings of the checks and the spoilers in written text", () => {
 });
 
 describe("the Studio says what the book has agreed", () => {
-  it("counts the locked decisions, the open questions and the findings, and opens the Bible", async () => {
+  it("counts the locked decisions, the open questions and the findings in one closed line, and opens the Bible", async () => {
     await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "bible/decisions.md": log() }, "/app/books/book-1/planning/studio");
     const agreed = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>("[data-studio-agreed]");
+      const found = document.querySelector<HTMLDetailsElement>("[data-studio-agreed]");
       if (!found) throw new Error("not read yet");
       return found;
     });
-    expect(agreed.querySelector("[data-agreed='locked']")).toHaveTextContent("1 locked decision");
-    expect(agreed.querySelector("[data-agreed='questions']")).toHaveTextContent("1 open question");
-    fireEvent.click(within(agreed).getByRole("button", { name: t("bibleStudio.studio.open") }));
+    // The counts are its summary, there while it is closed.
+    expect(agreed.open).toBe(false);
+    const summary = agreed.querySelector("summary")!;
+    expect(summary).toHaveTextContent(t("bibleStudio.studio.title"));
+    expect(summary.querySelector("[data-agreed='locked']")).toHaveTextContent("1 locked decision");
+    expect(summary.querySelector("[data-agreed='questions']")).toHaveTextContent("1 open question");
+    expect(within(agreed).queryByRole("button", { name: t("bibleStudio.studio.open") })).toBeNull();
+    fireEvent.click(summary);
+    if (!agreed.open) agreed.open = true;
+    fireEvent.click(await within(agreed).findByRole("button", { name: t("bibleStudio.studio.open") }));
     await screen.findByRole("heading", { name: t("design.bible.title") });
     expect(locationPath).toBe("/app/books/book-1/planning/bible");
   });

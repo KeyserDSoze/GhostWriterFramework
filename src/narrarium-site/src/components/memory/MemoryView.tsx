@@ -300,7 +300,7 @@ export function MemoryView({ book, branch, refreshKey = "", language, onOpenRun,
           <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialMemory.intro")}</p>
           <Link to={`/app/books/${encodeURIComponent(book.id)}/memory`} data-book-memory-link="" className="inline-flex min-h-9 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11"><BrainCircuit className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.bookMemoryLink")}</Link>
         </div>
-        <Button type="button" size="sm" variant="outline" className="sm:shrink-0" disabled={loading} onClick={() => { setOutcome(null); void load(); }}>
+        <Button type="button" size="sm" variant="outline" className="sm:shrink-0 [@media(pointer:coarse)]:min-h-11" disabled={loading} onClick={() => { setOutcome(null); void load(); }}>
           {loading && snapshot ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />}{t("editorialMemory.refresh")}
         </Button>
       </div>
@@ -371,11 +371,12 @@ export function MemoryView({ book, branch, refreshKey = "", language, onOpenRun,
                   <input ref={pageBox} type="checkbox" className="h-4 w-4 accent-primary" checked={pageKeys.length > 0 && pageSelected === pageKeys.length} disabled={!pageKeys.length} onChange={(event) => selectPage(event.target.checked)} />
                   <span>{t("editorialMemory.selection.page")}</span>
                 </label>
-                <span className="text-muted-foreground sm:ml-auto" aria-live="polite">{t("editorialMemory.selection.count", { count: selected.size })}</span>
+                <span id={`${id}-count`} className="text-muted-foreground sm:ml-auto" aria-live="polite">{t("editorialMemory.selection.count", { count: selected.size })}</span>
+                {/* With nothing selected the actions are off, and the count beside them says why. */}
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" disabled={!selected.size} onClick={exportSelected}><Download className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.selection.export")}</Button>
-                  <Button type="button" size="sm" variant="ghost" disabled={!selected.size || !forgettable || busy !== null} aria-expanded={askBulk} onClick={() => setAskBulk((now) => !now)}><Trash2 className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.selection.forget")}</Button>
-                  {selected.size > 0 && <Button type="button" size="sm" variant="ghost" onClick={() => { setSelected(new Set()); setAskBulk(false); }}><X className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.selection.clear")}</Button>}
+                  <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={!selected.size} aria-describedby={!selected.size ? `${id}-count` : undefined} onClick={exportSelected}><Download className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.selection.export")}</Button>
+                  <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={!selected.size || !forgettable || busy !== null} aria-describedby={!selected.size ? `${id}-count` : undefined} aria-expanded={askBulk} onClick={() => setAskBulk((now) => !now)}><Trash2 className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.selection.forget")}</Button>
+                  {selected.size > 0 && <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" onClick={() => { setSelected(new Set()); setAskBulk(false); }}><X className="h-4 w-4" aria-hidden="true" />{t("editorialMemory.selection.clear")}</Button>}
                 </div>
                 {askBulk && selected.size > 0 && (
                   <div role="group" aria-labelledby={`${id}-bulk`} className="w-full space-y-2 rounded-lg border border-destructive/40 p-3">

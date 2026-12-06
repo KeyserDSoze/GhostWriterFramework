@@ -9,7 +9,10 @@ import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { RESOLVE_KEY, ProposalsResolveError, resolvedRow, studioHref, useProposalsResolution, type ResolvedRow } from "@/autopilot/proposalsResolution";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
+import { HostChip } from "@/components/autopilot/band/parts";
+import { ResolutionJobSummary } from "@/components/autopilot/ResolutionJobSummary";
 import { ResolutionProgressPanel } from "@/components/autopilot/ResolutionProgressPanel";
+import { useSettingsStore } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 
 const OUTCOME_STYLE: Record<ResolvedRow["outcome"], { icon: typeof Check; tone: string }> = {
@@ -29,9 +32,11 @@ interface Problem {
 }
 
 /**
- * «Resolve with the Director» and «Resolve with Director and Brainstormer»: what the Director does with the drafts of the Synopsis that wait for a choice, what it never does, the choice «for all
- * the next ones», and then where it is (the draft it is on, with a way to stop it) and what it decided (a list, one row for each draft). The job lives in the book (`useProposalsResolution`), not
- * in the dialog: closing it never stops the work, and opening it again shows where the job is now (for the personal server it asks the server when it opens). The result stays until it is closed.
+ * «Resolve with the Director» and «Resolve with Director and Brainstormer»: what the Director does with the drafts of the Synopsis that wait for a choice, what it never does, where it
+ * will run (this browser, which must stay open, or the personal server), that of the drafts of one chapter only the newest is judged, the choice «for all the next ones», and then the
+ * summary of the job (where it is, and the way to stop it) with the drafts it goes through, and what it decided (a list, one row for each draft). The job lives in the book
+ * (`useProposalsResolution`), not in the dialog: closing it never stops the work, and opening it again shows where the job is now (for the personal server it asks the server when
+ * it opens). The result stays until it is closed.
  */
 export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId: string; by: SynopsisResolveBy; onClose: () => void }) {
   const { t } = useTranslation();
@@ -39,10 +44,10 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
   const job = useProposalsResolution((store) => store.jobs[bookId]);
   const { commands } = useAutopilotActions(bookId);
   const control = useAutopilotControl(bookId);
+  const host = useSettingsStore((store) => (store.settings.books.find((book) => book.id === bookId)?.autopilotHost === "server" ? "server" : "browser"));
   const [rest, setRest] = useState(false);
   const [preapproved, setPreapproved] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const by = job?.by ?? asked;
   const key = RESOLVE_KEY[by];
@@ -55,9 +60,6 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
   useEffect(() => {
     void read.current();
   }, [bookId]);
-  useEffect(() => {
-    if (!running) setCancelling(false);
-  }, [running]);
 
   async function start() {
     setStarting(true);
@@ -75,11 +77,6 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
     setStarting(false);
   }
 
-  async function stop() {
-    setCancelling(true);
-    if (!(await commands.cancelResolveProposals())) setCancelling(false);
-  }
-
   async function resume() {
     // Never by itself: the author asks, and the dialog goes (the autopilot's own page says what it does).
     if (await commands.resume()) onClose();
@@ -90,12 +87,20 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
       <DialogContent hideCloseButton className="max-h-[90dvh] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Clapperboard className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t("autopilot.resolve.live.title")}</DialogTitle>
-          <DialogDescription>{t(`autopilot.resolve.dialog.does.${key}`)}</DialogDescription>
+          <DialogDescription>{!job || job.state === "idle" ? t(`autopilot.resolve.dialog.does.${key}`) : running ? t("autopilot.resolve.dialog.following") : t("autopilot.resolve.dialog.ended")}</DialogDescription>
         </DialogHeader>
 
         {!job || job.state === "idle" ? (
           <div className="space-y-4">
             <p className="text-sm">{t("autopilot.resolve.dialog.never")}</p>
+            <p className="text-sm" data-resolve-newest>{t("autopilot.resolve.dialog.newest")}</p>
+            <div className="space-y-1 rounded-md border p-3" data-resolve-where={host}>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                <span>{t("autopilot.resolve.job.where")}</span>
+                <HostChip host={host} />
+              </p>
+              <p className="text-xs text-muted-foreground">{t(host === "server" ? "autopilot.resolve.dialog.whereServer" : "autopilot.resolve.dialog.whereBrowser")}</p>
+            </div>
             <div className="space-y-1 rounded-md border p-3">
               <label htmlFor={`${id}-preapproved`} className={cn("flex min-h-6 cursor-pointer items-start gap-2 text-sm font-medium", "[@media(pointer:coarse)]:min-h-11")}>
                 <input id={`${id}-preapproved`} type="checkbox" checked={preapproved} disabled={starting} aria-describedby={`${id}-preapproved-help`} onChange={(event) => setPreapproved(event.target.checked)} className="mt-0.5 h-4 w-4 [@media(pointer:coarse)]:h-5 [@media(pointer:coarse)]:w-5" />
@@ -127,13 +132,10 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
           </div>
         ) : running ? (
           <div className="space-y-4">
-            <p className="text-sm">{t("autopilot.resolve.dialog.never")}</p>
-            <ResolutionProgressPanel bookId={bookId} job={job} compact />
+            <ResolutionJobSummary bookId={bookId} job={job} />
+            <ResolutionProgressPanel bookId={bookId} job={job} compact summarized />
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" className={TARGET} onClick={onClose}>{t("autopilot.resolve.dialog.close")}</Button>
-              <Button type="button" variant="outline" className={TARGET} disabled={cancelling} onClick={() => void stop()}>
-                {cancelling ? t("autopilot.resolve.dialog.cancelling") : t("autopilot.resolve.dialog.cancel")}
-              </Button>
             </div>
           </div>
         ) : (

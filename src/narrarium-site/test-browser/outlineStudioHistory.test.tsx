@@ -77,11 +77,24 @@ beforeEach(async () => {
 
 afterEach(() => cleanup());
 
-const history = () => waitFor(() => {
-  const found = document.querySelector<HTMLElement>("[data-design-history]");
-  if (!found) throw new Error("no history yet");
-  return found;
-});
+/** The versions, in their closed part of the Studio: opened as the author opens it, then read. */
+const history = async () => {
+  const disclosure = await waitFor(() => {
+    const found = document.querySelector<HTMLDetailsElement>("details#studio-versions");
+    if (!found) throw new Error("no Studio yet");
+    return found;
+  });
+  expect(disclosure.open, "closed until the author opens it").toBe(false);
+  expect(disclosure.querySelector("summary")).toHaveTextContent(t("design.studio.tools.versions.title"));
+  expect(disclosure.querySelector("[data-design-history]"), "and not read while closed").toBeNull();
+  fireEvent.click(disclosure.querySelector("summary")!);
+  if (!disclosure.open) disclosure.open = true;
+  return waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-design-history]");
+    if (!found) throw new Error("no history yet");
+    return found;
+  });
+};
 const versionsIn = (store: MemoryBookStore) => [...store.files.keys()].filter((path) => path.startsWith("history/design/")).sort();
 
 describe("the versions of the Synopsis and the Bible", () => {

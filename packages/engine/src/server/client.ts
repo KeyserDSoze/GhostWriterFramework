@@ -243,7 +243,11 @@ export class NarrariumServerClient {
     return this.request("POST", bookRoute(bookId, "/autopilot/start"), options, { timeoutMs: 300_000, ...(signal ? { signal } : {}) });
   }
 
-  /** Ask the Director (or the Director and the Brainstormer) to resolve the drafts of the Synopsis that wait: `POST …/autopilot/resolve`, answers at once with the status; `409 busy` while a run is active. */
+  /**
+   * Ask the Director (or the Director and the Brainstormer) to resolve the drafts of the Synopsis that wait — all of them, or the ones `candidateIds` names; the newest of each
+   * entry is judged and the older ones are set aside: `POST …/autopilot/resolve`, answers at once with the status (`requested` says how many drafts were named); `409 busy`
+   * while a run is active, `400` for `candidateIds` together with `rest`.
+   */
   resolveProposals(bookId: string, input: ResolveProposalsRequest): Promise<ResolveProposalsStatus> {
     return this.request("POST", bookRoute(bookId, "/autopilot/resolve"), input);
   }

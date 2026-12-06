@@ -16,7 +16,8 @@ import {
   type SynopsisCandidate,
 } from "narrarium-engine";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
-import { combinedChange, draftAdoption, draftChoiceOf, filterCounts, filterOf, loadSynopsisDrafts, pendingCounts, pendingReviewDrafts, planBulk, previousDraftOf, type SynopsisDraftItem, type SynopsisDraftsView } from "@/compare/synopsisCompareModel";
+import { combinedChange, draftAdoption, draftsInMode, groupDrafts, loadSynopsisDrafts, pickDraft, planBulk, shelfCounts, shelfOf, type SynopsisDraftItem, type SynopsisDraftsView } from "@/compare/synopsisCompareModel";
+import { studioNavigationItems, studioProgress } from "@/outline/studioChapterNavigation";
 import { useDraftCommit } from "@/compare/synopsisActions";
 import { storeOutlineSource } from "@/outline/outlineSource";
 
@@ -186,11 +187,14 @@ describe("the previous versions are not proposals to decide", () => {
       { ...template, candidate: { ...template.candidate, id: "previous", origin: "previous" } },
       { ...template, candidate: { ...template.candidate, id: "superseded", status: "superseded" } },
     ];
-    expect(filterCounts([...proposals, ...excluded])).toMatchObject({ toChoose: 37, all: 74 });
-    expect(pendingCounts([...proposals, ...excluded])).toEqual({ toChoose: 37, drafts: 71, stale: 0 });
+    const view = await load(store);
+    // What the Studio counts is what the navigator says of the chapters: 37 chapters wait, with their 71 proposals; the draft used, the previous version and the one replaced are not counted.
+    const counted = (items: SynopsisDraftItem[]) => studioProgress(studioNavigationItems({ ...view, items, groups: groupDrafts(items) }));
+    expect(counted([...proposals, ...excluded])).toMatchObject({ toDecide: 37, drafts: 71 });
+    expect(shelfCounts([...proposals, ...excluded])).toEqual({ previous: 1, adopted: 1, kept: 0, stale: 0 });
 
     const bookProposal = { ...template, group: "book", candidate: { ...template.candidate, id: "book-description", target: { kind: "book" as const } } };
-    expect(pendingCounts([...proposals, bookProposal])).toEqual({ toChoose: 38, drafts: 72, stale: 0 });
+    expect(counted([...proposals, bookProposal])).toMatchObject({ toDecide: 38, drafts: 72 });
   });
 
   it("are left out of the counts of the drafts that wait and of the drafts out of date; they have a count of their own", async () => {
@@ -200,18 +204,17 @@ describe("the previous versions are not proposals to decide", () => {
     let view = await use(store, "cand-one");
     expect(previousOf(view)).toHaveLength(1);
     // One real proposal waits (chapter 2); the previous version of chapter 1 does not count.
-    expect(pendingCounts(view.items)).toEqual({ toChoose: 1, drafts: 1, stale: 0 });
-    expect(filterOf(previousOf(view)[0])).toBe("previous");
-    let counts = filterCounts(view.items);
-    expect(counts).toMatchObject({ all: 3, toChoose: 1, previous: 1, adopted: 1, kept: 0, stale: 0 });
+    expect(studioProgress(studioNavigationItems(view))).toMatchObject({ toDecide: 1, drafts: 1, decided: 1, total: 2 });
+    expect(shelfOf(previousOf(view)[0])).toBe("previous");
+    expect(view.items.map(shelfOf).sort()).toEqual(["adopted", "pending", "previous"]);
+    expect(shelfCounts(view.items)).toEqual({ previous: 1, adopted: 1, kept: 0, stale: 0 });
     // The entry is edited by hand: the previous version is out of date, which is not a thing to be told either.
     store.write(outlineChapterPath(1), serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira arrived long ago.", origin: "author", frontmatter: { uid: "ch-arrival-01" } }));
     view = await load(store);
     expect(previousOf(view)[0].state).toBe("stale");
-    expect(pendingCounts(view.items)).toEqual({ toChoose: 1, drafts: 1, stale: 0 });
-    counts = filterCounts(view.items);
-    expect(counts).toMatchObject({ toChoose: 1, previous: 1, stale: 0 });
-    expect(filterOf(previousOf(view)[0])).toBe("previous");
+    expect(studioProgress(studioNavigationItems(view))).toMatchObject({ toDecide: 1, drafts: 1 });
+    expect(shelfCounts(view.items)).toEqual({ previous: 1, adopted: 1, kept: 0, stale: 0 });
+    expect(shelfOf(previousOf(view)[0])).toBe("previous");
   });
 
   it("a previous version that was used is shown with the drafts in use, like any other", async () => {
@@ -220,8 +223,8 @@ describe("the previous versions are not proposals to decide", () => {
     const view = await use(store, "cand-one");
     const first = previousOf(view)[0];
     const used = await use(store, first.candidate.id, T2);
-    expect(filterOf(itemOf(used, first.candidate.id))).toBe("adopted");
-    expect(filterOf(itemOf(used, "cand-one"))).toBe("adopted");
+    expect(shelfOf(itemOf(used, first.candidate.id))).toBe("adopted");
+    expect(shelfOf(itemOf(used, "cand-one"))).toBe("adopted");
   });
 
   it("can be chosen by hand in a bulk choice the author selected them for, and a draft of the previous kind is never skipped for what it is", async () => {
@@ -242,9 +245,9 @@ describe("the three-version comparison model", () => {
     await addDraft(store, "cand-one", 1, NEW);
     const view = await use(store, "cand-one");
     const chapter = view.groups.find((group) => group.key === "1")!.items;
-    expect(pendingReviewDrafts(chapter)).toEqual([]);
-    expect(previousDraftOf(chapter)?.candidate.body).toBe(OLD);
-    expect(draftChoiceOf(chapter)?.candidate.id).toBe("cand-one");
+    expect(draftsInMode(chapter, "pending")).toEqual([]);
+    expect(draftsInMode(chapter, "previous").map((item) => item.candidate.body)).toEqual([OLD]);
+    expect(pickDraft(draftsInMode(chapter, "adopted"))?.candidate.id).toBe("cand-one");
   });
 
   it("opens new reviews one at a time and defaults multiple proposals to the newest", async () => {
@@ -254,9 +257,11 @@ describe("the three-version comparison model", () => {
     store.write(synopsisCandidatePath("cand-new"), store.files.get(synopsisCandidatePath("cand-new"))!.replace("2026-12-01T09:00:00.000Z", "2026-12-02T09:00:00.000Z"));
     const view = await load(store);
     const chapter = view.groups.find((group) => group.key === "1")!.items;
-    expect(pendingReviewDrafts(chapter).map((item) => item.candidate.id).sort()).toEqual(["cand-new", "cand-old"]);
-    expect(draftChoiceOf(chapter)?.candidate.id).toBe("cand-new");
-    expect(draftChoiceOf(chapter, "cand-old")?.candidate.id).toBe("cand-old");
+    expect(draftsInMode(chapter, "pending").map((item) => item.candidate.id)).toEqual(["cand-new", "cand-old"]);
+    expect(pickDraft(draftsInMode(chapter, "pending"))?.candidate.id).toBe("cand-new");
+    expect(pickDraft(draftsInMode(chapter, "pending"), "cand-old")?.candidate.id).toBe("cand-old");
+    // A pick that is not among the drafts listed falls back to the newest.
+    expect(pickDraft(draftsInMode(chapter, "pending"), "cand-gone")?.candidate.id).toBe("cand-new");
   });
 });
 
@@ -277,6 +282,6 @@ describe("undoing a use", () => {
     expect(itemOf(after, previous.candidate.id).state).toBe("stale");
     expect(itemOf(after, previous.candidate.id).candidate.body).toBe(OLD);
     expect(read(store, previous.candidate.id).status).toBe("proposed");
-    expect(pendingCounts(after.items)).toEqual({ toChoose: 0, drafts: 0, stale: 0 });
+    expect(studioProgress(studioNavigationItems(after))).toMatchObject({ toDecide: 0, drafts: 0 });
   });
 });

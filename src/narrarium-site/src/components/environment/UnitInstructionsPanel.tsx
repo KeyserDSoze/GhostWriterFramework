@@ -14,8 +14,10 @@ export interface UnitInstructionsProps {
   target: InstructionTarget;
   /** The instructions the author edits here: the scopes offered and the unit they name (none for the book's). */
   own: { scopes: readonly InstructionScope[]; target?: string; chapterNumber?: number };
-  /** How a person names the unit (the heading of the panel and the label saved with an instruction). */
+  /** How a person names the unit (in the heading of the panel, and the label saved with an instruction). */
   label: string;
+  /** The heading of the panel when it is not «Persistent instructions for» the unit. */
+  title?: string;
   /** Opened at first (default closed: the panel says how many instructions apply). */
   defaultOpen?: boolean;
 }
@@ -25,7 +27,7 @@ export interface UnitInstructionsProps {
  * the ones it inherits from the book or the chapter (shown, edited where they belong). An instruction that meets a locked decision is saved only when the
  * author confirms it, told that the lock still wins.
  */
-export function UnitInstructionsPanel({ units, target, own, label, defaultOpen = false }: UnitInstructionsProps) {
+export function UnitInstructionsPanel({ units, target, own, label, title, defaultOpen = false }: UnitInstructionsProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const applying = useMemo(() => instructionsFor(units.instructions, target), [units.instructions, target]);
@@ -87,8 +89,8 @@ export function UnitInstructionsPanel({ units, target, own, label, defaultOpen =
     <details className="group rounded-xl border border-layer bg-background/60 p-3 text-sm" open={defaultOpen || undefined} data-unit-instructions={own.target ?? "book"}>
       <summary className="flex cursor-pointer list-none items-center gap-2 font-medium [@media(pointer:coarse)]:min-h-11">
         <NotebookPen className="h-4 w-4 text-primary" aria-hidden="true" />
-        <span className="min-w-0 flex-1">{t("environments.instructions.titleFor", { unit: label })}</span>
-        <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{activeCount}</span>
+        <span className="min-w-0 flex-1">{title ?? t("environments.instructions.titleFor", { unit: label })}</span>
+        <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground"><span aria-hidden="true">{activeCount}</span><span className="sr-only">{t("environments.instructions.active", { count: activeCount })}</span></span>
       </summary>
       <div className="mt-3 space-y-3">
         <p className="text-xs text-muted-foreground">{t("environments.instructions.intro")}</p>

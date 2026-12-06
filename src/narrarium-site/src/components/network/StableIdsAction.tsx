@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Fingerprint, Loader2 } from "lucide-react";
 import { assignUids, buildUidIndex, isBookConflictError, loadBookSnapshot, loadOutline, type BookStore } from "narrarium-engine";
@@ -14,8 +14,10 @@ type Missing = { chapters: number[]; scenes: string[] };
  */
 export function StableIdsAction({ store, refreshKey, onDone }: { store: BookStore; refreshKey: string; onDone: () => void }) {
   const { t } = useTranslation();
+  const id = useId();
   const [missing, setMissing] = useState<Missing | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -33,6 +35,7 @@ export function StableIdsAction({ store, refreshKey, onDone }: { store: BookStor
   }, [store, refreshKey]);
   if (!missing || (!missing.chapters.length && !missing.scenes.length)) return null;
   const give = async () => {
+    setAsking(false);
     setBusy(true);
     setMessage(null);
     try {
@@ -52,7 +55,16 @@ export function StableIdsAction({ store, refreshKey, onDone }: { store: BookStor
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-2 text-sm" data-network-stable-ids>
       <Fingerprint className="h-4 w-4 text-primary" aria-hidden="true" />
       <span className="min-w-0 flex-1">{t("network.stableIds.hint", { chapters: missing.chapters.length, scenes: missing.scenes.length })}</span>
-      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void give()}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{t("network.stableIds.action")}</Button>
+      {/* It writes into many files at once: asked once more, with what it writes, before anything is written. */}
+      {asking ? (
+        <div role="group" aria-labelledby={`${id}-ask`} className="flex w-full flex-wrap items-center gap-2">
+          <p id={`${id}-ask`} className="w-full font-medium">{t("network.stableIds.confirm", { chapters: missing.chapters.length, scenes: missing.scenes.length })}</p>
+          <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => void give()} data-network-stable-ids-confirm="">{t("network.stableIds.confirmYes")}</Button>
+          <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" autoFocus onClick={() => setAsking(false)}>{t("network.stableIds.confirmNo")}</Button>
+        </div>
+      ) : (
+        <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => setAsking(true)}>{busy && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}{t("network.stableIds.action")}</Button>
+      )}
       {message && <p role="status" className="w-full text-xs text-muted-foreground">{message}</p>}
     </div>
   );

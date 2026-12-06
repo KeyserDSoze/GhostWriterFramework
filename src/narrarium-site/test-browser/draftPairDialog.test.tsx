@@ -55,6 +55,7 @@ import { setAiOperationAccountScope } from "@/assistant/accountScopedOperation";
 import { accessibilityProblems } from "./helpers/a11y";
 import { compatible } from "./helpers/aiFixtures";
 import { resetStores, routeOf } from "./helpers/copilotHarness";
+import { revealDraftCard } from "./helpers/synopsisDrafts";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 /** What a request says to the model: the router sends a conversation, the engine's own calls a system and a user text. */
@@ -159,18 +160,6 @@ const present = <T extends Element>(find: () => T | null | undefined, timeout = 
 const dialog = () => document.querySelector<HTMLElement>("[data-pair-dialog]");
 const pane = (side: "a" | "b") => dialog()!.querySelector<HTMLElement>(`[data-pair-pane='${side}']`)!;
 const action = (name: string) => dialog()!.querySelector<HTMLButtonElement>(`[data-pair-action='${name}']`)!;
-const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
-const revealDraftCard = (id: string) => {
-  const shown = shownCard(id);
-  if (shown) return shown;
-  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
-  if (!toggle) return null;
-  if (!toggle.checked) fireEvent.click(toggle);
-  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
-  const select = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
-  if (select && select.value !== id) fireEvent.change(select, { target: { value: id } });
-  return shownCard(id);
-};
 const card = (id: string) => revealDraftCard(id);
 const candidate = (store: MemoryBookStore, id: string) => readSynopsisCandidate(store.files.get(synopsisCandidatePath(id))).value!;
 const synopsisFiles = (store: MemoryBookStore) => Object.fromEntries(Object.entries(store.toObject()).filter(([path]) => path.startsWith("outline/")));

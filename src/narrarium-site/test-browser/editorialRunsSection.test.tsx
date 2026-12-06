@@ -31,6 +31,7 @@ vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.r
 import i18n from "@/i18n";
 import "@/i18n/editorial";
 import EditorialRunsSection, { type EditorialRunsSectionProps } from "@/components/editorial/EditorialRunsSection";
+import { EditorialRunsStudio } from "./helpers/editorialRuns";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { formatDate } from "@/autopilot/format";
 import { useAutopilotStore } from "@/autopilot/store";
@@ -123,12 +124,25 @@ async function readRun(book: LocalFirstBook, runId: string): Promise<Record<stri
 function show(book: LocalFirstBook, chapters: EditorialRunsSectionProps["chapters"] = []) {
   render(
     <MemoryRouter>
-      <EditorialRunsSection book={book.book} branch={book.branch} entries={[]} chapters={chapters} language="en" />
+      <EditorialRunsStudio book={book.book} branch={book.branch} entries={[]} chapters={chapters} language="en" />
     </MemoryRouter>,
   );
 }
 
 const runItems = () => [...document.querySelectorAll<HTMLElement>("[data-editorial-run]")];
+const history = () => document.querySelector<HTMLDetailsElement>("[data-editorial-history]")!;
+/** Opens «Ended runs», as the author does. */
+async function openHistory() {
+  const details = await waitFor(() => {
+    const found = history();
+    if (!found) throw new Error("no ended run yet");
+    return found;
+  });
+  fireEvent.click(details.querySelector("summary")!);
+  if (!details.open) details.open = true;
+  await waitFor(() => expect(details.open).toBe(true));
+  return details;
+}
 const runItem = (runId: string) => document.querySelector<HTMLElement>(`[data-editorial-run="${runId}"]`)!;
 const action = (runId: string, label: string) => within(runItem(runId)).getByRole("button", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
 
@@ -162,14 +176,47 @@ describe.each(["en", "it"] as const)("the editorial runs of the Studio (%s)", (l
     expect(await screen.findByText(t("editorialRuns.section.empty"))).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: t("editorialRuns.section.title") })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t("editorialRuns.section.new") })).toBeEnabled();
+    expect(document.querySelector("[data-editorial-history]")).toBeNull();
   });
 
-  it("lists the runs newest first, each with what it is, its status in words, its rounds, calls, cost and date", async () => {
+  it("keeps the list short: one line that counts the runs and where they stand, the runs that ask for attention, the ended ones closed under «Ended runs», and how it works on request", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor");
     await seedAll(book);
     show(book);
     await waitFor(() => expect(runItems()).toHaveLength(4));
-    expect(runItems().map((item) => item.dataset.editorialRun)).toEqual([APPROVED, PAUSED, QUEUED, CANCELLED]);
+    const section = screen.getByRole("region", { name: t("editorialRuns.section.title") });
+    expect(section.querySelector("[data-editorial-summary]")).toHaveTextContent([t("editorialRuns.section.count", { count: 4 }), t("editorialRuns.section.counts.queued", { count: 1 }), t("editorialRuns.section.counts.paused", { count: 1 })].join(" · "));
+    // The paused one and the one waiting to start ask for attention; the approved and the cancelled ones ended.
+    const attention = within(section).getByRole("list", { name: t("editorialRuns.section.attention") });
+    expect([...attention.querySelectorAll<HTMLElement>("[data-editorial-run]")].map((item) => item.dataset.editorialRun)).toEqual([PAUSED, QUEUED]);
+    expect(history().open).toBe(false);
+    expect(history().querySelector("summary")).toHaveTextContent(t("editorialRuns.section.history", { count: 2 }));
+    expect([...history().querySelectorAll<HTMLElement>("[data-editorial-run]")].map((item) => item.dataset.editorialRun)).toEqual([APPROVED, CANCELLED]);
+    // Nothing to refresh by hand: the list follows the autopilot and the book.
+    expect(within(section).queryByRole("button", { name: /refresh|aggiorna/i })).toBeNull();
+    // The new run is started from the Studio's one button, never from a second one here.
+    expect(section.querySelector("[data-editorial-new]")).toBeNull();
+    const help = section.querySelector<HTMLDetailsElement>("[data-editorial-help]")!;
+    expect(help.open).toBe(false);
+    expect(help.querySelector("summary")).toHaveTextContent(t("editorialRuns.section.help"));
+    expect(help).toHaveTextContent(t("editorialRuns.section.helpBody"));
+  });
+
+  it("says that nothing waits once every run ended", async () => {
+    const book = await createLocalOnlyBook("The Glass Harbor");
+    await seed(book, [approvedRun()]);
+    show(book);
+    expect(await screen.findByText(t("editorialRuns.section.nothingWaits"))).toBeInTheDocument();
+    expect(history().querySelector("summary")).toHaveTextContent(t("editorialRuns.section.history", { count: 1 }));
+  });
+
+  it("lists the runs that ask for attention, then the ended ones, each newest first, each with what it is, its status in words, its rounds, calls, cost and date", async () => {
+    const book = await createLocalOnlyBook("The Glass Harbor");
+    await seedAll(book);
+    show(book);
+    await waitFor(() => expect(runItems()).toHaveLength(4));
+    await openHistory();
+    expect(runItems().map((item) => item.dataset.editorialRun)).toEqual([PAUSED, QUEUED, APPROVED, CANCELLED]);
 
     const approved = runItem(APPROVED);
     expect(approved).toHaveTextContent(t("editorialRuns.preset.chapter-design.label"));
@@ -222,6 +269,7 @@ describe.each(["en", "it"] as const)("the editorial runs of the Studio (%s)", (l
     await seed(book, [approvedRun(), paused, applied]);
     show(book);
     await waitFor(() => expect(runItems()).toHaveLength(3));
+    await openHistory();
 
     // Approved by the Director, with its drafts waiting: a proposal, linked to the comparison of the Studio.
     const approved = runItem(APPROVED);
@@ -248,6 +296,7 @@ describe.each(["en", "it"] as const)("the editorial runs of the Studio (%s)", (l
     await seed(book, [proposed(SCRIPTS, 1, "Chapter 1: The Gate"), proposed(PLANNED, 2, "Chapter 2: The Harbour"), judged]);
     show(book, [{ number: 1, title: "The Gate", slug: "001-the-gate", scenes: [{ slug: "001-arrival", title: "Arrival" }] }]);
     await waitFor(() => expect(runItems()).toHaveLength(3));
+    await openHistory();
     const compare = (runId: string) => within(runItem(runId)).queryByRole("link", { name: new RegExp(`^${t("editorialRuns.run.compareScripts")}`) });
     // A written chapter by its folder, one planned in the Synopsis by its number: the page opens the comparison of the run's proposal.
     expect(compare(SCRIPTS)).toHaveAttribute("href", `/app/books/${encodeURIComponent(book.book.id)}/scripting/001-the-gate?run=${SCRIPTS}`);
@@ -272,6 +321,27 @@ describe.each(["en", "it"] as const)("the editorial runs of the Studio (%s)", (l
 });
 
 describe("what the author does with a run", () => {
+  it("opens the launcher for each request of the Studio's button once, also a request made before the section was there, and says while the room is read", async () => {
+    const book = await createLocalOnlyBook("The Glass Harbor");
+    const busy = vi.fn();
+    const view = (request: number) => (
+      <MemoryRouter>
+        <EditorialRunsSection book={book.book} branch={book.branch} entries={[]} chapters={[]} language="en" launchRequest={request} onLauncherBusy={busy} />
+      </MemoryRouter>
+    );
+    const rendered = render(view(1));
+    const dialog = await screen.findByRole("dialog", { name: t("editorialRuns.dialog.title") });
+    expect(busy).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
+    fireEvent.click(within(dialog).getByRole("button", { name: t("editorialRuns.dialog.cancel") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The same request read again (the page drawn again) opens nothing; a new one does.
+    rendered.rerender(view(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rendered.rerender(view(2));
+    expect(await screen.findByRole("dialog", { name: t("editorialRuns.dialog.title") })).toBeInTheDocument();
+  });
+
   it("says once, above the runs of a book hosted on a personal server older than this release, that the server must be updated: the server is checked before a run is written", async () => {
     const book = await createLocalOnlyBook("The Glass Harbor");
     const hosted = { ...book, book: { ...book.book, autopilotHost: "server" as const } };
@@ -363,6 +433,7 @@ describe("what the author does with a run", () => {
     await seedAll(book);
     show(book);
     await waitFor(() => expect(runItems()).toHaveLength(4));
+    await openHistory();
     fireEvent.click(action(APPROVED, t("editorialRuns.run.details")));
     const detail = await within(runItem(APPROVED)).findByRole("region", { name: t("editorialRuns.view.label") });
 

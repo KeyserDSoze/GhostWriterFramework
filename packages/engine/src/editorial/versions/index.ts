@@ -2,6 +2,8 @@ export * from "./synopsis.js";
 // The author's choice about a draft of the Synopsis as a service every host calls (keep the current entry, use the draft with the app's checks).
 export * from "./synopsis-choice.js";
 export * from "./synopsis-resolve.js";
+// «Clean up the drafts of the Synopsis»: the deletions of the decided, out-of-date (and, when asked, replaced or pending) drafts, with the records that existed only for them.
+export * from "./synopsis-cleanup.js";
 export * from "./prose.js";
 export * from "./choices.js";
 export * from "./director-choice.js";

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronUp, Columns2, Loader2, Play, Plus, RefreshCw, RotateCcw, Users, XCircle } from "lucide-react";
-import type { EditorialRunRequest, OutlineChapterEntry } from "narrarium-engine";
+import { ChevronDown, ChevronUp, Columns2, Loader2, Play, RotateCcw, Users, XCircle } from "lucide-react";
+import type { EditorialRunRequest, EditorialRunStatus, OutlineChapterEntry } from "narrarium-engine";
 import "@/i18n/editorial";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { useMoney } from "@/costs/useMoney";
 import {
   cancelRun,
   continueEditorialRun,
+  isEditorialRunEnded,
   loadEditorialRoom,
   loadEditorialRuns,
   resumeRun,
@@ -45,20 +46,54 @@ export interface EditorialRunsSectionProps {
   language?: string;
   /** Changes when the Studio reads the book again: the runs are read again too. */
   refreshKey?: string;
+  /** Grows each time the author asks for a new run (the Studio's «New editorial run»): the launcher opens, also for a request made before this section was there. */
+  launchRequest?: number;
+  /** Whether the launcher is being prepared (the room of the book read): the button that asked for it says so. */
+  onLauncherBusy?: (busy: boolean) => void;
 }
 
 type RunAction = "continue" | "resume" | "cancel";
 /** `count`: how many runs a start made (a loop for each of several chapters starts one for each). */
 type Outcome = { kind: "started" | "continued" | "resumed" | "cancelled"; count?: number } | { kind: "error"; error: EditorialActionError };
 
+/** How the summary of the runs counts them: what goes on, what waits to start, what is paused, what waits for the author, what failed. */
+type RunCount = "running" | "queued" | "paused" | "needsYou" | "failed";
+const RUN_COUNTS: readonly RunCount[] = ["running", "queued", "paused", "needsYou", "failed"];
+const COUNT_KEY = {
+  running: "editorialRuns.section.counts.running",
+  queued: "editorialRuns.section.counts.queued",
+  paused: "editorialRuns.section.counts.paused",
+  needsYou: "editorialRuns.section.counts.needsYou",
+  failed: "editorialRuns.section.counts.failed",
+} as const;
+const COUNT_OF: Partial<Record<EditorialRunStatus, RunCount>> = {
+  running: "running",
+  awaiting_agent: "running",
+  awaiting_research: "running",
+  queued: "queued",
+  paused: "paused",
+  awaiting_human: "needsYou",
+  needs_human: "needsYou",
+  failed: "failed",
+  budget_exhausted: "failed",
+  incomplete: "failed",
+};
+
+/** A run that asks for attention: one that has not ended (it goes on, waits to start, is paused or waits for the author), or whose file cannot be read. */
+function needsAttention(entry: EditorialRunEntry): boolean {
+  return !entry.state || !isEditorialRunEnded(entry.state);
+}
+
 /**
- * The editorial runs of the book, in the Studio: each one with what it works on, its status in words, the rounds it did of those asked, its calls, its cost and
- * when it started, newest first; a run approved by the Director or proposed says it was not applied to the book, and one that left drafts links to their
- * comparison (`#studio-drafts`; a run of the Scripting to its chapter's page in Scripting, which opens its proposal). A run that waits is continued by the
- * autopilot, a paused one resumed, one that has not ended cancelled (after a confirmation); «Details» shows every round of it. «New editorial run» opens the launcher with the room of the book (its Provocateurs and Guardians, readers and auditors).
+ * The editorial runs of the book, in the Studio, kept short: how many there are and where they stand in one line, the runs that ask for attention (one that goes on, waits for its
+ * turn, is paused, waits for the author, or cannot be read) each with what can be done with it, and the runs that ended under «Ended runs», closed until the author opens it. Each run
+ * says what it works on, its status in words, the rounds it did of those asked, its calls, its cost and when it started; one approved by the Director or proposed says it was not applied
+ * to the book, and one that left drafts links to their comparison (`#studio-drafts`; a run of the Scripting to its chapter's page in Scripting, which opens its proposal). A run that
+ * waits is continued by the autopilot, a paused one resumed, one that has not ended cancelled (after a confirmation); «Details» shows every round of it. The launcher of a new run
+ * (with the room of the book: its Provocateurs and Guardians, readers and auditors) is opened by the Studio's button (`launchRequest`) and by the links of the other pages.
  * A loop for several chapters starts one run for each, and the autopilot carries them out one after the other: the list says which wait for their turn.
  */
-export function EditorialRunsSection({ book, branch, entries, chapters, language, refreshKey = "" }: EditorialRunsSectionProps) {
+export function EditorialRunsSection({ book, branch, entries, chapters, language, refreshKey = "", launchRequest = 0, onLauncherBusy }: EditorialRunsSectionProps) {
   const { t } = useTranslation();
   const id = useId();
   const money = useMoney();
@@ -74,6 +109,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState<{ runId: string; action: RunAction } | null>(null);
   const actionAbort = useRef<AbortController | null>(null);
@@ -185,18 +221,20 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
   const location = useLocation();
   const navigate = useNavigate();
   const followedLink = useRef("");
-  // A link to one run (`editorialRunDetailHref`: a report of the research asked by its Director) opens that run's detail once the list has it, and is then
-  // taken out of the address; a run the book does not have opens nothing.
+  // A link to one run (`editorialRunDetailHref`: a report of the research asked by its Director) opens that run's detail once the list has it — the list of the
+  // ended runs too, when it is there — and is then taken out of the address; a run the book does not have opens nothing.
   const followedRun = useRef("");
   useEffect(() => {
     const runId = readEditorialRunLink(location.search);
     const key = `${location.key}|${location.search}`;
-    if (!runId || followedRun.current === key || !runs?.some((entry) => entry.runId === runId)) return;
+    const entry = runs?.find((run) => run.runId === runId);
+    if (!runId || followedRun.current === key || !entry) return;
     followedRun.current = key;
     setExpanded(runId);
+    if (!needsAttention(entry)) setHistoryOpen(true);
     const { pathname, search, hash } = location;
     navigate({ pathname, search: withoutEditorialRunLink(search), hash }, { replace: true, preventScrollReset: true });
-    document.querySelector(`[data-editorial-run="${runId}"]`)?.scrollIntoView?.({ block: "start" });
+    window.setTimeout(() => document.querySelector(`[data-editorial-run="${runId}"]`)?.scrollIntoView?.({ block: "start" }), 0);
     // Followed once per address, when the runs are known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key, location.search, runs]);
@@ -238,6 +276,18 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
     }
     setDialog(true);
   };
+  // The Studio's «New editorial run»: each request opens the launcher once, also one made while this section was still loading.
+  const launched = useRef(0);
+  useEffect(() => {
+    if (launchRequest <= launched.current) return;
+    launched.current = launchRequest;
+    void openLauncher();
+    // Only a new request opens the launcher.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchRequest]);
+  const busyReport = useRef(onLauncherBusy);
+  busyReport.current = onLauncherBusy;
+  useEffect(() => { busyReport.current?.(opening); }, [opening]);
 
   const onStart = async (request: EditorialRunRequest, signal?: AbortSignal): Promise<{ problems?: string[]; error?: string; runId?: string }> => {
     const result = await startEditorialRun({ book, branch, request, ...(signal ? { signal } : {}) });
@@ -267,21 +317,128 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
     ...room.auditors.flatMap((profile) => [[profile.id, profile.name] as const, [profile.slug, profile.name] as const]),
   ]) : undefined), [room]);
 
+  const attention = useMemo(() => (runs ?? []).filter(needsAttention), [runs]);
+  const ended = useMemo(() => (runs ?? []).filter((entry) => !needsAttention(entry)), [runs]);
+  const summary = useMemo(() => {
+    const counts: Record<RunCount, number> = { running: 0, queued: 0, paused: 0, needsYou: 0, failed: 0 };
+    for (const entry of runs ?? []) {
+      const kind = entry.state ? COUNT_OF[entry.state.status] : undefined;
+      if (kind) counts[kind] += 1;
+    }
+    return RUN_COUNTS.filter((kind) => counts[kind] > 0).map((kind) => t(COUNT_KEY[kind], { count: counts[kind] }));
+  }, [runs, t]);
+
+  const renderRun = (entry: EditorialRunEntry) => {
+    const state = entry.state;
+    const detailId = `${id}-detail-${entry.runId}`;
+    const working = busy?.runId === entry.runId ? busy.action : null;
+    if (!state) {
+      return (
+        <li key={entry.runId} data-editorial-run={entry.runId} data-editorial-problem="" className="space-y-1 rounded-xl border border-destructive/40 bg-background/60 p-3 text-sm">
+          <p className="font-medium"><code className="break-all">{entry.path}</code></p>
+          <p className="text-destructive">{entry.problem?.kind === "unreadable" ? t("editorialRuns.run.unreadable", { detail: entry.problem.detail }) : t("editorialRuns.run.missing")}</p>
+        </li>
+      );
+    }
+    const usage = state.usage;
+    const disabled = busy !== null;
+    const drafts = endedWithDrafts(state);
+    // A run of the Scripting leaves its Scripts as a proposal of the chapter: compared on the chapter's page in Scripting, which opens it.
+    const scripted = scriptingProposalChapter(state);
+    const scriptedSlug = scripted === null ? undefined : chapters.find((chapter) => chapter.number === scripted)?.slug;
+    const scriptingHref = scripted === null ? null : `${scriptingChapterHref(book.id, { ...(scriptedSlug ? { slug: scriptedSlug } : {}), number: scripted })}?run=${encodeURIComponent(entry.runId)}`;
+    const result = bookOutcome(state.status);
+    const action = "h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9";
+    return (
+      <li key={entry.runId} data-editorial-run={entry.runId} data-status={state.status} className="space-y-2 rounded-xl border border-layer bg-background/60 p-3 text-sm">
+        <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0 space-y-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <p className="min-w-0 break-words font-medium">{runName(entry)}</p>
+              <EditorialStatusBadge status={state.status} />
+            </div>
+            <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+              <span>{t("editorialRuns.run.rounds", { done: roundsDone(state), total: state.config.rounds?.count ?? 0 })}</span>
+              <span>{t("editorialRuns.run.calls", { count: usage?.calls ?? 0 })}</span>
+              <span>{usage && usage.cost !== null && usage.cost !== undefined ? t("editorialRuns.run.cost", { amount: money.amount(usage.cost, usage.currency, { zero: "amount" }) }) : t("editorialRuns.run.costUnknown")}</span>
+              <span>{t("editorialRuns.run.created", { date: formatDate(state.config.createdAt) })}</span>
+            </p>
+            {driving === entry.runId && <p className="flex items-center gap-1.5 text-xs font-medium"><Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />{t("editorialRuns.run.driving")}</p>}
+            {queue.indexOf(entry.runId) > 0 && <p data-editorial-waiting="" className="text-xs font-medium">{t("editorialRuns.run.waiting", { position: queue.indexOf(entry.runId) + 1, total: queue.length })}</p>}
+            {/* Approved by the Director or proposed is never «applied»: the book changes only when a version is applied. */}
+            {(result === "approved" || result === "proposed") && <p data-editorial-not-applied="" className="text-xs font-medium">{drafts || scriptingHref ? t("editorialRuns.run.notApplied") : t("editorialRuns.run.notAppliedKept")}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
+            {canContinue(state) && (
+              <Button type="button" size="sm" variant="outline" className={action} disabled={disabled || running} aria-label={named(t("editorialRuns.run.continue"), entry)} onClick={() => void act(entry, "continue")}>
+                {working === "continue" ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}{t("editorialRuns.run.continue")}
+              </Button>
+            )}
+            {canResume(state) && (
+              <Button type="button" size="sm" variant="outline" className={action} disabled={disabled || running} aria-label={named(t("editorialRuns.run.resume"), entry)} onClick={() => void act(entry, "resume")}>
+                {working === "resume" ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}{t("editorialRuns.run.resume")}
+              </Button>
+            )}
+            {drafts && (
+              <Button asChild size="sm" variant="outline" className={action}>
+                <a href="#studio-drafts" data-editorial-drafts="" aria-label={named(t("editorialRuns.run.compareDrafts"), entry)}><Columns2 className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.compareDrafts")}</a>
+              </Button>
+            )}
+            {scriptingHref && (
+              <Button asChild size="sm" variant="outline" className={action}>
+                <Link to={scriptingHref} data-editorial-scripting="" aria-label={named(t("editorialRuns.run.compareScripts"), entry)}><Columns2 className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.compareScripts")}</Link>
+              </Button>
+            )}
+            <Button type="button" size="sm" variant="ghost" className={action} aria-expanded={expanded === entry.runId} aria-controls={detailId} aria-label={named(expanded === entry.runId ? t("editorialRuns.run.hideDetails") : t("editorialRuns.run.details"), entry)} onClick={() => setExpanded((now) => (now === entry.runId ? null : entry.runId))}>
+              {expanded === entry.runId ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+              {expanded === entry.runId ? t("editorialRuns.run.hideDetails") : t("editorialRuns.run.details")}
+            </Button>
+            {canCancel(state) && asking !== entry.runId && (
+              <Button
+                ref={(element) => { if (element) cancelRefs.current.set(entry.runId, element); else cancelRefs.current.delete(entry.runId); }}
+                type="button"
+                size="sm"
+                variant="ghost"
+                className={action}
+                disabled={disabled}
+                aria-label={named(t("editorialRuns.run.cancel"), entry)}
+                onClick={() => { setAsking(entry.runId); setFocus({ kind: "ask", runId: entry.runId }); }}
+              >
+                <XCircle className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.cancel")}
+              </Button>
+            )}
+          </div>
+        </div>
+        {asking === entry.runId && (
+          <div role="group" aria-labelledby={`${detailId}-ask`} className="space-y-2 rounded-lg border border-layer p-3">
+            <p id={`${detailId}-ask`} ref={(element) => { if (element) askRefs.current.set(entry.runId, element); else askRefs.current.delete(entry.runId); }} tabIndex={-1} className="rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("editorialRuns.run.cancelAsk")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="destructive" className={action} disabled={disabled} onClick={() => void act(entry, "cancel")}>
+                {working === "cancel" ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <XCircle className="h-4 w-4" aria-hidden="true" />}{t("editorialRuns.run.cancelConfirm")}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className={action} disabled={disabled} onClick={() => { setAsking(null); setFocus({ kind: "cancel", runId: entry.runId }); }}>{t("editorialRuns.run.cancelKeep")}</Button>
+            </div>
+          </div>
+        )}
+        {expanded === entry.runId && (
+          <div id={detailId}>
+            <EditorialRunView book={book} branch={branch} state={state} {...(names ? { names } : {})} id={`${detailId}-view`} onResearchAnswer={(requestId, answer) => answerResearch(entry, requestId, answer)} />
+          </div>
+        )}
+      </li>
+    );
+  };
+
   return (
     <section ref={sectionRef} id={EDITORIAL_LINK_ANCHOR} aria-labelledby={`${id}-title`} data-editorial-runs="" {...(link ? { "data-editorial-link": link } : {})} className="scroll-mt-20 space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm sm:p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          <h2 id={`${id}-title`} className="flex items-center gap-2 text-lg font-semibold"><Users className="h-5 w-5 text-primary" aria-hidden="true" />{t("editorialRuns.section.title")}</h2>
-          <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.intro")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2 sm:shrink-0">
-          <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => { setOutcome(null); void load(); }}>
-            {loading && runs ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />}{t("editorialRuns.section.refresh")}
-          </Button>
-          <Button type="button" size="sm" data-editorial-new="" disabled={opening} onClick={() => void openLauncher()}>
-            {opening ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}{opening ? t("editorialRuns.section.opening") : t("editorialRuns.section.new")}
-          </Button>
-        </div>
+      <div className="min-w-0 space-y-1">
+        <h2 id={`${id}-title`} className="flex items-center gap-2 text-lg font-semibold"><Users className="h-5 w-5 text-primary" aria-hidden="true" />{t("editorialRuns.section.title")}</h2>
+        {runs && runs.length > 0 && (
+          <p data-editorial-summary="" className="text-sm font-medium">
+            {[t("editorialRuns.section.count", { count: runs.length }), ...summary].join(" · ")}
+          </p>
+        )}
+        <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.intro")}</p>
       </div>
 
       {running && <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.autopilotBusy")}</p>}
@@ -301,7 +458,7 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
           <p role="status" data-editorial-outcome={outcome?.kind ?? ""} className={outcome ? "text-sm font-medium" : "sr-only"}>{outcome ? (outcome.count !== undefined && outcome.count > 1 ? t("editorialRuns.outcome.startedMany", { count: outcome.count }) : t(`editorialRuns.outcome.${outcome.kind}`)) : ""}</p>
         )}
       </div>
-      {busy && busy.action !== "cancel" && <Button type="button" size="sm" variant="ghost" onClick={() => actionAbort.current?.abort()}><XCircle className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.cancelOperation")}</Button>}
+      {busy && busy.action !== "cancel" && <Button type="button" size="sm" variant="ghost" className="h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9" onClick={() => actionAbort.current?.abort()}><XCircle className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.cancelOperation")}</Button>}
 
       {loadError && (
         <Alert variant="destructive">
@@ -313,109 +470,26 @@ export function EditorialRunsSection({ book, branch, entries, chapters, language
       )}
 
       {runs === null ? (
-        loadError ? null : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("editorialRuns.section.loading")}</p>
+        loadError ? null : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("editorialRuns.section.loading")}</p>
       ) : !runs.length ? (
         <p className="max-w-3xl text-sm text-muted-foreground">{t("editorialRuns.section.empty")}</p>
       ) : (
-        <ol aria-label={t("editorialRuns.section.list")} className="space-y-2">
-          {runs.map((entry) => {
-            const state = entry.state;
-            const detailId = `${id}-detail-${entry.runId}`;
-            const working = busy?.runId === entry.runId ? busy.action : null;
-            if (!state) {
-              return (
-                <li key={entry.runId} data-editorial-run={entry.runId} data-editorial-problem="" className="space-y-1 rounded-xl border border-destructive/40 bg-background/60 p-3 text-sm">
-                  <p className="font-medium"><code className="break-all">{entry.path}</code></p>
-                  <p className="text-destructive">{entry.problem?.kind === "unreadable" ? t("editorialRuns.run.unreadable", { detail: entry.problem.detail }) : t("editorialRuns.run.missing")}</p>
-                </li>
-              );
-            }
-            const usage = state.usage;
-            const disabled = busy !== null;
-            const drafts = endedWithDrafts(state);
-            // A run of the Scripting leaves its Scripts as a proposal of the chapter: compared on the chapter's page in Scripting, which opens it.
-            const scripted = scriptingProposalChapter(state);
-            const scriptedSlug = scripted === null ? undefined : chapters.find((chapter) => chapter.number === scripted)?.slug;
-            const scriptingHref = scripted === null ? null : `${scriptingChapterHref(book.id, { ...(scriptedSlug ? { slug: scriptedSlug } : {}), number: scripted })}?run=${encodeURIComponent(entry.runId)}`;
-            const outcome = bookOutcome(state.status);
-            return (
-              <li key={entry.runId} data-editorial-run={entry.runId} data-status={state.status} className="space-y-2 rounded-xl border border-layer bg-background/60 p-3 text-sm">
-                <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                  <div className="min-w-0 space-y-1.5">
-                    <p className="break-words font-medium">{runName(entry)}</p>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      <EditorialStatusBadge status={state.status} />
-                      <span>{t("editorialRuns.run.rounds", { done: roundsDone(state), total: state.config.rounds?.count ?? 0 })}</span>
-                      <span>{t("editorialRuns.run.calls", { count: usage?.calls ?? 0 })}</span>
-                      <span>{usage && usage.cost !== null && usage.cost !== undefined ? t("editorialRuns.run.cost", { amount: money.amount(usage.cost, usage.currency, { zero: "amount" }) }) : t("editorialRuns.run.costUnknown")}</span>
-                      <span>{t("editorialRuns.run.created", { date: formatDate(state.config.createdAt) })}</span>
-                    </div>
-                    {driving === entry.runId && <p className="flex items-center gap-1.5 text-xs font-medium"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t("editorialRuns.run.driving")}</p>}
-                    {queue.indexOf(entry.runId) > 0 && <p data-editorial-waiting="" className="text-xs font-medium">{t("editorialRuns.run.waiting", { position: queue.indexOf(entry.runId) + 1, total: queue.length })}</p>}
-                    {/* Approved by the Director or proposed is never «applied»: the book changes only when a version is applied. */}
-                    {(outcome === "approved" || outcome === "proposed") && <p data-editorial-not-applied="" className="text-xs font-medium">{drafts || scriptingHref ? t("editorialRuns.run.notApplied") : t("editorialRuns.run.notAppliedKept")}</p>}
-                  </div>
-                  <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
-                    {drafts && (
-                      <Button asChild size="sm" variant="outline">
-                        <a href="#studio-drafts" data-editorial-drafts="" aria-label={named(t("editorialRuns.run.compareDrafts"), entry)}><Columns2 className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.compareDrafts")}</a>
-                      </Button>
-                    )}
-                    {scriptingHref && (
-                      <Button asChild size="sm" variant="outline">
-                        <Link to={scriptingHref} data-editorial-scripting="" aria-label={named(t("editorialRuns.run.compareScripts"), entry)}><Columns2 className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.compareScripts")}</Link>
-                      </Button>
-                    )}
-                    <Button type="button" size="sm" variant="ghost" aria-expanded={expanded === entry.runId} aria-controls={detailId} aria-label={named(expanded === entry.runId ? t("editorialRuns.run.hideDetails") : t("editorialRuns.run.details"), entry)} onClick={() => setExpanded((now) => (now === entry.runId ? null : entry.runId))}>
-                      {expanded === entry.runId ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
-                      {expanded === entry.runId ? t("editorialRuns.run.hideDetails") : t("editorialRuns.run.details")}
-                    </Button>
-                    {canContinue(state) && (
-                      <Button type="button" size="sm" variant="outline" disabled={disabled || running} aria-label={named(t("editorialRuns.run.continue"), entry)} onClick={() => void act(entry, "continue")}>
-                        {working === "continue" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}{t("editorialRuns.run.continue")}
-                      </Button>
-                    )}
-                    {canResume(state) && (
-                      <Button type="button" size="sm" variant="outline" disabled={disabled || running} aria-label={named(t("editorialRuns.run.resume"), entry)} onClick={() => void act(entry, "resume")}>
-                        {working === "resume" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}{t("editorialRuns.run.resume")}
-                      </Button>
-                    )}
-                    {canCancel(state) && asking !== entry.runId && (
-                      <Button
-                        ref={(element) => { if (element) cancelRefs.current.set(entry.runId, element); else cancelRefs.current.delete(entry.runId); }}
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={disabled}
-                        aria-label={named(t("editorialRuns.run.cancel"), entry)}
-                        onClick={() => { setAsking(entry.runId); setFocus({ kind: "ask", runId: entry.runId }); }}
-                      >
-                        <XCircle className="h-4 w-4" aria-hidden="true" />{t("editorialRuns.run.cancel")}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-                {asking === entry.runId && (
-                  <div role="group" aria-labelledby={`${detailId}-ask`} className="space-y-2 rounded-lg border border-layer p-3">
-                    <p id={`${detailId}-ask`} ref={(element) => { if (element) askRefs.current.set(entry.runId, element); else askRefs.current.delete(entry.runId); }} tabIndex={-1} className="rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("editorialRuns.run.cancelAsk")}</p>
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" variant="destructive" disabled={disabled} onClick={() => void act(entry, "cancel")}>
-                        {working === "cancel" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <XCircle className="h-4 w-4" aria-hidden="true" />}{t("editorialRuns.run.cancelConfirm")}
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => { setAsking(null); setFocus({ kind: "cancel", runId: entry.runId }); }}>{t("editorialRuns.run.cancelKeep")}</Button>
-                    </div>
-                  </div>
-                )}
-                {expanded === entry.runId && (
-                  <div id={detailId}>
-                    <EditorialRunView book={book} branch={branch} state={state} {...(names ? { names } : {})} id={`${detailId}-view`} onResearchAnswer={(requestId, answer) => answerResearch(entry, requestId, answer)} />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          {attention.length > 0
+            ? <ol aria-label={t("editorialRuns.section.attention")} data-editorial-attention="" className="space-y-2">{attention.map(renderRun)}</ol>
+            : <p data-editorial-nothing-waits="" className="text-sm text-muted-foreground">{t("editorialRuns.section.nothingWaits")}</p>}
+          {ended.length > 0 && (
+            <details data-editorial-history="" open={historyOpen} onToggle={(event) => setHistoryOpen(event.currentTarget.open)} className="rounded-xl border border-layer">
+              <summary className="flex min-h-11 cursor-pointer items-center rounded-xl px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-9">{t("editorialRuns.section.history", { count: ended.length })}</summary>
+              <ol aria-label={t("editorialRuns.section.list")} className="space-y-2 border-t border-layer p-2">{ended.map(renderRun)}</ol>
+            </details>
+          )}
+        </>
       )}
+      <details data-editorial-help="" className="max-w-3xl text-sm">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-7">{t("editorialRuns.section.help")}</summary>
+        <p className="pt-1 text-muted-foreground">{t("editorialRuns.section.helpBody")}</p>
+      </details>
 
       {dialog && room && (
         <EditorialRunDialog

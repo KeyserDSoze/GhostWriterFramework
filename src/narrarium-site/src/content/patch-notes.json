@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.169.14",
+    "date": "2026-12-06",
+    "en": {
+      "title": "A clearer Studio: one Director job, stoppable and visible, with cleanup and approval of Synopsis entries",
+      "summary": "The Studio is reorganised around what needs you now; the Director's choosing runs as one visible job that says where it runs and can be stopped; decided drafts can be cleaned up; approving Synopsis entries is explained and available where you need it.",
+      "changes": [
+        "Studio: a short overview (chapters decided, drafts to decide, where the work runs) with a prominent «New editorial run»; the list of runs is minimal, with the full history in a collapsed section; one view switch (To decide, Whole book, Previous versions); alternatives, related changes, versions and what the book agreed are collapsible. The raw «compare.view.chapterPosition» text is fixed.",
+        "The Director's choosing for selected drafts is now one job: it works only on the drafts you selected, judges only the newest draft of each chapter (older ones are set aside), shows «This browser» or «Personal server», has a Stop button (what is decided stays decided), and appears on the Autopilot page, the Autopilot dock and the Studio. Its recommendations show on the cards. The chapter dots now follow the real state of the drafts and show «Decided X of Y». The personal server must be updated to 0.1.61.",
+        "Maintenance: delete the drafts already decided (optionally previous versions and pending drafts), after a confirmation; Git history keeps them. «Consolidate drafts» is renamed «Keep only the newest draft of each chapter».",
+        "Scripting and Design: «No chapter is consolidated» is no longer a dead end. «Approve the Synopsis entries» explains what approving means, lists the entries ready, the ones held by a waiting draft, and approves them after a confirmation, from the Scripting hub, a chapter's Scripting page, the Synopsis and the Studio. Approving a Synopsis entry and approving a chapter's Scripts now have different names. Bulk writes ask first, disabled buttons say why, and secondary actions of each entry moved into an «Other» menu."
+      ]
+    },
+    "it": {
+      "title": "Uno Studio più chiaro: un solo lavoro del Direttore, visibile e fermabile, con pulizia e approvazione delle voci della Sinossi",
+      "summary": "Lo Studio è riorganizzato attorno a ciò che serve a te adesso; la scelta del Direttore è un unico lavoro visibile che dice dove gira e si può fermare; le bozze decise si possono ripulire; approvare le voci della Sinossi è spiegato e disponibile dove serve.",
+      "changes": [
+        "Studio: un riepilogo breve (capitoli decisi, bozze da decidere, dove gira il lavoro) con «Nuovo giro editoriale» ben in vista; l'elenco dei giri è minimo, con lo storico completo in una sezione chiusa; un solo selettore di vista (Da decidere, Tutto il libro, Versioni precedenti); alternative, modifiche collegate, versioni e ciò che il libro ha deciso sono richiudibili. Corretto il testo grezzo «compare.view.chapterPosition».",
+        "La scelta del Direttore per le bozze selezionate è ora un unico lavoro: lavora solo sulle bozze che hai selezionato, giudica solo la bozza più recente di ogni capitolo (le più vecchie vengono messe da parte), mostra «Questo browser» o «Server personale», ha il pulsante Ferma (ciò che è deciso resta deciso) e compare nella pagina Autopilota, nel pannello dell'Autopilota e nello Studio. I suoi consigli si vedono sulle schede. I pallini dei capitoli seguono lo stato reale delle bozze e mostrano «Decisi X di Y». Il server personale va aggiornato alla 0.1.61.",
+        "Manutenzione: elimina le bozze già decise (a scelta anche le versioni precedenti e le bozze ancora da decidere), con conferma; la cronologia di Git le conserva. «Consolida le bozze» diventa «Tieni solo la bozza più recente di ogni capitolo».",
+        "Scripting e Progettazione: «Nessun capitolo consolidato» non è più un vicolo cieco. «Approva le voci della Sinossi» spiega cosa significa approvare, elenca le voci pronte e quelle trattenute da una bozza in attesa, e le approva dopo una conferma, dall'hub di Scripting, dalla pagina Scripting di un capitolo, dalla Sinossi e dallo Studio. Approvare una voce della Sinossi e approvare gli Script di un capitolo hanno ora nomi diversi. Le scritture su più voci chiedono conferma, i pulsanti spenti dicono perché, le azioni secondarie di ogni voce sono nel menu «Altro»."
+      ]
+    }
+  },
+  {
     "version": "0.169.13",
     "date": "2026-12-06",
     "en": {

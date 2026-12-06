@@ -59,6 +59,9 @@ describe("the link to an editorial run", () => {
     const item = () => document.querySelector<HTMLElement>('[data-editorial-run="run-aaaaaa111111"]');
     await waitFor(() => expect(item()).toBeTruthy());
     await waitFor(() => expect(within(item()!).getByRole("region", { name: t("editorialRuns.view.label") })).toBeTruthy());
+    // An ended run is kept under «Ended runs»: the link opens it, so that the run is in sight.
+    expect(item()!.closest("details")).toHaveAttribute("data-editorial-history");
+    expect(item()!.closest<HTMLDetailsElement>("details")!.open).toBe(true);
     expect(document.querySelector('[data-editorial-run="run-bbbbbb222222"]')?.querySelector('[role="region"]'), "only the run of the link is opened").toBeNull();
     await waitFor(() => expect(document.querySelector("[data-address]")?.textContent).toBe(`/app/books/${book.book.id}/planning/studio`));
   });

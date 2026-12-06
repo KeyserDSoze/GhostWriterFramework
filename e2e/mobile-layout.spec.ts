@@ -295,7 +295,7 @@ test.describe("the comparison and the Audit at 390x844", () => {
   test("a draft of the Synopsis: the entry above, the draft below, readable, nothing sideways, every action reached and «Keep current» by a tap; side by side on a wide screen", async ({ page }) => {
     await openBook(page, await compareBook(), `app/books/${COMPARE_BOOK.id}/planning/studio`);
     const drafts = page.locator("[data-synopsis-drafts]");
-    await expect(drafts.locator("[data-show-drafts]")).toBeChecked({ timeout: 30_000 });
+    await expect(drafts.locator("[data-drafts-view='pending']")).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
     let card = page.locator(`li[data-draft-candidate='${DRAFT_ID}']`);
     await expect(card).toBeVisible({ timeout: 30_000 });
     let active = card.locator("[data-version='active']");
@@ -312,10 +312,17 @@ test.describe("the comparison and the Audit at 390x844", () => {
     await expectReachable(page, card.locator("[data-draft-action]:visible"), "the action");
     await card.locator("[data-draft-action='keep']").tap();
     await expect(page.locator(`[data-draft-candidate='${DRAFT_ID}']`)).toHaveAttribute("data-draft-state", "kept_current", { timeout: 30_000 });
-    await expect(drafts.locator("[data-show-drafts]")).not.toBeChecked();
+    // The chapter stays in the list, decided, with what was done and its entry in place of the comparison.
+    const decided = drafts.locator("[data-drafts-group='1']");
+    await expect(decided).toHaveAttribute("data-chapter-state", "decided");
+    await expect(decided.locator("[data-group-outcome='kept']")).toBeVisible();
+    await expect(decided.locator("[data-active-only]")).toContainText(ENTRY);
+    await expectNoSidewaysScroll(page);
 
-    // Reopen the resolved draft (the toggle now includes resolved candidates), then measure its comparison on the wide layout.
-    await drafts.locator("[data-show-drafts]").check();
+    // The decided draft is kept in the history («History and tidying up» › «Current entry kept»), reached by taps; then its comparison is measured on the wide layout.
+    await drafts.locator("[data-drafts-maintenance] > summary").tap();
+    await drafts.locator("[data-drafts-history-mode='kept']").tap();
+    await expect(drafts.locator("[data-drafts-history-active='kept']")).toBeVisible();
     card = page.locator(`li[data-draft-candidate='${DRAFT_ID}']`);
     active = card.locator("[data-version='active']");
     draft = card.locator("[data-version='draft']");

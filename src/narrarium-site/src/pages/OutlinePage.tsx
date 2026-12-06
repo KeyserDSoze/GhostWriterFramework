@@ -1,8 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight, CircleHelp, Compass, FileInput, ListTree, Loader2, Plus, Repeat, Rocket, Save, Search, Undo2, X } from "lucide-react";
-import { OUTLINE_CHANGES_FILE, changeOfWritten, chapterFilePath, designEntryUnit, designUnitRef, groupOutlineChanges, isBookConflictError, parseOutlineJournal, unitConsolidationState, type AutopilotState, type ConsolidationOutcome, type OutlineChangeGroup, type OutlineChapterEntry, type OutlineEdit, type UnitConsolidationState } from "narrarium-engine";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleHelp, Compass, FileInput, ListTree, Loader2, Plus, Rocket, RotateCcw, Save, Search, Undo2, X } from "lucide-react";
+import { OUTLINE_CHANGES_FILE, changeOfWritten, chapterFilePath, designEntryUnit, designUnitRef, groupOutlineChanges, isBookConflictError, parseOutlineJournal, type AutopilotState, type OutlineChangeGroup, type OutlineChapterEntry, type OutlineEdit, type UnitConsolidationState } from "narrarium-engine";
 import "@/i18n/outline";
 import "@/i18n/environments";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -38,6 +38,14 @@ import { useBooksStore } from "@/store/booksStore";
 import { BrainstormPageButton, useBrainstormLauncher } from "@/components/assistant/brainstorm/BrainstormLauncher";
 import { withAutopilotTranslations } from "@/i18n/autopilot";
 import { UnitInstructionsPanel } from "@/components/environment/UnitInstructionsPanel";
+import { ApproveEntriesDialog } from "@/components/environment/ApproveEntriesDialog";
+import { ConsolidateDesignCard } from "@/components/environment/ConsolidateDesignCard";
+import { ConsolidationOutcomes, consolidationOutcomeRows, consolidationOutcomeText, type ConsolidationOutcomeRow } from "@/components/environment/ConsolidationOutcomes";
+import { studioResultHref } from "@/autopilot/editorialRound";
+import { publishUnsavedEntries } from "@/environment/bookActivity";
+import { approvedAsItIs, designEntryState, waitingSynopsisDrafts } from "@/environment/designReadiness";
+import { DesignUnitsContext, type SharedDesignUnits } from "@/environment/designUnitsContext";
+import { SYNOPSIS_STATE_FILTERS, isSynopsisStateFilter, type SynopsisStateFilter } from "@/environment/routes";
 import { useBookUnits } from "@/environment/useBookUnits";
 
 // The Bible and the Studio load only on their own Planning page; the Synopsis opens as fast as it always did.
@@ -53,24 +61,17 @@ export const OUTLINE_PAGE_SIZE = 50;
 /** The runs of chapters without an entry the page lists before it says how many more there are. */
 const LISTED_GAPS = 8;
 
-type FocusTarget = { number: number; field: "title" | "move-up" | "move-down" | "entry" };
+/** Where the focus goes once an entry is on the screen: its title, an action of its own (`data-outline-action`), or the entry itself. */
+type FocusTarget = { number: number; field: "title" | "entry" | "more" | "approve" | "reopen" };
 
-/** The states the entries can be filtered by (§5.2), and changed since they were consolidated. */
-const STATE_FILTERS = ["all", "todo", "working", "consolidated", "reopened", "modified"] as const;
-type StateFilter = (typeof STATE_FILTERS)[number];
-
-function matchesState(state: UnitConsolidationState | undefined, filter: StateFilter): boolean {
+/** Whether an entry is in a state of the filter (§5.2): to approve (with content, not approved as it is now), with a draft to decide, consolidated… */
+function matchesState(state: UnitConsolidationState | undefined, filter: SynopsisStateFilter): boolean {
   if (filter === "all" || !state) return filter === "all";
+  if (filter === "toApprove") return state.phase !== "todo" && !approvedAsItIs(state);
   if (filter === "modified") return state.flags.modified;
-  if (filter === "working") return state.phase === "working" || state.phase === "review" || state.phase === "decision";
+  if (filter === "reopened") return state.flags.reopened;
+  if (filter === "decision") return state.flags.proposal;
   return state.phase === filter;
-}
-
-/** What a consolidation did to an entry, as the page lists it. */
-interface ConsolidationResultRow {
-  number?: number;
-  title: string;
-  outcome: ConsolidationOutcome;
 }
 
 const NO_FROZEN: ReadonlySet<string> = new Set();
@@ -149,12 +150,23 @@ export function OutlinePage() {
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
 
-  // The consolidation of every entry in Design and the persistent instructions (`editorial/`), read with the outline's source and again when the book changes.
-  const units = useBookUnits(source, { refreshKey: `${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}` });
+  // The consolidation of every entry in Design, the drafts of the Synopsis that wait for a choice and the persistent instructions (`editorial/`), read with
+  // the outline's source, again when the book changes and whenever the Synopsis is read again (a draft decided in the Studio, a save).
+  const unitsKey = useMemo(() => ({ book: `${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`, snapshot: editor.snapshot }), [finishedSteps, lastSync, focusCount, structureGeneration, editor.snapshot]);
+  const units = useBookUnits(source, { drafts: true, refreshKey: unitsKey });
   const unitsRef = useRef(units);
   unitsRef.current = units;
   const designLedger = units.ledgers.design;
-  const designStates = useMemo(() => new Map(entries.map((entry) => [entry.number, unitConsolidationState(designEntryUnit(entry), designLedger)])), [entries, designLedger]);
+  const waiting = useMemo(() => waitingSynopsisDrafts(units.synopsisCandidates, entries), [units.synopsisCandidates, entries]);
+  const waitingRef = useRef(waiting);
+  waitingRef.current = waiting;
+  const designStates = useMemo(() => new Map(entries.map((entry) => [entry.number, designEntryState(entry, designLedger, waiting.get(entry.number))])), [entries, designLedger, waiting]);
+  // What the card «Approve the Synopsis entries» uses in the Synopsis and in the Studio: the page's own reading.
+  const sharedUnits = useMemo<SharedDesignUnits>(() => ({ entries, ready: Boolean(editor.snapshot), units }), [entries, editor.snapshot, units]);
+  // The entries with unsaved changes, for the card wherever it is shown (only what is saved is approved).
+  const { dirtyNumbers } = editor;
+  useEffect(() => { publishUnsavedEntries(bookId, dirtyNumbers); }, [bookId, dirtyNumbers]);
+  useEffect(() => () => publishUnsavedEntries(bookId, null), [bookId]);
 
   useRegisterPageSave({
     dirty: editor.dirty || briefEditor.dirty || bibleSave?.dirty === true,
@@ -183,9 +195,19 @@ export function OutlinePage() {
 
   // ─── The window of entries ─────────────────────────────────────────────────
   const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
+  // The state filter can be asked by the address (`?state=toApprove`, from the card of the Scripting and of the Studio).
+  const askedState = new URLSearchParams(location.search).get("state");
+  const [stateFilter, setStateFilter] = useState<SynopsisStateFilter>(() => (isSynopsisStateFilter(askedState) ? askedState : "all"));
   const filtered = useMemo(() => filterEntries(entries, query).filter((entry) => matchesState(designStates.get(entry.number), stateFilter)), [entries, query, designStates, stateFilter]);
   const [start, setStart] = useState(0);
+  const appliedState = useRef(location.key);
+  useEffect(() => {
+    if (appliedState.current === location.key) return;
+    appliedState.current = location.key;
+    if (!isSynopsisStateFilter(askedState)) return;
+    setStateFilter(askedState);
+    setStart(0);
+  }, [location.key, askedState]);
   const first = Math.min(start, Math.max(0, Math.floor((filtered.length - 1) / OUTLINE_PAGE_SIZE) * OUTLINE_PAGE_SIZE));
   const visible = useMemo(() => filtered.slice(first, first + OUTLINE_PAGE_SIZE), [filtered, first]);
 
@@ -239,7 +261,15 @@ export function OutlinePage() {
     const target = pendingFocus;
     if (!target) return;
     const card = document.getElementById(`outline-chapter-${target.number}`);
-    if (!card) return;
+    if (!card) {
+      // An entry approved or reopened may leave the filter it was shown by: the focus goes to the entry that takes its place.
+      if (target.field === "approve" || target.field === "reopen") {
+        setPendingFocus(null);
+        const next = visible.find((entry) => entry.number > target.number) ?? visible[visible.length - 1];
+        if (next) document.getElementById(`outline-chapter-${next.number}`)?.focus();
+      }
+      return;
+    }
     setPendingFocus(null);
     const element = target.field === "title"
       ? card.querySelector<HTMLElement>('[data-outline-field="title"]')
@@ -271,34 +301,66 @@ export function OutlinePage() {
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
-  // ─── Consolidation in Design (§5.2) ───────────────────────────────────────
+  // ─── Approval in Design (§5.2) ─────────────────────────────────────────────
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
   const [consolidating, setConsolidating] = useState(false);
-  const [consolidationResults, setConsolidationResults] = useState<ConsolidationResultRow[] | null>(null);
+  // A batch of the selection waits for the author's confirmation: what it would approve or reopen.
+  const [batch, setBatch] = useState<{ action: "approve" | "reopen"; numbers: number[] } | null>(null);
+  const [consolidationResults, setConsolidationResults] = useState<ConsolidationOutcomeRow[] | null>(null);
   const [consolidationError, setConsolidationError] = useState<string | null>(null);
-  /** Consolidates (the entries as they are saved: an entry with unsaved changes is held, with the reason) or reopens entries, in one commit, and lists what happened to each. */
-  const runConsolidation = useCallback(async (numbers: readonly number[], action: "consolidate" | "reopen") => {
+  // What approving or reopening one entry did, said on its card.
+  const [entryNotices, setEntryNotices] = useState<ReadonlyMap<number, string>>(() => new Map());
+  const resultsRef = useRef<HTMLElement | null>(null);
+  const focusResults = useRef(false);
+  /**
+   * Approves (consolidates the entries as they are saved: one with unsaved changes, or with a draft of the Synopsis that waits for a choice, is held with the
+   * reason) or reopens entries, in one commit, and says what happened to each.
+   */
+  const runConsolidation = useCallback(async (numbers: readonly number[], action: "approve" | "reopen"): Promise<ConsolidationOutcomeRow[] | null> => {
     const chosen = numbers.map((number) => editorRef.current.byNumber.get(number)).filter((entry): entry is OutlineChapterEntry => Boolean(entry));
-    if (!chosen.length) return;
+    if (!chosen.length) return null;
     setConsolidating(true);
     setConsolidationError(null);
     try {
-      const byRef = new Map(chosen.map((entry) => [designUnitRef(entry), entry]));
-      const outcomes = action === "consolidate"
-        ? await unitsRef.current.consolidate("design", chosen.map(designEntryUnit), new Map(chosen.filter((entry) => draftChanged(editorRef.current.drafts.get(entry.number), entry)).map((entry) => [designUnitRef(entry), t("environments.consolidation.unsaved", { number: entry.number })])))
+      const held = new Map<string, string>();
+      for (const entry of chosen) {
+        if (waitingRef.current.has(entry.number)) held.set(designUnitRef(entry), t("environments.approval.heldDrafts"));
+        else if (draftChanged(editorRef.current.drafts.get(entry.number), entry)) held.set(designUnitRef(entry), t("environments.consolidation.unsaved", { number: entry.number }));
+      }
+      const outcomes = action === "approve"
+        ? await unitsRef.current.consolidate("design", chosen.map(designEntryUnit), held)
         : await unitsRef.current.reopen("design", chosen.map(designUnitRef));
-      setConsolidationResults(outcomes.map((outcome) => {
-        const entry = byRef.get(outcome.ref);
-        return { ...(entry ? { number: entry.number } : {}), title: entry?.title.trim() || t("outline.entry.untitled"), outcome };
-      }));
+      return consolidationOutcomeRows(outcomes, new Map(chosen.map((entry) => [designUnitRef(entry), { number: entry.number, title: entry.title }])), t("outline.entry.untitled"));
     } catch (error) {
-      setConsolidationResults(null);
       setConsolidationError(isBookConflictError(error) ? t("environments.consolidation.conflict") : `${t("environments.consolidation.failed")} ${error instanceof Error ? error.message : String(error)}`);
       void unitsRef.current.reload();
+      return null;
     } finally {
       setConsolidating(false);
     }
   }, [t]);
+  // One entry, from its card: what happened is said on the card and by the page, and the focus goes to what can be done next with the entry.
+  const consolidateOne = useCallback(async (number: number, action: "approve" | "reopen") => {
+    const row = (await runConsolidation([number], action))?.[0];
+    if (!row) return;
+    const text = `${t("environments.hub.chapter", { number })}: ${consolidationOutcomeText(t, row.outcome)}`;
+    setConsolidationResults(null);
+    setEntryNotices(new Map([[number, text]]));
+    editorRef.current.announce(text);
+    setPendingFocus({ number, field: row.outcome.outcome === "skipped" ? action : action === "approve" ? "reopen" : "approve" });
+  }, [runConsolidation, t]);
+  // The selection, once the author confirmed it: what happened to each entry is listed above the entries, and takes the focus.
+  const confirmBatch = useCallback(async () => {
+    if (!batch) return;
+    const rows = await runConsolidation(batch.numbers, batch.action);
+    if (rows) {
+      setEntryNotices(new Map());
+      setConsolidationResults(rows);
+      setSelected(new Set());
+      focusResults.current = true;
+    }
+    setBatch(null);
+  }, [batch, runConsolidation]);
   const assistRef = useRef<{ open: (kind: "develop" | "check", number: number) => void } | null>(null);
   // The selection names chapters by number: when the entries are renumbered (an insert, a move, a deletion) it no longer names the same ones, and is cleared.
   const identities = useMemo(() => entries.map((entry) => `${entry.number}:${designUnitRef(entry)}`).join("|"), [entries]);
@@ -325,8 +387,8 @@ export function OutlinePage() {
       else next.delete(number);
       return next;
     }),
-    onConsolidate: (number) => void runConsolidation([number], "consolidate"),
-    onReopen: (number) => void runConsolidation([number], "reopen"),
+    onApprove: (number) => void consolidateOne(number, "approve"),
+    onReopen: (number) => void consolidateOne(number, "reopen"),
     onAssist: (kind, number) => assistRef.current?.open(kind, number),
     onRegenerate: (number) => setRegenerating({ kind: "entry", number }),
     onRemove: (number) => setDeleting(number),
@@ -347,9 +409,9 @@ export function OutlinePage() {
       if (index < 0 || !neighbour) return;
       const to = neighbour.number;
       void editorRef.current.act([{ kind: "move", from: number, to }], { done: t("outline.done.moved", { from: number, to }), undo: t("outline.undo.move", { from: number }), message: `Outline: move chapter ${number} to ${to}` })
-        .then((result) => { if (result.ok) reveal(to, direction === "up" ? "move-up" : "move-down"); });
+        .then((result) => { if (result.ok) reveal(to, "more"); });
     },
-  }), [bookId, reveal, runConsolidation, t]);
+  }), [bookId, reveal, consolidateOne, t]);
 
   const confirmDelete = async (renumber: boolean) => {
     const number = deleting;
@@ -382,7 +444,10 @@ export function OutlinePage() {
 
   const goTo = () => {
     const number = Number(jump.trim());
-    if (!Number.isSafeInteger(number) || number < 1) return;
+    if (!Number.isSafeInteger(number) || number < 1) {
+      editor.announce(t("outline.jump.empty"));
+      return;
+    }
     if (!byNumber.has(number)) {
       editor.announce(t("outline.jump.missing", { number }));
       return;
@@ -438,6 +503,7 @@ export function OutlinePage() {
   const rangeText = t("outline.window.range", { from: formatCount(visible[0]?.number ?? 0), to: formatCount(visible[visible.length - 1]?.number ?? 0), total: formatCount(filtered.length) });
 
   return (
+    <DesignUnitsContext.Provider value={sharedUnits}>
     <div className="flex min-w-0 flex-col gap-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 sm:flex-1">
@@ -452,18 +518,18 @@ export function OutlinePage() {
           {/* The one place where the page says how an action went: always there, empty until there is something to say. */}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm empty:hidden">
             <p role="status" className="min-w-0 text-muted-foreground">{editor.announcement}</p>
-            {editor.undo && <Button size="sm" variant="outline" onClick={() => void editor.undoLast()} disabled={busy}><Undo2 className="h-4 w-4" aria-hidden="true" />{t("outline.actions.undo")}</Button>}
+            {editor.undo && <Button size="sm" variant="outline" onClick={() => void editor.undoLast()} disabled={busy} className="[@media(pointer:coarse)]:min-h-11"><Undo2 className="h-4 w-4" aria-hidden="true" />{t("outline.actions.undo")}</Button>}
           </div>
         </div>
         {/* The actions take at most half the width, a line each when they need it, so that the introduction keeps its lines. */}
         <div className="flex flex-wrap gap-2 sm:max-w-[50%] sm:justify-end">
           <BrainstormPageButton target={brainstormTarget} />
           {(editor.dirty || briefEditor.dirty || bibleSave?.dirty || extraSaveDirty) && (
-            <Button onClick={() => void triggerCurrentSave()} disabled={busy}>
+            <Button onClick={() => void triggerCurrentSave()} disabled={busy} className="[@media(pointer:coarse)]:min-h-11">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{t("outline.actions.saveAll")}
             </Button>
           )}
-          {tab === "synopsis" && snapshot && entries.length > 0 && <Button variant="outline" onClick={() => void addAtEnd()} disabled={busy}><Plus className="h-4 w-4" aria-hidden="true" />{t("outline.actions.add")}</Button>}
+          {tab === "synopsis" && snapshot && entries.length > 0 && <Button variant="outline" onClick={() => void addAtEnd()} disabled={busy} className="[@media(pointer:coarse)]:min-h-11"><Plus className="h-4 w-4" aria-hidden="true" />{t("outline.actions.add")}</Button>}
         </div>
       </header>
 
@@ -518,98 +584,104 @@ export function OutlinePage() {
                 onBrief={briefEditor.edit}
                 onOpenBible={() => showTab("bible")}
                 onSave={() => void saveBook()}
+                onRegenerate={() => setRegenerating({ kind: "book" })}
               />
 
-              <div className="flex flex-wrap justify-end">
-                <Button type="button" size="sm" variant="outline" disabled={busy || !snapshot} onClick={() => setRegenerating({ kind: "book" })} data-outline-action="regenerate-book">
-                  <Repeat className="h-4 w-4" aria-hidden="true" />{t("environments.regenerate.action")}
-                </Button>
-              </div>
-
-              <UnitInstructionsPanel units={units} label={t("environments.instructions.bookTitle")} target={{ level: "design" }} own={{ scopes: ["book", "synopsis"] }} />
+              <UnitInstructionsPanel units={units} label={t("environments.instructions.bookUnit")} title={t("environments.instructions.bookTitle")} target={{ level: "design" }} own={{ scopes: ["book", "synopsis"] }} />
 
               {entries.length === 0 ? (
                 <section aria-labelledby="outline-empty-title" className="space-y-3 rounded-2xl border border-dashed border-layer p-5 sm:p-6">
                   <h2 id="outline-empty-title" className="text-lg font-semibold">{t("outline.empty.title")}</h2>
                   <p className="max-w-3xl text-sm text-muted-foreground">{t("outline.empty.body")}</p>
                   <div className="flex flex-wrap gap-2">
-                    <Button onClick={() => void addAtEnd()} disabled={busy}><Plus className="h-4 w-4" aria-hidden="true" />{t("outline.empty.addFirst")}</Button>
-                    <Button asChild variant="outline"><Link to={autopilotSettingsHref(bookId)}><Rocket className="h-4 w-4" aria-hidden="true" />{t("outline.empty.autopilot")}</Link></Button>
-                    {synopsis && <Button variant="outline" onClick={() => setConverted(convertSynopsis(synopsis))} disabled={busy}><FileInput className="h-4 w-4" aria-hidden="true" />{t("outline.empty.convert")}</Button>}
+                    <Button onClick={() => void addAtEnd()} disabled={busy} className="[@media(pointer:coarse)]:min-h-11"><Plus className="h-4 w-4" aria-hidden="true" />{t("outline.empty.addFirst")}</Button>
+                    <Button asChild variant="outline" className="[@media(pointer:coarse)]:min-h-11"><Link to={autopilotSettingsHref(bookId)}><Rocket className="h-4 w-4" aria-hidden="true" />{t("outline.empty.autopilot")}</Link></Button>
+                    {synopsis && <Button variant="outline" onClick={() => setConverted(convertSynopsis(synopsis))} disabled={busy} className="[@media(pointer:coarse)]:min-h-11"><FileInput className="h-4 w-4" aria-hidden="true" />{t("outline.empty.convert")}</Button>}
                   </div>
                 </section>
               ) : (
-                <section aria-labelledby="outline-chapters-title" className="space-y-3">
-                  <h2 id="outline-chapters-title" className="sr-only">{t("outline.count", { count: entries.length })}</h2>
-                  <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-layer bg-card p-3 shadow-sm">
-                    <div className="min-w-[12rem] flex-1 space-y-1">
-                      <Label htmlFor="outline-filter" className="text-xs">{t("outline.filter.label")}</Label>
-                      <div className="relative">
-                        <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                        <Input id="outline-filter" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setStart(0); }} className="h-9 pl-8" aria-describedby={query ? "outline-filter-results" : undefined} />
+                <>
+                  {/* The primary way to approve: every entry ready, in one confirmed batch; the selection below is for choosing them one by one. */}
+                  <ConsolidateDesignCard book={book} branch={branch} source={source} {...(structure?.language ? { language: structure.language } : {})} context="synopsis" />
+                  <section aria-labelledby="outline-chapters-title" className="space-y-3">
+                    <h2 id="outline-chapters-title" className="sr-only">{t("outline.count", { count: entries.length })}</h2>
+                    <div role="search" aria-label={t("outline.find.label")} className="flex flex-wrap items-end gap-3 rounded-2xl border border-layer bg-card p-3 shadow-sm">
+                      <div className="min-w-[12rem] flex-1 space-y-1">
+                        <Label htmlFor="outline-filter" className="text-xs">{t("outline.filter.label")}</Label>
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                          <Input id="outline-filter" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setStart(0); }} className="h-9 pl-8 [@media(pointer:coarse)]:h-11" aria-describedby={query ? "outline-filter-results" : undefined} />
+                        </div>
                       </div>
-                    </div>
-                    <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); goTo(); }}>
                       <div className="space-y-1">
-                        <Label htmlFor="outline-jump" className="text-xs">{t("outline.jump.label")}</Label>
-                        <Input id="outline-jump" inputMode="numeric" pattern="[0-9]*" value={jump} onChange={(event) => setJump(event.target.value.replace(/[^\d]/g, ""))} className="h-9 w-24" />
+                        <Label htmlFor="outline-state-filter" className="block text-xs">{t("environments.consolidation.filterLabel")}</Label>
+                        <select id="outline-state-filter" value={stateFilter} onChange={(event) => { setStateFilter(event.target.value as SynopsisStateFilter); setStart(0); }} className="h-9 rounded-md border border-field bg-background px-2 text-sm [@media(pointer:coarse)]:h-11">
+                          {SYNOPSIS_STATE_FILTERS.map((value) => <option key={value} value={value}>{t(`environments.consolidation.filter.${value}`)}</option>)}
+                        </select>
                       </div>
-                      <Button type="submit" variant="outline" size="sm" className="h-9">{t("outline.jump.button")}</Button>
-                    </form>
-                    {query && (
-                      <p id="outline-filter-results" className="flex w-full items-center gap-2 text-xs text-muted-foreground">
-                        {filtered.length ? t("outline.filter.results", { count: filtered.length }) : t("outline.filter.none")}
-                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => { setQuery(""); setStart(0); }}><X className="h-3.5 w-3.5" aria-hidden="true" />{t("outline.filter.clear")}</Button>
-                      </p>
-                    )}
-                  </div>
-                  <ConsolidationBar
-                    filter={stateFilter}
-                    onFilter={(value) => { setStateFilter(value); setStart(0); }}
-                    consolidated={[...designStates.values()].filter((state) => state.phase === "consolidated").length}
-                    total={entries.length}
-                    selected={selected.size}
-                    busy={busy || consolidating}
-                    onSelectShown={() => setSelected(new Set(visible.map((entry) => entry.number)))}
-                    onClear={() => setSelected(new Set())}
-                    onConsolidate={() => void runConsolidation([...selected].sort((left, right) => left - right), "consolidate")}
-                    onReopen={() => void runConsolidation([...selected].sort((left, right) => left - right), "reopen")}
-                    {...(selected.size ? { autopilotHref: `${autopilotSettingsHref(bookId)}?units=${[...selected].sort((left, right) => left - right).join(",")}&phases=design#autopilot-selective` } : {})}
-                  />
-                  {units.unreadableLedgers.design && <Alert variant="destructive"><AlertDescription>{t("environments.consolidation.unreadable", { level: "design", problem: units.unreadableLedgers.design })}</AlertDescription></Alert>}
-                  {consolidationError && <Alert variant="destructive"><AlertDescription>{consolidationError}</AlertDescription></Alert>}
-                  {consolidationResults && <ConsolidationResults rows={consolidationResults} />}
-                  {stateFilter !== "all" && filtered.length === 0 && <p className="text-sm text-muted-foreground">{t("environments.consolidation.filterNone")}</p>}
-                  {gaps.length > 0 && !query && <p className="text-xs text-muted-foreground">{t("outline.gaps", { ranges: gapText })}</p>}
-                  {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
-                  <ol className="space-y-3">
-                    {visible.map((entry) => {
-                      const draft = drafts.get(entry.number);
-                      return (
-                        <li key={entry.path}>
-                          <OutlineEntryCard
-                            bookId={bookId}
-                            entry={entry}
-                            draft={draft}
-                            dirty={draftChanged(draft, entry)}
-                            status={statuses.get(entry.number)!}
-                            change={changeLabels.get(entry.number)}
-                            ghostwriters={ghostwriters}
-                            first={entries[0]?.number === entry.number}
-                            last={entries[entries.length - 1]?.number === entry.number}
-                            busy={busy || consolidating}
-                            renderBody={renderBody}
-                            consolidation={designStates.get(entry.number)}
-                            selected={selected.has(entry.number)}
-                            renderInstructions={renderInstructions}
-                            {...handlers}
-                          />
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
-                </section>
+                      <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); goTo(); }}>
+                        <div className="space-y-1">
+                          <Label htmlFor="outline-jump" className="text-xs">{t("outline.jump.label")}</Label>
+                          <Input id="outline-jump" inputMode="numeric" pattern="[0-9]*" value={jump} onChange={(event) => setJump(event.target.value.replace(/[^\d]/g, ""))} className="h-9 w-24 [@media(pointer:coarse)]:h-11" />
+                        </div>
+                        <Button type="submit" variant="outline" size="sm" className="h-9 [@media(pointer:coarse)]:h-11">{t("outline.jump.button")}</Button>
+                      </form>
+                      {query && (
+                        <p id="outline-filter-results" className="flex w-full items-center gap-2 text-xs text-muted-foreground">
+                          {filtered.length ? t("outline.filter.results", { count: filtered.length }) : t("outline.filter.none")}
+                          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 [@media(pointer:coarse)]:h-11" onClick={() => { setQuery(""); setStart(0); }}><X className="h-3.5 w-3.5" aria-hidden="true" />{t("outline.filter.clear")}</Button>
+                        </p>
+                      )}
+                    </div>
+                    <SelectionBar
+                      selected={selected.size}
+                      shown={visible.length}
+                      busy={busy || consolidating}
+                      onSelectShown={() => setSelected(new Set(visible.map((entry) => entry.number)))}
+                      onClear={() => setSelected(new Set())}
+                      onApprove={() => setBatch({ action: "approve", numbers: [...selected].sort((left, right) => left - right) })}
+                      onReopen={() => setBatch({ action: "reopen", numbers: [...selected].sort((left, right) => left - right) })}
+                      {...(selected.size ? { autopilotHref: `${autopilotSettingsHref(bookId)}?units=${[...selected].sort((left, right) => left - right).join(",")}&phases=design#autopilot-selective` } : {})}
+                    />
+                    {units.unreadableLedgers.design && <Alert variant="destructive"><AlertDescription>{t("environments.consolidation.unreadable", { level: "design", problem: units.unreadableLedgers.design })}</AlertDescription></Alert>}
+                    {consolidationError && <Alert variant="destructive"><AlertDescription>{consolidationError}</AlertDescription></Alert>}
+                    {consolidationResults && <ConsolidationOutcomes ref={resultsRef} rows={consolidationResults} {...(structure?.language ? { language: structure.language } : {})} className="rounded-2xl bg-card shadow-sm" />}
+                    {stateFilter !== "all" && filtered.length === 0 && <p className="text-sm text-muted-foreground">{t("environments.consolidation.filterNone")}</p>}
+                    {gaps.length > 0 && !query && <p className="text-xs text-muted-foreground">{t("outline.gaps", { ranges: gapText })}</p>}
+                    {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
+                    <ol className="space-y-3">
+                      {visible.map((entry) => {
+                        const draft = drafts.get(entry.number);
+                        const dirty = draftChanged(draft, entry);
+                        return (
+                          <li key={entry.path}>
+                            <OutlineEntryCard
+                              bookId={bookId}
+                              entry={entry}
+                              draft={draft}
+                              dirty={dirty}
+                              status={statuses.get(entry.number)!}
+                              change={changeLabels.get(entry.number)}
+                              ghostwriters={ghostwriters}
+                              first={entries[0]?.number === entry.number}
+                              last={entries[entries.length - 1]?.number === entry.number}
+                              busy={busy || consolidating}
+                              renderBody={renderBody}
+                              consolidation={designStates.get(entry.number)}
+                              approvalBlocked={waiting.has(entry.number) ? "drafts" : dirty ? "unsaved" : undefined}
+                              draftsHref={studioResultHref(bookId)}
+                              notice={entryNotices.get(entry.number)}
+                              selected={selected.has(entry.number)}
+                              renderInstructions={renderInstructions}
+                              {...handlers}
+                            />
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
+                  </section>
+                </>
               )}
             </>
           )}
@@ -696,7 +768,7 @@ export function OutlinePage() {
             book={book}
             branch={branch}
             target={regenerating}
-            label={regenerating.kind === "book" ? t("outline.book.title") : `${t("outline.entry.heading", { number: regenerating.number })}${byNumber.get(regenerating.number)?.title ? ` — ${byNumber.get(regenerating.number)?.title}` : ""}`}
+            label={regenerating.kind === "book" ? t("outline.book.regenerateLabel") : `${t("outline.entry.heading", { number: regenerating.number })}${byNumber.get(regenerating.number)?.title ? ` — ${byNumber.get(regenerating.number)?.title}` : ""}`}
             consolidated={regenerating.kind === "entry" && designStates.get(regenerating.number)?.phase === "consolidated"}
             {...(structure?.language ? { language: structure.language } : {})}
           />
@@ -716,68 +788,65 @@ export function OutlinePage() {
           onApply={outlineApply.apply}
         />
       )}
+      <ApproveEntriesDialog
+        action={batch?.action ?? null}
+        entries={(batch?.numbers ?? []).map((number) => {
+          const state = designStates.get(number);
+          return { number, title: byNumber.get(number)?.title ?? "", again: Boolean(state && (state.phase === "consolidated" || state.flags.reopened)) };
+        })}
+        busy={consolidating}
+        {...(structure?.language ? { language: structure.language } : {})}
+        onCancel={() => setBatch(null)}
+        onConfirm={() => void confirmBatch()}
+        onCloseAutoFocus={(event) => {
+          // Once the batch is done, the focus goes to what happened to each entry.
+          if (!focusResults.current) return;
+          focusResults.current = false;
+          event.preventDefault();
+          resultsRef.current?.focus();
+        }}
+      />
       {descriptionDialogs}
     </div>
+    </DesignUnitsContext.Provider>
   );
 }
 
 /**
- * The consolidation of the Synopsis in batches (§5.2): the entries filtered by their state, a selection (the chapters shown, or one by one with their
- * boxes), consolidated or reopened in one commit; what happened to each chapter is listed after.
+ * The entries chosen by hand (§5.2): the chapters shown, or one by one with their boxes; approved or reopened together, each batch confirmed first, then
+ * listed with what happened to each. While nothing is chosen, the bar says how to choose instead of offering actions that would do nothing.
  */
-function ConsolidationBar({ filter, onFilter, consolidated, total, selected, busy, onSelectShown, onClear, onConsolidate, onReopen, autopilotHref }: {
-  filter: StateFilter;
-  onFilter: (filter: StateFilter) => void;
-  consolidated: number;
-  total: number;
+function SelectionBar({ selected, shown, busy, onSelectShown, onClear, onApprove, onReopen, autopilotHref }: {
   selected: number;
+  /** The entries on the screen, which «Select the entries shown» takes. */
+  shown: number;
   busy: boolean;
   onSelectShown: () => void;
   onClear: () => void;
-  onConsolidate: () => void;
+  onApprove: () => void;
   onReopen: () => void;
   /** «Work on chosen units» of the autopilot, with the selection (B04): its address, absent with nothing selected. */
   autopilotHref?: string;
 }) {
   const { t } = useTranslation();
+  const coarse = "[@media(pointer:coarse)]:min-h-11";
   return (
-    <div role="group" aria-label={t("environments.consolidation.barLabel")} className="flex flex-wrap items-end gap-2 rounded-2xl border border-layer bg-card p-3 shadow-sm">
-      <div className="space-y-1">
-        <Label htmlFor="outline-state-filter" className="text-xs">{t("environments.consolidation.filterLabel")}</Label>
-        <select id="outline-state-filter" value={filter} onChange={(event) => onFilter(event.target.value as StateFilter)} className="h-9 rounded-md border border-field bg-background px-2 text-sm">
-          {STATE_FILTERS.map((value) => <option key={value} value={value}>{t(`environments.consolidation.filter.${value}`)}</option>)}
-        </select>
-      </div>
-      <p className="min-w-[10rem] flex-1 self-center text-xs text-muted-foreground">{t("environments.consolidation.summary", { consolidated, total })}</p>
-      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-        <Button type="button" size="sm" variant="ghost" onClick={onSelectShown} disabled={busy}>{t("environments.consolidation.selectShown")}</Button>
-        {selected > 0 && <span className="text-xs font-medium">{t("environments.consolidation.selection", { count: selected })}</span>}
-        {selected > 0 && <Button type="button" size="sm" variant="ghost" onClick={onClear} disabled={busy}>{t("environments.consolidation.clear")}</Button>}
-        <Button type="button" size="sm" variant="outline" onClick={onConsolidate} disabled={busy || selected === 0}>{t("environments.consolidation.consolidateSelected")}</Button>
-        <Button type="button" size="sm" variant="outline" onClick={onReopen} disabled={busy || selected === 0}>{t("environments.consolidation.reopenSelected")}</Button>
-        {autopilotHref && <Button asChild size="sm" variant="outline"><Link to={autopilotHref} data-outline-action="autopilot-selection"><Rocket className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.autopilotSelected")}</Link></Button>}
-      </div>
+    <div role="group" aria-label={t("environments.consolidation.barLabel")} data-outline-selection={selected} className="flex flex-wrap items-center gap-2 rounded-2xl border border-layer bg-card p-3 shadow-sm">
+      <Button type="button" size="sm" variant="ghost" className={coarse} onClick={onSelectShown} disabled={busy || !shown}>{t("environments.consolidation.selectShown")}</Button>
+      {selected > 0 ? (
+        <>
+          <span className="text-xs font-medium" aria-live="polite">{t("environments.consolidation.selection", { count: selected })}</span>
+          <Button type="button" size="sm" variant="ghost" className={coarse} onClick={onClear} disabled={busy}><X className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.clear")}</Button>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+            <Button type="button" size="sm" className={coarse} onClick={onApprove} disabled={busy} data-outline-selection-action="approve"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.approveSelected")}</Button>
+            <Button type="button" size="sm" variant="outline" className={coarse} onClick={onReopen} disabled={busy} data-outline-selection-action="reopen"><RotateCcw className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.reopenSelected")}</Button>
+            {autopilotHref && <Button asChild size="sm" variant="outline" className={coarse}><Link to={autopilotHref} data-outline-action="autopilot-selection"><Rocket className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.autopilotSelected")}</Link></Button>}
+          </div>
+        </>
+      ) : (
+        <p className="min-w-[12rem] flex-1 text-xs text-muted-foreground" data-outline-selection-hint="">{t("environments.consolidation.selectFirst")}</p>
+      )}
     </div>
-  );
-}
-
-/** What a batch of consolidation did to each chapter, in the words of the page (the engine's detail, in English, beside it). */
-function ConsolidationResults({ rows }: { rows: readonly ConsolidationResultRow[] }) {
-  const { t } = useTranslation();
-  return (
-    <section data-consolidation-results aria-labelledby="outline-consolidation-results" aria-live="polite" className="space-y-1 rounded-2xl border border-layer bg-card p-3 text-sm shadow-sm">
-      <h3 id="outline-consolidation-results" className="text-sm font-semibold">{t("environments.consolidation.resultsTitle")}</h3>
-      <ul className="space-y-0.5">
-        {rows.map((row) => (
-          <li key={row.outcome.ref} data-consolidation-outcome={row.outcome.outcome}>
-            <span>{row.number !== undefined ? `${t("environments.hub.chapter", { number: row.number })} — ${row.title}` : row.outcome.label ?? row.outcome.ref}</span>
-            {": "}
-            {row.outcome.outcome === "skipped" ? t(`environments.consolidation.outcome.skipped.${row.outcome.reason ?? "already"}`) : t(`environments.consolidation.outcome.${row.outcome.outcome}`)}
-            {row.outcome.outcome === "skipped" && row.outcome.reason === "held" && row.outcome.detail ? <span className="text-muted-foreground"> ({row.outcome.detail})</span> : null}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -826,6 +895,8 @@ function OutlineWorkflowNotice({ tab, bookId, running, step, described, planned 
   planned: boolean;
 }) {
   const { t } = useTranslation();
+  // The Bible, the network and the memory say what they are in their own introduction: there the notice is only the way to follow the autopilot while it writes.
+  if (!running && (tab === "bible" || tab === "network" || tab === "memory")) return null;
   const call = running || tab !== "synopsis" ? null : planningCallOf({ described, planned });
   // The texts of a call that asks for a run say why it is the next step; the Studio's are the Synopsis' own.
   const asks = call === "book-overview" ? "describe" : call === "synopsis" ? "draft" : null;

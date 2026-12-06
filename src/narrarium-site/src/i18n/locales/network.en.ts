@@ -7,6 +7,9 @@ const networkEn = {
       done: "Every chapter and scene has its stable id: links survive renaming and reordering.",
       partly: "Some files were left as they are: {{problems}}",
       conflict: "The book changed meanwhile: nothing was written. Try again.",
+      confirm: "Add a stable id to {{chapters}} chapters and {{scenes}} scenes? Only the key «uid» is added to their files, in one commit: no text changes.",
+      confirmYes: "Yes, add them",
+      confirmNo: "Not now",
     },
     title: "Network",
     intro: "The threads, arcs, knowledge and causes of the book as one structure, the narrative graph, read from its files. Every view below comes from it; nothing is saved except what you change.",
@@ -453,6 +456,7 @@ const networkEn = {
         submit: "Add the thread",
         added: "«{{thread}}» is added: open it to give it its points.",
         invalid: "The thread cannot be written:",
+        missing: "Write the title of the thread first.",
       },
     },
     chapter: {

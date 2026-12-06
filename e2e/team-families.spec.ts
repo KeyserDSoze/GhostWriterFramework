@@ -141,6 +141,8 @@ test("the Provocateurs and the Guardians: two sections, the old voice moved once
 
   // The run shows the two contributions apart, each with its family; the Guardian read the mandate the author gave it.
   await page.reload({ waitUntil: "domcontentloaded" });
+  // An ended run is kept under «Ended runs», closed until the author opens it.
+  await runs.locator("[data-editorial-history] > summary").click({ timeout: 30_000 });
   const item = runs.locator(`[data-editorial-run='${run.config.runId}']`);
   await expect(item).toBeVisible({ timeout: 30_000 });
   await item.getByRole("button", { name: /^Details/ }).click();

@@ -32,7 +32,7 @@ vi.mock("@/autopilot/browserStore", async (importOriginal) => {
 
 import i18n from "@/i18n";
 import "@/i18n/editorial";
-import EditorialRunsSection from "@/components/editorial/EditorialRunsSection";
+import { EditorialRunsStudio } from "./helpers/editorialRuns";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -57,7 +57,7 @@ async function readStatus(book: LocalFirstBook): Promise<unknown> {
 }
 
 function show(book: LocalFirstBook) {
-  render(<MemoryRouter><EditorialRunsSection book={book.book} branch={book.branch} entries={[]} chapters={[]} language="en" /></MemoryRouter>);
+  render(<MemoryRouter><EditorialRunsStudio book={book.book} branch={book.branch} entries={[]} chapters={[]} language="en" /></MemoryRouter>);
 }
 
 const runItem = () => document.querySelector<HTMLElement>(`[data-editorial-run="${RUN}"]`);

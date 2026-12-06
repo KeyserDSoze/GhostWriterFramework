@@ -1386,19 +1386,25 @@ export class BrowserAutopilotRuntime {
   }
 
   /**
-   * «Resolve the proposals»: the Director, or the Director and the Brainstormer, decide the drafts of the Synopsis that wait for a choice, with the checks of the author's own choice
-   * (see `resolveSynopsisDrafts`); with `rest` the ones to come are decided the same way. It answers once the work is under way: where it is, and what happened to each draft, is the
-   * job of the book (`useProposalsResolution`), and the book is held for as long as it goes on, so that nothing else is started on it meanwhile. A book of this browser is resolved
-   * by the engine's own session over the working copy; a book of the personal server, by the server, which is followed until it is over. Refused (and nothing is started) while the
-   * autopilot works: `ProposalsResolveError` for the server, `AutopilotBusyError` here; and by a server that does not have the route (`ProposalsResolveError`, `server-old`).
+   * «Resolve the proposals»: the Director, or the Director and the Brainstormer, decide the drafts of the Synopsis that wait for a choice — all of them, or the ones `candidateIds`
+   * names (the Studio's selection) —, with the checks of the author's own choice; of the drafts of one entry only the newest is judged and the older ones are set aside (see
+   * `resolveSynopsisDrafts`); with `rest` the ones to come are decided the same way (a policy of the whole book: never with `candidateIds`). It answers once the work is under way:
+   * where it is, and what happened to each draft, is the job of the book (`useProposalsResolution`, `requested` saying how many drafts were named), and the book is held for as long
+   * as it goes on, so that nothing else is started on it meanwhile. A book of this browser is resolved by the engine's own session over the working copy; a book of the personal
+   * server, by the server, which is followed until it is over. Refused (and nothing is started) while the autopilot works: `ProposalsResolveError` for the server,
+   * `AutopilotBusyError` here; and by a server older than this release (`ProposalsResolveError`, `server-old`): it would compare every draft of an entry, one by one, and does not
+   * know a selection — it is never asked.
    */
   async resolveProposals(bookId: string, request: ResolveProposalsRequest): Promise<void> {
     const book = findBook(bookId);
-    const input: ResolveProposalsRequest = { by: request.by, adoptMode: request.adoptMode ?? "review", ...(request.rest ? { rest: true } : {}) };
+    if (request.rest && request.candidateIds) throw new TypeError("«The next ones the same way» (rest) is a policy of the whole book: it cannot come with a selection of drafts (candidateIds).");
+    const candidateIds = request.candidateIds ? [...new Set(request.candidateIds)] : undefined;
+    const input: ResolveProposalsRequest = { by: request.by, adoptMode: request.adoptMode ?? "review", ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}) };
     const jobs = useProposalsResolution.getState();
     if (autopilotHostOf(book) === "server") {
       return this.holdForResolution(bookId, async (started) => {
-        const { client } = await this.requireServer();
+        const { client, info } = await this.requireServer();
+        if (serverNeedsUpdate(info)) throw new ProposalsResolveError("server-old");
         let status: ResolveProposalsStatus;
         try {
           status = await client.resolveProposals(book.id, input);
@@ -1421,7 +1427,7 @@ export class BrowserAutopilotRuntime {
       const startedAtDate = new Date();
       const jobId = `resolve_${startedAtDate.getTime()}`;
       this.resolutions.set(book.id, controller);
-      jobs.set(bookId, { state: "running", host: "browser", jobId, by: input.by, adoptMode: input.adoptMode, ...(input.rest ? { rest: true } : {}), startedAt: startedAtDate.toISOString(), active: 0, queued: 0, completed: 0 });
+      jobs.set(bookId, { state: "running", host: "browser", jobId, by: input.by, adoptMode: input.adoptMode, ...(input.rest ? { rest: true } : {}), ...(candidateIds ? { requested: candidateIds.length } : {}), startedAt: startedAtDate.toISOString(), active: 0, queued: 0, completed: 0 });
       started();
       try {
         const result = await session.resolveProposals({

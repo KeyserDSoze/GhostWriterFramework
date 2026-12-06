@@ -212,7 +212,15 @@ describe("Apply to the book", () => {
     expect(progress).toHaveTextContent(t("outline.changes.campaign.current", { number: 1 }));
     expect(within(changes()).queryByRole("button", { name: t("outline.changes.applyOpen") }), "one campaign at a time").toBeNull();
     expect(changes().querySelector('[data-outline-change="3"]')).toHaveTextContent(t("outline.changes.held.applying"));
+    // Leaving the waiting chapters for later is asked once more, with the chapters named; «No» changes nothing.
     fireEvent.click(within(progress).getByRole("button", { name: t("outline.changes.campaign.cancel") }));
+    let confirm = within(progress).getByRole("group", { name: t("outline.changes.campaign.confirm", { count: 1, numbers: ["3"] }) });
+    expect(document.activeElement).toBe(within(confirm).getByRole("button", { name: t("outline.changes.campaign.confirmNo") }));
+    fireEvent.click(within(confirm).getByRole("button", { name: t("outline.changes.campaign.confirmNo") }));
+    expect(mocks.runtime.cancelRevisionCampaign).not.toHaveBeenCalled();
+    fireEvent.click(within(progress).getByRole("button", { name: t("outline.changes.campaign.cancel") }));
+    confirm = within(progress).getByRole("group", { name: t("outline.changes.campaign.confirm", { count: 1, numbers: ["3"] }) });
+    fireEvent.click(within(confirm).getByRole("button", { name: t("outline.changes.campaign.confirmYes") }));
     await waitFor(() => expect(mocks.runtime.cancelRevisionCampaign).toHaveBeenCalledWith("book-1"));
   });
 

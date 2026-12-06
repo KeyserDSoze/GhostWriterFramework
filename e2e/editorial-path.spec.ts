@@ -187,15 +187,27 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   // The list says how the run ended and that nothing was applied; the drafts wait beside the active entries.
   await page.reload({ waitUntil: "domcontentloaded" });
   const synopsisRun = runs.locator(`[data-editorial-run='${synopsis.config.runId}']`);
+  // A run that ended is kept under «Ended runs», closed until the author opens it; the line of the runs counts it.
+  await expect(runs.locator("[data-editorial-summary]")).toHaveText("1 run", { timeout: 30_000 });
+  await expect(runs.locator("[data-editorial-nothing-waits]")).toHaveText("No run needs attention: every run has ended.");
+  const endedRuns = runs.locator("[data-editorial-history]");
+  await expect(endedRuns.locator("summary")).toHaveText("Ended runs (1)");
+  await expect(synopsisRun).toBeHidden();
+  await endedRuns.locator("summary").click();
+  await expect(synopsisRun).toBeVisible();
   await expect(synopsisRun).toHaveAttribute("data-status", "completed_proposed", { timeout: 30_000 });
   await expect(synopsisRun.locator("[data-editorial-status]")).toHaveText("Done: a version is proposed");
   await expect(synopsisRun).toContainText("Rounds: 1 of 1");
   await expect(synopsisRun.locator("[data-editorial-not-applied]")).toHaveText("Not applied to the book: the drafts wait for you.");
   await expect(synopsisRun.locator("[data-editorial-drafts]")).toHaveAttribute("href", "#studio-drafts");
+  // What waits is said once, at the top of the Studio, with the one «New editorial run».
+  const overview = page.locator("[data-studio-overview]");
+  await expect(overview.locator("[data-studio-status='pending']")).toContainText("To decide: 3 chapters (3 drafts)", { timeout: 30_000 });
+  await expect(page.locator("[data-editorial-new]")).toHaveCount(1);
   const studioDrafts = page.locator("#studio-drafts");
-  await expect(studioDrafts.locator("[data-pending-synopsis]")).toContainText("3 Synopsis chapters to decide · 3 drafts.", { timeout: 30_000 });
   const drafts = studioDrafts.locator("[data-synopsis-drafts]");
-  await expect(drafts.locator("[data-show-drafts]")).toBeChecked();
+  await expect(drafts.locator("[data-drafts-view='pending']")).toHaveAttribute("aria-pressed", "true");
+  await expect(drafts.locator("[data-drafts-view='pending']")).toContainText("3");
   await expect(drafts.getByRole("heading", { name: "Drafts of the Synopsis" })).toBeVisible();
   const cardsOf = (chapter: number) => drafts.locator(`[data-drafts-group='${chapter}'] [data-draft-candidate]`);
   // The proposals of a chapter: never the version a use replaced, which is kept beside the new one as a draft of its own.
@@ -214,11 +226,18 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   await proposalsOf(1).locator("[data-draft-action='use']").click();
   await expect(proposalsOf(1)).toHaveAttribute("data-draft-state", "applied", { timeout: 30_000 });
   await expect(drafts.locator("[data-drafts-group='1'] [data-active-only]")).toContainText(PLAN(1));
-  await drafts.locator("[data-show-previous]").check();
+  // The entry the draft replaced is kept as a draft of its own, in the view «Previous versions», beside the entry now in use.
+  const previousView = drafts.locator("[data-drafts-view='previous']");
+  await expect(previousView).toContainText("1");
+  await previousView.click();
+  await expect(previousView).toHaveAttribute("aria-pressed", "true");
   const previousPair = drafts.locator("[data-drafts-group='1'] li[data-draft-origin='previous']");
   await expect(previousPair).toBeVisible();
   await expect(previousPair.locator("[data-version='active'] [data-version-text]")).toHaveText(PLAN(1));
   await expect(previousPair.locator("[data-version='draft'] [data-version-text]")).toHaveText(ENTRY(1));
+  await expect(drafts.locator("[data-drafts-group='2']"), "the view shows only the chapters that have a previous version").toHaveCount(0);
+  await drafts.locator("[data-drafts-view='pending']").click();
+  await expect(drafts.locator("[data-drafts-view='pending']")).toContainText("2");
   await cardsOf(2).locator("[data-draft-action='keep']").click();
   await expect(cardsOf(2)).toHaveAttribute("data-draft-state", "kept_current", { timeout: 30_000 });
   await expect(cardsOf(3)).toHaveAttribute("data-draft-state", "pending");

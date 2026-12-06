@@ -10,7 +10,7 @@ vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.r
 
 import i18n from "@/i18n";
 import "@/i18n/editorial";
-import EditorialRunsSection from "@/components/editorial/EditorialRunsSection";
+import { EditorialRunsStudio } from "./helpers/editorialRuns";
 import { EDITORIAL_LINK_OBJECTIVE_MAX, editorialRunHref, readEditorialLink } from "@/editorial/links";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { useAutopilotStore } from "@/autopilot/store";
@@ -34,7 +34,7 @@ function showAt(book: LocalFirstBook, url: string) {
   render(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
-        <Route path="/app/books/:bookId/planning/studio" element={<><EditorialRunsSection book={book.book} branch={book.branch} entries={[]} chapters={CHAPTERS} language="en" /><Where /></>} />
+        <Route path="/app/books/:bookId/planning/studio" element={<><EditorialRunsStudio book={book.book} branch={book.branch} entries={[]} chapters={CHAPTERS} language="en" /><Where /></>} />
       </Routes>
     </MemoryRouter>,
   );

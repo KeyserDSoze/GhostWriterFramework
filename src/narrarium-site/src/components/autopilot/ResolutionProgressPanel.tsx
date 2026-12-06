@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, Check, ChevronRight, Circle, GitMerge, Loader2 } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, Circle, CircleStop, GitMerge, Loader2 } from "lucide-react";
 import type { AiCallRecord, ResolveProposalRow, ResolveProposalsStatus } from "narrarium-engine";
 import { useCallsSource } from "@/autopilot/calls/sourceHook";
-import { resolutionNeedsAuthor, targetText } from "@/autopilot/proposalsResolution";
+import { resolutionJobProgress, resolutionNeedsAuthor, resolutionOutcomeCounts, targetText } from "@/autopilot/proposalsResolution";
+import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { Button } from "@/components/ui/button";
 import { scrollBehavior } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { ProgressBar } from "@/components/autopilot/band/parts";
+import { HostChip, ProgressBar } from "@/components/autopilot/band/parts";
 
 const OUTCOME_ICON = { used: Check, kept: Check, merged: GitMerge, left: Circle, failed: AlertCircle };
-
-function countOf(job: ResolveProposalsStatus, key: "used" | "kept" | "merged" | "left"): number {
-  return job.counts?.[key] ?? job.rows?.filter((row) => row.outcome === key).length ?? 0;
-}
 
 function elapsed(job: ResolveProposalsStatus, now: number): string {
   const start = job.startedAt ? Date.parse(job.startedAt) : now;
@@ -79,12 +76,20 @@ interface ResolutionProgressProps {
   /** A shared Studio controller owns Follow live when supplied. */
   followLive?: boolean;
   onFollowLiveChange?: (follow: boolean) => void;
+  /**
+   * The job's summary (`ResolutionJobSummary`) is shown next to the panel, as in the dialog: the panel leaves out what it says — the title, where it runs, the line of the
+   * draft it is on, the progress bar, the older drafts set aside and the way to stop it — and keeps the drafts, their outcomes and the calls.
+   */
+  summarized?: boolean;
 }
 
 /** The live operation is deliberately separate from the autopilot run. */
-export function ResolutionProgressPanel({ bookId, job, navigate = false, compact = false, onNavigate, deciding = false, onDecideAnyway, onGoNext, decisionBusy = false, followLive, onFollowLiveChange }: ResolutionProgressProps) {
+export function ResolutionProgressPanel({ bookId, job, navigate = false, compact = false, onNavigate, deciding = false, onDecideAnyway, onGoNext, decisionBusy = false, followLive, onFollowLiveChange, summarized = false }: ResolutionProgressProps) {
   const { t } = useTranslation();
   const source = useCallsSource(bookId);
+  const { commands } = useAutopilotActions(bookId);
+  const [stopping, setStopping] = useState(false);
+  const stopHintId = useId();
   const [now, setNow] = useState(() => Date.now());
   const [localFollow, setLocalFollow] = useState(false);
   const follow = followLive ?? localFollow;
@@ -163,22 +168,56 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
   }, []);
 
   const usage = useMemo(() => job.usage ?? job.result?.usage, [job.usage, job.result?.usage]);
+  const running = job.state === "running";
+  useEffect(() => {
+    if (!running) setStopping(false);
+  }, [running]);
+  const stop = async () => {
+    // Still a button while it stops (`aria-disabled`): the focus stays where the author put it.
+    if (stopping) return;
+    setStopping(true);
+    if (!(await commands.cancelResolveProposals())) setStopping(false);
+  };
+  const counts = resolutionOutcomeCounts(job);
+  const progress = resolutionJobProgress(job);
+  const superseded = job.result?.superseded?.length ?? 0;
   return (
     <section data-resolution-progress data-host={job.host ?? ""} aria-label={t("autopilot.resolve.live.label")} className={cn("space-y-3", compact ? "text-xs" : "rounded-xl border border-layer bg-card p-3 text-xs shadow-sm")}>
       <header className="space-y-1">
-        <h2 className="text-sm font-semibold">{t("autopilot.resolve.live.title")}</h2>
-        <p className="text-muted-foreground">{t("autopilot.resolve.live.operation", { host: job.host ?? "browser" })} · {t("autopilot.resolve.live.elapsed", { value: elapsed(job, now) })}</p>
+        {!summarized && (
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 space-y-1">
+              <h2 className="text-sm font-semibold">{t("autopilot.resolve.live.title")}</h2>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                <span className="inline-flex min-w-0 items-center gap-1" data-resolution-host={job.host === "server" ? "server" : "browser"}>
+                  <span className="sr-only">{t("autopilot.resolve.job.where")}</span>
+                  <HostChip host={job.host === "server" ? "server" : "browser"} />
+                </span>
+                <span>{t("autopilot.resolve.live.elapsed", { value: elapsed(job, now) })}</span>
+              </p>
+            </div>
+            {running && (
+              <Button type="button" size="sm" variant="outline" className={cn("[@media(pointer:coarse)]:h-11", stopping && "opacity-60")} aria-disabled={stopping || undefined} aria-describedby={stopHintId} data-resolution-stop onClick={() => void stop()}>
+                {stopping ? <Loader2 className="motion-safe:animate-spin" aria-hidden="true" /> : <CircleStop aria-hidden="true" />}
+                {stopping ? t("autopilot.resolve.job.stopping") : t("autopilot.resolve.job.stop")}
+              </Button>
+            )}
+          </div>
+        )}
+        {running && !summarized && <p id={stopHintId} className="text-muted-foreground">{t("autopilot.resolve.job.stopHint")}</p>}
         <p className="text-muted-foreground">{t("autopilot.resolve.live.summary", { active: job.active ?? 0, queued: job.queued ?? rows.filter((row) => row.state === "waiting").length, completed: job.completed ?? 0, errors: job.counts?.errors ?? 0 })}</p>
+        {job.requested !== undefined && <p className="text-muted-foreground" data-resolution-requested={job.requested}>{t("autopilot.resolve.job.requested", { count: job.requested })}</p>}
+        {superseded > 0 && !summarized && <p className="text-muted-foreground" data-resolution-superseded={superseded}>{t("autopilot.resolve.job.superseded", { count: superseded })}</p>}
         <p data-resolution-state={phase} className="font-medium">{t(`autopilot.resolve.live.phase.${phase === "ready-next" ? "readyNext" : phase}`)}</p>
         {(queuedTarget || next) && <p data-resolution-queued-next="" className="text-muted-foreground">{t("autopilot.resolve.live.queuedNext", { target: targetText((queuedTarget ?? next!).target, t) })}</p>}
       </header>
-      {job.state === "running" && (
+      {running && !summarized && (
         <div role="status" aria-live="polite" className="flex items-center gap-2 font-medium">
           <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
-          <span>{job.progress ? t("autopilot.resolve.dialog.progress", { index: job.progress.index, total: job.progress.total }) : t("autopilot.resolve.dialog.progressWaiting")}</span>
+          <span>{stopping ? t("autopilot.resolve.job.stopping") : progress.index && progress.total ? progress.current ? t("autopilot.resolve.job.workingOn", { index: progress.index, total: progress.total, target: targetText(progress.current.target, t) }) : t("autopilot.resolve.job.working", { index: progress.index, total: progress.total }) : t("autopilot.resolve.job.starting")}</span>
         </div>
       )}
-      {job.progress && <ProgressBar label={t("autopilot.resolve.dialog.progressLabel")} now={job.progress.index} max={job.progress.total} valueText={t("autopilot.resolve.dialog.progress", { index: job.progress.index, total: job.progress.total })} />}
+      {progress.total > 0 && !summarized && <ProgressBar label={t("autopilot.resolve.job.progressLabel")} now={progress.done} max={progress.total} valueText={t("autopilot.resolve.job.progressValue", { done: progress.done, total: progress.total })} />}
       {navigate && (
         <label className="flex min-h-11 cursor-pointer items-center gap-2 py-2 font-medium [@media(pointer:fine)]:min-h-6 [@media(pointer:fine)]:py-0">
           <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} className="h-4 w-4" />
@@ -204,7 +243,7 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
           </li>;
         })}
       </ul>
-      <p className="rounded-md bg-muted px-2 py-1.5 text-muted-foreground">{t("autopilot.resolve.live.outcomes", { used: countOf(job, "used"), kept: countOf(job, "kept"), merged: countOf(job, "merged"), left: countOf(job, "left"), done: summary })}</p>
+      <p className="rounded-md bg-muted px-2 py-1.5 text-muted-foreground">{t("autopilot.resolve.live.outcomes", { ...counts, done: summary })}</p>
       <p className="text-muted-foreground">{t("autopilot.resolve.live.usage", { calls: usage?.calls ?? 0, tokens: usage?.tokens ?? 0, cost: usage?.cost?.toFixed(4) ?? "—" })}</p>
       {calls.length > 0 && <section aria-label={t("autopilot.resolve.live.calls")} className="space-y-1"><h3 className="font-semibold">{t("autopilot.resolve.live.calls")}</h3><ol className="space-y-1">{calls.map((call) => <CallTrace key={call.callId} call={call} bookId={bookId} />)}</ol></section>}
     </section>

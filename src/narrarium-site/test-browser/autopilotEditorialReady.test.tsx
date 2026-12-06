@@ -14,6 +14,7 @@ vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.to
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { EditorialReadyCard } from "@/components/autopilot/EditorialReadyCard";
+import { ResolutionJobCard } from "@/components/autopilot/ResolutionJobSummary";
 import { AutopilotPage } from "@/pages/AutopilotPage";
 import { editorialReady, ProposalsResolveError, useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { useAutopilotStore } from "@/autopilot/store";
@@ -21,7 +22,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { accessibilityProblems } from "./helpers/a11y";
 import { polyfillRadix } from "./helpers/radix";
-import { T0, makeRuntime, seedBar, t } from "./helpers/quickCommands";
+import { LOCAL_BOOK, T0, makeRuntime, seedBar, t } from "./helpers/quickCommands";
 
 // The card of an autopilot that stopped on purpose because its editorial runs are over: which rounds ended and how, what happens now (look, decide, the autopilot stays stopped), the
 // Studio as the main action, and the two ways to ask the Director (or the Director and the Brainstormer) to think about the proposals instead.
@@ -39,13 +40,15 @@ const DRAFTS: NonNullable<ResolveProposalsStatus["result"]> = {
     { id: "cand-3", target: "book", outcome: "merged", detail: "The Director and the Brainstormer made a version from both, and the Director adopted it." },
     { id: "cand-4", target: "chapter 2", outcome: "left", detail: "Using it would contradict a locked decision: Elio never dies.", rationale: "It kills Elio." },
   ],
+  superseded: [],
   problems: [],
   usage: { calls: 6, cost: 0.012 },
 };
 
-function seedReady(patch: { status?: "paused" | "running" | "completed" | "waiting-author"; editorial?: AutopilotEditorial | null; running?: boolean; message?: string | null; operation?: { kind: string; since: string } } = {}) {
+function seedReady(patch: { status?: "paused" | "running" | "completed" | "waiting-author"; editorial?: AutopilotEditorial | null; running?: boolean; message?: string | null; operation?: { kind: string; since: string }; host?: "server" } = {}) {
   const editorial = patch.editorial === undefined ? READY : patch.editorial;
   return seedBar({
+    ...(patch.host ? { book: { ...LOCAL_BOOK, autopilotHost: patch.host } } : {}),
     status: patch.status ?? "paused",
     running: patch.running ?? false,
     ...(patch.operation ? { operation: patch.operation } : {}),
@@ -58,15 +61,17 @@ function setJob(job: ResolveProposalsStatus | null) {
 }
 
 const card = () => screen.getByRole("region", { name: t("autopilot.roundDone.card.title") });
+const jobCard = () => document.querySelector<HTMLElement>("[data-resolution-job]")!;
 const studioLink = () => within(card()).getByRole("link", { name: t("autopilot.roundDone.studio") });
 const byDirector = () => within(card()).getByRole("button", { name: t("autopilot.resolve.byDirector") });
 const byBoth = () => within(card()).getByRole("button", { name: t("autopilot.resolve.byDirectorBrainstormer") });
 
+/** The two cards as the alerts of the Autopilot page have them: the job of the Director (when there is one), then the card of the round that ended. */
 function show() {
   return render(
     <MemoryRouter initialEntries={["/app/books/book-1/autopilot"]}>
       <Routes>
-        <Route path="/app/books/:bookId/autopilot" element={<EditorialReadyCard bookId="book-1" />} />
+        <Route path="/app/books/:bookId/autopilot" element={<><ResolutionJobCard bookId="book-1" /><EditorialReadyCard bookId="book-1" /></>} />
         <Route path="/app/books/:bookId/planning/studio" element={<p>The Studio page</p>} />
         <Route path="/app/settings/server" element={<p>The server settings</p>} />
       </Routes>
@@ -270,10 +275,24 @@ describe("when the card is there", () => {
     expect(within(within(card()).getByRole("list", { name: "I giri finiti" })).getAllByRole("listitem")[6]).toHaveTextContent("e un altro giro");
   });
 
-  it("asks the runtime, when it appears, what the server's job is (a job that goes on, or one that ended while the page was away)", async () => {
+  it("asks the runtime, when the page appears, what the server's job is (a job that goes on, or one that ended while the page was away), whatever the autopilot does", async () => {
     seedReady();
     show();
     await waitFor(() => expect(mocks.runtime.readProposalsResolution).toHaveBeenCalledWith("book-1"));
+    cleanup();
+    mocks.runtime.readProposalsResolution.mockClear();
+    seedReady({ status: "running", running: true });
+    show();
+    await waitFor(() => expect(mocks.runtime.readProposalsResolution).toHaveBeenCalledWith("book-1"));
+  });
+
+  it("does not say the job itself: where it is, and the way to stop it, are the job's card", () => {
+    seedReady();
+    show();
+    setJob({ state: "running", host: "server", by: "director", startedAt: T0, progress: { index: 1, total: 3 } });
+    expect(within(card()).queryByRole("status")).toBeNull();
+    expect(within(card()).queryByRole("button", { name: t("autopilot.resolve.job.stop") })).toBeNull();
+    expect(within(jobCard()).getByRole("button", { name: t("autopilot.resolve.job.stop") })).toBeInTheDocument();
   });
 });
 
@@ -297,6 +316,25 @@ describe("on the page of the autopilot", () => {
     page();
     expect(screen.queryByRole("region", { name: t("autopilot.roundDone.card.title") })).not.toBeInTheDocument();
     expect(document.querySelector("[data-autopilot-band] [data-band-message]")).toHaveTextContent("Paused after chapter 2.");
+  });
+
+  it("has the card of the Director's job among the alerts whenever the book has one, whatever the autopilot does: where it runs in words, how far, and Stop", async () => {
+    seedReady({ editorial: null, message: "Paused after chapter 2." });
+    page();
+    expect(document.querySelector("[data-resolution-job]")).toBeNull();
+    setJob({ state: "running", host: "server", by: "director", adoptMode: "review", startedAt: T0, progress: { index: 2, total: 37 }, completed: 1, current: { id: "cand-2", target: "chapter 2", step: "comparing" }, result: { drafts: [], superseded: ["cand-1"], problems: [], usage: { calls: 1 } } });
+    const job = jobCard();
+    expect(job.closest("[data-autopilot-alerts]")).not.toBeNull();
+    expect(screen.queryByRole("region", { name: t("autopilot.roundDone.card.title") }), "the round is not over: only the job is there").not.toBeInTheDocument();
+    const summary = within(job).getByRole("region", { name: t("autopilot.resolve.job.title") });
+    expect(summary.querySelector("[data-resolution-host]")).toHaveTextContent(t("autopilot.host.server"));
+    expect(within(summary).getByRole("status")).toHaveTextContent(t("autopilot.resolve.job.workingOn", { index: 2, total: 37, target: t("autopilot.resolve.target.chapter", { number: 2 }) }));
+    expect(within(summary).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1 of 37");
+    expect(summary).toHaveTextContent(t("autopilot.resolve.job.superseded", { count: 1 }));
+    fireEvent.click(within(summary).getByRole("button", { name: t("autopilot.resolve.job.stop") }));
+    await waitFor(() => expect(mocks.runtime.cancelProposalsResolution).toHaveBeenCalledWith("book-1"));
+    expect(within(job).getByRole("link", { name: t("autopilot.resolve.job.studio") })).toHaveAttribute("href", STUDIO);
+    expect(accessibilityProblems(job)).toEqual([]);
   });
 });
 
@@ -353,20 +391,48 @@ describe("the dialog", () => {
     await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director-brainstormer", adoptMode: "preapproved", rest: true }));
   });
 
-  it("says which proposal the Director is on, as a status and a progress bar, and can be cancelled while it goes on", async () => {
+  it("before it starts says where it will run — this browser, to keep open, or the personal server — and that of a chapter's drafts only the newest is judged", async () => {
+    seedReady();
+    show();
+    let shown = await openDialog();
+    const where = shown.querySelector<HTMLElement>("[data-resolve-where]")!;
+    expect(where).toHaveAttribute("data-resolve-where", "browser");
+    expect(where).toHaveTextContent(`${t("autopilot.resolve.job.where")}${t("autopilot.host.browser")}`);
+    expect(where).toHaveTextContent(t("autopilot.resolve.dialog.whereBrowser"));
+    expect(t("autopilot.resolve.dialog.whereBrowser")).toMatch(/keep this tab open/);
+    expect(within(shown).getByText(t("autopilot.resolve.dialog.newest"))).toBeInTheDocument();
+    expect(accessibilityProblems(shown)).toEqual([]);
+    fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.close") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    cleanup();
+    await i18n.changeLanguage("it");
+    seedReady({ host: "server" });
+    show();
+    shown = await openDialog(() => screen.getByRole("button", { name: "Risolvi con il Direttore" }));
+    expect(shown.querySelector("[data-resolve-where]")).toHaveTextContent("Dove gira:Server personale");
+    expect(shown.querySelector("[data-resolve-where]")).toHaveTextContent("puoi chiudere questa pagina");
+    expect(shown).toHaveTextContent("il Direttore giudica solo la più recente");
+  });
+
+  it("says where the job runs, which draft the Director is on, as a status and a progress bar, and stops it while it goes on", async () => {
     seedReady();
     show();
     const shown = await openDialog();
-    setJob({ state: "running", by: "director", adoptMode: "preapproved", startedAt: T0, progress: { index: 2, total: 5 } });
+    setJob({ state: "running", host: "browser", by: "director", adoptMode: "preapproved", startedAt: T0, progress: { index: 2, total: 5 } });
     const status = await within(shown).findByRole("status");
-    expect(status).toHaveTextContent(t("autopilot.resolve.dialog.progress", { index: 2, total: 5 }));
-    expect(within(card()).getByRole("status")).toHaveTextContent(t("autopilot.resolve.mode.preapprovedShort"));
-    expect(within(shown).getByRole("progressbar", { name: t("autopilot.resolve.dialog.progressLabel") })).toHaveAttribute("aria-valuenow", "2");
+    expect(status).toHaveTextContent(t("autopilot.resolve.job.working", { index: 2, total: 5 }));
+    const summary = within(shown).getByRole("region", { name: t("autopilot.resolve.job.title") });
+    expect(summary.querySelector("[data-resolution-host]")).toHaveTextContent(t("autopilot.host.browser"));
+    expect(summary).toHaveTextContent(t("autopilot.resolve.job.keepOpen"));
+    expect(summary).toHaveTextContent(t("autopilot.resolve.job.mode.preapproved"));
+    expect(within(shown).getByRole("progressbar", { name: t("autopilot.resolve.job.progressLabel") })).toHaveAttribute("aria-valuenow", "1");
     expect(within(shown).getByRole("progressbar")).toHaveAttribute("aria-valuemax", "5");
-    // The options are not offered while it goes on: it is not started twice.
+    // The options are not offered while it goes on: it is not started twice; and there is one way to stop it.
     expect(within(shown).queryByRole("button", { name: t("autopilot.resolve.dialog.start") })).not.toBeInTheDocument();
-    fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.cancel") }));
+    expect(within(shown).getAllByRole("button", { name: t("autopilot.resolve.job.stop") })).toHaveLength(1);
+    fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.job.stop") }));
     await waitFor(() => expect(mocks.runtime.cancelProposalsResolution).toHaveBeenCalledWith("book-1"));
+    expect(within(shown).getByRole("button", { name: t("autopilot.resolve.job.stopping") })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("does not trap the author on a long job: it is closed without stopping it, and shown again, as it is now, when it is opened", async () => {
@@ -378,14 +444,14 @@ describe("the dialog", () => {
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.close") }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(mocks.runtime.cancelProposalsResolution).not.toHaveBeenCalled();
-    // The card says it goes on, and where.
-    expect(within(card()).getByRole("status")).toHaveTextContent(t("autopilot.resolve.running", { index: 1, total: 4 }));
+    // The job's card says it goes on, and where.
+    expect(within(jobCard()).getByRole("status")).toHaveTextContent(t("autopilot.resolve.job.working", { index: 1, total: 4 }));
 
     setJob({ state: "running", by: "director", startedAt: T0, progress: { index: 3, total: 4 } });
     mocks.runtime.readProposalsResolution.mockClear();
-    fireEvent.click(within(card()).getByRole("button", { name: t("autopilot.resolve.show") }));
+    fireEvent.click(within(jobCard()).getByRole("button", { name: t("autopilot.resolve.job.details") }));
     shown = await screen.findByRole("dialog");
-    expect(within(shown).getByRole("status")).toHaveTextContent(t("autopilot.resolve.dialog.progress", { index: 3, total: 4 }));
+    expect(within(shown).getByRole("status")).toHaveTextContent(t("autopilot.resolve.job.working", { index: 3, total: 4 }));
     await waitFor(() => expect(mocks.runtime.readProposalsResolution).toHaveBeenCalledWith("book-1"));
   });
 
@@ -440,6 +506,7 @@ describe("the dialog", () => {
           { id: "e", target: "chapter 7", outcome: "left", detail: "Non risolta: Il fornitore non risponde." },
           { id: "f", target: "chapter 8", outcome: "left", detail: "The Director and the Brainstormer made a version from both, but it was not adopted (it is stale): it waits for you." },
         ],
+        superseded: [],
         problems: ["outline/chapters/009.md: the front matter cannot be read."],
         usage: { calls: 3 },
       },
@@ -461,7 +528,7 @@ describe("the dialog", () => {
     show();
     const shown = await openDialog(() => screen.getByRole("button", { name: "Risolvi con Direttore e Brainstormer" }));
     expect(shown).toHaveAccessibleName("Risolvi le bozze");
-    setJob({ state: "done", by: "director-brainstormer", startedAt: T0, finishedAt: T0, result: { drafts: [{ id: "a", target: "chapter 2", outcome: "left", detail: "The chapter is written and frozen: its entry changes only with your approval." }, { id: "b", target: "chapter 1", outcome: "used", detail: "The Director chose the draft and it is now the entry." }], problems: [], usage: { calls: 2 }, rest: { runs: 2 } } });
+    setJob({ state: "done", by: "director-brainstormer", startedAt: T0, finishedAt: T0, result: { drafts: [{ id: "a", target: "chapter 2", outcome: "left", detail: "The chapter is written and frozen: its entry changes only with your approval." }, { id: "b", target: "chapter 1", outcome: "used", detail: "The Director chose the draft and it is now the entry." }], superseded: [], problems: [], usage: { calls: 2 }, rest: { runs: 2 } } });
     const rows = within(await within(shown).findByRole("list", { name: "Cosa è successo a ogni proposta" })).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Capitolo 2");
     expect(rows[0]).toHaveTextContent("Lasciata a te");
@@ -475,7 +542,7 @@ describe("the dialog", () => {
     seedReady();
     show();
     const shown = await openDialog();
-    setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: { drafts: [], problems: [], usage: { calls: 0 } } });
+    setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: { drafts: [], superseded: [], problems: [], usage: { calls: 0 } } });
     expect(await within(shown).findByText(t("autopilot.resolve.dialog.none"))).toBeInTheDocument();
     setJob({ state: "cancelled", by: "director", startedAt: T0, finishedAt: T0 });
     expect(await within(shown).findByText(t("autopilot.resolve.dialog.cancelled"))).toBeInTheDocument();
@@ -512,15 +579,22 @@ describe("the dialog", () => {
     expect(within(again).getByRole("button", { name: t("autopilot.resolve.dialog.start") })).toBeInTheDocument();
   });
 
-  it("shows a job that ended while the dialog was closed on the card, to be opened", async () => {
+  it("shows a job that ended while the dialog was closed on the job's card, to be opened, or closed there", async () => {
     seedReady();
     show();
     setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: DRAFTS });
-    const line = within(card()).getByRole("status");
-    expect(line).toHaveTextContent(t("autopilot.resolve.finished"));
-    fireEvent.click(within(card()).getByRole("button", { name: t("autopilot.resolve.showResult") }));
+    const line = within(jobCard()).getByRole("status");
+    expect(line).toHaveTextContent(t("autopilot.resolve.job.finished", { done: 4, total: 4 }));
+    expect(jobCard().querySelector("[data-resolution-outcomes]")).toHaveTextContent(t("autopilot.resolve.job.outcomes", { used: 1, kept: 1, merged: 1, left: 1 }));
+    fireEvent.click(within(jobCard()).getByRole("button", { name: t("autopilot.resolve.job.details") }));
     const shown = await screen.findByRole("dialog");
     expect(within(shown).getByRole("list", { name: t("autopilot.resolve.dialog.resultList") })).toBeInTheDocument();
+    fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.close") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(document.querySelector("[data-resolution-job]"), "the author closed the result: it goes from the page").toBeNull();
+    setJob({ state: "cancelled", by: "director", startedAt: "2026-11-21T11:00:00.000Z", finishedAt: T0 });
+    fireEvent.click(within(jobCard()).getByRole("button", { name: t("autopilot.resolve.job.close") }));
+    expect(useProposalsResolution.getState().jobs["book-1"]).toBeUndefined();
   });
 
   it("says in words that the autopilot must be paused first when the engine refuses because it works, and that nothing started", async () => {

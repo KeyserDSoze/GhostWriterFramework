@@ -1,6 +1,9 @@
 /** Texts of the decisions, questions, timeline, guidelines, table of designs, checks and the lock on changes (see `@/i18n/bibleStudio`). */
 const bibleStudioEn = {
   bibleStudio: {
+    save: {
+      nothing: "Nothing to save yet: change a field first.",
+    },
     themes: {
       audience: "Audience",
       audienceHint: "Who the book is for: their age, what they read, what they expect from it.",
@@ -35,6 +38,7 @@ const bibleStudioEn = {
         avoidHint: "One per line. A change whose new text has one is held.",
         capture: "Add it open",
         captureLocked: "Add it and lock it",
+        missing: "Write the decision first.",
       },
       filterLabel: "Show",
       filter: { all: "All", locked: "Locked", open: "Open" },
@@ -49,6 +53,8 @@ const bibleStudioEn = {
       alsoDecision: "Also record the answer as a locked decision",
       askLabel: "The question",
       askSend: "Add the question",
+      askMissing: "Write the question first.",
+      answerMissing: "Write the answer first.",
       answeredWith: "Answer: {{answer}}",
       closed: "Question {{id}} is answered.",
     },

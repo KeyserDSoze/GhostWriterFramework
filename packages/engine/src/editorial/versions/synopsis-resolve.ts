@@ -1,25 +1,29 @@
 import type { AiRequest, AiResponse } from "../../ai/types.js";
-import type { BookStore } from "../../book/store.js";
+import type { BookFileChange, BookStore } from "../../book/store.js";
 import { isItalian } from "../../util/text.js";
 import { askDirectorChoice } from "../finalize.js";
 import { editorialRunInstructions } from "../instructions/operations.js";
+import type { DirectorVersionChoice } from "./director-choice.js";
 import { chooseSynopsisDraft, listSynopsisDrafts, synopsisDraftUnit, type SynopsisDraftChoiceResult, type SynopsisDraftView } from "./synopsis-choice.js";
 import { BatchedBookStore } from "./batched-book-store.js";
 import { mergeVersions } from "./merge.js";
-import { isPreviousVersion } from "./synopsis.js";
+import { EditorialVersionError, isPreviousVersion, setAsideChanges, synopsisCandidateTargetKey } from "./synopsis.js";
 
 /**
  * «Resolve the proposals»: what the author asks of the Director — or of the Director and the Brainstormer — for the drafts of the Synopsis that wait for a choice,
- * so that they think about it. For each draft still to choose:
+ * so that they think about it. For each entry (or the description of the book) with drafts still to choose, the Director judges only the NEWEST of them:
  *
  * - `director`: the Director compares the entry and the draft, blind, and recommends a choice (a real call); with `adoptMode: "preapproved"` a valid choice is applied
  *   with the same checks as the author's own, while `review` leaves it to the author;
  * - `director-brainstormer`: the same comparison; when the Director says that neither version is right as it is, the two make a new version from both (a creative
  *   merge: the Director instructs, the Brainstormer adds ideas, the Director validates). Only preapproval lets the Director adopt it, and only when valid, fresh and unlocked.
  *
+ * The drafts in scope are those named in `candidateIds`, or every proposal still to choose. Among them, the older drafts of an entry that has a newer one in scope are set
+ * aside (`superseded` in favour of the newest, by the author, who confirmed it when starting) before the Director is asked anything, in the same commit as the choices:
+ * an entry is never left with two drafts the Director compared one by one. A draft named alone is judged even when a newer one of its entry waits outside the scope.
  * The versions a use replaced (origin `previous`, see `isPreviousVersion`) are not proposals: the Director never resolves them on its own (they are decided only when named in `candidateIds`).
  * Nothing is applied that the author's own choice would have refused: a locked decision, a frozen chapter and a deletion stay for the author, and are said.
- * Every outcome is one entry of the result, in the order of the drafts, and a draft that fails does not stop the next.
+ * Every outcome is one entry of the result, in the order of the Synopsis (the description of the book, then the chapters), and a draft that fails does not stop the next.
  */
 
 export type SynopsisResolveBy = "director" | "director-brainstormer";
@@ -37,6 +41,8 @@ export interface SynopsisResolved {
   detail: string;
   /** The Director's reason, when there was a choice. */
   rationale?: string;
+  /** The Director's whole choice, whenever it was read (every outcome after the comparison): what a host shows as its recommendation, and lets the author apply. */
+  choice?: DirectorVersionChoice;
 }
 
 export interface SynopsisResolveRequest {
@@ -45,7 +51,10 @@ export interface SynopsisResolveRequest {
   adoptMode?: SynopsisResolveAdoptMode;
   /** `end` keeps one in-memory working copy and commits it once after the batch; default is the existing one-commit-per-choice behaviour. */
   publish?: "immediate" | "end";
-  /** Only these drafts (`cand-…`); none: every proposal still to choose (never a version a use replaced: those are resolved only when named here). */
+  /**
+   * Only these drafts (`cand-…`); none: every proposal still to choose (never a version a use replaced: those are resolved only when named here). Among the drafts named, only
+   * the newest of each entry is judged and the older ones are set aside.
+   */
   candidateIds?: readonly string[];
 }
 
@@ -101,6 +110,8 @@ export interface SynopsisResolveResult {
   /** Whether this resolution wrote a book commit (including a merged version left for review). */
   committed?: boolean;
   drafts: SynopsisResolved[];
+  /** The older drafts of an entry that were set aside (`superseded`) in favour of its newest one, which the Director judged instead: never compared on their own. */
+  superseded: string[];
   /** Whether the choices were published to where the book is kept; absent when nothing was decided or the book is not published. */
   publication?: SynopsisResolvePublication;
   /** What could not be read in the Synopsis' drafts (said, never silent). */
@@ -122,6 +133,56 @@ function entryText(entry: { title?: string; body?: string; design?: Record<strin
 
 const targetOf = (view: SynopsisDraftView): string => (view.candidate.target.kind === "book" ? "book" : `chapter ${view.candidate.target.number ?? "?"}`);
 
+/** The newer of two drafts first: the later `created_at`, then the greater id. */
+const newerFirst = (left: SynopsisDraftView, right: SynopsisDraftView): number => right.candidate.created_at.localeCompare(left.candidate.created_at) || right.candidate.id.localeCompare(left.candidate.id);
+
+/** Where an entry comes in the Synopsis: the description of the book first, then the chapters in order, then a new entry without a number. */
+const placeOf = (view: SynopsisDraftView): number => (view.candidate.target.kind === "book" ? 0 : view.candidate.target.number ?? Number.MAX_SAFE_INTEGER);
+
+/**
+ * The drafts in scope, one for each entry: the newest of each is judged (in the order of the Synopsis), the older ones are set aside in its favour. A draft whose entry
+ * cannot be told (a new entry with neither a number nor a uid) is an entry of its own.
+ */
+function newestOfEachEntry(views: readonly SynopsisDraftView[]): { judged: SynopsisDraftView[]; older: Array<{ view: SynopsisDraftView; newest: SynopsisDraftView }> } {
+  const groups = new Map<string, SynopsisDraftView[]>();
+  for (const view of views) {
+    const key = synopsisCandidateTargetKey(view.candidate.target);
+    const group = key === "chapter:?" ? `draft:${view.candidate.id}` : key;
+    groups.set(group, [...(groups.get(group) ?? []), view]);
+  }
+  const judged: SynopsisDraftView[] = [];
+  const older: Array<{ view: SynopsisDraftView; newest: SynopsisDraftView }> = [];
+  for (const group of groups.values()) {
+    const [newest, ...rest] = [...group].sort(newerFirst);
+    judged.push(newest);
+    older.push(...rest.map((view) => ({ view, newest })));
+  }
+  judged.sort((left, right) => placeOf(left) - placeOf(right) || -newerFirst(left, right));
+  return { judged, older };
+}
+
+/**
+ * Sets aside the older drafts of each entry in favour of its newest one, by the author (who confirmed it when starting), before the Director is asked anything: one commit
+ * of the store the resolution writes to (the batch, when it publishes at the end). Answers the drafts set aside, and why one could not be (said, never silent).
+ */
+async function setAsideOlder(store: BookStore, older: ReadonlyArray<{ view: SynopsisDraftView; newest: SynopsisDraftView }>, now: Date, say: (en: string, it: string) => string): Promise<{ superseded: string[]; problems: string[] }> {
+  const changes: BookFileChange[] = [];
+  const superseded: string[] = [];
+  const problems: string[] = [];
+  for (const { view, newest } of older) {
+    const preferred = newest.candidate.id;
+    try {
+      changes.push(...setAsideChanges(view.candidate, "superseded", "author", now, { preferred, rationale: say(`The resolution of the proposals judged only the newest draft of this entry (${preferred}): this older one was set aside.`, `La risoluzione delle proposte ha giudicato solo la bozza più recente di questa voce (${preferred}): questa, più vecchia, è stata messa da parte.`) }));
+      superseded.push(view.candidate.id);
+    } catch (error) {
+      if (!(error instanceof EditorialVersionError)) throw error;
+      problems.push(say(`${view.candidate.path}: not set aside (${error.message}).`, `${view.candidate.path}: non messa da parte (${error.message}).`));
+    }
+  }
+  if (changes.length) await store.commit(changes, `Synopsis: set aside ${superseded.length} older draft${superseded.length === 1 ? "" : "s"} in favour of the newest of each entry`);
+  return { superseded, problems };
+}
+
 /** Resolves the drafts of the Synopsis that wait for a choice (see the module). */
 export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request: SynopsisResolveRequest): Promise<SynopsisResolveResult> {
   const italian = isItalian(ports.language);
@@ -131,9 +192,12 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
   const store = batched ?? ports.store;
   const listed = await listSynopsisDrafts(store, { language: ports.language, now: ports.now() });
   const wanted = request.candidateIds ? new Set(request.candidateIds) : null;
-  const pending = listed.drafts.filter((view) => view.state === "pending" && (wanted ? wanted.has(view.candidate.id) : !isPreviousVersion(view.candidate)));
+  const inScope = listed.drafts.filter((view) => view.state === "pending" && (wanted ? wanted.has(view.candidate.id) : !isPreviousVersion(view.candidate)));
+  const { judged: pending, older } = newestOfEachEntry(inScope);
   const meter: { calls: number; cost: number; unknownCost: boolean; inputTokens: number; outputTokens: number; cachedInputTokens: number } = { calls: 0, cost: 0, unknownCost: false, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
   const drafts: SynopsisResolved[] = [];
+  const superseded: string[] = [];
+  const problems = [...listed.problems];
   let step: SynopsisResolveStep = "reading";
   let currentId = "";
   const usage = (): SynopsisResolveUsage => ({
@@ -158,6 +222,9 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
   let index = 0;
   let committed = false;
   try {
+  const aside = await setAsideOlder(store, older, ports.now(), say);
+  superseded.push(...aside.superseded);
+  problems.push(...aside.problems);
   for (const view of pending) {
     ports.signal?.throwIfAborted();
     index += 1;
@@ -168,12 +235,15 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
     currentId = id;
     step = "reading";
     let failed = false;
+    let choice: DirectorVersionChoice | null = null;
     const emit = (status: SynopsisResolveDraftEvent["status"], chosenStep = step, outcome?: SynopsisResolveOutcome): void => {
       const current = usage();
-      ports.onDraft?.({ id, target, index, total: pending.length, status, step: chosenStep, ...(outcome ? { outcome } : {}), ...(failed ? { failed: true } : {}), queue: pending.map((item) => ({ id: item.candidate.id, target: targetOf(item) })), result: { adoptMode, drafts: [...drafts], problems: [...listed.problems], usage: { ...current } }, usage: { ...current } });
+      ports.onDraft?.({ id, target, index, total: pending.length, status, step: chosenStep, ...(outcome ? { outcome } : {}), ...(failed ? { failed: true } : {}), queue: pending.map((item) => ({ id: item.candidate.id, target: targetOf(item) })), result: { adoptMode, drafts: [...drafts], superseded: [...superseded], problems: [...problems], usage: { ...current } }, usage: { ...current } });
     };
     emit("started");
-    const left = (detail: string, rationale?: string) => drafts.push({ id, target, outcome: "left", detail, ...(rationale ? { rationale } : {}) });
+    // Every outcome after the comparison carries the Director's whole choice: a host shows it as its recommendation.
+    const record = (entry: Omit<SynopsisResolved, "choice">) => drafts.push({ ...entry, ...(choice ? { choice } : {}) });
+    const left = (detail: string, rationale?: string) => record({ id, target, outcome: "left", detail, ...(rationale ? { rationale } : {}) });
     try {
       if (view.locks.length) {
         left(say(`Using it would contradict a locked decision: ${view.locks.join("; ")}.`, `Usarla contraddirebbe una decisione bloccata: ${view.locks.join("; ")}.`));
@@ -193,7 +263,7 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
       step = "comparing";
       emit("step");
       const instructions = await editorialRunInstructions(store, { preset: candidate.target.kind === "book" ? "book-overview" : "chapter-design", scope } as unknown as Parameters<typeof editorialRunInstructions>[1]).catch(() => "");
-      const choice = await askDirectorChoice({ ai: counted, language: ports.language }, {
+      choice = await askDirectorChoice({ ai: counted, language: ports.language }, {
         current: entryText(view.active),
         draft: entryText(candidate),
         seed: `${id}:${candidate.hash ?? ""}`,
@@ -215,7 +285,7 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
           continue;
         }
         const result = await chooseSynopsisDraft(ports2, { candidateId: id, action: "keep_current", ...(candidate.hash ? { expectedHash: candidate.hash } : {}), rationale, decidedBy: "director", journalBy: "autopilot" });
-        drafts.push(outcomeOf(result, id, target, "kept", rationale, say));
+        record(outcomeOf(result, id, target, "kept", rationale, say));
         continue;
       }
       if (choice.choice === "draft" && choice.applicable) {
@@ -224,7 +294,7 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
           continue;
         }
         const result = await chooseSynopsisDraft(ports2, { candidateId: id, action: "use", ...(candidate.hash ? { expectedHash: candidate.hash } : {}), rationale, decidedBy: "director", authorDelegated: true, journalBy: "autopilot" });
-        drafts.push(outcomeOf(result, id, target, "used", rationale, say));
+        record(outcomeOf(result, id, target, "used", rationale, say));
         continue;
       }
       // Neither as it is: the author's, or, with the Brainstormer, a version made from both.
@@ -248,7 +318,7 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
       });
       const why = merged.record.delegation?.reason ?? merged.problems[0];
       if (merged.record.delegation?.applied) {
-        drafts.push({ id, target, outcome: "merged", detail: say("The Director and the Brainstormer made a version from both, and the Director adopted it with your preapproval.", "Il Direttore e il Brainstormer hanno fatto una versione da entrambe, e il Direttore l'ha adottata con la tua preapprovazione."), rationale });
+        record({ id, target, outcome: "merged", detail: say("The Director and the Brainstormer made a version from both, and the Director adopted it with your preapproval.", "Il Direttore e il Brainstormer hanno fatto una versione da entrambe, e il Direttore l'ha adottata con la tua preapprovazione."), rationale });
       } else if (adoptMode === "review" && merged.candidate?.valid) {
         left(say("The Director and the Brainstormer made a version from both: it waits for your approval.", "Il Direttore e il Brainstormer hanno fatto una versione da entrambe: aspetta la tua approvazione."), rationale);
       } else {
@@ -264,11 +334,11 @@ export async function resolveSynopsisDrafts(ports: SynopsisResolvePorts, request
     }
   }
   } finally {
-    // A cancelled bulk job still keeps every completed choice in the book. There is one commit;
+    // A cancelled bulk job still keeps every completed choice (and the older drafts set aside) in the book. There is one commit;
     // the host then gets one publication attempt and can retry it without losing any decision.
-    committed = (await batched?.flush("Synopsis: resolve the Director's proposals")) ?? drafts.some((draft) => draft.outcome !== "left");
+    committed = (await batched?.flush("Synopsis: resolve the Director's proposals")) ?? (superseded.length > 0 || drafts.some((draft) => draft.outcome !== "left"));
   }
-  return { adoptMode, committed, drafts, problems: listed.problems, usage: usage() };
+  return { adoptMode, committed, drafts, superseded, problems, usage: usage() };
 }
 
 function outcomeOf(result: SynopsisDraftChoiceResult, id: string, target: string, done: "used" | "kept", rationale: string, say: (en: string, it: string) => string): SynopsisResolved {

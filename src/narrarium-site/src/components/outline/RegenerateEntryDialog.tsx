@@ -46,6 +46,7 @@ type Phase =
 export function RegenerateEntryDialog({ open, onOpenChange, book, branch, target, label, consolidated, language, onDone, store, ai }: RegenerateEntryDialogProps) {
   const { t, i18n } = useTranslation();
   const promptId = useId();
+  const promptHintId = useId();
   const keepId = useId();
   const [prompt, setPrompt] = useState("");
   const [keep, setKeep] = useState(false);
@@ -107,7 +108,8 @@ export function RegenerateEntryDialog({ open, onOpenChange, book, branch, target
           {consolidated && <p className="text-sm text-amber-800 dark:text-amber-300">{t("environments.regenerate.consolidated")}</p>}
           <div className="space-y-1.5">
             <Label htmlFor={promptId}>{t("environments.regenerate.prompt")}</Label>
-            <Textarea id={promptId} value={prompt} rows={4} maxLength={4000} disabled={working} placeholder={t("environments.regenerate.placeholder")} onChange={(event) => setPrompt(event.target.value)} />
+            <Textarea id={promptId} value={prompt} rows={4} maxLength={4000} disabled={working} placeholder={t("environments.regenerate.placeholder")} aria-describedby={promptHintId} onChange={(event) => setPrompt(event.target.value)} />
+            <p id={promptHintId} className="text-xs text-muted-foreground">{t("environments.regenerate.promptHint")}</p>
           </div>
           <div className="space-y-1">
             <label htmlFor={keepId} className="flex items-start gap-2 text-sm">
@@ -135,8 +137,8 @@ export function RegenerateEntryDialog({ open, onOpenChange, book, branch, target
             {phase.kind === "error" && <p className="text-destructive">{phase.message}</p>}
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t("environments.regenerate.cancel")}</Button>
-            <Button type="submit" disabled={working || !prompt.trim()}>{working ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}{t("environments.regenerate.generate")}</Button>
+            <Button type="button" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" onClick={() => onOpenChange(false)}>{t("environments.regenerate.cancel")}</Button>
+            <Button type="submit" className="[@media(pointer:coarse)]:min-h-11" disabled={working || !prompt.trim()} aria-describedby={!working && !prompt.trim() ? promptHintId : undefined}>{working ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}{t("environments.regenerate.generate")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

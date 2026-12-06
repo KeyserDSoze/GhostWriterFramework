@@ -254,6 +254,10 @@ const memoryIt = {
       archive: "Archiviale",
       archiving: "Archiviazione…",
       held: "Archiviare aspetta che il diario e l'archivio si possano leggere.",
+      confirm_one: "Spostare {{count}} idea decisa nell'archivio? Resta elencata sotto «Archiviate»; il diario lascia andare la sua consultazione.",
+      confirm_other: "Spostare {{count}} idee decise nell'archivio? Restano elencate sotto «Archiviate»; il diario lascia andare le loro consultazioni.",
+      confirmYes: "Sì, archiviale",
+      confirmNo: "Non ora",
     },
     agents: {
       title: "Che cosa viene detto agli agenti",

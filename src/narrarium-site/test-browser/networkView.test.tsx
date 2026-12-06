@@ -777,8 +777,17 @@ describe.each(["en", "it"] as const)("the threads, point by point, for the Bible
     await screen.findByRole("button", { name: /The father's fate/ });
     const form = screen.getByRole("group", { name: t("network.threads.add.legend") });
     const submit = within(form).getByRole("button", { name: t("network.threads.add.submit") });
-    expect(submit).toBeDisabled();
-    fireEvent.change(within(form).getByLabelText(t("network.threads.add.title")), { target: { value: "The harbor debt" } });
+    // A thread without a title is not written: the form says what is missing, and the title takes the focus.
+    const empty = vi.spyOn(store, "commit");
+    fireEvent.click(submit);
+    const title = within(form).getByLabelText(t("network.threads.add.title"));
+    expect(within(form).getByRole("alert")).toHaveTextContent(t("network.threads.add.missing"));
+    expect(title).toHaveAttribute("aria-invalid", "true");
+    expect(document.activeElement).toBe(title);
+    expect(empty).not.toHaveBeenCalled();
+    empty.mockRestore();
+    fireEvent.change(title, { target: { value: "The harbor debt" } });
+    expect(within(form).queryByRole("alert"), "typing the title clears what was missing").toBeNull();
     fireEvent.change(within(form).getByLabelText(t("network.threads.add.kind")), { target: { value: "danger" } });
     fireEvent.change(within(form).getByLabelText(t("network.threads.add.priority")), { target: { value: "minor" } });
     const before = await store.read(THREADS);

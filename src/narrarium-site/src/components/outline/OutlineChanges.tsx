@@ -83,6 +83,8 @@ export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, 
   const listId = `${id}-list`;
   const headingId = `${id}-title`;
   const [open, setOpen] = useState<boolean | null>(null);
+  // Leaving the waiting chapters for later is asked once more, with the chapters named, before it is recorded.
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const fresh = view.rows.some((row) => row.fresh && (row.pending || view.since.kind !== "always"));
   const expanded = open ?? fresh;
   const pending = view.rows.filter((row) => row.pending);
@@ -119,11 +121,11 @@ export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, 
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             {onApply && (
-              <Button type="button" size="sm" onClick={onApply} disabled={busy} data-outline-apply-open="">
+              <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" onClick={onApply} disabled={busy} data-outline-apply-open="">
                 <Wand2 className="h-4 w-4" aria-hidden="true" />{t("outline.changes.applyOpen")}
               </Button>
             )}
-            <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} aria-controls={listId} onClick={() => setOpen(!expanded)}>
+            <Button type="button" variant="ghost" size="sm" className="[@media(pointer:coarse)]:min-h-11" aria-expanded={expanded} aria-controls={listId} onClick={() => setOpen(!expanded)}>
               {expanded ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
               {expanded ? t("outline.changes.hide") : t("outline.changes.show")}
             </Button>
@@ -143,14 +145,22 @@ export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, 
               {campaign.summary.waiting.length > 0 && <> {t("outline.changes.campaign.waiting", { count: campaign.summary.waiting.length, numbers: campaign.summary.waiting.map(formatCount) })}</>}
             </span>
           </p>
-          {campaign.summary.waiting.length > 0 && (
+          {campaign.summary.waiting.length > 0 && (confirmCancel ? (
+            <div role="group" aria-labelledby={`${id}-cancel-ask`} data-outline-campaign-confirm="" className="flex flex-wrap items-center gap-x-3 gap-y-2 pl-6">
+              <p id={`${id}-cancel-ask`} className="w-full text-sm font-medium">{t("outline.changes.campaign.confirm", { count: campaign.summary.waiting.length, numbers: campaign.summary.waiting.map(formatCount) })}</p>
+              <Button type="button" size="sm" variant="destructive" className="[@media(pointer:coarse)]:min-h-11" onClick={() => { setConfirmCancel(false); campaign.onCancel(); }} disabled={campaign.busy}>
+                <CircleStop className="h-4 w-4" aria-hidden="true" />{t("outline.changes.campaign.confirmYes")}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" autoFocus onClick={() => setConfirmCancel(false)}>{t("outline.changes.campaign.confirmNo")}</Button>
+            </div>
+          ) : (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-6">
-              <Button type="button" size="sm" variant="outline" onClick={campaign.onCancel} disabled={campaign.busy} aria-describedby={`${id}-cancel-hint`}>
-                {campaign.busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CircleStop className="h-4 w-4" aria-hidden="true" />}{t("outline.changes.campaign.cancel")}
+              <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" onClick={() => setConfirmCancel(true)} disabled={campaign.busy} aria-describedby={`${id}-cancel-hint`}>
+                {campaign.busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <CircleStop className="h-4 w-4" aria-hidden="true" />}{t("outline.changes.campaign.cancel")}
               </Button>
               <p id={`${id}-cancel-hint`} className="min-w-[12rem] flex-1 text-xs text-muted-foreground">{t("outline.changes.campaign.cancelHint")}</p>
             </div>
-          )}
+          ))}
         </div>
       )}
 
@@ -200,7 +210,7 @@ export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, 
         {view.unreviewed && (
           <div className="flex flex-wrap items-center gap-2">
             {view.unreviewed && (
-              <Button type="button" size="sm" variant="outline" onClick={onMarkReviewed} disabled={busy} aria-describedby={`${id}-reviewed-hint`}>
+              <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" onClick={onMarkReviewed} disabled={busy} aria-describedby={`${id}-reviewed-hint`}>
                 <CheckCheck className="h-4 w-4" aria-hidden="true" />{t("outline.changes.markReviewed")}
               </Button>
             )}

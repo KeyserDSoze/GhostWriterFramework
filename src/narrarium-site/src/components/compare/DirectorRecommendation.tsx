@@ -8,6 +8,9 @@ import type { DirectorAsk } from "@/compare/directorChoice";
 /** Where the Director's choice of one item stands: being asked, or what it answered. */
 export type DirectorPanelState = { status: "asking" } | DirectorAsk;
 
+/** Who asked the Director: this browser (one call, for this draft), or a resolution of the proposals, in this browser or on the personal server. */
+export type DirectorAskedBy = "browser" | "jobBrowser" | "jobServer";
+
 /** The words of the two versions the Director chose between, when they are not «the current version» and «the draft» (two drafts side by side). */
 export interface DirectorWords {
   /** What it chose: the first version (`current` of its answer) or the second (`draft`). */
@@ -26,6 +29,8 @@ export interface DirectorRecommendationProps {
   applying: boolean;
   /** Why the choice cannot be applied here (`null`: it can). */
   blocked?: string | null;
+  /** Who asked the Director (default: this browser). */
+  askedBy?: DirectorAskedBy;
   onApply: () => void;
   onRetry: () => void;
   onClose: () => void;
@@ -55,7 +60,10 @@ function Items({ label, items }: { label: string; items: readonly string[] }) {
  * weaknesses of each, the risks and the passages it quotes. Nothing is applied until the author clicks «Apply the Director's choice»; a reply that cannot
  * be used, or a call that failed, says so and offers to ask again.
  */
-export function DirectorRecommendation({ state, applying, blocked, onApply, onRetry, onClose, onDecideAnyway, onGoNext, words }: DirectorRecommendationProps) {
+/** A finger needs 44 px: the buttons of the recommendation are that tall on a touch screen. */
+const TARGET = "h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine)]:min-h-9";
+
+export function DirectorRecommendation({ state, applying, blocked, askedBy = "browser", onApply, onRetry, onClose, onDecideAnyway, onGoNext, words }: DirectorRecommendationProps) {
   const { t } = useTranslation();
   const id = useId();
   const focusRef = useRef<HTMLParagraphElement | null>(null);
@@ -66,7 +74,7 @@ export function DirectorRecommendation({ state, applying, blocked, onApply, onRe
   if (state.status === "asking") {
     return (
       <div data-director-panel="asking" role="status" className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+        <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
         <span>{t("compare.director.asking")}</span>
       </div>
     );
@@ -81,8 +89,8 @@ export function DirectorRecommendation({ state, applying, blocked, onApply, onRe
         </p>
         {state.message && <p className="break-words text-xs text-muted-foreground">{state.message}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal text-left" onClick={onRetry}><RotateCcw aria-hidden="true" />{t("compare.director.retry")}</Button>
-          <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal text-left" onClick={onClose}>{t("compare.director.close")}</Button>
+          <Button type="button" size="sm" variant="outline" className={TARGET} onClick={onRetry}><RotateCcw aria-hidden="true" />{t("compare.director.retry")}</Button>
+          <Button type="button" size="sm" variant="ghost" className={TARGET} onClick={onClose}>{t("compare.director.close")}</Button>
         </div>
       </div>
     );
@@ -122,25 +130,25 @@ export function DirectorRecommendation({ state, applying, blocked, onApply, onRe
           </ul>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">{t("compare.director.blind")}</p>
+      <p data-director-asked-by={askedBy} className="text-xs text-muted-foreground">{t("compare.director.blind")} {t(`compare.director.from.${askedBy}`)}</p>
       {choice.choice === "needs_author" ? (
         <div className="space-y-2">
           <p data-director-needs-author="" className="text-sm font-medium">{t("compare.director.needsAuthor")}</p>
           {(onDecideAnyway || onGoNext) && <div className="flex flex-wrap gap-2">
-            {onDecideAnyway && <Button type="button" size="sm" data-director-decide-anyway="" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying} onClick={onDecideAnyway}><GitMerge aria-hidden="true" />{t("compare.director.decideAnyway")}</Button>}
-            {onGoNext && <Button type="button" size="sm" variant="outline" data-director-go-next="" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying} onClick={onGoNext}>{t("compare.director.goNext")}<ChevronRight aria-hidden="true" /></Button>}
+            {onDecideAnyway && <Button type="button" size="sm" data-director-decide-anyway="" className={TARGET} disabled={applying} onClick={onDecideAnyway}><GitMerge aria-hidden="true" />{t("compare.director.decideAnyway")}</Button>}
+            {onGoNext && <Button type="button" size="sm" variant="outline" data-director-go-next="" className={TARGET} disabled={applying} onClick={onGoNext}>{t("compare.director.goNext")}<ChevronRight aria-hidden="true" /></Button>}
           </div>}
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" data-director-apply="" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying || Boolean(reason)} aria-describedby={reason ? `${id}-blocked` : undefined} onClick={onApply}>
-            {applying && <Loader2 className="animate-spin" aria-hidden="true" />}{words?.apply ?? t("compare.director.apply")}
+          <Button type="button" size="sm" data-director-apply="" className={TARGET} disabled={applying || Boolean(reason)} aria-describedby={reason ? `${id}-blocked` : undefined} onClick={onApply}>
+            {applying && <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />}{words?.apply ?? t("compare.director.apply")}
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal text-left" disabled={applying} onClick={onClose}>{t("compare.director.close")}</Button>
+          <Button type="button" size="sm" variant="ghost" className={TARGET} disabled={applying} onClick={onClose}>{t("compare.director.close")}</Button>
         </div>
       )}
       {reason && <p id={`${id}-blocked`} data-director-blocked="" className="break-words text-xs text-muted-foreground">{reason}</p>}
-      {choice.choice === "needs_author" && <Button type="button" size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal text-left" onClick={onClose}>{t("compare.director.close")}</Button>}
+      {choice.choice === "needs_author" && <Button type="button" size="sm" variant="ghost" className={TARGET} onClick={onClose}>{t("compare.director.close")}</Button>}
     </div>
   );
 }

@@ -30,11 +30,13 @@ import {
 } from "narrarium-engine";
 import {
   DEFAULT_ADMIN_PORT,
+  RESOLVE_PROPOSALS_MAX_CANDIDATES,
   SERVER_API_VERSION,
   SERVER_FEATURE_GITHUB,
   SERVER_FEATURE_GITHUB_CONFLICTS,
   SERVER_PACKAGE_NAME,
   encodeServerSentEvent,
+  isResolvableCandidateId,
   type ServerAiStatus,
   type ServerInfo,
   type ServerScope,
@@ -415,6 +417,15 @@ function asPauseMode(value: unknown): PauseAutopilotMode {
   if (value === undefined) return "after-step";
   if (typeof value === "string" && (PAUSE_AUTOPILOT_MODES as readonly string[]).includes(value)) return value as PauseAutopilotMode;
   throw new HttpError(400, "invalid_request", `The pause \`mode\` must be one of: ${PAUSE_AUTOPILOT_MODES.join(", ")}.`);
+}
+
+/** The drafts a «Resolve the proposals» names (`candidateIds`): a list of candidate ids (`cand-…`), at most `RESOLVE_PROPOSALS_MAX_CANDIDATES`, each once. Anything else is refused. */
+function resolveCandidateIds(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new HttpError(400, "invalid_request", "`candidateIds` must be a list of the ids of drafts (cand-…).");
+  if (value.length > RESOLVE_PROPOSALS_MAX_CANDIDATES) throw new HttpError(400, "invalid_request", `\`candidateIds\` names ${value.length} drafts: at most ${RESOLVE_PROPOSALS_MAX_CANDIDATES} can be resolved at once.`);
+  const wrong = value.find((id) => !isResolvableCandidateId(id));
+  if (wrong !== undefined) throw new HttpError(400, "invalid_request", `\`candidateIds\` must name drafts by their ids (cand-…): ${named(String(wrong).slice(0, 40))} is not one.`);
+  return [...new Set(value as string[])];
 }
 
 /**
@@ -1435,14 +1446,16 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           books.assertNotInMaintenance();
           const runtime = books.get(params[0]);
           const body = asObject(await readBody(request, SMALL_BODY));
-          const unknown = Object.keys(body).filter((key) => key !== "by" && key !== "adoptMode" && key !== "rest");
-          if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).join(", ")} cannot be sent here. The body is { "by": "director" | "director-brainstormer", "adoptMode"?: "review" | "preapproved", "rest"?: true }.`);
+          const unknown = Object.keys(body).filter((key) => key !== "by" && key !== "adoptMode" && key !== "rest" && key !== "candidateIds");
+          if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).join(", ")} cannot be sent here. The body is { "by": "director" | "director-brainstormer", "adoptMode"?: "review" | "preapproved", "rest"?: true, "candidateIds"?: ["cand-…"] }.`);
           if (body.by !== "director" && body.by !== "director-brainstormer") throw new HttpError(400, "invalid_request", "`by` must be \"director\" or \"director-brainstormer\".");
           if (body.adoptMode !== undefined && body.adoptMode !== "review" && body.adoptMode !== "preapproved") throw new HttpError(400, "invalid_request", "`adoptMode` must be \"review\" or \"preapproved\".");
           if (body.rest !== undefined && typeof body.rest !== "boolean") throw new HttpError(400, "invalid_request", "`rest` must be true or false.");
+          const candidateIds = body.candidateIds === undefined ? undefined : resolveCandidateIds(body.candidateIds);
+          if (candidateIds && body.rest) throw new HttpError(400, "invalid_request", "`candidateIds` and `rest` cannot be sent together: «the next ones the same way» is a policy of the whole book.");
           if (runtime.session.running) throw new HttpError(409, "busy", "The autopilot of this book is running: pause it first, then resolve the proposals.");
           try {
-            return runtime.resolution.start(runtime.session, { by: body.by, adoptMode: body.adoptMode === "preapproved" ? "preapproved" : "review", ...(body.rest ? { rest: true } : {}) });
+            return runtime.resolution.start(runtime.session, { by: body.by, adoptMode: body.adoptMode === "preapproved" ? "preapproved" : "review", ...(body.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}) });
           } catch (error) {
             if ((error as { code?: string }).code === "busy") throw new HttpError(409, "busy", (error as Error).message);
             throw error;

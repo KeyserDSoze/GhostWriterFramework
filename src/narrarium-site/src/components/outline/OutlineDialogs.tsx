@@ -23,17 +23,17 @@ export function DeleteEntryDialog({ number, written, stays, unsaved, busy, onCan
         </DialogHeader>
         {written && <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">{t("outline.delete.written")}</p>}
         {unsaved && <p className="text-sm">{t("outline.delete.unsaved")}</p>}
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={renumber} onChange={(event) => setRenumber(event.target.checked)} aria-describedby="outline-delete-renumber-hint" />
+        <label className="flex items-start gap-2 text-sm [@media(pointer:coarse)]:min-h-11">
+          <input type="checkbox" className="mt-1 h-4 w-4 accent-primary [@media(pointer:coarse)]:h-5 [@media(pointer:coarse)]:w-5" checked={renumber} onChange={(event) => setRenumber(event.target.checked)} aria-describedby="outline-delete-renumber-hint" />
           <span>
             {t("outline.delete.renumber")}
             <span id="outline-delete-renumber-hint" className="block text-xs text-muted-foreground">{t("outline.delete.renumberHint")}</span>
           </span>
         </label>
         <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" onClick={onCancel}>{t("common.cancel")}</Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={() => onConfirm(renumber)}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}{t("outline.delete.confirm")}
+          <Button type="button" variant="outline" className="[@media(pointer:coarse)]:min-h-11" onClick={onCancel}>{t("common.cancel")}</Button>
+          <Button type="button" variant="destructive" className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => onConfirm(renumber)}>
+            {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}{t("outline.delete.confirm")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -69,8 +69,9 @@ export function ConvertSynopsisDialog({ converted, busy, onCancel, onConfirm }: 
           </ol>
         )}
         <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" onClick={onCancel}>{t("common.cancel")}</Button>
-          <Button type="button" disabled={busy || !entries.length} onClick={onConfirm}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{t("outline.convert.confirm")}</Button>
+          <Button type="button" variant="outline" className="[@media(pointer:coarse)]:min-h-11" onClick={onCancel}>{t("common.cancel")}</Button>
+          {/* With nothing to convert the dialog says so in its description, and offers only to close. */}
+          {entries.length > 0 && <Button type="button" className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={onConfirm}>{busy && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}{t("outline.convert.confirm")}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

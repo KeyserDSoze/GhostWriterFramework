@@ -45,6 +45,7 @@ import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { setAiOperationAccountScope } from "@/assistant/accountScopedOperation";
 import { compatible } from "./helpers/aiFixtures";
 import { resetStores, routeOf } from "./helpers/copilotHarness";
+import { revealDraftCard } from "./helpers/synopsisDrafts";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -110,18 +111,6 @@ const present = <T extends Element>(find: () => T | null | undefined, timeout = 
   if (!element) throw new Error("the element is not there yet");
   return element;
 }, { timeout });
-const shownCard = (id: string) => document.querySelector<HTMLElement>(`li[data-draft-candidate='${id}']`);
-const revealDraftCard = (id: string) => {
-  const shown = shownCard(id);
-  if (shown) return shown;
-  const toggle = document.querySelector<HTMLInputElement>("[data-show-drafts]");
-  if (!toggle) return null;
-  if (!toggle.checked) fireEvent.click(toggle);
-  const marker = document.querySelector<HTMLElement>(`[data-drafts-group] [data-draft-candidate='${id}']`);
-  const select = marker?.closest<HTMLElement>("[data-drafts-group]")?.querySelector<HTMLSelectElement>("[data-draft-select]");
-  if (select && select.value !== id) fireEvent.change(select, { target: { value: id } });
-  return shownCard(id);
-};
 const card = (id: string) => revealDraftCard(id);
 const showDraftCard = async (id: string) => present(() => revealDraftCard(id));
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-drafts-group='1'] [data-draft-candidate]")];

@@ -33,9 +33,13 @@ const LOANWORDS = new Set(["environments.hub.scriptingTitle", "environments.leve
 const COMPONENTS = [
   "pages/EnvironmentHubPage.tsx",
   "pages/OutlinePage.tsx",
+  "pages/ScriptingChapterPage.tsx",
   "components/outline/OutlineEntryCard.tsx",
   "components/environment/UnitPhaseChip.tsx",
   "components/environment/UnitInstructionsPanel.tsx",
+  "components/environment/ConsolidateDesignCard.tsx",
+  "components/environment/ApproveEntriesDialog.tsx",
+  "components/environment/ConsolidationOutcomes.tsx",
   "components/outline/RegenerateEntryDialog.tsx",
 ];
 
@@ -53,6 +57,9 @@ test("the texts of the environments speak both languages, with the same keys and
 test("every phase, skip reason, scope and author of the engine has its words", () => {
   for (const level of ["design", "scripting", "writing"]) for (const phase of UNIT_PHASES) assert.ok(english.has(`environments.phase.${level}.${phase}`), `${level}.${phase}`);
   for (const reason of CONSOLIDATION_SKIP_REASONS) assert.ok(english.has(`environments.consolidation.outcome.skipped.${reason}`), reason);
+  for (const outcome of ["consolidated", "reconsolidated", "reopened"]) assert.ok(english.has(`environments.consolidation.outcome.${outcome}`), outcome);
+  // The states the Synopsis is filtered by, from the page and from its address.
+  for (const filter of ["all", "toApprove", "decision", "consolidated", "modified", "reopened", "todo"]) assert.ok(english.has(`environments.consolidation.filter.${filter}`), filter);
   for (const scope of INSTRUCTION_SCOPES) assert.ok(english.has(`environments.instructions.scope.${scope}`), scope);
   for (const author of INSTRUCTION_AUTHORS) assert.ok(english.has(`environments.instructions.by.${author}`), author);
 });
