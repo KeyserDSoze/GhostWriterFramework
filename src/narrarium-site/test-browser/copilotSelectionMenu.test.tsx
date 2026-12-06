@@ -5,7 +5,7 @@ import i18n from "@/i18n";
 import { GlobalContextMenu } from "@/components/editor/GlobalContextMenu";
 import { selectionMenuRegistry } from "@/components/editor/selectionMenuStore";
 import { registerCopilotSelectionMenu } from "@/assistant/selectionMenu";
-import { onCopilotRequest, takeCopilotRequest } from "@/assistant/composerRequest";
+import { onCopilotRequest, requestCopilot, takeCopilotRequest } from "@/assistant/composerRequest";
 import { useAssistantStore } from "@/assistant/store";
 
 // The Copilot in the menu of a selection (mandate 2 §10): on the text of a page of a book — a text field too —, by right click, by the keyboard (Shift+F10)
@@ -40,6 +40,11 @@ function selectText(node: Node, quote: string) {
 }
 
 const copilotItems = () => [...document.querySelectorAll<HTMLButtonElement>("[data-copilot-selection-action]")].map((button) => button.dataset.copilotSelectionAction);
+
+it("carries an explicit one-turn AI capability with the current composer text", () => {
+  requestCopilot("Review this repository recovery", { capability: "repository-merge" });
+  expect(takeCopilotRequest()).toMatchObject({ text: "Review this repository recovery", capability: "repository-merge" });
+});
 
 let unregister: () => void = () => undefined;
 

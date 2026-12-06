@@ -28,6 +28,16 @@ const branchesEn = {
     settings: {
       title: "Branches and automatic sync",
       description: "The branches you worked on, on any device, and how this book syncs with GitHub by itself.",
+      syncCadence: {
+        label: "Publish local changes to GitHub",
+        default: "Like the other books ({{mode}})",
+        "five-minutes": "Every 5 minutes while this page is open",
+        manual: "Manual only (Sync now)",
+        off: "Off",
+        hint: "Editing is always saved immediately on this device. Publication is batched into one GitHub commit.",
+        checkpoints: "Publish at official editorial checkpoints",
+        checkpointsHint: "After adopting an official outline, prose or script, or finishing an editorial/Director decision batch.",
+      },
       mode: {
         label: "Automatic sync of this book",
         default: "Like the other books ({{mode}})",
@@ -100,8 +110,8 @@ const branchesEn = {
       },
       connect: "Connect GitHub",
       autoSync: {
-        title: "Automatic sync of this book",
-        hint: "It only brings changes into a branch with nothing unpublished, and publishes only when GitHub did not change meanwhile: anything else waits for you.",
+        title: "Publish this book automatically every 5 minutes",
+        hint: "Branch status still updates when the book opens and when you return. This switch only controls batched publication of local work; nothing is overwritten by a dirty remote.",
         syncAll: "Sync the branches now",
         more: "More options in the book settings",
       },

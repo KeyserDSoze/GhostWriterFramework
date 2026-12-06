@@ -106,6 +106,7 @@ const aiRouterEn = {
       auditors: "The auditors of the editorial runs (an auditor that names its own task keeps it); without a route of its own it follows Review, then Default.",
       script: "The Ghostwriter in Scripting: script to prose and prose to script; without a route of its own it follows Default.",
       merge: "The merge of two versions, such as the draft and the final; without a route of its own it follows Default.",
+      "repository-merge": "AI help for repository recovery and a GitHub/device divergence; without a route of its own it follows Copilot, then Default.",
       tts: "Reads text aloud.",
       stt: "Turns your voice into text.",
       image: "Generates images from the asset prompts.",

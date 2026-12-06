@@ -49,6 +49,7 @@ import { commitWithJournal } from "@/outline/outlineJournal";
 import { asChangeSet, mergeOutcome, messageOf, outcomeOfError, readersOutcome, synopsisWhere, useDraftCommit, type CardOutcome } from "@/compare/synopsisActions";
 import type { OutlineSource } from "@/outline/outlineSource";
 import { useSettingsStore } from "@/store/settingsStore";
+import { triggerOfficialRepositoryCheckpoint } from "@/store/repositorySyncStore";
 import { useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { ResolutionProgressResponsive } from "@/components/autopilot/ResolutionProgressPanel";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
@@ -320,7 +321,10 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     } finally {
       setBusy(null);
     }
-    if (advance) window.setTimeout(() => advanceStudioChoiceAfterDecision(book.id), 0);
+    if (advance) {
+      await triggerOfficialRepositoryCheckpoint();
+      window.setTimeout(() => advanceStudioChoiceAfterDecision(book.id), 0);
+    }
   };
 
   const keep = (item: SynopsisDraftItem) => act(item, async () => {
@@ -597,7 +601,10 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       setBusy(null);
     }
     await load();
-    if (wrote) onChanged?.();
+    if (wrote) {
+      onChanged?.();
+      await triggerOfficialRepositoryCheckpoint();
+    }
   };
 
   /** The Director's recommendations of the last series that can be applied together: never a stale or locked draft, a deletion or a move (those are confirmed one by one). */
@@ -653,7 +660,10 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       setBusy(null);
     }
     await load();
-    if (wrote) onChanged?.();
+    if (wrote) {
+      onChanged?.();
+      await triggerOfficialRepositoryCheckpoint();
+    }
   };
 
   const consolidate = async () => {

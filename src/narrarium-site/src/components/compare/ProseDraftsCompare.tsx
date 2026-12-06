@@ -20,6 +20,7 @@ import { versionUnitInstructions } from "@/narrarium/unitInstructions";
 import { keepFinalChange, loadProseDrafts, promotionChanges, proseBlocks, proseRows, type PromotionRefusal, type ProseBlock, type ProseDraftsView, type ProseRow } from "@/compare/proseCompareModel";
 import { hasProposalsInDrafts, moveProposalsOutOfDrafts, runGhostwriterRequest } from "@/narrarium/writingProposals";
 import { useSettingsStore } from "@/store/settingsStore";
+import { triggerOfficialRepositoryCheckpoint } from "@/store/repositorySyncStore";
 import type { BookEntry } from "@/types/settings";
 
 /** The chapter the panel is about. */
@@ -296,6 +297,7 @@ function ProposalCard({ view, book, branch, chapter, language, onChanged, synops
     if (WROTE.has(next.kind)) {
       onActed();
       onChanged?.();
+      await triggerOfficialRepositoryCheckpoint();
     }
     await reload();
   };

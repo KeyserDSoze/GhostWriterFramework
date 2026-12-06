@@ -71,8 +71,8 @@ describe("the four sections and the groups of the text table", () => {
     expect([...all].sort()).toEqual([...ROUTING_TASKS].sort());
   });
 
-  it("lists the 24 chat tasks in the text section, the default route first, with no media task among them", () => {
-    expect(TEXT).toHaveLength(24);
+  it("lists the 25 chat tasks in the text section, the default route first, with no media task among them", () => {
+    expect(TEXT).toHaveLength(25);
     expect(TEXT[0]).toBe("default");
     expect([...TEXT].sort()).toEqual([...CHAT_CAPABILITIES].sort());
     expect(TEXT).toEqual(TEXT_TASK_ORDER);
@@ -87,7 +87,7 @@ describe("the four sections and the groups of the text table", () => {
       // The families of the editorial team, each following the task it used before while it has no route of its own.
       team: ["brainstormer", "ghostwriter", "provocateurs", "guardians", "auditors", "researchers"],
       // The interactive side: the Copilot, Brainstorming (its mode on the Synopsis page), what it writes with the default model, the editor actions, the Ghostwriter in Scripting and the merge (which follow the Default route), quick decisions and the resume of chats.
-      copilot: ["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "simple-tasks", "chat-resume"],
+      copilot: ["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "repository-merge", "simple-tasks", "chat-resume"],
       // The judging side: chapter and paragraph evaluations, the wildcards' room (which follows the review), the readers, the audit and the rewrite from the readers' feedback.
       review: ["review", "wildcards", "reader-evaluation", "reader-evaluation-summary", "audit", "rewrite-from-reader-feedback"],
       research: ["deep-research", "researchers", "create-from-research"],
@@ -108,7 +108,7 @@ describe("the four sections and the groups of the text table", () => {
   it("shows every task for \"all\", in the order of the table, and a group in its own order", () => {
     expect(tasksInGroup("all")).toEqual(TEXT_TASK_ORDER);
     expect(tasksInGroup("research")).toEqual(["deep-research", "researchers", "create-from-research"]);
-    expect(tasksInGroup("copilot")).toEqual(["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "simple-tasks", "chat-resume"]);
+    expect(tasksInGroup("copilot")).toEqual(["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "repository-merge", "simple-tasks", "chat-resume"]);
   });
 });
 
@@ -435,7 +435,7 @@ describe("changing the target of rows, all together", () => {
     // every row changed: even the one that already pointed at gh/mini gains the thinking
     expect(outcome.changed).toEqual([...TEXT]);
     expect(outcome.created).toEqual(TEXT.filter((task) => !rows[task]));
-    expect(outcome.created).toHaveLength(20);
+    expect(outcome.created).toHaveLength(21);
     expect(outcome.skipped).toEqual([]);
   });
 

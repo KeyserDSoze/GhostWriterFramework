@@ -6,10 +6,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/use-toast";
-import { AutoSyncStatus, relativeTime } from "@/components/branches/AutoSyncStatus";
-import { setBookAutoSyncMode, updateBranchMemory } from "@/branches/branchActions";
-import { bookAutoSyncMode, bookBranchMemory, defaultAutoSyncMode } from "@/branches/memory";
+import { relativeTime } from "@/components/branches/AutoSyncStatus";
+import { updateBranchMemory } from "@/branches/branchActions";
+import { bookBranchMemory, bookPublishesOnOfficialCheckpoints, bookRepositorySyncCadence, defaultRepositorySyncCadence } from "@/branches/memory";
 import { forgetBranch, keepBranchInSync, labelBranch } from "@/branches/memoryEdits";
 import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -31,7 +32,8 @@ export function BranchMemoryCard({ book }: { book: BookEntry }) {
   const loadedBranch = useBooksStore((state) => state.structures[book.id]?.loadedBranch);
   const workingBranch = useBooksStore((state) => state.workingBranches[book.id]);
   const memory = bookBranchMemory(settings, book);
-  const mode = bookAutoSyncMode(settings, book);
+  const mode = bookRepositorySyncCadence(settings, book);
+  const checkpoints = bookPublishesOnOfficialCheckpoints(settings, book);
   const openHere = book.activeBranch ?? workingBranch ?? loadedBranch;
   const [renaming, setRenaming] = useState<{ branch: string; label: string } | null>(null);
   const known = [...(memory?.knownBranches ?? [])].sort((left, right) => right.lastUsedAt.localeCompare(left.lastUsedAt));
@@ -48,18 +50,21 @@ export function BranchMemoryCard({ book }: { book: BookEntry }) {
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-2">
-          <Label htmlFor="book-auto-sync">{t("branches.settings.mode.label")}</Label>
-          <Select value={memory?.autoSync ?? DEFAULT} onValueChange={(value) => run(() => setBookAutoSyncMode(book.id, value === DEFAULT ? null : value as "off" | "open-focus" | "periodic"))}>
-            <SelectTrigger id="book-auto-sync" className="w-full max-w-sm"><SelectValue /></SelectTrigger>
+          <Label htmlFor="book-sync-cadence">{t("branches.settings.syncCadence.label")}</Label>
+          <Select value={memory?.syncCadence ?? DEFAULT} onValueChange={(value) => run(() => updateBranchMemory(book.id, (record, at) => ({ knownBranches: [], ...record, ...(value === DEFAULT ? { syncCadence: undefined } : { syncCadence: value as "five-minutes" | "manual" | "off" }), updatedAt: at })))}>
+            <SelectTrigger id="book-sync-cadence" className="w-full max-w-sm"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value={DEFAULT}>{t("branches.settings.mode.default", { mode: t(`branches.settings.mode.${defaultAutoSyncMode(settings.repository)}`) })}</SelectItem>
-              <SelectItem value="off">{t("branches.settings.mode.off")}</SelectItem>
-              <SelectItem value="open-focus">{t("branches.settings.mode.open-focus")}</SelectItem>
-              <SelectItem value="periodic">{t("branches.settings.mode.periodic")}</SelectItem>
+              <SelectItem value={DEFAULT}>{t("branches.settings.syncCadence.default", { mode: t(`branches.settings.syncCadence.${defaultRepositorySyncCadence(settings.repository)}`) })}</SelectItem>
+              <SelectItem value="five-minutes">{t("branches.settings.syncCadence.five-minutes")}</SelectItem>
+              <SelectItem value="manual">{t("branches.settings.syncCadence.manual")}</SelectItem>
+              <SelectItem value="off">{t("branches.settings.syncCadence.off")}</SelectItem>
             </SelectContent>
           </Select>
-          {mode === "off" && <p className="rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-sm font-medium text-amber-900 dark:text-amber-200" data-testid="auto-sync-off">{t("branches.settings.mode.offNotice")}</p>}
-          <AutoSyncStatus bookId={book.id} mode={mode} className="space-y-1 text-xs text-muted-foreground" />
+          <p className="text-xs text-muted-foreground">{t("branches.settings.syncCadence.hint")}</p>
+          <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+            <div><Label htmlFor="book-sync-checkpoints">{t("branches.settings.syncCadence.checkpoints")}</Label><p className="text-xs text-muted-foreground">{t("branches.settings.syncCadence.checkpointsHint")}</p></div>
+            <Switch id="book-sync-checkpoints" checked={checkpoints} disabled={mode === "off"} onCheckedChange={(checked) => run(() => updateBranchMemory(book.id, (record, at) => ({ knownBranches: [], ...record, publishOnOfficialCheckpoints: checked, updatedAt: at })))} />
+          </div>
         </div>
 
         <p className="text-sm" data-testid="last-working-branch">

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/use-toast";
 import { useSettingsStore } from "@/store/settingsStore";
+import { triggerOfficialRepositoryCheckpoint } from "@/store/repositorySyncStore";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
@@ -178,6 +179,7 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
       const content = `---\n${stringify(fm).trim()}\n---\n\n${genText.trim()}\n`;
       const result = await commitCanonicalScriptMutation({ token, book: book!, branch, message: `Generate ${path}`, mutations: [{ path, content, expectedCurrentHash: genTargetHashRef.current }] });
       toast({ title: result.changed ? t("pipeline.created", { path }) : t("common.saved"), description: result.warningCount ? result.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") : undefined });
+      if (result.changed) await triggerOfficialRepositoryCheckpoint();
       setGenOpen(false);
       setUnitsVersion((value) => value + 1);
       reload();

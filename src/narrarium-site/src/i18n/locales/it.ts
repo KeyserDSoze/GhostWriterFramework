@@ -64,6 +64,7 @@ const it = {
     conflictContextChanged: "Il libro, branch o account selezionato è cambiato. Riapri il sync dal repository corretto.",
     conflictBanner: "Il sync con GitHub richiede attenzione: {{count}} file sono cambiati sia su questo dispositivo sia su GitHub. Niente è stato sovrascritto.",
     openConflictResolver: "Risolvi i conflitti",
+    recoveryChoices: "Controlla le opzioni di recupero",
     viewStatus: "Visualizza stato",
     viewChangedFiles: "Vedi file modificati",
     clean: "Pulito",
@@ -199,7 +200,8 @@ const it = {
       researchers: "Ricercatori",
       auditors: "Auditor",
       script: "Scripting",
-      merge: "Merge"
+      merge: "Merge",
+      "repository-merge": "Merge di recupero repository"
     },
     costSettings: { title: "Costi" },
   },
@@ -289,6 +291,7 @@ const it = {
       auditors: "Auditor (run editoriali)",
       script: "Scripting (Ghostwriter)",
       merge: "Merge di due versioni",
+      "repository-merge": "Merge di recupero repository",
       tts: "Sintesi vocale (TTS)",
       stt: "Trascrizione (STT)",
       image: "Immagini",

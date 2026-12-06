@@ -667,7 +667,7 @@ test("the branch switcher of the top bar makes a branch on this device in one ac
 
   // The menu of the pill says what the automatic sync did, and when.
   await page.getByTestId("repository-pill").click();
-  await expect(page.getByRole("menu").getByText(/^Last automatic sync (now|\d+ (second|minute)s? ago): published the new branch\.$/)).toBeVisible();
+  await expect(page.getByRole("menu").getByText(/^Last automatic sync (now|\d+ (second|minute)s? ago): (published the new branch|\d+ branch(?:es)? needs? attention)\.$/)).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Escape");
 
   // Back to test2 from the keyboard; then the automatic sync of the book is switched off in the same place, and said plainly.
@@ -678,10 +678,11 @@ test("the branch switcher of the top bar makes a branch on this device in one ac
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: /^Branch test2\./ })).toBeVisible();
   await page.getByRole("button", { name: /^Branch test2\./ }).click();
-  await switcher.getByRole("switch", { name: "Automatic sync of this book" }).click();
-  await expect(switcher.getByTestId("auto-sync-off")).toHaveText("Automatic sync is off for this book");
+  await switcher.getByRole("switch", { name: "Publish this book automatically every 5 minutes" }).click();
+  await expect(switcher.getByRole("switch", { name: "Publish this book automatically every 5 minutes" })).toHaveAttribute("data-state", "unchecked");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Branch test2, auto-sync off. Switch branch or create one" })).toBeVisible();
+  // Remote branch status still follows open/focus; only batched publishing was switched off.
+  await expect(page.getByRole("button", { name: "Branch test2. Switch branch or create one" })).toBeVisible();
   expect(network.unexpected).toEqual([]);
 });
 

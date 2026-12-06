@@ -30,9 +30,9 @@ export type AIProviderType = "azure_openai" | "openai" | "m365_copilot" | "githu
  *   follows the task it used before (`CAPABILITY_FOLLOWS`)
  * - script, merge: the Ghostwriter in Scripting and the merge of two versions; while they have no route of their own they follow the Default route, which they used
  */
-export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainstorming" | "simple-tasks" | "review" | "wildcards" | "chat-resume" | "reader-evaluation" | "reader-evaluation-summary" | "rewrite-from-reader-feedback" | "deep-research" | "create-from-research" | "audit" | "autopilot" | "director" | "provocateurs" | "guardians" | "brainstormer" | "ghostwriter" | "researchers" | "auditors" | "script" | "merge";
+export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainstorming" | "simple-tasks" | "review" | "wildcards" | "chat-resume" | "reader-evaluation" | "reader-evaluation-summary" | "rewrite-from-reader-feedback" | "deep-research" | "create-from-research" | "audit" | "autopilot" | "director" | "provocateurs" | "guardians" | "brainstormer" | "ghostwriter" | "researchers" | "auditors" | "script" | "merge" | "repository-merge";
 
-export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge"];
+export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge"];
 
 /**
  * The router's task of Brainstorming: the engine's `BRAINSTORMING_CAPABILITY` (a test compares the two). Its name is stable, for whatever classifies a call by its
@@ -60,12 +60,13 @@ export const CAPABILITY_FOLLOWS: Readonly<Partial<Record<ChatCapability, ChatCap
   auditors: "review",
   script: "default",
   merge: "default",
+  "repository-merge": "copilot",
 };
 
 /** Task kinds the configurable router can target: the 4 chat capabilities plus media tasks. */
 export type RoutingTaskKind = ChatCapability | "tts" | "stt" | "image";
 
-export const ROUTING_TASKS: RoutingTaskKind[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "tts", "stt", "image"];
+export const ROUTING_TASKS: RoutingTaskKind[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge", "tts", "stt", "image"];
 
 /**
  * How much a chat model is asked to think before it answers (by default the provider's `reasoning_effort`; see `ReasoningParameter`).
@@ -614,6 +615,8 @@ export interface SpeechSettings {
   ttsRate: number;
 }
 
+export type RepositorySyncCadence = "five-minutes" | "manual" | "off";
+
 export interface RepositorySettings {
   /** Lightweight remote-head check when opening a local repository. Superseded by `autoSync`, which an older client does not know: kept for it. */
   autoFetchOnOpen: boolean;
@@ -621,8 +624,12 @@ export interface RepositorySettings {
   autoFetchIntervalMinutes: number;
   /** Apply remote changes automatically only when the local repo is clean. Superseded by `autoSync`. */
   autoPullWhenClean: boolean;
-  /** How GitHub books sync by themselves, unless a book says otherwise (`BookBranchMemory.autoSync`). Absent: read from the switches above. */
+  /** Legacy branch-sync mode. Repository publishing is scheduled separately by `syncCadence`. */
   autoSync?: AutoSyncMode;
+  /** When local work is published while the page is open. Absent keeps the new five-minute default. */
+  syncCadence?: RepositorySyncCadence;
+  /** Publish once after an official editorial checkpoint. */
+  publishOnOfficialCheckpoints?: boolean;
 }
 
 /**
@@ -654,6 +661,10 @@ export interface BookBranchMemory {
   knownBranches: KnownBranchRecord[];
   /** The automatic sync of this book; absent: the default of the settings (`RepositorySettings.autoSync`). */
   autoSync?: AutoSyncMode;
+  /** Per-book override of the batched repository publishing cadence. */
+  syncCadence?: RepositorySyncCadence;
+  /** Per-book override for publishing after official editorial checkpoints. */
+  publishOnOfficialCheckpoints?: boolean;
   /** When this record last changed (ISO): the newer record wins when two copies of the account data meet. */
   updatedAt: string;
 }
@@ -921,6 +932,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     autoFetchOnOpen: false,
     autoFetchIntervalMinutes: 0,
     autoPullWhenClean: false,
+    syncCadence: "five-minutes",
+    publishOnOfficialCheckpoints: true,
   },
   deepSearch: {
     braveApiKey: "",

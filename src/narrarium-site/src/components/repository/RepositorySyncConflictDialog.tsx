@@ -8,6 +8,7 @@ import type { ConflictDiff, ConflictDiffRow } from "@/components/diff/conflictDi
 import { createConflictDiffer } from "@/components/diff/conflictDiffClient";
 import type { RepositorySyncConflict, RepositorySyncConflictResolution, RepositorySyncProgress, RepositorySyncStep, SyncResult } from "@/repository/repositoryService";
 import { cn } from "@/lib/utils";
+import type { GitHubRemoteAvailability } from "@/github/remoteAvailability";
 
 /** How applying the choices ended, as the caller (the top bar, which runs the sync) tells the window. */
 export type ConflictApplyOutcome =
@@ -27,7 +28,12 @@ export type ConflictRecoveryOutcome =
   | { kind: "done"; reload: boolean }
   | { kind: "failed"; message: string };
 
-type Stage = "choose" | "applying" | "recovering" | "recovered" | "done" | "failed";
+export type ConflictPreflightOutcome =
+  | { kind: "conflicts" }
+  | { kind: "none" }
+  | { kind: "failed"; message: string };
+
+type Stage = "choose" | "starting" | "preflighting" | "applying" | "recovering" | "recovered" | "done" | "failed";
 type RecoveryConfirmation = "github" | "local" | null;
 type Notice = "stopped" | "stale" | "changed" | "nothing";
 type DiffState = ConflictDiff | "failed";
@@ -247,13 +253,18 @@ function Outcome({ result, kept, taken, reload, focusRef }: { result: SyncResult
  * step, with a stop while nothing has changed yet, and what came of it. Everything stays inside the window: its body scrolls, long lines wrap inside
  * their block, and the title and the buttons stay in view. It cannot be closed while the choices are being applied.
  */
-export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, onUseGitHub, onUseLocal, onAskAi, onClose, onReload }: {
+export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "conflicts", availability = "ready", onPreflight, onApply, onUseGitHub, onUseLocal, onAskAi, onConnect, onContinueLocal, onClose, onReload }: {
   conflicts: RepositorySyncConflict[];
   targetLabel: string;
+  mode?: "conflicts" | "recoveryReady";
+  availability?: GitHubRemoteAvailability;
+  onPreflight?: (control: { signal: AbortSignal; onProgress: (started: boolean) => void }) => Promise<ConflictPreflightOutcome>;
   onApply: (resolutions: Record<string, RepositorySyncConflictResolution>, control: ConflictApplyControl) => Promise<ConflictApplyOutcome>;
   onUseGitHub: () => Promise<ConflictRecoveryOutcome>;
   onUseLocal: () => Promise<ConflictRecoveryOutcome>;
   onAskAi: () => void;
+  onConnect?: () => void;
+  onContinueLocal?: () => void;
   onClose: (resolved?: boolean) => void;
   onReload: () => void;
 }) {
@@ -272,6 +283,8 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
   const [failure, setFailure] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
   const controller = useRef<AbortController | null>(null);
+  const preflightRun = useRef(false);
+  const [preflightStarted, setPreflightStarted] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const progressRef = useRef<HTMLHeadingElement>(null);
   const outcomeRef = useRef<HTMLDivElement>(null);
@@ -286,6 +299,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
     setDiffs({});
     setRecoveryConfirm(null);
     setLocalConfirmed(false);
+    if (mode === "conflicts") setStage("choose");
     let live = true;
     void (async () => {
       for (const conflict of conflicts) {
@@ -296,7 +310,39 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
       }
     })();
     return () => { live = false; };
-  }, [conflicts, differ]);
+  }, [conflicts, differ, mode]);
+
+  // A recovery opened from a diverged banner checks GitHub exactly once. While disconnected,
+  // it does not pretend to apply anything: the author is offered connection/local choices instead.
+  useEffect(() => {
+    if (mode !== "recoveryReady" || availability !== "ready" || !onPreflight || preflightRun.current) return;
+    preflightRun.current = true;
+    const running = new AbortController();
+    controller.current = running;
+    setStage("preflighting");
+    setPreflightStarted(false);
+    const timeout = window.setTimeout(() => running.abort(), 30_000);
+    let live = true;
+    void onPreflight({ signal: running.signal, onProgress: (started) => { if (live) setPreflightStarted(started); } }).then((ended) => {
+      if (!live) return;
+      controller.current = null;
+      if (ended.kind === "failed") {
+        setFailure(ended.message);
+        setStage("choose");
+      } else if (ended.kind === "none") {
+        setFailure(null);
+        setStage("choose");
+      }
+    }).catch((error) => {
+      if (!live) return;
+      controller.current = null;
+      setFailure(error instanceof Error ? error.message : String(error));
+      setStage("choose");
+    }).finally(() => {
+      window.clearTimeout(timeout);
+    });
+    return () => { live = false; };
+  }, [availability, mode, onPreflight]);
 
   // Where the author looks next: the steps while they run, what came of them, the refusal, or the note that sent them back to choosing.
   useEffect(() => {
@@ -309,13 +355,15 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
   const choose = useCallback((path: string, value: RepositorySyncConflictResolution) => setChoices((current) => ({ ...current, [path]: value })), []);
   const chosen = conflicts.filter((conflict) => choices[conflict.path]).length;
   const complete = conflicts.length > 0 && chosen === conflicts.length;
+  const needsConnection = availability !== "ready";
+  const exactList = mode === "conflicts" && conflicts.length > 0 && !needsConnection;
   const current = reached[reached.length - 1];
   const stoppable = stage === "applying" && (!current || STOPPABLE.has(current));
   const leftId = `${uid}-left`;
   const noStopId = `${uid}-no-stop`;
 
   const close = () => {
-    if (stage === "applying" || stage === "recovering") return;
+    if (stage === "starting" || stage === "preflighting" || stage === "applying" || stage === "recovering") return;
     if ((stage === "done" && outcome?.reload) || (stage === "recovered" && recoveryDone?.reload)) onReload();
     else onClose(stage === "done" || stage === "recovered");
   };
@@ -325,7 +373,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
     const resolutions = Object.fromEntries(conflicts.map((conflict) => [conflict.path, choices[conflict.path]])) as Record<string, RepositorySyncConflictResolution>;
     const running = new AbortController();
     controller.current = running;
-    setStage("applying");
+    setStage("starting");
     setNotice(null);
     setFailure(null);
     setStopping(false);
@@ -336,6 +384,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
       ended = await onApply(resolutions, {
         signal: running.signal,
         onProgress: (progress) => {
+          if (progress.step === "checking" || progress.step === "downloading" || progress.step === "merging" || progress.step === "committing" || progress.step === "publishing") setStage("applying");
           setReached((steps) => (steps[steps.length - 1] === progress.step ? steps : [...steps.filter((step) => step !== progress.step), progress.step]));
           if (progress.total !== undefined) setCounts((all) => ({ ...all, [progress.step]: { done: progress.done ?? 0, total: progress.total ?? 0 } }));
         },
@@ -389,27 +438,32 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
       <DialogContent
         hideCloseButton
         data-repository-conflicts
-        aria-busy={stage === "applying" || stage === "recovering"}
+        aria-busy={stage === "starting" || stage === "preflighting" || stage === "applying" || stage === "recovering"}
         className="flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:rounded-lg"
         onOpenAutoFocus={(event) => { event.preventDefault(); titleRef.current?.focus(); }}
-        onEscapeKeyDown={(event) => { if (stage === "applying" || stage === "recovering") event.preventDefault(); }}
-        onInteractOutside={(event) => { if (stage === "applying" || stage === "recovering") event.preventDefault(); }}
+        onEscapeKeyDown={(event) => { if (stage === "starting" || stage === "preflighting" || stage === "applying" || stage === "recovering") event.preventDefault(); }}
+        onInteractOutside={(event) => { if (stage === "starting" || stage === "preflighting" || stage === "applying" || stage === "recovering") event.preventDefault(); }}
       >
         <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
           <DialogTitle ref={titleRef} tabIndex={-1} className="break-words leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("repositoryConflicts.title")}</DialogTitle>
         </DialogHeader>
 
         <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6" data-conflicts-body>
-          <DialogDescription className="text-sm text-muted-foreground">{t("repositoryConflicts.description")}</DialogDescription>
+          <DialogDescription className="text-sm text-muted-foreground">{t(exactList || mode === "conflicts" ? "repositoryConflicts.description" : "repositoryConflicts.recovery.description")}</DialogDescription>
           {stage === "choose" && notice !== "nothing" && (
             <section className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3" aria-labelledby={`${uid}-recovery`}>
               <h3 id={`${uid}-recovery`} className="text-sm font-semibold">{t("repositoryConflicts.recovery.title")}</h3>
-              <p className="text-xs text-muted-foreground">{t("repositoryConflicts.recovery.hint")}</p>
-              {recoveryConfirm === null ? (
+              <p className="text-xs text-muted-foreground">{t(needsConnection ? "repositoryConflicts.recovery.connectHint" : "repositoryConflicts.recovery.hint")}</p>
+              {needsConnection ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" className="min-h-11" onClick={onConnect}>{t("localFirst.connectGitHub")}</Button>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => onContinueLocal ? onContinueLocal() : onClose()}>{t("repositoryConflicts.recovery.continueLocal")}</Button>
+                </div>
+              ) : recoveryConfirm === null ? (
                 <div className="grid gap-2 sm:grid-cols-3">
                   <Button type="button" variant="outline" aria-label={t("repositoryConflicts.recovery.useGitHub")} className="h-auto min-h-11 whitespace-normal text-left" onClick={() => setRecoveryConfirm("github")}><span><span className="block font-medium">{t("repositoryConflicts.recovery.useGitHub")}</span><span className="mt-1 block text-xs font-normal text-muted-foreground">{t("repositoryConflicts.recovery.useGitHubDetail")}</span></span></Button>
                   <Button type="button" variant="outline" aria-label={t("repositoryConflicts.recovery.useLocal")} className="h-auto min-h-11 whitespace-normal text-left" onClick={() => { setRecoveryConfirm("local"); setLocalConfirmed(false); }}><span><span className="block font-medium">{t("repositoryConflicts.recovery.useLocal")}</span><span className="mt-1 block text-xs font-normal text-muted-foreground">{t("repositoryConflicts.recovery.useLocalDetail")}</span></span></Button>
-                  <Button type="button" variant="outline" aria-label={t("repositoryConflicts.recovery.askAi")} className="h-auto min-h-11 whitespace-normal text-left" onClick={onAskAi}><span><span className="block font-medium">{t("repositoryConflicts.recovery.askAi")}</span><span className="mt-1 block text-xs font-normal text-muted-foreground">{t("repositoryConflicts.recovery.askAiDetail")}</span></span></Button>
+                  <Button type="button" variant="outline" aria-label={t("repositoryConflicts.recovery.askAi")} className="h-auto min-h-11 whitespace-normal text-left" onClick={onAskAi}><span><span className="block font-medium">{t("repositoryConflicts.recovery.askAi")}</span><span className="mt-1 block text-xs font-normal text-muted-foreground">{t(exactList ? "repositoryConflicts.recovery.askAiDetail" : "repositoryConflicts.recovery.askAiNoListDetail")}</span></span></Button>
                 </div>
               ) : recoveryConfirm === "github" ? (
                 <div className="space-y-3">
@@ -439,7 +493,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
           {notice && stage === "choose" && (
             <Note tone={notice === "stopped" ? "info" : "warning"} role="status" focusRef={noticeRef}><p>{t(`repositoryConflicts.notice.${notice}`)}</p></Note>
           )}
-          {stage === "choose" && notice !== "nothing" && (
+          {stage === "choose" && notice !== "nothing" && exactList && (
             <>
               <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby={`${uid}-all`}>
                 <span id={`${uid}-all`} className="text-sm font-medium">{t("repositoryConflicts.all.label")}</span>
@@ -456,6 +510,8 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
               </section>
             </>
           )}
+          {stage === "preflighting" && <Note tone="info" role="status"><p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t(preflightStarted ? "repositoryConflicts.recovery.checking" : "repositoryConflicts.recovery.startingCheck")}</p></Note>}
+          {stage === "starting" && <Note tone="info" role="status"><p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("repositoryConflicts.starting")}</p></Note>}
           {stage === "applying" && <Progress id={`${uid}-progress`} reached={reached} counts={counts} focusRef={progressRef} />}
           {stage === "recovering" && <Note tone="info" role="status"><p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("repositoryConflicts.recovery.applying")}</p></Note>}
           {stage === "recovered" && recoveryDone && (
@@ -465,7 +521,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
             </div>
           )}
           {stage === "done" && outcome && <Outcome {...outcome} focusRef={outcomeRef} />}
-          {stage === "failed" && (
+          {(stage === "failed" || (stage === "choose" && failure)) && (
             <Note tone="error" role="alert" focusRef={failureRef}>
               <p className="font-medium">{t("repositoryConflicts.failed.title")}</p>
               {failure && <p className="whitespace-pre-wrap break-words text-xs">{failure}</p>}
@@ -474,7 +530,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
         </div>
 
         <div className="max-h-[45dvh] shrink-0 space-y-2 overflow-y-auto border-t px-4 py-3 sm:px-6" data-conflicts-footer>
-          {stage === "choose" && notice !== "nothing" && (
+          {stage === "choose" && notice !== "nothing" && exactList && (
             <p id={leftId} className="text-xs text-muted-foreground">
               {t("repositoryConflicts.summary.chosen", { chosen, total: conflicts.length })}
               {!complete && <> · {t("repositoryConflicts.summary.left", { count: conflicts.length - chosen })}</>}
@@ -486,9 +542,11 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, onApply, 
             {stage === "choose" && notice !== "nothing" && (
               <>
                 <Button type="button" variant="outline" className="min-h-11" onClick={close}>{t("repositoryConflicts.cancel")}</Button>
-                <Button type="button" className="h-auto min-h-11 whitespace-normal" disabled={!complete} aria-describedby={leftId} onClick={() => void apply()}>{t("repositoryConflicts.apply")}</Button>
+                {exactList && <Button type="button" className="h-auto min-h-11 whitespace-normal" disabled={!complete} aria-describedby={leftId} onClick={() => void apply()}>{t("repositoryConflicts.apply")}</Button>}
               </>
             )}
+            {stage === "preflighting" && <Button type="button" variant="outline" className="min-h-11" disabled><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("repositoryConflicts.recovery.checkingButton")}</Button>}
+            {stage === "starting" && <Button type="button" variant="outline" className="min-h-11" disabled><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("repositoryConflicts.starting")}</Button>}
             {stage === "applying" && (
               <>
                 <Button type="button" variant="outline" className="min-h-11" disabled={!stoppable || stopping} aria-describedby={stoppable ? undefined : noStopId} onClick={stop}>

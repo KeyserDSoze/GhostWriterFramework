@@ -28,6 +28,16 @@ const branchesIt = {
     settings: {
       title: "Rami e sincronizzazione automatica",
       description: "I rami su cui hai lavorato, su qualsiasi dispositivo, e come questo libro si sincronizza da solo con GitHub.",
+      syncCadence: {
+        label: "Pubblica su GitHub le modifiche locali",
+        default: "Come gli altri libri ({{mode}})",
+        "five-minutes": "Ogni 5 minuti mentre questa pagina è aperta",
+        manual: "Solo manualmente (Sincronizza ora)",
+        off: "Spenta",
+        hint: "Le modifiche sono sempre salvate subito su questo dispositivo. La pubblicazione le raggruppa in un solo commit GitHub.",
+        checkpoints: "Pubblica ai checkpoint editoriali ufficiali",
+        checkpointsHint: "Dopo l'adozione di scaletta, prosa o script ufficiali, o alla fine di un blocco di decisioni editoriali/del Direttore.",
+      },
       mode: {
         label: "Sincronizzazione automatica di questo libro",
         default: "Come gli altri libri ({{mode}})",
@@ -100,8 +110,8 @@ const branchesIt = {
       },
       connect: "Collega GitHub",
       autoSync: {
-        title: "Sincronizzazione automatica di questo libro",
-        hint: "Porta modifiche solo in un ramo senza nulla da pubblicare, e pubblica solo se nel frattempo GitHub non è cambiato: tutto il resto aspetta te.",
+        title: "Pubblica automaticamente questo libro ogni 5 minuti",
+        hint: "Lo stato dei rami si aggiorna ancora all’apertura e al ritorno. Questo interruttore controlla solo la pubblicazione a lotti del lavoro locale; non sovrascrive un remoto modificato.",
         syncAll: "Sincronizza ora i rami",
         more: "Altre opzioni nelle impostazioni del libro",
       },

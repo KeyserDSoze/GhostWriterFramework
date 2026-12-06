@@ -32,6 +32,10 @@ const localFirstEn = {
     divergedBanner: "GitHub and this device both changed the book. Nothing was overwritten. Review the conflicts before either version is published.",
     repositoryStatusReadFailed: "The local repository status could not be read. The last status is not reliable; retry before editing or syncing.",
     retrySync: "Retry",
+    pendingChanges: "{{count}} changes waiting",
+    pendingSeconds: "next sync in {{count}}s",
+    pendingMinutes: "next sync in {{count}} min",
+    pendingManual: "sync is manual",
   },
 };
 

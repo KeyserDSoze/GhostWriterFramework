@@ -64,6 +64,7 @@ const en = {
     conflictContextChanged: "The selected book, branch, or account changed. Reopen sync from the intended repository.",
     conflictBanner: "GitHub sync needs attention: {{count}} files changed on both this device and GitHub. Nothing was overwritten.",
     openConflictResolver: "Resolve conflicts",
+    recoveryChoices: "Review recovery choices",
     viewStatus: "View status",
     viewChangedFiles: "View changed files",
     clean: "Clean",
@@ -199,7 +200,8 @@ const en = {
       researchers: "Researchers",
       auditors: "Auditors",
       script: "Scripting",
-      merge: "Merge"
+      merge: "Merge",
+      "repository-merge": "Repository recovery merge"
     },
     costSettings: { title: "Costs" },
   },
@@ -289,6 +291,7 @@ const en = {
       auditors: "Auditors (editorial runs)",
       script: "Scripting (Ghostwriter)",
       merge: "Merge of two versions",
+      "repository-merge": "Repository recovery merge",
       tts: "Text-to-speech (TTS)",
       stt: "Speech-to-text (STT)",
       image: "Images",

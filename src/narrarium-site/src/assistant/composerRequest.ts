@@ -1,3 +1,5 @@
+import type { ChatCapability } from "@/types/settings";
+
 /**
  * A request for the Copilot made outside its panel — from the menu of a selection («Ask the Copilot about this», «Explain this», «Edit with a prompt…») —
  * that the panel takes when it opens (or at once, when it is open) and puts in its composer, for the author to complete and send: the request then goes
@@ -8,14 +10,16 @@ export interface CopilotComposerRequest {
   id: string;
   /** What the composer is filled with. */
   text: string;
+  /** A routing task used for this request only, without changing later turns. */
+  capability?: ChatCapability;
 }
 
 let pending: CopilotComposerRequest | null = null;
 const listeners = new Set<() => void>();
 
 /** Leaves a request for the panel (a later one replaces one it has not taken yet). */
-export function requestCopilot(text: string): void {
-  pending = { id: crypto.randomUUID(), text };
+export function requestCopilot(text: string, options: { capability?: ChatCapability } = {}): void {
+  pending = { id: crypto.randomUUID(), text, ...(options.capability ? { capability: options.capability } : {}) };
   for (const listener of listeners) listener();
 }
 

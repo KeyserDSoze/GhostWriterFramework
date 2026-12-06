@@ -37,7 +37,7 @@ export type GroupFilter = "all" | TextGroupId;
 export const TEXT_GROUPS: Readonly<Record<TextGroupId, readonly ChatCapability[]>> = {
   autopilot: AUTOPILOT_TASKS,
   team: EDITORIAL_TEAM_TASKS,
-  copilot: ["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "simple-tasks", "chat-resume"],
+  copilot: ["default", "copilot", "brainstorming", "editor-actions", "script", "merge", "repository-merge", "simple-tasks", "chat-resume"],
   review: ["review", "wildcards", "reader-evaluation", "reader-evaluation-summary", "audit", "rewrite-from-reader-feedback"],
   research: ["deep-research", "researchers", "create-from-research"],
 };

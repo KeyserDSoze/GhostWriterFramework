@@ -45,6 +45,26 @@ function renderDialog(onApply: (resolutions: Record<string, RepositorySyncConfli
 const radio = (choice: "local" | "remote", path: string) => screen.getByRole("radio", { name: t(choice === "local" ? "repositoryConflicts.choice.localFor" : "repositoryConflicts.choice.remoteFor", { path }) });
 const applyButton = () => screen.getByRole("button", { name: t("repositoryConflicts.apply") });
 
+test("shows only reconnect and continue-locally choices without a credential", () => {
+  render(<RepositorySyncConflictDialog mode="recoveryReady" availability="no-credential" conflicts={[]} targetLabel="octo/book#main" onApply={vi.fn()} onUseGitHub={vi.fn()} onUseLocal={vi.fn()} onAskAi={vi.fn()} onConnect={vi.fn()} onContinueLocal={vi.fn()} onClose={vi.fn()} onReload={vi.fn()} />);
+
+  expect(screen.getByRole("button", { name: t("localFirst.connectGitHub") })).toBeEnabled();
+  expect(screen.getByRole("button", { name: t("repositoryConflicts.recovery.continueLocal") })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: t("repositoryConflicts.recovery.useGitHub") })).not.toBeInTheDocument();
+  expect(screen.queryByText(t("repositoryConflicts.applying"))).not.toBeInTheDocument();
+});
+
+test("runs one bounded preflight and keeps whole-copy recovery choices when no list is available", async () => {
+  const onPreflight = vi.fn(async () => ({ kind: "failed" as const, message: "GitHub is not reachable" }));
+  render(<RepositorySyncConflictDialog mode="recoveryReady" availability="ready" conflicts={[]} targetLabel="octo/book#main" onPreflight={onPreflight} onApply={vi.fn()} onUseGitHub={vi.fn()} onUseLocal={vi.fn()} onAskAi={vi.fn()} onClose={vi.fn()} onReload={vi.fn()} />);
+
+  await waitFor(() => expect(onPreflight).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText("GitHub is not reachable")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: t("repositoryConflicts.recovery.useGitHub") })).toBeEnabled();
+  expect(screen.getByRole("button", { name: t("repositoryConflicts.recovery.useLocal") })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: t("repositoryConflicts.apply") })).not.toBeInTheDocument();
+});
+
 test("lists every file with its two versions to keep, and applies only when each file has one", async () => {
   const onApply = vi.fn(async (_resolutions: Record<string, RepositorySyncConflictResolution>, _control: ConflictApplyControl): Promise<ConflictApplyOutcome> => ({ kind: "done", result: RESULT, reload: false }));
   const { dialog } = renderDialog(onApply);
@@ -141,15 +161,17 @@ test("while the choices apply, it shows each step in words, announces it, disabl
   fireEvent.click(screen.getByRole("button", { name: t("repositoryConflicts.all.local") }));
   fireEvent.click(applyButton());
 
-  // The choices give way to the steps, and the window cannot be closed under them.
-  await screen.findByRole("heading", { name: t("repositoryConflicts.progress.title") });
+  // Nothing says «Applying» before the remote check actually starts; the window is still busy and locked.
+  expect(await screen.findByRole("button", { name: t("repositoryConflicts.starting") })).toBeDisabled();
+  expect(screen.queryByText(t("repositoryConflicts.applying"))).not.toBeInTheDocument();
   expect(dialog()).toHaveAttribute("aria-busy", "true");
   expect(screen.queryByRole("radio")).toBeNull();
-  expect(screen.getByRole("button", { name: t("repositoryConflicts.applying") })).toBeDisabled();
   fireEvent.keyDown(dialog(), { key: "Escape" });
   expect(onClose).not.toHaveBeenCalled();
 
   act(() => control!.onProgress({ step: "checking" }));
+  await screen.findByRole("heading", { name: t("repositoryConflicts.progress.title") });
+  expect(screen.getByRole("button", { name: t("repositoryConflicts.applying") })).toBeDisabled();
   act(() => control!.onProgress({ step: "downloading", done: 1, total: 2 }));
   const steps = () => [...dialog().querySelectorAll("[data-sync-step]")].map((step) => `${step.getAttribute("data-sync-step")}:${step.getAttribute("data-state")}`);
   expect(steps()).toEqual(["checking:done", "downloading:current"]);
@@ -186,6 +208,7 @@ test("a stop while GitHub is read aborts the sync and gives the choices back, un
   fireEvent.click(radio("remote", "autopilot/state.json"));
   fireEvent.click(radio("local", "evaluations/director/book.md"));
   fireEvent.click(applyButton());
+  act(() => control!.onProgress({ step: "checking" }));
   await screen.findByRole("heading", { name: t("repositoryConflicts.progress.title") });
   act(() => control!.onProgress({ step: "downloading", done: 0, total: 1 }));
 

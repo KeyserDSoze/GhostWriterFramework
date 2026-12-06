@@ -106,6 +106,7 @@ const aiRouterIt = {
       auditors: "Gli auditor delle run editoriali (un auditor che indica una propria attività la mantiene); senza una rotta propria segue Revisione, poi Predefinito.",
       script: "Il Ghostwriter nello Scripting: dallo script alla prosa e dalla prosa allo script; senza una rotta propria segue Predefinito.",
       merge: "Il merge di due versioni, come il draft e il finale; senza una rotta propria segue Predefinito.",
+      "repository-merge": "Aiuto AI per il recupero del repository e una divergenza GitHub/dispositivo; senza una rotta propria segue Copilot, poi Predefinito.",
       tts: "Legge il testo ad alta voce.",
       stt: "Trascrive la voce in testo.",
       image: "Genera immagini dai prompt degli asset.",

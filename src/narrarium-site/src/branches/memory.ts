@@ -1,4 +1,4 @@
-import { bookStorageMode, type AppSettings, type AutoSyncMode, type BookBranchMemory, type BookEntry, type KnownBranchRecord, type RepositorySettings } from "@/types/settings";
+import { bookStorageMode, type AppSettings, type AutoSyncMode, type BookBranchMemory, type BookEntry, type KnownBranchRecord, type RepositorySettings, type RepositorySyncCadence } from "@/types/settings";
 
 /**
  * The branches a person works on, per GitHub book, in the account data that syncs (`AppSettings.branchMemory`). Everything here is a pure function of the
@@ -76,6 +76,18 @@ export function defaultAutoSyncMode(repository: Partial<RepositorySettings> | un
 
 export function bookAutoSyncMode(settings: Pick<AppSettings, "repository" | "branchMemory">, book: Pick<BookEntry, "owner" | "repo"> | undefined): AutoSyncMode {
   return bookBranchMemory(settings, book)?.autoSync ?? defaultAutoSyncMode(settings.repository);
+}
+
+export function defaultRepositorySyncCadence(repository: Partial<RepositorySettings> | undefined): RepositorySyncCadence {
+  return repository?.syncCadence ?? "five-minutes";
+}
+
+export function bookRepositorySyncCadence(settings: Pick<AppSettings, "repository" | "branchMemory">, book: Pick<BookEntry, "owner" | "repo"> | undefined): RepositorySyncCadence {
+  return bookBranchMemory(settings, book)?.syncCadence ?? defaultRepositorySyncCadence(settings.repository);
+}
+
+export function bookPublishesOnOfficialCheckpoints(settings: Pick<AppSettings, "repository" | "branchMemory">, book: Pick<BookEntry, "owner" | "repo"> | undefined): boolean {
+  return bookBranchMemory(settings, book)?.publishOnOfficialCheckpoints ?? settings.repository.publishOnOfficialCheckpoints ?? true;
 }
 
 /** The branch this device should open because it is the one chosen last, on another device: only for a choice newer than the device's own. */

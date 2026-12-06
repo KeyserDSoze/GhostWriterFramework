@@ -5,6 +5,7 @@ import i18n from "@/i18n";
 import { RepositorySyncBanner } from "@/components/layout/RepositorySyncBanner";
 import { RepositorySyncConflictError } from "@/repository/repositoryService";
 import { useRepositorySyncStore } from "@/store/repositorySyncStore";
+import { useBranchSyncStore } from "@/branches/syncStore";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const target = { bookId: "book", owner: "octo", repo: "novel", branch: "main", accountIdentity: "device" };
@@ -12,6 +13,7 @@ const target = { bookId: "book", owner: "octo", repo: "novel", branch: "main", a
 afterEach(() => {
   cleanup();
   useRepositorySyncStore.setState({ current: null, conflict: null });
+  useBranchSyncStore.setState({ books: {} });
 });
 
 test("shows a prominent disconnected GitHub warning with local changes and a 44px reconnect action", () => {
@@ -39,4 +41,15 @@ test("keeps an unresolved conflict visible after its dialog is dismissed and off
   expect(screen.getByRole("alert")).toHaveTextContent(t("repoStatus.conflictBanner", { count: 1 }));
   fireEvent.click(screen.getByRole("button", { name: t("repoStatus.openConflictResolver") }));
   expect(opened).toBe(1);
+});
+
+test("a diverged banner opens recovery choices directly with its repository target", () => {
+  let detail: unknown;
+  window.addEventListener("narrarium:open-repository-conflicts", (event) => { detail = (event as CustomEvent).detail; }, { once: true });
+  useRepositorySyncStore.setState({ current: { busy: false, sync: () => { throw new Error("must not sync from this action"); }, target, availability: "no-credential", localChanges: 2, statusError: false } });
+  useBranchSyncStore.setState({ books: { book: { status: "done", failures: 0, branches: { main: { outcome: "diverged", at: Date.now() } } } } });
+  render(<MemoryRouter><RepositorySyncBanner /></MemoryRouter>);
+
+  fireEvent.click(screen.getByRole("button", { name: t("repoStatus.recoveryChoices") }));
+  expect(detail).toEqual({ target });
 });

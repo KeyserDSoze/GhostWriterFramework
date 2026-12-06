@@ -101,7 +101,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { bookStorageMode, resolveBookExportSettings, resolveWorkingCopyToken, type BookEntry } from "@/types/settings";
+import { bookStorageMode, resolveBookExportSettings, resolveWorkingCopyToken, type BookEntry, type ChatCapability } from "@/types/settings";
 import { githubRemoteAvailability } from "@/github/remoteAvailability";
 import { githubNeededMessage } from "@/assistant/tools/runtimeContract";
 import { branchRevision } from "@/assistant/branchRevision";
@@ -288,9 +288,11 @@ export function AssistantPanel() {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerCapabilityRef = useRef<ChatCapability | null>(null);
+  const requestCapabilitiesRef = useRef(new Map<string, ChatCapability>());
   const workingOnId = useId();
   // A request a routing limit refused, to send again once the raised limit is in the settings (see `raiseRoutingLimitAndSend`).
-  const [sendAgain, setSendAgain] = useState<{ prompt: string; messageId: string } | null>(null);
+  const [sendAgain, setSendAgain] = useState<{ prompt: string; messageId: string; capability?: ChatCapability } | null>(null);
   // The page the Copilot works on first, when the author is on one that has a contract with it (see `@/assistant/pages/registry`).
   const workingOn = useMemo(() => {
     const id = pageIdForRoute(route);
@@ -1589,6 +1591,7 @@ export function AssistantPanel() {
     const take = () => {
       const request = takeCopilotRequest();
       if (!request) return;
+      composerCapabilityRef.current = request.capability ?? null;
       setDraft(request.text);
       window.requestAnimationFrame(() => {
         const field = composerRef.current;
@@ -1745,8 +1748,10 @@ export function AssistantPanel() {
    * Sends a request. `again` sends once more the author's message `again` (a request a routing limit refused, after the limit was raised): it is not added to the chat a second
    * time, and the model reads the conversation as it was before it.
    */
-  async function sendPrompt(prompt: string, options?: { spokenMode?: boolean; signal?: AbortSignal; attachmentTarget?: AttachmentImportTarget; again?: string }): Promise<AssistantMessage | null> {
+  async function sendPrompt(prompt: string, options?: { spokenMode?: boolean; signal?: AbortSignal; attachmentTarget?: AttachmentImportTarget; again?: string; capability?: ChatCapability }): Promise<AssistantMessage | null> {
     const accountScope = localWorkspaceScope();
+    const requestCapability = options?.capability ?? composerCapabilityRef.current ?? undefined;
+    composerCapabilityRef.current = null;
     const trimmed = prompt.trim();
     const command = options?.spokenMode || options?.again ? null : slashCommandOf(trimmed);
     if (command) {
@@ -1847,6 +1852,7 @@ export function AssistantPanel() {
       const book = routeContext.book;
       const token = book ? resolveWorkingCopyToken(book, settings) : "";
       const userMessage = { id: options?.again ?? crypto.randomUUID(), role: "user" as const, text: trimmed };
+      if (requestCapability) requestCapabilitiesRef.current.set(userMessage.id, requestCapability);
       const secretPath = routeContext.route ? directSecretPath(routeContext.route) : null;
       useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, contextTitle: routeContext.title, updatedAt: new Date().toISOString(), messages: options?.again ? current.messages : [...current.messages, userMessage], sensitiveSecretPaths: secretPath ? [...new Set([...(current.sensitiveSecretPaths ?? []), secretPath])] : current.sensitiveSecretPaths }));
       setDraft("");
@@ -1901,6 +1907,7 @@ export function AssistantPanel() {
         onText: updateStreamedReply,
         requestOwner: { requestId, sessionId: session.id },
         accountScope,
+        ...(requestCapability ? { capability: requestCapability } : {}),
       }), async () => {
         if (!book) return;
         if (!refreshedOwnBook) ownRefreshRef.current += 1;
@@ -1955,7 +1962,7 @@ export function AssistantPanel() {
   useEffect(() => {
     if (!sendAgain) return;
     setSendAgain(null);
-    void sendPrompt(sendAgain.prompt, { again: sendAgain.messageId });
+    void sendPrompt(sendAgain.prompt, { again: sendAgain.messageId, capability: sendAgain.capability });
     // The request is sent by the render that has the new settings, once: `sendPrompt` is that render's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendAgain]);
@@ -1975,7 +1982,8 @@ export function AssistantPanel() {
     void saveRoutingLimitRaise(action);
     useAssistantStore.getState().updateMessage(message.id, { action: { ...action, raised: true }, text: `${message.text}\n\n${t("autopilot.failure.routingLimit.raised", { from: routingLimitValue(action.key, action.from), to: routingLimitValue(action.key, action.to) })}` });
     // Sent once the settings are the new ones (the next render has them).
-    if (request) setSendAgain({ prompt: request.text, messageId: request.id });
+    const capability = requestCapabilitiesRef.current.get(request?.id ?? "");
+    if (request) setSendAgain({ prompt: request.text, messageId: request.id, ...(capability ? { capability } : {}) });
   }
 
   /** «Put back»: the limit a refusal raised is back to the value the author had. */

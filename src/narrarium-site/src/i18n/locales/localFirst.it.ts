@@ -32,6 +32,10 @@ const localFirstIt = {
     divergedBanner: "Sia GitHub sia questo dispositivo hanno modificato il libro. Niente è stato sovrascritto. Controlla i conflitti prima di pubblicare una delle versioni.",
     repositoryStatusReadFailed: "Non è stato possibile leggere lo stato del repository locale. L'ultimo stato non è affidabile: riprova prima di modificare o sincronizzare.",
     retrySync: "Riprova",
+    pendingChanges: "{{count}} modifiche in attesa",
+    pendingSeconds: "prossima sincronizzazione tra {{count}}s",
+    pendingMinutes: "prossima sincronizzazione tra {{count}} min",
+    pendingManual: "sincronizzazione manuale",
   },
 };
 

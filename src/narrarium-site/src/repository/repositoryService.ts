@@ -154,6 +154,8 @@ export interface RepositorySyncProgress {
 
 export interface RepositorySyncOptions {
   conflictResolutions?: Record<string, RepositorySyncConflictChoice>;
+  /** Compare the two copies without applying, committing, or publishing; only conflicting remote blobs are downloaded. */
+  preflightOnly?: boolean;
   onProgress?: (progress: RepositorySyncProgress) => void;
   /** Stops the sync while it has changed nothing yet (up to the end of the download); from the merge on it runs to its end and the signal is ignored. */
   signal?: AbortSignal;
@@ -1291,11 +1293,13 @@ async function syncFullRepositoryLeased(meta: LocalRepositoryMeta, input: ExactR
   try {
   onProgress?.({ step: "checking" });
   // A change marked as committed without its commit is a change like the others: the commit of this sync takes it and the push publishes it.
-  await settleOrphanedCommittedFiles(meta.id, scope);
+  // Recovery preflight is deliberately read-only; an incomplete local branch cannot be compared until the normal recovery flow chooses a side.
+  if (!input.preflightOnly) await settleOrphanedCommittedFiles(meta.id, scope);
   const pendingBeforeSync = await listUnpushedLocalCommits(meta.id);
   const octokit = trackedOctokit(input.token, input);
   // A branch made on this device is published first; then it syncs like any other.
   if (meta.pendingBranch) {
+    if (input.preflightOnly) throw new Error("This branch exists only on this device. Choose a whole-book recovery before publishing it.");
     signal?.throwIfAborted();
     await publishPendingBranchLeased(meta, octokit, scope);
     meta = await exactLocalRepository(input, scope);
@@ -1326,6 +1330,8 @@ async function syncFullRepositoryLeased(meta: LocalRepositoryMeta, input: ExactR
       if (!remoteSha) return false;
       const resolution = input.conflictResolutions?.[path];
       if (resolution) return resolution.choice === "remote";
+      const localChanged = Boolean(local && (local.status !== "clean" || local.committed));
+      if (input.preflightOnly) return localChanged && remoteSha !== local?.baseSha;
       return local ? remoteSha !== local.baseSha : true;
     }).length;
     if (toDownload) onProgress?.({ step: "downloading", done: 0, total: toDownload });
@@ -1404,6 +1410,9 @@ async function syncFullRepositoryLeased(meta: LocalRepositoryMeta, input: ExactR
         });
         continue;
       }
+      // A recovery preflight only needs the paths changed on both sides. Never download
+      // the other remote files merely to discover the choices available to the author.
+      if (input.preflightOnly) continue;
       if (localChanged) {
         keptLocal += 1;
         continue;
@@ -1419,6 +1428,10 @@ async function syncFullRepositoryLeased(meta: LocalRepositoryMeta, input: ExactR
     if (Object.keys(input.conflictResolutions ?? {}).some((path) => !seenResolutions.has(path))) staleChoices = true;
     if (staleChoices) throw new RepositorySyncChoiceStaleError(conflicts);
     if (conflicts.length) throw new RepositorySyncConflictError(conflicts);
+    if (input.preflightOnly) {
+      await markLocalRepositoryRemoteCheck(meta.id, scope, meta.remoteHeadSha, remoteHeadSha, remoteChanged);
+      return { pulled: 0, keptLocal: 0, committed: 0, pushed: 0, unpublished: 0 };
+    }
     const recoveryBytes = pendingBeforeSync.length ? localFiles.reduce((sum, file) => sum + file.size, 0) + transferMeter.measuredBytes : 0;
     assertRepositoryAggregateBytes(transferMeter.measuredBytes + recoveryBytes, "transfer", await repositoryTransferAllowance());
     const resolvedRemoteConflict = Object.values(input.conflictResolutions ?? {}).some((resolution) => resolution.choice === "remote");
@@ -1442,6 +1455,10 @@ async function syncFullRepositoryLeased(meta: LocalRepositoryMeta, input: ExactR
   } else {
     if (Object.keys(input.conflictResolutions ?? {}).length) throw new RepositorySyncChoiceStaleError();
     signal?.throwIfAborted();
+    if (input.preflightOnly) {
+      await markLocalRepositoryRemoteCheck(meta.id, scope, meta.remoteHeadSha, remoteHeadSha, false);
+      return { pulled: 0, keptLocal: 0, committed: 0, pushed: 0, unpublished: 0 };
+    }
     onProgress?.({ step: "merging" });
     await updateLocalRepositoryHead(meta.id, scope, remoteHeadSha);
     if (remoteHeadSha !== meta.remoteHeadSha) await addLocalRepoLog(meta.id, scope, "pull", `Remote head changed to ${remoteHeadSha.slice(0, 7)} with no file-content differences`);

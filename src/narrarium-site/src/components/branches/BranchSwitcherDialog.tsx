@@ -12,8 +12,8 @@ import { useListCombobox } from "@/components/ui/use-list-combobox";
 import { AutoSyncStatus, relativeTime } from "@/components/branches/AutoSyncStatus";
 import { outcomeIsVisible, type BranchOutcomeKind } from "@/branches/autoSyncPolicy";
 import { branchNameFromInput, branchNameProblem, suggestBranchName } from "@/branches/branchNames";
-import { createBranch, setBookAutoSyncMode, switchBranch } from "@/branches/branchActions";
-import { bookAutoSyncMode, bookBranchMemory } from "@/branches/memory";
+import { createBranch, switchBranch, updateBranchMemory } from "@/branches/branchActions";
+import { bookBranchMemory, bookRepositorySyncCadence } from "@/branches/memory";
 import { cachedRemoteBranches, listRemoteBranches } from "@/branches/remoteBranches";
 import { useBranchSyncStore } from "@/branches/syncStore";
 import { requestBranchSync } from "@/branches/useBranchAutoSync";
@@ -93,7 +93,8 @@ export function BranchSwitcherDialog({ open, onOpenChange, book, branch, pending
   const locale = i18n.resolvedLanguage || i18n.language;
   const settings = useSettingsStore((state) => state.settings);
   const memory = bookBranchMemory(settings, book);
-  const mode = bookAutoSyncMode(settings, book);
+  const cadence = bookRepositorySyncCadence(settings, book);
+  const mode = cadence === "five-minutes" ? "periodic" : "off";
   const outcomes = useBranchSyncStore((state) => state.books[book.id]?.branches);
   const { copies, remoteHeads } = useBranchFacts(book, open, remote, token);
   const [query, setQuery] = useState("");
@@ -271,7 +272,7 @@ export function BranchSwitcherDialog({ open, onOpenChange, book, branch, pending
         <section aria-labelledby={`${base}-sync`} className="space-y-2 rounded-md border p-3">
           <div className="flex items-center justify-between gap-3">
             <Label id={`${base}-sync`} htmlFor={`${base}-sync-switch`} className="text-sm font-medium">{t("branches.switcher.autoSync.title")}</Label>
-            <Switch id={`${base}-sync-switch`} checked={mode !== "off"} onCheckedChange={(on) => { void setBookAutoSyncMode(book.id, on ? "on" : "off"); }} aria-describedby={`${base}-sync-status`} />
+            <Switch id={`${base}-sync-switch`} checked={cadence === "five-minutes"} onCheckedChange={(on) => { void updateBranchMemory(book.id, (record, at) => ({ knownBranches: [], ...record, syncCadence: on ? "five-minutes" : "off", updatedAt: at })); }} aria-describedby={`${base}-sync-status`} />
           </div>
           <div id={`${base}-sync-status`} className="space-y-1 text-xs text-muted-foreground">
             <AutoSyncStatus bookId={book.id} mode={mode} className="space-y-1" />

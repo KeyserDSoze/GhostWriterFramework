@@ -12,6 +12,7 @@ import { formatDateTime } from "@/autopilot/format";
 import { defaultPair, latestComparison, loadBrainstormCompare, type BrainstormAlternative, type BrainstormCompareView } from "@/compare/brainstormCompareModel";
 import { adoptBrainstormAlternative, askDirectorAboutVersions, continueOperation, runVersionMerge, runVersionReaders, runVersionRegeneration, setAsideBrainstormAlternative, type VersionActionsHost } from "@/compare/versionActions";
 import { useSettingsStore } from "@/store/settingsStore";
+import { triggerOfficialRepositoryCheckpoint } from "@/store/repositorySyncStore";
 import type { BookEntry } from "@/types/settings";
 
 export interface BrainstormVersionsCompareProps {
@@ -158,7 +159,10 @@ export default function BrainstormVersionsCompare({ book, branch, state }: Brain
     setBusy(null);
     setWorking(null);
     setProgress(null);
-    if (next) setOutcome(next);
+    if (next) {
+      setOutcome(next);
+      if ((action === "adopt" || action === "keep") && !next.failed) await triggerOfficialRepositoryCheckpoint();
+    }
   };
   const stepText = (event: { step: VersionMergeStep["step"]; part?: string }) => (event.step === "materialize" && event.part ? t("versionActions.progress.materializePart", { part: event.part }) : t(`versionActions.progress.${event.step}`));
   const onStep = (event: { step: VersionMergeStep["step"]; part?: string; status: string }) => {

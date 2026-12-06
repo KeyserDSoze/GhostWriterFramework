@@ -168,10 +168,9 @@ async function mutateRemoteTextFiles(input: {
 }
 
 /**
- * Apply one optimistic multi-file text mutation as a commit of the working copy and, unless the caller passes `push: false`, publish it at once. This is
- * the decided behaviour of the changes the Copilot applies (and undoes) on a GitHub book: they reach GitHub right away when it can be reached. Without
- * GitHub (a book kept on this device, no credential or one GitHub refused, offline, or GitHub out of reach during the push) the commit stays on this
- * device and the next sync publishes it. Remote-only callers (no working copy here) still need one Git Trees commit.
+ * Apply one optimistic multi-file text mutation as a commit of the working copy. By default it stays local for the scheduler to publish as one
+ * batched GitHub commit; explicit `push: true` is reserved for official/manual publication actions that need immediate delivery. Remote-only callers
+ * (no working copy here) still need one Git Trees commit.
  */
 export async function commitAndPushTextFileMutation(input: {
   token: string;
@@ -181,7 +180,7 @@ export async function commitAndPushTextFileMutation(input: {
   message: string;
   mutations: RepositoryTextMutation[];
   signal?: AbortSignal;
-  /** `false` leaves the commit on this device for the author's next sync; by default it is published at once whenever GitHub can be reached. */
+  /** `true` publishes immediately. Omitted/false leaves the commit on this device for the scheduled or manual sync. */
   push?: boolean;
 }): Promise<{ commitSha: string; mode: "local" | "remote"; /** Only for a change that was to be published (`push` not `false`) and made a commit. */ delivery?: MutationDelivery }> {
   const meter = new RepositoryByteMeter("mutation");
@@ -199,7 +198,7 @@ export async function commitAndPushTextFileMutation(input: {
   if (local.remoteHeadSha !== input.expectedRemoteHeadSha) throw new RepositoryConflictError("The local working copy is based on a different remote head.");
   // A book kept on this device has nowhere to publish; without a GitHub credential (none, or one GitHub refused) or a connection the next sync publishes:
   // the change stays a local commit. So does a change of a branch made on this device that GitHub does not have yet: the sync publishes the two together.
-  const wantsPush = input.push !== false;
+  const wantsPush = input.push === true;
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
   const publish = wantsPush && local.remoteKind !== "none" && !local.pendingBranch && isUsableGitHubToken(input.token) && online;
   const writes = input.mutations.filter((mutation) => mutation.content !== undefined);
