@@ -2,13 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, GitCompareArrows, History, Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { AutopilotBusyError, BookConflictError, consolidateSynopsisDrafts, decisionConflictText, loadVersionComparisons, planSynopsisDraftCleanup, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type DirectorVersionChoice, type PendingVersionOperation, type SynopsisDraftCleanup, type SynopsisResolveAdoptMode, type SynopsisResolveBy, type VersionComparisonRecord, type VersionMergeStep } from "narrarium-engine";
+import { BookConflictError, consolidateSynopsisDrafts, decisionConflictText, loadVersionComparisons, planSynopsisDraftCleanup, reexaminedMergeProvenance, sameVersionRef, type BookFileChange, type DecisionConflict, type DirectorVersionChoice, type PendingVersionOperation, type SynopsisDraftCleanup, type SynopsisResolveAdoptMode, type SynopsisResolveBy, type VersionComparisonRecord, type VersionMergeStep } from "narrarium-engine";
 import "@/i18n/compare";
 import "@/i18n/versionActions";
 import "@/i18n/shell";
 import { Button } from "@/components/ui/button";
 import { SynopsisBulkBar, type BulkResult, type DirectorAdviceCounts } from "@/components/compare/SynopsisBulkBar";
-import type { DirectorJobProblem } from "@/components/compare/DirectorJobConfirm";
+import { useDirectorStart } from "@/autopilot/useDirectorStart";
 import { RedoJobBanner, type RedoBannerChapter } from "@/components/compare/RedoJobBanner";
 import { SynopsisDraftCard, cardOutcomeText } from "@/components/compare/SynopsisDraftCard";
 import { VersionBody } from "@/components/compare/VersionColumns";
@@ -60,8 +60,7 @@ import { asChangeSet, mergeOutcome, messageOf, outcomeOfError, readersOutcome, s
 import type { OutlineSource } from "@/outline/outlineSource";
 import { useSettingsStore } from "@/store/settingsStore";
 import { triggerOfficialRepositoryCheckpoint } from "@/store/repositorySyncStore";
-import { ProposalsResolveError, useProposalsResolution } from "@/autopilot/proposalsResolution";
-import { loadAutopilotRuntime } from "@/autopilot/loader";
+import { useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { ResolutionProgressPanel } from "@/components/autopilot/ResolutionProgressPanel";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { advanceStudioChoiceAfterDecision, clearStudioChapterNavigation, publishStudioChapterNavigation, selectStudioChapter, studioNavigationItems, studioProgress, useStudioChapterNavigation, type StudioChapterNavigationItem } from "@/outline/studioChapterNavigation";
@@ -170,8 +169,8 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const [plan, setPlan] = useState<BulkPlan | DirectorJobPlan | null>(null);
   const [results, setResults] = useState<BulkResult[] | null>(null);
   // «Let the Director decide»: the request on its way, and why it was refused.
-  const [directorStarting, setDirectorStarting] = useState(false);
-  const [directorProblem, setDirectorProblem] = useState<DirectorJobProblem | null>(null);
+  const directorWhere = useDirectorStart(book.id, book);
+  const directorStarting = directorWhere.starting;
   // The Director's advice of a resolution of the proposals, kept for this visit (the job may be closed: its advice stays on the drafts it is about), and the advice the author closed.
   const [jobAdvice, setJobAdvice] = useState<Record<string, JobAdvice>>({});
   const [dismissedAdvice, setDismissedAdvice] = useState<Readonly<Record<string, string>>>({});
@@ -668,7 +667,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const askBulk = (action: BulkAction) => {
     if (!view) return;
     setResults(null);
-    setDirectorProblem(null);
+    directorWhere.clearProblem();
     setPlan(action === "director" ? planDirectorJob(selectedItems) : planBulk(action, selectedItems, view.decisions.readable));
   };
 
@@ -678,21 +677,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
    */
   const startDirector = async (current: DirectorJobPlan, by: SynopsisResolveBy, adoptMode: SynopsisResolveAdoptMode) => {
     if (directorStarting || jobRunning) return;
-    setDirectorStarting(true);
-    setDirectorProblem(null);
-    let said: Promise<void> | null = null;
-    const started = await commands.resolveProposals({ by, adoptMode, candidateIds: current.ids }, {
-      onError: (error) => {
-        const code = error instanceof ProposalsResolveError ? error.code : error instanceof AutopilotBusyError ? "busy" as const : undefined;
-        said = loadAutopilotRuntime()
-          .then((runtime) => runtime.describeError(error))
-          .catch(() => messageOf(error))
-          .then((message) => setDirectorProblem({ message, ...(code ? { code } : {}) }));
-        return true;
-      },
-    });
-    if (said) await said;
-    setDirectorStarting(false);
+    const started = await directorWhere.start({ by, adoptMode, candidateIds: current.ids });
     if (!started) return;
     setPlan(null);
     setSelected(new Set());
@@ -1310,12 +1295,12 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
             results={results}
             busy={busy !== null}
             working={busy === "bulk"}
-            director={{ host: book.autopilotHost === "server" ? "server" : "browser", starting: directorStarting, running: jobRunning, problem: directorProblem, onStart: (by, adoptMode) => { if (plan?.action === "director") void startDirector(plan, by, adoptMode); } }}
+            director={{ bookId: book.id, where: directorWhere, running: jobRunning, onStart: (by, adoptMode) => { if (plan?.action === "director") void startDirector(plan, by, adoptMode); } }}
             advice={adviceCounts}
             labelOf={labelOf}
             onAsk={askBulk}
             onConfirm={() => void confirmBulk()}
-            onCancel={() => { setPlan(null); setDirectorProblem(null); }}
+            onCancel={() => { setPlan(null); directorWhere.clearProblem(); }}
             onApplyDirector={() => void applyDirectorBulk()}
             onCloseResults={() => setResults(null)}
           />

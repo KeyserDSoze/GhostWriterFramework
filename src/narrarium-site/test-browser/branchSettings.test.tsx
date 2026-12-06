@@ -77,7 +77,7 @@ describe("what the automatic sync did, in the menu of the pill", () => {
     act(() => { useBranchSyncStore.getState().patchBook("book-1", { status: "autopilot" }); });
     expect(screen.getByText("Waiting: the autopilot is running this book.")).toBeInTheDocument();
     act(() => { useBranchSyncStore.getState().patchBook("book-1", { status: "failed", pausedUntil: NOW + 10 * 60_000, lastSummary: { at: NOW - 60_000, pulledFiles: 0, pulled: 0, pushed: 0, published: 0, downloaded: 0, attention: 0, failed: "network" } }); });
-    expect(screen.getByText("Last automatic sync 1 minute ago failed: GitHub could not be reached. Remote state is unverified. Next try in 10 minutes.")).toBeInTheDocument();
+    expect(screen.getByText("Last automatic sync 1 minute ago failed: GitHub could not be reached, so it could not be checked. Next try in 10 minutes.")).toBeInTheDocument();
   });
 });
 

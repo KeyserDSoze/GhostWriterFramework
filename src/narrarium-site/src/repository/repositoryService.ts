@@ -228,22 +228,37 @@ export function invalidateRepositoryEnsureOperations(epoch: number, accountIdent
   }
 }
 
-export async function withRepositoryMutationLease<T>(repoId: string, run: () => Promise<T>): Promise<T> {
+/** Waits for `promise`, but gives up with the signal's reason as soon as it aborts: a wait for another operation never outlives the person's stop. */
+function waitUnlessAborted(promise: Promise<unknown>, signal: AbortSignal | undefined): Promise<unknown> {
+  if (!signal) return promise;
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+/**
+ * Runs `run` while holding the working copy's lease, after the operations already queued for it. With a `signal`, the wait for the lease (the queue of this tab, the
+ * lease of another tab, the Web Lock) ends with the signal and `run` never starts; once `run` has started the signal is the operation's own business.
+ */
+export async function withRepositoryMutationLease<T>(repoId: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   const previous = repositoryMutationQueues.get(repoId) ?? Promise.resolve();
   let release!: () => void;
   const current = new Promise<void>((resolve) => { release = resolve; });
   const queued = previous.then(() => current);
   repositoryMutationQueues.set(repoId, queued);
-  await previous;
   let durableLease: Awaited<ReturnType<typeof acquireRepositoryMutationLease>> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   try {
+    await waitUnlessAborted(previous, signal);
     // Some pure service tests intentionally omit IndexedDB; Web Locks or the
     // existing in-tab queue remain the available serialization boundary there.
-    if (typeof indexedDB !== "undefined") durableLease = await acquireRepositoryMutationLease(repoId);
+    if (typeof indexedDB !== "undefined") durableLease = await acquireRepositoryMutationLease(repoId, undefined, signal);
     heartbeat = setInterval(() => { void heartbeatRepositoryMutationLease(durableLease!); }, 5_000);
     if (typeof navigator !== "undefined" && navigator.locks) {
-      return await navigator.locks.request(`${REPOSITORY_LOCK_PREFIX}${repoId}`, { mode: "exclusive" }, run);
+      return await navigator.locks.request(`${REPOSITORY_LOCK_PREFIX}${repoId}`, { mode: "exclusive", ...(signal ? { signal } : {}) }, run);
     }
     return await run();
   } finally {
@@ -1273,7 +1288,7 @@ export async function syncFullRepository(input: ExactRepositoryTarget & { token:
     const result = await withRepositoryMutationLease(selected.id, async () => {
       clearTimeout(waiting);
       return syncFullRepositoryLeased(await exactLocalRepository(input, scope), input, scope);
-    });
+    }, input.signal);
     await diagnostic({ meta: selected, scope, operationId, operation: "sync", stage: "finalize", outcome: "success", startedAt, durationMs: Date.now() - Date.parse(startedAt), fileCount: result.pulled + result.committed, });
     return result;
   } catch (error) {

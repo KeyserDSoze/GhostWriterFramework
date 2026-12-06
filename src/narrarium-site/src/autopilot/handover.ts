@@ -1,6 +1,7 @@
 import type { AutopilotMessageCode, AutopilotStatus } from "narrarium-engine";
 import i18n from "@/i18n";
 import type { PauseCommand } from "@/autopilot/quickControls";
+import type { JobProblem } from "@/autopilot/jobProblem";
 
 /** The two places the autopilot of a book can run. */
 export type HandoverSide = "browser" | "server";
@@ -27,6 +28,8 @@ export interface HandoverPlan {
   phase: HandoverPhase;
   /** Why it failed, in the language of the app. */
   error?: string;
+  /** What stopped it, when it is something the author settles right where it stopped (conflicts): the notice offers it, and the move is tried again by itself afterwards. */
+  problem?: JobProblem;
 }
 
 /**
@@ -129,6 +132,8 @@ export interface HandoverPorts {
   /** What the screen shows of the plan of the book; `null` when there is none. */
   publish(bookId: string, plan: HandoverPlan | null): void;
   describeError(error: unknown): string;
+  /** What stopped the move, as far as the author can settle it on the spot. */
+  problemOf(error: unknown): JobProblem;
 }
 
 export interface HandoverOptions {
@@ -148,6 +153,8 @@ interface HandoverEntry {
   pausedBefore: "after-step" | "after-chapter" | null;
   /** What the author consented to send when the book moves to the server. */
   consent?: HandoverConsent;
+  /** What the author asked for: a plan that failed on something they settled is made again from it. */
+  request: HandoverRequest;
   finished: Promise<HandoverPlan>;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -226,7 +233,7 @@ export class HandoverCoordinator {
         ...(returnAfterSteps !== undefined ? { returnAfterSteps } : {}),
         phase: inspection.running ? (when === "now" ? "pausing" : "armed") : "moving",
       };
-      const entry: HandoverEntry = { plan, controller: new AbortController(), askedPause, pausedBefore: inspection.pausePending, ...(consent ? { consent } : {}), finished: Promise.resolve(plan) };
+      const entry: HandoverEntry = { plan, controller: new AbortController(), askedPause, pausedBefore: inspection.pausePending, ...(consent ? { consent } : {}), request, finished: Promise.resolve(plan) };
       this.entries.set(bookId, entry);
       this.ports.publish(bookId, { ...plan });
       entry.finished = this.drive(bookId, entry, { from, wasRunning: inspection.running, since });
@@ -249,6 +256,16 @@ export class HandoverCoordinator {
     return true;
   }
 
+  /**
+   * Make the plan again after it failed on something the author settled on the spot (conflicts). The book is stopped by then, so it moves at once; the consent and the steps the author asked for are the same.
+   * Refused (`HandoverRefusedError`) when the book is already on the other side.
+   */
+  async retry(bookId: string): Promise<void> {
+    const entry = this.entries.get(bookId);
+    if (!entry || entry.plan.phase !== "failed") throw new HandoverRefusedError("in-progress");
+    await this.arm(bookId, { ...entry.request, when: "now" });
+  }
+
   /** Close a plan that is over (the author read how it ended). A plan that goes on is not closed. */
   dismiss(bookId: string): void {
     const entry = this.entries.get(bookId);
@@ -266,7 +283,7 @@ export class HandoverCoordinator {
   private set(bookId: string, entry: HandoverEntry, patch: Partial<HandoverPlan>): void {
     if (this.entries.get(bookId) !== entry) return;
     const next = { ...entry.plan, ...patch };
-    if (next.phase === entry.plan.phase && next.error === entry.plan.error) return;
+    if (next.phase === entry.plan.phase && next.error === entry.plan.error && next.problem === entry.plan.problem) return;
     entry.plan = next;
     this.ports.publish(bookId, { ...entry.plan });
   }
@@ -302,7 +319,10 @@ export class HandoverCoordinator {
       this.set(bookId, entry, { phase: "done" });
       entry.timer = setTimeout(() => this.dismiss(bookId), this.options.doneVisibleMs ?? DEFAULT_DONE_VISIBLE_MS);
     } catch (error) {
-      if (!(signal.aborted && isAbort(error))) this.set(bookId, entry, { phase: "failed", error: this.ports.describeError(error) });
+      if (!(signal.aborted && isAbort(error))) {
+        const problem = this.ports.problemOf(error);
+        this.set(bookId, entry, { phase: "failed", error: this.ports.describeError(error), ...(problem.kind === "github-conflict" || problem.kind === "file-conflicts" ? { problem } : {}) });
+      }
     }
     return entry.plan;
   }

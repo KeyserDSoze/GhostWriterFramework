@@ -32,6 +32,8 @@ const mocks = vi.hoisted(() => ({
     readProposalsResolution: ReturnType<typeof vi.fn>;
     cancelProposalsResolution: ReturnType<typeof vi.fn>;
     describeError: (error: unknown) => string;
+    problemOf: (error: unknown) => unknown;
+    moveBookForJob: ReturnType<typeof vi.fn>;
   },
   toast: vi.fn(),
 }));
@@ -140,6 +142,8 @@ beforeEach(async () => {
     readProposalsResolution: vi.fn(async () => undefined),
     cancelProposalsResolution: vi.fn(async () => undefined),
     describeError: (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    problemOf: (error: unknown) => (error instanceof ProposalsResolveError && error.code === "server-old" ? { kind: "server-old" } : { kind: "other", message: error instanceof Error ? error.message : String(error) }),
+    moveBookForJob: vi.fn(async () => undefined),
   };
 });
 
@@ -192,8 +196,9 @@ describe("«Let the Director decide» for the drafts selected", () => {
     expect(confirm.querySelector("[data-director-job-warning]")).toHaveTextContent(t("compare.directorJob.warning"));
     // Where it runs: this browser, which must stay open.
     const where = confirm.querySelector<HTMLElement>("[data-director-job-where='browser']")!;
-    expect(where).toHaveTextContent(t("autopilot.host.browser"));
-    expect(where).toHaveTextContent(t("compare.directorJob.whereBrowser"));
+    expect(where).toHaveTextContent(t("directorHost.browser.name"));
+    expect(where).toHaveTextContent(t("directorHost.browser.help"));
+    expect(within(where).getByRole("radio", { name: t("directorHost.browser.name") })).toBeChecked();
     expect(accessibilityProblems()).toEqual([]);
     expect(mocks.runtime.resolveProposals).not.toHaveBeenCalled();
 
@@ -226,21 +231,21 @@ describe("«Let the Director decide» for the drafts selected", () => {
     fireEvent.click((await present(bulk)).querySelector<HTMLButtonElement>("[data-bulk-action='director']")!);
     const confirm = await present(() => bulk()?.querySelector<HTMLElement>("[data-bulk-summary='director']"));
     const where = confirm.querySelector<HTMLElement>("[data-director-job-where='server']")!;
-    expect(where).toHaveTextContent(t("autopilot.host.server"));
-    expect(where).toHaveTextContent(t("compare.directorJob.whereServer"));
+    expect(where).toHaveTextContent(t("directorHost.server.help"));
+    expect(within(where).getByRole("radio", { name: t("directorHost.server.name") })).toBeChecked();
     fireEvent.click(within(confirm).getByRole("radio", { name: t("compare.directorJob.by.directorBrainstormer") }));
     expect(confirm.querySelector("[data-director-job-calls]")).toHaveTextContent(t("compare.directorJob.callsBrainstormer"));
     const start = within(confirm).getByRole("button", { name: t("compare.directorJob.start") });
 
     fireEvent.click(start);
-    const old = await present(() => confirm.querySelector<HTMLElement>("[data-director-job-problem='server-old']"));
+    const old = await present(() => confirm.querySelector<HTMLElement>("[data-director-host-problem='server-old']"));
     expect(old).toHaveAttribute("role", "alert");
-    expect(old).toHaveTextContent(t("autopilot.resolve.errors.serverOld"));
+    expect(old).toHaveTextContent(t("directorHost.old"));
     expect(within(old).getByRole("link", { name: t("personalServer.updateRequired.open") })).toHaveAttribute("href", "/app/settings/server");
-    expect(mocks.runtime.resolveProposals).toHaveBeenLastCalledWith(BOOK.id, { by: "director-brainstormer", adoptMode: "review", candidateIds: ["cand-one"] });
+    expect(mocks.runtime.resolveProposals).toHaveBeenLastCalledWith(BOOK.id, { by: "director-brainstormer", adoptMode: "review", candidateIds: ["cand-one"] }, expect.any(Object));
 
     fireEvent.click(start);
-    const busy = await present(() => confirm.querySelector<HTMLElement>("[data-director-job-problem='busy']"));
+    const busy = await present(() => confirm.querySelector<HTMLElement>("[role='alert']"));
     expect(busy).toHaveTextContent(t("autopilot.resolve.errors.busy"));
     expect(within(busy).queryByRole("link")).toBeNull();
     // Said where it was asked, never in a toast; nothing started, the confirmation stays.

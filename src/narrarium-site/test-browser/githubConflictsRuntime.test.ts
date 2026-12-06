@@ -237,7 +237,9 @@ describe("a manual sync that the server answers with a conflict with GitHub", ()
     const refused = await autopilotRuntime.moveToBrowser(BOOK.id).catch((error: unknown) => error);
 
     expect((refused as Error).name).toBe("AutopilotMoveBackError");
-    expect((refused as Error).message).toContain(t("autopilot.errors.githubConflict", { count: 3 }));
+    expect(refused).toMatchObject({ code: "github-conflict", githubConflicts: 3 });
+    expect((refused as Error).message).toBe(t("autopilot.errors.moveBack.github-conflict"));
+    expect(autopilotRuntime.problemOf(refused)).toEqual({ kind: "github-conflict", files: 3 });
     expect(view().server?.lastSync).toMatchObject({ conflicts: 3 });
     expect(mocks.pullRemoteChanges).not.toHaveBeenCalled();
   });

@@ -4,7 +4,8 @@ import { CheckCheck, Clapperboard, ListChecks, Loader2, Repeat, Undo2, Users, X 
 import type { SynopsisResolveAdoptMode, SynopsisResolveBy } from "narrarium-engine";
 import "@/i18n/compare";
 import { Button } from "@/components/ui/button";
-import { DirectorJobConfirm, type DirectorJobProblem } from "@/components/compare/DirectorJobConfirm";
+import { DirectorJobConfirm } from "@/components/compare/DirectorJobConfirm";
+import type { DirectorStart } from "@/autopilot/useDirectorStart";
 import { BULK_READERS_PER_DRAFT, type BulkAction, type BulkPlan, type DirectorJobPlan, type SynopsisDraftItem } from "@/compare/synopsisCompareModel";
 
 /** What happened to one draft of a choice made for several. */
@@ -27,10 +28,9 @@ export interface DirectorAdviceCounts {
 
 /** «Let the Director decide»: where it would run, whether it is being started or one goes on already, and why it could not be started. */
 export interface DirectorJobControls {
-  host: "browser" | "server";
-  starting: boolean;
+  bookId: string;
+  where: DirectorStart;
   running: boolean;
-  problem: DirectorJobProblem | null;
   onStart: (by: SynopsisResolveBy, adoptMode: SynopsisResolveAdoptMode) => void;
 }
 
@@ -118,7 +118,7 @@ export function SynopsisBulkBar({ selectedCount, onClearSelection, plan, results
             {(["keep", "use", "director", "readers", "redo"] as const).map((action) => {
               const Icon = ICON[action];
               return (
-                <Button key={action} type="button" size="sm" variant="outline" data-bulk-action={action} className={TARGET} disabled={busy || director.starting} onClick={() => onAsk(action)}>
+                <Button key={action} type="button" size="sm" variant="outline" data-bulk-action={action} className={TARGET} disabled={busy || director.where.starting} onClick={() => onAsk(action)}>
                   <Icon aria-hidden="true" />{t(ACTIONS[action])}
                 </Button>
               );
@@ -127,7 +127,7 @@ export function SynopsisBulkBar({ selectedCount, onClearSelection, plan, results
         </>
       )}
       {plan?.action === "director" && (
-        <DirectorJobConfirm plan={plan} host={director.host} starting={director.starting} running={director.running} problem={director.problem} labelOf={labelOf} onStart={director.onStart} onCancel={onCancel} />
+        <DirectorJobConfirm plan={plan} bookId={director.bookId} where={director.where} running={director.running} labelOf={labelOf} onStart={director.onStart} onCancel={onCancel} />
       )}
       {plan && plan.action !== "director" && (
         <div data-bulk-summary={plan.action} role="group" aria-labelledby={`${id}-summary`} className="space-y-2 rounded-lg border border-layer bg-background p-3">

@@ -108,8 +108,6 @@ const designIt = {
         allDecided_one: "Le bozze di {{count}} capitolo sono tutte decise.",
         allDecided_other: "Le bozze di tutti i {{count}} capitoli sono decise.",
         none: "Ancora nessuna bozza della Sinossi: le prepara un giro editoriale.",
-        host: "Gira su",
-        hostHint: "Dove l'autopilot esegue i giri editoriali e le risoluzioni del Direttore di questo libro.",
       },
       tools: {
         label: "Altri strumenti dello Studio",

@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, RefreshCw, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Settings, Sun, UploadCloud, Volume2, Wand2, Ellipsis } from "lucide-react";
+import { Activity, ArrowLeftRight, RefreshCw, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, LifeBuoy, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Settings, Sun, Volume2, Wand2, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,16 +17,17 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useBooksStore } from "@/store/booksStore";
 import { useUiStore } from "@/store/uiStore";
 import { useLlmDebugStore } from "@/debug/llmDebugStore";
-import { sameRepositorySyncTarget, triggerCurrentRepositorySync, useRegisterRepositorySync, useRepositorySyncStore, type RepositorySyncReason } from "@/store/repositorySyncStore";
+import { markRepositoryInSync, runRepositoryOperation, sameRepositorySyncTarget, triggerCurrentRepositorySync, useRegisterRepositorySync, useRepositorySyncStore, type RepositorySyncConflictRequest, type RepositorySyncReason } from "@/store/repositorySyncStore";
+import { useRepositorySyncState } from "@/store/repositorySyncState";
 import { speakText, type SpeechController } from "@/assistant/speech";
 import { useToast } from "@/components/ui/use-toast";
 import { useSettings } from "@/drive/useSettings";
 import { parseAppRoute } from "@/assistant/context";
 import { getLocalRepositoryStatusSnapshot, listUnpushedLocalCommits } from "@/repository/localRepository";
-import { pillOfCopy, pillText, shownPill, type RepositoryPill } from "@/components/layout/repositoryPill";
+import { pillOfCopy, pillOfSyncState, pillText, shownPill, type RepositoryPill } from "@/components/layout/repositoryPill";
 import type { ConflictApplyControl, ConflictApplyOutcome, ConflictPreflightOutcome, ConflictRecoveryOutcome } from "@/components/repository/RepositorySyncConflictDialog";
 import { isRepositoryError, repositoryErrorDescription } from "@/repository/repositoryError";
-import { BranchNameTakenError, commitLocalChanges, fetchRemoteStatus, overwriteRemoteWithLocal, pullRemoteChanges, recloneLocalWorkingCopy, RepositorySyncChoiceStaleError, RepositorySyncConflictError, syncFullRepository, type ExactRepositoryTarget, type RepositorySyncConflictChoice, type RepositorySyncConflictResolution } from "@/repository/repositoryService";
+import { BranchNameTakenError, commitLocalChanges, fetchRemoteStatus, overwriteRemoteWithLocal, pullRemoteChanges, recloneLocalWorkingCopy, RepositorySyncChoiceStaleError, RepositorySyncConflictError, syncFullRepository, type ExactRepositoryTarget, type RepositorySyncConflictChoice, type RepositorySyncConflict, type RepositorySyncConflictResolution, type RepositorySyncStep } from "@/repository/repositoryService";
 import { bookStorageMode, resolveBookToken } from "@/types/settings";
 import { resolveAuthoritativeBranch } from "@/github/branchRules";
 import { useTheme } from "./ThemeProvider";
@@ -34,6 +35,7 @@ import { SUPPORTED_LANGUAGES } from "@/i18n";
 import { useNavigationHistoryStore } from "@/store/navigationHistoryStore";
 import { resolveContextualNavigation } from "@/lib/contextualNavigation";
 import { useCurrentObjectPendingCommit } from "@/hooks/useCurrentObjectPendingCommit";
+import { useAutopilotStore } from "@/autopilot/store";
 import { useAppUpdateStore } from "@/store/appUpdateStore";
 import { activateAvailableUpdate } from "@/pwa";
 import { UpdateChip } from "@/components/layout/UpdateChip";
@@ -63,6 +65,9 @@ const MoreSheet = lazy(() => import("@/components/layout/MoreSheet"));
 const CostsIndicator = lazy(() => import("@/components/costs/CostsIndicator").then((module) => ({ default: module.CostsIndicator })));
 // The resolver of the conflicts of a sync, its texts and its comparison of the two versions load when a sync finds files changed on both sides.
 const RepositorySyncConflictDialog = lazy(() => import("@/components/repository/RepositorySyncConflictDialog").then((module) => ({ default: module.RepositorySyncConflictDialog })));
+
+/** The list a dialog of recovery holds while no file is known to conflict: one array for ever, so the dialog does not see a new list at every draw. */
+const NO_CONFLICTS: RepositorySyncConflict[] = [];
 
 function initials(name: string | undefined): string {
   if (!name) return "?";
@@ -142,9 +147,16 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   useEffect(() => { if (!phone) setMoreOpen(false); }, [phone]);
   const syncConflict = useRepositorySyncStore((state) => state.conflict);
   const setSyncConflict = useRepositorySyncStore((state) => state.setConflict);
+  const syncState = useRepositorySyncState();
   const [conflictDialogOpen, setConflictDialogOpen] = useState(Boolean(syncConflict));
   const [recoveryTarget, setRecoveryTarget] = useState<ExactRepositoryTarget | null>(null);
-  useEffect(() => { if (syncConflict) setConflictDialogOpen(true); }, [syncConflict]);
+  // The conflict the open window shows stays in it until it is closed: a sync that ends well clears the conflict from the store at once (the banner and the pill
+  // must not wait), and the window keeps what it was settling to tell what came of it.
+  const [heldConflict, setHeldConflict] = useState<RepositorySyncConflictRequest | null>(null);
+  const closeConflictDialog = () => { setConflictDialogOpen(false); setRecoveryTarget(null); setHeldConflict(null); };
+  // A conflict an automatic sync found is not thrown at the author in the middle of their writing: the banner tells them, and opens it on a click.
+  const quietConflict = useRef<RepositorySyncConflictError | null>(null);
+  useEffect(() => { if (syncConflict && syncConflict.error !== quietConflict.current) setConflictDialogOpen(true); }, [syncConflict]);
   useEffect(() => {
     const openRepositoryStatus = () => setRepoDialogOpen(true);
     const openRepositoryConflicts = (event: Event) => {
@@ -181,7 +193,9 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const currentAccountIdentity = localWorkspaceScope();
   const repositoryTarget = currentBook && currentBranch && currentAccountIdentity ? { bookId: currentBook.id, owner: currentBook.owner, repo: currentBook.repo, branch: currentBranch, accountIdentity: currentAccountIdentity } : null;
   const matchingConflict = syncConflict && repositoryTarget && sameRepositorySyncTarget(syncConflict.target, repositoryTarget) ? syncConflict : null;
-  const recoveryDialogTarget = matchingConflict?.target ?? recoveryTarget;
+  const shownConflict = matchingConflict ?? (conflictDialogOpen ? heldConflict : null);
+  const recoveryDialogTarget = shownConflict?.target ?? recoveryTarget;
+  useEffect(() => { if (matchingConflict && conflictDialogOpen) setHeldConflict(matchingConflict); }, [matchingConflict, conflictDialogOpen]);
   const currentObjectNavigation = resolveContextualNavigation(currentStructure, location.pathname, currentBookId);
   const pendingCurrentObject = useCurrentObjectPendingCommit({
     book: currentBook,
@@ -287,7 +301,6 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     loadedBranch,
     ready: remote === "ready",
     mode: autoSyncMode,
-    onSyncNow: () => { void triggerCurrentRepositorySync(); },
   });
 
   async function changeLanguage(code: "en" | "it") {
@@ -336,20 +349,32 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     }
   }
 
+  /** What went wrong, in a sentence for the person (never a raw message): the branch's own words load with the branches' texts. */
+  async function describeSyncError(error: unknown): Promise<string> {
+    if (error instanceof BranchNameTakenError) {
+      await import("@/i18n/branches");
+      return t("branches.nameTaken", { branch: error.branch });
+    }
+    return repositoryErrorDescription(error, t);
+  }
+
   async function runFullSync(reason: RepositorySyncReason): Promise<boolean> {
     if (!repositoryTarget) return false;
+    const target = repositoryTarget;
     const visible = reason === "manual";
     if (visible) setRepoActionBusy("sync");
     try {
       // Without GitHub at hand (a book kept on this device, no credential, offline) the changes are committed here, and publishing them waits.
       if (remote !== "ready") {
-        const snapshot = await getLocalRepositoryStatusSnapshot(repositoryTarget.owner, repositoryTarget.repo, repositoryTarget.branch, repositoryTarget.accountIdentity);
-        if (snapshot?.status.dirty) await commitLocalChanges(repositoryTarget, "Save local book changes");
+        const snapshot = await getLocalRepositoryStatusSnapshot(target.owner, target.repo, target.branch, target.accountIdentity);
+        if (snapshot?.status.dirty) await commitLocalChanges(target, "Save local book changes");
         if (visible) toast({ title: t("localFirst.savedLocally"), description: remote === "offline" ? t("localFirst.savedOffline") : remote === "no-credential" ? t("localFirst.savedNoCredential") : undefined });
         return true;
       }
-      const result = await syncFullRepository({ ...repositoryTarget, token: currentToken });
-      setSyncConflict(null);
+      // While the server's autopilot writes this book, the server is the one that publishes it: a batch of this browser would push over its work. The person's own Sync still goes.
+      if (!visible && useAutopilotStore.getState().views[target.bookId]?.server?.running === true) return false;
+      const result = await runRepositoryOperation({ kind: "sync", reason, target }, (report) => syncFullRepository({ ...target, token: currentToken, onProgress: report }));
+      markRepositoryInSync(target);
       if (visible) toast({
         title: t("repoStatus.syncDone", { pulled: result.pulled, kept: result.keptLocal, pushed: result.pushed }),
         description: result.unpublished > 0 ? t("repoStatus.syncUnpublished", { count: result.unpublished }) : undefined,
@@ -357,16 +382,14 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       return true;
     } catch (error) {
       if (error instanceof RepositorySyncConflictError) {
-        setSyncConflict({ error, target: repositoryTarget });
+        if (!visible) quietConflict.current = error;
+        setSyncConflict({ error, target });
+        useRepositorySyncStore.getState().setFailure(null);
         return false;
       }
-      if (error instanceof BranchNameTakenError) {
-        // Its words load with the texts of the branches, not with the shell.
-        const branch = error.branch;
-        if (visible) void import("@/i18n/branches").then(() => toast({ title: t("repoStatus.actionFailed"), description: t("branches.nameTaken", { branch }), variant: "destructive" }));
-        return false;
-      }
-      if (visible) toast({ title: t("repoStatus.actionFailed"), description: repositoryErrorDescription(error, t), variant: "destructive" });
+      const message = await describeSyncError(error);
+      useRepositorySyncStore.getState().setFailure({ message, at: Date.now(), target });
+      if (visible) toast({ title: t("repoStatus.actionFailed"), description: message, variant: "destructive" });
       return false;
     } finally {
       if (visible) setRepoActionBusy(null);
@@ -374,16 +397,19 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     }
   }
 
-  /** Runs the sync with the author's choices for the resolver, which shows its steps and what came of it; a new list of files replaces the one in it. */
+  /**
+   * Brings the two copies together for the window of recovery, which shows its steps and what came of it: with the choices the person made for the files
+   * changed on both sides, or with none (no file conflicts: the sync merges what changed on one side only). A new list of files replaces the one in it.
+   */
   async function applyConflictChoices(resolutions: Record<string, RepositorySyncConflictResolution>, control: ConflictApplyControl): Promise<ConflictApplyOutcome> {
-    if (!syncConflict) return { kind: "nothing" };
-    const sameTarget = repositoryTarget && sameRepositorySyncTarget(syncConflict.target, repositoryTarget);
-    if (!repositoryTarget || !sameTarget) {
+    const target = recoveryDialogTarget;
+    if (!repositoryTarget || !target || !sameRepositorySyncTarget(target, repositoryTarget)) {
       setSyncConflict(null);
       toast({ title: t("repoStatus.conflictContextChanged"), variant: "destructive" });
       return { kind: "nothing" };
     }
-    const boundResolutions = Object.fromEntries(syncConflict.error.conflicts.map((conflict) => [conflict.path, {
+    const known = shownConflict?.error.conflicts ?? [];
+    const boundResolutions = Object.fromEntries(known.map((conflict) => [conflict.path, {
       choice: resolutions[conflict.path],
       expectedLocalHash: conflict.localHash,
       expectedRemoteSha: conflict.remoteSha,
@@ -392,10 +418,10 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       expectedLocalBaseSha: conflict.localBaseSha,
       expectedLocalChanged: conflict.localChanged,
     }])) as Record<string, RepositorySyncConflictChoice>;
-    const target = repositoryTarget;
     setRepoActionBusy("sync");
     try {
-      const result = await syncFullRepository({ ...target, token: currentToken, conflictResolutions: boundResolutions, onProgress: control.onProgress, signal: control.signal });
+      const result = await runRepositoryOperation({ kind: "apply", target }, (report) => syncFullRepository({ ...target, token: currentToken, conflictResolutions: boundResolutions, onProgress: (progress) => { report(progress); control.onProgress(progress); }, signal: control.signal }));
+      markRepositoryInSync(target);
       // A version taken from GitHub replaces what the open pages hold: the page reloads (from the resolver, once the author has read what happened).
       const reload = Object.values(resolutions).includes("remote");
       if (!reload) await triggerCurrentSave();
@@ -411,7 +437,9 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         setSyncConflict({ error: new RepositorySyncConflictError(error.conflicts), target });
         return { kind: "replaced", reason: "stale" };
       }
-      return { kind: "failed", message: repositoryErrorDescription(error, t) };
+      const message = await describeSyncError(error);
+      useRepositorySyncStore.getState().setFailure({ message, at: Date.now(), target });
+      return { kind: "failed", message };
     } finally {
       setRepoActionBusy(null);
       refreshRepositoryStatus();
@@ -422,9 +450,10 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     if (remote !== "ready" || !recoveryDialogTarget || !repositoryTarget || !currentBook || !currentBranch || !sameRepositorySyncTarget(recoveryDialogTarget, repositoryTarget)) {
       return { kind: "failed", message: remote !== "ready" ? t("repositoryConflicts.recovery.connectFirst") : t("repoStatus.conflictContextChanged") };
     }
+    const target = repositoryTarget;
     setRepoActionBusy("recover-github");
     try {
-      const result = await recloneLocalWorkingCopy({
+      const result = await runRepositoryOperation({ kind: "recover-github", target }, () => recloneLocalWorkingCopy({
         bookId: currentBook.id,
         book: currentBook,
         token: currentToken,
@@ -433,11 +462,14 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         onProgress: (progress) => {
           setCloneProgress(currentBook.id, progress);
         },
-      });
+      }));
       setStructure(currentBook.id, result.structure);
+      markRepositoryInSync(target);
       return { kind: "done", reload: true };
     } catch (error) {
-      return { kind: "failed", message: repositoryErrorDescription(error, t) };
+      const message = await describeSyncError(error);
+      useRepositorySyncStore.getState().setFailure({ message, at: Date.now(), target });
+      return { kind: "failed", message };
     } finally {
       setCloneProgress(currentBook.id, undefined);
       setRepoActionBusy(null);
@@ -449,40 +481,49 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     if (remote !== "ready" || !recoveryDialogTarget || !repositoryTarget || !sameRepositorySyncTarget(recoveryDialogTarget, repositoryTarget)) {
       return { kind: "failed", message: remote !== "ready" ? t("repositoryConflicts.recovery.connectFirst") : t("repoStatus.conflictContextChanged") };
     }
+    const target = repositoryTarget;
     setRepoActionBusy("recover-local");
     try {
-      await overwriteRemoteWithLocal({ ...repositoryTarget, token: currentToken, confirmed: true });
+      await runRepositoryOperation({ kind: "recover-local", target }, () => overwriteRemoteWithLocal({ ...target, token: currentToken, confirmed: true }));
+      markRepositoryInSync(target);
       await triggerCurrentSave();
       return { kind: "done", reload: false };
     } catch (error) {
-      return { kind: "failed", message: repositoryErrorDescription(error, t) };
+      const message = await describeSyncError(error);
+      useRepositorySyncStore.getState().setFailure({ message, at: Date.now(), target });
+      return { kind: "failed", message };
     } finally {
       setRepoActionBusy(null);
       refreshRepositoryStatus();
     }
   }
 
-  async function preflightRepositoryRecovery(control: { signal: AbortSignal; onProgress: (started: boolean) => void }): Promise<ConflictPreflightOutcome> {
+  /** The read-only look at GitHub that the window of recovery starts: which files changed on both sides, or none (the two versions can be combined). */
+  async function preflightRepositoryRecovery(control: { signal: AbortSignal; onStep: (step: RepositorySyncStep) => void }): Promise<ConflictPreflightOutcome> {
     if (remote !== "ready" || !recoveryDialogTarget || !repositoryTarget || !sameRepositorySyncTarget(recoveryDialogTarget, repositoryTarget)) {
       return { kind: "failed", message: t("repositoryConflicts.recovery.connectFirst") };
     }
+    const target = recoveryDialogTarget;
+    setRepoActionBusy("check");
     try {
-      const result = syncFullRepository({ ...recoveryDialogTarget, token: currentToken, preflightOnly: true, signal: control.signal, onProgress: () => control.onProgress(true) });
-      await result;
+      await runRepositoryOperation({ kind: "check", target }, (report) => syncFullRepository({ ...target, token: currentToken, preflightOnly: true, signal: control.signal, onProgress: (progress) => { report(progress); control.onStep(progress.step); } }));
+      useRepositorySyncStore.getState().setDivergenceCheck({ outcome: "mergeable", at: Date.now(), target });
       return { kind: "none" };
     } catch (error) {
-      if (control.signal.aborted) return { kind: "failed", message: t("repositoryConflicts.recovery.checkTimedOut") };
       if (error instanceof RepositorySyncConflictError) {
-        setSyncConflict({ error, target: recoveryDialogTarget });
+        setSyncConflict({ error, target });
+        useRepositorySyncStore.getState().setDivergenceCheck({ outcome: "conflicts", at: Date.now(), target });
         return { kind: "conflicts" };
       }
-      return { kind: "failed", message: repositoryErrorDescription(error, t) };
+      return { kind: "failed", message: await describeSyncError(error) };
+    } finally {
+      setRepoActionBusy(null);
     }
   }
 
   function askAiToMergeConflicts() {
     if (!recoveryDialogTarget) return;
-    const conflicts = matchingConflict?.error.conflicts ?? [];
+    const conflicts = shownConflict?.error.conflicts ?? [];
     const files = conflicts.length ? conflicts.map((conflict) => {
       const local = conflict.localDeleted ? "[deleted]" : conflict.localContent ?? "[binary/unavailable]";
       const remote = conflict.remoteDeleted ? "[deleted]" : conflict.remoteContent ?? "[binary/unavailable]";
@@ -490,7 +531,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     }).join("\n\n-----\n\n") : t("repositoryConflicts.aiNoList", { target: `${recoveryDialogTarget.owner}/${recoveryDialogTarget.repo}#${recoveryDialogTarget.branch}` });
     requestCopilot(t("repositoryConflicts.aiPrompt", { files }), { capability: "repository-merge" });
     useAssistantStore.getState().setOpen(true);
-    setConflictDialogOpen(false);
+    closeConflictDialog();
   }
 
   useRegisterRepositorySync({
@@ -505,8 +546,24 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     publishOnOfficialCheckpoints,
   });
 
-  const visibleRepoStatus = currentBook ? shownPill(repoStatus, statusKey, t) : repoStatus;
+  const copyPill = currentBook ? shownPill(repoStatus, statusKey, t) : repoStatus;
+  // What the repository is doing, or needs, comes from the one derived state the banner reads too: the pill never says «Clean» then. A clone under way says its percent.
+  const statePill = bookProgress ? null : pillOfSyncState(syncState, t);
+  const visibleRepoStatus: RepositoryPill = statePill ? { ...copyPill, ...statePill, copy: false } : copyPill;
   const pillLabel = pillText(visibleRepoStatus, { bookOnDevice: currentBookIsLocal, remote, token: currentToken }, t);
+
+  const menuStateWords = (state: NonNullable<typeof syncState>): string => {
+    switch (state.kind) {
+      case "syncing": return state.operation.step ? t("localFirst.syncingBanner", { step: t(`repoStatus.step.${state.operation.step}`) }) : t(state.operation.kind === "check" ? "localFirst.checkingBanner" : "localFirst.syncingBannerPlain");
+      case "waiting": return t("repoStatus.menuState.waiting", { count: state.changes });
+      case "diverged": return t("repoStatus.menuState.diverged");
+      case "failed": return `${state.message} ${t("repoStatus.menuState.failed")}`;
+      case "needs-recovery": return t("repoStatus.menuState.needsRecovery");
+      case "in-sync": return t("repoStatus.menuState.inSync");
+      // A book without GitHub at hand says why in the note below (`localFirst.repositoryMenu…`), once.
+      default: return "";
+    }
+  };
 
   const closeMoreThen = (action: () => void) => () => { setMoreOpen(false); action(); };
   const costsNode = costsShown ? <Suspense fallback={null}><CostsIndicator wide={phone} /></Suspense> : null;
@@ -526,21 +583,28 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
                 ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-sky-500/50 bg-sky-500/10 px-2 py-1 text-xs text-sky-800 dark:text-sky-300"
                 : visibleRepoStatus.tone === "behind"
                   ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-violet-500/50 bg-violet-500/10 px-2 py-1 text-xs text-violet-700 dark:text-violet-300"
+              : visibleRepoStatus.tone === "attention"
+                ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-red-500/50 bg-red-500/10 px-2 py-1 text-xs text-red-800 dark:text-red-300"
+                : visibleRepoStatus.tone === "syncing"
+                  ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-sky-500/50 bg-sky-500/10 px-2 py-1 text-xs text-sky-800 dark:text-sky-300"
               : visibleRepoStatus.tone === "clean"
                 ? "inline-flex min-w-0 items-center gap-1 rounded-full border border-emerald-500/50 bg-emerald-500/10 px-2 py-1 text-xs text-emerald-800 dark:text-emerald-300"
                 : "inline-flex min-w-0 items-center gap-1 rounded-full border px-2 py-1 text-xs text-muted-foreground",
-              phone && "min-h-9 px-3 text-sm",
+              phone && "min-h-11 px-3 text-sm",
             )}
             title={pillLabel}
           >
-            <span className="h-2 w-2 shrink-0 rounded-full bg-current" />
+            <span className={cn("h-2 w-2 shrink-0 rounded-full bg-current", visibleRepoStatus.tone === "syncing" && "motion-safe:animate-pulse")} />
             <span className={phone ? "min-w-0" : "min-w-0 max-w-[34vw] truncate sm:max-w-none"}>{pillLabel}</span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64" aria-describedby={remote !== "ready" ? "repository-menu-github-hint" : undefined}>
           <DropdownMenuLabel>{t("repoStatus.quickActions")}</DropdownMenuLabel>
+          {syncState && menuStateWords(syncState) && <p role="status" data-repository-menu-state className="max-w-64 px-2 pb-1 text-xs text-muted-foreground">{menuStateWords(syncState)}</p>}
           <div className="p-2">
-            <Button className="w-full" size="sm" disabled={!repositoryTarget || !!repoActionBusy} onClick={() => void triggerCurrentRepositorySync()}>{repoActionBusy === "sync" ? <RefreshCcw className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCcw className="mr-1 h-4 w-4" />}{t("repoStatus.sync")}</Button>
+            <Button className="min-h-11 w-full" size="sm" disabled={!repositoryTarget || !!repoActionBusy} aria-describedby={repoActionBusy ? "repository-menu-sync-busy" : undefined} onClick={() => void triggerCurrentRepositorySync()}>{repoActionBusy ? <RefreshCcw className="mr-1 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCcw className="mr-1 h-4 w-4" />}{t("repoStatus.sync")}</Button>
+            {repoActionBusy && <p id="repository-menu-sync-busy" className="mt-1 text-xs text-muted-foreground">{t("repoStatus.syncBusy")}</p>}
+            {!repoActionBusy && remote !== "ready" && remote !== "local" && <p className="mt-1 text-xs text-muted-foreground">{t("repoStatus.syncLocalOnly")}</p>}
           </div>
           <DropdownMenuSeparator />
           {currentBook && !currentBookIsLocal && (
@@ -552,7 +616,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             </>
           )}
           <DropdownMenuItem onSelect={() => setRepoDialogOpen(true)}><Activity className="mr-2 h-4 w-4" />{t("repoStatus.viewStatus")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setRepoDialogOpen(true)}><Eye className="mr-2 h-4 w-4" />{t("repoStatus.viewChangedFiles")}</DropdownMenuItem>
+          {(syncState?.kind === "diverged" || syncState?.kind === "failed") && repositoryTarget && <DropdownMenuItem onSelect={() => window.dispatchEvent(new CustomEvent("narrarium:open-repository-conflicts", { detail: { target: repositoryTarget } }))}><LifeBuoy className="mr-2 h-4 w-4" />{t("repoStatus.recoveryOptions")}</DropdownMenuItem>}
           <DropdownMenuSeparator />
           {remote !== "ready" && <DropdownMenuLabel id="repository-menu-github-hint" className="max-w-64 text-xs font-normal text-muted-foreground">{t(remote === "local" ? "localFirst.repositoryMenuLocal" : remote === "offline" ? "localFirst.repositoryMenuOffline" : "localFirst.repositoryMenuNoCredential")}</DropdownMenuLabel>}
           {remote === "no-credential" && <DropdownMenuItem onSelect={() => navigate("/app/settings/github")}><Github className="mr-2 h-4 w-4" />{t("localFirst.connectGitHub")}</DropdownMenuItem>}
@@ -571,7 +635,6 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             });
           })}><GitPullRequest className="mr-2 h-4 w-4" />{t("repoStatus.pull")}</DropdownMenuItem>
           <DropdownMenuItem disabled={!repositoryTarget || !!repoActionBusy} onSelect={() => void runRepoAction("commit", async () => { await commitLocalChanges(repositoryTarget!, ""); return t("repoStatus.commitDone"); })}><GitCommit className="mr-2 h-4 w-4" />{t("repoStatus.commit")}</DropdownMenuItem>
-           <DropdownMenuItem disabled={remote !== "ready" || !repositoryTarget || !!repoActionBusy} onSelect={() => void triggerCurrentRepositorySync()}><UploadCloud className="mr-2 h-4 w-4" />{t("repoStatus.push")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
   ) : null;
@@ -775,11 +838,11 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       </div>
       {repoDialogLoaded && <Suspense fallback={null}><RepositoryStatusDialog open={repoDialogOpen} onOpenChange={setRepoDialogOpen} book={currentBook} branch={currentBranch} settings={settings} /></Suspense>}
       {branchDialogLoaded && currentBook && !currentBookIsLocal && currentBranch && <Suspense fallback={null}><BranchSwitcherDialog open={branchDialogOpen} onOpenChange={setBranchDialogOpen} book={currentBook} branch={currentBranch} pending={branchPending} remote={remote} token={currentToken} onSyncNow={() => { void triggerCurrentRepositorySync(); }} /></Suspense>}
-      {(matchingConflict || recoveryTarget) && conflictDialogOpen && recoveryDialogTarget && (
+      {(shownConflict || recoveryTarget) && conflictDialogOpen && recoveryDialogTarget && (
         <Suspense fallback={null}>
           <RepositorySyncConflictDialog
-            mode={matchingConflict ? "conflicts" : "recoveryReady"}
-            conflicts={matchingConflict?.error.conflicts ?? []}
+            mode={shownConflict ? "conflicts" : "recoveryReady"}
+            conflicts={shownConflict?.error.conflicts ?? NO_CONFLICTS}
             availability={remote}
             targetLabel={`${recoveryDialogTarget.owner}/${recoveryDialogTarget.repo}#${recoveryDialogTarget.branch}`}
             onPreflight={preflightRepositoryRecovery}
@@ -787,9 +850,9 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             onUseGitHub={recoverConflictWithGitHub}
             onUseLocal={recoverConflictWithLocal}
             onAskAi={askAiToMergeConflicts}
-            onConnect={() => { setConflictDialogOpen(false); navigate("/app/settings/github"); }}
-            onContinueLocal={() => { setConflictDialogOpen(false); setRecoveryTarget(null); }}
-            onClose={(resolved) => { setConflictDialogOpen(false); setRecoveryTarget(null); if (resolved) setSyncConflict(null); }}
+            onConnect={() => { closeConflictDialog(); navigate("/app/settings/github"); }}
+            onContinueLocal={closeConflictDialog}
+            onClose={closeConflictDialog}
             onReload={() => window.location.reload()}
           />
         </Suspense>

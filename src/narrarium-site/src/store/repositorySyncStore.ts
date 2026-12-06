@@ -1,13 +1,42 @@
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import { triggerCurrentSave } from "@/store/saveStore";
-import type { ExactRepositoryTarget, RepositorySyncConflictError } from "@/repository/repositoryService";
+import { useBranchSyncStore } from "@/branches/syncStore";
+import type { ExactRepositoryTarget, RepositorySyncConflictError, RepositorySyncStep } from "@/repository/repositoryService";
 import type { GitHubRemoteAvailability } from "@/github/remoteAvailability";
 import type { RepositorySyncCadence } from "@/types/settings";
 
 export const REPOSITORY_SYNC_INTERVAL_MS = 5 * 60_000;
 export type RepositorySyncReason = "manual" | "automatic" | "checkpoint" | "handover";
 let syncInFlight: Promise<boolean> | null = null;
+
+/** What the repository of the book is doing now, said once for every surface (the banner, the pill, the window of recovery): never two operations at once. */
+export interface RepositorySyncOperation {
+  kind: "sync" | "check" | "apply" | "recover-github" | "recover-local";
+  /** Why a `sync` started: the person asked, or the batch tick, a checkpoint, a handover. */
+  reason?: RepositorySyncReason;
+  step?: RepositorySyncStep;
+  done?: number;
+  total?: number;
+  startedAt: number;
+  /** Tells this operation from the next one that starts in the same millisecond. */
+  id: number;
+  target: ExactRepositoryTarget;
+}
+
+/** The last sync that failed for a reason other than a conflict, in a sentence the person can read; the next success clears it. */
+export interface RepositorySyncFailure {
+  message: string;
+  at: number;
+  target: ExactRepositoryTarget;
+}
+
+/** What the read-only check of GitHub found out about a diverged book: the two versions can be combined (no file changed on both sides), or files conflict. */
+export interface RepositoryDivergenceCheck {
+  outcome: "mergeable" | "conflicts";
+  at: number;
+  target: ExactRepositoryTarget;
+}
 
 export interface RepositorySyncConflictRequest {
   error: RepositorySyncConflictError;
@@ -34,19 +63,56 @@ interface RepositorySyncState {
   current: RepositorySyncRegistration | null;
   conflict: RepositorySyncConflictRequest | null;
   nextSyncAt: number | null;
+  operation: RepositorySyncOperation | null;
+  failure: RepositorySyncFailure | null;
+  divergenceCheck: RepositoryDivergenceCheck | null;
   setCurrent: (registration: RepositorySyncRegistration | null) => void;
   setConflict: (conflict: RepositorySyncConflictRequest | null) => void;
   setNextSyncAt: (at: number | null) => void;
+  setFailure: (failure: RepositorySyncFailure | null) => void;
+  setDivergenceCheck: (check: RepositoryDivergenceCheck | null) => void;
 }
 
 export const useRepositorySyncStore = create<RepositorySyncState>()((set) => ({
   current: null,
   conflict: null,
   nextSyncAt: null,
+  operation: null,
+  failure: null,
+  divergenceCheck: null,
   setCurrent: (registration) => set({ current: registration }),
   setConflict: (conflict) => set({ conflict }),
   setNextSyncAt: (nextSyncAt) => set({ nextSyncAt }),
+  setFailure: (failure) => set({ failure }),
+  setDivergenceCheck: (divergenceCheck) => set({ divergenceCheck }),
 }));
+
+let operationCounter = 0;
+
+/** Runs one operation of the repository as the one the whole app shows: its steps reach `operation` as they happen, and it ends (well or not) by clearing it. */
+export async function runRepositoryOperation<T>(operation: Omit<RepositorySyncOperation, "startedAt" | "id">, run: (report: (progress: { step: RepositorySyncStep; done?: number; total?: number }) => void) => Promise<T>): Promise<T> {
+  const mine: RepositorySyncOperation = { ...operation, startedAt: Date.now(), id: ++operationCounter };
+  useRepositorySyncStore.setState({ operation: mine });
+  try {
+    return await run((progress) => {
+      useRepositorySyncStore.setState((state) => (state.operation?.id === mine.id ? { operation: { ...state.operation!, step: progress.step, done: progress.done, total: progress.total } } : state));
+    });
+  } finally {
+    useRepositorySyncStore.setState((state) => (state.operation?.id === mine.id ? { operation: null } : state));
+  }
+}
+
+/** The repository of this target is whole again (a sync or a recovery ended well): the conflict, the failure, the check and the branch's «diverged» go away together. */
+export function markRepositoryInSync(target: ExactRepositoryTarget): void {
+  useRepositorySyncStore.setState((state) => ({
+    conflict: state.conflict && sameRepositorySyncTarget(state.conflict.target, target) ? null : state.conflict,
+    failure: state.failure && sameRepositorySyncTarget(state.failure.target, target) ? null : state.failure,
+    divergenceCheck: state.divergenceCheck && sameRepositorySyncTarget(state.divergenceCheck.target, target) ? null : state.divergenceCheck,
+  }));
+  const branches = useBranchSyncStore.getState().books[target.bookId]?.branches;
+  const known = branches?.[target.branch];
+  if (known && known.outcome !== "synced") useBranchSyncStore.getState().patchBook(target.bookId, { branches: { ...branches, [target.branch]: { ...known, outcome: "synced", at: Date.now() } } });
+}
 
 export function sameRepositorySyncTarget(a: ExactRepositoryTarget, b: ExactRepositoryTarget): boolean {
   return a.bookId === b.bookId

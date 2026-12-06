@@ -4,6 +4,8 @@ import en from "../src/i18n/locales/en.ts";
 import it from "../src/i18n/locales/it.ts";
 import autopilotEn from "../src/i18n/locales/autopilot.en.ts";
 import autopilotIt from "../src/i18n/locales/autopilot.it.ts";
+import directorHostEn from "../src/i18n/locales/directorHost.en.ts";
+import directorHostIt from "../src/i18n/locales/directorHost.it.ts";
 import readerPersonasEn from "../src/i18n/locales/readerPersonas.en.ts";
 import readerPersonasIt from "../src/i18n/locales/readerPersonas.it.ts";
 
@@ -332,7 +334,7 @@ test("the error panel and the live regions around it use the words of the site, 
 });
 
 test("the summary of the Director's job says where it runs, how far it is and how to stop it, in the bundle loaded with the autopilot, in both languages, written in Italian and with the same values to fill in", () => {
-  const keys = [...leaves(autopilotEn.autopilot.resolve.job, "autopilot.resolve.job"), "autopilot.resolve.dialog.newest", "autopilot.resolve.dialog.whereBrowser", "autopilot.resolve.dialog.whereServer"];
+  const keys = [...leaves(autopilotEn.autopilot.resolve.job, "autopilot.resolve.job"), "autopilot.resolve.dialog.newest", ...leaves(autopilotEn.autopilot.resolve.truth, "autopilot.resolve.truth")];
   assert.ok(keys.length > 25, `the summary has its texts (saw ${keys.length})`);
   for (const key of keys) {
     for (const [language, locale] of [["en", autopilotEn], ["it", autopilotIt]]) {
@@ -369,7 +371,7 @@ test("the Director's job is said in the words of the site: where it runs as the 
     assert.equal(get(locale, "autopilot.resolve.live.operation"), undefined, "the host is a chip in words, not «Host: {{host}}»");
     assert.equal(get(locale, "autopilot.resolve.dialog.cancel"), undefined, "the job has one way to stop it: the summary's");
   }
-  assert.match(autopilotEn.autopilot.resolve.dialog.whereBrowser, /keep this tab open/);
-  assert.match(autopilotIt.autopilot.resolve.dialog.whereBrowser, /tieni aperta questa scheda/);
+  assert.match(directorHostEn.directorHost.browser.help, /Keep this tab open/);
+  assert.match(directorHostIt.directorHost.browser.help, /Tieni aperta questa scheda/);
   assert.match(autopilotIt.autopilot.resolve.dialog.newest, /solo la più recente/);
 });

@@ -115,7 +115,7 @@ for (const mode of ["director", "director-brainstormer"] as const) {
     await expect(dialog).toContainText("It never bypasses what is yours");
     // Before it starts the dialog says where it will run (this book is kept in this browser, which must stay open) and that of a chapter's drafts only the newest is judged.
     await expect(dialog.locator("[data-resolve-where='browser']")).toContainText("This browser");
-    await expect(dialog.locator("[data-resolve-where='browser']")).toContainText("keep this tab open");
+    await expect(dialog.locator("[data-resolve-where='browser']")).toContainText("Keep this tab open");
     await expect(dialog).toContainText("the Director judges only the newest");
     await expect(dialog.getByRole("checkbox", { name: "Do the same for all the next rounds" })).not.toBeChecked();
     // Review-only leaves recommendations for the author. This test expects the Director's choices in the book, so request explicit one-run preapproval.
@@ -207,8 +207,8 @@ test("in the Studio, the author selects two of the three drafts and lets the Dir
   await expect(confirm.locator("[data-director-job-warning]")).toContainText("without asking you again");
   // Where it runs, before it starts: this browser, which must stay open.
   const where = confirm.locator("[data-director-job-where='browser']");
-  await expect(where).toContainText("This browser");
-  await expect(where).toContainText("keep this page open until it ends");
+  await expect(where.getByRole("radio", { name: "This browser", exact: true })).toBeChecked();
+  await expect(where).toContainText("Keep this tab open until it ends");
   expect((await candidates(page, DRAFTS_BOOK.repo)).map((draft) => draft.status), "nothing is decided before the start").toEqual(["proposed", "proposed", "proposed"]);
   // Each answer of the Director takes a while, so that the job is seen while it goes on.
   ai.delayMs = 1500;

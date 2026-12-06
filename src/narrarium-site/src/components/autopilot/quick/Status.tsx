@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, ArrowRightLeft, Check, Flag, Hourglass, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -5,7 +6,11 @@ import { isHandoverCancellable, isHandoverOver, type HandoverPlan } from "@/auto
 import { handoverText } from "@/autopilot/handoverText";
 import type { QuickModel } from "@/components/autopilot/quick/model";
 import { Chip } from "@/components/autopilot/quick/parts";
+import { withAutopilotTranslations } from "@/i18n/autopilot";
 import { cn } from "@/lib/utils";
+
+// The way to settle conflicts is a chunk of its own: nothing of it is loaded until a move fails on them.
+const JobProblemNotice = lazy(withAutopilotTranslations(() => import("@/components/autopilot/JobProblemNotice").then((module) => ({ default: module.JobProblemNotice }))));
 
 /**
  * The second group of the bar: what is pending or going on, one chip each (a pause that waits, the limits of the run, a switch of the autopilot
@@ -65,13 +70,19 @@ export function HandoverFailure({ model }: { model: QuickModel }) {
   if (handover?.phase !== "failed") return null;
   const base = "autopilot.quick.handover";
   const moved = model.host === handover.to;
+  const problem = handover.problem;
   return (
-    <div role={model.variant === "page" ? "alert" : undefined} className={cn("space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs")}>
+    <div role={model.variant === "page" ? "alert" : undefined} data-handover-failure={problem?.kind ?? "other"} className={cn("space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-xs")}>
       {handover.error && <p className="break-words font-medium">{handover.error}</p>}
-      <p className="text-muted-foreground">{moved ? t(`${base}.failedHintMoved.${handover.to}`) : t(`${base}.failedHint`)}</p>
+      <p className="text-muted-foreground">{problem ? t(`${base}.failedHintConflict`) : moved ? t(`${base}.failedHintMoved.${handover.to}`) : t(`${base}.failedHint`)}</p>
+      {problem && (
+        <Suspense fallback={<p role="status" className="text-muted-foreground">{t("autopilot.problem.loading")}</p>}>
+          <JobProblemNotice bookId={model.bookId} problem={problem} next={t(`${base}.retryNext.${handover.to}`)} onResolved={() => void commands.retryHandover()} />
+        </Suspense>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" aria-label={named(t(`${base}.openWhere`))} onClick={() => model.openWhere({ to: handover.to })}>{t(`${base}.openWhere`)}</Button>
-        <Button size="sm" variant="ghost" aria-label={named(t(`${base}.dismiss`))} onClick={() => void commands.dismissHandover()}>{t(`${base}.dismiss`)}</Button>
+        {!problem && <Button size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" aria-label={named(t(`${base}.openWhere`))} onClick={() => model.openWhere({ to: handover.to })}>{t(`${base}.openWhere`)}</Button>}
+        <Button size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" aria-label={named(t(`${base}.dismiss`))} onClick={() => void commands.dismissHandover()}>{t(`${base}.dismiss`)}</Button>
       </div>
     </div>
   );

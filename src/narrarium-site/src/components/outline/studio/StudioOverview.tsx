@@ -3,7 +3,7 @@ import { Loader2, Plus } from "lucide-react";
 import "@/i18n/design";
 import "@/i18n/editorial";
 import { Button } from "@/components/ui/button";
-import { HostChip } from "@/components/autopilot/band/parts";
+import { BookStatusLine } from "@/components/autopilot/BookStatusLine";
 import { ResolutionJobSummary } from "@/components/autopilot/ResolutionJobSummary";
 import { STUDIO_DRAFTS_ANCHOR } from "@/autopilot/editorialRound";
 import { useProposalsResolution } from "@/autopilot/proposalsResolution";
@@ -30,7 +30,7 @@ export function NewEditorialRunButton({ opening, onClick, className }: { opening
 
 /**
  * The Studio at a glance, at its top: what waits for the author among the drafts of the Synopsis and how many chapters are decided (the counts of the navigator, published by the
- * drafts), the one button that starts a new editorial run, and where the work of the book runs (this browser, or the personal server). While the book has a resolution of the
+ * drafts), the one button that starts a new editorial run, and the one status of the book (where it lives, what works on it, what waits to sync and where, what needs the author: `BookStatusLine`). While the book has a resolution of the
  * proposals (the Director deciding drafts, or the result the author did not close yet) its summary is here too — where it runs, how far it is, the way to stop it, what it did —
  * so that it is in sight on a phone as on a wide screen, said once.
  */
@@ -40,7 +40,6 @@ export function StudioOverview({ book, opening, onNewRun }: StudioOverviewProps)
   const job = useProposalsResolution((store) => store.jobs[book.id]);
   const hasJob = Boolean(job && job.state !== "idle");
   const progress = studioProgress(navigation.chapters);
-  const host = book.autopilotHost === "server" ? "server" : "browser";
   const chapters = t("design.studio.overview.chapters", { count: progress.toDecide });
   const drafts = t("design.studio.overview.drafts", { count: progress.drafts });
   const decided = t("design.studio.overview.decided", { decided: progress.decided, count: progress.total });
@@ -62,16 +61,10 @@ export function StudioOverview({ book, opening, onNewRun }: StudioOverviewProps)
               <span className="text-muted-foreground">{t("design.studio.overview.none")}</span>
             )}
           </p>
-          {/* Where the work runs is said once: by the summary of the resolution while there is one. */}
-          {!hasJob && (
-            <p data-studio-host={host} className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground" title={t("design.studio.overview.hostHint")}>
-              <span>{t("design.studio.overview.host")}</span>
-              <HostChip host={host} />
-            </p>
-          )}
         </div>
         <NewEditorialRunButton opening={opening} onClick={onNewRun} className="w-full sm:w-auto sm:shrink-0" />
       </div>
+      <BookStatusLine bookId={book.id} host={book.autopilotHost === "server" ? "server" : "browser"} compact />
       {hasJob && job && (
         <div data-studio-job={job.state} className="rounded-xl border border-primary/30 bg-primary/5 p-3">
           <ResolutionJobSummary bookId={book.id} job={job} compact />

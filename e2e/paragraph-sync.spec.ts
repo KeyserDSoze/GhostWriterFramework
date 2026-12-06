@@ -434,7 +434,7 @@ test("edits a locally cloned paragraph and full-syncs it to test2", async ({ pag
   expect(localBeforeSync.text).toContain(EDITED_BODY);
 
   const headsBeforeSync = network.headRequests.length;
-  const statusButton = page.getByRole("button", { name: /Clean|local changes|Checking remote/ }).first();
+  const statusButton = page.getByRole("button", { name: /Clean|local changes?|Checking GitHub/ }).first();
   await expect(statusButton).toBeVisible();
   await statusButton.click();
   await page.getByRole("menuitem", { name: "View status" }).click();
@@ -452,10 +452,10 @@ test("edits a locally cloned paragraph and full-syncs it to test2", async ({ pag
   await expect(forceReclone).toBeEnabled();
   await forceConfirmation.clear();
   await page.setViewportSize({ width: 1280, height: 720 });
-  const fullSync = statusDialog.getByRole("button", { name: "Full sync" });
+  const fullSync = statusDialog.getByRole("button", { name: "Sync now" });
   await expect(fullSync).toBeEnabled();
   network.setPhase("sync");
-  await statusDialog.getByRole("button", { name: "Full sync" }).click();
+  await statusDialog.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Sync complete:" })).toBeVisible();
 
   const createBlob = network.events.find((event) => event.method === "POST" && /\/git\/blobs$/.test(requestPath(event)));
@@ -704,12 +704,12 @@ test("a linked book offline works from its working copy, saves on this device an
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
-  const pill = page.getByRole("button", { name: /local changes/ });
+  const pill = page.getByRole("button", { name: /local changes?/ });
   await expect(pill).toBeVisible({ timeout: 15_000 });
   await pill.click();
   await expect(page.getByText("You are offline: fetch, pull and push resume when the connection is back.")).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Pull" })).toBeDisabled();
-  await page.getByRole("button", { name: "Full sync" }).click();
+  await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved on this device. It will be synced with GitHub when you are back online." }).first()).toBeVisible();
   expect((await readLocalFile(page)).committed).toBe(true);
 
@@ -809,18 +809,18 @@ test("a GitHub book without a credential works from its working copy, saves as l
   await page.getByRole("textbox", { name: "Start writing…" }).fill(EDITED_BODY);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /local changes/ }).click();
+  await page.getByRole("button", { name: /local changes?/ }).click();
   await expect(page.getByText("This book has no GitHub credential on this device: it works here, and fetch, pull and push need GitHub. Connect GitHub to use them.")).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Fetch" })).toBeDisabled();
   await expect(page.getByRole("menuitem", { name: "Pull" })).toBeDisabled();
   await expect(page.getByRole("menuitem", { name: "Connect GitHub" })).toBeVisible();
-  await page.getByRole("button", { name: "Full sync" }).click();
+  await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved on this device. Connect GitHub to sync it." }).first()).toBeVisible();
   expect(await readLocalFile(page)).toMatchObject({ committed: true, text: expect.stringContaining(EDITED_BODY) });
 
   // The repository status says what needs GitHub, and how to connect it.
   await page.reload();
-  await page.getByRole("button", { name: /local commits/ }).click();
+  await page.getByRole("button", { name: /local commits?/ }).click();
   await page.getByRole("menuitem", { name: "View status" }).click();
   const status = page.getByRole("dialog");
   await expect(status.getByText(/This book has no GitHub credential on this device: you read, write and save it here, as local commits/)).toBeVisible();
@@ -847,8 +847,8 @@ test("a GitHub book without a credential works from its working copy, saves as l
   // Within the app, as the author goes back to the book: the token typed above is in the settings of this session.
   await page.evaluate((path) => { window.history.pushState({}, "", path); window.dispatchEvent(new PopStateEvent("popstate")); }, new URL(paragraph, baseURL).pathname);
   await expect(page.getByRole("button", { name: "Edit paragraph" })).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("button", { name: /local commits/ }).click();
-  await page.getByRole("button", { name: "Full sync" }).click();
+  await page.getByRole("button", { name: /local commits?/ }).click();
+  await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Sync complete:" }).first()).toBeVisible({ timeout: 15_000 });
   const pushed = network.events.find((event) => event.method === "POST" && /\/git\/blobs$/.test(requestPath(event)));
   expect(JSON.parse(pushed?.body ?? "{}").content).toContain(EDITED_BODY);

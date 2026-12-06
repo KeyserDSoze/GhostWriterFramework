@@ -502,8 +502,9 @@ function mutationLeaseTransaction<T>(mode: IDBTransactionMode, run: (store: IDBO
   }));
 }
 
-export async function acquireRepositoryMutationLease(repoId: string, ownerInstanceNonce = repositoryInstanceNonce): Promise<RepositoryMutationLease> {
+export async function acquireRepositoryMutationLease(repoId: string, ownerInstanceNonce = repositoryInstanceNonce, signal?: AbortSignal): Promise<RepositoryMutationLease> {
   for (;;) {
+    signal?.throwIfAborted();
     const now = Date.now();
     let acquired: RepositoryMutationLease | undefined;
     await mutationLeaseTransaction<RepositoryMutationLease>("readwrite", (store) => {

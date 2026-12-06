@@ -47,6 +47,7 @@ import {
   type ServerStreamMessage,
   type StartOptions,
   cancelEditorialRun as cancelStoredEditorialRun,
+  listSynopsisDrafts,
   type EditorialRunState,
 } from "narrarium-engine";
 import i18n from "@/i18n";
@@ -59,13 +60,14 @@ import { useQualityReviewStore } from "@/autopilot/qualityReviewStore";
 import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
 import { openSagaByRef } from "@/saga/sagaOpen";
 import { selectAutopilotControl } from "@/autopilot/control";
-import { HandoverCoordinator, HandoverConsentError, type HandoverConsent, type HandoverOptions, type HandoverPorts, type HandoverRequest, type HandoverSide, type RunInspection, type RunOutcome } from "@/autopilot/handover";
+import { HandoverCoordinator, HandoverConsentError, isHandoverConsentError, type HandoverConsent, type HandoverOptions, type HandoverPorts, type HandoverRequest, type HandoverSide, type RunInspection, type RunOutcome } from "@/autopilot/handover";
 import { setAutopilotHost } from "@/autopilot/host";
 import { AutopilotOperationBusyError, BookOperations, type AutopilotOperationKind } from "@/autopilot/operations";
 import { copyServerCalls, ensureCallsHost } from "@/autopilot/calls/host";
 import { isRecording } from "@/autopilot/calls/recording";
 import { pageEnding, setLocalRuns } from "@/autopilot/localRuns";
-import { ProposalsResolveError, dismissProposalsJob, resolutionStatusFromEvent, resultWasSeen, useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { ProposalsResolveError, dismissProposalsJob, identityOf, resolutionStatusFromEvent, resultWasSeen, useProposalsResolution, type ResolutionDelivery } from "@/autopilot/proposalsResolution";
+import type { JobProblem } from "@/autopilot/jobProblem";
 import { autoResumeOn, decideResume, forgetRun, interruptedRuns, noteResume, recentResumes, rememberRun, rememberStep, type ResumeDecision, type ResumeIntent } from "@/autopilot/resume";
 import { wireBrowserCalls } from "@/autopilot/calls/wire";
 import { PLAN_FULL_LIST_LIMIT } from "@/autopilot/planWindow";
@@ -75,7 +77,7 @@ import { AutopilotCampaignRefusedError, campaignRefusal } from "@/autopilot/camp
 import { assertGithubConflicts, githubConflictFiles, isGithubConflict, noteGithubConflict } from "@/autopilot/githubConflictsServer";
 import { RefreshCoordinator } from "@/autopilot/refreshCoordinator";
 import { ServerAddressError, validateServerAddress } from "@/autopilot/serverAddress";
-import { assertServerCurrent, serverNeedsUpdate } from "@/autopilot/serverUpdate";
+import { ServerUpdateRequiredError, assertServerCurrent, serverNeedsUpdate } from "@/autopilot/serverUpdate";
 import { serverGitHubSite } from "@/autopilot/serverGitHub";
 import { ServerIdentityError, verifiedServer, type VerifiedServer, type VerifiedServerOptions } from "@/autopilot/serverIdentity";
 import {
@@ -175,16 +177,17 @@ const SETUP_ERROR_KEYS: Record<AutopilotSetupErrorCode, string> = {
 
 /** Files changed on both sides stop the hand-over of a book until the author chooses which version of each to keep. */
 export class AutopilotSyncConflictsError extends Error {
-  constructor(readonly purpose: "moveToServer" | "moveBack" | "frozen", readonly conflicts: string[]) {
-    super(i18n.t(purpose === "moveToServer" ? "autopilot.errors.conflictsMoveToServer" : purpose === "frozen" ? "autopilot.errors.conflictsFrozen" : "autopilot.errors.conflictsMoveBack", { count: conflicts.length }));
+  constructor(readonly purpose: "moveToServer" | "moveBack" | "frozen" | "job", readonly conflicts: string[]) {
+    super(i18n.t(purpose === "moveToServer" ? "autopilot.errors.conflictsMoveToServer" : purpose === "frozen" ? "autopilot.errors.conflictsFrozen" : purpose === "job" ? "autopilot.errors.conflictsJob" : "autopilot.errors.conflictsMoveBack", { count: conflicts.length }));
     this.name = "AutopilotSyncConflictsError";
   }
 }
 
 /** The book stays on the server: what the server wrote is not safely in this browser yet. */
 export class AutopilotMoveBackError extends Error {
-  constructor(readonly code: "local-changes" | "server-publish", reason = "") {
-    super(i18n.t(`autopilot.errors.moveBack.${code}`, { reason }));
+  /** `github-conflict`: the server could not publish because GitHub and the server changed the same files; `githubConflicts` says how many, when the server did. */
+  constructor(readonly code: "local-changes" | "server-publish" | "github-conflict", reason = "", readonly githubConflicts: number | null = null) {
+    super(i18n.t(`autopilot.errors.moveBack.${code}`, { reason, count: githubConflicts ?? 0 }));
     this.name = "AutopilotMoveBackError";
   }
 }
@@ -311,6 +314,16 @@ export function describeAutopilotError(error: unknown): string {
   if (error instanceof Error && error.name === "AiUnavailableError") return i18n.t("autopilot.errors.aiMissing");
   if (isRepositoryError(error)) return repositoryErrorDescription(error, (key, options) => i18n.t(key, options));
   return error instanceof Error ? error.message : String(error);
+}
+
+/** What stopped a move or a job, as far as the author can settle it where it stopped (see `JobProblem`). */
+export function jobProblemOf(error: unknown): JobProblem {
+  if (error instanceof AutopilotMoveBackError && error.code === "github-conflict") return { kind: "github-conflict", files: error.githubConflicts };
+  if (isGithubConflict(error)) return { kind: "github-conflict", files: githubConflictFiles(error) };
+  if (error instanceof AutopilotSyncConflictsError) return { kind: "file-conflicts", paths: error.conflicts };
+  if (isHandoverConsentError(error)) return { kind: "consent", missing: error.missing };
+  if (error instanceof ServerUpdateRequiredError || (error instanceof ProposalsResolveError && error.code === "server-old")) return { kind: "server-old" };
+  return { kind: "other", message: describeAutopilotError(error) };
 }
 
 /** What the server's refusal of «Resolve the proposals» says: `404 not_found` is a server that does not have the route yet, `409 busy` one that is working on the book. */
@@ -466,6 +479,8 @@ export class BrowserAutopilotRuntime {
   private readonly resolutions = new Map<string, AbortController>();
   /** The books whose «Resolve the proposals» on the personal server is being followed (asked for until it ends). */
   private readonly resolutionFollows = new Set<string>();
+  /** The books the author asked to put back where they were when the job that moved them is over. */
+  private readonly returnAfterJob = new Map<string, HandoverSide>();
 
   constructor(private readonly env: RuntimeEnvironment = {}) {
     this.channel()?.addEventListener("message", (message: MessageEvent<AutopilotChannelMessage>) => this.onChannelMessage(message.data));
@@ -1395,7 +1410,7 @@ export class BrowserAutopilotRuntime {
    * `AutopilotBusyError` here; and by a server older than this release (`ProposalsResolveError`, `server-old`): it would compare every draft of an entry, one by one, and does not
    * know a selection — it is never asked.
    */
-  async resolveProposals(bookId: string, request: ResolveProposalsRequest): Promise<void> {
+  async resolveProposals(bookId: string, request: ResolveProposalsRequest, options: { onStep?: (step: "syncing" | "starting") => void; returnTo?: HandoverSide } = {}): Promise<void> {
     const book = findBook(bookId);
     if (request.rest && request.candidateIds) throw new TypeError("«The next ones the same way» (rest) is a policy of the whole book: it cannot come with a selection of drafts (candidateIds).");
     const candidateIds = request.candidateIds ? [...new Set(request.candidateIds)] : undefined;
@@ -1405,6 +1420,10 @@ export class BrowserAutopilotRuntime {
       return this.holdForResolution(bookId, async (started) => {
         const { client, info } = await this.requireServer();
         if (serverNeedsUpdate(info)) throw new ProposalsResolveError("server-old");
+        // The server judges the drafts it has: what this browser made since (the drafts the author selected, the entries they edited) goes to it first, and a conflict with GitHub stops here, where it can be settled.
+        options.onStep?.("syncing");
+        await this.readyServerCopy(book, client);
+        options.onStep?.("starting");
         let status: ResolveProposalsStatus;
         try {
           status = await client.resolveProposals(book.id, input);
@@ -1416,6 +1435,8 @@ export class BrowserAutopilotRuntime {
           status = current;
         }
         jobs.set(bookId, status);
+        jobs.setDelivery(bookId, null);
+        if (options.returnTo) this.returnAfterJob.set(bookId, options.returnTo);
         started();
         await this.followResolution(bookId);
       });
@@ -1423,10 +1444,13 @@ export class BrowserAutopilotRuntime {
     return this.holdForResolution(bookId, async (started) => {
       const session = this.localSession(book, resolveBookBranch(book));
       if (session.running || await this.lockHeldElsewhere(book.id)) throw new AutopilotBusyError(browserLabel());
+      options.onStep?.("starting");
+      if (options.returnTo) this.returnAfterJob.set(bookId, options.returnTo);
       const controller = new AbortController();
       const startedAtDate = new Date();
       const jobId = `resolve_${startedAtDate.getTime()}`;
       this.resolutions.set(book.id, controller);
+      jobs.setDelivery(bookId, null);
       jobs.set(bookId, { state: "running", host: "browser", jobId, by: input.by, adoptMode: input.adoptMode, ...(input.rest ? { rest: true } : {}), ...(candidateIds ? { requested: candidateIds.length } : {}), startedAt: startedAtDate.toISOString(), active: 0, queued: 0, completed: 0 });
       started();
       try {
@@ -1487,7 +1511,12 @@ export class BrowserAutopilotRuntime {
     if (status.state === "running") {
       useProposalsResolution.getState().set(bookId, status);
       this.followProposalsInBackground(bookId);
-    } else if (!resultWasSeen(bookId, status)) useProposalsResolution.getState().set(bookId, status);
+    } else if (!resultWasSeen(bookId, status)) {
+      useProposalsResolution.getState().set(bookId, status);
+      // A job that ended while the page was away: its choices are brought to this copy, unless that was already done for this very job.
+      const delivery = useProposalsResolution.getState().deliveries[bookId];
+      if (status.host === "server" && (!delivery || delivery.job !== identityOf(status))) void this.deliverResolution(bookId).catch((error: unknown) => useProposalsResolution.getState().setDelivery(bookId, { job: identityOf(status), phase: "behind", cause: "failed", message: describeAutopilotError(error) }));
+    }
   }
 
   /** The author closed the result of the resolution: it goes from the page, and the same one is not shown again. */
@@ -1540,7 +1569,11 @@ export class BrowserAutopilotRuntime {
     await this.afterResolution(bookId);
   }
 
-  /** What the book shows once a resolution ended: its autopilot (the policies of «for all the next ones»), and its files, which the Studio and the Synopsis read. */
+  /**
+   * What the book shows once a resolution ended: its autopilot (the policies of «for all the next ones»), and its files, which the Studio and the Synopsis read. A job that ran on the personal
+   * server decided in the server's copy: the choices are brought to this browser's copy now (waited for, and checked against the copy), so that what the Studio shows is what the job did;
+   * what could not be brought is said with the job (`ResolutionDelivery`), never left to a sync that nobody sees. The book goes back where it was when the author asked for it.
+   */
   private async afterResolution(bookId: string): Promise<void> {
     await this.refresh(bookId).catch(() => undefined);
     let hosted: "browser" | "server";
@@ -1549,8 +1582,115 @@ export class BrowserAutopilotRuntime {
     } catch {
       return;
     }
-    if (hosted === "server") this.debounce(`server-sync:${bookId}`, 300, () => void this.syncInBackground(bookId));
-    else this.debounce(`structure:${bookId}`, 300, () => void this.reloadStructure(bookId));
+    if (hosted === "server") await this.deliverNow(bookId);
+    else await this.reloadStructure(bookId);
+    const back = this.returnAfterJob.get(bookId);
+    if (back) setTimeout(() => void this.returnAfterResolution(bookId, back), 0);
+  }
+
+  /** The book goes back where it was before the job moved it, once the job is over and its choices are in both places; a refusal stays on the book, said, and the book stays where it is. */
+  private async returnAfterResolution(bookId: string, to: HandoverSide): Promise<void> {
+    this.returnAfterJob.delete(bookId);
+    const jobs = useProposalsResolution.getState();
+    const job = jobs.jobs[bookId];
+    if (!job || job.state === "running") return;
+    const key = identityOf(job);
+    const delivery = jobs.deliveries[bookId];
+    const note = (returned: NonNullable<ResolutionDelivery["returned"]>) => jobs.setDelivery(bookId, { ...(delivery && delivery.job === key ? delivery : { job: key, phase: "here" as const }), returned });
+    try {
+      if (delivery && delivery.phase !== "here") throw new Error(delivery.message ?? i18n.t("autopilot.resolve.truth.returnBlocked"));
+      await this.moveForHandover(bookId, to);
+      note({ to, ok: true });
+    } catch (error) {
+      note({ to, ok: false, message: describeAutopilotError(error) });
+    }
+  }
+
+  /**
+   * Put the book where the author wants the work to run before a job (the Director's dialogs): the same checks as the Autopilot's move (the server proves itself, is recent enough, has the AI
+   * configuration and the GitHub token or connection the book needs — what is missing is `HandoverConsentError`, the author's to give), the same move (the book is published, the server takes
+   * it, or the other way round) and the host is saved. A run in progress refuses it, and so does anything else holding the book. Nothing is paused: a job starts only on a stopped book.
+   */
+  async moveBookForJob(bookId: string, to: HandoverSide, options: { consent?: HandoverConsent; saveSettings?: () => Promise<unknown>; onStep?: (step: "checking" | "moving") => void } = {}): Promise<void> {
+    if (autopilotHostOf(findBook(bookId)) === to) return;
+    const active = this.operations.current(bookId);
+    if (active) throw new AutopilotOperationBusyError(to === "server" ? "moveToServer" : "moveToBrowser", active.kind);
+    if (options.saveSettings) this.handoverSavers.set(bookId, options.saveSettings);
+    options.onStep?.("checking");
+    await this.prepareHandoverMove(bookId, to, options.consent);
+    options.onStep?.("moving");
+    await this.moveForHandover(bookId, to, options.consent);
+  }
+
+  /**
+   * The personal server's copy, made current before it judges drafts: GitHub books publish what this browser has not published and ask the server to pull it (and push its own work);
+   * local books exchange files both ways. A conflict with GitHub is the server's answer (`409 github_conflict`), a conflict between files is `AutopilotSyncConflictsError`: both are for the
+   * author to settle (`JobProblem`), and nothing is started meanwhile.
+   */
+  private async readyServerCopy(book: BookEntry, client: NarrariumServerClient): Promise<void> {
+    if (bookStorageMode(book) === "github") {
+      await this.syncNow(book.id, { push: true, throwOnError: true });
+      await this.publishToGithub(book, client);
+      return;
+    }
+    const outcome = await this.syncNow(book.id, { throwOnError: true, message: "Sync before the Director" });
+    if (outcome.kind === "conflicts") throw new AutopilotSyncConflictsError("job", outcome.conflicts);
+  }
+
+  /** Bring what the job that ran on the server decided into this browser's copy, again, as the author asks («Sync now» beside the result). */
+  deliverResolution(bookId: string): Promise<void> {
+    return this.operations.run(bookId, "sync", () => this.deliverNow(bookId));
+  }
+
+  /**
+   * The server's choices, in this browser's copy: the server publishes them (it pulls what GitHub has and pushes its own work: this is how a GitHub book travels, whatever the book's
+   * publication setting), this browser pulls them, and then the copy itself is read: of the drafts the job decided and set aside, how many are still waiting here. `here` only when none is. A conflict
+   * with GitHub, a copy this browser cannot join, and a failure each leave `behind` with the cause, for the result to say and to offer the way out. Never throws.
+   */
+  private async deliverNow(bookId: string): Promise<void> {
+    const jobs = useProposalsResolution.getState();
+    const job = jobs.jobs[bookId];
+    if (!job || job.state === "running") return;
+    const key = identityOf(job);
+    const decided = (job.result?.drafts.some((draft) => draft.outcome !== "left") ?? false) || (job.result?.superseded.length ?? 0) > 0;
+    if (!decided) {
+      jobs.setDelivery(bookId, { job: key, phase: "here" });
+      return;
+    }
+    const set = (delivery: Omit<ResolutionDelivery, "job">) => useProposalsResolution.getState().setDelivery(bookId, { job: key, ...delivery });
+    set({ phase: "syncing" });
+    try {
+      const book = findBook(bookId);
+      const { client } = await this.requireServer();
+      if (bookStorageMode(book) === "github") {
+        await this.publishToGithub(book, client);
+        await this.syncNow(bookId, { push: true, throwOnError: true });
+        // Publishing this browser's own work may have joined it with the server's: pulled once more, so that the copy holds both.
+        await this.syncNow(bookId, { throwOnError: true });
+      } else {
+        const outcome = await this.syncNow(bookId, { throwOnError: true });
+        if (outcome.kind === "conflicts") throw new AutopilotSyncConflictsError("job", outcome.conflicts);
+      }
+      const missing = await this.undeliveredDrafts(book, job);
+      set(missing === 0 ? { phase: "here" } : { phase: "behind", cause: "missing", missing });
+    } catch (error) {
+      const problem = jobProblemOf(error);
+      const message = describeAutopilotError(error);
+      set(problem.kind === "github-conflict" ? { phase: "behind", cause: "github-conflict", files: problem.files, message }
+        : problem.kind === "file-conflicts" ? { phase: "behind", cause: "file-conflicts", message }
+          : { phase: "behind", cause: "failed", message });
+    }
+  }
+
+  /** How many drafts the job decided (used, kept) or set aside that this browser's copy still has waiting for a choice, or does not have at all: what the author sees is not what the job did. */
+  private async undeliveredDrafts(book: BookEntry, job: ResolveProposalsStatus): Promise<number> {
+    const result = job.result;
+    if (!result) return 0;
+    const ids = [...result.drafts.filter((draft) => draft.outcome === "used" || draft.outcome === "kept").map((draft) => draft.id), ...result.superseded];
+    if (ids.length === 0) return 0;
+    const listed = await listSynopsisDrafts(createBrowserBookStore(book, resolveBookBranch(book)), { language: "en" });
+    const state = new Map(listed.drafts.map((view) => [view.candidate.id, view.state]));
+    return ids.filter((id) => (state.get(id) ?? "pending") === "pending").length;
   }
 
   /** The connection the runtime follows: an address typed in the settings counts only once `ensureServerStream` picked it up. */
@@ -1770,6 +1910,7 @@ export class BrowserAutopilotRuntime {
       try {
         await this.publishToGithub(book, client);
       } catch (error) {
+        if (isGithubConflict(error)) throw new AutopilotMoveBackError("github-conflict", "", githubConflictFiles(error));
         throw new AutopilotMoveBackError("server-publish", describeAutopilotError(error));
       }
     }
@@ -2250,6 +2391,16 @@ export class BrowserAutopilotRuntime {
     await this.handovers.arm(bookId, request);
   }
 
+  /** The move that failed on conflicts the author has settled is tried again, with what the author asked for the first time. */
+  async retryHandover(bookId: string): Promise<void> {
+    await this.handovers.retry(bookId);
+  }
+
+  /** What stopped a move or a job, for the notices and dialogs that settle it where it stopped. */
+  problemOf(error: unknown): JobProblem {
+    return jobProblemOf(error);
+  }
+
   /** Take back a plan that still waits for the step to end, and the pause it asked for. `false` when it cannot be taken back. */
   cancelHandover(bookId: string): Promise<boolean> {
     return this.handovers.cancel(bookId);
@@ -2276,6 +2427,7 @@ export class BrowserAutopilotRuntime {
       start: (bookId, options) => (options?.limits ? this.start(bookId, { limits: options.limits }) : this.start(bookId)),
       publish: (bookId, plan) => useAutopilotStore.getState().patchView(bookId, { handover: plan }),
       describeError: (error) => describeAutopilotError(error),
+      problemOf: (error) => jobProblemOf(error),
     };
   }
 

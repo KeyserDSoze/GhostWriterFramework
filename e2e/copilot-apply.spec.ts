@@ -135,7 +135,7 @@ test("a page proposal of the Copilot is applied on a book with a local commit an
   // The scheduled sync sends the batch; an author can do the same now, in one publish.
   await panel.getByRole("button", { name: "Close", exact: true }).first().click();
   await page.getByTestId("repository-pill").click();
-  await page.getByRole("menu").getByRole("button", { name: "Full sync", exact: true }).click({ force: true });
+  await page.getByRole("menu").getByRole("button", { name: "Sync now", exact: true }).click({ force: true });
   await expect.poll(() => network.trees.length, { timeout: 30_000 }).toBe(1);
   await expect(page.getByText(/local working copy must be clean|Push or discard/)).toHaveCount(0);
   // One push, in order: the first proposal, the author's edit and this proposal in the same commit, on top of GitHub's head, never forced.

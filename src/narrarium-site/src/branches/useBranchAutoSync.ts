@@ -21,8 +21,6 @@ export interface BranchAutoSyncInput {
   /** `githubRemoteAvailability(...) === "ready"`: without GitHub nothing is asked. */
   ready: boolean;
   mode: AutoSyncMode;
-  /** Opens the Sync of the book (the existing one, with its conflict dialog). */
-  onSyncNow: () => void;
 }
 
 /**
@@ -30,12 +28,10 @@ export interface BranchAutoSyncInput {
  * network, a credential), and the timer of the periodic mode, which waits longer after each failure. While a page of the book has unsaved edits the tab holds
  * a shared Web Lock, so that no tab pulls into the branch under them. The branch it shows is the one whose outcomes the branch sync says here.
  */
-export function useBranchAutoSync({ bookId, loadedBranch, ready, mode, onSyncNow }: BranchAutoSyncInput): void {
+export function useBranchAutoSync({ bookId, loadedBranch, ready, mode }: BranchAutoSyncInput): void {
   const active = Boolean(bookId && loadedBranch && ready && mode !== "off");
   const opened = useRef<string | null>(null);
   const wasReady = useRef(ready);
-  const syncNow = useRef(onSyncNow);
-  syncNow.current = onSyncNow;
 
   useEffect(() => {
     if (!active || !bookId || !loadedBranch) return;
@@ -84,6 +80,6 @@ export function useBranchAutoSync({ bookId, loadedBranch, ready, mode, onSyncNow
 
   // What only the person can settle about this branch is said by the branch sync once it is loaded (`@/branches/outcomeToasts`).
   useEffect(() => {
-    watchBranch(bookId && loadedBranch ? { bookId, branch: loadedBranch, onSyncNow: () => syncNow.current() } : null);
+    watchBranch(bookId && loadedBranch ? { bookId, branch: loadedBranch } : null);
   }, [bookId, loadedBranch]);
 }

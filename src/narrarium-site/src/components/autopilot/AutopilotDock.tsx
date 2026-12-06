@@ -32,6 +32,7 @@ import { CampaignChip, FrozenChangesChip, HostChip, NextStepLine, NowLine, Progr
 import { DotsStrip } from "@/components/autopilot/progress/ProgressDots";
 import { useProgressDots } from "@/autopilot/useProgressDots";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
+import { BookStatusLine } from "@/components/autopilot/BookStatusLine";
 import { QuickCommands } from "@/components/autopilot/QuickCommands";
 import { ResolutionJobSummary } from "@/components/autopilot/ResolutionJobSummary";
 import { ProfileProblemsNotice, RunErrorNotice } from "@/components/autopilot/StopNotices";
@@ -366,6 +367,7 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
         </Link>
       )}
       {failure && <RunErrorNotice bookId={bookId} message={failure.message} kind={isErrorKind(failure.kind ?? failure.errorKind) ? failure.kind ?? failure.errorKind : undefined} pageHref={pageHref} />}
+      <BookStatusLine bookId={bookId} compact />
       <OperationNotice bookId={bookId} />
       {view.busyInAnotherTab && <p className="text-xs text-muted-foreground">{t("autopilot.anotherTab")}</p>}
       {view.error && <p className="flex items-start gap-1.5 text-xs text-destructive"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{view.error}</p>}

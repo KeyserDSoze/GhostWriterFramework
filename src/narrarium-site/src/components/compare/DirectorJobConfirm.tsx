@@ -1,28 +1,20 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Clapperboard, Loader2, Play } from "lucide-react";
 import type { SynopsisResolveAdoptMode, SynopsisResolveBy } from "narrarium-engine";
 import "@/i18n/compare";
 import { Button } from "@/components/ui/button";
-import { HostChip } from "@/components/autopilot/band/parts";
+import { DirectorHostChoice } from "@/components/autopilot/DirectorHostChoice";
+import type { DirectorStart } from "@/autopilot/useDirectorStart";
 import type { DirectorJobPlan, SynopsisDraftItem } from "@/compare/synopsisCompareModel";
-
-/** Why the Director could not be started, in words, and what leads on from it (a personal server too old has its settings). */
-export interface DirectorJobProblem {
-  message: string;
-  code?: "busy" | "server-old";
-}
 
 export interface DirectorJobConfirmProps {
   plan: DirectorJobPlan;
-  /** Where the work of the book runs: this browser, or the personal server. */
-  host: "browser" | "server";
-  /** The request is on its way. */
-  starting: boolean;
+  bookId: string;
+  /** Where the job runs, chosen here (this browser, or the personal server), and the start that moves the book there first when it is the other side. */
+  where: DirectorStart;
   /** A resolution of the proposals goes on already: another one is not started. */
   running: boolean;
-  problem: DirectorJobProblem | null;
   labelOf: (item: SynopsisDraftItem) => string;
   onStart: (by: SynopsisResolveBy, adoptMode: SynopsisResolveAdoptMode) => void;
   onCancel: () => void;
@@ -40,7 +32,8 @@ const TARGET = "h-auto min-h-11 whitespace-normal text-left [@media(pointer:fine
  * choices (advice only, the default, or applied when valid, with a warning), where it runs (this browser, which must stay open, or the personal server) and the AI calls. Starting it
  * asks the autopilot for a resolution of exactly the drafts selected; nothing is asked or written before.
  */
-export function DirectorJobConfirm({ plan, host, starting, running, problem, labelOf, onStart, onCancel }: DirectorJobConfirmProps) {
+export function DirectorJobConfirm({ plan, bookId, where, running, labelOf, onStart, onCancel }: DirectorJobConfirmProps) {
+  const starting = where.starting;
   const { t } = useTranslation();
   const id = useId();
   const titleRef = useRef<HTMLParagraphElement | null>(null);
@@ -110,12 +103,8 @@ export function DirectorJobConfirm({ plan, host, starting, running, problem, lab
         )}
       </fieldset>
 
-      <div data-director-job-where={host} className="space-y-1 rounded-md border border-layer p-2">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-          <span>{t("compare.directorJob.where")}</span>
-          <HostChip host={host} />
-        </p>
-        <p className="text-xs text-muted-foreground">{t(host === "server" ? "compare.directorJob.whereServer" : "compare.directorJob.whereBrowser")}</p>
+      <div data-director-job-where={where.choice}>
+        <DirectorHostChoice bookId={bookId} where={where} />
       </div>
 
       {!nothing && (
@@ -125,17 +114,8 @@ export function DirectorJobConfirm({ plan, host, starting, running, problem, lab
         </p>
       )}
       {running && <p role="status" data-director-job-running="" className="font-medium">{t("compare.directorJob.running")}</p>}
-      {problem && (
-        <div role="alert" data-director-job-problem={problem.code ?? "failed"} className="space-y-1 rounded-md bg-destructive/10 p-2 text-destructive">
-          <p className="break-words">{problem.message}</p>
-          {problem.code === "server-old" && (
-            <Link to="/app/settings/server" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 [@media(pointer:fine)]:min-h-6">{t("personalServer.updateRequired.open")}</Link>
-          )}
-        </div>
-      )}
-
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" data-bulk-confirm="" className={TARGET} disabled={starting || running || nothing} onClick={() => onStart(by, adoptMode)}>
+        <Button type="button" size="sm" data-bulk-confirm="" className={TARGET} disabled={starting || running || nothing || where.busy} onClick={() => onStart(by, adoptMode)}>
           {starting ? <Loader2 className="motion-safe:animate-spin" aria-hidden="true" /> : <Play aria-hidden="true" />}
           {starting ? t("compare.directorJob.starting") : t("compare.directorJob.start")}
         </Button>

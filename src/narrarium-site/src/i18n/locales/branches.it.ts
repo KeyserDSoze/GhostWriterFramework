@@ -34,7 +34,7 @@ const branchesIt = {
         "five-minutes": "Ogni 5 minuti mentre questa pagina è aperta",
         manual: "Solo manualmente (Sincronizza ora)",
         off: "Spenta",
-        hint: "Le modifiche sono sempre salvate subito su questo dispositivo. La pubblicazione le raggruppa in un solo commit GitHub.",
+        hint: "Le modifiche sono sempre salvate subito su questo dispositivo. Vanno su GitHub insieme, in un solo commit, con questa cadenza; Sincronizza ora le invia in qualsiasi momento, qualunque cosa scelga qui.",
         checkpoints: "Pubblica ai checkpoint editoriali ufficiali",
         checkpointsHint: "Dopo l'adozione di scaletta, prosa o script ufficiali, o alla fine di un blocco di decisioni editoriali/del Direttore.",
       },
@@ -148,9 +148,6 @@ const branchesIt = {
       switchFailed: "Non è stato possibile aprire il ramo",
     },
     outcome: {
-      divergedTitle: "GitHub e questo dispositivo hanno cambiato entrambi {{branch}}",
-      diverged: "Non è stato sovrascritto nulla. Sincronizza per unire le due versioni: se lo stesso file è cambiato da entrambe le parti, scegli tu quale tenere.",
-      syncNow: "Sincronizza ora",
       goneTitle: "{{branch}} non è più su GitHub",
       gone: "La copia su questo dispositivo resta, con le sue modifiche. Per pubblicarle, crea un nuovo ramo a partire da questo.",
       nameTakenTitle: "Su GitHub c’è già un ramo che si chiama {{branch}}",

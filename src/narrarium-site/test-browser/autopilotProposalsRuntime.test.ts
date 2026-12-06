@@ -1,7 +1,7 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
-import { parseMarkdown, requestSynopsisEntry, serializeOutlineBook, serializeOutlineChapter, type AiPort, type AiRequest, type AiResponse } from "narrarium-engine";
+import { chooseSynopsisDraft, parseMarkdown, requestSynopsisEntry, serializeOutlineBook, serializeOutlineChapter, type AiPort, type AiRequest, type AiResponse } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({ server: null as unknown as { verified: () => unknown }, local: null as unknown, ai: null as unknown }));
 
@@ -400,6 +400,75 @@ describe("a book the personal server hosts", () => {
     server.resolveRouteMissing = true;
     await expect(runtime.readProposalsResolution(BOOK.id)).resolves.toBeUndefined();
     expect(job()).toBeUndefined();
+  });
+});
+
+describe("a job on the personal server, and what the author sees of it", () => {
+  beforeEach(() => {
+    useBook(SERVER_BOOK);
+  });
+
+  const done = (ids: string[], publication?: { published: boolean; error?: string }) => server.resolveDone({
+    drafts: ids.map((id) => ({ id, target: "chapter 1", outcome: "used" as const, detail: "x" })), superseded: [], problems: [], usage: { calls: ids.length }, ...(publication ? { publication } : {}),
+  });
+  const delivery = () => useProposalsResolution.getState().deliveries[BOOK.id];
+  /** The Director kept the entry of a draft that only the server's copy has: decided there, not here. */
+  const decideOnServer = async () => {
+    const id = await propose(server.store, 2, "DRAFT-MARK The pier at dawn.");
+    await chooseSynopsisDraft({ store: server.store, now: () => NOW, language: "en" }, { candidateId: id, action: "keep_current", decidedBy: "director", journalBy: "autopilot" });
+    return id;
+  };
+
+  it("makes the server's copy current before it starts: files that changed on both sides stop it, as a problem the author settles, and nothing is started", async () => {
+    local.write("notes.md", "# Notes\n\nWritten in the browser.\n");
+    server.store.write("notes.md", "# Notes\n\nWritten on the server.\n");
+    const refused = await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved" }).catch((error: unknown) => error);
+    expect((refused as Error).name).toBe("AutopilotSyncConflictsError");
+    expect(runtime.problemOf(refused)).toEqual({ kind: "file-conflicts", paths: ["notes.md"] });
+    expect((refused as Error).message).toBe(t("autopilot.errors.conflictsJob", { count: 1 }));
+    expect(server.resolveRequests).toEqual([]);
+    expect(job()?.state ?? "idle").not.toBe("running");
+  });
+
+  it("brings what the Director decided on the server into this browser's copy when the job ends, waits for it, and checks the copy: «here» only when the drafts are decided here too", async () => {
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved" });
+    const id = await decideOnServer();
+    expect(local.files.has(`editorial/candidates/synopsis/${id}.md`)).toBe(false);
+    done([id], { published: true });
+    await vi.waitFor(() => expect(delivery()?.phase).toBe("here"), { timeout: 4000 });
+    expect(local.files.get(`editorial/candidates/synopsis/${id}.md`)).toMatch(/status: kept_current/);
+    expect(delivery()).toMatchObject({ job: job()?.startedAt, phase: "here" });
+  });
+
+  it("says the choices are not here when this browser's copy still has the draft waiting (nothing came), and tries again on request: never a silent «applied»", async () => {
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved" });
+    const id = await propose(local, 2, "DRAFT-MARK Waiting here.");
+    done([id], { published: false, error: "The book changed on GitHub" });
+    await vi.waitFor(() => expect(delivery()?.phase).toBe("behind"), { timeout: 4000 });
+    expect(delivery()).toMatchObject({ cause: "missing", missing: 1 });
+    const before = server.count("manifest");
+    await runtime.deliverResolution(BOOK.id);
+    expect(server.count("manifest")).toBeGreaterThan(before);
+    expect(delivery()?.phase).toBe("behind");
+  });
+
+  it("says a failure of the sync as a failure, with why, and never as done", async () => {
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved" });
+    server.failures.manifest = new Error("The server dropped the connection.");
+    done(["cand-cccccccccccc"]);
+    await vi.waitFor(() => expect(delivery()?.phase).toBe("behind"), { timeout: 4000 });
+    expect(delivery()).toMatchObject({ cause: "failed", message: "The server dropped the connection." });
+  });
+
+  it("puts a book that moved for the job back where it was when the job is over and its choices are here, and says so", async () => {
+    useBook(BOOK);
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved" }, { returnTo: "browser" }).catch(() => undefined);
+    useBook(SERVER_BOOK);
+    await runtime.resolveProposals(BOOK.id, { by: "director", adoptMode: "preapproved" }, { returnTo: "browser" }).catch(() => undefined);
+    done([]);
+    await vi.waitFor(() => expect(delivery()?.returned).toMatchObject({ to: "browser" }), { timeout: 4000 });
+    expect(delivery()?.returned?.ok).toBe(true);
+    expect(useSettingsStore.getState().settings.books[0]?.autopilotHost).toBeUndefined();
   });
 });
 

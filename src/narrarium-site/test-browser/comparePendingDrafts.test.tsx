@@ -107,7 +107,7 @@ describe.each(["en", "it"])("the drafts that wait for a choice, in the Studio (%
     mocks.store = await book();
     const { onNewRun } = studio();
     await status();
-    expect(overview().querySelector("[data-studio-host='browser']")).toHaveTextContent(t("autopilot.host.browser"));
+    expect(overview().querySelector("[data-book-status][data-lives='browser']")).toHaveTextContent(t("bookStatus.lives.browser"));
     const button = within(overview()).getByRole("button", { name: t("editorialRuns.section.new") });
     expect(button).toHaveAttribute("data-editorial-new");
     expect(document.querySelectorAll("[data-editorial-new]")).toHaveLength(1);
@@ -117,7 +117,7 @@ describe.each(["en", "it"])("the drafts that wait for a choice, in the Studio (%
     useStudioChapterNavigationStore.setState({ books: {} });
     studio({ ...BOOK, autopilotHost: "server" });
     await status();
-    expect(overview().querySelector("[data-studio-host='server']")).toHaveTextContent(t("autopilot.host.server"));
+    expect(overview().querySelector("[data-book-status][data-lives='server']")).toHaveTextContent(t("bookStatus.lives.server"));
   });
 });
 

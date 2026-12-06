@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.169.15",
+    "date": "2026-12-06",
+    "en": {
+      "title": "GitHub sync you can trust, and a Director that says where it runs and what is really in your book",
+      "summary": "The GitHub recovery dialog no longer hangs, every sync surface reads one state, conflicts are resolved where they stop you, and the Director's start dialog lets you pick where it runs and tells the truth about its results.",
+      "changes": [
+        "Fixed: the «Resolve the repository conflicts» dialog stayed on «Checking GitHub…» for ever. The check now has steps, a 30-second limit and Cancel, and when it fails it explains why and still offers the recovery choices (GitHub's version, this device's version, AI help). When the two sides changed different files, «Combine and sync» does it.",
+        "Fixed: the top-bar pill said «Clean» next to a «both changed» banner. The banner, pill, menu and dialog now read one state: in sync, changes waiting, syncing, offline, not connected, diverged, failed or needs recovery. A conflict found by an automatic sync no longer opens a window while you write. «Full sync» is «Sync now»; duplicate menu entries and a duplicate toast are gone.",
+        "Moving a book back to this browser no longer fails with an unreadable message when GitHub and the server both changed it: the notice says what happened, that nothing was lost, and lets you keep GitHub's version, keep the server's version or go file by file right there; the move then continues by itself.",
+        "The Director's start dialogs (Studio and the Autopilot card) now let you choose «This browser» or «My personal server»; choosing the other moves the book first, with visible steps and an option to move it back when finished. Before a server job, the server's copy is made current.",
+        "The Director's result is truthful: «N applied» is shown only once the choices are in the book you see; otherwise it says they are applied on the server, whether they were published to GitHub, and offers «Sync to this browser now» or the conflict choices. A finished server job syncs its choices to this browser automatically.",
+        "One status line per book (where it lives, where the work runs, what is waiting, what needs you) on the Autopilot page, the dock and the Studio overview."
+      ]
+    },
+    "it": {
+      "title": "Una sincronizzazione GitHub di cui fidarsi, e un Direttore che dice dove gira e cosa c'è davvero nel libro",
+      "summary": "Il dialogo di recupero GitHub non si blocca più, tutte le superfici di sincronizzazione leggono un solo stato, i conflitti si risolvono dove ti fermano e il dialogo di avvio del Direttore ti fa scegliere dove gira e dice la verità sui risultati.",
+      "changes": [
+        "Corretto: il dialogo «Risolvi i conflitti del repository» restava per sempre su «Controllo di GitHub…». Il controllo ora ha dei passaggi, un limite di 30 secondi e Annulla; se fallisce spiega perché e offre comunque le scelte di recupero (versione di GitHub, versione di questo dispositivo, aiuto dell'AI). Quando le due parti hanno cambiato file diversi, «Unisci e sincronizza» fa tutto.",
+        "Corretto: la pillola in alto diceva «Pulito» accanto al banner «entrambi hanno modificato». Banner, pillola, menu e dialogo leggono ora un solo stato: sincronizzato, modifiche in attesa, sincronizzazione in corso, offline, non connesso, divergente, fallito o da recuperare. Un conflitto trovato da una sincronizzazione automatica non apre più una finestra mentre scrivi. «Sync completo» diventa «Sincronizza ora»; voci duplicate nel menu e un avviso duplicato sono spariti.",
+        "Riportare un libro in questo browser non fallisce più con un messaggio incomprensibile quando GitHub e il server lo hanno cambiato entrambi: l'avviso dice cosa è successo, che non si è perso nulla, e ti lascia tenere la versione di GitHub, quella del server o andare file per file lì stesso; il passaggio poi riparte da solo.",
+        "I dialoghi di avvio del Direttore (Studio e scheda dell'Autopilota) ti fanno scegliere «Questo browser» o «Il mio server personale»; scegliendo l'altro il libro viene spostato prima, con passaggi visibili e l'opzione di rimetterlo a posto alla fine. Prima di un lavoro sul server la copia del server viene aggiornata.",
+        "Il risultato del Direttore dice la verità: «N applicate» compare solo quando le scelte sono nel libro che vedi; altrimenti dice che sono applicate sul server, se sono state pubblicate su GitHub, e offre «Sincronizza ora in questo browser» o le scelte sul conflitto. Un lavoro finito sul server sincronizza da solo le sue scelte con questo browser.",
+        "Una riga di stato per libro (dove vive, dove gira il lavoro, cosa aspetta, cosa serve da te) nella pagina Autopilota, nel pannello e nel riepilogo dello Studio."
+      ]
+    }
+  },
+  {
     "version": "0.169.14",
     "date": "2026-12-06",
     "en": {

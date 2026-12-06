@@ -34,7 +34,7 @@ const branchesEn = {
         "five-minutes": "Every 5 minutes while this page is open",
         manual: "Manual only (Sync now)",
         off: "Off",
-        hint: "Editing is always saved immediately on this device. Publication is batched into one GitHub commit.",
+        hint: "Editing is always saved on this device at once. Your changes go to GitHub together, in one commit, on this schedule; Sync now sends them at any time, whatever you choose here.",
         checkpoints: "Publish at official editorial checkpoints",
         checkpointsHint: "After adopting an official outline, prose or script, or finishing an editorial/Director decision batch.",
       },
@@ -148,9 +148,6 @@ const branchesEn = {
       switchFailed: "The branch could not be opened",
     },
     outcome: {
-      divergedTitle: "GitHub and this device both changed {{branch}}",
-      diverged: "Nothing was overwritten. Sync to bring the two together: if the same file changed on both sides, you choose which version to keep.",
-      syncNow: "Sync now",
       goneTitle: "{{branch}} is no longer on GitHub",
       gone: "The copy on this device is kept, with its changes. To publish them, create a new branch from it.",
       nameTakenTitle: "A branch named {{branch}} is already on GitHub",

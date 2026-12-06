@@ -41,6 +41,7 @@ import { AutopilotTimeline } from "@/components/autopilot/AutopilotTimeline";
 import { AutopilotBandDetails, AutopilotControlBand } from "@/components/autopilot/AutopilotControlBand";
 import { Card } from "@/components/autopilot/Card";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
+import { BookStatusLine } from "@/components/autopilot/BookStatusLine";
 import { PlanChapters, RemovedChapters, useGhostwriterName } from "@/components/autopilot/PlanChapters";
 import { PlanApproval } from "@/components/autopilot/plan/PlanApproval";
 import { ChapterMap } from "@/components/autopilot/map/ChapterMap";
@@ -247,6 +248,7 @@ export function AutopilotPage() {
       {host === "server" && (serverStatus === "offline" || serverStatus === "error") && <Alert><Cloud className="h-4 w-4" /><AlertDescription>{t("autopilot.serverOffline")}</AlertDescription></Alert>}
       {host === "server" && serverStatus === "reconnecting" && <Alert><Cloud className="h-4 w-4" /><AlertDescription>{t("autopilot.serverReconnecting")}</AlertDescription></Alert>}
       {view.busyInAnotherTab && <Alert><AlertDescription>{t("autopilot.anotherTab")}</AlertDescription></Alert>}
+      <BookStatusLine bookId={bookId} />
       <OperationNotice bookId={bookId} />
       <GithubConflictsWindow bookId={bookId} />
     </div>

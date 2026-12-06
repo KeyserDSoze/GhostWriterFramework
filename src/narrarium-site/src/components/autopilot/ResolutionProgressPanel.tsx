@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { AlertCircle, Check, ChevronRight, Circle, CircleStop, GitMerge, Loader2 } from "lucide-react";
 import type { AiCallRecord, ResolveProposalRow, ResolveProposalsStatus } from "narrarium-engine";
 import { useCallsSource } from "@/autopilot/calls/sourceHook";
-import { resolutionJobProgress, resolutionNeedsAuthor, resolutionOutcomeCounts, targetText } from "@/autopilot/proposalsResolution";
+import { resolutionJobProgress, resolutionNeedsAuthor, resolutionOutcomeCounts, targetText, useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { resolutionTruth } from "@/autopilot/resolutionTruth";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { Button } from "@/components/ui/button";
 import { scrollBehavior } from "@/lib/motion";
@@ -180,6 +181,10 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
   };
   const counts = resolutionOutcomeCounts(job);
   const progress = resolutionJobProgress(job);
+  // What the Director decided on the server is not «used» for the author until it is in the book they see: the line says where it was decided until then.
+  const delivery = useProposalsResolution((store) => store.deliveries[bookId]);
+  const truth = !running ? resolutionTruth(job, delivery) : null;
+  const unconfirmed = truth !== null && truth.where === "server" && truth.applied > 0 && truth.here !== "yes";
   const superseded = job.result?.superseded?.length ?? 0;
   return (
     <section data-resolution-progress data-host={job.host ?? ""} aria-label={t("autopilot.resolve.live.label")} className={cn("space-y-3", compact ? "text-xs" : "rounded-xl border border-layer bg-card p-3 text-xs shadow-sm")}>
@@ -243,7 +248,7 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
           </li>;
         })}
       </ul>
-      <p className="rounded-md bg-muted px-2 py-1.5 text-muted-foreground">{t("autopilot.resolve.live.outcomes", { ...counts, done: summary })}</p>
+      <p className="rounded-md bg-muted px-2 py-1.5 text-muted-foreground">{t(unconfirmed ? "autopilot.resolve.live.outcomesServer" : "autopilot.resolve.live.outcomes", { ...counts, done: summary })}</p>
       <p className="text-muted-foreground">{t("autopilot.resolve.live.usage", { calls: usage?.calls ?? 0, tokens: usage?.tokens ?? 0, cost: usage?.cost?.toFixed(4) ?? "—" })}</p>
       {calls.length > 0 && <section aria-label={t("autopilot.resolve.live.calls")} className="space-y-1"><h3 className="font-semibold">{t("autopilot.resolve.live.calls")}</h3><ol className="space-y-1">{calls.map((call) => <CallTrace key={call.callId} call={call} bookId={bookId} />)}</ol></section>}
     </section>

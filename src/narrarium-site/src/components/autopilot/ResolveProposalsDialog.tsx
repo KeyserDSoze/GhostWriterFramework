@@ -5,14 +5,13 @@ import { BookOpen, Check, Clapperboard, Equal, GitMerge, Hand, Loader2, Play } f
 import type { SynopsisResolveBy } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { loadAutopilotRuntime } from "@/autopilot/loader";
-import { RESOLVE_KEY, ProposalsResolveError, resolvedRow, studioHref, useProposalsResolution, type ResolvedRow } from "@/autopilot/proposalsResolution";
+import { RESOLVE_KEY, resolvedRow, studioHref, useProposalsResolution, type ResolvedRow } from "@/autopilot/proposalsResolution";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
-import { HostChip } from "@/components/autopilot/band/parts";
-import { ResolutionJobSummary } from "@/components/autopilot/ResolutionJobSummary";
+import { DirectorHostChoice } from "@/components/autopilot/DirectorHostChoice";
+import { useDirectorStart } from "@/autopilot/useDirectorStart";
+import { ResolutionJobSummary, ResolutionTruthLines } from "@/components/autopilot/ResolutionJobSummary";
 import { ResolutionProgressPanel } from "@/components/autopilot/ResolutionProgressPanel";
-import { useSettingsStore } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 
 const OUTCOME_STYLE: Record<ResolvedRow["outcome"], { icon: typeof Check; tone: string }> = {
@@ -24,12 +23,6 @@ const OUTCOME_STYLE: Record<ResolvedRow["outcome"], { icon: typeof Check; tone: 
 
 /** The size of the targets of the dialog: a finger needs 44 px (the buttons of a dialog are bigger than the ones of a bar). */
 const TARGET = "[@media(pointer:coarse)]:h-11";
-
-/** Why a start was refused, in words, and what leads on from it (a server that is too old has its settings). */
-interface Problem {
-  message: string;
-  code?: ProposalsResolveError["code"];
-}
 
 /**
  * «Resolve with the Director» and «Resolve with Director and Brainstormer»: what the Director does with the drafts of the Synopsis that wait for a choice, what it never does, where it
@@ -44,11 +37,10 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
   const job = useProposalsResolution((store) => store.jobs[bookId]);
   const { commands } = useAutopilotActions(bookId);
   const control = useAutopilotControl(bookId);
-  const host = useSettingsStore((store) => (store.settings.books.find((book) => book.id === bookId)?.autopilotHost === "server" ? "server" : "browser"));
+  const where = useDirectorStart(bookId);
   const [rest, setRest] = useState(false);
   const [preapproved, setPreapproved] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const starting = where.starting;
   const by = job?.by ?? asked;
   const key = RESOLVE_KEY[by];
   const running = job?.state === "running";
@@ -62,19 +54,7 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
   }, [bookId]);
 
   async function start() {
-    setStarting(true);
-    setProblem(null);
-    await commands.resolveProposals({ by, adoptMode: preapproved ? "preapproved" : "review", ...(rest ? { rest: true } : {}) }, {
-      onError: (error) => {
-        const code = error instanceof ProposalsResolveError ? error.code : undefined;
-        void loadAutopilotRuntime()
-          .then((runtime) => runtime.describeError(error))
-          .catch(() => (error instanceof Error ? error.message : String(error)))
-          .then((message) => setProblem({ message, ...(code ? { code } : {}) }));
-        return true;
-      },
-    });
-    setStarting(false);
+    await where.start({ by, adoptMode: preapproved ? "preapproved" : "review", ...(rest ? { rest: true } : {}) });
   }
 
   async function resume() {
@@ -94,12 +74,8 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
           <div className="space-y-4">
             <p className="text-sm">{t("autopilot.resolve.dialog.never")}</p>
             <p className="text-sm" data-resolve-newest>{t("autopilot.resolve.dialog.newest")}</p>
-            <div className="space-y-1 rounded-md border p-3" data-resolve-where={host}>
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-                <span>{t("autopilot.resolve.job.where")}</span>
-                <HostChip host={host} />
-              </p>
-              <p className="text-xs text-muted-foreground">{t(host === "server" ? "autopilot.resolve.dialog.whereServer" : "autopilot.resolve.dialog.whereBrowser")}</p>
+            <div data-resolve-where={where.choice}>
+              <DirectorHostChoice bookId={bookId} where={where} />
             </div>
             <div className="space-y-1 rounded-md border p-3">
               <label htmlFor={`${id}-preapproved`} className={cn("flex min-h-6 cursor-pointer items-start gap-2 text-sm font-medium", "[@media(pointer:coarse)]:min-h-11")}>
@@ -115,17 +91,9 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
               </label>
               <p id={`${id}-rest-help`} className="pl-6 text-xs text-muted-foreground [@media(pointer:coarse)]:pl-7">{t("autopilot.resolve.dialog.restHelp")}</p>
             </div>
-            {problem && (
-              <div role="alert" className="space-y-1 rounded-md bg-red-500/10 p-2 text-sm text-red-700 dark:text-red-300">
-                <p>{problem.message}</p>
-                {problem.code === "server-old" && (
-                  <Link to="/app/settings/server" onClick={onClose} className="inline-flex min-h-6 items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("personalServer.updateRequired.open")}</Link>
-                )}
-              </div>
-            )}
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" className={TARGET} onClick={onClose}>{t("autopilot.resolve.dialog.close")}</Button>
-              <Button type="button" className={TARGET} disabled={starting} onClick={() => void start()}>
+              <Button type="button" className={TARGET} disabled={starting || where.busy} onClick={() => void start()}>
                 {starting ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}{t("autopilot.resolve.dialog.start")}
               </Button>
             </div>
@@ -157,6 +125,7 @@ function Result({ bookId, onClose, resume }: { bookId: string; onClose: () => vo
   return (
     <div className="space-y-4">
       <ResolutionProgressPanel bookId={bookId} job={job} compact />
+      <ResolutionTruthLines bookId={bookId} job={job} />
       {job.state === "failed" && (
         <p role="alert" className="rounded-md bg-red-500/10 p-2 text-sm text-red-700 dark:text-red-300">{t("autopilot.resolve.dialog.failed", { error: job.error ?? "" })}</p>
       )}
@@ -190,8 +159,7 @@ function Result({ bookId, onClose, resume }: { bookId: string; onClose: () => vo
       {result && (
         <div className="space-y-1 text-xs text-muted-foreground">
           <p>{t("autopilot.resolve.dialog.usage", { count: result.usage.calls })}</p>
-          {result.publication && <p>{result.publication.published ? t("autopilot.resolve.dialog.published") : t("autopilot.resolve.dialog.notPublished", { error: result.publication.error ?? "" })}</p>}
-          {(job.rest || result.rest) && <p>{t("autopilot.resolve.dialog.restDone")}{restRuns > 0 ? ` ${t("autopilot.resolve.dialog.restRuns", { count: restRuns })}` : ""}</p>}
+                    {(job.rest || result.rest) && <p>{t("autopilot.resolve.dialog.restDone")}{restRuns > 0 ? ` ${t("autopilot.resolve.dialog.restRuns", { count: restRuns })}` : ""}</p>}
         </div>
       )}
       <div className="space-y-2">

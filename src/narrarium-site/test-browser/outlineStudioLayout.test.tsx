@@ -110,7 +110,7 @@ describe("the Studio, in the order the author works in it", () => {
     await waitFor(() => expect(overview.querySelector("[data-studio-status]")).toHaveAttribute("data-studio-status", "pending"));
     expect(overview.querySelector("[data-studio-status]")).toHaveTextContent(t("design.studio.overview.toDecide", { chapters: t("design.studio.overview.chapters", { count: 1 }), drafts: t("design.studio.overview.drafts", { count: 1 }) }));
     expect(drafts.querySelector("[data-drafts-view='pending']")).toHaveTextContent("1");
-    expect(overview.querySelector("[data-studio-host='browser']")).toHaveTextContent(t("autopilot.host.browser"));
+    expect(overview.querySelector("[data-book-status][data-lives='browser']")).toHaveTextContent(t("bookStatus.lives.browser"));
     // One «New editorial run», in the overview; one Brainstorming, the page's own.
     expect(document.querySelectorAll("[data-editorial-new]")).toHaveLength(1);
     expect(overview.contains(document.querySelector("[data-editorial-new]"))).toBe(true);
@@ -168,7 +168,7 @@ describe("the Studio, in the order the author works in it", () => {
 
   it("says that the work of a book on the personal server runs there", async () => {
     const studio = await open("/app/books/book-1/planning/studio", { ...BOOK, autopilotHost: "server" });
-    expect(studio.querySelector("[data-studio-host='server']")).toHaveTextContent(t("autopilot.host.server"));
+    expect(studio.querySelector("[data-book-status][data-lives='server']")).toHaveTextContent(t("bookStatus.lives.server"));
   });
 
   it("opens the versions of the Synopsis and the Bible when a link names them (the history of a draft does)", async () => {

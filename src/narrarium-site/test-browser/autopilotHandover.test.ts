@@ -73,6 +73,7 @@ function fakePorts(initial: Partial<Script> = {}) {
     },
     publish: (_id, plan) => { published.push(plan ? { ...plan } : null); },
     describeError: (error) => (error instanceof Error ? error.message : String(error)),
+    problemOf: (error) => ({ kind: "other", message: error instanceof Error ? error.message : String(error) }),
   };
   return {
     ports,
@@ -362,6 +363,40 @@ describe("what goes wrong", () => {
     expect(fake.log).not.toContain("start");
     expect(fake.phases()).toEqual(["armed", "moving", "failed"]);
     expect(isHandoverOver(coordinator.plan(BOOK))).toBe(true);
+  });
+
+  it("keeps what stopped the move when the author can settle it on the spot (conflicts), and makes the plan again by itself after they did, with the same consent and the book stopped", async () => {
+    const consent: HandoverConsent = { sendAiConfiguration: true, sendGitHubToken: false, githubAuth: "connection" };
+    const fake = fakePorts({ host: "server", running: true });
+    fake.ports.problemOf = (error) => (error instanceof Error && /conflict/.test(error.message) ? { kind: "github-conflict", files: 5 } : { kind: "other", message: String(error) });
+    fake.script.fails.move = new Error("The book changed on GitHub and on the server: conflict.");
+    const coordinator = new HandoverCoordinator(fake.ports);
+    await coordinator.arm(BOOK, { to: "browser", consent });
+    fake.endRun();
+    await coordinator.finished(BOOK);
+    expect(coordinator.plan(BOOK)).toMatchObject({ phase: "failed", problem: { kind: "github-conflict", files: 5 } });
+    expect(fake.script.host).toBe("server");
+
+    // The author chose which version to keep: the move is tried again at once (the book is stopped), and finishes.
+    fake.script.fails.move = undefined;
+    fake.script.running = false;
+    await coordinator.retry(BOOK);
+    await coordinator.finished(BOOK);
+    expect(coordinator.plan(BOOK)).toMatchObject({ phase: "done" });
+    expect(fake.script.host).toBe("browser");
+    expect(fake.log.filter((entry) => entry === "move:browser")).toHaveLength(2);
+  });
+
+  it("does not offer a retry for what the author cannot settle on the spot, and refuses one when nothing failed", async () => {
+    const fake = fakePorts({ host: "browser", running: true });
+    fake.script.fails.move = new Error("The personal server is not reachable.");
+    const coordinator = new HandoverCoordinator(fake.ports);
+    await coordinator.arm(BOOK, { to: "server" });
+    fake.endRun();
+    await coordinator.finished(BOOK);
+    expect(coordinator.plan(BOOK)?.problem).toBeUndefined();
+    coordinator.dismiss(BOOK);
+    await expect(coordinator.retry(BOOK)).rejects.toMatchObject({ name: "HandoverRefusedError" });
   });
 
   it("says that the book is on the other side, stopped, when it moved but could not be started", async () => {

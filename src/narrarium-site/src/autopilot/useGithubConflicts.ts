@@ -118,8 +118,9 @@ export function useGithubConflicts(bookId: string) {
   }, [read]);
 
   /** Send what the author chose. `confirm` is asked when a version for all the others is about to be applied to files the author did not look at one by one. */
-  const resolve = useCallback(async (confirm: (version: Version, count: number) => boolean): Promise<void> => {
-    const { draft, known, listing } = latest.current;
+  const resolve = useCallback(async (confirm: (version: Version, count: number) => boolean, override?: Draft): Promise<void> => {
+    const { known, listing } = latest.current;
+    const draft = override ?? latest.current.draft;
     if (!listing) return;
     const request = resolutionRequest(draft, known, listing.fingerprint);
     if (!request.ok) {
@@ -147,6 +148,8 @@ export function useGithubConflicts(bookId: string) {
     read,
     resolve,
     choose: useCallback((path: string, version: Version) => dispatch({ type: "choose", path, version }), []),
+    /** One version for every file, in one step: what the inline notices offer (the window chooses file by file). */
+    resolveAll: useCallback((version: Version) => resolve(() => true, { chosen: {}, rest: version }), [resolve]),
     chooseRest: useCallback((version: Version | null) => dispatch({ type: "rest", version }), []),
     clearFailure: useCallback(() => dispatch({ type: "clear" }), []),
   };

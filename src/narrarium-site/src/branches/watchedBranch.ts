@@ -1,8 +1,7 @@
-/** The branch of a book this tab shows, and the Sync of that book: what the branch sync tells the person about here (`@/branches/outcomeToasts`). */
+/** The branch of a book this tab shows: what the branch sync tells the person about here (`@/branches/outcomeToasts`). */
 export interface WatchedBranch {
   bookId: string;
   branch: string;
-  onSyncNow: () => void;
 }
 
 let watched: WatchedBranch | null = null;

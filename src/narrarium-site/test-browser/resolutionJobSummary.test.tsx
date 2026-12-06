@@ -10,7 +10,8 @@ vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.to
 
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
-import { useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { identityOf, useProposalsResolution, type ResolutionDelivery } from "@/autopilot/proposalsResolution";
+import { resolutionTruth } from "@/autopilot/resolutionTruth";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { ResolutionJobSummary } from "@/components/autopilot/ResolutionJobSummary";
 import { accessibilityProblems } from "./helpers/a11y";
@@ -62,8 +63,8 @@ beforeEach(async () => {
   await i18n.changeLanguage("en");
   localStorage.clear();
   mocks.toast.mockReset();
-  mocks.runtime = { cancelProposalsResolution: vi.fn(async () => undefined), readProposalsResolution: vi.fn(async () => undefined), describeError: vi.fn((error: unknown) => String(error)) };
-  useProposalsResolution.setState({ jobs: {} });
+  mocks.runtime = { cancelProposalsResolution: vi.fn(async () => undefined), readProposalsResolution: vi.fn(async () => undefined), describeError: vi.fn((error: unknown) => String(error)), deliverResolution: vi.fn(async () => undefined), problemOf: vi.fn(() => ({ kind: "other", message: "x" })) };
+  useProposalsResolution.setState({ jobs: {}, deliveries: {} });
 });
 
 afterEach(async () => {
@@ -168,7 +169,7 @@ describe("a job that ended", () => {
     const region = summary();
     expect(region).toHaveAccessibleName(t("autopilot.resolve.job.titleDone"));
     expect(within(region).getByRole("status")).toHaveTextContent("Done: 5 of 5 drafts examined.");
-    expect(region.querySelector("[data-resolution-outcomes]")).toHaveTextContent("Used 2 · kept 1 · new versions 1 · left to you 1");
+    expect(region.querySelector("[data-resolution-outcomes]")).toHaveTextContent(t("autopilot.resolve.job.outcomesServer", { used: 2, kept: 1, merged: 1, left: 1 }));
     expect(within(region).queryByRole("button", { name: t("autopilot.resolve.job.stop") })).toBeNull();
     fireEvent.click(within(region).getByRole("button", { name: t("autopilot.resolve.job.close") }));
     expect(useProposalsResolution.getState().jobs["book-1"]).toBeUndefined();
@@ -206,6 +207,64 @@ describe("the command that starts it", () => {
     let done = false;
     await act(async () => { done = await result.current.commands.resolveProposals({ by: "director", adoptMode: "review", candidateIds: ["cand-aaaaaaaaaaaa", "cand-bbbbbbbbbbbb"] }); });
     expect(done).toBe(true);
-    expect(resolveProposals).toHaveBeenCalledWith("book-1", { by: "director", adoptMode: "review", candidateIds: ["cand-aaaaaaaaaaaa", "cand-bbbbbbbbbbbb"] });
+    expect(resolveProposals).toHaveBeenCalledWith("book-1", { by: "director", adoptMode: "review", candidateIds: ["cand-aaaaaaaaaaaa", "cand-bbbbbbbbbbbb"] }, {});
+  });
+});
+
+describe("what a finished job really did to the book", () => {
+  const withPublication = (publication: { published: boolean; error?: string } | undefined, host: "server" | "browser" = "server") => {
+    const base = ended("done", { host, rows: undefined, counts: undefined });
+    return { ...base, result: { ...base.result!, drafts: [{ id: "cand-1", target: "chapter 1", outcome: "used" as const, detail: "x" }, { id: "cand-3", target: "chapter 3", outcome: "kept" as const, detail: "x" }], ...(publication ? { publication } : {}) } };
+  };
+  const delivered = (job: ResolveProposalsStatus, delivery: Omit<ResolutionDelivery, "job">) => act(() => useProposalsResolution.getState().setDelivery("book-1", { job: identityOf(job), ...delivery }));
+
+  it("computes, per place, what is in the book the author sees: never «applied» for work that is on the server only", () => {
+    const job = withPublication({ published: false, error: "conflict" });
+    expect(resolutionTruth(job, undefined)).toMatchObject({ where: "server", applied: 2, here: "no", github: "failed", action: "sync" });
+    expect(resolutionTruth(job, { job: identityOf(job), phase: "syncing" })).toMatchObject({ here: "syncing", action: null });
+    expect(resolutionTruth(job, { job: identityOf(job), phase: "here" })).toMatchObject({ here: "yes", action: null });
+    expect(resolutionTruth(job, { job: identityOf(job), phase: "behind", cause: "github-conflict", files: 5 })).toMatchObject({ here: "no", action: "conflict", conflictFiles: 5 });
+    expect(resolutionTruth(job, { job: "another job", phase: "here" })).toMatchObject({ here: "no" });
+    expect(resolutionTruth(withPublication(undefined, "browser"), undefined)).toMatchObject({ where: "browser", here: "yes", github: "unknown", action: null });
+  });
+
+  it("says the choices are applied on the server and not in this browser yet, why, that nothing is lost, and the way out (sync again)", async () => {
+    const job = withPublication({ published: false, error: "push rejected" });
+    act(() => useProposalsResolution.getState().set("book-1", job));
+    delivered(job, { phase: "behind", cause: "failed", message: "The server is offline." });
+    show(undefined);
+    const region = summary();
+    expect(region.querySelector("[data-resolution-applied]")).toHaveTextContent(t("autopilot.resolve.truth.appliedBehind", { count: 2 }));
+    expect(region.querySelector("[data-resolution-applied]")).not.toHaveTextContent(t("autopilot.resolve.truth.appliedHere", { count: 2 }));
+    expect(region).toHaveTextContent(t("autopilot.resolve.truth.safe"));
+    expect(region).toHaveTextContent(t("autopilot.resolve.truth.failedWhy", { message: "The server is offline." }));
+    expect(region.querySelector("[data-resolution-github]")).toHaveTextContent(t("autopilot.resolve.truth.github.failedServer", { error: "push rejected" }));
+    fireEvent.click(within(region).getByRole("button", { name: t("autopilot.resolve.truth.retry") }));
+    await waitFor(() => expect(mocks.runtime.deliverResolution).toHaveBeenCalledWith("book-1"));
+    expect(accessibilityProblems(region)).toEqual([]);
+  });
+
+  it("says «syncing the Director's choices to this browser» while they come, and «in the book you see» once they are here", () => {
+    const job = withPublication({ published: true });
+    act(() => useProposalsResolution.getState().set("book-1", job));
+    delivered(job, { phase: "syncing" });
+    show(undefined);
+    expect(summary().querySelector("[data-resolution-applied]")).toHaveTextContent(t("autopilot.resolve.truth.appliedSyncing", { count: 2 }));
+    delivered(job, { phase: "here" });
+    expect(summary().querySelector("[data-resolution-applied]")).toHaveTextContent(t("autopilot.resolve.truth.appliedHere", { count: 2 }));
+    expect(summary().querySelector("[data-resolution-github]")).toHaveTextContent(t("autopilot.resolve.truth.github.published"));
+    expect(summary().querySelector("[data-resolution-outcomes]")).toHaveTextContent(t("autopilot.resolve.job.outcomes", { used: 1, kept: 1, merged: 0, left: 0 }));
+  });
+
+  it("says where the book went after the job when it was asked to go back, or why it stayed", () => {
+    const job = withPublication({ published: true });
+    act(() => useProposalsResolution.getState().set("book-1", job));
+    delivered(job, { phase: "here", returned: { to: "browser", ok: true } });
+    show(undefined);
+    expect(summary().querySelector("[data-resolution-returned='ok']")).toHaveTextContent(t("autopilot.resolve.truth.returned.ok", { host: t("directorHost.host.browser") }));
+    cleanup();
+    delivered(job, { phase: "here", returned: { to: "browser", ok: false, message: "GitHub is down" } });
+    show(undefined);
+    expect(summary().querySelector("[data-resolution-returned='failed']")).toHaveTextContent(t("autopilot.resolve.truth.returned.failed", { host: t("directorHost.host.server"), message: "GitHub is down" }));
   });
 });

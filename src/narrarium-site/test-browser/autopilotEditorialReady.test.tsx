@@ -93,6 +93,8 @@ function runtime() {
     }),
     cancelProposalsResolution: vi.fn(async () => undefined),
     readProposalsResolution: vi.fn(async () => undefined),
+    moveBookForJob: vi.fn(async () => undefined),
+    problemOf: (error: unknown) => (error instanceof ProposalsResolveError && error.code === "server-old" ? { kind: "server-old" } : { kind: "other", message: error instanceof Error ? error.message : String(error) }),
   };
 }
 
@@ -376,7 +378,7 @@ describe("the dialog", () => {
     show();
     let shown = await openDialog();
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.start") }));
-    await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director", adoptMode: "review" }));
+    await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director", adoptMode: "review" }, expect.any(Object)));
 
     setJob(null);
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.close") }));
@@ -388,7 +390,7 @@ describe("the dialog", () => {
     expect(preapproved).toHaveAccessibleDescription(t("autopilot.resolve.dialog.preapprovedWarning"));
     fireEvent.click(within(shown).getByRole("checkbox", { name: t("autopilot.resolve.dialog.rest") }));
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.start") }));
-    await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director-brainstormer", adoptMode: "preapproved", rest: true }));
+    await waitFor(() => expect(mocks.runtime.resolveProposals).toHaveBeenCalledWith("book-1", { by: "director-brainstormer", adoptMode: "preapproved", rest: true }, expect.any(Object)));
   });
 
   it("before it starts says where it will run — this browser, to keep open, or the personal server — and that of a chapter's drafts only the newest is judged", async () => {
@@ -397,9 +399,9 @@ describe("the dialog", () => {
     let shown = await openDialog();
     const where = shown.querySelector<HTMLElement>("[data-resolve-where]")!;
     expect(where).toHaveAttribute("data-resolve-where", "browser");
-    expect(where).toHaveTextContent(`${t("autopilot.resolve.job.where")}${t("autopilot.host.browser")}`);
-    expect(where).toHaveTextContent(t("autopilot.resolve.dialog.whereBrowser"));
-    expect(t("autopilot.resolve.dialog.whereBrowser")).toMatch(/keep this tab open/);
+    expect(within(where).getByRole("radio", { name: t("directorHost.browser.name") })).toBeChecked();
+    expect(where).toHaveTextContent(t("directorHost.browser.help"));
+    expect(t("directorHost.browser.help")).toMatch(/Keep this tab open/);
     expect(within(shown).getByText(t("autopilot.resolve.dialog.newest"))).toBeInTheDocument();
     expect(accessibilityProblems(shown)).toEqual([]);
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.close") }));
@@ -409,8 +411,8 @@ describe("the dialog", () => {
     seedReady({ host: "server" });
     show();
     shown = await openDialog(() => screen.getByRole("button", { name: "Risolvi con il Direttore" }));
-    expect(shown.querySelector("[data-resolve-where]")).toHaveTextContent("Dove gira:Server personale");
-    expect(shown.querySelector("[data-resolve-where]")).toHaveTextContent("puoi chiudere questa pagina");
+    expect(within(shown.querySelector<HTMLElement>("[data-resolve-where]")!).getByRole("radio", { name: "Il mio server personale" })).toBeChecked();
+    expect(shown.querySelector("[data-resolve-where]")).toHaveTextContent("Puoi chiudere questa pagina");
     expect(shown).toHaveTextContent("il Direttore giudica solo la più recente");
   });
 
@@ -480,15 +482,15 @@ describe("the dialog", () => {
     seedReady();
     show();
     const shown = await openDialog();
-    setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: { ...DRAFTS, publication: { published: true } } });
-    expect(await within(shown).findByText(t("autopilot.resolve.dialog.published"))).toBeInTheDocument();
-    setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: { ...DRAFTS, publication: { published: false, error: "GitHub is down" } } });
-    expect(await within(shown).findByText(t("autopilot.resolve.dialog.notPublished", { error: "GitHub is down" }))).toBeInTheDocument();
-    expect(within(shown).queryByText(t("autopilot.resolve.dialog.published"))).toBeNull();
-    setJob({ state: "done", by: "director", startedAt: T0, finishedAt: T0, result: DRAFTS });
+    setJob({ state: "done", by: "director", host: "browser", startedAt: T0, finishedAt: T0, result: { ...DRAFTS, publication: { published: true } } });
+    expect(await within(shown).findByText(t("autopilot.resolve.truth.github.published"))).toBeInTheDocument();
+    setJob({ state: "done", by: "director", host: "browser", startedAt: T0, finishedAt: T0, result: { ...DRAFTS, publication: { published: false, error: "GitHub is down" } } });
+    expect(await within(shown).findByText(t("autopilot.resolve.truth.github.failedBrowser", { error: "GitHub is down" }))).toBeInTheDocument();
+    expect(within(shown).queryByText(t("autopilot.resolve.truth.github.published"))).toBeNull();
+    setJob({ state: "done", by: "director", host: "browser", startedAt: T0, finishedAt: T0, result: DRAFTS });
     await within(shown).findByText(t("autopilot.resolve.dialog.usage", { count: 6 }), { exact: false });
-    expect(within(shown).queryByText(t("autopilot.resolve.dialog.published"))).toBeNull();
-    expect(within(shown).queryByText(t("autopilot.resolve.dialog.notPublished", { error: "" }), { exact: false })).toBeNull();
+    expect(within(shown).queryByText(t("autopilot.resolve.truth.github.published"))).toBeNull();
+    expect(shown.querySelector("[data-resolution-github]")).toBeNull();
   });
 
   it("says in the words of the app what the engine said in another language, and the rest as it was said", async () => {
@@ -616,7 +618,7 @@ describe("the dialog", () => {
     const shown = await openDialog();
     fireEvent.click(within(shown).getByRole("button", { name: t("autopilot.resolve.dialog.start") }));
     const alert = await within(shown).findByRole("alert");
-    expect(alert).toHaveTextContent(t("autopilot.resolve.errors.serverOld"));
+    expect(alert).toHaveTextContent(t("directorHost.old"));
     expect(within(alert).getByRole("link", { name: t("personalServer.updateRequired.open") })).toHaveAttribute("href", "/app/settings/server");
   });
 

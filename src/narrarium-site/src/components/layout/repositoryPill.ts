@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import type { GitHubRemoteAvailability } from "@/github/remoteAvailability";
 import { effectiveRemoteStatus, type LocalRepoStatus, type LocalRepositoryMeta } from "@/repository/localRepository";
 import { LOCAL_BOOK_TOKEN } from "@/types/settings";
+import type { RepositorySyncState } from "@/store/repositorySyncState";
 
 /**
  * What the pill of the repository in the top bar says. `key` names the book, branch and account it was read for (a pill read for another one is never
@@ -10,7 +11,7 @@ import { LOCAL_BOOK_TOKEN } from "@/types/settings";
 export interface RepositoryPill {
   key: string;
   label: string;
-  tone: "clean" | "dirty" | "ahead" | "behind" | "offline" | "none";
+  tone: "clean" | "dirty" | "ahead" | "behind" | "offline" | "attention" | "syncing" | "none";
   copy: boolean;
 }
 
@@ -26,6 +27,21 @@ export function pillOfCopy(meta: LocalRepositoryMeta, status: LocalRepoStatus, b
   if (remote === "checking") return { label: t("repoStatus.checking"), tone: "offline" };
   if (remote === "unverified" || remote === "unavailable") return { label: t(meta.lastKnownChanged ? "repoStatus.staleChanged" : "repoStatus.unverified"), tone: "offline" };
   return { label: t("repoStatus.clean"), tone: "clean" };
+}
+
+/**
+ * What the pill says when the repository is doing something or needs the person (the one state every surface reads, `repositorySyncState`): it never says «Clean»
+ * then. `null` when the state has nothing to add to what the working copy holds (its changes, how it stands with GitHub): the pill of the copy is shown.
+ */
+export function pillOfSyncState(state: RepositorySyncState | null, t: TFunction): Pick<RepositoryPill, "label" | "tone"> | null {
+  if (!state) return null;
+  switch (state.kind) {
+    case "syncing": return { label: t(`repoStatus.pill.${state.operation.kind}`), tone: "syncing" };
+    case "diverged": return { label: t("repoStatus.pill.diverged"), tone: "attention" };
+    case "failed": return { label: t("repoStatus.pill.failed"), tone: "attention" };
+    case "needs-recovery": return { label: t("repoStatus.pill.needsRecovery"), tone: "attention" };
+    default: return null;
+  }
 }
 
 /** The pill shown for the book on the screen: until its copy is read it is being checked, never «no copy» before that is known. */

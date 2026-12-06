@@ -108,8 +108,6 @@ const designEn = {
         allDecided_one: "The drafts of {{count}} chapter are all decided.",
         allDecided_other: "The drafts of all {{count}} chapters are decided.",
         none: "No draft of the Synopsis yet: an editorial run makes them.",
-        host: "Runs on",
-        hostHint: "Where the autopilot carries out the editorial runs and the Director's resolutions of this book.",
       },
       tools: {
         label: "More tools of the Studio",

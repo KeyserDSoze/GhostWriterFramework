@@ -1,16 +1,19 @@
 import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, BookOpen, CheckCircle2, CircleStop, Clapperboard, ListChecks, Loader2, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, BookOpen, CheckCircle2, CircleStop, Clapperboard, ListChecks, Loader2, RefreshCcw, X } from "lucide-react";
 import type { ResolveProposalsStatus } from "narrarium-engine";
 import { dismissProposalsJob, resolutionJobProgress, resolutionOutcomeCounts, studioHref, targetText, useProposalsResolution } from "@/autopilot/proposalsResolution";
+import { resolutionTruth } from "@/autopilot/resolutionTruth";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { Button } from "@/components/ui/button";
 import { HostChip, ProgressBar } from "@/components/autopilot/band/parts";
+import "@/i18n/directorHost";
 import { withAutopilotTranslations } from "@/i18n/autopilot";
 import { cn } from "@/lib/utils";
 
 // The dialog with every draft of the job is a chunk of its own: nothing of it is loaded until the author asks for the details.
+const JobProblemNotice = lazy(withAutopilotTranslations(() => import("@/components/autopilot/JobProblemNotice").then((module) => ({ default: module.JobProblemNotice }))));
 const ResolveProposalsDialog = lazy(withAutopilotTranslations(() => import("@/components/autopilot/ResolveProposalsDialog").then((module) => ({ default: module.ResolveProposalsDialog }))));
 
 /** A finger needs 44 px: the buttons of the summary are that tall on a touch screen. */
@@ -37,6 +40,7 @@ export function ResolutionJobSummary({ bookId, job: given, studioLink = false, c
   const titleId = useId();
   const stopHintId = useId();
   const stored = useProposalsResolution((store) => store.jobs[bookId]);
+  const delivery = useProposalsResolution((store) => store.deliveries[bookId]);
   const job = given ?? stored;
   const { commands } = useAutopilotActions(bookId);
   const [stopping, setStopping] = useState(false);
@@ -56,6 +60,7 @@ export function ResolutionJobSummary({ bookId, job: given, studioLink = false, c
   const counts = resolutionOutcomeCounts(job);
   const superseded = job.result?.superseded?.length ?? 0;
   const ended = !running;
+  const truth = ended && progress.total > 0 ? resolutionTruth(job, delivery) : null;
   const stop = async () => {
     // Still a button while it stops (`aria-disabled`): the focus stays where the author put it.
     if (stopping) return;
@@ -117,7 +122,8 @@ export function ResolutionJobSummary({ bookId, job: given, studioLink = false, c
       )}
       {job.adoptMode && <p className="text-xs text-muted-foreground" data-resolution-mode={job.adoptMode}>{t(`autopilot.resolve.job.mode.${job.adoptMode}`)}</p>}
       {superseded > 0 && <p className="text-xs text-muted-foreground" data-resolution-superseded={superseded}>{t("autopilot.resolve.job.superseded", { count: superseded })}</p>}
-      {ended && progress.total > 0 && <p className="text-xs" data-resolution-outcomes>{t("autopilot.resolve.job.outcomes", counts)}</p>}
+      {ended && progress.total > 0 && <p className="text-xs" data-resolution-outcomes>{t(truth && truth.where === "server" && truth.applied > 0 && truth.here !== "yes" ? "autopilot.resolve.job.outcomesServer" : "autopilot.resolve.job.outcomes", counts)}</p>}
+      {truth && <ResolutionTruthLines bookId={bookId} job={job} />}
       {running && !compact && <p className="text-xs text-muted-foreground" data-resolution-where-hint>{t(host === "server" ? "autopilot.resolve.job.serverRuns" : "autopilot.resolve.job.keepOpen")}</p>}
       {running && <p id={stopHintId} className="text-xs text-muted-foreground">{t("autopilot.resolve.job.stopHint")}</p>}
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
@@ -139,6 +145,52 @@ export function ResolutionJobSummary({ bookId, job: given, studioLink = false, c
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * What a finished job did to the book, place by place (see `resolutionTruth`): the choices applied are said as applied only where they are — «in the book you see» —, and as «applied on the server, not
+ * in this browser yet» when they are not, with why and the way out right here (the sync again, or the conflict with GitHub settled on the spot, after which the choices are brought by themselves);
+ * whether they were published to GitHub; and whether the book went back where it was.
+ */
+export function ResolutionTruthLines({ bookId, job }: { bookId: string; job: ResolveProposalsStatus }) {
+  const { t } = useTranslation();
+  const delivery = useProposalsResolution((store) => store.deliveries[bookId]);
+  const { commands } = useAutopilotActions(bookId);
+  const truth = resolutionTruth(job, delivery);
+  const onSync = () => void commands.deliverResolution();
+  const host = (side: "browser" | "server") => t(`directorHost.host.${side}`);
+  const line = (key: string, options?: Record<string, unknown>) => t(`autopilot.resolve.truth.${key}`, options);
+  const syncing = truth.here === "syncing";
+  return (
+    <div className="space-y-1.5" data-resolution-truth="" data-truth-here={truth.here} data-truth-github={truth.github}>
+      {truth.applied > 0 && (
+        <p aria-live="polite" data-resolution-applied={truth.here} className={cn("flex items-start gap-1.5 text-xs font-medium", truth.here === "no" && "text-amber-800 dark:text-amber-300")}>
+          {syncing ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" /> : truth.here === "no" ? <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          <span>{line(truth.here === "yes" ? (truth.where === "server" ? "appliedHere" : "appliedHereBrowser") : syncing ? "appliedSyncing" : "appliedBehind", { count: truth.applied })}</span>
+        </p>
+      )}
+      {truth.here === "no" && (
+        <div className="space-y-1.5" data-resolution-behind="">
+          <p>{line("safe")}</p>
+          {truth.syncError && <p className="break-words">{line("failedWhy", { message: truth.syncError })}</p>}
+          {truth.missing > 0 && !truth.syncError && <p>{line("missing", { count: truth.missing })}</p>}
+          {truth.action === "sync" && (
+            <Button type="button" size="sm" variant="outline" className={TARGET} data-resolution-sync onClick={onSync}>
+              <RefreshCcw aria-hidden="true" />{line("retry")}
+            </Button>
+          )}
+          {truth.action === "conflict" && (
+            <Suspense fallback={null}>
+              <JobProblemNotice bookId={bookId} problem={{ kind: "github-conflict", files: truth.conflictFiles }} next={line("conflictNext")} onResolved={onSync} />
+            </Suspense>
+          )}
+        </div>
+      )}
+      {truth.github === "published" && <p data-resolution-github="published">{line("github.published")}</p>}
+      {truth.github === "failed" && <p data-resolution-github="failed" className="break-words">{line(truth.where === "server" ? "github.failedServer" : "github.failedBrowser", { error: truth.githubError ?? "" })}</p>}
+      {truth.returned && <p data-resolution-returned={truth.returned.ok ? "ok" : "failed"} className="break-words">{truth.returned.ok ? line("returned.ok", { host: host(truth.returned.to) }) : line("returned.failed", { host: host(truth.returned.to === "server" ? "browser" : "server"), message: truth.returned.message ?? "" })}</p>}
+    </div>
   );
 }
 

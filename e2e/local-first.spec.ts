@@ -78,7 +78,7 @@ test("a book kept on this device works on every page without GitHub", async ({ p
   await pill.click();
   await expect(page.getByText("This book is kept on this device: fetch, pull and push need GitHub. Connect it to GitHub from the book settings.")).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Fetch" })).toBeDisabled();
-  await page.getByRole("button", { name: "Full sync" }).click();
+  await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Book saved locally" }).first()).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Local only" })).toBeVisible({ timeout: 15_000 });

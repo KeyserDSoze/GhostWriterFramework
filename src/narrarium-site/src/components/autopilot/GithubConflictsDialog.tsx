@@ -14,7 +14,7 @@ import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
 import { cn } from "@/lib/utils";
 
 /** The text of each failure, by its kind (`githubConflicts.failure.<key>`): the words say what the server refused and what to do, never the server's own. */
-const FAILURE_KEY: Record<Failure["kind"], string> = {
+export const FAILURE_KEY: Record<Failure["kind"], string> = {
   busy: "busy",
   "not-conflicted": "notConflicted",
   "no-remote": "noRemote",
@@ -187,7 +187,7 @@ function FixedFiles({ files }: { files: GithubConflict[] }) {
   );
 }
 
-function Resolver({ bookId, close, onBusy, titleRef }: { bookId: string; close: () => void; onBusy: (busy: boolean) => void; titleRef: RefObject<HTMLHeadingElement> }) {
+function Resolver({ bookId, close, onBusy, onResolved, titleRef }: { bookId: string; close: () => void; onBusy: (busy: boolean) => void; onResolved?: () => void; titleRef: RefObject<HTMLHeadingElement> }) {
   const { t } = useTranslation();
   const uid = useId();
   const { state, readiness, read, resolve, choose, chooseRest, clearFailure } = useGithubConflicts(bookId);
@@ -208,6 +208,12 @@ function Resolver({ bookId, close, onBusy, titleRef }: { bookId: string; close: 
   const page = Math.floor((listing?.offset ?? 0) / CONFLICTS_PAGE) + 1;
 
   useEffect(() => onBusy(stage === "resolving"), [stage, onBusy]);
+  // A caller that goes on from the resolution (a move, a Director job) is told as soon as it is done; the window then closes itself.
+  const resolvedRef = useRef(onResolved);
+  resolvedRef.current = onResolved;
+  useEffect(() => {
+    if (stage === "done") resolvedRef.current?.();
+  }, [stage]);
 
   // Where the author looks next: at the summary once it is resolved, at the list when the page changed, at the refusal that replaced the list.
   useEffect(() => {
@@ -341,7 +347,7 @@ function Resolver({ bookId, close, onBusy, titleRef }: { bookId: string; close: 
  * The window that settles the conflicts of a book on the personal server with GitHub: the files that both sides changed, read from the server a page at a time, the version to keep of
  * each (the server's or GitHub's) chosen file by file or for all the others, and what came of it, with Resume (never by itself). It cannot be closed while the server is resolving.
  */
-export function GithubConflictsDialog({ bookId, open, onOpenChange, returnFocusTo }: { bookId: string; open: boolean; onOpenChange: (open: boolean) => void; returnFocusTo?: RefObject<HTMLElement | null> }) {
+export function GithubConflictsDialog({ bookId, open, onOpenChange, onResolved, returnFocusTo }: { bookId: string; open: boolean; onOpenChange: (open: boolean) => void; onResolved?: () => void; returnFocusTo?: RefObject<HTMLElement | null> }) {
   const [resolving, setResolving] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   // The control that opened the window, when the caller does not say: a click does not always focus a button (Safari does not), so it is not asked of the page.
@@ -369,7 +375,7 @@ export function GithubConflictsDialog({ bookId, open, onOpenChange, returnFocusT
           else document.querySelector<HTMLElement>("[data-autopilot-band]")?.focus({ preventScroll: true });
         }}
       >
-        <Resolver bookId={bookId} close={() => onOpenChange(false)} onBusy={setResolving} titleRef={titleRef} />
+        <Resolver bookId={bookId} close={() => onOpenChange(false)} onBusy={setResolving} onResolved={onResolved} titleRef={titleRef} />
       </DialogContent>
     </Dialog>
   );

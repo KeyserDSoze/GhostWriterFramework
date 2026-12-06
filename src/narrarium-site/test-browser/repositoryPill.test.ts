@@ -22,7 +22,7 @@ test("until the copy on the screen is read the pill says it is being checked, ne
 
 test("a copy that was read says its changes first, then how it stands with GitHub", () => {
   expect(pillOfCopy(meta(), status(2, 1), false, t)).toEqual({ label: "2 local changes", tone: "dirty" });
-  expect(pillOfCopy(meta(), status(0, 1), false, t)).toEqual({ label: "1 local commits", tone: "ahead" });
+  expect(pillOfCopy(meta(), status(0, 1), false, t)).toEqual({ label: "1 local commit", tone: "ahead" });
   expect(pillOfCopy(meta({ cloneComplete: false }), status(), false, t)).toEqual({ label: t("repoStatus.incomplete"), tone: "behind" });
   expect(pillOfCopy(meta({ remoteStatus: "changed" }), status(), false, t)).toEqual({ label: t("repoStatus.behind"), tone: "behind" });
   expect(pillOfCopy(meta({ remoteStatus: "unverified", lastKnownChanged: true }), status(), false, t)).toEqual({ label: t("repoStatus.staleChanged"), tone: "offline" });

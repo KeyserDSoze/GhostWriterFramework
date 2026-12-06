@@ -75,26 +75,54 @@ export class ProposalsResolveError extends Error {
   }
 }
 
+/**
+ * Whether what a job that ran on the personal server decided is in the book the author sees (this browser's working copy): `syncing` while it is being brought here, `here` once the drafts it
+ * decided are decided in this copy too (checked against the copy, not assumed), `behind` when it is not, with why. `job` says which job it is about (`startedAt`): a newer job starts afresh.
+ */
+export interface ResolutionDelivery {
+  job: string;
+  phase: "syncing" | "here" | "behind";
+  /** Why the choices are not here: GitHub and the server changed the same files; this browser's copy changed in a way the sync cannot join; the sync failed; or it ended without them. */
+  cause?: "github-conflict" | "file-conflicts" | "failed" | "missing";
+  /** How many files GitHub and the server both changed, when the server said. */
+  files?: number | null;
+  /** The sentence of the failure, in the words of the app. */
+  message?: string;
+  /** How many of the drafts it decided are not decided in this copy yet. */
+  missing?: number;
+  /** The book was to go back to where it was when the job ended, and could not: where it is, and why. */
+  returned?: { to: "browser" | "server"; ok: boolean; message?: string };
+}
+
 interface ProposalsResolutionStore {
   jobs: Record<string, ResolveProposalsStatus>;
+  deliveries: Record<string, ResolutionDelivery>;
   /** Sets what the page knows of the job of a book; `null` forgets it. */
   set: (bookId: string, job: ResolveProposalsStatus | null) => void;
+  setDelivery: (bookId: string, delivery: ResolutionDelivery | null) => void;
 }
 
 export const useProposalsResolution = create<ProposalsResolutionStore>((set) => ({
   jobs: {},
+  deliveries: {},
   set: (bookId, job) => set((store) => {
     const jobs = { ...store.jobs };
     if (job) jobs[bookId] = job;
     else delete jobs[bookId];
     return { jobs };
   }),
+  setDelivery: (bookId, delivery) => set((store) => {
+    const deliveries = { ...store.deliveries };
+    if (delivery) deliveries[bookId] = delivery;
+    else delete deliveries[bookId];
+    return { deliveries };
+  }),
 }));
 
 const SEEN_KEY = "narrarium:proposals-resolution-seen:";
 
 /** A job is told apart from another by the moment it began. */
-const identityOf = (job: ResolveProposalsStatus): string => job.startedAt ?? "";
+export const identityOf = (job: ResolveProposalsStatus): string => job.startedAt ?? "";
 
 function storage(): Storage | null {
   try {
