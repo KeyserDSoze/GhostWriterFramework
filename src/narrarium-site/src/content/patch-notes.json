@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.5",
+    "date": "2026-12-06",
+    "en": {
+      "title": "Opening the Studio no longer produces a hidden resolution error",
+      "summary": "The status reader now tolerates runtime mocks and hosts that do not expose resolution polling yet.",
+      "changes": [
+        "Opening the Studio at #synopsis-drafts no longer triggers an unhandled error while the resolution runtime is still loading or is absent from a test host; the live status appears as soon as polling is available."
+      ]
+    },
+    "it": {
+      "title": "Aprire lo Studio non produce più un errore nascosto della risoluzione",
+      "summary": "Il lettore di stato ora tollera runtime di test e host che non espongono ancora il polling della risoluzione.",
+      "changes": [
+        "Aprire lo Studio su #synopsis-drafts non lancia più un errore non gestito mentre il runtime della risoluzione sta caricando o manca in un host di test; lo stato live compare appena il polling è disponibile."
+      ]
+    }
+  },
+  {
     "version": "0.169.4",
     "date": "2026-12-06",
     "en": {

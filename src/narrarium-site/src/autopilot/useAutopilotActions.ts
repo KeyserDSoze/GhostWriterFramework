@@ -154,7 +154,7 @@ export function useAutopilotActions(bookId: string | undefined, reach: { unreach
       readResolveProposals: async () => {
         if (!bookId) return;
         const runtime = await loadAutopilotRuntime().catch(() => null);
-        await runtime?.readProposalsResolution(bookId).catch(() => undefined);
+        await runtime?.readProposalsResolution?.(bookId).catch(() => undefined);
       },
     };
   }, [bookId, reachable, run, t]);
