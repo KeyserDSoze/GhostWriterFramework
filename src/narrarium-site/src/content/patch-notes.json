@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.16",
+    "date": "2026-12-07",
+    "en": {
+      "title": "Sync status tests follow the new truthful pill",
+      "summary": "The conflict-resolver test now accepts the pill saying «Needs attention» once the automatic check has seen both sides changed.",
+      "changes": [
+        "No change in the app beyond 0.169.15: the pill still never says «Clean» while GitHub and this device have both changed, and the test that follows the conflict flow now reflects that."
+      ]
+    },
+    "it": {
+      "title": "I test dello stato della sincronizzazione seguono la nuova pillola veritiera",
+      "summary": "Il test del risolutore di conflitti accetta ora che la pillola dica «Richiede attenzione» quando il controllo automatico ha visto che entrambe le parti sono cambiate.",
+      "changes": [
+        "Nessuna modifica all'app oltre la 0.169.15: la pillola non dice mai «Pulito» mentre GitHub e questo dispositivo sono cambiati entrambi, e il test del flusso dei conflitti ora lo riflette."
+      ]
+    }
+  },
+  {
     "version": "0.169.15",
     "date": "2026-12-06",
     "en": {

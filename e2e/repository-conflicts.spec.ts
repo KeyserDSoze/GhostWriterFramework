@@ -50,7 +50,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     // On a phone the pill is in the sheet that «More» opens (the bar holds the essentials only).
     if (viewport.width < 640) await page.getByRole("button", { name: /^More:/ }).click();
     const pill = page.getByTestId("repository-pill");
-    await expect(pill).toHaveText("3 local changes", { timeout: 20_000 });
+    // Before the check the pill counts the changes; once the automatic branch check has seen that both sides changed, it says so (it never says «Clean» with a divergence).
+    await expect(pill).toHaveText(/^(3 local changes|Needs attention)$/, { timeout: 20_000 });
 
     await pill.click();
     await page.getByRole("menu").getByRole("button", { name: "Sync now", exact: true }).click();
