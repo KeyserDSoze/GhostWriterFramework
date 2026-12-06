@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAssistantStore } from "@/assistant/store";
 import { useUiStore } from "@/store/uiStore";
 import { AutopilotLauncher } from "@/components/autopilot/AutopilotLauncher";
+import { StudioChapterNavigator } from "@/components/outline/studio/StudioChapterNavigator";
 
 export function AssistantLauncher() {
   const { t } = useTranslation();
@@ -32,6 +33,7 @@ export function AssistantLauncher() {
     <div data-tools-stack="assistant" className="flex flex-col items-end gap-2 group-data-[tools-open]/tools:max-lg:flex max-lg:hidden lg:fixed lg:bottom-[calc(1.5rem+var(--bottom-reserve,0px))] lg:right-6 lg:z-40 lg:flex-row lg:items-center">
       <AutopilotLauncher />
       {pageLauncher?.()}
+      <StudioChapterNavigator />
       <div className="flex shrink-0 overflow-hidden rounded-full shadow-lg">
         <button type="button" className="flex items-center gap-2 bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90" onClick={() => launch("chat")}>
           <Bot className="h-4 w-4" aria-hidden="true" /><span>{t("assistant.floatingButton")}</span>

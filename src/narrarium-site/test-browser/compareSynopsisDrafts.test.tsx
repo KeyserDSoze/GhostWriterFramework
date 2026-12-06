@@ -166,6 +166,26 @@ afterEach(() => {
   assertProvidersClean();
 });
 
+it("switches between all chapters and one chapter with jump, previous and next controls above and below", async () => {
+  const store = new MemoryBookStore(bookFiles());
+  await addCandidate(store, { id: "cand-one", number: 1, title: "Arrival by night", body: DRAFT_BODY });
+  open(store);
+  const found = await section();
+  expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(3);
+  fireEvent.click(found.querySelector<HTMLButtonElement>("[data-studio-chapters-one]")!);
+  await waitFor(() => expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(1));
+  expect(found.querySelectorAll("[data-studio-chapter-controls]")).toHaveLength(2);
+  expect(found.querySelector("[data-studio-chapter-position]")).toHaveTextContent(t("compare.view.chapterPosition", { current: 1, total: 3 }));
+  fireEvent.change(found.querySelector<HTMLSelectElement>("[data-studio-chapter-jump]")!, { target: { value: "3" } });
+  await waitFor(() => expect(found.querySelector("[data-drafts-group='3']")).toBeInTheDocument());
+  expect(new URL(window.location.href).searchParams.get("studioChapter")).toBe("3");
+  fireEvent.click(found.querySelector<HTMLButtonElement>("[data-studio-chapter-previous]")!);
+  await waitFor(() => expect(found.querySelector("[data-drafts-group='2']")).toBeInTheDocument());
+  fireEvent.click(found.querySelector<HTMLButtonElement>("[data-studio-chapters-all]")!);
+  await waitFor(() => expect(found.querySelectorAll("[data-drafts-group]")).toHaveLength(3));
+  expect(new URL(window.location.href).searchParams.has("studioChapter")).toBe(false);
+});
+
 it("offers explicit maintenance to keep the newest pending proposal per chapter", async () => {
   const store = new MemoryBookStore(bookFiles());
   await addCandidate(store, { id: "cand-legacy-a", number: 1, title: "Earlier", body: "Earlier proposal." });

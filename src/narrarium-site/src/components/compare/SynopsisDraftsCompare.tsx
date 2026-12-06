@@ -52,6 +52,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useProposalsResolution } from "@/autopilot/proposalsResolution";
 import { ResolutionProgressResponsive } from "@/components/autopilot/ResolutionProgressPanel";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
+import { advanceStudioChoiceAfterDecision, clearStudioChapterNavigation, publishStudioChapterNavigation, selectStudioChapter, studioNavigationItems, useStudioChapterNavigation } from "@/outline/studioChapterNavigation";
 import type { BookEntry } from "@/types/settings";
 
 const RedoLoopHost = lazy(() => import("@/components/compare/RedoLoopHost"));
@@ -99,6 +100,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const headingId = useId();
   const settings = useSettingsStore((state) => state.settings);
   const resolutionJob = useProposalsResolution((state) => state.jobs[book.id]);
+  const chapterNavigation = useStudioChapterNavigation(book.id);
   const { commands } = useAutopilotActions(book.id);
   const readResolution = useRef(commands.readResolveProposals);
   readResolution.current = commands.readResolveProposals;
@@ -197,6 +199,26 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     }
   }, [pendingIds]);
   const groups = useMemo(() => (view ? visibleGroups(view.groups, filter) : []), [view, filter]);
+  const navigationItems = useMemo(() => (view ? studioNavigationItems(view, resolutionJob) : []), [view, resolutionJob]);
+  const allGroups = useMemo(() => {
+    if (!view) return [];
+    const existing = new Map(view.groups.map((group) => [group.key, group]));
+    const chapters = view.outline.chapters.map((chapter) => existing.get(String(chapter.number)) ?? { key: String(chapter.number), kind: "chapter" as const, number: chapter.number, title: chapter.title, items: [] });
+    const extra = view.groups.filter((group) => group.kind === "chapter" && !chapters.some((chapter) => chapter.key === group.key));
+    return existing.has("book") ? [existing.get("book")!, ...chapters, ...extra] : [...chapters, ...extra];
+  }, [view]);
+  useEffect(() => {
+    if (view) publishStudioChapterNavigation(book.id, navigationItems);
+    else clearStudioChapterNavigation(book.id);
+  }, [book.id, navigationItems, view]);
+  useEffect(() => () => clearStudioChapterNavigation(book.id), [book.id]);
+  const urlChapterHandled = useRef(false);
+  useEffect(() => {
+    if (urlChapterHandled.current || !navigationItems.length) return;
+    urlChapterHandled.current = true;
+    const requested = Number(new URL(window.location.href).searchParams.get("studioChapter"));
+    if (Number.isInteger(requested) && requested > 0) chapterNavigation.selectChapterNumber(requested);
+  }, [chapterNavigation.selectChapterNumber, navigationItems.length]);
   const selectableDrafts = useMemo(() => groups.flatMap((group) => group.items.filter((item) => isReviewDraft(item) || (showPrevious && item.candidate.origin === "previous"))), [groups, showPrevious]);
   const shown = useMemo(() => showDrafts ? (showResolvedDrafts ? selectableDrafts : selectableDrafts.filter((item) => item.state === "pending" || item.state === "stale" || draftChoices[item.group] === item.candidate.id)) : [], [showDrafts, showResolvedDrafts, selectableDrafts, draftChoices]);
   const selectedItems = useMemo(() => (view ? view.items.filter((item) => selected.has(item.candidate.id)) : []), [view, selected]);
@@ -205,6 +227,48 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     const proposed = group.items.filter((item) => item.candidate.status === "proposed" && item.candidate.origin !== "previous");
     return total + Math.max(0, proposed.length - 1);
   }, 0), [view]);
+  const authorActing = busy !== null || Object.values(directors).some((state) => state.status === "asking" || state.status === "ready");
+  const completedRows = useRef(new Map<string, string>());
+  const completedQueue = useRef<Array<{ id: string; target: string; blocked: boolean }>>([]);
+  useEffect(() => {
+    const rows = resolutionJob?.rows ?? [];
+    const previous = completedRows.current;
+    completedRows.current = new Map(rows.map((row) => [row.id, row.state]));
+    if (!resolutionJob || !previous.size) return;
+    const results = new Map((resolutionJob.result?.drafts ?? []).map((draft) => [draft.id, draft]));
+    for (const row of rows) {
+      const complete = row.state === "done" || row.state === "error";
+      const wasComplete = previous.get(row.id) === "done" || previous.get(row.id) === "error";
+      if (complete && !wasComplete) {
+        const result = results.get(row.id);
+        completedQueue.current.push({ id: row.id, target: row.target, blocked: Boolean(result && result.outcome === "left" && /asks you to choose|needs work first|chiede a te di scegliere|va prima lavorata/i.test(result.detail)) });
+      }
+    }
+  }, [resolutionJob]);
+  useEffect(() => {
+    if (!chapterNavigation.followLive || authorActing || !completedQueue.current.length) return;
+    const completed = completedQueue.current.shift()!;
+    const key = completed.target.trim() === "book" ? "book" : /^chapter\s+(\d+)$/i.exec(completed.target.trim())?.[1] ?? completed.id;
+    if (completed.blocked) selectStudioChapter(book.id, key);
+    else advanceStudioChoiceAfterDecision(book.id);
+  }, [authorActing, book.id, chapterNavigation.followLive, chapterNavigation.revision, resolutionJob]);
+
+  const focusedRevision = useRef(0);
+  useEffect(() => {
+    if (chapterNavigation.revision === focusedRevision.current) return;
+    focusedRevision.current = chapterNavigation.revision;
+    const selected = chapterNavigation.selectedKey;
+    const url = new URL(window.location.href);
+    if (chapterNavigation.view === "one" && selected && selected !== "book") url.searchParams.set("studioChapter", selected);
+    else url.searchParams.delete("studioChapter");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    if (chapterNavigation.view !== "one" || !selected) return;
+    window.setTimeout(() => {
+      const group = [...document.querySelectorAll<HTMLElement>("[data-drafts-group]")].find((node) => node.dataset.draftsGroup === selected);
+      group?.focus({ preventScroll: true });
+      group?.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
+    }, 0);
+  }, [chapterNavigation.revision, chapterNavigation.selectedKey, chapterNavigation.view]);
 
   const labelOf = useCallback((item: SynopsisDraftItem) => {
     if (item.candidate.target.kind === "book") return t("compare.synopsis.book");
@@ -215,7 +279,8 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const where = (item: SynopsisDraftItem) => synopsisWhere(item.candidate);
   const lockTexts = (locks: readonly DecisionConflict[]) => locks.map((conflict) => decisionConflictText(conflict, i18n.language)).join(" ");
 
-  const revealItem = (item: SynopsisDraftItem) => {
+  const revealItem = (item: SynopsisDraftItem, navigate = true) => {
+    if (navigate) chapterNavigation.selectChapter(item.group);
     setDraftChoices((previous) => ({ ...previous, [item.group]: item.candidate.id }));
     setFilter("all");
     setShowDrafts(true);
@@ -234,7 +299,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     const fresh = await load();
     if (DECIDED_OUTCOMES.has(outcome.kind) && fresh) {
       const next = pendingReviewDrafts(fresh.items).find((item) => item.candidate.id !== candidateId);
-      if (next) revealItem(next);
+      if (next && !chapterNavigation.followLive) revealItem(next, false);
     }
     if (wrote) onChanged?.();
   };
@@ -245,14 +310,17 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     const candidateId = item.candidate.id;
     setBusy(candidateId);
     setOutcomes((previous) => without(previous, candidateId));
+    let advance = false;
     try {
       const outcome = await run();
+      advance = DECIDED_OUTCOMES.has(outcome.kind);
       await settle(candidateId, outcome, outcome.kind !== "locked");
     } catch (error) {
       await settle(candidateId, outcomeOfError(error), false);
     } finally {
       setBusy(null);
     }
+    if (advance) window.setTimeout(() => advanceStudioChoiceAfterDecision(book.id), 0);
   };
 
   const keep = (item: SynopsisDraftItem) => act(item, async () => {
@@ -650,12 +718,45 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     const a = mergeWithOf(item, []).find((option) => option.ref.kind === "current")?.ref ?? { kind: "current" as const };
     merge(item, { a, prompt: "", mode: "creative", brainstormer: false });
   };
+  const baseDisplayGroups = showDrafts && filter !== "all" ? groups : allGroups;
+  const displayedGroups = chapterNavigation.view === "one" && chapterNavigation.selectedKey
+    ? (() => {
+        const found = baseDisplayGroups.find((group) => group.key === chapterNavigation.selectedKey) ?? allGroups.find((group) => group.key === chapterNavigation.selectedKey);
+        return found ? [found] : [];
+      })()
+    : baseDisplayGroups;
+  const numberedNavigationItems = chapterNavigation.chapters.filter((chapter) => chapter.number !== undefined);
+  const selectedNavigation = chapterNavigation.chapters.find((chapter) => chapter.key === chapterNavigation.selectedKey) ?? chapterNavigation.chapters[0];
+  const selectedPosition = selectedNavigation?.number === undefined ? -1 : numberedNavigationItems.findIndex((chapter) => chapter.number === selectedNavigation.number);
+  const openOneChapter = () => {
+    const selected = chapterNavigation.selectedKey ?? chapterNavigation.chapters.find((chapter) => chapter.unresolved)?.key ?? chapterNavigation.chapters[0]?.key;
+    if (selected) chapterNavigation.selectChapter(selected);
+  };
+  const chapterControls = (position: "top" | "bottom") => chapterNavigation.view === "one" && selectedNavigation ? (
+    <div data-studio-chapter-controls={position} className="flex flex-wrap items-center gap-2 rounded-lg border border-layer bg-muted/30 p-2 text-sm">
+      <Button type="button" size="sm" variant="outline" data-studio-chapter-previous onClick={chapterNavigation.previous}>{t("compare.view.chapterPrevious")}</Button>
+      <span className="px-1 font-medium tabular-nums" data-studio-chapter-position>
+        {selectedNavigation.number === undefined ? t("compare.view.bookPosition", { current: chapterNavigation.chapters.findIndex((chapter) => chapter.key === selectedNavigation.key) + 1, total: chapterNavigation.chapters.length }) : t("compare.view.chapterPosition", { current: selectedPosition + 1, total: numberedNavigationItems.length })}
+      </span>
+      <Button type="button" size="sm" variant="outline" data-studio-chapter-next onClick={chapterNavigation.next}>{t("compare.view.chapterNext")}</Button>
+      {numberedNavigationItems.length > 0 && <label className="flex items-center gap-2">
+        <span>{t("compare.view.jumpChapter")}</span>
+        <select data-studio-chapter-jump className="min-h-9 rounded-md border border-field bg-background px-2" value={selectedNavigation.number ?? ""} onChange={(event) => { if (event.target.value) chapterNavigation.selectChapterNumber(Number(event.target.value)); }}>
+          <option value="" disabled>{t("compare.view.jumpPlaceholder")}</option>
+          {numberedNavigationItems.map((chapter) => <option key={chapter.key} value={chapter.number}>{chapter.number}</option>)}
+        </select>
+      </label>}
+      <Button type="button" size="sm" variant="secondary" data-studio-next-choice onClick={chapterNavigation.nextChoice} disabled={!chapterNavigation.chapters.some((chapter) => chapter.unresolved)}>{t("compare.view.nextChoice")}</Button>
+    </div>
+  ) : null;
   const resolutionPanelProps = {
     bookId: book.id,
     job: resolutionJob!,
     navigate: true,
     deciding: busy !== null || Object.values(directors).some((state) => state.status === "asking" || state.status === "ready"),
     decisionBusy: busy !== null || Object.keys(versionBusy).length > 0,
+    followLive: chapterNavigation.followLive,
+    onFollowLiveChange: chapterNavigation.setFollowLive,
     onNavigate: (candidateId: string) => { const item = itemFor(candidateId); if (item) revealCandidate(item); },
     onDecideAnyway: (candidateId: string) => { const item = itemFor(candidateId); if (item) decideAnyway(item); },
     onGoNext: (candidateId: string) => { const nextItem = nextPendingAfter(candidateId); if (nextItem) revealCandidate(nextItem); },
@@ -747,6 +848,11 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
             </div>
           )}
           {pendingSummary.toChoose > 0 && <p data-drafts-to-decide="" className="text-sm font-medium">{t("compare.view.toDecide", { count: pendingSummary.toChoose, drafts: pendingSummary.drafts })}</p>}
+          {chapterNavigation.chapters.length > 0 && <div data-studio-chapter-view="" role="group" aria-label={t("compare.view.chapterView")} className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant={chapterNavigation.view === "all" ? "default" : "outline"} aria-pressed={chapterNavigation.view === "all"} data-studio-chapters-all className="h-auto whitespace-normal" onClick={chapterNavigation.showAll}>{t("compare.view.allChapters")}</Button>
+            <Button type="button" size="sm" variant={chapterNavigation.view === "one" ? "default" : "outline"} aria-pressed={chapterNavigation.view === "one"} data-studio-chapters-one className="h-auto whitespace-normal" onClick={openOneChapter}>{t("compare.view.oneChapter")}</Button>
+          </div>}
+          {chapterControls("top")}
           <div data-drafts-view-controls="" className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-layer px-3 py-2 text-sm [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5">
               <input type="checkbox" data-show-drafts="" className="h-4 w-4 accent-primary" checked={showDrafts} onChange={(event) => { setShowDrafts(event.target.checked); setShowResolvedDrafts(event.target.checked); if (!event.target.checked) setSelected(new Set()); }} />
@@ -773,9 +879,13 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
             </>
           )}
           <ol className="space-y-5" aria-label={t("compare.synopsis.title")}>
-            {(showDrafts ? groups : view.groups).map((group) => {
+            {displayedGroups.map((group) => {
               const all = view.groups.find((entry) => entry.key === group.key)?.items ?? group.items;
               const active = all.find((entry) => entry.active) ?? all[0];
+              const outlineChapter = group.kind === "chapter" ? view.outline.chapters.find((chapter) => chapter.number === group.number) : undefined;
+              const outlineEntry = group.kind === "book" ? view.outline.book : outlineChapter;
+              const outlineVersion = outlineEntry ? { title: outlineEntry.title, body: outlineEntry.body, ...(outlineChapter?.ghostwriter ? { ghostwriter: outlineChapter.ghostwriter } : {}), ...(outlineEntry.frontmatter && typeof outlineEntry.frontmatter.design === "object" && outlineEntry.frontmatter.design !== null ? { design: outlineEntry.frontmatter.design as Record<string, unknown> } : {}) } : null;
+              const activeDisplay = active ? activeVersion(active) : outlineVersion;
               const previous = previousDraftOf(all);
               const choices = group.items.filter((entry) => isReviewDraft(entry) || (showPrevious && entry.candidate.origin === "previous"));
               const comparable = showResolvedDrafts ? choices : choices.filter((entry) => entry.state === "pending" || entry.state === "stale" || draftChoices[group.key] === entry.candidate.id);
@@ -784,7 +894,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
               const groupPending = pendingCounts(all);
               const groupLabel = group.kind === "book" ? t("compare.synopsis.book") : t("compare.synopsis.chapter", { number: group.number ?? 0 });
               return (
-                <li key={group.key} data-drafts-group={group.key} aria-labelledby={`${headingId}-group-${group.key}`} className="min-w-0 space-y-2">
+                <li key={group.key} data-drafts-group={group.key} tabIndex={-1} aria-labelledby={`${headingId}-group-${group.key}`} className="min-w-0 scroll-mt-24 space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h3 id={`${headingId}-group-${group.key}`} className="min-w-0 break-words text-base font-semibold">{groupLabel}{group.kind === "chapter" && group.title ? ` · ${group.title}` : ""}</h3>
@@ -808,7 +918,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
                   ) : (
                     <div data-active-only="" role="group" aria-label={t("compare.version.active")} className="min-w-0 rounded-lg border-l-4 border-primary/60 bg-primary/5 p-3">
                       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">{t("compare.version.active")}</p>
-                      <VersionBody version={active ? activeVersion(active) : null} empty={t("compare.version.noEntry")} />
+                      <VersionBody version={activeDisplay} empty={t("compare.version.noEntry")} />
                     </div>
                   )}
                   {all.filter((entry) => !showDrafts || !item || entry.candidate.id !== item.candidate.id).map((entry) => (
@@ -820,6 +930,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
               );
             })}
           </ol>
+          {chapterControls("bottom")}
         </>
       )}
       </div>

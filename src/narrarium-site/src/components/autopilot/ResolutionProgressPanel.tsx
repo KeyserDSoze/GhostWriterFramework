@@ -76,14 +76,19 @@ interface ResolutionProgressProps {
   onDecideAnyway?: (id: string) => void;
   onGoNext?: (id: string) => void;
   decisionBusy?: boolean;
+  /** A shared Studio controller owns Follow live when supplied. */
+  followLive?: boolean;
+  onFollowLiveChange?: (follow: boolean) => void;
 }
 
 /** The live operation is deliberately separate from the autopilot run. */
-export function ResolutionProgressPanel({ bookId, job, navigate = false, compact = false, onNavigate, deciding = false, onDecideAnyway, onGoNext, decisionBusy = false }: ResolutionProgressProps) {
+export function ResolutionProgressPanel({ bookId, job, navigate = false, compact = false, onNavigate, deciding = false, onDecideAnyway, onGoNext, decisionBusy = false, followLive, onFollowLiveChange }: ResolutionProgressProps) {
   const { t } = useTranslation();
   const source = useCallsSource(bookId);
   const [now, setNow] = useState(() => Date.now());
-  const [follow, setFollow] = useState(false);
+  const [localFollow, setLocalFollow] = useState(false);
+  const follow = followLive ?? localFollow;
+  const setFollow = onFollowLiveChange ?? setLocalFollow;
   const [calls, setCalls] = useState<AiCallRecord[]>([]);
   const [queuedTarget, setQueuedTarget] = useState<{ id: string; target: string } | null>(null);
   const [draftFocused, setDraftFocused] = useState(false);
@@ -135,6 +140,8 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
   }, []);
 
   useEffect(() => {
+    // A controlled host advances only after completion, using the shared queue state.
+    if (followLive !== undefined) return;
     if (!follow) {
       lastFollowedCurrent.current = current;
       return;
@@ -142,7 +149,7 @@ export function ResolutionProgressPanel({ bookId, job, navigate = false, compact
     if (!navigate || !current || lastFollowedCurrent.current === current) return;
     lastFollowedCurrent.current = current;
     setQueuedTarget({ id: current, target: job.current?.target ?? "" });
-  }, [current, follow, job.current?.target, navigate]);
+  }, [current, follow, followLive, job.current?.target, navigate]);
 
   useEffect(() => {
     const focusInDraft = document.activeElement instanceof HTMLElement && Boolean(document.activeElement.closest("[data-draft-candidate]"));
