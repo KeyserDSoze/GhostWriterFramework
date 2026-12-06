@@ -134,7 +134,7 @@ test("what the Director decides when the author asks it to resolve the proposals
     const copy = new MemoryBookStore(Object.fromEntries(store.files));
     const { calls, hooks } = host(copy, { failing: failing ? ["run"] : [] });
     const session = new TestingAutopilotSession({ bookId: "book", store: copy, ai: director, host: "browser", hostLabel: "test", retryDelayMs: 0, now: clock, hooks });
-    const result = await session.resolveProposals({ by: "director" });
+    const result = await session.resolveProposals({ by: "director", adoptMode: "preapproved" });
     assert.ok(result.drafts.some((draft) => draft.outcome !== "left"), JSON.stringify(result.drafts));
     assert.deepEqual(calls.map((call) => call.name), ["run"], "published once, after the choices were saved");
     assert.equal(result.publication.published, !failing);

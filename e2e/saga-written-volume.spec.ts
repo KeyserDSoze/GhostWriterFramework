@@ -285,7 +285,7 @@ test("B70: a written volume of a saga — one chapter's design reopened, a resea
   await expect(card.locator("[data-version='draft'] [data-version-text]")).toHaveText(NEW_ENTRY);
   asked = ai.asked.length;
   await card.locator("[data-draft-action='use']").click();
-  await expect(card.locator("[data-draft-outcome='used']")).toContainText("The draft is now in the Synopsis.", { timeout: 30_000 });
+  await expect(card.locator("[data-draft-outcome='used']")).toContainText("Review complete. The active version is shown.", { timeout: 30_000 });
   expect(ai.asked.length, "using the proposal asks no AI").toBe(asked);
   const chosen = await textsUnder(page, entryPath(SECOND));
   expect(chosen[entryPath(SECOND)]).toContain(NEW_ENTRY);

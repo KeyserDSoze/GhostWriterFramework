@@ -43,7 +43,7 @@ describe("the action bar of the universal comparison", () => {
     const classes = toolbar().className.split(/\s+/);
     expect(classes).toEqual(expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:flex-wrap"]));
     for (const button of within(toolbar()).getAllByRole("button").filter((element) => element.hasAttribute("data-version-action"))) {
-      expect(button.className.split(/\s+/)).toEqual(expect.arrayContaining(["w-full", "sm:w-auto", "min-h-10"]));
+      expect(button.className.split(/\s+/)).toEqual(expect.arrayContaining(["w-full", "sm:w-auto", "min-h-11", "sm:min-h-9", "[@media(pointer:coarse)]:min-h-11"]));
     }
   });
 

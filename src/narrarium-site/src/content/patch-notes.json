@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.4",
+    "date": "2026-12-06",
+    "en": {
+      "title": "The new draft status is verified in every flow",
+      "summary": "The tests now follow the simplified active-only view and the explicit pre-approval mode.",
+      "changes": [
+        "The tests of the Synopsis, the action bar and the Director publication now use the active-only confirmation, the new responsive targets and explicit pre-approval; the user-visible behavior remains 0.169.3."
+      ]
+    },
+    "it": {
+      "title": "Il nuovo stato delle bozze è verificato in ogni flusso",
+      "summary": "I test ora seguono la vista semplificata solo-attiva e la pre-approvazione esplicita.",
+      "changes": [
+        "I test della Sinossi, della barra delle azioni e della pubblicazione del Direttore ora usano la conferma solo-attiva, i nuovi bersagli responsivi e la pre-approvazione esplicita; il comportamento visibile resta quello della 0.169.3."
+      ]
+    }
+  },
+  {
     "version": "0.169.3",
     "date": "2026-12-06",
     "en": {
