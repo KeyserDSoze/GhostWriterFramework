@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.13",
+    "date": "2026-12-06",
+    "en": {
+      "title": "The same-path abort test uses explicit publication",
+      "summary": "The race test now asks for an immediate push, as required to reach the push-abort branch.",
+      "changes": [
+        "The local-edit race remains covered with an explicit push, while ordinary Copilot writes stay batched."
+      ]
+    },
+    "it": {
+      "title": "Il test di annullo sullo stesso file usa il push esplicito",
+      "summary": "Il test di corsa chiede ora un push immediato, necessario per raggiungere il ramo di annullo del push.",
+      "changes": [
+        "La corsa sul file modificato resta coperta con push esplicito, mentre le normali scritture del Copilot restano a lotti."
+      ]
+    }
+  },
+  {
     "version": "0.169.12",
     "date": "2026-12-06",
     "en": {

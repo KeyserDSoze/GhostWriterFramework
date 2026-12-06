@@ -47,6 +47,7 @@ test("a newer same-path edit survives an abort after the mutation commit", async
     book: { id: "book", owner: "owner", repo: "repo" } as any,
     branch: "main",
     expectedRemoteHeadSha: "source-head",
+    push: true,
     message: "Update plot",
     mutations: [{ path: "plot.md", content: "mutation result", expectedCurrentHash: original.currentHash }],
   })).rejects.toMatchObject({ name: "AbortError" });
