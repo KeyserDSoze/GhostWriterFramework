@@ -24,16 +24,16 @@ async function draft(store: MemoryBookStore, entry: { number: number; hash?: str
 const candidates = (store: MemoryBookStore) => listSynopsisCandidates([...store.files].map(([path, content]) => ({ path, content }))).candidates;
 
 describe("the drafts of the Synopsis that hold an entry", () => {
-  it("counts the drafts that wait for a choice — a pending one, or one made on a version that changed since — and not the version a use replaced", async () => {
+  it("counts only the drafts that really wait for a choice — a pending one — and not the version a use replaced, nor a draft the entry changed under (out of date: it can no longer be used, the Studio calls it decided)", async () => {
     const { store, outline } = await book();
     const entries = (await outline()).chapters;
     await draft(store, entries[0]);
     await draft(store, entries[1], "previous");
     await draft(store, entries[2]);
-    // Chapter 3 changes after its draft was made: the draft is stale, and still waits to be compared again.
+    // Chapter 3 changes after its draft was made: the draft is out of date and no longer holds the approval (the Studio agrees).
     store.write(outlineChapterPath(3), serializeOutlineChapter({ number: 3, title: "The Vault", body: "The vault opens at dawn." }));
     const waiting = waitingSynopsisDrafts(candidates(store), (await outline()).chapters);
-    expect([...waiting].sort((left, right) => left[0] - right[0])).toEqual([[1, 1], [3, 1]]);
+    expect([...waiting].sort((left, right) => left[0] - right[0])).toEqual([[1, 1]]);
   });
 });
 

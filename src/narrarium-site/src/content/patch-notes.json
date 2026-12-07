@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.18",
+    "date": "2026-12-07",
+    "en": {
+      "title": "Waiting-drafts test follows the single rule",
+      "summary": "The test that counts waiting drafts now expects an out-of-date draft not to hold an approval.",
+      "changes": [
+        "No change in the app beyond 0.169.17: a draft the entry changed under no longer holds the approval of its entry, and the test of the Design readiness now says so."
+      ]
+    },
+    "it": {
+      "title": "Il test delle bozze in attesa segue la regola unica",
+      "summary": "Il test che conta le bozze in attesa si aspetta ora che una bozza superata non trattenga l'approvazione.",
+      "changes": [
+        "Nessuna modifica all'app oltre la 0.169.17: una bozza su cui la voce è cambiata non trattiene più l'approvazione della voce, e il test di prontezza della Progettazione ora lo dice."
+      ]
+    }
+  },
+  {
     "version": "0.169.17",
     "date": "2026-12-07",
     "en": {
