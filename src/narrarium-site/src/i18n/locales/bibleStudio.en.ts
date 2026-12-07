@@ -9,7 +9,11 @@ const bibleStudioEn = {
       audienceHint: "Who the book is for: their age, what they read, what they expect from it.",
     },
     decisions: {
-      intro: "What the author has settled. A locked decision binds the editorial runs, the writing autopilot, Brainstorming and the Copilot: they are told it, and a change that contradicts it is held and asked to you. Only you lock a decision.",
+      title: "Decisions",
+      intro: "What you settled for the book. Lock a decision to make it binding: a change that contradicts a locked decision is held and asked to you. Only you lock a decision.",
+      noneShown: "No decision of this kind.",
+      showAll: "Show all {{count}} decisions ({{hidden}} older hidden)",
+      showRecent: "Show only the {{count}} most recent",
       empty: "No decision yet. Capture what you settle here, and lock what must not change.",
       problems: "Some of the file could not be read: {{problems}}",
       locked: "Locked",
@@ -30,6 +34,8 @@ const bibleStudioEn = {
       unlocking: "Decision {{id}} is open again.",
       add: {
         title: "Capture a decision",
+        open: "Add a decision",
+        details: "Why, chapters it is about, phrases it forbids",
         decision: "The decision",
         reason: "Why",
         chapters: "Chapters it is about",
@@ -44,6 +50,8 @@ const bibleStudioEn = {
       filter: { all: "All", locked: "Locked", open: "Open" },
     },
     questions: {
+      title: "Open questions ({{count}})",
+      answeredList: "Answered questions ({{count}})",
       intro: "What the story still has to settle. The autopilot, Brainstorming and the Copilot add questions here; you answer them. Nobody else settles them.",
       empty: "No question is open.",
       answered: "Answered",
@@ -100,6 +108,7 @@ const bibleStudioEn = {
       spoilers: {
         title: "Written text",
         intro: "Reads the chapters already written and looks for a sentence that states a secret before the chapter from which the reader may know it. A mention is a reason to read the line again, not a verdict.",
+        hint: "Reads the written chapters when you ask",
         run: "Check the written chapters",
         running: "Reading the written chapters…",
         failed: "The written chapters could not be read.",

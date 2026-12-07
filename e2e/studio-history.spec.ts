@@ -69,11 +69,12 @@ test("the Studio restores a version only once confirmed, and Brainstorming offer
   // The version saved before chapter 1 was rewritten: compared, and restored once confirmed.
   await page.goto(`app/books/${BOOK.id}/planning/studio`, { waitUntil: "domcontentloaded" });
   // The versions are a tool of the Studio, closed in one line until the author opens it.
-  const versionsTool = page.locator("details#studio-versions");
-  await expect(versionsTool.locator("summary")).toContainText("Versions of the Synopsis and the Bible", { timeout: 30_000 });
+  const versionsTool = page.locator("#studio-versions");
+  const versionsToggle = versionsTool.locator("button[aria-expanded]");
+  await expect(versionsToggle).toContainText("Versions of the Synopsis and the Bible", { timeout: 30_000 });
   await expect(page.locator("[data-design-history]")).toHaveCount(0);
-  await versionsTool.locator("summary").click();
-  await expect(versionsTool).toHaveAttribute("open", "");
+  await versionsToggle.click();
+  await expect(versionsToggle).toHaveAttribute("aria-expanded", "true");
   const history = page.locator("[data-design-history]");
   const version = history.locator("[data-history-version='request']");
   await expect(version).toContainText("saved by you", { timeout: 30_000 });

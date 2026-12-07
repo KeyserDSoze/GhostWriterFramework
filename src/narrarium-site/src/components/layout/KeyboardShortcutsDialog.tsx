@@ -12,7 +12,7 @@ const SHORTCUTS = [
   ["notes", "Ctrl/Cmd + M"],
   ["debug", "Ctrl/Cmd + D"],
   ["research", "Ctrl/Cmd + R"],
-  ["quickSwitch", "Ctrl/Cmd + L"],
+  ["quickJump", "Ctrl/Cmd + K"],
   ["previousDocument", "Ctrl/Cmd + `"],
   ["copy", "Ctrl/Cmd + C"],
   ["contextMenu", "Shift + F10"],

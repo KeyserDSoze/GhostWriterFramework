@@ -13,6 +13,7 @@ import "@/i18n/editorial";
 import RedoLoopHost from "@/components/compare/RedoLoopHost";
 import type { LastLoop, RedoTarget } from "@/editorial/redoLoop";
 import type { BookEntry } from "@/types/settings";
+import { MemoryRouter } from "react-router-dom";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -30,7 +31,7 @@ function host(patch: Partial<Parameters<typeof RedoLoopHost>[0]> = {}) {
   const onOpenChange = vi.fn();
   const onStarted = vi.fn();
   const props = { open: true, onOpenChange, book: BOOK, branch: "main", language: "en", entries: [entry(1), entry(2)], chapters: [], targets: TARGETS, last: last(), onStarted, ...patch };
-  render(<RedoLoopHost {...props} />);
+  render(<MemoryRouter><RedoLoopHost {...props} /></MemoryRouter>);
   return { onOpenChange, onStarted };
 }
 

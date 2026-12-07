@@ -10,7 +10,7 @@ Il percorso solito va dalla Sinossi allo Script, dallo Script a una bozza e dall
 
 ## Le pagine della Scrittura
 
-**Scrittura** → **Manoscritto** elenca ogni capitolo: quelli scritti, quelli che esistono solo come bozze o Script, e quelli solo pianificati nella Sinossi. Ognuno dice quante scene ha, quante con testo consolidato, con una bozza e con uno Script, quante proposte aspettano, il suo stato nella Scrittura e gli aggiornamenti rimasti da fare; **Lavoraci** lo apre, **Sinossi** e **Scripting** aprono lo stesso capitolo negli altri ambienti.
+**Scrittura** elenca ogni capitolo: quelli scritti, quelli che esistono solo come bozze o Script, e quelli solo pianificati nella Sinossi. Ognuno dice quante scene ha, quante con testo consolidato, con una bozza e con uno Script, quante proposte aspettano, il suo stato nella Scrittura e gli aggiornamenti rimasti da fare; **Lavoraci** lo apre, **Sinossi** e **Scripting** aprono lo stesso capitolo negli altri ambienti.
 
 La pagina di un capitolo mostra ogni scena con le sue tre versioni: **Bozza di lavoro**, **Testo consolidato** e **Proposte**, affiancate su uno schermo largo e una sotto l'altra sul telefono. **Modifica la bozza**, **Apri la scena** e **Confronta e scegli** sono su ogni scena, con l'indicazione se il suo Script è consolidato (**Script consolidato**) o solo un suggerimento (**Script non ancora consolidato**). Ogni pagina di un capitolo, editor compresi, appartiene alla Scrittura.
 

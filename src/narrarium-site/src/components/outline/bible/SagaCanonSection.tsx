@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Library } from "lucide-react";
+import { AlertTriangle, ChevronDown, Library } from "lucide-react";
 import { loadSagaScopeFiles, resolveSagaScope, sagaConflictText, type SagaScopeResolution } from "narrarium-engine";
 import "@/i18n/sagaCanon";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
@@ -37,8 +37,15 @@ export function SagaCanonSection({ book, branch, refreshKey, language }: { book:
   const inherited = loaded.resolution.canon.filter((item) => item.scope === "saga");
   const specialized = loaded.resolution.canon.filter((item) => item.scope === "book" && item.specializes);
   return (
-    <section className="space-y-3 rounded-xl border p-3" aria-labelledby="bible-saga-canon-title" data-saga-canon>
-      <h3 id="bible-saga-canon-title" className="flex items-center gap-2 text-sm font-semibold"><Library className="h-4 w-4 text-primary" aria-hidden="true" />{t("sagaCanon.title")}</h3>
+    <details className="group space-y-3 rounded-xl border p-3" data-saga-canon>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <Library className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span id="bible-saga-canon-title" className="block text-sm font-semibold">{t("sagaCanon.title")}</span>
+          <span className="block text-xs text-muted-foreground">{t("sagaCanon.summary", { saga: loaded.title, count: inherited.length })}</span>
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
       <p className="text-xs text-muted-foreground">{t("sagaCanon.from", { saga: loaded.title })}</p>
       {!loaded.resolution.member && <p className="text-sm">{t("sagaCanon.notMember")}</p>}
       {inherited.length > 0 ? (
@@ -64,6 +71,6 @@ export function SagaCanonSection({ book, branch, refreshKey, language }: { book:
           <ul className="list-disc pl-5 text-xs">{loaded.resolution.conflicts.map((conflict, index) => <li key={`${conflict.refs.join("|")}-${index}`}>{sagaConflictText(conflict, language)}</li>)}</ul>
         </div>
       )}
-    </section>
+    </details>
   );
 }

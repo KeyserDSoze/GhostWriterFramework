@@ -59,6 +59,12 @@ async function open(files: Record<string, string>, chapters: Array<{ slug: strin
 }
 
 const entryOf = (number: number) => document.getElementById(`outline-chapter-${number}`) as HTMLElement;
+/** Opens the editor of a chapter (a row is closed until its title is pressed); the chapter that was open closes. */
+const expand = (number: number) => {
+  const toggle = entryOf(number).querySelector<HTMLButtonElement>("[data-outline-toggle]")!;
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+  return toggle;
+};
 /**
  * The one control a name labels, the two ways the page names its controls: `aria-label`, or a `<label for>`. Testing Library's
  * label query walks the whole document for every control, and on a window of 50 entries one query takes seconds in jsdom.
@@ -125,6 +131,7 @@ describe("an empty outline", () => {
     await waitFor(() => expect(file(1)).toBeDefined());
     expect(frontmatterOf(1)).toMatchObject({ type: "outline-chapter", number: 1, origin: "author" });
     await waitFor(() => expect(document.activeElement).toBe(titleField(1)));
+    expect(entryOf(1).querySelector("[data-outline-toggle]"), "the new chapter opens in its editor").toHaveAttribute("aria-expanded", "true");
   });
 
   it("converts the chapter-by-chapter synopsis of the brief after showing what it will write", async () => {
@@ -157,15 +164,26 @@ describe("an outline of mixed entries", () => {
 
   it("says in words who wrote each entry and what became of its chapter", async () => {
     await mixed();
+    // A closed row says ONE state; everything else true of the entry is on hover over it and, in words, in the opened entry.
+    expect(entryOf(2).querySelector("[data-outline-chip]")).toHaveAttribute("title", expect.stringContaining(t("outline.status.autopilot")));
+    expect(entryOf(1).querySelector("[data-outline-chip]")).toHaveAttribute("title", expect.stringContaining(t("outline.status.approved")));
+    expect(within(entryOf(1)).getByRole("link", { name: t("outline.status.written") }), "the written chapter is one tap from its row").toHaveAttribute("href", "/app/books/book-1/chapters/001-planned-1");
+    expand(2);
     expect(within(entryOf(2)).getByText(t("outline.status.autopilot"))).toBeInTheDocument();
+    expand(3);
     expect(within(entryOf(3)).getByText(t("outline.status.author"))).toBeInTheDocument();
+    expand(1);
     expect(within(entryOf(1)).getByText(t("outline.status.approved"))).toBeInTheDocument();
-    expect(within(entryOf(1)).getByRole("link", { name: t("outline.status.written") })).toHaveAttribute("href", "/app/books/book-1/chapters/001-planned-1");
+    // The book is one line until it is opened (it opens by itself only while it has no idea).
+    expect(screen.queryByLabelText(t("outline.book.idea"))).toBeNull();
+    expect(document.querySelector("[data-outline-book-summary]")).toHaveTextContent("A harbor built on glass.");
+    fireEvent.click(within(document.querySelector("[data-outline-book]") as HTMLElement).getByRole("button", { expanded: false }));
     expect(screen.getByLabelText(t("outline.book.idea"))).toHaveValue("A harbor built on glass.");
   });
 
   it("gives every field a name that says its chapter", async () => {
     await mixed();
+    expand(7);
     const names = screen.getAllByRole("textbox").map((field) => field.getAttribute("aria-label") ?? field.id);
     expect(new Set(names).size).toBe(names.length);
     expect(bodyField(7)).toHaveValue("The plan says 7.");
@@ -173,8 +191,10 @@ describe("an outline of mixed entries", () => {
 
   it("saves an edited entry as the author's, and says that the change is not saved until then", async () => {
     await mixed();
+    expand(2);
     fireEvent.change(bodyField(2), { target: { value: "Mira loses the key." } });
-    expect(within(entryOf(2)).getByText(t("outline.entry.unsaved"))).toBeInTheDocument();
+    expect(within(entryOf(2)).getAllByText(t("outline.entry.unsaved")).length).toBeGreaterThan(0);
+    expect(entryOf(2).querySelector("[data-outline-chip]")).toHaveAttribute("data-outline-chip", "unsaved");
     expect(useSaveStore.getState().current?.dirty).toBe(true);
     expect(frontmatterOf(2).origin, "nothing is written while the author types").toBe("autopilot");
 
@@ -183,12 +203,15 @@ describe("an outline of mixed entries", () => {
     expect(frontmatterOf(2).digest).toBeUndefined();
     expect(parseMarkdown(file(2)!).body.trim()).toBe("Mira loses the key.");
     await waitFor(() => expect(within(entryOf(2)).getByText(t("outline.status.author"))).toBeInTheDocument());
+    expect(entryOf(2).querySelector("[data-outline-chip]")).not.toHaveAttribute("data-outline-chip", "unsaved");
     expect(useSaveStore.getState().current?.dirty).toBe(false);
     expect(screen.getByRole("status")).toHaveTextContent(t("outline.done.saved", { number: 2 }));
   });
 
   it("chooses the ghostwriter of a chapter, the book's being the first choice", async () => {
     await mixed();
+    expand(4);
+    fireEvent.click(within(entryOf(4)).getByRole("button", { name: new RegExp(t("outline.entry.ghostwriterLabel")) }));
     const trigger = screen.getByRole("combobox", { name: t("outline.entry.ghostwriter", { number: 4 }) });
     expect(optionNames(trigger)).toEqual([t("outline.entry.ghostwriterDefault"), "Night Owl", "Default"]);
     chooseOption(trigger, "Night Owl");
@@ -204,6 +227,7 @@ describe("an outline of mixed entries", () => {
     await waitFor(() => expect(frontmatterOf(13).title).toBe("Mine 12"));
     expect(frontmatterOf(3).title).toBeUndefined();
     await waitFor(() => expect(document.activeElement).toBe(titleField(3)));
+    expect(entryOf(3).querySelector("[data-outline-toggle]"), "the inserted chapter opens in its editor").toHaveAttribute("aria-expanded", "true");
     await press(t("outline.actions.undo"));
     // The entries are as they were; the journal of the Synopsis keeps both series, the insert and its undo, the author's.
     await waitFor(() => expect(withoutJournal(mocks.store.toObject())).toEqual(before));
@@ -230,6 +254,7 @@ describe("an outline of mixed entries", () => {
 
   it("does not save over an entry that changed elsewhere, keeps the edit and reloads on request", async () => {
     await mixed();
+    expand(3);
     fireEvent.change(bodyField(3), { target: { value: "My version." } });
     mocks.store.write(outlineChapterPath(3), author(3, "Mine 3", "Written in another tab."));
     fireEvent.click(button(t("outline.entry.save", { number: 3 })));
@@ -287,16 +312,24 @@ describe("what changed", () => {
     expect(first.querySelector("time")).toHaveAttribute("datetime", "2026-11-21T00:00:00.000Z");
     expect(changes).toHaveTextContent(t("outline.written.ask", { count: 1, numbers: ["1"] }));
     expect(changes).toHaveTextContent(t("outline.changes.groups.extends", { count: 1, numbers: ["4"] }));
-    expect(within(entryOf(1)).getByText(t("outline.changes.badge.ask"))).toBeInTheDocument();
+    expand(1);
+    expand(4);
     expect(within(entryOf(4)).getByText(t("outline.changes.badge.extends"))).toBeInTheDocument();
-    expect(within(entryOf(2)).queryByText(t("outline.changes.badge.ask"))).toBeNull();
+    expand(1);
+    expect(within(entryOf(1)).getByText(t("outline.changes.badge.ask"))).toBeInTheDocument();
+    expect(entryOf(1).querySelector("[data-outline-chip]")).toHaveAttribute("title", expect.stringContaining(t("outline.changes.badge.ask")));
+    expect(entryOf(2).querySelector("[data-outline-chip]")).not.toHaveAttribute("title", expect.stringContaining(t("outline.changes.badge.ask")));
 
+    expect(rows(), "closed until the author opens it").toEqual([1, 4]);
+    expect(within(changes).getByRole("button", { name: t("outline.changes.show") })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(within(changes).getByRole("button", { name: t("outline.changes.show") }));
     fireEvent.click(within(changes).getByRole("button", { name: `${t("outline.changes.goTo", { number: 1 })} — Dawn` }));
-    await waitFor(() => expect(document.activeElement).toBe(entryOf(1)));
+    await waitFor(() => expect(document.activeElement).toBe(entryOf(1).querySelector("[data-outline-toggle]")));
   });
 
   it("marks what changed as reviewed in the journal: the list folds, and what the autopilot has not followed yet stays counted and labelled", async () => {
     await changedBook();
+    fireEvent.click(within(section()!).getByRole("button", { name: t("outline.changes.show") }));
     const toggle = within(section()!).getByRole("button", { name: t("outline.changes.hide") });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(within(section()!).getByRole("button", { name: t("outline.changes.markReviewed") }));
@@ -306,7 +339,7 @@ describe("what changed", () => {
     expect(screen.getByRole("status")).toHaveTextContent(t("outline.changes.reviewedDone"));
     expect(within(section()!).queryByRole("button", { name: t("outline.changes.markReviewed") })).toBeNull();
     expect(section()).toHaveTextContent(t("outline.changes.pending", { count: 2 }));
-    expect(within(entryOf(1)).getByText(t("outline.changes.badge.ask"))).toBeInTheDocument();
+    expect(entryOf(1).querySelector("[data-outline-chip]")).toHaveAttribute("title", expect.stringContaining(t("outline.changes.badge.ask")));
   });
 
   it("says, for a book without a plan, that the autopilot follows the Synopsis when it plans the book, folded and without labels", async () => {
@@ -320,7 +353,7 @@ describe("what changed", () => {
     expect(changes.querySelector('[data-outline-change="2"]')).toHaveTextContent(t("outline.changes.outcome.no-plan"));
     expect(changes.querySelector('[data-outline-change="2"]')).toHaveTextContent(t("outline.changes.by.autopilot"));
     expect(changes).not.toHaveTextContent(t("outline.changes.pending", { count: 2 }));
-    expect(within(entryOf(1)).queryByText(t("outline.changes.badge.no-plan"))).toBeNull();
+    expect(entryOf(1).querySelector("[data-outline-chip]")).not.toHaveAttribute("title", expect.stringContaining(t("outline.changes.badge.no-plan")));
   });
 });
 
@@ -332,14 +365,19 @@ describe("a long outline", () => {
     expect(document.querySelectorAll("[data-outline-entry]").length).toBe(50);
     expect(screen.getAllByRole("navigation", { name: t("outline.window.label") }).map((nav) => nav.textContent)).toEqual(Array(2).fill(expect.stringContaining(t("outline.window.range", { from: 1, to: 50, total: "5,000" }))));
 
+    // Closed rows draw no editor at all: not one field of the window exists until a row is opened.
+    expect(document.querySelectorAll("textarea[data-outline-field='body']")).toHaveLength(0);
+
     fireEvent.change(getLabelled(t("outline.filter.label")), { target: { value: "lighthouse" } });
-    await waitFor(() => expect(bodyField(4321)).toBeInTheDocument());
-    expect(labelled(t("outline.entry.body", { number: 1 }))).toBeNull();
+    await waitFor(() => expect(entryOf(4321)).toBeInTheDocument());
+    expect(entryOf(1)).toBeNull();
     fireEvent.change(getLabelled(t("outline.filter.label")), { target: { value: "" } });
 
-    fireEvent.change(getLabelled(t("outline.jump.label")), { target: { value: "2500" } });
-    fireEvent.click(button(t("outline.jump.button")));
+    // A number and Enter go to that chapter, whatever page it is on, and open it.
+    fireEvent.change(getLabelled(t("outline.filter.label")), { target: { value: "2500" } });
+    fireEvent.keyDown(getLabelled(t("outline.filter.label")), { key: "Enter" });
     await waitFor(() => expect(document.activeElement).toBe(titleField(2500)));
+    expect(document.querySelectorAll("[data-outline-open]")).toHaveLength(1);
   }, 120_000);
 });
 
@@ -347,7 +385,8 @@ describe.each<Language>(["en", "it"])("the page in %s", (language) => {
   it("is in the language of the app", async () => {
     await act(async () => { await i18n.changeLanguage(language); });
     await open({ [outlineChapterPath(1)]: author(1, "Uno", "Mira.") });
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(language === "it" ? "Pianificazione" : "Planning");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(language === "it" ? "Progettazione" : "Design");
+    expand(1);
     expect(bodyField(1)).toBeInTheDocument();
   });
 });

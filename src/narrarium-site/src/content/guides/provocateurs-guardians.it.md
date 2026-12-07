@@ -15,7 +15,7 @@ Ognuno ha un mandato, un temperamento, un'**audacia** da 1 (prudente) a 10 (teme
 
 ## Le loro pagine
 
-**Provocatori** e **Guardiani** sono nel gruppo **Profili** del menu del libro. L'elenco mostra ogni voce con da dove viene (**Predefinito**, **Il mio account**, **Questo libro**) e un interruttore per accenderla o spegnerla; **Mostra** filtra **Tutti**, **Accesi** o **Miei**. Scegline una per vederla e cambiarne tutto: **Nome**, **Mandato**, **Temperamento**, l'audacia, **Rispetto del canone**, **Che cosa dà**, **Dominio**, **Che cosa sa dei segreti**, **Dove partecipa** e **Prompt del personaggio**.
+**Provocatori** e **Guardiani** sono pagine della **Squadra** del libro (menu **Squadra**). L'elenco mostra ogni voce con da dove viene (**Predefinito**, **Il mio account**, **Questo libro**) e un interruttore per accenderla o spegnerla; **Mostra** filtra **Tutti**, **Accesi** o **Miei**. Scegline una per vederla e cambiarne tutto: **Nome**, **Mandato**, **Temperamento**, l'audacia, **Rispetto del canone**, **Che cosa dà**, **Dominio**, **Che cosa sa dei segreti**, **Dove partecipa** e **Prompt del personaggio**.
 
 - **Dove partecipa** limita una voce ad alcuni flussi (Progettazione, Scripting, Scrittura, Revisione); senza nessuna spunta partecipa ovunque. Un giro di un altro flusso la elenca come non pertinente, con il motivo.
 - **Percorso AI**: ogni famiglia è un'attività dell'**AI Router** (**Provocatori** e **Guardiani**), e **Apri il Router AI** ci porta.

@@ -80,6 +80,7 @@ export function MobileNavDrawer() {
         <DialogTitle className="sr-only">{t("shell.navMenu")}</DialogTitle>
         <MobileSidebar
           onNavigate={close}
+          onDismiss={hide}
           replaceHistory={onStep}
           headerAction={(
             <DialogClose className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={t("common.close")}>

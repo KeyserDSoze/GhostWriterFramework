@@ -9,7 +9,11 @@ const bibleStudioIt = {
       audienceHint: "A chi è rivolto il libro: età, cosa legge, cosa si aspetta.",
     },
     decisions: {
-      intro: "Ciò che l'autore ha stabilito. Una decisione bloccata vincola i giri editoriali, l'autopilot di scrittura, il Brainstorming e il Copilot: la conoscono, e una modifica che la contraddice viene fermata e chiesta a te. Solo tu blocchi una decisione.",
+      title: "Decisioni",
+      intro: "Ciò che hai stabilito per il libro. Blocca una decisione per renderla vincolante: una modifica che contraddice una decisione bloccata viene fermata e chiesta a te. Solo tu blocchi una decisione.",
+      noneShown: "Nessuna decisione di questo tipo.",
+      showAll: "Mostra tutte le {{count}} decisioni ({{hidden}} più vecchie nascoste)",
+      showRecent: "Mostra solo le {{count}} più recenti",
       empty: "Ancora nessuna decisione. Registra qui ciò che stabilisci e blocca ciò che non deve cambiare.",
       problems: "Una parte del file non si è potuta leggere: {{problems}}",
       locked: "Bloccata",
@@ -30,6 +34,8 @@ const bibleStudioIt = {
       unlocking: "La decisione {{id}} è di nuovo aperta.",
       add: {
         title: "Registra una decisione",
+        open: "Aggiungi una decisione",
+        details: "Perché, capitoli a cui si riferisce, frasi che vieta",
         decision: "La decisione",
         reason: "Perché",
         chapters: "Capitoli a cui si riferisce",
@@ -44,6 +50,8 @@ const bibleStudioIt = {
       filter: { all: "Tutte", locked: "Bloccate", open: "Aperte" },
     },
     questions: {
+      title: "Domande aperte ({{count}})",
+      answeredList: "Domande con risposta ({{count}})",
       intro: "Ciò che la storia deve ancora stabilire. L'autopilot, il Brainstorming e il Copilot aggiungono qui le domande; le risolvi tu. Nessun altro le decide.",
       empty: "Nessuna domanda aperta.",
       answered: "Risposta data",
@@ -100,6 +108,7 @@ const bibleStudioIt = {
       spoilers: {
         title: "Testo scritto",
         intro: "Legge i capitoli già scritti e cerca una frase che dice un segreto prima del capitolo da cui il lettore può conoscerlo. Una menzione è un motivo per rileggere la riga, non un verdetto.",
+        hint: "Legge i capitoli scritti quando lo chiedi",
         run: "Controlla i capitoli scritti",
         running: "Lettura dei capitoli scritti…",
         failed: "Non è stato possibile leggere i capitoli scritti.",

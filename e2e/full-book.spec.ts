@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { autopilotFacts, engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { openEntry, stateChip } from "./helpers/synopsis";
 
 // B69 (mandate 2 §27) — a whole book from its Synopsis to a reviewed scene, on ONE book kept on this device, with GitHub out of reach and a stub provider.
 // The book has chapter 1 written as the author first wrote it (one scene) and no Synopsis. In Design the author writes two entries by hand (no AI call),
@@ -79,7 +80,7 @@ async function entries(page: Page): Promise<Array<{ number: number; title: strin
 }
 
 async function writeEntry(page: Page, number: number, title: string, body: string): Promise<void> {
-  const entry = page.locator(`[data-outline-entry='${number}']`);
+  const entry = await openEntry(page, number);
   await entry.getByLabel(`Hypothetical title of chapter ${number}`, { exact: true }).fill(title);
   await entry.getByLabel(`What happens in chapter ${number}`, { exact: true }).fill(body);
   await entry.getByRole("button", { name: `Save chapter ${number}`, exact: true }).click();
@@ -220,6 +221,7 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   // 2. Entry 1 regenerated with a prompt: one call of the Brainstormer, with the prompt and the entry as it is; a proposal beside the entry, which does
   //    not change.
   let asked = ai.asked.length;
+  await openEntry(page, 1);
   await page.locator("[data-outline-entry='1'] [data-outline-action='ai']").click();
   await page.locator("[data-outline-action='regenerate']").click();
   const regenerate = page.locator("[data-regenerate-entry]");
@@ -275,8 +277,8 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   await bar.getByRole("button", { name: "Approve the selected entries", exact: true }).click();
   await page.getByRole("dialog", { name: "Approve 2 Synopsis entries?" }).getByRole("button", { name: "Approve 2 entries", exact: true }).click();
   await expect(page.locator("[data-consolidation-results]")).toContainText("consolidated", { timeout: 30_000 });
-  await expect(page.locator("[data-outline-entry='1'] [data-unit-phase='consolidated']")).toBeVisible();
-  await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='consolidated']")).toBeVisible();
+  await expect(stateChip(page, 1, "approved")).toBeVisible();
+  await expect(stateChip(page, 2, "approved")).toBeVisible();
   expect((await ledger(page, "design")).map((record) => [record.ref, record.status])).toEqual([[`chapter:${CHAPTER_UID}`, "consolidated"], [`chapter:${handWritten[1].uid}`, "consolidated"]]);
   expect(await textsUnder(page, "outline/chapters/"), "consolidating writes no entry").toEqual(adoptedFiles);
   expect(ai.asked.length, "and asks no AI").toBe(asked);

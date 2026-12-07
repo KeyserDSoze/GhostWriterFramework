@@ -75,6 +75,5 @@ test("the menu names the two memories apart, in both languages", () => {
   assert.equal(it.nav.bookMemory, "Memoria del libro");
   assert.equal(en.nav.memory, "Decision register");
   assert.equal(it.nav.memory, "Registro delle decisioni");
-  assert.equal(en.nav.groupMemory, "Memory");
-  assert.equal(it.nav.groupMemory, "Memoria");
+  assert.equal("groupMemory" in en.nav, false, "the book memory is a page of the Book group, the decision register a page of Design");
 });

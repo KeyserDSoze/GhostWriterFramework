@@ -9,6 +9,7 @@ import { editorialPrefillOf } from "@/editorial/form";
 import { editorialRunHref, readEditorialLink } from "@/editorial/links";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
+import { MemoryRouter } from "react-router-dom";
 
 // The picker of the launcher: «Start from a preset» lists the run presets that fit the kind of work, choosing one fills the form (which stays editable and remembers where it
 // came from), and the request the launcher makes is the one the preset resolves to, on the part of the book chosen.
@@ -27,7 +28,7 @@ const MINE: EditorialRunTemplate = {
 
 function show(props: Partial<EditorialRunDialogProps> = {}) {
   const onStart = vi.fn<EditorialRunDialogProps["onStart"]>(async () => ({}));
-  render(<EditorialRunDialog open onOpenChange={vi.fn()} book={BOOK} entries={ENTRIES} chapters={[]} team={builtinTeamProfiles("en")} readers={builtinReaderPersonas("en")} language="en" onStart={onStart} {...props} />);
+  render(<MemoryRouter><EditorialRunDialog open onOpenChange={vi.fn()} book={BOOK} entries={ENTRIES} chapters={[]} team={builtinTeamProfiles("en")} readers={builtinReaderPersonas("en")} language="en" onStart={onStart} {...props} /></MemoryRouter>);
   return { onStart };
 }
 

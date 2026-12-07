@@ -78,12 +78,12 @@ export function resetAccountScopedState(): void {
     operationIdentity: null,
   }));
   useGenerateDiffStore.setState({ open: false, loading: false, title: "", oldText: "", newText: "", error: null, make: null, proposal: null, onApplied: null });
-  useNavigationHistoryStore.setState({ current: null, previous: null });
+  useNavigationHistoryStore.setState({ current: null, previous: null, recent: [] });
   usePageActionsStore.setState({ actions: [] });
   useRepositorySyncStore.setState({ current: null });
   useSaveStore.setState({ current: null });
   useProseEditorStore.setState({ editors: [] });
-  useUiStore.setState({ debugOpen: false, actionsOpen: false, dossierSearchOpen: false, notesOpen: false, authActivity: "idle" });
+  useUiStore.setState({ debugOpen: false, actionsOpen: false, dossierSearchOpen: false, quickJumpOpen: false, notesOpen: false, authActivity: "idle" });
 }
 
 export function installAccountScopeIsolation(): Promise<AccountScopeInstallationResult> {

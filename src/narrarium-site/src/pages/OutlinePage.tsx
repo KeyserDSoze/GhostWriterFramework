@@ -1,18 +1,19 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleHelp, Compass, FileInput, ListTree, Loader2, Plus, Rocket, RotateCcw, Save, Search, Undo2, X } from "lucide-react";
-import { OUTLINE_CHANGES_FILE, changeOfWritten, chapterFilePath, designEntryUnit, designUnitRef, groupOutlineChanges, isBookConflictError, parseOutlineJournal, type AutopilotState, type OutlineChangeGroup, type OutlineChapterEntry, type OutlineEdit, type UnitConsolidationState } from "narrarium-engine";
+import { ChevronLeft, ChevronRight, CircleHelp, Compass, FileInput, ListTree, Loader2, Plus, Rocket, Save, Search, Undo2, X } from "lucide-react";
+import { OUTLINE_CHANGES_FILE, changeOfWritten, chapterFilePath, designEntryUnit, designUnitRef, groupOutlineChanges, isBookConflictError, parseOutlineJournal, type AutopilotState, type OutlineChangeGroup, type OutlineChapterEntry, type OutlineEdit } from "narrarium-engine";
 import "@/i18n/outline";
 import "@/i18n/environments";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BookStructureErrorAlert } from "@/components/book/BookStructureErrorAlert";
 import { FileChangedNotice } from "@/components/book/FileChangedNotice";
-import { OutlineEntryCard, type OutlineEntryHandlers } from "@/components/outline/OutlineEntryCard";
+import { OutlineEntryRow, type OutlineEntryHandlers } from "@/components/outline/OutlineEntryRow";
+import { OutlineOverview, nextStepOf } from "@/components/outline/OutlineOverview";
+import { OutlineSelectionBar } from "@/components/outline/OutlineSelectionBar";
 import { OutlineBookSection } from "@/components/outline/OutlineBookSection";
 import { OutlineChanges, changeBadge } from "@/components/outline/OutlineChanges";
 import { ApplyToBookDialog } from "@/components/outline/ApplyToBookDialog";
@@ -39,13 +40,13 @@ import { BrainstormPageButton, useBrainstormLauncher } from "@/components/assist
 import { withAutopilotTranslations } from "@/i18n/autopilot";
 import { UnitInstructionsPanel } from "@/components/environment/UnitInstructionsPanel";
 import { ApproveEntriesDialog } from "@/components/environment/ApproveEntriesDialog";
-import { ConsolidateDesignCard } from "@/components/environment/ConsolidateDesignCard";
 import { ConsolidationOutcomes, consolidationOutcomeRows, consolidationOutcomeText, type ConsolidationOutcomeRow } from "@/components/environment/ConsolidationOutcomes";
 import { studioChapterHref } from "@/autopilot/editorialRound";
 import { publishUnsavedEntries } from "@/environment/bookActivity";
-import { approvedAsItIs, designEntryState, waitingSynopsisDrafts } from "@/environment/designReadiness";
+import { designEntryState, designReadiness, waitingSynopsisDrafts } from "@/environment/designReadiness";
+import { entryChip, matchesState, outlineCounts } from "@/outline/entryState";
 import { DesignUnitsContext, type SharedDesignUnits } from "@/environment/designUnitsContext";
-import { SYNOPSIS_STATE_FILTERS, isSynopsisStateFilter, type SynopsisStateFilter } from "@/environment/routes";
+import { isSynopsisStateFilter, scriptingHref, type SynopsisStateFilter } from "@/environment/routes";
 import { useBookUnits } from "@/environment/useBookUnits";
 
 // The Bible and the Studio load only on their own Planning page; the Synopsis opens as fast as it always did.
@@ -61,18 +62,8 @@ export const OUTLINE_PAGE_SIZE = 50;
 /** The runs of chapters without an entry the page lists before it says how many more there are. */
 const LISTED_GAPS = 8;
 
-/** Where the focus goes once an entry is on the screen: its title, an action of its own (`data-outline-action`), or the entry itself. */
-type FocusTarget = { number: number; field: "title" | "entry" | "more" | "approve" | "reopen" };
-
-/** Whether an entry is in a state of the filter (§5.2): to approve (with content, not approved as it is now), with a draft to decide, consolidated… */
-function matchesState(state: UnitConsolidationState | undefined, filter: SynopsisStateFilter): boolean {
-  if (filter === "all" || !state) return filter === "all";
-  if (filter === "toApprove") return state.phase !== "todo" && !approvedAsItIs(state);
-  if (filter === "modified") return state.flags.modified;
-  if (filter === "reopened") return state.flags.reopened;
-  if (filter === "decision") return state.flags.proposal;
-  return state.phase === filter;
-}
+/** Where the focus goes once an entry is on the screen: its title (opening it), the button that opens it, an action of its own (`data-outline-action`), or the entry itself. */
+type FocusTarget = { number: number; field: "title" | "entry" | "open" | "more" | "approve" | "reopen" };
 
 const NO_FROZEN: ReadonlySet<string> = new Set();
 const sameSet = (left: ReadonlySet<string>, right: ReadonlySet<string>) => left.size === right.size && [...left].every((item) => right.has(item));
@@ -82,7 +73,7 @@ export function OutlinePage() {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const tab = planningViewOf(location.pathname, location.search);
+  const tab = planningViewOf(location.pathname);
   const showTab = useCallback((next: string, hash = "") => {
     if (!isPlanningView(next)) return;
     navigate(`${planningHref(bookId, next)}${hash}`, { preventScrollReset: true });
@@ -168,6 +159,11 @@ export function OutlinePage() {
   useEffect(() => { publishUnsavedEntries(bookId, dirtyNumbers); }, [bookId, dirtyNumbers]);
   useEffect(() => () => publishUnsavedEntries(bookId, null), [bookId]);
 
+  // The overview: how many chapters are in each state, and the entries that can be approved now (nothing unsaved, no draft waiting).
+  const dirtySet = useMemo(() => new Set(dirtyNumbers), [dirtyNumbers]);
+  const counts = useMemo(() => outlineCounts(entries.map((entry) => entry.number), designStates, dirtySet), [entries, designStates, dirtySet]);
+  const readyNumbers = useMemo(() => designReadiness({ entries, ledger: designLedger, waiting, unsaved: dirtySet }).ready.map((row) => row.entry.number), [entries, designLedger, waiting, dirtySet]);
+
   useRegisterPageSave({
     dirty: editor.dirty || briefEditor.dirty || bibleSave?.dirty === true,
     enabled: Boolean(editor.snapshot),
@@ -200,6 +196,9 @@ export function OutlinePage() {
   const [stateFilter, setStateFilter] = useState<SynopsisStateFilter>(() => (isSynopsisStateFilter(askedState) ? askedState : "all"));
   const filtered = useMemo(() => filterEntries(entries, query).filter((entry) => matchesState(designStates.get(entry.number), stateFilter)), [entries, query, designStates, stateFilter]);
   const [start, setStart] = useState(0);
+  // The one chapter opened for editing (a row opens into its editor; the others stay closed rows) and the card of the book, which opens by itself while the book has no idea.
+  const [openNumber, setOpenNumber] = useState<number | null>(null);
+  const [bookOpen, setBookOpen] = useState<boolean | null>(null);
   const appliedState = useRef(location.key);
   useEffect(() => {
     if (appliedState.current === location.key) return;
@@ -242,11 +241,13 @@ export function OutlinePage() {
   // One status for each entry on the screen, made again only when the entries or what they are compared with change: typing in one entry
   // draws only that entry again.
   const statuses = useMemo(() => new Map(visible.map((entry) => [entry.number, entryStatus(entry, statusContext)])), [visible, statusContext]);
+  const filteredIndex = useMemo(() => new Map(filtered.map((entry, index) => [entry.number, index])), [filtered]);
   // Where the focus goes once the entry is on the screen: after an action, a jump or a link. A state, so that the page draws again for it.
   const [pendingFocus, setPendingFocus] = useState<FocusTarget | null>(null);
 
   const reveal = useCallback((number: number, field: FocusTarget["field"]) => {
     setPendingFocus({ number, field });
+    if (field === "title") setOpenNumber(number);
     const index = filterEntries(editor.snapshot?.outline.chapters ?? [], query).filter((entry) => matchesState(designStates.get(entry.number), stateFilter)).findIndex((entry) => entry.number === number);
     if (index >= 0) setStart(Math.floor(index / OUTLINE_PAGE_SIZE) * OUTLINE_PAGE_SIZE);
     else {
@@ -275,7 +276,9 @@ export function OutlinePage() {
       ? card.querySelector<HTMLElement>('[data-outline-field="title"]')
       : target.field === "entry"
         ? card
-        : card.querySelector<HTMLButtonElement>(`[data-outline-action="${target.field}"]:not(:disabled)`) ?? card;
+        : target.field === "open"
+          ? card.querySelector<HTMLElement>("[data-outline-toggle]") ?? card
+          : card.querySelector<HTMLButtonElement>(`[data-outline-action="${target.field}"]:not(:disabled)`) ?? card;
     element?.scrollIntoView?.({ block: "center" });
     element?.focus({ preventScroll: true });
   });
@@ -297,7 +300,6 @@ export function OutlinePage() {
   // The entry (or the description) «Regenerate with a prompt» is open for (B05).
   const [regenerating, setRegenerating] = useState<{ kind: "entry"; number: number } | { kind: "book" } | null>(null);
   const [converted, setConverted] = useState<ConvertedSynopsis | null>(null);
-  const [jump, setJump] = useState("");
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
@@ -376,6 +378,9 @@ export function OutlinePage() {
     if (result.ok) reveal(number, "title");
   }, [lastNumber, reveal, t]);
 
+  const openRef = useRef(openNumber);
+  openRef.current = openNumber;
+
   const handlers = useMemo<OutlineEntryHandlers>(() => ({
     onEdit: (number, patch) => editorRef.current.editEntry(number, patch),
     onSave: (number) => void editorRef.current.saveEntry(number),
@@ -387,6 +392,12 @@ export function OutlinePage() {
       else next.delete(number);
       return next;
     }),
+    onToggle: (number) => {
+      setOpenNumber((current) => (current === number ? null : number));
+      // Closing the chapter gives the focus back to its row.
+      if (openRef.current === number) setPendingFocus({ number, field: "open" });
+    },
+    onOpen: (number) => reveal(number, "title"),
     onApprove: (number) => void consolidateOne(number, "approve"),
     onReopen: (number) => void consolidateOne(number, "reopen"),
     onAssist: (kind, number) => assistRef.current?.open(kind, number),
@@ -409,7 +420,12 @@ export function OutlinePage() {
       if (index < 0 || !neighbour) return;
       const to = neighbour.number;
       void editorRef.current.act([{ kind: "move", from: number, to }], { done: t("outline.done.moved", { from: number, to }), undo: t("outline.undo.move", { from: number }), message: `Outline: move chapter ${number} to ${to}` })
-        .then((result) => { if (result.ok) reveal(to, "more"); });
+        .then((result) => {
+          if (!result.ok) return;
+          // The chapter that was open is still open where it landed.
+          if (openRef.current === number) setOpenNumber(to);
+          reveal(to, "more");
+        });
     },
   }), [bookId, reveal, consolidateOne, t]);
 
@@ -423,6 +439,7 @@ export function OutlinePage() {
     });
     setDeleting(null);
     if (result.ok) {
+      setOpenNumber(null);
       const chapters = result.next?.outline.chapters ?? [];
       const next = chapters.find((entry) => entry.number >= number) ?? chapters[chapters.length - 1];
       if (next) reveal(next.number, "entry");
@@ -442,17 +459,19 @@ export function OutlinePage() {
     if (result.ok && converted.entries[0]) reveal(converted.entries[0].number, "entry");
   };
 
-  const goTo = () => {
-    const number = Number(jump.trim());
-    if (!Number.isSafeInteger(number) || number < 1) {
-      editor.announce(t("outline.jump.empty"));
-      return;
-    }
+  // Enter on a chapter number in the search field goes to that chapter, in the whole list, and opens it.
+  const goTo = (text: string) => {
+    const number = Number(text.trim());
+    if (!Number.isSafeInteger(number) || number < 1) return;
     if (!byNumber.has(number)) {
       editor.announce(t("outline.jump.missing", { number }));
       return;
     }
-    reveal(number, "title");
+    setQuery("");
+    setStateFilter("all");
+    setStart(Math.floor(entries.findIndex((entry) => entry.number === number) / OUTLINE_PAGE_SIZE) * OUTLINE_PAGE_SIZE);
+    setOpenNumber(number);
+    setPendingFocus({ number, field: "title" });
   };
 
   // ─── The assistant of the context menu ─────────────────────────────────────
@@ -502,47 +521,51 @@ export function OutlinePage() {
   const windowed = filtered.length > OUTLINE_PAGE_SIZE;
   const rangeText = t("outline.window.range", { from: formatCount(visible[0]?.number ?? 0), to: formatCount(visible[visible.length - 1]?.number ?? 0), total: formatCount(filtered.length) });
 
+  const firstDraft = waiting.size ? Math.min(...waiting.keys()) : null;
+  const next = nextStepOf({
+    running: autopilotControl.running,
+    ...(liveActivity?.title ? { step: liveActivity.title } : {}),
+    described: Boolean(bookEntry?.body.trim()),
+    counts,
+    firstDraft,
+    ready: readyNumbers.length,
+    liveHref: autopilotLiveHref(bookId),
+    describeHref: editorialRunHref(bookId, { preset: "book-overview" }),
+    draftHref: editorialRunHref(bookId, { preset: "synopsis", mode: "create" }),
+    decideHref: (number) => studioChapterHref(bookId, number),
+    scriptingHref: scriptingHref(bookId),
+  });
+  const selectedList = [...selected].sort((left, right) => left - right);
+  const filtering = Boolean(query) || stateFilter !== "all";
+  const bookCardOpen = bookOpen ?? !bookBody.trim();
+
   return (
     <DesignUnitsContext.Provider value={sharedUnits}>
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 sm:flex-1">
           <h1 className="flex items-center gap-2 font-serif text-3xl font-semibold tracking-tight"><ListTree className="h-6 w-6 text-primary" aria-hidden="true" />{t("outline.title")}</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t("outline.intro")}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Badge variant="secondary">{t(`outline.tabs.${tab}`)}</Badge>
-            {tab === "synopsis" && snapshot && <Badge variant="outline">{t("outline.count", { count: entries.length })}</Badge>}
-            {tab === "synopsis" && <span className="font-mono">outline/</span>}
-            {tab === "synopsis" && <Link to="/app/docs/outline" className="inline-flex min-h-6 items-center gap-1 underline underline-offset-4 [@media(pointer:coarse)]:min-h-11"><CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />{t("outline.help")}</Link>}
-          </div>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t("outline.intro")} {tab === "synopsis" && <Link to="/app/docs/outline" className="inline-flex min-h-6 items-center gap-1 whitespace-nowrap underline underline-offset-4 [@media(pointer:coarse)]:min-h-11"><CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />{t("outline.help")}</Link>}</p>
           {/* The one place where the page says how an action went: always there, empty until there is something to say. */}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm empty:hidden">
             <p role="status" className="min-w-0 text-muted-foreground">{editor.announcement}</p>
             {editor.undo && <Button size="sm" variant="outline" onClick={() => void editor.undoLast()} disabled={busy} className="[@media(pointer:coarse)]:min-h-11"><Undo2 className="h-4 w-4" aria-hidden="true" />{t("outline.actions.undo")}</Button>}
           </div>
         </div>
-        {/* The actions take at most half the width, a line each when they need it, so that the introduction keeps its lines. */}
         <div className="flex flex-wrap gap-2 sm:max-w-[50%] sm:justify-end">
           <BrainstormPageButton target={brainstormTarget} />
           {(editor.dirty || briefEditor.dirty || bibleSave?.dirty || extraSaveDirty) && (
             <Button onClick={() => void triggerCurrentSave()} disabled={busy} className="[@media(pointer:coarse)]:min-h-11">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{t("outline.actions.saveAll")}
+              {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{t("outline.actions.saveAll")}
             </Button>
           )}
           {tab === "synopsis" && snapshot && entries.length > 0 && <Button variant="outline" onClick={() => void addAtEnd()} disabled={busy} className="[@media(pointer:coarse)]:min-h-11"><Plus className="h-4 w-4" aria-hidden="true" />{t("outline.actions.add")}</Button>}
         </div>
       </header>
 
-      <div className="flex flex-col gap-5">
-        <OutlineWorkflowNotice
-          tab={tab}
-          bookId={bookId}
-          running={autopilotControl.running}
-          step={liveActivity?.title}
-          described={Boolean(bookEntry?.body.trim())}
-          planned={entries.length > 0}
-        />
-        {tab === "synopsis" && <section data-planning-view="synopsis" className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
+        <OutlineWorkflowNotice tab={tab} bookId={bookId} running={autopilotControl.running} step={liveActivity?.title} />
+        {tab === "synopsis" && <section data-planning-view="synopsis" className="flex flex-col gap-4">
           {editor.changedElsewhere && <FileChangedNotice message={t("outline.changedElsewhere")} reloadLabel={t("outline.reload")} onReload={() => void editor.reload()} />}
           {editor.failure && <Alert variant="destructive"><AlertDescription><span className="font-medium">{t("outline.saveFailed")}</span> {editor.failure}</AlertDescription></Alert>}
           {briefEditor.changedElsewhere && <FileChangedNotice message={t("outline.brief.changedElsewhere")} reloadLabel={t("outline.brief.reload")} onReload={() => { setBriefFailure(null); void briefEditor.reload(); }} />}
@@ -554,9 +577,18 @@ export function OutlinePage() {
           )}
 
           {!snapshot ? (
-            (editor.loading || structureLoading || !source) && !editor.loadFailed ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("outline.loading")}</p> : null
+            (editor.loading || structureLoading || !source) && !editor.loadFailed ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("outline.loading")}</p> : null
           ) : (
             <>
+              <OutlineOverview
+                counts={counts}
+                filter={stateFilter}
+                onFilter={(value) => { setStateFilter(value); setStart(0); }}
+                next={next}
+                busy={busy || consolidating}
+                onApproveReady={() => setBatch({ action: "approve", numbers: readyNumbers })}
+              />
+
               {changes && changes.rows.length > 0 && (
                 <OutlineChanges
                   view={changes}
@@ -564,7 +596,7 @@ export function OutlinePage() {
                   outlineEmpty={entries.length === 0}
                   busy={busy}
                   hasEntry={(number) => byNumber.has(number)}
-                  onReveal={(number) => reveal(number, "entry")}
+                  onReveal={(number) => reveal(number, "open")}
                   onMarkReviewed={() => void editor.markReviewed()}
                   onApply={outlineApply.decidable > 0 && !outlineApply.campaign && !outlineApply.otherCampaign ? () => outlineApply.setOpen(true) : undefined}
                   heldBy={outlineApply.decidable > 0 ? outlineApply.otherCampaign : null}
@@ -579,15 +611,17 @@ export function OutlinePage() {
                 dirty={editor.bookDirty || briefEditor.dirty}
                 busy={busy}
                 ideaRef={descriptionRef}
+                open={bookCardOpen}
+                onOpenChange={setBookOpen}
                 onTitle={(title) => editor.editBook({ title })}
                 onIdea={(body) => editor.editBook({ body })}
                 onBrief={briefEditor.edit}
                 onOpenBible={() => showTab("bible")}
                 onSave={() => void saveBook()}
                 onRegenerate={() => setRegenerating({ kind: "book" })}
-              />
-
-              <UnitInstructionsPanel units={units} label={t("environments.instructions.bookUnit")} title={t("environments.instructions.bookTitle")} target={{ level: "design" }} own={{ scopes: ["book", "synopsis"] }} />
+              >
+                <UnitInstructionsPanel units={units} label={t("environments.instructions.bookUnit")} title={t("environments.instructions.bookTitle")} target={{ level: "design" }} own={{ scopes: ["book", "synopsis"] }} />
+              </OutlineBookSection>
 
               {entries.length === 0 ? (
                 <section aria-labelledby="outline-empty-title" className="space-y-3 rounded-2xl border border-dashed border-layer p-5 sm:p-6">
@@ -600,89 +634,85 @@ export function OutlinePage() {
                   </div>
                 </section>
               ) : (
-                <>
-                  {/* The primary way to approve: every entry ready, in one confirmed batch; the selection below is for choosing them one by one. */}
-                  <ConsolidateDesignCard book={book} branch={branch} source={source} {...(structure?.language ? { language: structure.language } : {})} context="synopsis" />
-                  <section aria-labelledby="outline-chapters-title" className="space-y-3">
-                    <h2 id="outline-chapters-title" className="sr-only">{t("outline.count", { count: entries.length })}</h2>
-                    <div role="search" aria-label={t("outline.find.label")} className="flex flex-wrap items-end gap-3 rounded-2xl border border-layer bg-card p-3 shadow-sm">
-                      <div className="min-w-[12rem] flex-1 space-y-1">
-                        <Label htmlFor="outline-filter" className="text-xs">{t("outline.filter.label")}</Label>
-                        <div className="relative">
-                          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                          <Input id="outline-filter" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setStart(0); }} className="h-9 pl-8 [@media(pointer:coarse)]:h-11" aria-describedby={query ? "outline-filter-results" : undefined} />
-                        </div>
+                <section aria-labelledby="outline-chapters-title" className="space-y-3">
+                  <h2 id="outline-chapters-title" className="sr-only">{t("outline.chapters")}</h2>
+                  <div role="search" aria-label={t("outline.find.label")} className="flex flex-wrap items-end gap-x-3 gap-y-2">
+                    <div className="min-w-[12rem] flex-1 space-y-1">
+                      <Label htmlFor="outline-filter" className="text-xs">{t("outline.filter.label")}</Label>
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground [@media(pointer:coarse)]:top-3.5" aria-hidden="true" />
+                        <Input
+                          id="outline-filter"
+                          type="search"
+                          value={query}
+                          onChange={(event) => { setQuery(event.target.value); setStart(0); }}
+                          onKeyDown={(event) => { if (event.key === "Enter" && /^\d+$/.test(query.trim())) { event.preventDefault(); goTo(query); } }}
+                          className="h-9 pl-8 [@media(pointer:coarse)]:h-11"
+                          aria-describedby="outline-filter-hint"
+                        />
                       </div>
-                      <div className="space-y-1">
-                        <Label htmlFor="outline-state-filter" className="block text-xs">{t("environments.consolidation.filterLabel")}</Label>
-                        <select id="outline-state-filter" value={stateFilter} onChange={(event) => { setStateFilter(event.target.value as SynopsisStateFilter); setStart(0); }} className="h-9 rounded-md border border-field bg-background px-2 text-sm [@media(pointer:coarse)]:h-11">
-                          {SYNOPSIS_STATE_FILTERS.map((value) => <option key={value} value={value}>{t(`environments.consolidation.filter.${value}`)}</option>)}
-                        </select>
-                      </div>
-                      <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); goTo(); }}>
-                        <div className="space-y-1">
-                          <Label htmlFor="outline-jump" className="text-xs">{t("outline.jump.label")}</Label>
-                          <Input id="outline-jump" inputMode="numeric" pattern="[0-9]*" value={jump} onChange={(event) => setJump(event.target.value.replace(/[^\d]/g, ""))} className="h-9 w-24 [@media(pointer:coarse)]:h-11" />
-                        </div>
-                        <Button type="submit" variant="outline" size="sm" className="h-9 [@media(pointer:coarse)]:h-11">{t("outline.jump.button")}</Button>
-                      </form>
-                      {query && (
-                        <p id="outline-filter-results" className="flex w-full items-center gap-2 text-xs text-muted-foreground">
-                          {filtered.length ? t("outline.filter.results", { count: filtered.length }) : t("outline.filter.none")}
-                          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 [@media(pointer:coarse)]:h-11" onClick={() => { setQuery(""); setStart(0); }}><X className="h-3.5 w-3.5" aria-hidden="true" />{t("outline.filter.clear")}</Button>
-                        </p>
-                      )}
                     </div>
-                    <SelectionBar
+                    <Button type="button" variant="outline" size="sm" className="h-9 [@media(pointer:coarse)]:h-11" onClick={() => setSelected(new Set(visible.map((entry) => entry.number)))} disabled={busy || consolidating || !visible.length}>{t("environments.consolidation.selectShown")}</Button>
+                    <p id="outline-filter-hint" className="w-full text-xs text-muted-foreground">
+                      {filtering ? <>{filtered.length ? t("outline.filter.results", { count: filtered.length }) : t("outline.filter.none")} <Button type="button" variant="ghost" size="sm" className="h-7 px-2 [@media(pointer:coarse)]:h-11" onClick={() => { setQuery(""); setStateFilter("all"); setStart(0); }}><X className="h-3.5 w-3.5" aria-hidden="true" />{t("outline.filter.clear")}</Button></> : t("outline.filter.hint")}
+                    </p>
+                  </div>
+                  {selected.size > 0 && (
+                    <OutlineSelectionBar
                       selected={selected.size}
-                      shown={visible.length}
                       busy={busy || consolidating}
-                      onSelectShown={() => setSelected(new Set(visible.map((entry) => entry.number)))}
                       onClear={() => setSelected(new Set())}
-                      onApprove={() => setBatch({ action: "approve", numbers: [...selected].sort((left, right) => left - right) })}
-                      onReopen={() => setBatch({ action: "reopen", numbers: [...selected].sort((left, right) => left - right) })}
-                      {...(selected.size ? { autopilotHref: `${autopilotSettingsHref(bookId)}?units=${[...selected].sort((left, right) => left - right).join(",")}&phases=design#autopilot-selective` } : {})}
+                      onApprove={() => setBatch({ action: "approve", numbers: selectedList })}
+                      onReopen={() => setBatch({ action: "reopen", numbers: selectedList })}
+                      autopilotHref={`${autopilotSettingsHref(bookId)}?units=${selectedList.join(",")}&phases=design#autopilot-selective`}
                     />
-                    {units.unreadableLedgers.design && <Alert variant="destructive"><AlertDescription>{t("environments.consolidation.unreadable", { level: "design", problem: units.unreadableLedgers.design })}</AlertDescription></Alert>}
-                    {consolidationError && <Alert variant="destructive"><AlertDescription>{consolidationError}</AlertDescription></Alert>}
-                    {consolidationResults && <ConsolidationOutcomes ref={resultsRef} rows={consolidationResults} {...(structure?.language ? { language: structure.language } : {})} className="rounded-2xl bg-card shadow-sm" />}
-                    {stateFilter !== "all" && filtered.length === 0 && <p className="text-sm text-muted-foreground">{t("environments.consolidation.filterNone")}</p>}
-                    {gaps.length > 0 && !query && <p className="text-xs text-muted-foreground">{t("outline.gaps", { ranges: gapText })}</p>}
-                    {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
-                    <ol className="space-y-3">
-                      {visible.map((entry) => {
-                        const draft = drafts.get(entry.number);
-                        const dirty = draftChanged(draft, entry);
-                        return (
-                          <li key={entry.path}>
-                            <OutlineEntryCard
-                              bookId={bookId}
-                              entry={entry}
-                              draft={draft}
-                              dirty={dirty}
-                              status={statuses.get(entry.number)!}
-                              change={changeLabels.get(entry.number)}
-                              ghostwriters={ghostwriters}
-                              first={entries[0]?.number === entry.number}
-                              last={entries[entries.length - 1]?.number === entry.number}
-                              busy={busy || consolidating}
-                              renderBody={renderBody}
-                              consolidation={designStates.get(entry.number)}
-                              approvalBlocked={waiting.has(entry.number) ? "drafts" : dirty ? "unsaved" : undefined}
-                              draftsHref={studioChapterHref(bookId, entry.number)}
-                              draftCount={waiting.get(entry.number)}
-                              notice={entryNotices.get(entry.number)}
-                              selected={selected.has(entry.number)}
-                              renderInstructions={renderInstructions}
-                              {...handlers}
-                            />
-                          </li>
-                        );
-                      })}
-                    </ol>
-                    {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
-                  </section>
-                </>
+                  )}
+                  {units.unreadableLedgers.design && <Alert variant="destructive"><AlertDescription>{t("environments.consolidation.unreadable", { level: "design", problem: units.unreadableLedgers.design })}</AlertDescription></Alert>}
+                  {consolidationError && <Alert variant="destructive"><AlertDescription>{consolidationError}</AlertDescription></Alert>}
+                  {consolidationResults && <ConsolidationOutcomes ref={resultsRef} rows={consolidationResults} {...(structure?.language ? { language: structure.language } : {})} className="rounded-2xl bg-card shadow-sm" />}
+                  {stateFilter !== "all" && filtered.length === 0 && <p className="text-sm text-muted-foreground">{t("environments.consolidation.filterNone")}</p>}
+                  {gaps.length > 0 && !query && <p className="text-xs text-muted-foreground">{t("outline.gaps", { ranges: gapText })}</p>}
+                  {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
+                  <ol className="space-y-2">
+                    {visible.map((entry) => {
+                      const draft = drafts.get(entry.number);
+                      const dirty = draftChanged(draft, entry);
+                      const state = designStates.get(entry.number);
+                      const index = filteredIndex.get(entry.number) ?? 0;
+                      return (
+                        <li key={entry.path}>
+                          <OutlineEntryRow
+                            bookId={bookId}
+                            entry={entry}
+                            draft={draft}
+                            dirty={dirty}
+                            status={statuses.get(entry.number)!}
+                            chip={entryChip({ entry, dirty, state })}
+                            expanded={openNumber === entry.number}
+                            change={changeLabels.get(entry.number)}
+                            ghostwriters={ghostwriters}
+                            first={entries[0]?.number === entry.number}
+                            last={entries[entries.length - 1]?.number === entry.number}
+                            previous={filtered[index - 1]?.number ?? null}
+                            next={filtered[index + 1]?.number ?? null}
+                            busy={busy || consolidating}
+                            renderBody={renderBody}
+                            consolidation={state}
+                            approvalBlocked={waiting.has(entry.number) ? "drafts" : dirty ? "unsaved" : undefined}
+                            draftsHref={studioChapterHref(bookId, entry.number)}
+                            draftCount={waiting.get(entry.number)}
+                            notice={entryNotices.get(entry.number)}
+                            selected={selected.has(entry.number)}
+                            renderInstructions={renderInstructions}
+                            {...handlers}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {windowed && <WindowNav label={t("outline.window.label")} range={rangeText} first={first} total={filtered.length} onMove={setStart} />}
+                  <p className="text-xs text-muted-foreground">{t("outline.savingHint")}</p>
+                </section>
               )}
             </>
           )}
@@ -813,44 +843,6 @@ export function OutlinePage() {
   );
 }
 
-/**
- * The entries chosen by hand (§5.2): the chapters shown, or one by one with their boxes; approved or reopened together, each batch confirmed first, then
- * listed with what happened to each. While nothing is chosen, the bar says how to choose instead of offering actions that would do nothing.
- */
-function SelectionBar({ selected, shown, busy, onSelectShown, onClear, onApprove, onReopen, autopilotHref }: {
-  selected: number;
-  /** The entries on the screen, which «Select the entries shown» takes. */
-  shown: number;
-  busy: boolean;
-  onSelectShown: () => void;
-  onClear: () => void;
-  onApprove: () => void;
-  onReopen: () => void;
-  /** «Work on chosen units» of the autopilot, with the selection (B04): its address, absent with nothing selected. */
-  autopilotHref?: string;
-}) {
-  const { t } = useTranslation();
-  const coarse = "[@media(pointer:coarse)]:min-h-11";
-  return (
-    <div role="group" aria-label={t("environments.consolidation.barLabel")} data-outline-selection={selected} className="flex flex-wrap items-center gap-2 rounded-2xl border border-layer bg-card p-3 shadow-sm">
-      <Button type="button" size="sm" variant="ghost" className={coarse} onClick={onSelectShown} disabled={busy || !shown}>{t("environments.consolidation.selectShown")}</Button>
-      {selected > 0 ? (
-        <>
-          <span className="text-xs font-medium" aria-live="polite">{t("environments.consolidation.selection", { count: selected })}</span>
-          <Button type="button" size="sm" variant="ghost" className={coarse} onClick={onClear} disabled={busy}><X className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.clear")}</Button>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-            <Button type="button" size="sm" className={coarse} onClick={onApprove} disabled={busy} data-outline-selection-action="approve"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.approveSelected")}</Button>
-            <Button type="button" size="sm" variant="outline" className={coarse} onClick={onReopen} disabled={busy} data-outline-selection-action="reopen"><RotateCcw className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.reopenSelected")}</Button>
-            {autopilotHref && <Button asChild size="sm" variant="outline" className={coarse}><Link to={autopilotHref} data-outline-action="autopilot-selection"><Rocket className="h-4 w-4" aria-hidden="true" />{t("environments.consolidation.autopilotSelected")}</Link></Button>}
-          </div>
-        </>
-      ) : (
-        <p className="min-w-[12rem] flex-1 text-xs text-muted-foreground" data-outline-selection-hint="">{t("environments.consolidation.selectFirst")}</p>
-      )}
-    </div>
-  );
-}
-
 /** Previous and next page of entries, with where the window is. */
 function WindowNav({ label, range, first, total, onMove }: { label: string; range: string; first: number; total: number; onMove: (start: number) => void }) {
   const { t } = useTranslation();
@@ -872,55 +864,21 @@ function TabLoading() {
 }
 
 /**
- * The next step the Synopsis calls to while the autopilot does not run: the editorial run the book needs first, opened in the Studio's launcher (its description,
- * then a first draft of its Synopsis), or the Studio once both are there.
+ * What the other views of Planning are for and how they work with the autopilot: following the autopilot while it writes; on the Studio, what it is for with the way to the
+ * autopilot's page. The Synopsis says its own next step in its overview, and the Bible, the network and the memory in their own introductions.
  */
-type PlanningCall = "book-overview" | "synopsis" | "studio";
-
-function planningCallOf(input: { described: boolean; planned: boolean }): PlanningCall {
-  return !input.described ? "book-overview" : !input.planned ? "synopsis" : "studio";
-}
-
-/**
- * What the views of Planning are for and how they work with the autopilot, with the one next step: following the autopilot while it writes; on the Synopsis, the
- * call of `planningCallOf`; on the other views, the autopilot's page.
- */
-function OutlineWorkflowNotice({ tab, bookId, running, step, described, planned }: {
-  tab: PlanningView;
-  bookId: string;
-  running: boolean;
-  step?: string;
-  /** The book has a saved description (`outline/book.md`): what an editorial run of the book reads. */
-  described: boolean;
-  /** The Synopsis has at least one entry. */
-  planned: boolean;
-}) {
+function OutlineWorkflowNotice({ tab, bookId, running, step }: { tab: PlanningView; bookId: string; running: boolean; step?: string }) {
   const { t } = useTranslation();
-  // The Bible, the network and the memory say what they are in their own introduction: there the notice is only the way to follow the autopilot while it writes.
-  if (!running && (tab === "bible" || tab === "network" || tab === "memory")) return null;
-  const call = running || tab !== "synopsis" ? null : planningCallOf({ described, planned });
-  // The texts of a call that asks for a run say why it is the next step; the Studio's are the Synopsis' own.
-  const asks = call === "book-overview" ? "describe" : call === "synopsis" ? "draft" : null;
-  const href = call === "book-overview"
-    ? editorialRunHref(bookId, { preset: "book-overview" })
-    : call === "synopsis"
-      ? editorialRunHref(bookId, { preset: "synopsis", mode: "create" })
-      : call === "studio" ? planningHref(bookId, "studio") : autopilotLiveHref(bookId);
+  if (tab === "synopsis" || (!running && (tab === "bible" || tab === "network" || tab === "memory"))) return null;
   return (
     <section data-outline-workflow={running ? "writing" : "idle"} aria-label={t("outline.workflow.label")} className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
       <Compass className="hidden h-5 w-5 shrink-0 text-primary sm:block" aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-1">
-        <h2 className="text-sm font-semibold">
-          {running ? t("outline.workflow.writingTitle") : asks ? t(`outline.workflow.${asks}Title`) : t(`outline.workflow.${tab}Title`)}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {running
-            ? t("outline.workflow.writingBody", { step: step || t("outline.workflow.writingFallback") })
-            : asks ? t(`outline.workflow.${asks}Body`) : t(`outline.workflow.${tab}Body`)}
-        </p>
+        <h2 className="text-sm font-semibold">{running ? t("outline.workflow.writingTitle") : t(`outline.workflow.${tab}Title`)}</h2>
+        <p className="text-sm text-muted-foreground">{running ? t("outline.workflow.writingBody", { step: step || t("outline.workflow.writingFallback") }) : t(`outline.workflow.${tab}Body`)}</p>
       </div>
-      <Button asChild size="sm" variant="outline" className="shrink-0">
-        <Link to={href} data-planning-call={call ?? undefined}>{t(running ? "outline.workflow.followWriting" : asks ? `outline.workflow.${asks}` : call === "studio" ? "outline.workflow.openStudio" : "outline.workflow.openLive")}</Link>
+      <Button asChild size="sm" variant="outline" className="shrink-0 [@media(pointer:coarse)]:min-h-11">
+        <Link to={autopilotLiveHref(bookId)}>{t(running ? "outline.workflow.followWriting" : "outline.workflow.openLive")}</Link>
       </Button>
     </section>
   );

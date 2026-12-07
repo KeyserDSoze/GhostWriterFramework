@@ -6,7 +6,7 @@ import { lockedDecisions, openQuestions, type AutopilotState, type OutlineChapte
 import "@/i18n/design";
 import "@/i18n/bibleStudio";
 import { Button } from "@/components/ui/button";
-import { StudioDisclosure } from "@/components/outline/studio/StudioDisclosure";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { StudioOverview } from "@/components/outline/studio/StudioOverview";
 import { useBibleFiles } from "@/components/outline/bible/useBibleFiles";
 import { useAutopilotRefresh, useBookAutopilotView } from "@/autopilot/hooks";
@@ -154,25 +154,25 @@ export function StudioTab({ book, branch, structure, source, state: fileState, e
 
       <div role="group" aria-label={t("design.studio.tools.label")} data-studio-tools="" className="flex flex-col gap-2">
         {/* Alternatives explored beside the book (sandboxes): edited, worked on in rounds, compared, promoted only by choice. */}
-        <StudioDisclosure id="studio-alternatives" icon={GitBranchPlus} title={t("design.studio.tools.alternatives.title")} summary={t("design.studio.tools.alternatives.summary")}>
+        <Disclosure followHash id="studio-alternatives" icon={GitBranchPlus} title={t("design.studio.tools.alternatives.title")} summary={t("design.studio.tools.alternatives.summary")}>
           <Suspense fallback={null}>
             <AlternativesSection book={book} branch={branch} language={structure?.language} refreshKey={key} onChanged={() => { studioChanged(); void refresh(); }} />
           </Suspense>
-        </StudioDisclosure>
+        </Disclosure>
 
         {/* The related changes applied together (ChangeSets), each undoable while nothing changed since; the run one came from opens among the runs above. */}
-        <StudioDisclosure id="studio-changes" icon={FileDiff} title={t("design.studio.tools.changes.title")} summary={t("design.studio.tools.changes.summary")}>
+        <Disclosure followHash id="studio-changes" icon={FileDiff} title={t("design.studio.tools.changes.title")} summary={t("design.studio.tools.changes.summary")}>
           <Suspense fallback={null}>
             <ChangeSetsPanel book={book} branch={branch} refreshKey={key} language={structure?.language} onOpenRun={(runId) => navigate(editorialRunDetailHref(book.id, runId))} />
           </Suspense>
-        </StudioDisclosure>
+        </Disclosure>
 
-        <StudioDisclosure id="studio-versions" icon={History} title={t("design.studio.tools.versions.title")} summary={t("design.studio.tools.versions.summary")}>
+        <Disclosure followHash id="studio-versions" icon={History} title={t("design.studio.tools.versions.title")} summary={t("design.studio.tools.versions.summary")}>
           <Suspense fallback={null}><DesignHistory source={source} refresh={refresh} refreshKey={key} language={structure?.language} onChanged={studioChanged} /></Suspense>
-        </StudioDisclosure>
+        </Disclosure>
 
         {agreed && (
-          <StudioDisclosure
+          <Disclosure followHash
             id="studio-agreed"
             icon={Scale}
             title={t("bibleStudio.studio.title")}
@@ -188,7 +188,7 @@ export function StudioTab({ book, branch, structure, source, state: fileState, e
             <div className="rounded-2xl border border-layer bg-card p-4 shadow-sm">
               <Button type="button" size="sm" variant="outline" className="h-auto min-h-11 whitespace-normal [@media(pointer:fine)]:min-h-9" onClick={() => onShowTab("bible")}><BookMarked className="h-4 w-4" aria-hidden="true" />{t("bibleStudio.studio.open")}</Button>
             </div>
-          </StudioDisclosure>
+          </Disclosure>
         )}
       </div>
     </div>

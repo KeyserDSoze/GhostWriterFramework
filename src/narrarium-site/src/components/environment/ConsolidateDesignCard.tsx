@@ -24,14 +24,14 @@ export interface ConsolidateDesignCardProps {
   source: OutlineSource | null;
   /** The language of the book: the titles of the entries are written in it. */
   language?: string;
-  /** Where the card is shown: the Studio and Scripting link to the Synopsis, which the Synopsis does not need. */
-  context: "studio" | "scripting" | "synopsis";
+  /** Where the card is shown: the Studio and Scripting, which link to the Synopsis (the Synopsis has its own overview). */
+  context: "studio" | "scripting";
   /** Told after a batch was approved (the host reads its own files again). */
   onDone?: () => void;
 }
 
 /**
- * «Approve the Synopsis entries» (mandate 2 §5.2), wherever the author needs it — in the Synopsis, in the Studio, on the hub of Scripting: what approving an
+ * «Approve the Synopsis entries» (mandate 2 §5.2), wherever the author needs it — in the Studio, on the hub of Scripting: what approving an
  * entry means (it is consolidated: the base of its Scripts and prose, read-only until reopened), how many entries are consolidated, which ones are ready to
  * approve and what holds the others (a draft of the Synopsis that waits for a choice in the Studio, unsaved changes, an empty entry, a file that cannot be
  * read). «Approve the N ready entries» asks first, with the entries listed, then approves them in one commit (the engine's `consolidateUnits`) and says
@@ -40,7 +40,7 @@ export interface ConsolidateDesignCardProps {
 export function ConsolidateDesignCard({ book, branch, source, language, context, onDone }: ConsolidateDesignCardProps) {
   const { t } = useTranslation();
   const id = useId();
-  // Inside the Planning page the card uses what the page reads (one reading of a long Synopsis); elsewhere it reads the Synopsis itself.
+  // Inside the Planning page (the Studio) the card uses what the page reads (one reading of a long Synopsis); elsewhere it reads the Synopsis itself.
   const shared = useContext(DesignUnitsContext);
   const refreshKey = useBookRefreshKey(book.id);
   const own = useBookUnits(shared ? null : source, { outline: true, drafts: true, refreshKey: `${branch}|${refreshKey}` });
@@ -180,11 +180,9 @@ export function ConsolidateDesignCard({ book, branch, source, language, context,
                   {busy ? t("environments.approval.approving") : t("environments.approval.approve", { count: ready.length })}
                 </Button>
               )}
-              {context !== "synopsis" && (
-                <Link to={synopsisStateHref(book.id, "toApprove")} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11" data-design-approval-synopsis="">
-                  <ListTree className="h-4 w-4" aria-hidden="true" />{t("environments.approval.openSynopsis")}
-                </Link>
-              )}
+              <Link to={synopsisStateHref(book.id, "toApprove")} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11" data-design-approval-synopsis="">
+                <ListTree className="h-4 w-4" aria-hidden="true" />{t("environments.approval.openSynopsis")}
+              </Link>
             </div>
           )}
           {units.unreadableLedgers.design && <p id={`${id}-unreadable`} role="alert" className="text-sm text-destructive">{t("environments.consolidation.unreadable", { level: "design", problem: units.unreadableLedgers.design })}</p>}

@@ -121,18 +121,18 @@ describe("the Studio, in the order the author works in it", () => {
     expect(document.querySelectorAll("[data-brainstorm-open]")).toHaveLength(1);
     expect(studio.querySelector("[data-brainstorm-open]")).toBeNull();
     // The tools: closed, each saying what it holds, and not read until opened.
-    const parts = [...tools.querySelectorAll<HTMLDetailsElement>(":scope > details")];
+    const parts = [...tools.querySelectorAll<HTMLElement>(":scope > div[id]")];
     expect(parts.map((part) => part.id)).toEqual(expect.arrayContaining(["studio-alternatives", "studio-changes", "studio-versions"]));
     for (const part of parts) {
-      expect(part.open).toBe(false);
-      expect(part.querySelector("summary")?.textContent?.trim()).not.toBe("");
+      const toggle = part.querySelector("button[aria-expanded]")!;
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(toggle).toHaveAttribute("aria-controls", `${part.id}-panel`);
+      expect(toggle.textContent?.trim()).not.toBe("");
     }
-    expect(tools.querySelector("#studio-alternatives summary")).toHaveTextContent(t("design.studio.tools.alternatives.summary"));
-    expect(tools.querySelector("#studio-changes summary")).toHaveTextContent(t("design.studio.tools.changes.title"));
+    expect(tools.querySelector("#studio-alternatives button[aria-expanded]")).toHaveTextContent(t("design.studio.tools.alternatives.summary"));
+    expect(tools.querySelector("#studio-changes button[aria-expanded]")).toHaveTextContent(t("design.studio.tools.changes.title"));
     for (const hook of ["[data-sandbox-alternatives]", "[data-changesets]", "[data-design-history]"]) expect(tools.querySelector(hook), hook).toBeNull();
-    fireEvent.click(tools.querySelector("#studio-changes summary")!);
-    const changes = tools.querySelector<HTMLDetailsElement>("#studio-changes")!;
-    if (!changes.open) changes.open = true;
+    fireEvent.click(tools.querySelector("#studio-changes button[aria-expanded]")!);
     await waitFor(() => expect(tools.querySelector("[data-changesets]")).not.toBeNull());
   });
 
@@ -177,9 +177,11 @@ describe("the Studio, in the order the author works in it", () => {
 
   it("opens the versions of the Synopsis and the Bible when a link names them (the history of a draft does)", async () => {
     const studio = await open("/app/books/book-1/planning/studio#studio-versions");
-    const versions = studio.querySelector<HTMLDetailsElement>("#studio-versions")!;
-    await waitFor(() => expect(versions.open).toBe(true));
+    const versions = studio.querySelector<HTMLElement>("#studio-versions")!;
+    const expanded = (element: HTMLElement) => element.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded");
+    await waitFor(() => expect(expanded(versions)).toBe("true"));
+    await waitFor(() => expect(document.activeElement, "the focus goes to the button of the part a link named").toBe(versions.querySelector("button[aria-expanded]")));
     await waitFor(() => expect(versions.querySelector("[data-design-history]")).not.toBeNull());
-    expect(studio.querySelector<HTMLDetailsElement>("#studio-alternatives")!.open).toBe(false);
+    expect(expanded(studio.querySelector<HTMLElement>("#studio-alternatives")!)).toBe("false");
   });
 });

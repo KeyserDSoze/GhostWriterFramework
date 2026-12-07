@@ -41,7 +41,7 @@ const VERSION_BAR = ["versionActions.actions.keep", "versionActions.actions.use"
  */
 const LABELS: Record<string, Label[]> = {
   "three-environments": [
-    "nav.groupDesign", "nav.groupScripting", "nav.groupWriting", "nav.scriptingHub", "nav.writingHub", "nav.outline", "nav.bible", "nav.studio", "nav.network", "nav.memory", "nav.autopilotSettings", "nav.autopilotLive", "audit.title",
+    "nav.groupDesign", "nav.groupScripting", "nav.groupWriting", "nav.outline", "nav.bible", "nav.studio", "nav.network", "nav.memory", "nav.autopilotSettings", "nav.autopilotLive", "audit.title",
     ...["todo", "working", "review", "decision", "consolidated", "reopened"].map((phase) => `environments.phase.design.${phase}`),
     ...["modified", "stale", "upstreamReopened", "proposal"].map((flag) => `environments.flag.${flag}`),
     ...["approve", "approveAgain", "reopen", "selectShown", "approveSelected", "reopenSelected", "filterLabel", "filter.all", "filter.toApprove", "autopilotSelected"].map((key) => `environments.consolidation.${key}`),
@@ -55,7 +55,7 @@ const LABELS: Record<string, Label[]> = {
     ["selectiveRun.start", { count: "N" }],
   ],
   "scene-scripts": [
-    "nav.groupScripting", "nav.scriptingHub",
+    "nav.groupScripting",
     "scripting.synopsis.title", "scripting.synopsis.show", "scripting.synopsis.open", "scripting.synopsis.approve", "scripting.page.expandAll", "scripting.page.writing",
     ...["show", "editHere", "openWorkspace", "generate", "regenerate", "approve", "reopen", "save", "prose.none", "prose.written", "prose.stale"].map((key) => `scripting.scene.${key}`),
     "scripting.proposals.title", "scripting.proposals.compare",
@@ -72,7 +72,7 @@ const LABELS: Record<string, Label[]> = {
     "writing.chapter.draftFromScript", "writing.chapter.fromScript",
   ],
   "writing-workflow": [
-    "nav.groupWriting", "nav.writingHub", "feedbackRewrite.generate",
+    "nav.groupWriting", "feedbackRewrite.generate",
     ...["draft", "final", "proposals", "editDraft", "openScene", "compare", "script.approved", "script.suggestion", "fromDraft", "draftFromScript", "fromScript", "chapterProposals", "consolidate", "reconsolidate", "reopen"].map((key) => `writing.chapter.${key}`),
     "writing.hub.open", "writing.hub.design", "writing.hub.scripting", "writing.dialog.ghostwriter", "writing.dialog.prompt", "writing.dialog.generate", "writing.dialog.stop",
     "writing.maintenance.title", "writing.maintenance.refresh", "writing.maintenance.stop",
@@ -90,7 +90,7 @@ const LABELS: Record<string, Label[]> = {
     "editorialRuns.run.details", "selectiveRun.tab", "routing.task.merge", "settingsSection.aiRouterTitle",
   ],
   "provocateurs-guardians": [
-    "routing.task.provocateurs", "routing.task.guardians", "nav.groupProfiles", "wildcardsMenu.ideas", "wildcardsMenu.selection", "routing.task.wildcards", "nav.autopilotSettings", "settingsSection.aiRouterTitle",
+    "routing.task.provocateurs", "routing.task.guardians", "nav.team", "wildcardsMenu.ideas", "wildcardsMenu.selection", "routing.task.wildcards", "nav.autopilotSettings", "settingsSection.aiRouterTitle",
     "team.source.builtin", "team.source.account", "team.source.book", "team.filters.label", "team.filters.all", "team.filters.on", "team.filters.mine",
     ...["name", "mandate", "temperament", "canonRespect", "outputFormat", "domain", "secrets", "workflows", "prompt"].map((field) => `team.fields.${field}`),
     "team.route.label", "team.route.open", "team.scope.label", "team.scope.book", "team.scope.account", "team.reset", "team.provocateur.new", "team.guardian.new", "team.duplicate", "team.export", "team.import", "team.copyToBook", "team.copyToAccount",
@@ -101,7 +101,7 @@ const LABELS: Record<string, Label[]> = {
     "autopilot.config.tabs.review", "autopilot.review.wildcards.title", "autopilot.review.wildcards.plateau.label",
   ],
   "deep-research": [
-    "nav.researchers", "research.title", "nav.groupTools", "nav.groupProfiles", "settings.title", "settingsSection.deepSearchTitle", "settingsSection.aiIntegrationsTitle", "routing.task.deep-research",
+    "nav.researchers", "research.title", "nav.groupMaterials", "nav.team", "settings.title", "settingsSection.deepSearchTitle", "settingsSection.aiIntegrationsTitle", "routing.task.deep-research",
     "researchers.modes.deep", "researchers.modes.ai-only", "researchers.modes.internal", "researchers.layer.label", "researchers.layer.book", "researchers.layer.account",
     ...["identity", "modes", "sources", "book", "limits", "prompts"].map((section) => `researchers.sections.${section}`),
     ...["modes", "defaultMode", "intents", "providers", "fetchPages", "internalSources", "secrets", "secretsNever", "secretsAuthor", "limits", "capability", "approval", "approvalNever", "approvalAlways"].map((field) => `researchers.fields.${field}`),
@@ -127,7 +127,7 @@ const LABELS: Record<string, Label[]> = {
   ],
   outline: [
     "nav.groupDesign", "environments.consolidation.approve", "environments.consolidation.approveAgain", "environments.consolidation.selectShown", "environments.consolidation.approveSelected", "environments.consolidation.reopenSelected",
-    "environments.consolidation.filterLabel", "environments.consolidation.filter.toApprove", "environments.consolidation.autopilotSelected", "environments.approval.title", ["environments.approval.approve_other", { count: "N" }], "environments.regenerate.action", "outline.book.regenerate", "outline.entry.moreLabel", "selectiveRun.tab",
+    "outline.facet.toApprove", "environments.consolidation.autopilotSelected", "environments.approval.title", ["environments.approval.approve_other", { count: "N" }], "environments.regenerate.action", "outline.book.regenerate", "selectiveRun.tab",
     "versionActions.actions.readers", "versionActions.actions.regenerate", "versionActions.actions.merge",
   ],
   autopilot: [

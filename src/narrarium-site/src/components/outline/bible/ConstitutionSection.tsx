@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { BadgeCheck, Ban, FileText, Lightbulb, Loader2, Lock, LockOpen, PenLine, Plus, RefreshCcw, Save, Trash2, UserRound, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Ban, ChevronDown, FileText, Lightbulb, Loader2, Lock, LockOpen, PenLine, Plus, RefreshCcw, Save, Trash2, UserRound, type LucideIcon } from "lucide-react";
 import { BIBLE_VISION_FILE, BookConflictError, VISION_ITEMS_MAX, VISION_TEXT_MAX_CHARS, type VisionItem, type VisionItemStatus, type VisionSection } from "narrarium-engine";
 import "@/i18n/constitution";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -231,13 +231,13 @@ export function ConstitutionSection({ source, refreshKey, language, onSaved }: C
     if (failed) {
       return (
         <div data-constitution="failed">
-          <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3">{t("constitution.readFailed")}<Button type="button" size="sm" variant="outline" onClick={() => void reload()}>{t("constitution.retry")}</Button></AlertDescription></Alert>
+          <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3">{t("constitution.readFailed")}<Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" variant="outline" onClick={() => void reload()}>{t("constitution.retry")}</Button></AlertDescription></Alert>
         </div>
       );
     }
     return (
       <div data-constitution="loading">
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("constitution.loading")}</p>
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("constitution.loading")}</p>
       </div>
     );
   }
@@ -249,7 +249,7 @@ export function ConstitutionSection({ source, refreshKey, language, onSaved }: C
   return (
     <div ref={rootRef} data-constitution={readable ? "ready" : "unreadable"} className="space-y-4">
       <p className="max-w-3xl text-sm text-muted-foreground">{t("constitution.intro")}</p>
-      {failed && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3">{t("constitution.readFailed")}<Button type="button" size="sm" variant="outline" onClick={() => void reload()}>{t("constitution.retry")}</Button></AlertDescription></Alert>}
+      {failed && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3">{t("constitution.readFailed")}<Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" variant="outline" onClick={() => void reload()}>{t("constitution.retry")}</Button></AlertDescription></Alert>}
       {!readable ? (
         <Alert variant="destructive" data-constitution-unreadable="">
           <AlertDescription className="space-y-2">
@@ -259,7 +259,7 @@ export function ConstitutionSection({ source, refreshKey, language, onSaved }: C
               <p className="text-xs font-medium">{t("constitution.unreadable.problems")}</p>
               <ul className="list-disc pl-5 text-sm [overflow-wrap:anywhere]">{model.vision.problems.map((problem, index) => <li key={index}>{problem}</li>)}</ul>
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={() => void reload()}><RefreshCcw className="h-4 w-4" aria-hidden="true" />{t("constitution.reload")}</Button>
+            <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" variant="outline" onClick={() => void reload()}><RefreshCcw className="h-4 w-4" aria-hidden="true" />{t("constitution.reload")}</Button>
           </AlertDescription>
         </Alert>
       ) : (
@@ -268,11 +268,11 @@ export function ConstitutionSection({ source, refreshKey, language, onSaved }: C
             <p className="text-sm font-medium">{model.counts.proposals > 0 ? t("constitution.summary.proposals", { count: model.counts.proposals }) : t("constitution.summary.noProposals")}</p>
             <p className="text-sm text-muted-foreground">{t("constitution.summary.binding", { count: model.counts.binding })}</p>
             {model.counts.proposals > 0 && filter !== "proposals" && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setFilter("proposals")}><Lightbulb className="h-4 w-4" aria-hidden="true" />{t("constitution.summary.review")}</Button>
+              <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" variant="outline" onClick={() => setFilter("proposals")}><Lightbulb className="h-4 w-4" aria-hidden="true" />{t("constitution.summary.review")}</Button>
             )}
             <div className="flex items-center gap-2 sm:ml-auto">
               <Label htmlFor={`${id}-filter`} className="text-xs font-medium">{t("constitution.filter.label")}</Label>
-              <select id={`${id}-filter`} value={filter} onChange={(event) => setFilter(event.target.value as ConstitutionFilter)} className="h-9 rounded-md border border-field bg-background px-2 text-sm">
+              <select id={`${id}-filter`} value={filter} onChange={(event) => setFilter(event.target.value as ConstitutionFilter)} className="h-9 rounded-md [@media(pointer:coarse)]:h-11 border border-field bg-background px-2 text-sm">
                 {CONSTITUTION_FILTERS.map((value) => <option key={value} value={value}>{t(`constitution.filter.${value}`)}</option>)}
               </select>
             </div>
@@ -281,7 +281,7 @@ export function ConstitutionSection({ source, refreshKey, language, onSaved }: C
             <Alert variant="destructive" data-constitution-conflict="">
               <AlertDescription className="flex flex-wrap items-center gap-3">
                 <span>{t("constitution.conflict", { file: BIBLE_VISION_FILE })}</span>
-                <Button type="button" size="sm" variant="outline" onClick={reloadAfterConflict}><RefreshCcw className="h-4 w-4" aria-hidden="true" />{t("constitution.reload")}</Button>
+                <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" variant="outline" onClick={reloadAfterConflict}><RefreshCcw className="h-4 w-4" aria-hidden="true" />{t("constitution.reload")}</Button>
               </AlertDescription>
             </Alert>
           )}
@@ -351,7 +351,7 @@ export function ConstitutionSection({ source, refreshKey, language, onSaved }: C
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" disabled={busy} onClick={() => setRemoving(null)}>{t("constitution.remove.cancel")}</Button>
             <Button type="button" variant="destructive" disabled={busy} onClick={() => void confirmRemove()}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
+              {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
               {t("constitution.remove.confirm")}
             </Button>
           </DialogFooter>
@@ -392,7 +392,7 @@ function PartBlock({ part, label, showEmpty, busy, draft, onOpen, onDraft, onCan
         <Button
           ref={opener}
           type="button"
-          size="sm"
+          size="sm" className="[@media(pointer:coarse)]:min-h-11"
           variant="outline"
           aria-expanded={open}
           aria-label={t("constitution.add.openFor", { section: label })}
@@ -412,12 +412,13 @@ function PartBlock({ part, label, showEmpty, busy, draft, onOpen, onDraft, onCan
           <AutoTextarea ref={field} id={`${id}-new`} autoFocus aria-describedby={`${id}-new-hint`} value={draft} minRows={2} maxHeight={240} disabled={busy} onChange={(event) => onDraft(event.target.value)} className="text-sm" />
           <p id={`${id}-new-hint`} className="text-xs text-muted-foreground">{t("constitution.add.hint", { max: VISION_TEXT_MAX_CHARS })}</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={busy || !draft.trim()}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+            <Button type="submit" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={busy || !draft.trim()} aria-describedby={!busy && !draft.trim() ? `${id}-why` : undefined}>
+              {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
               {t("constitution.add.save")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { onCancel(); opener.current?.focus(); }}>{t("constitution.add.cancel")}</Button>
+            <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => { onCancel(); opener.current?.focus(); }}>{t("constitution.add.cancel")}</Button>
           </div>
+          {!busy && !draft.trim() && <p id={`${id}-why`} className="text-xs text-muted-foreground">{t("constitution.disabled.empty")}</p>}
         </form>
       )}
     </section>
@@ -516,6 +517,7 @@ function ItemRow({ item, busy, edit, onEdit, onEditChange, onEditCancel, onEditR
               type="button"
               size="sm"
               variant={action === "adopt" ? "default" : "outline"}
+              className="[@media(pointer:coarse)]:min-h-11"
               aria-label={t(`constitution.actions.${action}For`, { id: item.id })}
               aria-expanded={action === "edit" ? editing : action === "reject" ? rejecting !== null : undefined}
               disabled={busy || (editing && action !== "edit")}
@@ -534,25 +536,26 @@ function ItemRow({ item, busy, edit, onEdit, onEditChange, onEditCancel, onEditR
             <AutoTextarea ref={editField} id={`${id}-text`} autoFocus aria-describedby={`${id}-text-hint`} value={edit.value} minRows={2} maxHeight={240} disabled={busy} onChange={(event) => onEditChange(event.target.value)} className="text-sm" />
             <p id={`${id}-text-hint`} className="text-xs text-muted-foreground">{t("constitution.edit.hint", { max: VISION_TEXT_MAX_CHARS })}</p>
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="sm" disabled={busy || !edit.value.trim() || sameText(edit.value, edit.base)}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+              <Button type="submit" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={busy || !edit.value.trim() || sameText(edit.value, edit.base)} aria-describedby={!busy && (!edit.value.trim() || sameText(edit.value, edit.base)) ? `${id}-why` : undefined}>
+                {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
                 {t("constitution.edit.save")}
               </Button>
-              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { onEditCancel(); buttons.current.edit?.focus(); }}>{t("constitution.edit.cancel")}</Button>
+              <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => { onEditCancel(); buttons.current.edit?.focus(); }}>{t("constitution.edit.cancel")}</Button>
             </div>
+            {!busy && (!edit.value.trim() || sameText(edit.value, edit.base)) && <p id={`${id}-why`} className="text-xs text-muted-foreground">{t(edit.value.trim() ? "constitution.disabled.same" : "constitution.disabled.empty")}</p>}
           </form>
         </div>
       )}
       {rejecting !== null && item.actions.includes("reject") && (
         <form className="space-y-2 rounded-lg border border-dashed p-3" onSubmit={(event) => { event.preventDefault(); void reject(); }}>
           <Label htmlFor={`${id}-reason`} className="text-xs font-medium">{t("constitution.reject.reason", { id: item.id })}</Label>
-          <Input id={`${id}-reason`} autoFocus value={rejecting} disabled={busy} onChange={(event) => setRejecting(event.target.value)} className="h-9" />
+          <Input id={`${id}-reason`} autoFocus value={rejecting} disabled={busy} onChange={(event) => setRejecting(event.target.value)} className="h-9 [@media(pointer:coarse)]:h-11" />
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={busy}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Ban className="h-4 w-4" aria-hidden="true" />}
+            <Button type="submit" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={busy}>
+              {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Ban className="h-4 w-4" aria-hidden="true" />}
               {t("constitution.reject.confirm")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setRejecting(null); buttons.current.reject?.focus(); }}>{t("constitution.reject.cancel")}</Button>
+            <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" variant="ghost" disabled={busy} onClick={() => { setRejecting(null); buttons.current.reject?.focus(); }}>{t("constitution.reject.cancel")}</Button>
           </div>
         </form>
       )}
@@ -563,15 +566,17 @@ function ItemRow({ item, busy, edit, onEdit, onEditChange, onEditCancel, onEditR
 /** What the other files of the book already say that is part of the Constitution: read-only, each from its file, edited where it lives. */
 function References({ groups }: { groups: readonly ConstitutionReferenceGroup[] }) {
   const { t } = useTranslation();
-  const id = useId();
   const lists = new Set(["themes", "worldRules", "lockedDecisions"]);
   return (
-    <section data-constitution-references="" aria-labelledby={`${id}-title`} className="space-y-3 rounded-xl border border-layer p-3">
-      <div className="space-y-0.5">
-        <h4 id={`${id}-title`} className="text-sm font-semibold">{t("constitution.references.title")}</h4>
-        <p className="text-xs text-muted-foreground">{t("constitution.references.intro")}</p>
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
+    <details data-constitution-references="" className="group rounded-xl border border-layer p-3">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="block text-sm font-semibold">{t("constitution.references.title")}</span>
+          <span className="block text-xs text-muted-foreground">{t("constitution.references.intro")}</span>
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
         {groups.map((group) => (
           <div key={group.file} data-constitution-from={group.file} className="min-w-0 space-y-2 rounded-lg bg-muted/30 p-3">
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]"><FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{t("constitution.references.from", { file: group.file })}</p>
@@ -593,6 +598,6 @@ function References({ groups }: { groups: readonly ConstitutionReferenceGroup[] 
           </div>
         ))}
       </div>
-    </section>
+    </details>
   );
 }

@@ -12,6 +12,7 @@ import { redoForm, redoRequests, type LastLoop, type RedoTarget } from "@/editor
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type AppSettings, type BookEntry } from "@/types/settings";
 import { accessibilityProblems } from "./helpers/a11y";
+import { MemoryRouter } from "react-router-dom";
 
 // «Redo the loop» in the Studio: the launcher of an editorial run opens in a «redo» mode on the drafts of the Synopsis. It starts from the settings of the loop that made the draft
 // (shown at the top, and every one of them can be changed), with one round and the part of the book fixed by the targets; its start gives the requests to the host (`onStartRedo`),
@@ -84,7 +85,7 @@ function show(patch: Partial<EditorialRedoDialogProps> = {}, extra: { open?: boo
     onStart,
     ...patch,
   });
-  const view = render(<EditorialRunDialog {...props(extra.open ?? true)} />);
+  const view = render(<MemoryRouter><EditorialRunDialog {...props(extra.open ?? true)} /></MemoryRouter>);
   return { onStartRedo, onStart, onOpenChange, props, view };
 }
 
@@ -302,8 +303,8 @@ describe.each(["en", "it"] as const)("the launcher in redo mode (%s)", (language
     type(field(t("editorialRuns.dialog.rounds.count")), "5");
     fireEvent.click(screen.getByRole("radio", { name: t("editorialRuns.apply.replace.label") }));
     expect(field(t("editorialRuns.dialog.rounds.count"))).toHaveValue("5");
-    view.rerender(<EditorialRunDialog {...props(false)} />);
-    view.rerender(<EditorialRunDialog {...props(true)} />);
+    view.rerender(<MemoryRouter><EditorialRunDialog {...props(false)} /></MemoryRouter>);
+    view.rerender(<MemoryRouter><EditorialRunDialog {...props(true)} /></MemoryRouter>);
     expect(field(t("editorialRuns.dialog.rounds.count"))).toHaveValue("1");
     expect(screen.getByRole("radio", { name: t("editorialRuns.apply.never.label") })).toBeChecked();
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -491,7 +492,7 @@ describe("the problems of the form of the quick loop", () => {
 describe("the launcher without redo", () => {
   it("is as it was: the preset, the scope and the versions of the work are asked, and the start is the launcher's own", async () => {
     const onStart = vi.fn(async (_request: EditorialRunRequest) => ({}));
-    render(<EditorialRunDialog open onOpenChange={vi.fn()} book={BOOK} entries={ENTRIES} chapters={CHAPTERS} team={TEAM} readers={READERS} language="en" onStart={onStart} />);
+    render(<MemoryRouter><EditorialRunDialog open onOpenChange={vi.fn()} book={BOOK} entries={ENTRIES} chapters={CHAPTERS} team={TEAM} readers={READERS} language="en" onStart={onStart} /></MemoryRouter>);
     expect(screen.getByRole("dialog", { name: t("editorialRuns.dialog.title") })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: t("editorialRuns.dialog.preset.legend") })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: t("editorialRuns.dialog.scope.legend") })).toBeInTheDocument();

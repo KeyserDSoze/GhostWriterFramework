@@ -10,7 +10,7 @@ The usual way goes from the Synopsis to the Script, from the Script to a draft a
 
 ## The Writing pages
 
-**Writing** → **Manuscript** lists every chapter: the written ones, those that exist only as drafts or Scripts, and those only planned in the Synopsis. Each one says how many scenes it has, how many with consolidated text, with a draft and with a Script, how many proposals wait, its state in the Writing and the refreshes left to do; **Work on it** opens it, **Synopsis** and **Scripting** open the same chapter in the other environments.
+**Writing** lists every chapter: the written ones, those that exist only as drafts or Scripts, and those only planned in the Synopsis. Each one says how many scenes it has, how many with consolidated text, with a draft and with a Script, how many proposals wait, its state in the Writing and the refreshes left to do; **Work on it** opens it, **Synopsis** and **Scripting** open the same chapter in the other environments.
 
 The page of a chapter shows every scene with its three versions: **Working draft**, **Consolidated text** and **Proposals**, side by side on a wide screen and one under the other on a phone. **Edit the draft**, **Open the scene** and **Compare and choose** are on each scene, with whether its Script is consolidated (**Script consolidated**) or only a suggestion (**Script not consolidated yet**). Every page of a chapter, its editors included, belongs to the Writing.
 

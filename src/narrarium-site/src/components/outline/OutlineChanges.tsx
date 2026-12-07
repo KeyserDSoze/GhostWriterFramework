@@ -74,8 +74,8 @@ const HELD_GROUPS: ReadonlyArray<{ key: string; held: readonly WhatChangedHeld[]
 
 /**
  * «What changed» on the Synopsis page: the chapters the autopilot has not followed yet and what else changed (see `whatChanged`), each with what happened, who did
- * it, when, and what the autopilot will do about it. The sentences of the groups are the engine's rule, as the page says it after a save. Folded once the author
- * marked everything as reviewed; the summary line still counts what the autopilot has not followed yet.
+ * it, when, and what the autopilot will do about it. The sentences of the groups are the engine's rule, as the page says it after a save. Folded until the author
+ * opens it; the summary line counts what the autopilot has not followed yet.
  */
 export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, onReveal, onMarkReviewed, onApply, campaign, heldBy = null }: OutlineChangesProps) {
   const { t } = useTranslation();
@@ -85,8 +85,8 @@ export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, 
   const [open, setOpen] = useState<boolean | null>(null);
   // Leaving the waiting chapters for later is asked once more, with the chapters named, before it is recorded.
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const fresh = view.rows.some((row) => row.fresh && (row.pending || view.since.kind !== "always"));
-  const expanded = open ?? fresh;
+  // Closed until the author opens it: the title says how many chapters changed and how many the autopilot has not followed, and «Apply to the book» stays within reach.
+  const expanded = open ?? false;
   const pending = view.rows.filter((row) => row.pending);
   const now = Date.now();
   const say = (key: string, options?: Record<string, unknown>) => t(key, options) as string;
@@ -131,7 +131,6 @@ export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, 
             </Button>
           </div>
         </div>
-        <p className="max-w-3xl text-sm text-muted-foreground">{intro}</p>
         {heldBy && <p data-outline-apply-held={heldBy} className="max-w-3xl text-xs text-muted-foreground">{t("outline.changes.applyHeld")}</p>}
       </div>
 
@@ -165,6 +164,7 @@ export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, 
       )}
 
       <div id={listId} hidden={!expanded} className="space-y-3">
+        <p className="max-w-3xl text-sm text-muted-foreground">{intro}</p>
         {sentences.length > 0 && (
           <ul className="space-y-1 text-sm">
             {sentences.map((sentence, index) => (
@@ -210,7 +210,7 @@ export function OutlineChanges({ view, autopilot, outlineEmpty, busy, hasEntry, 
         {view.unreviewed && (
           <div className="flex flex-wrap items-center gap-2">
             {view.unreviewed && (
-              <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" onClick={onMarkReviewed} disabled={busy} aria-describedby={`${id}-reviewed-hint`}>
+              <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" onClick={() => { setOpen(false); onMarkReviewed(); }} disabled={busy} aria-describedby={`${id}-reviewed-hint`}>
                 <CheckCheck className="h-4 w-4" aria-hidden="true" />{t("outline.changes.markReviewed")}
               </Button>
             )}

@@ -1,4 +1,5 @@
-import { Activity, ArrowLeftRight, RefreshCw, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, LifeBuoy, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Settings, Sun, Volume2, Wand2, Ellipsis } from "lucide-react";
+import { Activity, ArrowLeftRight, RefreshCw, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, LifeBuoy, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Search, Settings, Sun, Volume2, Wand2, Ellipsis } from "lucide-react";
+import { isMacPlatform } from "@/annotations/shortcutLabel";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -100,6 +101,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const dossierColumnHidden = useUiStore((s) => s.dossierColumnHidden);
   const setDossierColumnHidden = useUiStore((s) => s.setDossierColumnHidden);
   const setDossierSearchOpen = useUiStore((s) => s.setDossierSearchOpen);
+  const setQuickJumpOpen = useUiStore((s) => s.setQuickJumpOpen);
   const setNotesOpen = useUiStore((s) => s.setNotesOpen);
   const setDebugOpen = useUiStore((s) => s.setDebugOpen);
   const debugCount = useLlmDebugStore((s) => s.entries.length);
@@ -663,6 +665,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       label: t("shell.morePanels"),
       node: (
         <div className="flex flex-wrap gap-2">
+          {currentBook && <Button variant="outline" onClick={closeMoreThen(() => setQuickJumpOpen(true))}><Search className="h-4 w-4" aria-hidden="true" />{t("nav.quickJump")}</Button>}
           <Button variant="outline" onClick={closeMoreThen(() => setDossierSearchOpen(true))}><PanelRight className="h-4 w-4" aria-hidden="true" />{t("dossier.title")}</Button>
           {currentBook && <Button variant="outline" onClick={closeMoreThen(() => setNotesOpen(true))}><NotebookPen className="h-4 w-4" aria-hidden="true" />{t("notes.title")}</Button>}
           <Button variant="outline" onClick={closeMoreThen(() => void handleReadPage())}><Volume2 className="h-4 w-4" aria-hidden="true" />{t("shell.readPage")}</Button>
@@ -702,13 +705,18 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
 
       <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
         <UpdateChip />
+        {currentBook && !phone && (
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("nav.quickJump")} title={`${t("nav.quickJump")} (${isMacPlatform() ? "⌘K" : "Ctrl+K"})`} onClick={() => setQuickJumpOpen(true)}>
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        )}
         {!phone && costsNode}
         {previousDocument && (
           <Button
             variant="outline"
             size="sm"
             className="hidden max-w-[260px] items-center gap-1 text-xs md:inline-flex"
-            title={`${t("quickSwitch.backToPrevious")}: ${previousDocument.label}`}
+            title={`${t("nav.backToPrevious")}: ${previousDocument.label}`}
             onClick={() => navigate(previousDocument.pathname)}
           >
             <History className="h-3.5 w-3.5" />

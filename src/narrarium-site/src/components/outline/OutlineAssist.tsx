@@ -231,7 +231,12 @@ export function OutlineAssistDialog({ controller }: { controller: OutlineAssistC
           <DialogDescription>{t(develop ? "outline.assist.developHint" : "outline.assist.checkHint")}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-          {request?.loading && <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("pipeline.generating")}</p>}
+          {request?.loading && (
+            <div className="space-y-1 py-6 text-sm text-muted-foreground">
+              <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("pipeline.generating")}</p>
+              <p className="pl-6 text-xs">{t("outline.long.assistHint")}</p>
+            </div>
+          )}
           {request?.error && <p className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{t("outline.assist.failed")} {request.error}</p>}
           {request && !request.loading && !request.error && request.kind === "check" && (
             <section className="space-y-1">
@@ -247,7 +252,7 @@ export function OutlineAssistDialog({ controller }: { controller: OutlineAssistC
           )}
         </div>
         <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" onClick={controller.close}>{t("common.cancel")}</Button>
+          <Button type="button" variant="outline" onClick={controller.close}>{request?.loading ? t("outline.long.stop") : t("common.cancel")}</Button>
           {changes && !request?.error && <Button type="button" onClick={controller.apply}>{t("outline.assist.apply")}</Button>}
         </DialogFooter>
       </DialogContent>

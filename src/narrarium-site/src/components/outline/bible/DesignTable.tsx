@@ -58,18 +58,18 @@ export default function DesignTable({ entries, findings, onShowEntry }: { entrie
         <legend className="px-1 text-xs font-semibold">{t("bibleStudio.table.filters.label")}</legend>
         <div className="space-y-1">
           <Label htmlFor={`${id}-search`} className="text-xs font-medium">{t("bibleStudio.table.filters.search")}</Label>
-          <Input id={`${id}-search`} type="search" value={filters.search} onChange={(event) => setFilters({ ...filters, search: event.target.value })} className="h-9 w-56" />
+          <Input id={`${id}-search`} type="search" value={filters.search} onChange={(event) => setFilters({ ...filters, search: event.target.value })} className="h-9 w-56 [@media(pointer:coarse)]:h-11" />
         </div>
         <div className="space-y-1">
           <Label htmlFor={`${id}-field`} className="text-xs font-medium">{t("bibleStudio.table.filters.field")}</Label>
-          <select id={`${id}-field`} value={filters.field} onChange={(event) => setFilters({ ...filters, field: event.target.value as OutlineDesignKey | "" })} className="h-9 rounded-md border border-field bg-background px-2 text-sm">
+          <select id={`${id}-field`} value={filters.field} onChange={(event) => setFilters({ ...filters, field: event.target.value as OutlineDesignKey | "" })} className="h-9 rounded-md [@media(pointer:coarse)]:h-11 border border-field bg-background px-2 text-sm">
             <option value="">{t("bibleStudio.table.filters.anyField")}</option>
             {OUTLINE_DESIGN_FIELDS.map((field) => <option key={field.key} value={field.key}>{t(`outline.design.fields.${field.key}`, { defaultValue: OUTLINE_DESIGN_LABELS[field.key] })}</option>)}
           </select>
         </div>
         <label className="flex min-h-6 items-center gap-2 text-xs [@media(pointer:coarse)]:min-h-11"><input type="checkbox" checked={filters.gaps} onChange={(event) => setFilters({ ...filters, gaps: event.target.checked })} className="h-4 w-4" />{t("bibleStudio.table.filters.gaps")}</label>
         <label className="flex min-h-6 items-center gap-2 text-xs [@media(pointer:coarse)]:min-h-11"><input type="checkbox" checked={filters.findings} onChange={(event) => setFilters({ ...filters, findings: event.target.checked })} className="h-4 w-4" />{t("bibleStudio.table.filters.findings")}</label>
-        {filtered && <Button type="button" size="sm" variant="ghost" onClick={() => setFilters({ search: "", gaps: false, findings: false, field: "" })}>{t("bibleStudio.table.filters.reset")}</Button>}
+        {filtered && <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" variant="ghost" onClick={() => setFilters({ search: "", gaps: false, findings: false, field: "" })}>{t("bibleStudio.table.filters.reset")}</Button>}
       </fieldset>
       <p role="status" className="text-xs text-muted-foreground">{caption}</p>
       {shown.length === 0

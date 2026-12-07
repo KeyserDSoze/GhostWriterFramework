@@ -75,8 +75,8 @@ test("the Provocateurs and the Guardians: two sections, the old voice moved once
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
 
-  // 1. The Provocateurs: their own section (the menu of the book lists both families); the old address leads here.
-  await page.goto(`app/books/${BOOK.id}/wildcards`, { waitUntil: "domcontentloaded" });
+  // 1. The Provocateurs: their own section (the menu of the book lists both families).
+  await page.goto(`app/books/${BOOK.id}/provocateurs`, { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/provocateurs$`), { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Provocateurs" })).toBeVisible({ timeout: 30_000 });
   await expect(voiceSwitch(page, "The Devil's Advocate")).toHaveAttribute("aria-checked", "true");

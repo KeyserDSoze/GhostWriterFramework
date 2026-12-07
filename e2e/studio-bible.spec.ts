@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { bibleBook } from "./helpers/bible";
 import { engineModule, filesUnder, openApp, seed, settingsOf, TEXT_TASKS, waitForAiSettings, type SeedBook } from "./helpers/autopilot";
 
 // The Bible of a book kept on this device, with GitHub out of reach and the stub provider: the author locks a decision, and a proposal of Brainstorming that goes against it is
@@ -81,18 +82,26 @@ let ai: Provider;
 test.beforeAll(async () => { ai = await startProvider(); });
 test.afterAll(async () => { await ai.close(); });
 
-async function openBible(page: Page) {
-  const books = await library();
+async function openBible(page: Page, books?: SeedBook[], hash = "") {
+  books ??= await library();
   const base = settingsOf(ai.url, books);
   const seeded = { ...base, aiIntegrations: base.aiIntegrations.map((integration) => ({ ...integration, chatModels: integration.chatModels.map((model) => ({ ...model, capabilities: TEXT_TASKS.filter((task) => task !== "brainstorming") })) })), taskRouting: { copilot: { primary: { integrationId: "fake-ai", model: "fake-model" }, fallbacks: [] } } };
   await seed(page, seeded, books);
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await page.goto(`app/books/${BOOK.id}/planning/bible`, { waitUntil: "domcontentloaded" });
+  await page.goto(`app/books/${BOOK.id}/planning/bible${hash}`, { waitUntil: "domcontentloaded" });
   const bible = page.locator("[data-bible]");
   await expect(bible).toBeVisible({ timeout: 30_000 });
   return bible;
+}
+
+/** Opens a part of the Bible (they are all closed until opened) and gives its section. */
+async function openPart(page: Page, id: string) {
+  const toggle = page.locator(`#${id}-toggle`);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  return page.locator(`#${id}`);
 }
 
 async function capture(page: Page, name: string, selector: string) {
@@ -116,7 +125,9 @@ test("the author locks a decision, and a proposal of Brainstorming that goes aga
   const bible = await openBible(page);
 
   // Capture a decision about chapter 2 and lock it at once.
-  const decisions = bible.locator("#bible-decisions");
+  const decisions = await openPart(page, "bible-decisions");
+  await decisions.getByRole("button", { name: "Add a decision" }).click();
+  await decisions.getByRole("button", { name: "Why, chapters it is about, phrases it forbids" }).click();
   await decisions.getByLabel("The decision").fill("Chapter 2 stays as it is: the vault is not opened yet.");
   await decisions.getByLabel("Why", { exact: true }).fill("The reveal of chapter 4 depends on it.");
   await decisions.getByLabel("Chapters it is about").fill("2");
@@ -172,20 +183,24 @@ test("on a seeded book the checks show what does not hold together, the threads 
   const bible = await openBible(page);
 
   // The checks of the design, with their severity and where.
-  const checks = bible.locator("#bible-checks");
+  const checks = await openPart(page, "bible-checks");
   await expect(checks.locator("[data-design-finding='reveal-too-early']")).toContainText("Chapter 2 tells the reader the secret «The wreck of the Aurora», which is revealed only from chapter 4");
   await expect(checks.locator("[data-design-finding='timeline-date-mismatch']")).toContainText("The timeline event «The great storm», anchored to chapter 2, has another date than the time of the chapter");
   await expect(checks.locator("[data-design-finding='character-in-two-places']")).toContainText("Elio Marr is in two places at the same time: in chapter 2 at «The Lighthouse» and in chapter 3 at «The Harbour»");
   await expect(checks.locator("[data-finding-severity='warning']").first()).toBeVisible();
+  await expect(checks.getByLabel("Show")).toHaveValue("warning");
   await checks.getByLabel("Show").selectOption("info");
   expect(await checks.locator("[data-design-finding]").evaluateAll((items) => items.every((item) => (item as HTMLElement).dataset.findingSeverity === "info"))).toBe(true);
   await checks.getByLabel("Show").selectOption("all");
 
   // The threads of the book, with their points (the multi-point format of bible/threads.md).
+  await openPart(page, "bible-threads");
   await expect(bible.locator("#bible-threads [data-network-threads]").getByRole("button", { name: /The keeper's lamp/ })).toContainText("1 point");
 
   // The timeline in the order of its dates, and the table of all the designs with the gaps in the needed fields.
+  await openPart(page, "bible-timeline");
   await expect(bible.locator("[data-timeline-event='storm']")).toContainText("1348-03-15");
+  await openPart(page, "bible-table");
   const table = bible.locator("[data-design-table] table");
   await expect(table).toBeVisible();
   await expect(table.locator("tbody tr")).toHaveCount(4);
@@ -199,6 +214,7 @@ test("on a seeded book the checks show what does not hold together, the threads 
   await bible.getByLabel("Search the designs").fill("");
 
   // The spoiler check reads the written chapter on request.
+  await openPart(page, "bible-spoilers");
   await expect(checks.locator("[data-design-finding='spoiler-in-prose']")).toHaveCount(0);
   await checks.getByRole("button", { name: "Check the written chapters" }).click();
   await expect(checks.locator("[data-design-finding='spoiler-in-prose']")).toContainText("The written text of chapter 2 states the secret «The wreck of the Aurora» before its reveal (chapter 4)");
@@ -209,3 +225,69 @@ test("on a seeded book the checks show what does not hold together, the threads 
   await capture(page, "timeline", "#bible-timeline");
   expect(github, "no request went to GitHub").toEqual([]);
 });
+
+// The Bible of a book with 37 chapters, the Constitution, 20 decisions and questions, findings and a timeline: it opens on an overview and one line for each part, a link opens a part, and the common path
+// (lock a rule, answer a question, go to the chapter of a warning) is the same on a phone, where nothing overflows and the targets are as big as a finger.
+for (const [name, viewport, touch] of [["desktop", { width: 1280, height: 900 }, false], ["phone", { width: 390, height: 844 }, true]] as const) {
+  test.describe(`the Bible of a long book, ${name}`, () => {
+    test.use({ viewport, hasTouch: touch, isMobile: touch });
+
+    test("opens on the overview with the summaries right, opens a part from a link, locks a rule, answers a question and goes to the chapter of a warning", async ({ page }) => {
+      test.setTimeout(180_000);
+      const github = watchGitHub(page);
+      const books = [await bibleBook(BOOK)];
+      const bible = await openBible(page, books);
+
+      // The overview: the figures, the Constitution in three lines and the next thing to do; every part closed with its summary.
+      const overview = bible.locator("[data-bible-overview]");
+      await expect(overview.locator("[data-figure='binding']")).toHaveText("5 binding rules in the Constitution");
+      await expect(overview.locator("[data-figure='locked']")).toHaveText("7 locked decisions");
+      await expect(overview.locator("[data-figure='questions']")).toHaveText("3 open questions");
+      await expect(overview.locator("[data-bible-glance] li")).toHaveCount(3);
+      await expect(overview.locator("[data-bible-next]")).toContainText("Judge 2 proposals for the Constitution");
+      const summary = (id: string) => page.locator(`#bible-${id} [data-bible-summary]`);
+      await expect(summary("decisions")).toHaveText("20 decisions, 7 locked · 3 open questions");
+      await expect(summary("constitution")).toHaveText("5 binding rules · 2 proposals to judge");
+      await expect(summary("canon")).toContainText("4 characters · 3 places · 1 faction · 1 item");
+      await expect(summary("secrets")).toContainText("2 secrets");
+      await expect(summary("timeline")).toContainText("3 events");
+      await expect(summary("guidelines")).toHaveText("2 guidelines");
+      for (const id of ["constitution", "decisions", "shape", "canon", "secrets", "threads", "timeline", "guidelines", "checks"]) await expect(page.locator(`#bible-${id}-toggle`)).toHaveAttribute("aria-expanded", "false");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "nothing overflows sideways").toBe(true);
+      if (touch) for (const id of ["constitution", "decisions", "checks"]) expect((await page.locator(`#bible-${id}-toggle`).boundingBox())!.height, `${id} header is a finger wide`).toBeGreaterThanOrEqual(44);
+
+      // A link to an anchor opens what holds it and brings it into view.
+      await page.goto(`app/books/${BOOK.id}/planning/bible#bible-world`, { waitUntil: "domcontentloaded" });
+      await expect(page.locator("#bible-shape-toggle")).toHaveAttribute("aria-expanded", "true", { timeout: 30_000 });
+      await expect(page.locator("#bible-world")).toBeInViewport();
+      await expect(page.locator("#bible-decisions-toggle")).toHaveAttribute("aria-expanded", "false");
+
+      // Lock a rule: one click, and the figure follows.
+      await page.locator("#bible-decisions-toggle").click();
+      const decisions = page.locator("#bible-decisions");
+      await decisions.getByRole("button", { name: "Lock this decision: d-020" }).click();
+      await expect(decisions.locator("[data-decision='d-020']")).toHaveAttribute("data-decision-status", "locked");
+      await expect(decisions).toContainText("Saved in bible/decisions.md.");
+      await expect(overview.locator("[data-figure='locked']")).toHaveText("8 locked decisions");
+      const [log] = await filesUnder(page, BOOK.repo, "bible/decisions.md");
+      expect(log.text).toMatch(/id: d-020[\s\S]*?status: locked/);
+
+      // Answer an open question.
+      await decisions.getByLabel("Your answer to q-001").fill("The harbour master.");
+      await decisions.locator("[data-question='q-001']").getByRole("button", { name: "Answer" }).click();
+      await expect(overview.locator("[data-figure='questions']")).toHaveText("2 open questions");
+      expect((await filesUnder(page, BOOK.repo, "bible/decisions.md"))[0].text).toContain("The harbour master.");
+
+      // From a warning to its chapter.
+      await page.locator("#bible-checks-toggle").click();
+      const checks = page.locator("#bible-checks");
+      await expect(checks.locator("[data-finding-severity='warning']").first()).toBeVisible();
+      const jump = checks.getByRole("button", { name: /^Show chapter \d+$/ }).first();
+      const chapter = /\d+/.exec((await jump.textContent()) ?? "")![0];
+      await jump.click();
+      await expect(page).toHaveURL(new RegExp(`/planning(#outline-chapter-${chapter})?$`));
+      await expect(page.locator(`#outline-chapter-${chapter}`)).toBeVisible({ timeout: 30_000 });
+      expect(github, "no request went to GitHub").toEqual([]);
+    });
+  });
+}

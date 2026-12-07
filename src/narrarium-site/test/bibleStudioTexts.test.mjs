@@ -33,7 +33,7 @@ test("the Italian is written in Italian, not copied from English", () => {
 
 test("the texts travel with the Bible, the Studio and the Copilot panel, not with the shell", () => {
   for (const tree of [en, it]) assert.equal("bibleStudio" in tree, false);
-  for (const file of ["src/components/outline/bible/bibleParts.tsx", "src/components/outline/bible/DecisionsSection.tsx", "src/components/outline/bible/DesignTable.tsx", "src/components/assistant/ApplyHold.tsx", "src/components/assistant/AssistantPanel.tsx"]) {
+  for (const file of ["src/components/outline/bible/bibleParts.tsx", "src/components/outline/bible/BibleOverview.tsx", "src/components/outline/bible/DecisionsSection.tsx", "src/components/outline/bible/DesignTable.tsx", "src/components/assistant/ApplyHold.tsx", "src/components/assistant/AssistantPanel.tsx"]) {
     assert.match(source(file), /import "@\/i18n\/bibleStudio";/, file);
   }
   assert.match(source("src/components/assistant/AssistantPanel.tsx"), /lazy\(\(\) => import\("@\/components\/assistant\/ApplyHold"\)\)/);
@@ -41,7 +41,7 @@ test("the texts travel with the Bible, the Studio and the Copilot panel, not wit
 
 test("every bibleStudio key the code asks for exists, with the plural forms it needs", () => {
   const files = [
-    "src/components/outline/bible/BibleTab.tsx", "src/components/outline/bible/bibleParts.tsx", "src/components/outline/bible/ChecksSection.tsx", "src/components/outline/bible/DecisionsSection.tsx", "src/components/outline/bible/DesignTable.tsx",
+    "src/components/outline/bible/BibleTab.tsx", "src/components/outline/bible/BibleOverview.tsx", "src/components/outline/bible/bibleParts.tsx", "src/components/outline/bible/ChecksSection.tsx", "src/components/outline/bible/DecisionsSection.tsx", "src/components/outline/bible/DesignTable.tsx",
     "src/components/outline/bible/GuidelinesSection.tsx", "src/components/outline/bible/SpoilerCheck.tsx", "src/components/outline/bible/TimelineSection.tsx",
     "src/components/outline/studio/StudioTab.tsx", "src/components/assistant/ApplyHold.tsx", "src/components/assistant/AssistantPanel.tsx",
   ];

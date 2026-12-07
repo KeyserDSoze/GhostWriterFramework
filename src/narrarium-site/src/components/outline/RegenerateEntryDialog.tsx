@@ -119,7 +119,12 @@ export function RegenerateEntryDialog({ open, onOpenChange, book, branch, target
             <p className="text-xs text-muted-foreground">{t("environments.regenerate.keepHelp")}</p>
           </div>
           <div aria-live="polite" className="space-y-2 text-sm">
-            {working && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("environments.regenerate.generating")}</p>}
+            {working && (
+              <div className="space-y-1 text-muted-foreground">
+                <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("environments.regenerate.generating")}</p>
+                <p className="pl-6 text-xs" data-regenerate-working="">{t("outline.long.regenerateHint")}</p>
+              </div>
+            )}
             {phase.kind === "done" && (
               <div className="space-y-2 rounded-lg border border-layer bg-muted/40 p-2.5">
                 <p className="font-medium">{t("environments.regenerate.done", { label })}</p>
@@ -137,7 +142,7 @@ export function RegenerateEntryDialog({ open, onOpenChange, book, branch, target
             {phase.kind === "error" && <p className="text-destructive">{phase.message}</p>}
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" onClick={() => onOpenChange(false)}>{t("environments.regenerate.cancel")}</Button>
+            <Button type="button" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" onClick={() => onOpenChange(false)}>{working ? t("outline.long.stop") : t("environments.regenerate.cancel")}</Button>
             <Button type="submit" className="[@media(pointer:coarse)]:min-h-11" disabled={working || !prompt.trim()} aria-describedby={!working && !prompt.trim() ? promptHintId : undefined}>{working ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}{t("environments.regenerate.generate")}</Button>
           </DialogFooter>
         </form>

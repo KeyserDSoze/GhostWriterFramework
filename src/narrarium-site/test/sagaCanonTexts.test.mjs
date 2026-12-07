@@ -22,7 +22,8 @@ test("the canon inherited from a saga is said in both languages, with the same p
 
 test("the section asks only keys that exist, for every kind of canon, and loads its bundle", () => {
   const source = readFileSync(new URL("../src/components/outline/bible/SagaCanonSection.tsx", import.meta.url), "utf8");
-  for (const match of source.matchAll(/"(sagaCanon\.[A-Za-z.]+)"/g)) assert.ok(english.has(match[1]), match[1]);
+  // A key with a plural is written once for each form: the code asks for the key without it.
+  for (const match of source.matchAll(/"(sagaCanon\.[A-Za-z.]+)"/g)) assert.ok(english.has(match[1]) || (english.has(`${match[1]}_one`) && english.has(`${match[1]}_other`)), match[1]);
   for (const kind of ["character", "location", "faction", "item", "secret", "timeline-event"]) assert.ok(english.has(`sagaCanon.kind.${kind}`), kind);
   assert.match(source, /import "@\/i18n\/sagaCanon";/);
 });

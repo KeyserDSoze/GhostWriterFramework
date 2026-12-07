@@ -34,7 +34,7 @@ const AUTOPILOT_LABELS = [
   "autopilot.actions.start",
 ];
 
-const MENU_LABELS = ["nav.groupBook", "nav.groupDesign", "nav.groupScripting", "nav.groupWriting", "nav.groupMemory", "autopilot.title", "nav.groupProfiles", "nav.groupEvaluation", "nav.groupTools", "bookPage.bookSettings"];
+const MENU_LABELS = ["nav.groupBook", "nav.groupDesign", "nav.groupScripting", "nav.groupWriting", "autopilot.title", "nav.team", "nav.groupCheck", "nav.groupMaterials", "bookPage.bookSettings", "nav.needsYou", "nav.quickJump"];
 
 beforeAll(async () => {
   await loadAutopilotTranslations();
@@ -53,12 +53,12 @@ describe.each<Language>(["en", "it"])("the help of the new menu and of the two p
     expect(help).toMatch(language === "en" ? /## The configuration/ : /## La configurazione/);
   });
 
-  it("describes the menu of a book in its groups, with the settings of the book at the bottom", () => {
+  it("describes the menu of a book in its groups, with Needs you and Go to… at the top", () => {
     const t = i18n.getFixedT(language);
     const help = helpOf("overview", language);
     expect(help).toMatch(language === "en" ? /## The menu of a book/ : /## Il menu di un libro/);
     expect(MENU_LABELS.map((key) => t(key)).filter((label) => !help.includes(`**${label}**`))).toEqual([]);
     // The pages of the three environments and of the editorial team, as the menu names them.
-    for (const key of ["nav.scriptingHub", "nav.writingHub", "routing.task.provocateurs", "routing.task.guardians", "nav.researchers"]) expect(help, key).toContain(t(key));
+    for (const key of ["routing.task.provocateurs", "routing.task.guardians", "nav.researchers"]) expect(help, key).toContain(t(key));
   });
 });

@@ -5,18 +5,63 @@ import { BookConflictError, type DesignFinding } from "narrarium-engine";
 import "@/i18n/design";
 import "@/i18n/bibleStudio";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { FileChangedNotice } from "@/components/book/FileChangedNotice";
 import type { OutlineSource } from "@/outline/outlineSource";
 import { cn } from "@/lib/utils";
 
 /** The small parts the Bible's sections share: a titled section, the icon of a finding, the save of a file of the book, a form that follows its file, the row that says how a save went. */
 
-export function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** What a part of the Bible says to anyone who opens it: its name, one line of what it holds, and whether it has changes not saved yet. */
+interface BibleAccordionProps {
+  id: string;
+  title: string;
+  /** One line: the state of the part, readable without opening it. */
+  summary: ReactNode;
+  /** Who reads what is written here: the agents, or only the author. */
+  readBy?: string;
+  open: boolean;
+  onToggle: () => void;
+  dirty?: boolean;
+  /** `true`: the part needs the author (a proposal, a question, a warning): its header says so. */
+  attention?: boolean;
+  children: ReactNode;
+}
+
+/**
+ * A part of the Bible as an accordion: a header that is a button (`aria-expanded`, `aria-controls`) with its summary, and a panel drawn the first time it opens and then kept (hidden when closed), so that a
+ * draft in it is never lost by closing it.
+ */
+export function BibleAccordion({ id, title, summary, readBy, open, onToggle, dirty = false, attention = false, children }: BibleAccordionProps) {
+  const { t } = useTranslation();
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 space-y-3 rounded-2xl border border-layer bg-card p-4 shadow-sm">
-      <h3 id={`${id}-title`} className="text-lg font-semibold">{title}</h3>
+    <Disclosure
+      id={id}
+      level={3}
+      region
+      panel="keep"
+      title={title}
+      summary={summary}
+      attention={attention}
+      open={open}
+      onOpenChange={() => onToggle()}
+      data={{ "data-bible-accordion": id, "data-state": open ? "open" : "closed" }}
+      toggleData={{ "data-bible-accordion-toggle": "" }}
+      summaryData={{ "data-bible-summary": "" }}
+      badge={dirty ? <span data-bible-dirty="" className="shrink-0 rounded-full border border-amber-500/60 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">{t("design.bible.unsaved")}</span> : undefined}
+    >
+      {readBy && <p data-bible-read-by="" className="max-w-3xl text-sm text-muted-foreground">{readBy}</p>}
+      <BibleSaveScope section={id}>{children}</BibleSaveScope>
+    </Disclosure>
+  );
+}
+
+/** The advanced part of an accordion (rarely used, or generated): closed until the author opens it, drawn only then and kept. A link to its anchor opens it. */
+export function BibleDisclosure({ id, title, hint, open, onToggle, children }: { id: string; title: string; hint?: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <Disclosure id={id} variant="inline" level={4} region panel="keep" title={title} {...(hint ? { summary: hint } : {})} open={open} onOpenChange={() => onToggle()} data={{ "data-bible-disclosure": id }}>
       {children}
-    </section>
+    </Disclosure>
   );
 }
 
@@ -37,7 +82,7 @@ export function useBibleSave(source: OutlineSource | null, onSaved: () => void) 
     setMessage(null);
     try {
       await source.commit([{ path, content, expectedHash }], `Bible: ${label}`);
-      setMessage({ tone: "ok", text: okText ?? t("design.bible.saved") });
+      setMessage({ tone: "ok", text: [okText, t("design.bible.savedIn", { file: path })].filter(Boolean).join(" ") });
       onSaved();
       return true;
     } catch (error) {
@@ -80,6 +125,8 @@ export function BibleChangedNotice({ changed, onReload }: { changed: boolean; on
 }
 
 interface BibleSavePart {
+  /** The accordion the draft is in, so that its header can say there is something unsaved. */
+  section?: string;
   dirty: boolean;
   save: () => boolean | Promise<boolean>;
   batch?: BibleSaveBatch;
@@ -119,6 +166,7 @@ export function useBibleSaveRegistry() {
     };
   }, []);
   const dirty = useMemo(() => [...parts.values()].some((part) => part.dirty), [parts]);
+  const dirtySections = useMemo(() => new Set([...parts.values()].filter((part) => part.dirty && part.section).map((part) => part.section!)), [parts]);
   const saveAll = useCallback(async (): Promise<boolean> => {
     let saved = true;
     const pending = [...parts.values()].filter((part) => part.dirty);
@@ -148,7 +196,14 @@ export function useBibleSaveRegistry() {
     return saved;
   }, [parts]);
   const value = useMemo(() => ({ register }), [register]);
-  return { value, dirty, saveAll };
+  return { value, dirty, dirtySections, saveAll };
+}
+
+/** The drafts registered inside it belong to this accordion: the registry knows which parts of the Bible have unsaved changes. */
+export function BibleSaveScope({ section, children }: { section: string; children: ReactNode }) {
+  const parent = useContext(BibleSaveContext);
+  const value = useMemo<BibleSaveContextValue | null>(() => (parent ? { register: (id, part) => parent.register(id, { ...part, section }) } : null), [parent, section]);
+  return <BibleSaveContext.Provider value={value}>{children}</BibleSaveContext.Provider>;
 }
 
 export function BibleSaveProvider({ value, children }: { value: BibleSaveContextValue; children: ReactNode }) {

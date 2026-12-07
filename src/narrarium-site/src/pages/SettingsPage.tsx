@@ -225,7 +225,7 @@ export function SettingsPage() {
               <Button asChild variant="ghost" size="sm" className="-ml-2"><Link to="/app/settings">{t("common.back")}</Link></Button>
             )}
             {section !== "home" && previousPath && previousPath !== location.pathname && (
-              <Button asChild variant="outline" size="sm"><Link to={previousPath}>{t("quickSwitch.backToPrevious")}</Link></Button>
+              <Button asChild variant="outline" size="sm"><Link to={previousPath}>{t("nav.backToPrevious")}</Link></Button>
             )}
           </div>
           <h1 className="font-serif text-3xl font-semibold tracking-tight">{sectionMeta.title}</h1>

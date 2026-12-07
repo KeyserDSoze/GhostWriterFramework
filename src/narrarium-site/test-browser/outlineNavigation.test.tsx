@@ -18,7 +18,7 @@ afterEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-describe("Planning in the menu of a book", () => {
+describe("Design in the menu of a book", () => {
   it.each<["en" | "it", string, string, string]>([["en", "Synopsis", "Bible", "Studio"], ["it", "Sinossi", "Bibbia", "Studio"]])("is direct navigation, in %s", async (language, synopsis, bible, studio) => {
     await i18n.changeLanguage(language);
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [BOOK], ui: { ...DEFAULT_SETTINGS.ui, language } } });
@@ -29,7 +29,9 @@ describe("Planning in the menu of a book", () => {
     expect(outline.className).toContain("bg-primary");
     expect(screen.getByRole("link", { name: bible })).toHaveAttribute("href", "/app/books/book-1/planning/bible");
     expect(screen.getByRole("link", { name: studio })).toHaveAttribute("href", "/app/books/book-1/planning/studio");
-    expect(links.indexOf("/app/books/book-1/planning")).toBe(links.indexOf("/app/books/book-1/dashboard") + 1);
+    // The pages of Design are consecutive rows, the Synopsis first.
+    const first = links.indexOf("/app/books/book-1/planning");
+    expect(links.slice(first, first + 5)).toEqual(["planning", "planning/bible", "planning/studio", "planning/network", "planning/memory"].map((page) => `/app/books/book-1/${page}`));
   });
 
   it("is a page of its own, loaded only when it is opened", () => {
@@ -37,7 +39,7 @@ describe("Planning in the menu of a book", () => {
     expect(parseAppRoute("/app/books/book-1/planning/bible")).toEqual({ kind: "book-outline", bookId: "book-1", view: "bible" });
     expect(parseAppRoute("/app/books/book-1/planning/studio")).toEqual({ kind: "book-outline", bookId: "book-1", view: "studio" });
     expect(planningViewOf("/app/books/book-1/planning/bible")).toBe("bible");
-    expect(planningViewOf("/app/books/book-1/planning", "?tab=studio")).toBe("studio");
+    expect(planningViewOf("/app/books/book-1/planning/studio")).toBe("studio");
     const router = readFileSync(resolve(process.cwd(), "src/router.tsx"), "utf8");
     // Changed on purpose (the pages of the app moved out of the entry): the route names its page, which is loaded through its own module.
     expect(router).toMatch(/path: "books\/:bookId\/planning", lazy: appPage\("OutlinePage"\)/);

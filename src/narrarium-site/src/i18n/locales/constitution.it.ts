@@ -1,7 +1,6 @@
 /** Testi della Costituzione narrativa nella Bibbia: le voci di `bible/vision.md`, di chi è ognuna, che cosa ne fa l'autore (vedi `@/i18n/constitution`). */
 const constitutionIt = {
   constitution: {
-    title: "Costituzione narrativa",
     intro: "Che cosa vuoi che l'opera comunichi e sia, e i limiti entro cui lavora ogni agente. Ciò che è tuo, ciò che hai bloccato e ciò che il direttore ha adottato per te vincolano ogni agente; una proposta resta una bozza finché non la adotti.",
     loading: "Leggo la Costituzione…",
     readFailed: "Non è stato possibile leggere i file della Costituzione.",
@@ -121,6 +120,10 @@ const constitutionIt = {
       confirm: "Rimuovila",
       cancel: "Tienila",
     },
+    disabled: {
+      empty: "Scrivi prima il testo.",
+      same: "Cambia prima il testo: è uguale a quello salvato.",
+    },
     add: {
       open: "Aggiungi",
       openFor: "Aggiungi una voce a {{section}}",
@@ -131,8 +134,8 @@ const constitutionIt = {
       full: "Questa parte ha già {{max}} voci: rimuovine una per aggiungerne un'altra.",
     },
     references: {
-      title: "Ciò che dicono già gli altri file",
-      intro: "Queste parti della Costituzione vivono nei loro file: qui si leggono e non si copiano mai. Cambiale dove vivono.",
+      title: "Tutto ciò che gli agenti leggono come Costituzione",
+      intro: "Oltre alle tue voci, gli agenti leggono la descrizione del libro, il pubblico, il tono, i temi, le regole del mondo e le decisioni bloccate. Vivono nei loro file: qui si leggono e non si copiano mai. Cambiali dove vivono.",
       from: "da {{file}}",
       description: "Descrizione del libro",
       audience: "Pubblico",

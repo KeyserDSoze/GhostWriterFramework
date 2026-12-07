@@ -37,7 +37,7 @@ function screenOf(kind: "phone" | "computer") {
 beforeEach(async () => {
   localStorage.clear();
   useUiStore.setState({ floatingHidden: false });
-  useNavGroupsStore.setState({ collapsed: [] });
+  useNavGroupsStore.setState({ choices: {} });
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [BOOK] } });
   useSaveStore.setState({ current: null });
   await i18n.changeLanguage("en");
@@ -187,6 +187,31 @@ describe("the menu of the app on a phone", () => {
     expect(menu.getByRole("link", { name: t("nav.outline") })).toBeInTheDocument();
     expect(menu.getByRole("link", { name: t("nav.bible") })).toBeInTheDocument();
     expect(menu.getByRole("link", { name: t("nav.studio") })).toBeInTheDocument();
+  });
+
+  it("is short for a thumb: the groups of every day are open, the two that are not are closed, and the page of the team is one row", () => {
+    screenOf("phone");
+    app();
+    open();
+    const menu = within(drawer() as HTMLElement);
+    const rows = menu.getAllByRole("link").map((link) => link.getAttribute("href"));
+    // Book (4) + Design (5) + Scripting + Writing + Team + Autopilot (2) + canon (6) + My books (all books, autopilot, the book) + the version.
+    expect(rows.length).toBeLessThanOrEqual(30);
+    expect(rows).toContain("/app/books/book-1/team");
+    expect(rows).not.toContain("/app/books/book-1/director");
+    expect(menu.getByRole("button", { name: t("nav.groupCheck") })).toHaveAttribute("aria-expanded", "false");
+    expect(menu.getByRole("button", { name: t("nav.groupMaterials") })).toHaveAttribute("aria-expanded", "false");
+    expect(menu.getByRole("button", { name: t("nav.groupDesign") })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("opens «Go to…» from its top, closing the menu first", async () => {
+    screenOf("phone");
+    app();
+    open();
+    fireEvent.click(within(drawer() as HTMLElement).getByRole("button", { name: new RegExp(t("nav.quickJump").replace("…", "")) }));
+    expect(useUiStore.getState().quickJumpOpen).toBe(true);
+    expect(drawer()).toBeNull();
+    useUiStore.setState({ quickJumpOpen: false });
   });
 
   it("closes with the Escape key, and the focus goes back to the button that opened it", async () => {

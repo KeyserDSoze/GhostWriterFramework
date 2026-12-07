@@ -8,7 +8,7 @@ Il Dossier mantiene un'entità visibile mentre scrivi. Le menzioni nel reader po
 
 ## Deep Research
 
-**Ricerche**, in **Strumenti**, conserva ogni ricerca del libro. Una ricerca la fa uno dei **Ricercatori** (il Ricercatore generale, o uno dei tuoi) in una di tre modalità: con fonti esterne (notizie, enciclopedia o web, instradate ai fornitori che può usare), solo AI senza web, o sulle fonti del libro. I risultati vengono salvati come Markdown e possono essere approfonditi, modificati e promossi nel canone: vedi la guida *Ricercatori e Deep Research*.
+**Ricerche**, in **Materiali**, conserva ogni ricerca del libro. Una ricerca la fa uno dei **Ricercatori** (il Ricercatore generale, o uno dei tuoi) in una di tre modalità: con fonti esterne (notizie, enciclopedia o web, instradate ai fornitori che può usare), solo AI senza web, o sulle fonti del libro. I risultati vengono salvati come Markdown e possono essere approfonditi, modificati e promossi nel canone: vedi la guida *Ricercatori e Deep Research*.
 
 ## Asset
 

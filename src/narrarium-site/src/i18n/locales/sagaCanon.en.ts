@@ -2,6 +2,8 @@
 const sagaCanonEn = {
   sagaCanon: {
     title: "From the saga",
+    summary_one: "«{{saga}}»: {{count}} entry shared with this book",
+    summary_other: "«{{saga}}»: {{count}} entries shared with this book",
     from: "This book is a volume of the saga «{{saga}}»: it shares its canon, each entry kept once, in the saga.",
     notMember: "The saga does not list this book among its volumes yet: nothing is inherited until it does.",
     none: "The saga has no canon entries yet.",

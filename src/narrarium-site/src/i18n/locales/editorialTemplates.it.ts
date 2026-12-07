@@ -85,7 +85,7 @@ const editorialTemplatesIt = {
       left_one: "{{count}} partecipante del giro non è disponibile in questo libro ed è stato lasciato fuori.",
       left_other: "{{count}} partecipanti del giro non sono disponibili in questo libro e sono stati lasciati fuori.",
       empty: "Nessun giro è pensato per questo tipo di lavoro.",
-      manage: "Prepara i tuoi giri nella pagina «Giri preimpostati».",
+      manage: "Prepara i tuoi giri in «Giri preimpostati»",
     },
     autopilot: {
       title: "Usa un giro per le revisioni",

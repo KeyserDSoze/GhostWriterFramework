@@ -53,7 +53,10 @@ export const E2E_SECONDS = {
   // Their first run, rounded up: the three environments read with no AI call; the Synopsis written by hand; a batch consolidated and one reopened;
   // the selective autopilot on two chapters of four (two chapter-writing runs on the stub).
   "e2e/environments.spec.ts": 4,
+  // Estimated before its first run: eleven short walks over a book of eight entries, on a computer and on a phone, no AI call.
+  "e2e/navigation.spec.ts": 60,
   "e2e/synopsis-by-hand.spec.ts": 5,
+  "e2e/synopsis-rows.spec.ts": 8,
   "e2e/consolidation.spec.ts": 4,
   "e2e/selective-autopilot.spec.ts": 8,
   // Estimated before their first run (B69, B70): one book from its Synopsis to a review (two editorial runs on the stub, a merge, the Ghostwriter and ten

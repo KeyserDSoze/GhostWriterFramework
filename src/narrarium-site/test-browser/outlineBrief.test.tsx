@@ -46,7 +46,10 @@ async function open(files: Record<string, string>) {
   render(<Page />);
   await screen.findByRole("heading", { level: 1, name: t("outline.title") });
   await waitFor(() => expect(screen.queryByText(t("outline.loading"))).not.toBeInTheDocument());
-  await screen.findByRole("heading", { name: t("outline.book.title") });
+  // The card of the book is one line until it is opened (it opens by itself only while the book has no idea).
+  const heading = await screen.findByRole("heading", { name: new RegExp(`^${t("outline.book.title")}`) });
+  const toggle = within(heading).getByRole("button");
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
 }
 
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
@@ -73,7 +76,7 @@ afterEach(async () => {
 describe("the book on the Scaletta, in one card", () => {
   it("is at the top of the page, above the entries, with ONE field for the idea and the brief's fields beside it", async () => {
     await open({ [OUTLINE_BOOK_FILE]: BOOK_MD, [OUTLINE_BRIEF_FILE]: BRIEF, "outline/chapters/001.md": serializeOutlineChapter({ number: 1, title: "The count", origin: "author" }) });
-    const entries = screen.getByRole("heading", { name: t("outline.count", { count: 1 }) });
+    const entries = screen.getByRole("heading", { name: t("outline.chapters") });
     expect(card().compareDocumentPosition(entries) & Node.DOCUMENT_POSITION_FOLLOWING, "the card comes first").toBeTruthy();
     // Exactly one field for the idea: the description of the book, with its own label and help line.
     expect(screen.getAllByRole("textbox", { name: t("outline.book.idea") })).toHaveLength(1);

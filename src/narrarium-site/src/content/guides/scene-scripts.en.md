@@ -4,7 +4,7 @@ A Script is the direction of a scene, not its prose: the events in order, the ac
 
 ## The Scripting pages
 
-**Scripting** → **Scripts by chapter** lists every chapter, written or only planned in the Synopsis, with its state in the three environments. Open a chapter to see, on one page, everything about its Scripts:
+**Scripting** lists every chapter, written or only planned in the Synopsis, with its state in the three environments. Open a chapter to see, on one page, everything about its Scripts:
 
 - **The Synopsis entry** of the chapter (**Show the entry**, **Open in Design**), and whether it is consolidated in Design: Scripts made from an entry that is not consolidated may have to follow its changes. While it is not, **Approve the Synopsis entry** approves it right there (in Design: it becomes the base of the chapter's Scripts and prose), unless a draft of the entry waits for your choice in the Studio;
 - every scene, in order and well apart, with its Script (**Show the Script**, or **Show every Script** for all of them), its state, its problems, and what became of its prose (**No prose yet**, **Prose written**, **Its prose may no longer follow this Script**);

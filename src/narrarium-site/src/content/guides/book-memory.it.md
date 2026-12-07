@@ -2,7 +2,7 @@
 
 La **Memoria del libro** è uno stato vivo e compatto dei *fatti* del tuo libro, tenuto dalla macchina. Dice chi sono ora i personaggi, quali fili sono aperti, cosa è stabilito, la cronologia e le regole di stile, così gli agenti (il Direttore, il Brainstormer, i Provocatori, i Guardiani, i lettori) leggono duemila token invece dell'intero libro. Ogni voce dice da dove viene: un capitolo, una scena, una decisione bloccata.
 
-Sta nel gruppo **Memoria** del menu, accanto al **Registro delle decisioni**. Sono due cose diverse:
+Sta nel gruppo **Libro** del menu; il **Registro delle decisioni** è una pagina della **Progettazione**. Sono due cose diverse:
 
 - la **Memoria del libro** è lo stato dei fatti: *cosa è vero del libro adesso*;
 - il **Registro delle decisioni** (la memoria editoriale) è la storia delle proposte: *chi ha proposto cosa, e cosa se ne è deciso*.

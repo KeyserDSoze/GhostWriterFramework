@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { OUTLINE_BOOK_FILE, outlineChapterPath, parseMarkdown, captureDecision, setDecisionStatus, readBibleDecisions, readNarrativeThreads, serializeOutlineBook, serializeOutlineChapter, wholeDesignPatch } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 import { polyfillRadix } from "./helpers/radix";
+import { BIBLE_ANCHORS } from "@/outline/bibleModel";
 
 // The Planning pages: the design of an entry in the Synopsis, the Studio and the Bible (the book's files composed, the decisions, the threads, the rules
 // of the world edited, the findings of the checks).
@@ -102,6 +103,20 @@ async function bible(files: Record<string, string>, path = BIBLE) {
   });
 }
 
+/** Opens what holds an anchor of the Bible (its accordion, and the disclosure inside it when it is one) and gives the element of the anchor. */
+function reveal(root: HTMLElement, anchor: string): HTMLElement {
+  for (const id of BIBLE_ANCHORS[anchor]) {
+    const toggle = root.querySelector<HTMLElement>(`[id="${id}-toggle"]`)!;
+    if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+  }
+  return root.querySelector<HTMLElement>(`[id="${anchor}"]`)!;
+}
+/** Opens the form that adds a decision. */
+const openCapture = (section: HTMLElement) => {
+  const opener = within(section).getByRole("button", { name: t("bibleStudio.decisions.add.open") });
+  if (opener.getAttribute("aria-expanded") !== "true") fireEvent.click(opener);
+};
+
 const content = (result: unknown) => (result as { content: string }).content;
 /** A log with two decisions (one locked) and one open question. */
 function log(): string {
@@ -113,7 +128,7 @@ function log(): string {
 describe("the decisions and the open questions", () => {
   it("lists the log with who made each decision and what it covers, and locks one at the author's word: the file is written, a lock is the author's act", async () => {
     const root = await bible({ "bible/decisions.md": log() });
-    const section = root.querySelector<HTMLElement>("#bible-decisions")!;
+    const section = reveal(root, "bible-decisions");
     const rows = [...section.querySelectorAll<HTMLElement>("[data-decision]")];
     expect(rows.map((row) => [row.dataset.decision, row.dataset.decisionStatus])).toEqual([["d-001", "locked"], ["d-002", "open"]]);
     expect(rows[0]).toHaveTextContent("Elio is the keeper's son.");
@@ -122,7 +137,7 @@ describe("the decisions and the open questions", () => {
     expect(rows[1]).toHaveTextContent("by Brainstorming");
     fireEvent.click(within(section).getByRole("button", { name: t("bibleStudio.decisions.lockFor", { id: "d-002" }) }));
     await waitFor(() => expect(readBibleDecisions(mocks.store.files.get("bible/decisions.md")).value.decisions.map((decision) => decision.status)).toEqual(["locked", "locked"]));
-    expect(await within(section).findByText(t("bibleStudio.decisions.locking", { id: "d-002" }))).toBeInTheDocument();
+    expect(await within(section).findByText(`${t("bibleStudio.decisions.locking", { id: "d-002" })} ${t("design.bible.savedIn", { file: "bible/decisions.md" })}`)).toBeInTheDocument();
     fireEvent.click(within(section).getByRole("button", { name: t("bibleStudio.decisions.unlockFor", { id: "d-001" }) }));
     await waitFor(() => expect(readBibleDecisions(mocks.store.files.get("bible/decisions.md")).value.decisions.map((decision) => decision.status)).toEqual(["open", "locked"]));
     // The filter shows only the locked ones.
@@ -134,15 +149,16 @@ describe("the decisions and the open questions", () => {
     mocks.book = { ...BOOK, autopilotHost: "server" };
     useAutopilotStore.setState((state) => ({ server: { ...state.server, info: { features: [] } as never } }));
     const root = await bible({ "bible/decisions.md": log() });
-    expect(root.querySelector("#bible-decisions [data-decision='d-001']")).not.toBeNull();
+    expect(reveal(root, "bible-decisions").querySelector("[data-decision='d-001']")).not.toBeNull();
     expect(root.querySelector("[data-server-without-decisions]")).toBeNull();
-    expect(within(root.querySelector<HTMLElement>("#bible-decisions")!).queryByRole("alert")).toBeNull();
+    expect(within(reveal(root, "bible-decisions")).queryByRole("alert")).toBeNull();
   });
 
   it("captures a decision with its chapters and the phrases it forbids, open or locked at once, in a book that has no log yet", async () => {
     const root = await bible({});
-    const section = root.querySelector<HTMLElement>("#bible-decisions")!;
+    const section = reveal(root, "bible-decisions");
     expect(section).toHaveTextContent(t("bibleStudio.decisions.empty"));
+    openCapture(section);
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.decisions.add.decision")), { target: { value: "The sea is never named." } });
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.decisions.add.chapters")), { target: { value: "1, 2; 2" } });
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.decisions.add.avoid")), { target: { value: "the Atlantic\nthe North Sea" } });
@@ -156,8 +172,9 @@ describe("the decisions and the open questions", () => {
 
   it("says what a form is missing instead of a button that stays off, and writes nothing without it", async () => {
     const root = await bible({ "bible/decisions.md": log() });
-    const section = root.querySelector<HTMLElement>("#bible-decisions")!;
+    const section = reveal(root, "bible-decisions");
     const before = mocks.store.files.get("bible/decisions.md");
+    openCapture(section);
     const capture = within(section).getByRole("button", { name: t("bibleStudio.decisions.add.capture") });
     expect(capture).toBeEnabled();
     fireEvent.click(capture);
@@ -178,7 +195,7 @@ describe("the decisions and the open questions", () => {
 
   it("says why a save of the Bible is off while nothing changed", async () => {
     const root = await bible({});
-    const themes = root.querySelector<HTMLElement>("#bible-themes")!;
+    const themes = reveal(root, "bible-themes");
     const save = within(themes).getByRole("button", { name: t("design.bible.themes.save") });
     expect(save).toBeDisabled();
     expect(save).toHaveAccessibleDescription(t("bibleStudio.save.nothing"));
@@ -186,6 +203,7 @@ describe("the decisions and the open questions", () => {
 
   it("answers an open question, and records the answer as a locked decision when the author says so", async () => {
     const root = await bible({ "bible/decisions.md": log() });
+    reveal(root, "bible-decisions");
     const questions = root.querySelector<HTMLElement>("[data-bible-questions]")!;
     expect(questions.querySelector("[data-question='q-001']")).toHaveTextContent("Who sent the letter?");
     expect(questions.querySelector("[data-question='q-001']")).toHaveTextContent("by the director");
@@ -200,7 +218,8 @@ describe("the decisions and the open questions", () => {
 
   it("saves independent decision drafts in one write so every draft is kept", async () => {
     const root = await bible({});
-    const section = root.querySelector<HTMLElement>("#bible-decisions")!;
+    const section = reveal(root, "bible-decisions");
+    openCapture(section);
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.decisions.add.decision")), { target: { value: "The bell is a warning, not an alarm." } });
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.questions.askLabel")), { target: { value: "Who rings the bell?" } });
     await triggerCurrentSave();
@@ -216,7 +235,7 @@ describe("the decisions and the open questions", () => {
 
   it("does not overwrite a log that changed elsewhere: it says so, reads it again, and nothing is lost", async () => {
     const root = await bible({ "bible/decisions.md": log() });
-    const section = root.querySelector<HTMLElement>("#bible-decisions")!;
+    const section = reveal(root, "bible-decisions");
     // Another tab locks a decision first.
     mocks.store.files.set("bible/decisions.md", setDecisionStatus(log(), "d-002", "locked")!);
     fireEvent.click(within(section).getByRole("button", { name: t("bibleStudio.decisions.lockFor", { id: "d-002" }) }));
@@ -234,7 +253,7 @@ describe("the threads of the Bible", () => {
     const top = within(root).getByText(t("design.bible.unreadableTitle")).closest("[role='alert']") as HTMLElement;
     expect(top).toHaveTextContent("bible/threads.md");
     expect(top).toHaveTextContent(problem);
-    const section = root.querySelector<HTMLElement>("#bible-threads")!;
+    const section = reveal(root, "bible-threads");
     const said = await within(section).findByText(t("network.threads.unreadable"));
     expect(said.closest("[role='alert']")).toHaveTextContent(problem);
     expect(within(section).queryByRole("button", { name: /The lamp/ })).toBeNull();
@@ -247,7 +266,7 @@ describe("the threads of the Bible", () => {
 
   it("adds a thread in the multi-point format from the Bible, and lists it with the way to its points", async () => {
     const root = await bible({});
-    const section = root.querySelector<HTMLElement>("#bible-threads")!;
+    const section = reveal(root, "bible-threads");
     expect(await within(section).findByText(t("network.threads.empty"))).toBeInTheDocument();
     const form = within(section).getByRole("group", { name: t("network.threads.add.legend") });
     fireEvent.change(within(form).getByLabelText(t("network.threads.add.title")), { target: { value: "The keeper's lamp" } });
@@ -264,7 +283,7 @@ describe("the threads of the Bible", () => {
 describe("tone and audience, the timeline and the guidelines", () => {
   it("saves the audience beside the tone, keeping what the file has", async () => {
     const root = await bible({ "bible/themes.md": "---\ntype: bible\nid: bible:themes\nthemes:\n  - truth\ntone: Tense\nowner: me\n---\n\nMy notes.\n" });
-    const section = root.querySelector<HTMLElement>("#bible-themes")!;
+    const section = reveal(root, "bible-themes");
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.themes.audience")), { target: { value: "Adults who read slow mysteries" } });
     fireEvent.click(within(section).getByRole("button", { name: t("design.bible.themes.save") }));
     await waitFor(() => expect(mocks.store.files.get("bible/themes.md")).toContain("audience: Adults who read slow mysteries"));
@@ -273,7 +292,7 @@ describe("tone and audience, the timeline and the guidelines", () => {
 
   it("registers the Bible editors with the page-wide Save action", async () => {
     const root = await bible({});
-    const section = root.querySelector<HTMLElement>("#bible-themes")!;
+    const section = reveal(root, "bible-themes");
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.themes.audience")), { target: { value: "Young adults" } });
     await waitFor(() => expect(useSaveStore.getState().current?.dirty).toBe(true));
     expect(within(root).getByLabelText(t("bibleStudio.themes.audience"))).toHaveValue("Young adults");
@@ -284,7 +303,7 @@ describe("tone and audience, the timeline and the guidelines", () => {
   it("does not adopt a new file hash underneath an edited Bible form", async () => {
     const before = "---\ntype: bible\nthemes: [truth]\ntone: Tense\n---\n\nMy notes.\n";
     const root = await bible({ "bible/themes.md": before });
-    const section = root.querySelector<HTMLElement>("#bible-themes")!;
+    const section = reveal(root, "bible-themes");
     fireEvent.change(within(section).getByLabelText(t("bibleStudio.themes.audience")), { target: { value: "Adults" } });
     const elsewhere = "---\ntype: bible\nthemes: [mercy]\ntone: Tense\naudience: Another tab\n---\n\nTheir notes.\n";
     mocks.store.files.set("bible/themes.md", elsewhere);
@@ -305,7 +324,7 @@ describe("tone and audience, the timeline and the guidelines", () => {
       [outlineChapterPath(2)]: serializeOutlineChapter({ number: 2, title: "Storm", body: "x", design: wholeDesignPatch({ goal: "g", pov: ["Mira Vale"], events: ["e"], ending: "x", time: "1348-04-02" }), origin: "author" }),
       "characters/mira-vale.md": "---\ntype: character\nname: Mira Vale\n---\n",
     });
-    const section = root.querySelector<HTMLElement>("#bible-timeline")!;
+    const section = reveal(root, "bible-timeline");
     expect([...section.querySelectorAll<HTMLElement>("[data-timeline-event]")].map((row) => row.dataset.timelineEvent)).toEqual(["storm", "fair", "ghost"]);
     const storm = section.querySelector<HTMLElement>("[data-timeline-event='storm']")!;
     expect(storm).toHaveTextContent("1348-03-15");
@@ -316,7 +335,7 @@ describe("tone and audience, the timeline and the guidelines", () => {
 
   it("edits a guideline in place, keeping its frontmatter", async () => {
     const root = await bible({ "guidelines/voice.md": "---\ntype: guideline\ntitle: The voice\nkeep: yes\n---\n\nWrite plainly.\n" });
-    const section = root.querySelector<HTMLElement>("#bible-guidelines")!;
+    const section = reveal(root, "bible-guidelines");
     const item = section.querySelector<HTMLElement>("[data-guideline='voice']")!;
     expect(item).toHaveTextContent("The voice");
     fireEvent.click(within(item).getByText("The voice"));
@@ -340,6 +359,7 @@ describe("the design of every chapter, at once", () => {
 
   it("is a table with a row for each chapter and a column for each field, the gaps in the needed fields marked in words", async () => {
     const root = await seeded();
+    reveal(root, "bible-table");
     const table = await waitFor(() => {
       const found = root.querySelector<HTMLElement>("[data-design-table] table");
       if (!found) throw new Error("not loaded");
@@ -359,6 +379,7 @@ describe("the design of every chapter, at once", () => {
 
   it("filters the chapters: the search, only the gaps in a needed field, only the chapters missing one field, only those with a finding", async () => {
     const root = await seeded();
+    reveal(root, "bible-table");
     const view = await waitFor(() => {
       const found = root.querySelector<HTMLElement>("[data-design-table]");
       if (!found || !found.querySelector("table")) throw new Error("not loaded");
@@ -383,6 +404,7 @@ describe("the design of every chapter, at once", () => {
 
   it("opens a chapter in the Synopsis from its row, and says nothing but that no chapter has a design when none has", async () => {
     const root = await seeded();
+    reveal(root, "bible-table");
     const view = await waitFor(() => {
       const found = root.querySelector<HTMLElement>("[data-design-table] table");
       if (!found) throw new Error("not loaded");
@@ -392,7 +414,7 @@ describe("the design of every chapter, at once", () => {
     await waitFor(() => expect(locationPath).toBe("/app/books/book-1/planning#outline-chapter-2"));
     cleanup();
     const bare = await bible({ [outlineChapterPath(1)]: serializeOutlineChapter({ number: 1, title: "One", body: "x", origin: "author" }) });
-    expect(bare.querySelector("#bible-table")).toHaveTextContent(t("bibleStudio.table.empty"));
+    expect(reveal(bare, "bible-table")).toHaveTextContent(t("bibleStudio.table.empty"));
   });
 });
 
@@ -404,9 +426,10 @@ describe("the findings of the checks and the spoilers in written text", () => {
       [outlineChapterPath(2)]: serializeOutlineChapter({ number: 2, title: "Due", body: "x", design: wholeDesignPatch({ goal: "g", pov: ["Mara"], events: ["e"], ending: "x", reveals: ["secret:the-wreck", "Il naufragio"] }), origin: "author" }),
       [outlineChapterPath(3)]: serializeOutlineChapter({ number: 3, title: "Tre", body: "x", design: wholeDesignPatch({ goal: "g", pov: ["Mara"], events: ["e"], ending: "x" }), origin: "author" }),
     });
-    const checks = root.querySelector<HTMLElement>("#bible-checks")!;
+    const checks = reveal(root, "bible-checks");
     await waitFor(() => expect(checks.querySelector("[data-design-finding='reveal-too-early']")).not.toBeNull());
     expect(checks).toHaveTextContent("Il capitolo 2 fa scoprire al lettore il segreto «Il naufragio», che si rivela solo dal capitolo 3");
+    fireEvent.change(within(checks).getByLabelText(t("bibleStudio.decisions.filterLabel")), { target: { value: "all" } });
     const all = checks.querySelectorAll("[data-design-finding]").length;
     fireEvent.change(within(checks).getByLabelText(t("bibleStudio.decisions.filterLabel")), { target: { value: "warning" } });
     const warnings = [...checks.querySelectorAll<HTMLElement>("[data-design-finding]")];
@@ -422,7 +445,8 @@ describe("the findings of the checks and the spoilers in written text", () => {
       "chapters/002-the-pier/chapter.md": "---\ntype: chapter\nid: chapter:002-the-pier\nnumber: 2\ntitle: The pier\n---\n\n# The pier\n",
       "chapters/002-the-pier/001-dinner.md": `---\ntype: paragraph\nid: paragraph:002-the-pier:001-dinner\nchapter: chapter:002-the-pier\nnumber: 1\ntitle: Dinner\n---\n\nTam said it plainly. ${truth}\n`,
     });
-    const checks = root.querySelector<HTMLElement>("#bible-checks")!;
+    const checks = reveal(root, "bible-checks");
+    reveal(root, "bible-spoilers");
     const button = await within(checks).findByRole("button", { name: t("bibleStudio.checks.spoilers.run") });
     expect(checks.querySelector("[data-design-finding='spoiler-in-prose']")).toBeNull();
     fireEvent.click(button);
@@ -436,19 +460,19 @@ describe("the Studio says what the book has agreed", () => {
   it("counts the locked decisions, the open questions and the findings in one closed line, and opens the Bible", async () => {
     await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), "bible/decisions.md": log() }, "/app/books/book-1/planning/studio");
     const agreed = await waitFor(() => {
-      const found = document.querySelector<HTMLDetailsElement>("[data-studio-agreed]");
+      const found = document.querySelector<HTMLElement>("[data-studio-agreed]");
       if (!found) throw new Error("not read yet");
       return found;
     });
     // The counts are its summary, there while it is closed.
-    expect(agreed.open).toBe(false);
-    const summary = agreed.querySelector("summary")!;
+    const summary = agreed.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    expect(summary).toHaveAttribute("aria-expanded", "false");
     expect(summary).toHaveTextContent(t("bibleStudio.studio.title"));
     expect(summary.querySelector("[data-agreed='locked']")).toHaveTextContent("1 locked decision");
     expect(summary.querySelector("[data-agreed='questions']")).toHaveTextContent("1 open question");
     expect(within(agreed).queryByRole("button", { name: t("bibleStudio.studio.open") })).toBeNull();
     fireEvent.click(summary);
-    if (!agreed.open) agreed.open = true;
+    expect(summary).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(await within(agreed).findByRole("button", { name: t("bibleStudio.studio.open") }));
     await screen.findByRole("heading", { name: t("design.bible.title") });
     expect(locationPath).toBe("/app/books/book-1/planning/bible");

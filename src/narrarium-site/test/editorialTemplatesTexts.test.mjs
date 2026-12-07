@@ -66,5 +66,6 @@ test("the problems the page says exist for every problem the engine's template c
 test("the nav entry, the route and the page are registered", () => {
   assert.match(source("src/router.tsx"), /books\/:bookId\/planning\/presets", lazy: appPage\("EditorialTemplatesPage"\)/);
   assert.match(source("src/routes/appPages.ts"), /EditorialTemplatesPage: \(\) => import\("@\/pages\/EditorialTemplatesPage"\)/);
-  assert.match(source("src/components/layout/bookMenu.ts"), /nav\.runPresets", href: `\$\{root\}\/planning\/presets`/);
+  // Not a row of the menu: a page under the Studio, opened from the launcher of a run.
+  assert.match(source("src/components/layout/bookMenu.ts"), /id: "presets", labelKey: "nav\.runPresets", href: `\$\{root\}\/planning\/presets`/);
 });

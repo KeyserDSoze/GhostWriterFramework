@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { createAutopilotState, outlineChapterPath, parseOutline, serializeOutlineChapter, type AutopilotState, type FrozenEditsMode, type PlannedChapter } from "narrarium-engine";
 import { MemoryBookStore } from "narrarium-engine/testing";
 import { openMenu, polyfillRadix } from "./helpers/radix";
+import { expandEntry } from "./helpers/outlineRows";
 
 const mocks = vi.hoisted(() => ({
   store: null as unknown as InstanceType<typeof import("narrarium-engine/testing").MemoryBookStore>,
@@ -98,7 +99,10 @@ async function open(shape: BookShape) {
 }
 
 const entryOf = (number: number) => document.getElementById(`outline-chapter-${number}`) as HTMLElement;
-const bodyField = (number: number) => screen.getByLabelText(t("outline.entry.body", { number })) as HTMLTextAreaElement;
+const bodyField = (number: number) => {
+  expandEntry(number);
+  return screen.getByLabelText(t("outline.entry.body", { number })) as HTMLTextAreaElement;
+};
 const saveButton = (number: number) => screen.getByRole("button", { name: t("outline.entry.save", { number }) });
 const edit = (number: number) => fireEvent.change(bodyField(number), { target: { value: `Something else happens in ${number}.` } });
 
@@ -162,9 +166,12 @@ describe.each<Language>(["en", "it"])("the entry of a frozen chapter on the Outl
 
   it("says that the chapter is frozen, and a written chapter that is not says nothing of the kind", async () => {
     await open({ chapters: 2, frozen: [1], plan: [planned(1), planned(2)] });
-    await waitFor(() => expect(within(entryOf(1)).getByText(t("outline.status.frozen"))).toBeInTheDocument());
-    expect(within(entryOf(2)).getByText(t("outline.status.written"))).toBeInTheDocument();
-    expect(within(entryOf(2)).queryByText(t("outline.status.frozen"))).not.toBeInTheDocument();
+    await waitFor(() => expect(within(entryOf(1)).getByRole("img", { name: t("outline.status.frozen") })).toBeInTheDocument());
+    expect(within(entryOf(2)).getByRole("link", { name: t("outline.status.written") })).toBeInTheDocument();
+    expect(within(entryOf(2)).queryByRole("img", { name: t("outline.status.frozen") })).not.toBeInTheDocument();
+    // Opened, the entry lists it in words.
+    expandEntry(1);
+    expect(within(entryOf(1)).getByText(t("outline.status.frozen"))).toBeInTheDocument();
     expect(t("outline.status.frozen")).toBe(language === "en" ? "Frozen chapter" : "Capitolo congelato");
   });
 
@@ -213,7 +220,7 @@ describe("what the Outline page says once the entry of a written chapter is save
 
   it("reads the freeze only of the chapters on the screen", async () => {
     const view = await open({ chapters: 60, frozen: [1, 55], plan: [] });
-    await waitFor(() => expect(within(entryOf(1)).getByText(t("outline.status.frozen"))).toBeInTheDocument());
+    await waitFor(() => expect(within(entryOf(1)).getByRole("img", { name: t("outline.status.frozen") })).toBeInTheDocument());
     const read = new Set(view.chaptersRead());
     expect(read.size).toBe(50);
     expect(read.has(`chapters/${slugOf(50)}/chapter.md`)).toBe(true);

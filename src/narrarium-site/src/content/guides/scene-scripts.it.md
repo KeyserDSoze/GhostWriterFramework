@@ -4,7 +4,7 @@ Uno Script è la regia di una scena, non la sua prosa: gli eventi in ordine, le 
 
 ## Le pagine dello Scripting
 
-**Scripting** → **Script per capitolo** elenca ogni capitolo, scritto o solo pianificato nella Sinossi, con il suo stato nei tre ambienti. Apri un capitolo per vedere, in una sola pagina, tutto dei suoi Script:
+**Scripting** elenca ogni capitolo, scritto o solo pianificato nella Sinossi, con il suo stato nei tre ambienti. Apri un capitolo per vedere, in una sola pagina, tutto dei suoi Script:
 
 - **La voce della Sinossi** del capitolo (**Mostra la voce**, **Apri in Progettazione**), e se è consolidata in Progettazione: gli Script tratti da una voce non consolidata potrebbero dover seguire i suoi cambiamenti. Finché non lo è, **Approva la voce della Sinossi** la approva lì (in Progettazione: diventa la base degli Script e della prosa del capitolo), a meno che una bozza della voce aspetti la tua scelta nello Studio;
 - ogni scena, in ordine e ben separata, con il suo Script (**Mostra lo Script**, o **Mostra tutti gli Script** per tutte), il suo stato, i suoi problemi, e che cosa è stato della sua prosa (**Ancora nessuna prosa**, **Prosa scritta**, **La sua prosa potrebbe non seguire più questo Script**);

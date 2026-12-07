@@ -7,6 +7,7 @@ import { EditorialRunDialog, type EditorialRunDialogProps } from "@/components/e
 import { writtenChaptersOf } from "@/editorial/chapters";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
+import { MemoryRouter } from "react-router-dom";
 
 // The launcher of an editorial run: the preset, the mode, the part of the book, the objective, the rounds, who takes part, what happens to the
 // result and the budget. The engine checks the configuration as it is typed: what is wrong is said next to its field and the run does not start.
@@ -21,6 +22,7 @@ function show(props: Partial<EditorialRunDialogProps> = {}) {
   const onStart = vi.fn<EditorialRunDialogProps["onStart"]>(async () => ({}));
   const onOpenChange = vi.fn();
   render(
+    <MemoryRouter>
     <EditorialRunDialog
       open
       onOpenChange={onOpenChange}
@@ -32,7 +34,8 @@ function show(props: Partial<EditorialRunDialogProps> = {}) {
       language="en"
       onStart={onStart}
       {...props}
-    />,
+    />
+    </MemoryRouter>,
   );
   return { onStart, onOpenChange, dialog: screen.getByRole("dialog", { name: t("editorialRuns.dialog.title") }) };
 }

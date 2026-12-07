@@ -100,7 +100,7 @@ export const router = createBrowserRouter([
       { path: "books/:bookId/simulated-readers", lazy: appPage("ReaderPersonasPage") },
       { path: "books/:bookId/provocateurs", lazy: appPage("TeamFamilyPage", "ProvocateursPage") },
       { path: "books/:bookId/guardians", lazy: appPage("TeamFamilyPage", "GuardiansPage") },
-      { path: "books/:bookId/wildcards", element: <Navigate to="../provocateurs" relative="path" replace /> },
+      { path: "books/:bookId/team", lazy: appPage("TeamHubPage") },
       { path: "books/:bookId/settings", lazy: appPage("BookSettingsPage") },
       { path: "books/:bookId/audit", lazy: appPage("AuditPage") },
       { path: "books/:bookId/auditors", lazy: appPage("AuditorsPage") },

@@ -35,7 +35,7 @@ test("the team speaks both languages, with the same texts and placeholders, and 
   assert.match(read("../src/pages/TeamFamilyPage.tsx"), /^import "@\/i18n\/team";$/m);
   assert.match(read("../src/router.tsx"), /path: "books\/:bookId\/provocateurs", lazy: appPage\("TeamFamilyPage", "ProvocateursPage"\)/);
   assert.match(read("../src/router.tsx"), /path: "books\/:bookId\/guardians", lazy: appPage\("TeamFamilyPage", "GuardiansPage"\)/);
-  assert.match(read("../src/router.tsx"), /path: "books\/:bookId\/wildcards", element: <Navigate to="\.\.\/provocateurs" relative="path" replace \/>/, "the old address leads to the Provocateurs");
+  assert.doesNotMatch(read("../src/router.tsx"), /bookId\/wildcards/, "the old address of the Provocateurs is not kept");
 });
 
 test("the old container is named only by the migration, which says what the old profiles were", () => {

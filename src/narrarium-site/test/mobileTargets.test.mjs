@@ -90,7 +90,7 @@ test("small links and buttons met by the audit are at least 24 px, and 44 px und
   const help = classesNear(outline, 'to="/app/docs/outline"');
   atLeast24(help, "How the Outline works");
   fingerSized(help, "How the Outline works");
-  const card = await read("src/components/outline/OutlineEntryCard.tsx");
+  const card = await read("src/components/outline/OutlineEntryRow.tsx");
   atLeast24(classesNear(card, "status.written.slug"), "Chapter already written");
   const server = await read("src/components/settings/PersonalServerSettingsBody.tsx");
   for (const marker of ["href={LOCAL_ADMIN_URL}", "onClick={() => setShowManual((value) => !value)}"]) {

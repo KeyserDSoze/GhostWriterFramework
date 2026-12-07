@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.169.19",
+    "date": "2026-12-07",
+    "en": {
+      "title": "Synopsis, Bible and navigation reorganised: simple for the common path, deep for the advanced one",
+      "summary": "The Synopsis is an overview plus compact chapter rows, the Bible an overview plus nine collapsible parts, and the book menu is shorter with a Team page, «Needs you» and a quick «Go to…».",
+      "changes": [
+        "Design › Synopsis: an overview (chapters, approved, to decide, changed, empty) with one next step; the chapters are compact rows with ONE status chip (the overlapping states merged by priority, the details on hover and in the opened chapter) and one main action (Save, Decide, Approve, Approve again, Reopen, Write). One chapter opens at a time; ghostwriter, design and instructions are in collapsible parts; the book's idea and brief are one line that opens. The bulk bar appears only while chapters are selected; the page is about five times shorter with 37 chapters. «What changed» is closed with its counts. Typing a number in the filter and pressing Enter opens that chapter.",
+        "Design › Bible: it opens on an overview (rules, locked decisions, open questions, warnings, the Constitution in three lines, the next action) and nine collapsible parts, each with a one-line summary («20 decisions, 7 locked · 3 open questions»). Each part says who reads it (the AI reads the Constitution, locked decisions and open questions, themes, world rules, guidelines and threads; an open decision is only a note until you lock it). Saves say what was saved and where. Links to a part open it.",
+        "Navigation: the page is called «Design» like its menu group. Memory pages are together; «Run presets» are under the Studio; the nine team pages (Director, Brainstormer, Ghostwriters, Provocateurs, Guardians, Researchers, Auditors, Evaluation style, Simulated readers) open from one Team page; the tools are two groups (Check & publish, Materials) closed by default. At the top of the menu: «Needs you» (drafts to decide, entries to approve, the autopilot's question) with direct links, and «Go to…» (Ctrl/Cmd+K, and a button) that finds pages, chapters, scenes, canon and research and remembers the last places. One shared collapsible component is used by the Studio, the Bible and the Synopsis. The old «?tab=» and «/wildcards» addresses are gone."
+      ]
+    },
+    "it": {
+      "title": "Sinossi, Bibbia e navigazione riorganizzate: semplici per il percorso comune, profonde per quello avanzato",
+      "summary": "La Sinossi è una panoramica più righe compatte dei capitoli, la Bibbia una panoramica più nove parti richiudibili, e il menu del libro è più corto, con una pagina Squadra, «Serve da te» e un «Vai a…» veloce.",
+      "changes": [
+        "Progettazione › Sinossi: una panoramica (capitoli, approvati, da decidere, cambiati, vuoti) con un solo prossimo passo; i capitoli sono righe compatte con UN solo stato (gli stati sovrapposti uniti per priorità, i dettagli al passaggio del mouse e nel capitolo aperto) e una sola azione principale (Salva, Decidi, Approva, Approva di nuovo, Riapri, Scrivi). Si apre un capitolo alla volta; ghostwriter, progetto e istruzioni sono in parti richiudibili; idea e scheda del libro sono una riga che si apre. La barra per più capitoli compare solo con capitoli selezionati; con 37 capitoli la pagina è circa cinque volte più corta. «Cosa è cambiato» è chiuso, con i conteggi. Scrivendo un numero nel filtro e premendo Invio si apre quel capitolo.",
+        "Progettazione › Bibbia: si apre su una panoramica (regole, decisioni bloccate, domande aperte, avvisi, la Costituzione in tre righe, la prossima azione) e nove parti richiudibili, ciascuna con una riga di riepilogo («20 decisioni, 7 bloccate · 3 domande aperte»). Ogni parte dice chi la legge (l'AI legge la Costituzione, le decisioni bloccate e le domande aperte, temi, regole del mondo, linee guida e fili; una decisione aperta è solo una nota finché non la blocchi). I salvataggi dicono cosa e dove è stato salvato. I link a una parte la aprono.",
+        "Navigazione: la pagina si chiama «Progettazione» come il gruppo del menu. Le pagine di memoria stanno insieme; i «Giri preimpostati» sono sotto lo Studio; le nove pagine della squadra (Direttore, Brainstormer, Ghostwriter, Provocatori, Guardiani, Ricercatori, Auditor, Stile di valutazione, Lettori simulati) si aprono da una sola pagina Squadra; gli strumenti sono due gruppi (Controlla e pubblica, Materiali) chiusi di default. In cima al menu: «Serve da te» (bozze da decidere, voci da approvare, domanda dell'autopilot) con link diretti, e «Vai a…» (Ctrl/Cmd+K, e un pulsante) che trova pagine, capitoli, scene, canone e ricerche e ricorda gli ultimi posti. Un solo componente richiudibile condiviso da Studio, Bibbia e Sinossi. Spariscono gli indirizzi «?tab=» e «/wildcards»."
+      ]
+    }
+  },
+  {
     "version": "0.169.18",
     "date": "2026-12-07",
     "en": {

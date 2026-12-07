@@ -38,6 +38,7 @@ import { editorialRunHref } from "@/editorial/links";
 import { OutlinePage } from "@/pages/OutlinePage";
 import type { BookEntry } from "@/types/settings";
 import { waitingPlanningOf } from "./helpers/autopilotFixtures";
+import { expandEntry } from "./helpers/outlineRows";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
 const BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
@@ -108,7 +109,7 @@ afterEach(() => {
 describe("the direct pages of Planning", () => {
   it("opens on the Synopsis without an in-page tab selector", async () => {
     await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) });
-    expect(screen.getByLabelText(t("outline.book.idea"))).toHaveValue(IDEA);
+    expect(document.querySelector("[data-outline-book-summary]")).toHaveTextContent(IDEA);
     expect(screen.queryByRole("tablist", { name: t("outline.tabs.label") })).not.toBeInTheDocument();
   });
 });
@@ -123,47 +124,51 @@ describe.each(["en", "it"] as const)("the call of the Synopsis to plan the book 
     await i18n.changeLanguage("en");
   });
 
-  const call = async (name: string) => {
-    const link = await screen.findByRole("link", { name });
-    const notice = link.closest<HTMLElement>("[data-outline-workflow]")!;
-    expect(notice).toHaveAttribute("data-outline-workflow", "idle");
-    return { link, notice };
+  const call = async (kind: string) => {
+    const notice = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(`[data-outline-overview] [data-outline-next='${kind}']`);
+      if (!found) throw new Error("no call yet");
+      return found;
+    });
+    expect(document.querySelector("[data-outline-workflow]"), "the Synopsis has no second notice: the overview calls").toBeNull();
+    return { link: within(notice).queryByRole("link"), notice };
   };
 
   it("asks a book without a description for one: the call opens the launcher of an editorial run on the description of the book", async () => {
     await open({});
-    const { link, notice } = await call(t("outline.workflow.describe"));
+    const { link, notice } = await call("describe");
+    expect(link).toHaveTextContent(t("outline.workflow.describe"));
     expect(link).toHaveAttribute("href", editorialRunHref("book-1", { preset: "book-overview" }));
-    expect(link).toHaveAttribute("data-planning-call", "book-overview");
-    expect(within(notice).getByRole("heading", { name: t("outline.workflow.describeTitle") })).toBeInTheDocument();
-    expect(notice).toHaveTextContent(t("outline.workflow.describeBody"));
+    expect(link).toHaveAttribute("data-planning-call", "describe");
+    expect(notice).toHaveTextContent(t("outline.overview.next.describe"));
   });
 
   it("asks a book with a description and no Synopsis for a first draft of it: the call opens the launcher on the Synopsis, to create it", async () => {
     await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }) });
-    const { link, notice } = await call(t("outline.workflow.draft"));
+    const { link, notice } = await call("draft");
+    expect(link).toHaveTextContent(t("outline.workflow.draft"));
     expect(link).toHaveAttribute("href", editorialRunHref("book-1", { preset: "synopsis", mode: "create" }));
-    expect(link).toHaveAttribute("data-planning-call", "synopsis");
-    expect(within(notice).getByRole("heading", { name: t("outline.workflow.draftTitle") })).toBeInTheDocument();
-    expect(notice).toHaveTextContent(t("outline.workflow.draftBody"));
+    expect(link).toHaveAttribute("data-planning-call", "draft");
+    expect(notice).toHaveTextContent(t("outline.overview.next.draft"));
   });
 
-  it("sends a book with a description and a Synopsis to the Studio", async () => {
+  it("asks a book with a description and a Synopsis to approve its entries: the one next step is a button, never a second link to the Studio", async () => {
     await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), [outlineChapterPath(1)]: serializeOutlineChapter({ number: 1, title: "Dawn", body: "Mira wakes.", origin: "author" }) });
-    const { link, notice } = await call(t("outline.workflow.openStudio"));
-    expect(link).toHaveAttribute("data-planning-call", "studio");
-    expect(within(notice).getByRole("heading", { name: t("outline.workflow.synopsisTitle") })).toBeInTheDocument();
-    fireEvent.click(link);
-    await waitFor(() => expect(locationPath).toBe("/app/books/book-1/planning/studio"));
+    const { link, notice } = await call("approve");
+    expect(link).toBeNull();
+    expect(notice).toHaveTextContent(t("outline.overview.next.approve", { count: 1 }));
+    expect(within(notice).getByRole("button", { name: t("environments.approval.approve", { count: 1 }) })).toBeEnabled();
   });
 });
 
 describe("the design of an entry in its card", () => {
   it("is closed with how much of it there is, opens with its fields named with the chapter, and is saved with the entry as the author's", async () => {
     await open({ [OUTLINE_BOOK_FILE]: serializeOutlineBook({ body: IDEA, origin: "author" }), [outlineChapterPath(1)]: await designed(1, "Dawn"), [outlineChapterPath(2)]: serializeOutlineChapter({ number: 2, title: "Storm", body: "The storm breaks.", origin: "author" }) });
+    expandEntry(1);
     const toggle1 = screen.getByRole("button", { name: /Design of chapter 1/ });
     expect(toggle1).toHaveAttribute("aria-expanded", "false");
     expect(toggle1).toHaveTextContent("6 of 17 fields");
+    expandEntry(2);
     const toggle2 = screen.getByRole("button", { name: /Design of chapter 2/ });
     expect(toggle2).toHaveTextContent(t("outline.design.empty"));
     fireEvent.click(toggle2);
@@ -199,6 +204,13 @@ describe("the Bible", () => {
       if (!found) throw new Error("not read yet");
       return found;
     });
+    // Every part is closed until it is opened: the canon, the secrets, the themes and the world, and the checks.
+    for (const part of ["canon", "secrets", "shape", "checks"]) {
+      const toggle = bible.querySelector<HTMLElement>(`[id="bible-${part}-toggle"]`)!;
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(toggle);
+    }
+    fireEvent.click(within(bible).getByRole("button", { name: new RegExp(t("design.bible.sections.premise")) }));
     expect(within(bible).getByRole("link", { name: t("design.bible.open", { name: "Mira Vale" }) })).toHaveAttribute("href", "/app/books/book-1/canon/characters/mira-vale");
     const secret = bible.querySelector<HTMLElement>("[data-bible-secret='the-wall']")!;
     // The state of the autopilot is read after the Synopsis: the reveal the plan gives the secret comes with it.

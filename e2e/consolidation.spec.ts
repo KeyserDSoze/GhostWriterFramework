@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { openEntry, stateChip } from "./helpers/synopsis";
 
 // B03 (mandate 2 §5.2; D15): the author approves (consolidates) entries of the Synopsis in one confirmed batch and then reopens one of them, by hand, on a
 // book kept on this device: approving writes the ledger of Design and the baselines (never an entry), a consolidated entry is read-only; reopening keeps
@@ -74,9 +75,10 @@ test("B03: chapters consolidated in one batch and one reopened: the baseline kep
   const results = page.locator("section[aria-labelledby='outline-chapters-title'] > [data-consolidation-results]");
   await expect(results).toContainText("approved: consolidated now", { timeout: 30_000 });
   await expect(results, "the focus goes to what happened to each entry").toBeFocused();
-  await expect(page.locator("[data-outline-entry='1'] [data-unit-phase='consolidated']")).toBeVisible();
-  await expect(page.locator("[data-outline-entry='1']")).toContainText("Consolidated: the Script and the prose build on this entry.");
-  await expect(page.locator("[data-outline-entry='1']").getByLabel("Hypothetical title of chapter 1", { exact: true }), "a consolidated entry is read-only").not.toBeEditable();
+  await expect(stateChip(page, 1, "approved")).toBeVisible();
+  const approvedRow = await openEntry(page, 1);
+  await expect(approvedRow).toContainText("Consolidated: the Script and the prose build on this entry.");
+  await expect(approvedRow.getByLabel("Hypothetical title of chapter 1", { exact: true }), "a consolidated entry is read-only").not.toBeEditable();
   let records = (await ledger(page)).records;
   expect(records.map((record) => [record.ref, record.status])).toEqual([[`chapter:${UIDS[0]}`, "consolidated"], [`chapter:${UIDS[1]}`, "consolidated"]]);
   const baseline = records[1].baseline?.path;
@@ -88,7 +90,7 @@ test("B03: chapters consolidated in one batch and one reopened: the baseline kep
   await page.getByRole("checkbox", { name: "Select chapter 2", exact: true }).check();
   await bar.getByRole("button", { name: "Reopen the selected entries", exact: true }).click();
   await page.getByRole("dialog", { name: "Reopen 1 Synopsis entry?" }).getByRole("button", { name: "Reopen 1 entry", exact: true }).click();
-  await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='reopened']")).toBeVisible({ timeout: 30_000 });
+  await expect(stateChip(page, 2, "reopened")).toBeVisible({ timeout: 30_000 });
   records = (await ledger(page)).records;
   expect(records.map((record) => [record.ref, record.status])).toEqual([[`chapter:${UIDS[0]}`, "consolidated"], [`chapter:${UIDS[1]}`, "reopened"]]);
   expect(records[1].baseline?.path, "the baseline stays the last consolidated version").toBe(baseline);
@@ -96,15 +98,16 @@ test("B03: chapters consolidated in one batch and one reopened: the baseline kep
   expect(records[1].history.map((event) => event.status)).toEqual(["consolidated", "reopened"]);
 
   // The card approves what is ready now: chapter 2, reopened, and chapter 3, never approved.
-  const card = page.locator("[data-design-approval='synopsis']");
-  await expect(card.locator("[data-design-approval-count]")).toHaveText("Consolidated in Design: 1 of 3");
-  await card.getByRole("button", { name: "Approve the 2 ready entries", exact: true }).click();
+  const overview = page.locator("[data-outline-overview]");
+  await expect(overview.locator("[data-outline-approved]")).toHaveText("1 of 3 approved");
+  await overview.locator("[data-outline-next='approve']").getByRole("button", { name: "Approve the 2 ready entries", exact: true }).click();
   const ready = page.getByRole("dialog", { name: "Approve 2 Synopsis entries?" });
   await expect(ready.locator("[data-batch-entry]")).toHaveText(["Chapter 2 — The Storm · again: changed or reopened since it was approved", "Chapter 3 — The Light"]);
   await ready.getByRole("button", { name: "Approve 2 entries", exact: true }).click();
-  await expect(card.locator("[data-consolidation-results]")).toBeFocused({ timeout: 30_000 });
-  await expect(card.locator("[data-design-approval-count]")).toHaveText("Consolidated in Design: 3 of 3");
-  await expect(card).toContainText("Every entry with content is consolidated.");
+  await expect(page.locator("[data-consolidation-results]")).toBeFocused({ timeout: 30_000 });
+  await expect(overview.locator("[data-outline-approved]")).toHaveText("3 of 3 approved");
+  await expect(overview.locator("[data-outline-next='approve']"), "nothing is left to approve").toHaveCount(0);
+  await expect(overview.locator("[data-outline-approve-ready]")).toHaveCount(0);
   records = (await ledger(page)).records;
   expect(records.map((record) => [record.ref, record.status])).toEqual(UIDS.map((uid) => [`chapter:${uid}`, "consolidated"]));
 
@@ -141,7 +144,7 @@ test("the hub of Scripting says why it cannot generate Scripts yet, approves the
   // The way to the entries to approve: the Synopsis, filtered on them.
   await card.getByRole("link", { name: "Open the entries to approve in the Synopsis", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/planning\\?state=toApprove$`));
-  await expect(page.getByLabel("State", { exact: true })).toHaveValue("toApprove", { timeout: 30_000 });
+  await expect(page.locator("[data-outline-facet='toApprove']")).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   await expect(page.locator("[data-outline-entry]")).toHaveCount(3);
   await page.goBack({ waitUntil: "domcontentloaded" });
 

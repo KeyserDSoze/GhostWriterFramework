@@ -15,7 +15,7 @@ Each one has a mandate, a temperament, an **audacity** from 1 (prudent) to 10 (r
 
 ## Their pages
 
-**Provocateurs** and **Guardians** are in the **Profiles** group of the book's menu. The list shows every voice with where it comes from (**Built-in**, **My account**, **This book**) and a switch to turn it on or off; **Show** filters **All**, **On** or **Mine**. Choose one to see and change everything about it: **Name**, **Mandate**, **Temperament**, the audacity, **Respect for the canon**, **What it gives**, **Domain**, **What it knows of the secrets**, **Where it takes part** and **Prompt of the persona**.
+**Provocateurs** and **Guardians** are pages of the **Team** of the book (menu **Team**). The list shows every voice with where it comes from (**Built-in**, **My account**, **This book**) and a switch to turn it on or off; **Show** filters **All**, **On** or **Mine**. Choose one to see and change everything about it: **Name**, **Mandate**, **Temperament**, the audacity, **Respect for the canon**, **What it gives**, **Domain**, **What it knows of the secrets**, **Where it takes part** and **Prompt of the persona**.
 
 - **Where it takes part** limits a voice to some workflows (Design, Scripting, Writing, Review); with none ticked it takes part everywhere. A run of another workflow lists it as not pertinent, with the reason.
 - **AI route**: each family is a task of **AI Router** (**Provocateurs** and **Guardians**), and **Open the AI Router** leads there.

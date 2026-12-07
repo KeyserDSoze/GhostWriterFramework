@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { Loader2, Play, Plus, RotateCcw, Trash2, Users } from "lucide-react";
 import {
   EDITORIAL_FEEDBACK_MAX,
@@ -586,7 +587,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                 return entries.length ? <optgroup key={group} label={t(`editorialTemplates.picker.${group}`)}>{entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup> : null;
               })}
             </select>
-            <p id={`${uid}-template-hint`} className="text-xs text-muted-foreground">{t("editorialTemplates.picker.hint")} {t("editorialTemplates.picker.manage")}</p>
+            <p id={`${uid}-template-hint`} className="text-xs text-muted-foreground">{t("editorialTemplates.picker.hint")} <Link to={`/app/books/${book.id}/planning/presets`} className="inline-flex min-h-6 items-center underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("editorialTemplates.picker.manage")}</Link></p>
             {applied && (
               <p id={`${uid}-template-applied`} role="status" data-editorial-template-applied="" className="text-xs font-medium">
                 {t("editorialTemplates.picker.applied", { name: applied.name })}{applied.left > 0 ? ` ${t("editorialTemplates.picker.left", { count: applied.left })}` : ""}

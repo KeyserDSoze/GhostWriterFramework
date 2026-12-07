@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { openEntry } from "./helpers/synopsis";
 
 // B02 (mandate 2 §5): the author writes the whole Synopsis by hand — the idea of the book, every chapter, its title and what happens in it — moves a
 // chapter and inserts one, on a book kept on this device with GitHub out of reach: every action is a local commit made by the engine (each new entry
@@ -31,7 +32,7 @@ async function entries(page: Page): Promise<Array<{ number: number; title: strin
 }
 
 async function write(page: Page, number: number, title: string, body: string) {
-  const entry = page.locator(`[data-outline-entry='${number}']`);
+  const entry = await openEntry(page, number);
   await entry.getByLabel(`Hypothetical title of chapter ${number}`, { exact: true }).fill(title);
   await entry.getByLabel(`What happens in chapter ${number}`, { exact: true }).fill(body);
   await entry.getByRole("button", { name: `Save chapter ${number}`, exact: true }).click();

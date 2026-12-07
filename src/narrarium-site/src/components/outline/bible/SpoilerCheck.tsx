@@ -31,11 +31,10 @@ export default function SpoilerCheck({ book, branch, state, onFindings }: { book
     }
   };
   return (
-    <div data-spoiler-check className="space-y-2 rounded-xl border border-dashed p-3">
-      <h4 className="text-sm font-semibold">{t("bibleStudio.checks.spoilers.title")}</h4>
-      <p className="max-w-3xl text-xs text-muted-foreground">{t("bibleStudio.checks.spoilers.intro")}</p>
-      <Button type="button" size="sm" variant="outline" disabled={phase === "running"} onClick={() => void run()}>
-        {phase === "running" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ScanSearch className="h-4 w-4" aria-hidden="true" />}
+    <div data-spoiler-check className="space-y-2">
+      <p className="max-w-3xl text-sm text-muted-foreground">{t("bibleStudio.checks.spoilers.intro")}</p>
+      <Button type="button" size="sm" className="[@media(pointer:coarse)]:min-h-11" variant="outline" disabled={phase === "running"} onClick={() => void run()}>
+        {phase === "running" ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <ScanSearch className="h-4 w-4" aria-hidden="true" />}
         {phase === "running" ? t("bibleStudio.checks.spoilers.running") : t("bibleStudio.checks.spoilers.run")}
       </Button>
       <p role="status" className={cn("text-xs", phase === "failed" && "font-medium text-destructive")}>{phase === "failed" ? t("bibleStudio.checks.spoilers.failed") : ""}</p>

@@ -39,7 +39,7 @@ function GuidelineEditor({ guideline, file, source, onSaved }: { guideline: Bibl
   useRegisterBibleSave(`${guideline.path}:${id}`, text !== initial, submit);
   return (
     <details data-guideline={guideline.slug} className="rounded-xl border p-3">
-      <summary className="cursor-pointer text-sm font-medium">{guideline.title}</summary>
+      <summary className="flex min-h-6 cursor-pointer items-center text-sm font-medium [@media(pointer:coarse)]:min-h-11">{guideline.title}</summary>
       <form className="mt-3 space-y-2" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <BibleChangedNotice changed={text !== initial && baseHash !== (file?.hash ?? null)} onReload={reset} />
         <div className="space-y-1">

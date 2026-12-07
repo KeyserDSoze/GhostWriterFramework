@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { engineModule, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { openEntry, stateChip } from "./helpers/synopsis";
 
 // The drafts of a chapter (to decide / decided) and its entry in Design (approved / not approved) are two things, said apart, and the Synopsis and the Studio agree about them: a chapter whose
 // draft was decided and whose entry is not approved offers «Approve» in the Synopsis (enabled), approving it makes the Studio say «Entry approved» and the hub of Scripting count it; a chapter
@@ -52,7 +53,9 @@ test("a decided draft with an entry not approved offers Approve; a draft that re
   await expect(approve(1)).toBeEnabled({ timeout: 30_000 });
   await expect(approve(3), "a draft the entry changed under waits for nobody").toBeEnabled();
   await expect(entry(1).locator("[data-outline-approve-blocked]")).toHaveCount(0);
-  await expect(approve(2)).toBeDisabled();
+  await expect(approve(2), "a draft that waits: the row offers to decide it, not an approval that waits").toHaveCount(0);
+  await expect(entry(2).locator("a[data-outline-action='decide']")).toHaveAttribute("href", /planning\/studio\?studioChapter=2#synopsis-drafts$/);
+  await openEntry(page, 2);
   const reason = entry(2).locator("[data-outline-approve-blocked='drafts']");
   await expect(reason).toContainText("1 draft of this chapter waits for your choice");
   await expect(reason.getByRole("link", { name: "Decide chapter 2 in the Studio" })).toHaveAttribute("href", /planning\/studio\?studioChapter=2#synopsis-drafts$/);
@@ -81,6 +84,7 @@ test("a decided draft with an entry not approved offers Approve; a draft that re
   const held = page.locator("[data-design-approval='scripting'] [data-design-approval-reason='drafts']");
   await expect(held.locator("a[data-design-approval-first]")).toHaveAttribute("href", /studioChapter=2#synopsis-drafts$/);
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
-  await expect(entry(1).locator("[data-unit-phase='consolidated']")).toBeVisible({ timeout: 30_000 });
-  await expect(approve(2)).toBeDisabled();
+  await expect(stateChip(page, 1, "approved")).toBeVisible({ timeout: 30_000 });
+  await expect(stateChip(page, 2, "decide")).toBeVisible();
+  await expect(approve(2)).toHaveCount(0);
 });

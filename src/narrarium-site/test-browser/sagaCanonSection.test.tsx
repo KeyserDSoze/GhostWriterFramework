@@ -57,6 +57,11 @@ describe.each(["en", "it"] as const)("the canon a volume inherits from its saga 
     expect(await screen.findByText("Orrin Hale")).toBeInTheDocument();
     expect(screen.getByText(t("sagaCanon.from", { saga: "The Glass Cycle" }))).toBeInTheDocument();
     expect(await screen.findByText(t("sagaCanon.conflicts"))).toBeInTheDocument();
+    // It is an advanced part: closed, with what it holds said in its summary.
+    const details = document.querySelector<HTMLDetailsElement>("[data-saga-canon]")!;
+    expect(details.tagName).toBe("DETAILS");
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")).toHaveTextContent(/The Glass Cycle/);
   });
 
   it("never opens a saga the book names but the library does not hold, nor one whose manifest is another (A06)", async () => {

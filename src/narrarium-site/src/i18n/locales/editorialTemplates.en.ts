@@ -85,7 +85,7 @@ const editorialTemplatesEn = {
       left_one: "{{count}} participant of the preset is not available in this book and was left out.",
       left_other: "{{count}} participants of the preset are not available in this book and were left out.",
       empty: "No preset is made for this kind of work.",
-      manage: "Prepare your own presets in the page «Run presets».",
+      manage: "Prepare your own presets in «Run presets»",
     },
     autopilot: {
       title: "Use a preset for the reviews",

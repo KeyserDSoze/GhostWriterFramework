@@ -34,7 +34,7 @@ const COMPONENTS = [
   "pages/EnvironmentHubPage.tsx",
   "pages/OutlinePage.tsx",
   "pages/ScriptingChapterPage.tsx",
-  "components/outline/OutlineEntryCard.tsx",
+  "components/outline/OutlineEntryRow.tsx",
   "components/environment/UnitPhaseChip.tsx",
   "components/environment/UnitInstructionsPanel.tsx",
   "components/environment/ConsolidateDesignCard.tsx",
@@ -68,7 +68,7 @@ test("the texts travel with the pages of the environments and with the switcher 
   for (const tree of [en, it]) {
     assert.equal("environments" in tree, false);
     assert.equal("environmentSwitcher" in tree, false);
-    for (const key of ["groupDesign", "groupScripting", "groupWriting", "scriptingHub", "writingHub"]) assert.ok(tree.nav[key], `nav.${key}`);
+    for (const key of ["groupDesign", "groupScripting", "groupWriting"]) assert.ok(tree.nav[key], `nav.${key}`);
     assert.deepEqual(Object.keys(tree.nav).filter((key) => key.startsWith("environment")), [], "the switcher's texts are not in the entry");
     assert.ok(tree.ctx.menuLabel, "ctx.menuLabel");
   }

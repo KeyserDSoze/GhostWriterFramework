@@ -1,6 +1,6 @@
 # Researchers and Deep Research
 
-The **Researchers** answer questions of fact: how people lived in a place and a time, how a machine works, what a law said. The **General researcher** (Deep Research) is always there, and you can add your own (a historian, a scientist, an expert of your own universe), each with its mandate, the modes it works in, the sources it may use and its limits. Every research they make is kept in one archive, **Research** in the **Tools** group, whoever asked it: you, the Copilot, the Director of an editorial run, the autopilot or an assistant through MCP. A report is a source to weigh: it never becomes canon until you decide it.
+The **Researchers** answer questions of fact: how people lived in a place and a time, how a machine works, what a law said. The **General researcher** (Deep Research) is always there, and you can add your own (a historian, a scientist, an expert of your own universe), each with its mandate, the modes it works in, the sources it may use and its limits. Every research they make is kept in one archive, **Research** in the **Materials** group, whoever asked it: you, the Copilot, the Director of an editorial run, the autopilot or an assistant through MCP. A report is a source to weigh: it never becomes canon until you decide it.
 
 ## The three modes
 
@@ -12,7 +12,7 @@ No research invents a source: a research with no source says so, and an address 
 
 ## The Researchers page
 
-**Researchers**, in the **Profiles** group, lists the researchers of the book. **Where you change them** chooses the layer: **This book**, the saga of the book, or **Your account (every book)**. A researcher is built in layers, the built-in one, then your account, then the saga, then the book (and a run can narrow it further); a layer says only what it changes. Choose a researcher to read and change it:
+**Researchers**, one of the pages of **Team**, lists the researchers of the book. **Where you change them** chooses the layer: **This book**, the saga of the book, or **Your account (every book)**. A researcher is built in layers, the built-in one, then your account, then the saga, then the book (and a run can narrow it further); a layer says only what it changes. Choose a researcher to read and change it:
 
 - **Who it is**: its name, description, mandate (its own instructions, after the engine's rules: never invent a source, keep facts apart from hypotheses) and fields, which the Director reads to choose it.
 - **How it works**: **Modes it works in** and **Default mode**.

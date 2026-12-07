@@ -1,7 +1,6 @@
 /** Texts of the Constitution («Costituzione narrativa») in the Bible: the items of `bible/vision.md`, whose each one is, what the author does with them (see `@/i18n/constitution`). */
 const constitutionEn = {
   constitution: {
-    title: "Constitution",
     intro: "What you want the work to communicate and to be, and the limits every agent works within. What is yours, what you locked and what the director adopted for you bind every agent; a proposal is only a draft until you adopt it.",
     loading: "Reading the Constitution…",
     readFailed: "The files of the Constitution could not be read.",
@@ -121,6 +120,10 @@ const constitutionEn = {
       confirm: "Remove it",
       cancel: "Keep it",
     },
+    disabled: {
+      empty: "Write the text first.",
+      same: "Change the text first: it is the same as the saved one.",
+    },
     add: {
       open: "Add",
       openFor: "Add an item to {{section}}",
@@ -131,8 +134,8 @@ const constitutionEn = {
       full: "This part already holds {{max}} items: remove one to add another.",
     },
     references: {
-      title: "What the other files already say",
-      intro: "These parts of the Constitution live in their own files: they are read here and never copied. Change them where they live.",
+      title: "Everything the agents read as the Constitution",
+      intro: "Besides your items, the agents read the description of the book, the audience, the tone, the themes, the rules of the world and the locked decisions. They live in their own files: read here, never copied. Change them where they live.",
       from: "from {{file}}",
       description: "Description of the book",
       audience: "Audience",

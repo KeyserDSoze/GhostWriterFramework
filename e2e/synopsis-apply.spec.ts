@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { autopilotFacts, engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { openEntry } from "./helpers/synopsis";
 
 // The Synopsis applied to a book kept on this device, with GitHub out of reach: a book the autopilot finished (four chapters approved and frozen, the fourth
 // frozen again by the author by hand), whose Synopsis the author changes on its page (a chapter moved, one modified, one added). The journal of the Synopsis
@@ -80,11 +81,12 @@ test("the Synopsis is changed on its page, its journal tells it, and applying it
   expect(before[4]).not.toBeNull();
 
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { level: 1, name: "Planning" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Design" })).toBeVisible();
   await expect(page.locator("#outline-chapter-4")).toBeVisible();
   await expect(page.locator("[data-outline-changes]"), "nothing changed since the autopilot followed the Synopsis").toHaveCount(0);
 
   // Modify one entry, move one, add one.
+  await openEntry(page, 1);
   await page.getByLabel("What happens in chapter 1", { exact: true }).fill("Mira arrives at night, and the vault is the first thing she sees.");
   await page.getByRole("button", { name: "Save chapter 1", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Chapter 1 saved." })).toBeVisible();
@@ -116,6 +118,7 @@ test("the Synopsis is changed on its page, its journal tells it, and applying it
   await expect(changes.locator('[data-outline-change="4"]')).toContainText("Moved from chapter 3");
   await expect(changes.locator('[data-outline-change="5"]')).toContainText("Planned after the chapters of the plan.");
   await expect(changes).toContainText("Chapters 1, 3, and 4 are already written: after these changes the autopilot will ask you whether to rewrite them to follow the Synopsis.");
+  await openEntry(page, 3);
   await expect(page.locator("#outline-chapter-3")).toContainText("Changed: the autopilot will ask");
 
   // Apply to the book: 1 and 3 are the autopilot's (rewritten by default), 4 is frozen by the author (left for later by default).

@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect, useId, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Suspense, lazy, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookMarked, Loader2 } from "lucide-react";
 import { BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, findingText, serializeBibleThemes, serializeBibleWorld, type AutopilotState, type DesignFinding, type OutlineChapterEntry } from "narrarium-engine";
@@ -12,12 +12,15 @@ import { ChecksSection } from "@/components/outline/bible/ChecksSection";
 import { DecisionsSection } from "@/components/outline/bible/DecisionsSection";
 import { GuidelinesSection } from "@/components/outline/bible/GuidelinesSection";
 import { TimelineSection } from "@/components/outline/bible/TimelineSection";
-import { BibleChangedNotice, BibleSaveProvider, FindingIcon, SaveRow, Section, useBibleSave, useBibleSaveRegistry, useFollowingForm, useRegisterBibleSave } from "@/components/outline/bible/bibleParts";
+import { BibleAccordion, BibleChangedNotice, BibleDisclosure, BibleSaveProvider, FindingIcon, SaveRow, useBibleSave, useBibleSaveRegistry, useFollowingForm, useRegisterBibleSave } from "@/components/outline/bible/bibleParts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BibleOverview, type ConstitutionGlance } from "@/components/outline/bible/BibleOverview";
 import { useBibleFiles } from "@/components/outline/bible/useBibleFiles";
 import { planningHref } from "@/autopilot/pageRoute";
-import { canonHref, composeBible, type BibleCanonEntry, type BibleData, type BibleSecret, type BibleSection } from "@/outline/bibleModel";
+import { BIBLE_ANCHORS, bibleSummary, canonHref, composeBible, type BibleAccordionKey, type BibleCanonEntry, type BibleData, type BibleSecret, type BibleSection } from "@/outline/bibleModel";
+import { composeConstitution, sectionLabel } from "@/outline/constitutionModel";
+import { scrollBehavior } from "@/lib/motion";
 import type { OutlineSource } from "@/outline/outlineSource";
 import type { BookEntry } from "@/types/settings";
 import { cn } from "@/lib/utils";
@@ -43,48 +46,81 @@ export interface BibleTabProps {
   onSaveState?: (state: { dirty: boolean; save: () => Promise<boolean> } | null) => void;
 }
 
-const SECTION_IDS = { constitution: "bible-constitution", premise: "bible-premise", themes: "bible-themes", decisions: "bible-decisions", world: "bible-world", cast: "bible-cast", places: "bible-places", factions: "bible-factions", items: "bible-items", secrets: "bible-secrets", threads: "bible-threads", timeline: "bible-timeline", table: "bible-table", guidelines: "bible-guidelines", checks: "bible-checks" } as const;
+const SECTION_IDS = { constitution: "bible-constitution", decisions: "bible-decisions", shape: "bible-shape", canon: "bible-canon", secrets: "bible-secrets", threads: "bible-threads", timeline: "bible-timeline", guidelines: "bible-guidelines", checks: "bible-checks" } as const satisfies Record<BibleAccordionKey, string>;
 
 /**
- * The Bible: the parts of the book that make its story, composed from its own files and read again when the autopilot or a sync changes them. The themes, the
- * tone and the rules of the world are edited here (`bible/`); every entry of the canon opens its page; the findings of the checks of the design point to their
- * chapter.
+ * The Bible: what the book has agreed. It opens on an overview (the figures, the Constitution in a few lines, the next thing to do) and on one line for each part; a part opens on demand, and a link to its anchor
+ * (`#bible-decisions`) opens it. The themes, the tone, the rules of the world, the decisions and the guidelines are edited here (`bible/`, `guidelines/`); every entry of the canon opens its page; the findings of the
+ * checks point to their chapter.
  */
 export function BibleTab({ bookId, book, branch = "main", source, entries, state, refreshKey, onShowEntry, onShowSynopsis, onSaveState }: BibleTabProps) {
   const { t, i18n } = useTranslation();
   const { files, failure, reload } = useBibleFiles(source, refreshKey);
   const navigate = useNavigate();
+  const location = useLocation();
   const saves = useBibleSaveRegistry();
   const data = useMemo(() => (files ? composeBible({ files, entries, state }) : null), [files, entries, state]);
+  const constitution = useMemo(() => (files ? composeConstitution(files) : null), [files]);
   const language = i18n.resolvedLanguage ?? i18n.language;
   const names = useMemo(() => new Map((data?.canon.characters ?? []).flatMap((entry) => [[`character:${entry.slug}`, entry.name], [entry.slug, entry.name]] as const)), [data]);
   const nameOf = (value: string) => names.get(value) ?? value.replace(/^character:/, "");
   const shownChapters = useMemo(() => new Set(entries.map((entry) => entry.number)), [entries]);
   const fileMap = useMemo(() => new Map((files ?? []).map((file) => [file.path, file])), [files]);
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const [target, setTarget] = useState<{ anchor: string; key: string } | null>(null);
+  const summary = useMemo(() => (data && constitution ? bibleSummary(data, { binding: constitution.counts.binding, proposals: constitution.counts.proposals, readable: constitution.vision.readable }) : null), [data, constitution]);
+  const glance = useMemo<ConstitutionGlance>(() => {
+    const binding = (constitution?.parts ?? []).flatMap((part) => part.items.filter((item) => item.binding).map((item) => ({ id: item.id, label: sectionLabel(part.section, language), text: item.text })));
+    return { lines: binding.slice(0, 3), binding: binding.length };
+  }, [constitution, language]);
   useEffect(() => {
     onSaveState?.({ dirty: saves.dirty, save: saves.saveAll });
     return () => onSaveState?.(null);
   }, [onSaveState, saves.dirty, saves.saveAll]);
 
+  // A link to an anchor of the Bible opens what holds it; the anchor is brought into view once it is drawn.
+  const ready = data !== null;
+  useEffect(() => {
+    const anchor = location.hash.slice(1);
+    const chain = BIBLE_ANCHORS[anchor];
+    if (!chain) return;
+    setOpen((current) => (chain.every((id) => current.has(id)) ? current : new Set([...current, ...chain])));
+    setTarget({ anchor, key: location.key });
+  }, [location.hash, location.key]);
+  useEffect(() => {
+    if (!target || !ready) return;
+    const element = document.getElementById(target.anchor);
+    if (!element) return;
+    element.scrollIntoView?.({ block: "start", behavior: scrollBehavior() });
+    if (element.matches("[data-bible-accordion], [data-bible-disclosure]")) element.querySelector<HTMLElement>("button[aria-expanded]")?.focus({ preventScroll: true });
+    setTarget(null);
+  }, [target, ready]);
+  const isOpen = (id: string) => open.has(id);
+  const toggle = (id: string) => setOpen((current) => {
+    const next = new Set(current);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  const openSection = (key: BibleAccordionKey) => navigate({ hash: `#${SECTION_IDS[key]}` }, { replace: true, preventScrollReset: true });
+
   if (failure === "folder") return <Alert><AlertDescription>{t("design.bible.noFolder")}</AlertDescription></Alert>;
-  if (failure === "read" && !data) return <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3">{t("design.bible.failed")}<Button size="sm" variant="outline" onClick={reload}>{t("common.retry")}</Button></AlertDescription></Alert>;
-  if (!data) return <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("design.bible.loading")}</p>;
+  if (failure === "read" && !data) return <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3">{t("design.bible.failed")}<Button size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" onClick={reload}>{t("common.retry")}</Button></AlertDescription></Alert>;
+  if (!data || !summary) return <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("design.bible.loading")}</p>;
 
   const secretFindings = (slug: string) => data.findings.filter((finding) => finding.secret?.slug === slug);
+  const part = (id: string, key: BibleAccordionKey, title: string, line: ReactNode, children: ReactNode, attention = false) => (
+    <BibleAccordion id={id} title={title} summary={line} readBy={t(`design.bible.readBy.${key}`)} open={isOpen(id)} onToggle={() => toggle(id)} dirty={saves.dirtySections.has(id)} attention={attention}>{children}</BibleAccordion>
+  );
+  const count = (key: string, number: number) => t(`design.bible.summary.${key}`, { count: number });
+  const join = (...items: Array<string | false | null | undefined>) => items.filter(Boolean).join(" · ");
+  const sub = (key: BibleAccordionKey) => t(`design.bible.sections.${key}`);
 
   return (
     <BibleSaveProvider value={saves.value}>
-    <div data-bible className="flex flex-col gap-5">
+    <div data-bible className="flex flex-col gap-4">
       <header className="space-y-2">
         <h2 className="flex items-center gap-2 text-xl font-semibold"><BookMarked className="h-5 w-5 text-primary" aria-hidden="true" />{t("design.bible.title")}</h2>
         <p className="max-w-3xl text-sm text-muted-foreground">{t("design.bible.intro")}</p>
-        <nav aria-label={t("design.bible.nav")}>
-          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-            {(Object.keys(SECTION_IDS) as Array<keyof typeof SECTION_IDS>).map((key) => (
-              <li key={key}><a href={`#${SECTION_IDS[key]}`} className="inline-flex min-h-6 items-center underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t(`design.bible.sections.${key}`)}</a></li>
-            ))}
-          </ul>
-        </nav>
         {failure === "read" && <Alert variant="destructive"><AlertDescription>{t("design.bible.staleFailed")}</AlertDescription></Alert>}
         {data.fileProblems.length > 0 && (
           <Alert variant="destructive" role="alert">
@@ -96,79 +132,87 @@ export function BibleTab({ bookId, book, branch = "main", source, entries, state
         )}
       </header>
 
-      <Section id={SECTION_IDS.constitution} title={t("design.bible.sections.constitution")}>
-        <Suspense fallback={<Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}>
-          <ConstitutionSection source={source} refreshKey={refreshKey} language={language} onSaved={reload} />
-        </Suspense>
-        {/* A volume of a saga: the canon it inherits, with where it lives (nothing for a book without a saga). */}
-        {book && branch && (
-          <Suspense fallback={null}>
-            <SagaCanonSection book={book} branch={branch} refreshKey={refreshKey} language={language} />
+      <BibleOverview summary={summary} glance={glance} onOpen={openSection} />
+
+      {part(SECTION_IDS.constitution, "constitution", sub("constitution"),
+        !summary.constitution.readable ? t("design.bible.summary.unreadable") : summary.constitution.binding + summary.constitution.proposals === 0 ? t("design.bible.summary.constitutionEmpty") : join(count("binding", summary.constitution.binding), summary.constitution.proposals > 0 && count("proposals", summary.constitution.proposals)),
+        <>
+          <Suspense fallback={<Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}>
+            <ConstitutionSection source={source} refreshKey={refreshKey} language={language} onSaved={reload} />
           </Suspense>
-        )}
-      </Section>
+          {/* A volume of a saga: the canon it inherits, with where it lives (nothing for a book without a saga). */}
+          {book && branch && (
+            <Suspense fallback={null}>
+              <SagaCanonSection book={book} branch={branch} refreshKey={refreshKey} language={language} />
+            </Suspense>
+          )}
+        </>, summary.constitution.proposals > 0)}
 
-      <Section id={SECTION_IDS.premise} title={t("design.bible.sections.premise")}>
-        <div className="grid gap-4 md:grid-cols-2">
-          <TextBlock title={t("design.bible.premise.storyDesign")} text={data.storyDesign} />
-          <TextBlock title={t("design.bible.premise.context")} text={data.context} />
-        </div>
-        <p className="text-xs text-muted-foreground">{t("design.bible.premise.description")} <button type="button" className="inline-flex min-h-6 items-center underline underline-offset-4" onClick={onShowSynopsis}>{t("design.bible.premise.editDescription")}</button></p>
-      </Section>
+      {part(SECTION_IDS.decisions, "decisions", sub("decisions"),
+        summary.decisions.total + summary.decisions.questions === 0 ? t("design.bible.summary.decisionsEmpty") : join(count("decisions", summary.decisions.total) + (summary.decisions.total > 0 ? `, ${count("lockedOf", summary.decisions.locked)}` : ""), count("questions", summary.decisions.questions)),
+        <DecisionsSection data={data} source={source} onSaved={reload} />, summary.decisions.questions > 0)}
 
-      <Section id={SECTION_IDS.themes} title={t("design.bible.sections.themes")}>
-        <ThemesEditor data={data} source={source} onSaved={reload} />
-      </Section>
+      {part(SECTION_IDS.shape, "shape", sub("shape"),
+        summary.shape.themes + summary.shape.rules === 0 && !summary.shape.tone && !summary.shape.audience ? t("design.bible.summary.shapeEmpty") : join(count("themes", summary.shape.themes), summary.shape.tone ? t("design.bible.summary.toneSet") : t("design.bible.summary.toneUnset"), count("rules", summary.shape.rules)),
+        <>
+          <div id="bible-themes" className="scroll-mt-20 space-y-2">
+            <h4 className="text-sm font-semibold">{t("design.bible.sections.themes")}</h4>
+            <ThemesEditor data={data} source={source} onSaved={reload} />
+          </div>
+          <div id="bible-world" className="scroll-mt-20 space-y-2 border-t pt-4">
+            <h4 className="text-sm font-semibold">{t("design.bible.sections.world")}</h4>
+            <WorldEditor data={data} source={source} onSaved={reload} />
+          </div>
+          <BibleDisclosure id="bible-premise" title={t("design.bible.sections.premise")} hint={t("design.bible.premise.hint")} open={isOpen("bible-premise")} onToggle={() => toggle("bible-premise")}>
+            <div className="grid gap-4 md:grid-cols-2">
+              <TextBlock title={t("design.bible.premise.storyDesign")} text={data.storyDesign} />
+              <TextBlock title={t("design.bible.premise.context")} text={data.context} />
+            </div>
+            <p className="text-sm text-muted-foreground">{t("design.bible.premise.description")} <button type="button" className="inline-flex min-h-6 items-center underline underline-offset-4 [@media(pointer:coarse)]:min-h-11" onClick={onShowSynopsis}>{t("design.bible.premise.editDescription")}</button></p>
+          </BibleDisclosure>
+        </>)}
 
-      <Section id={SECTION_IDS.decisions} title={t("design.bible.sections.decisions")}>
-        <DecisionsSection data={data} source={source} onSaved={reload} />
-      </Section>
+      {part(SECTION_IDS.canon, "canon", sub("canon"),
+        summary.canon.characters + summary.canon.places + summary.canon.factions + summary.canon.items === 0 ? t("design.bible.summary.canonEmpty") : join(...(["characters", "places", "factions", "items"] as const).filter((key) => summary.canon[key] > 0).map((key) => count(key, summary.canon[key]))),
+        <div className="space-y-5">
+          {(["cast", "places", "factions", "items"] as const).map((key) => {
+            const section: BibleSection = key === "cast" ? "characters" : key === "places" ? "locations" : key;
+            return (
+              <div key={key} id={`bible-${key}`} className="scroll-mt-20 space-y-2">
+                <h4 className="text-sm font-semibold">{t(`design.bible.sections.${key}`)}</h4>
+                <CanonList bookId={bookId} entries={data.canon[section]} empty={t(`design.bible.empty.${key}`)} />
+              </div>
+            );
+          })}
+        </div>)}
 
-      <Section id={SECTION_IDS.world} title={t("design.bible.sections.world")}>
-        <WorldEditor data={data} source={source} onSaved={reload} />
-      </Section>
-
-      {(["cast", "places", "factions", "items"] as const).map((key) => {
-        const section: BibleSection = key === "cast" ? "characters" : key === "places" ? "locations" : key;
-        return (
-          <Section key={key} id={SECTION_IDS[key]} title={t(`design.bible.sections.${key}`)}>
-            <CanonList bookId={bookId} entries={data.canon[section]} empty={t(`design.bible.empty.${key}`)} />
-          </Section>
-        );
-      })}
-
-      <Section id={SECTION_IDS.secrets} title={t("design.bible.sections.secrets")}>
-        {data.secrets.length === 0
+      {part(SECTION_IDS.secrets, "secrets", sub("secrets"),
+        summary.secrets.total === 0 ? t("design.bible.summary.secretsEmpty") : join(count("secrets", summary.secrets.total), summary.secrets.unplaced > 0 && count("unplaced", summary.secrets.unplaced)),
+        data.secrets.length === 0
           ? <p className="text-sm text-muted-foreground">{t("design.bible.empty.secrets")}</p>
-          : <ul className="space-y-3">{data.secrets.map((secret) => <li key={secret.path}><SecretCard bookId={bookId} secret={secret} nameOf={nameOf} findings={secretFindings(secret.slug)} language={language} /></li>)}</ul>}
-      </Section>
+          : <ul className="space-y-3">{data.secrets.map((secret) => <li key={secret.path}><SecretCard bookId={bookId} secret={secret} nameOf={nameOf} findings={secretFindings(secret.slug)} language={language} /></li>)}</ul>, summary.secrets.unplaced > 0)}
 
-      <Section id={SECTION_IDS.threads} title={t("design.bible.sections.threads")}>
-        {/* The threads with all their points, a new thread, the editor of a thread and its points, and the way to the whole network. */}
-        {book && branch && (
+      {part(SECTION_IDS.threads, "threads", sub("threads"),
+        summary.threads === 0 ? t("design.bible.summary.threadsEmpty") : count("threads", summary.threads),
+        /* The threads with all their points, a new thread, the editor of a thread and its points, and the way to the whole network. */
+        book && branch && (
           <Suspense fallback={null}>
             <ThreadsNetworkSection book={book} branch={branch} refreshKey={refreshKey} onWritten={reload} onOpenNetwork={() => navigate(planningHref(bookId, "network"))} />
           </Suspense>
-        )}
-      </Section>
+        ))}
 
-      <Section id={SECTION_IDS.timeline} title={t("design.bible.sections.timeline")}>
-        <TimelineSection data={data} language={language} shownChapters={shownChapters} onShowEntry={onShowEntry} />
-      </Section>
+      {part(SECTION_IDS.timeline, "timeline", sub("timeline"),
+        summary.timeline.events === 0 ? t("design.bible.summary.timelineEmpty") : join(count("events", summary.timeline.events), summary.timeline.warnings > 0 && count("warnings", summary.timeline.warnings)),
+        <TimelineSection data={data} language={language} shownChapters={shownChapters} onShowEntry={onShowEntry} />, summary.timeline.warnings > 0)}
 
-      <Section id={SECTION_IDS.table} title={t("design.bible.sections.table")}>
-        <Suspense fallback={null}>
-          <DesignTable entries={entries} findings={data.findings} onShowEntry={onShowEntry} />
-        </Suspense>
-      </Section>
+      {part(SECTION_IDS.guidelines, "guidelines", sub("guidelines"),
+        summary.guidelines === 0 ? t("design.bible.summary.guidelinesEmpty") : count("guidelines", summary.guidelines),
+        <GuidelinesSection data={data} files={fileMap} source={source} onSaved={reload} />)}
 
-      <Section id={SECTION_IDS.guidelines} title={t("design.bible.sections.guidelines")}>
-        <GuidelinesSection data={data} files={fileMap} source={source} onSaved={reload} />
-      </Section>
-
-      <Section id={SECTION_IDS.checks} title={t("design.bible.sections.checks")}>
-        <ChecksSection findings={data.findings} language={language} shownChapters={shownChapters} onShowEntry={onShowEntry} book={book} branch={branch} state={state} />
-      </Section>
+      {part(SECTION_IDS.checks, "checks", sub("checks"),
+        summary.checks.warnings + summary.checks.info === 0 ? t("design.bible.summary.checksNone") : join(summary.checks.warnings > 0 && count("warnings", summary.checks.warnings), summary.checks.info > 0 && count("info", summary.checks.info)),
+        <ChecksSection findings={data.findings} language={language} shownChapters={shownChapters} onShowEntry={onShowEntry} book={book} branch={branch} state={state} isOpen={isOpen} onToggle={toggle}
+          table={<Suspense fallback={null}><DesignTable entries={entries} findings={data.findings} onShowEntry={onShowEntry} /></Suspense>} />, summary.checks.warnings > 0)}
     </div>
     </BibleSaveProvider>
   );
@@ -192,28 +236,40 @@ function TextBlock({ title, text }: { title: string; text: string }) {
   );
 }
 
+const CANON_SHOWN = 6;
+
 function CanonList({ bookId, entries, empty }: { bookId: string; entries: readonly BibleCanonEntry[]; empty: string }) {
   const { t } = useTranslation();
+  const id = useId();
+  const [all, setAll] = useState(false);
   if (!entries.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  const shown = all ? entries : entries.slice(0, CANON_SHOWN);
   return (
-    <ul className="grid gap-3 md:grid-cols-2">
-      {entries.map((entry) => (
-        <li key={entry.path} data-bible-entry={entry.path} className="space-y-1.5 rounded-xl border p-3">
-          <Link to={canonHref(bookId, entry.path)} aria-label={t("design.bible.open", { name: entry.name })} className="inline-flex min-h-6 items-center font-medium underline-offset-4 hover:underline">{entry.name}</Link>
-          {entry.summary && <p className="text-sm text-muted-foreground">{entry.summary}</p>}
-          {entry.facts.length > 0 && (
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
-              {entry.facts.map((fact) => (
-                <div key={fact.key} className="contents">
-                  <dt className="font-medium text-foreground">{t(`design.bible.fields.${fact.key}`)}</dt>
-                  <dd className="text-muted-foreground">{fact.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul id={id} className="grid gap-3 md:grid-cols-2">
+        {shown.map((entry) => (
+          <li key={entry.path} data-bible-entry={entry.path} className="space-y-1.5 rounded-xl border p-3">
+            <Link to={canonHref(bookId, entry.path)} aria-label={t("design.bible.open", { name: entry.name })} className="inline-flex min-h-6 items-center font-medium underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11">{entry.name}</Link>
+            {entry.summary && <p className="line-clamp-3 text-sm text-muted-foreground">{entry.summary}</p>}
+            {entry.facts.length > 0 && (
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
+                {entry.facts.map((fact) => (
+                  <div key={fact.key} className="contents">
+                    <dt className="font-medium text-foreground">{t(`design.bible.fields.${fact.key}`)}</dt>
+                    <dd className="text-muted-foreground">{fact.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ul>
+      {entries.length > CANON_SHOWN && (
+        <Button type="button" size="sm" variant="outline" aria-expanded={all} aria-controls={id} className="[@media(pointer:coarse)]:min-h-11" onClick={() => setAll(!all)}>
+          {all ? t("design.bible.canonFewer", { count: CANON_SHOWN }) : t("design.bible.canonMore", { count: entries.length - CANON_SHOWN })}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -228,7 +284,7 @@ function SecretCard({ bookId, secret, nameOf, findings, language }: { bookId: st
   return (
     <article data-bible-secret={secret.slug} aria-labelledby={`secret-${secret.slug}`} className="space-y-2 rounded-xl border p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 id={`secret-${secret.slug}`} className="font-medium"><Link to={canonHref(bookId, secret.path)} className="underline-offset-4 hover:underline">{secret.title}</Link></h4>
+        <h4 id={`secret-${secret.slug}`} className="font-medium"><Link to={canonHref(bookId, secret.path)} className="inline-flex min-h-6 items-center underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11">{secret.title}</Link></h4>
         <span data-secret-reveal className={cn("text-xs font-medium", secret.revealChapter ? "text-foreground" : "text-amber-800 dark:text-amber-300")}>
           {secret.revealChapter ? t(secret.planned ? "design.bible.secret.planned" : "design.bible.secret.reveal", { number: secret.revealChapter }) : t("design.bible.secret.unplaced")}
         </span>
@@ -275,11 +331,11 @@ function ThemesEditor({ data, source, onSaved }: { data: BibleData; source: Outl
         </div>
         <div className="space-y-1">
           <Label htmlFor={`${id}-tone`} className="text-xs font-medium">{t("design.bible.themes.tone")}</Label>
-          <Input id={`${id}-tone`} value={form.tone} disabled={busy} onChange={(event) => setForm({ ...form, tone: event.target.value })} className="h-9" />
+          <Input id={`${id}-tone`} value={form.tone} disabled={busy} onChange={(event) => setForm({ ...form, tone: event.target.value })} className="h-9 [@media(pointer:coarse)]:h-11" />
         </div>
         <div className="space-y-1 md:col-span-2">
           <Label htmlFor={`${id}-audience`} className="text-xs font-medium">{t("bibleStudio.themes.audience")}</Label>
-          <Input id={`${id}-audience`} aria-describedby={`${id}-audience-hint`} value={form.audience} disabled={busy} onChange={(event) => setForm({ ...form, audience: event.target.value })} className="h-9" />
+          <Input id={`${id}-audience`} aria-describedby={`${id}-audience-hint`} value={form.audience} disabled={busy} onChange={(event) => setForm({ ...form, audience: event.target.value })} className="h-9 [@media(pointer:coarse)]:h-11" />
           <p id={`${id}-audience-hint`} className="text-xs text-muted-foreground">{t("bibleStudio.themes.audienceHint")}</p>
         </div>
       </div>

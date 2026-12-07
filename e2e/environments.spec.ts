@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { stateChip } from "./helpers/synopsis";
 
 // B01 (mandate 2 §2): the three environments of a book — Design (the Synopsis), Scripting (the Scripts of every chapter) and Writing (the drafts and the
 // prose) — are reached from the book's navigation and show the book's real data, on a book kept on this device with GitHub out of reach, and with no
@@ -60,8 +61,8 @@ test("B01: Design, Scripting and Writing are reached from the book and show its 
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   const first = page.locator("[data-outline-entry='1']");
   await expect(first).toBeVisible({ timeout: 30_000 });
-  await expect(first.locator("[data-unit-phase='consolidated'][data-unit-level='design']")).toBeVisible();
-  await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='working']")).toBeVisible();
+  await expect(stateChip(page, 1, "approved")).toBeVisible();
+  await expect(stateChip(page, 2, "notApproved")).toBeVisible();
   await expect(page.locator("[data-outline-entry='3']")).toBeVisible();
 
   // The switcher of the environments, kept with the page: Scripting lists every chapter with its Scripts.

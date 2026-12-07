@@ -28,7 +28,7 @@ test("the configuration of the autopilot is a route of its own, loaded only when
 });
 
 /** The menu is drawn before the texts of the autopilot are loaded: its few labels are in the always-loaded catalogue. */
-const MENU = ["nav.groupBook", "nav.groupPlanning", "nav.groupProfiles", "nav.groupEvaluation", "nav.groupTools", "nav.autopilotLive", "nav.autopilotSettings", "nav.outline", "nav.planning"];
+const MENU = ["nav.groupBook", "nav.groupDesign", "nav.team", "nav.groupCheck", "nav.groupMaterials", "nav.autopilotLive", "nav.autopilotSettings", "nav.outline", "nav.needsYou"];
 
 test("the labels of the menu are in the always-loaded catalogue, in both languages, and short", () => {
   for (const key of MENU) {
@@ -38,8 +38,8 @@ test("the labels of the menu are in the always-loaded catalogue, in both languag
     }
     assert.equal(get(autopilotEn, key), undefined, `${key} is not repeated in the lazily loaded catalogue`);
   }
-  assert.deepEqual(MENU.map((key) => get(it, key)), ["Libro", "Pianificazione", "Profili", "Valutazione", "Strumenti", "In diretta", "Configurazione", "Sinossi", "Pianificazione"]);
-  assert.deepEqual(MENU.map((key) => get(en, key)), ["Book", "Planning", "Profiles", "Evaluation", "Tools", "Live", "Configuration", "Synopsis", "Planning"]);
+  assert.deepEqual(MENU.map((key) => get(it, key)), ["Libro", "Progettazione", "Squadra", "Verifica e pubblicazione", "Materiali", "In diretta", "Configurazione", "Sinossi", "Richiede te"]);
+  assert.deepEqual(MENU.map((key) => get(en, key)), ["Book", "Design", "Team", "Check & publish", "Materials", "Live", "Configuration", "Synopsis", "Needs you"]);
   assert.equal(get(it, "nav.bookOverview"), "Panoramica");
   assert.equal(get(en, "nav.bookOverview"), "Overview");
 });

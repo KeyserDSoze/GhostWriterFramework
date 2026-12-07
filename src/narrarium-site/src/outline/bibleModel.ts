@@ -99,6 +99,8 @@ export interface BibleData {
   secrets: BibleSecret[];
   /** The findings of the checks of the design (the secrets and the entries), and the designs that lack a key field. */
   findings: DesignFinding[];
+  /** How many threads `bible/threads.md` holds (the network edits them). */
+  threads: number;
 }
 
 const slugOf = (path: string) => path.split("/").pop()!.replace(/\.md$/i, "");
@@ -207,6 +209,7 @@ export function composeBible(input: { files: readonly OutlineFile[]; entries: re
     canon,
     secrets,
     findings,
+    threads: threadsFile ? readNarrativeThreads(threadsFile.content).value.threads.length : 0,
   };
 }
 
@@ -253,4 +256,76 @@ export function worldEntries(data: Pick<BibleData, "canon">): number {
 export function canonHref(bookId: string, path: string): string {
   const [section, file] = path.split("/");
   return `/app/books/${encodeURIComponent(bookId)}/canon/${section}/${encodeURIComponent(file.replace(/\.md$/i, ""))}`;
+}
+
+/** The accordions of the Bible, in the order it shows them. */
+export const BIBLE_ACCORDIONS = ["constitution", "decisions", "shape", "canon", "secrets", "threads", "timeline", "guidelines", "checks"] as const;
+export type BibleAccordionKey = (typeof BIBLE_ACCORDIONS)[number];
+
+/**
+ * The anchors of the Bible, and what each opens: a link that ends in one of them (`#bible-decisions`) opens its accordion, and a part inside an accordion (the premise, the table of
+ * the designs) opens its own disclosure too. The ids the autopilot's links and the book's files already use are kept.
+ */
+export const BIBLE_ANCHORS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  "bible-constitution": ["bible-constitution"],
+  "bible-saga": ["bible-constitution", "bible-saga"],
+  "bible-references": ["bible-constitution", "bible-references"],
+  "bible-decisions": ["bible-decisions"],
+  "bible-questions": ["bible-decisions"],
+  "bible-themes": ["bible-shape"],
+  "bible-world": ["bible-shape"],
+  "bible-shape": ["bible-shape"],
+  "bible-premise": ["bible-shape", "bible-premise"],
+  "bible-canon": ["bible-canon"],
+  "bible-cast": ["bible-canon"],
+  "bible-places": ["bible-canon"],
+  "bible-factions": ["bible-canon"],
+  "bible-items": ["bible-canon"],
+  "bible-secrets": ["bible-secrets"],
+  "bible-threads": ["bible-threads"],
+  "bible-timeline": ["bible-timeline"],
+  "bible-guidelines": ["bible-guidelines"],
+  "bible-checks": ["bible-checks"],
+  "bible-spoilers": ["bible-checks", "bible-spoilers"],
+  "bible-table": ["bible-checks", "bible-table"],
+});
+
+export interface BibleSummary {
+  constitution: { binding: number; proposals: number; readable: boolean };
+  decisions: { total: number; locked: number; open: number; questions: number };
+  shape: { themes: number; tone: boolean; audience: boolean; rules: number };
+  canon: { characters: number; places: number; factions: number; items: number };
+  secrets: { total: number; unplaced: number };
+  threads: number;
+  timeline: { events: number; warnings: number };
+  guidelines: number;
+  checks: { warnings: number; info: number };
+}
+
+/** What each part of the Bible holds, as figures: the headers of the accordions and the overview say it, so that nothing has to be opened to know where to look. */
+export function bibleSummary(data: BibleData, constitution: { binding: number; proposals: number; readable: boolean }): BibleSummary {
+  const locked = data.decisions.decisions.filter((decision) => decision.status === "locked").length;
+  const eventSlugs = new Set(data.timeline.map((event) => event.slug));
+  return {
+    constitution,
+    decisions: { total: data.decisions.decisions.length, locked, open: data.decisions.decisions.length - locked, questions: data.decisions.questions.filter((question) => question.status === "open").length },
+    shape: { themes: data.themes.themes.length, tone: Boolean(data.themes.tone.trim()), audience: Boolean(data.themes.audience.trim()), rules: data.world.rules.length },
+    canon: { characters: data.canon.characters.length, places: data.canon.locations.length, factions: data.canon.factions.length, items: data.canon.items.length },
+    secrets: { total: data.secrets.length, unplaced: data.secrets.filter((secret) => !secret.revealChapter).length },
+    threads: data.threads,
+    timeline: { events: data.timeline.length, warnings: data.findings.filter((finding) => finding.severity === "warning" && finding.event && eventSlugs.has(finding.event.slug)).length },
+    guidelines: data.guidelines.length,
+    checks: { warnings: data.findings.filter((finding) => finding.severity === "warning").length, info: data.findings.filter((finding) => finding.severity === "info").length },
+  };
+}
+
+/** The one thing the Bible suggests next: the proposals of the Constitution to judge, the questions to answer, the warnings to read, or a first constitution; `none` when nothing waits. */
+export type BibleNext = { kind: "proposals" | "questions" | "warnings"; count: number; target: BibleAccordionKey } | { kind: "start"; count: 0; target: "constitution" } | { kind: "none"; count: 0 };
+
+export function bibleNext(summary: BibleSummary): BibleNext {
+  if (summary.constitution.proposals > 0) return { kind: "proposals", count: summary.constitution.proposals, target: "constitution" };
+  if (summary.decisions.questions > 0) return { kind: "questions", count: summary.decisions.questions, target: "decisions" };
+  if (summary.checks.warnings > 0) return { kind: "warnings", count: summary.checks.warnings, target: "checks" };
+  if (summary.constitution.binding === 0 && summary.decisions.locked === 0 && summary.shape.rules === 0 && summary.shape.themes === 0) return { kind: "start", count: 0, target: "constitution" };
+  return { kind: "none", count: 0 };
 }

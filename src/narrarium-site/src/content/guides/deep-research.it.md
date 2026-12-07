@@ -1,6 +1,6 @@
 # Ricercatori e Deep Research
 
-I **Ricercatori** rispondono a domande di fatto: come si viveva in un luogo e in un'epoca, come funziona una macchina, che cosa diceva una legge. Il **Ricercatore generale** (Deep Research) c'è sempre, e puoi aggiungere i tuoi (uno storico, uno scienziato, un esperto del tuo universo), ognuno con il suo mandato, le modalità in cui lavora, le fonti che può usare e i suoi limiti. Ogni ricerca che fanno resta in un solo archivio, **Ricerche** nel gruppo **Strumenti**, chiunque l'abbia chiesta: tu, il Copilot, il Direttore di un giro editoriale, l'autopilot o un assistente tramite MCP. Un rapporto è una fonte da pesare: non diventa mai canone finché non lo decidi tu.
+I **Ricercatori** rispondono a domande di fatto: come si viveva in un luogo e in un'epoca, come funziona una macchina, che cosa diceva una legge. Il **Ricercatore generale** (Deep Research) c'è sempre, e puoi aggiungere i tuoi (uno storico, uno scienziato, un esperto del tuo universo), ognuno con il suo mandato, le modalità in cui lavora, le fonti che può usare e i suoi limiti. Ogni ricerca che fanno resta in un solo archivio, **Ricerche** nel gruppo **Materiali**, chiunque l'abbia chiesta: tu, il Copilot, il Direttore di un giro editoriale, l'autopilot o un assistente tramite MCP. Un rapporto è una fonte da pesare: non diventa mai canone finché non lo decidi tu.
 
 ## Le tre modalità
 
@@ -12,7 +12,7 @@ Nessuna ricerca inventa una fonte: una ricerca senza fonti lo dice, e un indiriz
 
 ## La pagina Ricercatori
 
-**Ricercatori**, nel gruppo **Profili**, elenca i ricercatori del libro. **Dove li modifichi** sceglie il livello: **Questo libro**, la saga del libro, o **Il tuo account (ogni libro)**. Un ricercatore si costruisce a livelli, quello predefinito, poi il tuo account, poi la saga, poi il libro (e un giro può restringerlo ancora); un livello dice solo ciò che cambia. Scegli un ricercatore per leggerlo e cambiarlo:
+**Ricercatori**, una delle pagine della **Squadra**, elenca i ricercatori del libro. **Dove li modifichi** sceglie il livello: **Questo libro**, la saga del libro, o **Il tuo account (ogni libro)**. Un ricercatore si costruisce a livelli, quello predefinito, poi il tuo account, poi la saga, poi il libro (e un giro può restringerlo ancora); un livello dice solo ciò che cambia. Scegli un ricercatore per leggerlo e cambiarlo:
 
 - **Chi è**: il nome, la descrizione, il mandato (le sue istruzioni, dopo le regole del motore: mai inventare una fonte, tenere i fatti separati dalle ipotesi) e gli ambiti, che il Direttore legge per sceglierlo.
 - **Come lavora**: **Modalità in cui lavora** e **Modalità predefinita**.

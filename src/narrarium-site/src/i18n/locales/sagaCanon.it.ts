@@ -2,6 +2,8 @@
 const sagaCanonIt = {
   sagaCanon: {
     title: "Dalla saga",
+    summary_one: "«{{saga}}»: {{count}} voce condivisa con questo libro",
+    summary_other: "«{{saga}}»: {{count}} voci condivise con questo libro",
     from: "Questo libro è un volume della saga «{{saga}}»: ne condivide il canone, ogni voce tenuta una volta sola, nella saga.",
     notMember: "La saga non elenca ancora questo libro tra i suoi volumi: non si eredita nulla finché non lo fa.",
     none: "La saga non ha ancora voci di canone.",

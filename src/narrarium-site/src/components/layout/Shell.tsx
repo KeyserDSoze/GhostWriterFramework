@@ -1,7 +1,7 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Search } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import i18n from "@/i18n";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -9,6 +9,7 @@ import { DossierDock, DossierSearchDialog } from "./DossierDock";
 import { FloatingActions } from "./FloatingActions";
 import { FloatingLayers } from "./FloatingLayers";
 import { MobileNavDrawer, useNavDrawer } from "./MobileNavDrawer";
+import { PageTrail } from "./PageTrail";
 import { NotesDialog } from "./NotesDialog";
 import { GlobalContextMenu } from "@/components/editor/GlobalContextMenu";
 import { LlmDebugPanel } from "@/components/debug/LlmDebugPanel";
@@ -22,9 +23,7 @@ import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import { useCostsStore } from "@/costs/costsStore";
 import { useClipboardSync } from "@/clipboard/useClipboardSync";
 import { parseAppRoute } from "@/assistant/context";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useNavigationHistoryStore, type NavigationHistoryEntry } from "@/store/navigationHistoryStore";
 import { useFeedbackRewriteWorkflowStore } from "@/store/feedbackRewriteWorkflowStore";
 import { useDirtyNavigationGuard } from "@/hooks/useDirtyNavigationGuard";
@@ -54,6 +53,8 @@ const AutopilotDock = lazy(() =>
   withAutopilotTranslations(() => import("@/components/autopilot/AutopilotDock"))().then((module) => ({ default: module.AutopilotDock })),
 );
 // The switcher of the three environments (Design, Scripting, Writing) and its texts load only on the pages of an environment.
+// «Go to…»: loaded the first time it is opened.
+const QuickJumpDialog = lazy(() => import("@/components/layout/QuickJumpDialog").then((module) => ({ default: module.QuickJumpDialog })));
 const EnvironmentSwitcher = lazy(() => import("@/components/environment/EnvironmentSwitcher").then((module) => ({ default: module.EnvironmentSwitcher })));
 const ENVIRONMENT_PAGE = /^\/app\/books\/[^/]+\/(?:planning|scripting|writing|chapters)(?:\/|$)/;
 // «Follow along» keeps the page where the autopilot works: its strip loads when the author turns it on.
@@ -86,7 +87,7 @@ export function Shell() {
   const location = useLocation();
   const navigate = useNavigate();
   const navDrawer = useNavDrawer();
-  const [quickOpen, setQuickOpen] = useState(false);
+  const quickJumpOpen = useUiStore((s) => s.quickJumpOpen);
   const notesOpen = useUiStore((s) => s.notesOpen);
   const setNotesOpen = useUiStore((s) => s.setNotesOpen);
   const assistantOpen = useAssistantStore((s) => s.open);
@@ -167,10 +168,10 @@ export function Shell() {
         return;
       }
 
-      if (key === "l") {
+      if (key === "k") {
         if (!bookId) return;
         event.preventDefault();
-        setQuickOpen(true);
+        useUiStore.getState().setQuickJumpOpen(true);
         return;
       }
 
@@ -233,6 +234,7 @@ export function Shell() {
           {follow && <LazyPartBoundary onError={() => useAutopilotStore.getState().setFollow(null)}><Suspense fallback={null}><FollowAlong key={follow.bookId} bookId={follow.bookId} /></Suspense></LazyPartBoundary>}
           {/* The three environments of the book (Design, Scripting, Writing), on every page of one of them, keeping the chapter. */}
           {ENVIRONMENT_PAGE.test(location.pathname) && <LazyPartBoundary onError={() => undefined}><Suspense fallback={null}><EnvironmentSwitcher /></Suspense></LazyPartBoundary>}
+          <PageTrail />
           <Outlet />
         </main>
       </div>
@@ -255,7 +257,7 @@ export function Shell() {
       {assistantOpen && <LazyPartBoundary onError={() => useAssistantStore.getState().setOpen(false)}><Suspense fallback={<span className="sr-only" role="status">{t("common.loading")}</span>}><AssistantPanel /></Suspense></LazyPartBoundary>}
 
       <MobileNavDrawer />
-      <QuickSwitchDialog open={quickOpen} onOpenChange={setQuickOpen} />
+      {quickJumpOpen && <LazyPartBoundary onError={() => useUiStore.getState().setQuickJumpOpen(false)}><Suspense fallback={null}><QuickJumpDialog /></Suspense></LazyPartBoundary>}
       <NotesDialog open={notesOpen} onOpenChange={setNotesOpen} />
     </div>
   );
@@ -292,106 +294,4 @@ function buildHistoryEntry(route: ReturnType<typeof parseAppRoute>, pathname: st
     return { pathname, bookId, kind: "research", label: route.kind === "research-detail" ? route.researchSlug : i18n.t("research.title"), updatedAt: Date.now() };
   }
   return null;
-}
-
-interface QuickItem { label: string; subtitle: string; path: string; kind: string }
-
-function navigationKindLabel(t: ReturnType<typeof useTranslation>["t"], kind: string): string {
-  if (kind === "chapter") return t("bookPage.chapters");
-  if (kind === "paragraph") return t("bookPage.paragraphLabel");
-  if (kind === "research") return t("research.title");
-  if (kind === "characters") return t("bookPage.characters");
-  if (kind === "locations") return t("bookPage.locations");
-  if (kind === "factions") return t("bookPage.factions");
-  if (kind === "items") return t("bookPage.items");
-  if (kind === "timelines") return t("bookPage.timelines");
-  if (kind === "secrets") return t("bookPage.secrets");
-  return kind;
-}
-
-function QuickSwitchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useTranslation();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { structures } = useBooksStore();
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const route = parseAppRoute(location.pathname);
-  const bookId = "bookId" in route ? route.bookId : undefined;
-  const structure = bookId ? structures[bookId] : undefined;
-
-  const items = useMemo<QuickItem[]>(() => {
-    if (!bookId || !structure) return [];
-    const out: QuickItem[] = [];
-    structure.chapters.forEach((chapter) => {
-      out.push({ label: chapter.title, subtitle: t("nav.chapterOverview"), path: `/app/books/${bookId}/chapters/${chapter.slug}`, kind: "chapter" });
-      chapter.paragraphs.forEach((paragraph) => out.push({ label: paragraph.title, subtitle: chapter.title, path: `/app/books/${bookId}/chapters/${chapter.slug}/paragraphs/${paragraph.number}`, kind: "paragraph" }));
-    });
-    (["characters", "locations", "factions", "items", "timelines", "secrets"] as const).forEach((section) => {
-      structure[section].forEach((file) => {
-        const slug = file.path.split("/").pop()?.replace(/\.md$/i, "") ?? file.path;
-        out.push({ label: file.name ?? slug, subtitle: t(`bookPage.${section}`), path: `/app/books/${bookId}/canon/${section}/${slug}`, kind: section });
-      });
-    });
-    structure.researchFiles.forEach((file) => out.push({ label: file.title || file.slug, subtitle: t("research.title"), path: `/app/books/${bookId}/research`, kind: "research" }));
-    return out;
-  }, [bookId, structure, t]);
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return items.slice(0, 30);
-    return items.filter((item) => `${item.label} ${item.subtitle} ${item.kind}`.toLowerCase().includes(needle)).slice(0, 30);
-  }, [items, query]);
-
-  useEffect(() => {
-    if (open) { setQuery(""); setActive(0); }
-  }, [open]);
-
-  function go(item: QuickItem | undefined) {
-    if (!item) return;
-    navigate(item.path);
-    onOpenChange(false);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="top-[18vh] max-w-2xl translate-y-0">
-        <DialogHeader><DialogTitle>{t("quickSwitch.title")}</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <Input
-              autoFocus
-              value={query}
-              onChange={(event) => { setQuery(event.target.value); setActive(0); }}
-              placeholder={t("quickSwitch.placeholder")}
-              className="pl-9"
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown") { event.preventDefault(); setActive((value) => Math.min(filtered.length - 1, value + 1)); }
-                if (event.key === "ArrowUp") { event.preventDefault(); setActive((value) => Math.max(0, value - 1)); }
-                if (event.key === "Enter") { event.preventDefault(); go(filtered[active]); }
-              }}
-            />
-          </div>
-          <div className="max-h-[55vh] overflow-auto rounded-lg border p-1">
-            {filtered.length === 0 ? <p className="p-3 text-sm text-muted-foreground">{t("quickSwitch.empty")}</p> : filtered.map((item, index) => (
-              <button
-                key={`${item.path}-${index}`}
-                type="button"
-                onMouseEnter={() => setActive(index)}
-                onClick={() => go(item)}
-                className={index === active ? "flex w-full items-center justify-between gap-3 rounded-md bg-accent px-3 py-2 text-left" : "flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left hover:bg-accent"}
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{item.label}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{item.subtitle}</span>
-                </span>
-                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs uppercase tracking-wide text-muted-foreground">{navigationKindLabel(t, item.kind)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
 }

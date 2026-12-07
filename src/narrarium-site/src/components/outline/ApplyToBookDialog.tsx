@@ -91,7 +91,7 @@ export function ApplyToBookDialog({ open, onClose, book, branch, structure, mode
         </DialogHeader>
 
         {!model ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("outline.apply.reading")}</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("outline.apply.reading")}</p>
         ) : confirming ? (
           <section aria-labelledby={`${id}-confirm`} data-outline-apply-confirm="" className="space-y-3">
             <h3 id={`${id}-confirm`} ref={confirmRef} tabIndex={-1} className="text-base font-semibold focus:outline-none">{t("outline.apply.confirm.title", { count: rewriting.length })}</h3>
@@ -190,7 +190,7 @@ export function ApplyToBookDialog({ open, onClose, book, branch, structure, mode
             <>
               <Button type="button" variant="outline" onClick={() => setConfirming(false)} disabled={busy}><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t("outline.apply.confirm.back")}</Button>
               <Button type="button" onClick={() => void apply()} disabled={busy}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCcw className="h-4 w-4" aria-hidden="true" />}
+                {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <RefreshCcw className="h-4 w-4" aria-hidden="true" />}
                 {t(start ? "outline.apply.confirm.rewriteStart" : "outline.apply.confirm.rewrite", { count: rewriting.length })}
               </Button>
             </>
@@ -198,7 +198,7 @@ export function ApplyToBookDialog({ open, onClose, book, branch, structure, mode
             <>
               <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{t("common.cancel")}</Button>
               <Button type="button" disabled={busy || !model || decide.length === 0} onClick={() => (rewriting.length ? setConfirming(true) : void apply())}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : start ? <Play className="h-4 w-4" aria-hidden="true" /> : rewriting.length ? <Wand2 className="h-4 w-4" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : start ? <Play className="h-4 w-4" aria-hidden="true" /> : rewriting.length ? <Wand2 className="h-4 w-4" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
                 {applyLabel}
               </Button>
             </>

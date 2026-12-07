@@ -1,5 +1,5 @@
 import "@/i18n/shell";
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { Suspense, createContext, lazy, useContext, useId, useState, type ComponentType, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -38,14 +38,24 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useBooksStore } from "@/store/booksStore";
 import { useUiStore } from "@/store/uiStore";
 import { useNavGroupsStore } from "@/store/navGroupsStore";
+import { isMacPlatform } from "@/annotations/shortcutLabel";
 import { parseAppRoute } from "@/assistant/context";
-import { planningHref, planningViewOf } from "@/autopilot/pageRoute";
 import { APP_VERSION } from "@/config/version";
 import { useNavigationHistoryStore } from "@/store/navigationHistoryStore";
 import { getDocGroups, localizedDoc, normalizeDocLang } from "@/lib/docs";
-import { bookMenuGroupOf, bookMenuGroups, type BookMenuGroupId } from "@/components/layout/bookMenu";
+import { bookMenuEntryOf, bookMenuGroups, type BookMenuGroup, type BookMenuGroupId } from "@/components/layout/bookMenu";
+import { withAutopilotTranslations } from "@/i18n/autopilot";
+import { LazyPartBoundary } from "@/components/layout/LazyPartBoundary";
 import { isSagaEntry, sagaPageHref } from "@/saga/sagaCatalog";
 import { HighlighterIcon } from "@/components/layout/HighlighterIcon";
+
+// What needs the author in this book (drafts to choose, entries to approve, the autopilot's question): it reads the book, so it loads apart from the menu.
+const NeedsYou = lazy(withAutopilotTranslations(() => import("@/components/layout/NeedsYou").then((module) => ({ default: module.NeedsYou }))));
+
+function ItemIcon({ item }: { item: { icon: ComponentType<{ className?: string }> } }) {
+  const Icon = item.icon;
+  return <Icon className="h-4 w-4" aria-hidden="true" />;
+}
 
 /** Whether the links of the menu replace the current entry of the history (the step of the open drawer on a phone). */
 const ReplaceHistory = createContext(false);
@@ -56,13 +66,16 @@ interface NavItem {
   icon: React.ReactNode;
 }
 
+/** `page`: the page itself is open; `within`: a page under this entry is (a member of the team, a chapter of Writing). */
+type NavCurrent = "page" | "within" | false;
+
 function NavLink({
   item,
   active,
   onNavigate,
 }: {
   item: NavItem;
-  active: boolean;
+  active: NavCurrent | boolean;
   onNavigate?: () => void;
 }) {
   const replace = useContext(ReplaceHistory);
@@ -71,12 +84,14 @@ function NavLink({
       to={item.href}
       replace={replace}
       onClick={onNavigate}
-      aria-current={active ? "page" : undefined}
+      aria-current={active === "within" ? "true" : active ? "page" : undefined}
       className={cn(
         "flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors [@media(pointer:coarse)]:min-h-11",
-        active
-          ? "bg-primary text-primary-foreground"
-          : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+        active === "within"
+          ? "bg-accent font-medium text-accent-foreground"
+          : active
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
       )}
     >
       {item.icon}
@@ -112,7 +127,7 @@ function NavSection({ title, open, onToggle, children }: { title: string; open: 
   );
 }
 
-function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void; headerAction?: ReactNode }) {
+function SidebarContent({ onNavigate, onDismiss, headerAction }: { onNavigate?: () => void; onDismiss?: () => void; headerAction?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const replaceHistory = useContext(ReplaceHistory);
   const location = useLocation();
@@ -132,21 +147,20 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
   // device. A group closed by hand on one of its own pages stays closed on that page, and opens again on the next one.
   const sagaHref = book ? (isSagaEntry(book) ? sagaPageHref(book.id) : book.sagaId ? sagaPageHref(book.sagaId) : undefined) : undefined;
   const groups = bookId ? bookMenuGroups(bookId, { ...(sagaHref ? { sagaHref } : {}) }) : [];
-  const currentGroup = bookMenuGroupOf(groups, location.pathname);
-  const activePlanningHref = bookId && route.kind === "book-outline"
-    ? planningHref(bookId, planningViewOf(location.pathname, location.search))
-    : bookId && route.kind === "book-presets" ? `/app/books/${bookId}/planning/presets` : null;
-  const collapsed = useNavGroupsStore((state) => state.collapsed);
-  const setCollapsed = useNavGroupsStore((state) => state.setCollapsed);
+  const currentEntry = bookMenuEntryOf(groups, location.pathname);
+  const currentGroup = currentEntry?.group.id ?? null;
+  const choices = useNavGroupsStore((state) => state.choices);
+  const setOpen = useNavGroupsStore((state) => state.setOpen);
   const [closedHere, setClosedHere] = useState<{ group: BookMenuGroupId; pathname: string } | null>(null);
-  const isOpen = (group: BookMenuGroupId) => group === currentGroup
-    ? !(closedHere?.group === group && closedHere.pathname === location.pathname)
-    : !collapsed.includes(group);
-  const toggleGroup = (group: BookMenuGroupId) => {
+  const isOpen = (group: BookMenuGroup) => group.id === currentGroup
+    ? !(closedHere?.group === group.id && closedHere.pathname === location.pathname)
+    : (choices[group.id] ?? (group.collapsedByDefault ? "closed" : "open")) === "open";
+  const toggleGroup = (group: BookMenuGroup) => {
     const open = isOpen(group);
-    if (group === currentGroup) setClosedHere(open ? { group, pathname: location.pathname } : null);
-    setCollapsed(group, open);
+    if (group.id === currentGroup) setClosedHere(open ? { group: group.id, pathname: location.pathname } : null);
+    setOpen(group.id, !open);
   };
+  const currentOf = (group: BookMenuGroup, href: string): NavCurrent => (currentEntry?.group.id === group.id && currentEntry.item.href === href ? (location.pathname.replace(/\/+$/, "") === href ? "page" : "within") : false);
 
   const canonNav: NavItem[] = bookId
     ? [
@@ -208,7 +222,7 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
       <div className={cn("flex items-center gap-2 px-4", headerAction ? "py-2 pr-2" : "py-4")}>
         <BookOpen className="h-6 w-6 shrink-0 text-primary" />
         <span className="font-semibold text-base leading-tight">Narrarium</span>
-        <Link to="/app/patch-notes" replace={replaceHistory} onClick={onNavigate} title={t("patchNotes.title")} className="ml-auto shrink-0 rounded-full border px-2 py-1 font-mono text-xs text-muted-foreground transition hover:border-primary/40 hover:text-foreground">
+        <Link to="/app/patch-notes" replace={replaceHistory} onClick={onNavigate} title={t("patchNotes.title")} className="ml-auto inline-flex shrink-0 items-center rounded-full border px-2 py-1 font-mono text-xs [@media(pointer:coarse)]:min-h-11 text-muted-foreground transition hover:border-primary/40 hover:text-foreground">
           v{APP_VERSION}
         </Link>
         {headerAction ?? (
@@ -231,7 +245,7 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
             <NavGroup label={t("settings.title")} first />
             <nav className="px-2 space-y-1">
               {previous && previous.pathname !== location.pathname ? (
-                <NavLink item={{ label: t("quickSwitch.backToPrevious"), href: previous.pathname, icon: <Library className="h-4 w-4" /> }} active={false} onNavigate={onNavigate} />
+                <NavLink item={{ label: t("nav.backToPrevious"), href: previous.pathname, icon: <Library className="h-4 w-4" /> }} active={false} onNavigate={onNavigate} />
               ) : (
                 <NavLink item={{ label: t("nav.allBooks"), href: "/app/books", icon: <Library className="h-4 w-4" /> }} active={false} onNavigate={onNavigate} />
               )}
@@ -279,24 +293,34 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
         {!inSettings && !inDocs && bookId && (
           <>
             <NavGroup label={book?.name ?? t("nav.currentBook")} first={paragraphNav.length === 0 && chapterNav.length === 0} />
+            <div className="space-y-1 px-2 pb-1">
+              <button
+                type="button"
+                onClick={() => { (onDismiss ?? onNavigate)?.(); useUiStore.getState().setQuickJumpOpen(true); }}
+                className="flex w-full items-center gap-2 rounded-md border border-layer bg-background px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+              >
+                <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">{t("nav.quickJump")}</span>
+                <kbd className="hidden shrink-0 rounded border bg-muted px-1.5 py-0.5 font-mono text-xs lg:inline">{isMacPlatform() ? "⌘K" : "Ctrl K"}</kbd>
+              </button>
+              <LazyPartBoundary onError={() => undefined}><Suspense fallback={null}><NeedsYou bookId={bookId} onNavigate={onNavigate} /></Suspense></LazyPartBoundary>
+            </div>
             <nav aria-label={book?.name ?? t("nav.currentBook")} className="space-y-2 px-2">
-              {groups.map((group) => (
-                <NavSection key={group.id} title={t(group.titleKey)} open={isOpen(group.id)} onToggle={() => toggleGroup(group.id)}>
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = group.id === "planning"
-                      ? item.href === activePlanningHref
-                      : location.pathname === item.href || item.aliases?.includes(location.pathname) === true;
-                    return (
+              {groups.map((group) => group.items.length === 1 && group.items[0]
+                ? (
+                  <div key={group.id}>
+                    <NavLink item={{ label: t(group.items[0].labelKey), href: group.items[0].href, icon: <ItemIcon item={group.items[0]} /> }} active={currentOf(group, group.items[0].href)} onNavigate={onNavigate} />
+                  </div>
+                )
+                : (
+                  <NavSection key={group.id} title={t(group.titleKey)} open={isOpen(group)} onToggle={() => toggleGroup(group)}>
+                    {group.items.map((item) => (
                       <li key={item.href}>
-                        <NavLink item={{ label: t(item.labelKey), href: item.href, icon: <Icon className="h-4 w-4" aria-hidden="true" /> }} active={active} onNavigate={onNavigate} />
+                        <NavLink item={{ label: t(item.labelKey), href: item.href, icon: <ItemIcon item={item} /> }} active={currentOf(group, item.href)} onNavigate={onNavigate} />
                       </li>
-                    );
-                  })}
-                </NavSection>
-              ))}
-              <Separator className="my-2" />
-              <NavLink item={{ label: t("bookPage.bookSettings"), href: `/app/books/${bookId}/settings`, icon: <Settings className="h-4 w-4" /> }} active={location.pathname === `/app/books/${bookId}/settings`} onNavigate={onNavigate} />
+                    ))}
+                  </NavSection>
+                ))}
             </nav>
             <NavGroup label={t("nav.canon")} />
             <nav className="px-2 space-y-1">
@@ -315,7 +339,7 @@ function SidebarContent({ onNavigate, headerAction }: { onNavigate?: () => void;
             onNavigate={onNavigate}
           />
           <NavLink
-            item={{ label: t("autopilot.title"), href: "/app/autopilot", icon: <Plane className="h-4 w-4" /> }}
+            item={{ label: t("nav.autopilotAllBooks"), href: "/app/autopilot", icon: <Plane className="h-4 w-4" /> }}
             active={location.pathname === "/app/autopilot"}
             onNavigate={onNavigate}
           />
@@ -358,13 +382,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 /**
  * The menu in the drawer of a phone. `replaceHistory`: its links take the place of the step the open menu added to the history, so that back
- * goes to the page before the menu. `headerAction`: what closes the drawer.
+ * goes to the page before the menu. `onDismiss`: what a control that opens something else than a page does to close the menu (it gives the step back). `headerAction`: what closes the drawer.
  */
-export function MobileSidebar({ onNavigate, replaceHistory = false, headerAction }: { onNavigate?: () => void; replaceHistory?: boolean; headerAction?: ReactNode }) {
+export function MobileSidebar({ onNavigate, onDismiss, replaceHistory = false, headerAction }: { onNavigate?: () => void; onDismiss?: () => void; replaceHistory?: boolean; headerAction?: ReactNode }) {
   return (
     <div className="flex h-full max-h-[100dvh] w-full flex-col bg-card">
       <ReplaceHistory.Provider value={replaceHistory}>
-        <SidebarContent onNavigate={onNavigate} headerAction={headerAction} />
+        <SidebarContent onNavigate={onNavigate} onDismiss={onDismiss} headerAction={headerAction} />
       </ReplaceHistory.Provider>
     </div>
   );

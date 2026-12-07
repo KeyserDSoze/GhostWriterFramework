@@ -80,15 +80,16 @@ afterEach(() => cleanup());
 /** The versions, in their closed part of the Studio: opened as the author opens it, then read. */
 const history = async () => {
   const disclosure = await waitFor(() => {
-    const found = document.querySelector<HTMLDetailsElement>("details#studio-versions");
+    const found = document.querySelector<HTMLElement>("#studio-versions");
     if (!found) throw new Error("no Studio yet");
     return found;
   });
-  expect(disclosure.open, "closed until the author opens it").toBe(false);
-  expect(disclosure.querySelector("summary")).toHaveTextContent(t("design.studio.tools.versions.title"));
+  const toggle = disclosure.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  expect(toggle, "closed until the author opens it").toHaveAttribute("aria-expanded", "false");
+  expect(toggle).toHaveTextContent(t("design.studio.tools.versions.title"));
   expect(disclosure.querySelector("[data-design-history]"), "and not read while closed").toBeNull();
-  fireEvent.click(disclosure.querySelector("summary")!);
-  if (!disclosure.open) disclosure.open = true;
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
   return waitFor(() => {
     const found = document.querySelector<HTMLElement>("[data-design-history]");
     if (!found) throw new Error("no history yet");

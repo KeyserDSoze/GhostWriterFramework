@@ -64,6 +64,7 @@ export const appPages = {
   StageRoutes: () => import("@/routes/StageRoutes"),
   ScriptingChapterPage: () => import("@/pages/ScriptingChapterPage"),
   TeamFamilyPage: () => import("@/pages/TeamFamilyPage"),
+  TeamHubPage: () => import("@/pages/TeamHubPage"),
   WorkspaceDocPage: () => import("@/pages/WorkspaceDocPage"),
   WritingHubPage: () => import("@/pages/WritingHubPage"),
 } satisfies Record<string, () => Promise<object>>;

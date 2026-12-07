@@ -3,7 +3,6 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { MobileSidebar, Sidebar } from "@/components/layout/Sidebar";
-import { OUTLINE_PAGE_READY, bookMenuGroupOf, bookMenuGroups } from "@/components/layout/bookMenu";
 import { useNavGroupsStore } from "@/store/navGroupsStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useUiStore } from "@/store/uiStore";
@@ -15,20 +14,20 @@ const ROOT = "/app/books/book-1";
 const t = (key: string) => i18n.t(key) as string;
 
 /**
- * The groups the owner chose, in his order, with the address of every entry (the Outline after the Dashboard, the notes of the book after the reader); the three
- * environments of the book (mandate 2 §2: Design, Scripting, Writing) come right after the book itself.
+ * The groups with a title above their rows (the ones of more than one page), in the order an author works, with the address of every row; Scripting, Writing and Team are one row each, drawn
+ * without a title. The three environments come right after the book itself.
  */
 const GROUPS: Array<[string, string[]]> = [
-  ["nav.groupBook", [ROOT, `${ROOT}/dashboard`]],
-  ["nav.groupDesign", [`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/presets`, `${ROOT}/planning/network`]],
-  ["nav.groupScripting", [`${ROOT}/scripting`]],
-  ["nav.groupWriting", [`${ROOT}/writing`]],
-  ["nav.groupMemory", [`${ROOT}/memory`, `${ROOT}/planning/memory`]],
+  ["nav.groupBook", [ROOT, `${ROOT}/dashboard`, `${ROOT}/memory`, `${ROOT}/settings`]],
+  ["nav.groupDesign", [`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/network`, `${ROOT}/planning/memory`]],
   ["autopilot.title", [`${ROOT}/autopilot`, `${ROOT}/autopilot/settings`]],
-  ["nav.groupProfiles", [`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`, `${ROOT}/provocateurs`, `${ROOT}/guardians`, `${ROOT}/researchers`]],
-  ["nav.groupEvaluation", [`${ROOT}/auditors`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`]],
-  ["nav.groupTools", [`${ROOT}/reader`, `${ROOT}/annotations`, `${ROOT}/export`, `${ROOT}/audit`, `${ROOT}/research`, `${ROOT}/assets`]],
 ];
+/** The groups that start closed: their rows are there once the author opens them. */
+const CLOSED: Array<[string, string[]]> = [
+  ["nav.groupCheck", [`${ROOT}/reader`, `${ROOT}/audit`, `${ROOT}/export`]],
+  ["nav.groupMaterials", [`${ROOT}/research`, `${ROOT}/annotations`, `${ROOT}/assets`]],
+];
+const SINGLE = [`${ROOT}/scripting`, `${ROOT}/writing`, `${ROOT}/team`];
 const CANON = ["characters", "locations", "factions", "items", "timelines", "secrets"].map((section) => `${ROOT}#${section}`);
 
 function open(menu: Menu, path: string, language: "en" | "it" = "en") {
@@ -44,122 +43,166 @@ const allHrefs = () => screen.getAllByRole("link").map((link) => link.getAttribu
 
 beforeEach(async () => {
   localStorage.clear();
-  useNavGroupsStore.setState({ collapsed: [] });
+  useNavGroupsStore.setState({ choices: {} });
   await i18n.changeLanguage("en");
 });
 
 afterEach(async () => {
   cleanup();
-  useUiStore.setState({ sidebarCollapsed: false });
-  useNavGroupsStore.setState({ collapsed: [] });
+  useUiStore.setState({ sidebarCollapsed: false, quickJumpOpen: false });
+  useNavGroupsStore.setState({ choices: {} });
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
   await i18n.changeLanguage("en");
 });
 
 describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => {
-  it("is made of titled groups, in the order the owner chose: Book, Autopilot, Profiles, Tools", async () => {
+  it("is made of titled groups for the pages that go together, and of single rows for the three that stand alone", () => {
     open(menu, ROOT);
     // A title is a heading (a screen reader lists it, and jumps from one to the next), not only grey text.
     const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim());
-    expect(titles).toEqual(GROUPS.map(([key]) => t(key)));
+    expect(titles).toEqual([...GROUPS, ...CLOSED].map(([key]) => t(key)));
     for (const [key, entries] of GROUPS) expect(hrefs(group(key)), key).toEqual(entries);
+    const menuOfBook = within(screen.getByRole("navigation", { name: BOOK.name }));
+    for (const href of SINGLE) expect(menuOfBook.getAllByRole("link").map((link) => link.getAttribute("href"))).toContain(href);
+    expect(menuOfBook.getByRole("link", { name: t("nav.groupScripting") })).toHaveAttribute("href", `${ROOT}/scripting`);
+    expect(menuOfBook.getByRole("link", { name: t("nav.groupWriting") })).toHaveAttribute("href", `${ROOT}/writing`);
+    expect(menuOfBook.getByRole("link", { name: t("nav.team") })).toHaveAttribute("href", `${ROOT}/team`);
   });
 
-  it("keeps the canon as it was, after the groups, and puts the settings of the book at the bottom of the menu of the book, apart", () => {
+  it("lists the nine members of the team nowhere in the menu: they open from the Team page", () => {
+    open(menu, ROOT);
+    const all = allHrefs();
+    for (const member of ["director", "brainstormer", "ghostwriters", "researchers", "provocateurs", "guardians", "auditors", "evaluation-style", "simulated-readers", "planning/presets"]) expect(all).not.toContain(`${ROOT}/${member}`);
+  });
+
+  it("keeps the canon after the groups, with the book's settings inside the Book group", () => {
     open(menu, ROOT);
     const links = allHrefs();
-    const lastGroupEntry = links.indexOf(`${ROOT}/assets`);
-    const settings = links.indexOf(`${ROOT}/settings`);
     const canon = CANON.map((href) => links.indexOf(href));
-    expect(canon.every((index) => index > settings), "the canon after the menu of the book").toBe(true);
+    expect(canon.every((index) => index > links.indexOf(`${ROOT}/team`)), "the canon after the menu of the book").toBe(true);
     expect(canon).toEqual([...canon].sort((a, b) => a - b));
     expect(canon[canon.length - 1] - canon[0]).toBe(CANON.length - 1);
-    expect(settings).toBeGreaterThan(lastGroupEntry);
-    // Apart: not in a group of its own, nor in one of the others.
-    for (const [key] of GROUPS) expect(hrefs(group(key))).not.toContain(`${ROOT}/settings`);
-    expect(screen.getByRole("link", { name: t("bookPage.bookSettings") })).toHaveAttribute("href", `${ROOT}/settings`);
+    expect(hrefs(group("nav.groupBook"))).toContain(`${ROOT}/settings`);
     expect(screen.getAllByRole("link", { name: t("bookPage.characters") })).toHaveLength(1);
   });
 
-  it("calls the two pages of the autopilot Live and Configuration, each with its address", () => {
+  it("starts Check & publish and Materials closed, and opens them with the button of their title", () => {
+    open(menu, ROOT);
+    for (const [key, entries] of CLOSED) {
+      expect(toggleOf(key)).toHaveAttribute("aria-expanded", "false");
+      for (const href of entries) expect(allHrefs()).not.toContain(href);
+    }
+    fireEvent.click(toggleOf("nav.groupCheck"));
+    expect(toggleOf("nav.groupCheck")).toHaveAttribute("aria-expanded", "true");
+    expect(hrefs(group("nav.groupCheck"))).toEqual(CLOSED[0][1]);
+  });
+
+  it("calls the two pages of the autopilot Live and Configuration, each with its address, and the page of every book apart", () => {
     open(menu, ROOT);
     const autopilot = group("autopilot.title");
     expect(within(autopilot).getByRole("link", { name: t("nav.autopilotLive") })).toHaveAttribute("href", `${ROOT}/autopilot`);
     expect(within(autopilot).getByRole("link", { name: t("nav.autopilotSettings") })).toHaveAttribute("href", `${ROOT}/autopilot/settings`);
     expect(t("nav.autopilotLive")).toBe("Live");
     expect(t("nav.autopilotSettings")).toBe("Configuration");
-  });
-
-  it("puts the Synopsis, Bible and Studio directly in Design navigation", () => {
-    open(menu, `${ROOT}/planning/bible`);
-    const planning = group("nav.groupDesign");
-    expect(within(planning).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("href", `${ROOT}/planning`);
-    expect(within(planning).getByRole("link", { name: t("nav.bible") })).toHaveAttribute("href", `${ROOT}/planning/bible`);
-    expect(within(planning).getByRole("link", { name: t("nav.studio") })).toHaveAttribute("href", `${ROOT}/planning/studio`);
-    expect(within(planning).getByRole("link", { name: t("nav.bible") })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: t("nav.autopilotAllBooks") })).toHaveAttribute("href", "/app/autopilot");
   });
 
   it.each([
     [`${ROOT}/planning`, "nav.outline"],
     [`${ROOT}/planning/bible`, "nav.bible"],
     [`${ROOT}/planning/studio`, "nav.studio"],
-    [`${ROOT}/planning/presets`, "nav.runPresets"],
+    [`${ROOT}/planning/network`, "nav.network"],
+    [`${ROOT}/planning/memory`, "nav.memory"],
+    [`${ROOT}/memory`, "nav.bookMemory"],
     [`${ROOT}/autopilot`, "nav.autopilotLive"],
     [`${ROOT}/autopilot/settings`, "nav.autopilotSettings"],
-    [`${ROOT}/director`, "director.title"],
+    [`${ROOT}/scripting`, "nav.groupScripting"],
+    [`${ROOT}/writing`, "nav.groupWriting"],
+    [`${ROOT}/team`, "nav.team"],
     [ROOT, "nav.bookOverview"],
-  ])("marks the page that is open (%s) with aria-current, and only that one", (path, key) => {
+  ])("marks the page that is open (%s) with aria-current=page, and only that one, looking it", (path, key) => {
     open(menu, path);
     const menuOfBook = screen.getByRole("navigation", { name: BOOK.name });
-    const current = within(menuOfBook).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    const current = within(menuOfBook).getAllByRole("link").filter((link) => link.hasAttribute("aria-current"));
     expect(current).toHaveLength(1);
     expect(current[0]).toHaveAccessibleName(t(key));
+    expect(current[0]).toHaveAttribute("aria-current", "page");
     expect(current[0]).toHaveAttribute("href", path);
-    // The highlight says the same thing: the entry that is current is the one that looks it.
-    expect(within(menuOfBook).getAllByRole("link").filter((link) => link.classList.contains("bg-primary"))).toEqual(current);
+    expect(current[0].classList.contains("bg-primary")).toBe(true);
+  });
+
+  it.each([
+    [`${ROOT}/director`, "nav.team"],
+    [`${ROOT}/simulated-readers`, "nav.team"],
+    [`${ROOT}/planning/presets`, "nav.studio"],
+    [`${ROOT}/scripting/003-the-wreck`, "nav.groupScripting"],
+    [`${ROOT}/chapters/003-the-wreck`, "nav.groupWriting"],
+    [`${ROOT}/chapters/003-the-wreck/paragraphs/2/workspace/draft`, "nav.groupWriting"],
+  ])("marks the entry above a page that is under it (%s) with aria-current=true, softer, and opens nothing else", (path, key) => {
+    open(menu, path);
+    const menuOfBook = screen.getByRole("navigation", { name: BOOK.name });
+    const current = within(menuOfBook).getAllByRole("link").filter((link) => link.hasAttribute("aria-current"));
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveAccessibleName(t(key));
+    expect(current[0]).toHaveAttribute("aria-current", "true");
+    expect(current[0].classList.contains("bg-primary")).toBe(false);
+  });
+
+  it("opens the group of a page that is open even when the author closed it, and leaves the others as they were left", () => {
+    act(() => useNavGroupsStore.setState({ choices: { autopilot: "closed", design: "closed", check: "open" } }));
+    open(menu, `${ROOT}/autopilot/settings`);
+    expect(toggleOf("autopilot.title")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: t("nav.autopilotSettings") })).toHaveAttribute("aria-current", "page");
+    expect(toggleOf("nav.groupDesign")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: t("nav.bible") })).not.toBeInTheDocument();
+    expect(toggleOf("nav.groupCheck")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it.each([
+    [`${ROOT}/research/rome`, "nav.groupMaterials"],
+    [`${ROOT}/audit`, "nav.groupCheck"],
+    [`${ROOT}/reader`, "nav.groupCheck"],
+  ])("opens the group that starts closed on one of its pages (%s)", (path, key) => {
+    open(menu, path);
+    expect(toggleOf(key)).toHaveAttribute("aria-expanded", "true");
   });
 
   it("collapses a group with the button of its title, says so with aria-expanded, and remembers it on this device", () => {
     const view = open(menu, ROOT);
-    const button = toggleOf("nav.groupTools");
+    const button = toggleOf("nav.groupDesign");
     expect(button).toHaveAttribute("aria-expanded", "true");
     const list = document.getElementById(button.getAttribute("aria-controls") ?? "") as HTMLElement;
     expect(list, "the button names what it opens and closes").not.toBeNull();
-    expect(within(list).getByRole("link", { name: t("audit.title") })).toBeVisible();
+    expect(within(list).getByRole("link", { name: t("nav.bible") })).toBeVisible();
 
     fireEvent.click(button);
-    expect(toggleOf("nav.groupTools")).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("link", { name: t("audit.title") })).not.toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("narrarium-nav-groups") ?? "{}").state?.collapsed).toEqual(["tools"]);
+    expect(toggleOf("nav.groupDesign")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: t("nav.bible") })).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("narrarium-nav-groups") ?? "{}").state?.choices).toEqual({ design: "closed" });
 
     // The next visit on this device finds it as it was left.
     view.unmount();
     open(menu, ROOT);
-    expect(toggleOf("nav.groupTools")).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(toggleOf("nav.groupTools"));
-    expect(toggleOf("nav.groupTools")).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: t("audit.title") })).toBeInTheDocument();
+    expect(toggleOf("nav.groupDesign")).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggleOf("nav.groupDesign"));
+    expect(toggleOf("nav.groupDesign")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: t("nav.bible") })).toBeInTheDocument();
   });
 
-  it("always opens the group of the page that is open, even when it was collapsed", () => {
-    act(() => useNavGroupsStore.setState({ collapsed: ["autopilot", "profiles"] }));
-    open(menu, `${ROOT}/autopilot/settings`);
-    expect(toggleOf("autopilot.title")).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: t("nav.autopilotSettings") })).toHaveAttribute("aria-current", "page");
-    // The other groups stay as the author left them.
-    expect(toggleOf("nav.groupProfiles")).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("link", { name: t("director.title") })).not.toBeInTheDocument();
-  });
-
-  it("opens the Tools on the page of one research, which is one of its pages", () => {
-    act(() => useNavGroupsStore.setState({ collapsed: ["tools"] }));
-    open(menu, `${ROOT}/research/rome`);
-    expect(toggleOf("nav.groupTools")).toHaveAttribute("aria-expanded", "true");
+  it("remembers a group that starts closed as the author opened it, and a group left alone as it starts", () => {
+    const view = open(menu, ROOT);
+    fireEvent.click(toggleOf("nav.groupMaterials"));
+    expect(JSON.parse(localStorage.getItem("narrarium-nav-groups") ?? "{}").state?.choices).toEqual({ materials: "open" });
+    view.unmount();
+    open(menu, ROOT);
+    expect(toggleOf("nav.groupMaterials")).toHaveAttribute("aria-expanded", "true");
+    expect(toggleOf("nav.groupCheck")).toHaveAttribute("aria-expanded", "false");
+    expect(toggleOf("nav.groupDesign")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("has buttons that show where the focus is, and are reached with the keyboard as any button", () => {
     open(menu, ROOT);
-    for (const [key] of GROUPS) {
+    for (const [key] of [...GROUPS, ...CLOSED]) {
       const button = toggleOf(key);
       expect(button.tagName).toBe("BUTTON");
       expect(button).toHaveAttribute("type", "button");
@@ -168,106 +211,31 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
     }
   });
 
+  it("offers Go to… at the top of the menu of the book, and it opens the quick jump", () => {
+    open(menu, ROOT);
+    const jump = screen.getByRole("button", { name: new RegExp(t("nav.quickJump").replace("…", "")) });
+    expect(jump.className).toMatch(/min-h-11/);
+    expect(useUiStore.getState().quickJumpOpen).toBe(false);
+    fireEvent.click(jump);
+    expect(useUiStore.getState().quickJumpOpen).toBe(true);
+    // It comes before the first group.
+    expect(jump.compareDocumentPosition(group("nav.groupBook")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("says it in Italian with the names the owner confirmed", async () => {
     await i18n.changeLanguage("it");
     open(menu, ROOT, "it");
-    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual(["Libro", "Progettazione", "Scripting", "Scrittura", "Memoria", "Autopilot", "Profili", "Valutazione", "Strumenti"]);
-    const names = (key: string) => within(group(key)).getAllByRole("link").map((link) => link.textContent?.trim());
-    expect(names("nav.groupBook")).toEqual(["Panoramica", "Dashboard"]);
-    expect(names("nav.groupDesign")).toEqual(["Sinossi", "Bibbia", "Studio", "Giri preimpostati", "Rete narrativa"]);
-    expect(names("nav.groupScripting")).toEqual(["Script per capitolo"]);
-    expect(names("nav.groupWriting")).toEqual(["Manoscritto"]);
-    expect(names("nav.groupMemory")).toEqual(["Memoria del libro", "Registro delle decisioni"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual(["Libro", "Progettazione", "Autopilot", "Verifica e pubblicazione", "Materiali"]);
+    const names = (key: string) => within(group(key)).queryAllByRole("link").map((link) => link.textContent?.trim());
+    expect(names("nav.groupBook")).toEqual(["Panoramica", "Dashboard", "Memoria del libro", "Impostazioni libro"]);
+    expect(names("nav.groupDesign")).toEqual(["Sinossi", "Bibbia", "Studio", "Rete narrativa", "Registro delle decisioni"]);
     expect(names("autopilot.title")).toEqual(["In diretta", "Configurazione"]);
-    expect(names("nav.groupProfiles")).toEqual(["Direttore", "Brainstormer", "Ghostwriter", "Provocatori", "Guardiani", "Ricercatori"]);
-    expect(names("nav.groupEvaluation")).toEqual(["Auditor", "Stile di valutazione", "Lettori simulati"]);
-    expect(names("nav.groupTools")).toEqual(["Reader", "Appunti", "Esporta", "Audit", "Ricerche", "Asset"]);
-    expect(screen.getByRole("link", { name: "Impostazioni libro" })).toHaveAttribute("href", `${ROOT}/settings`);
-  });
-});
-
-describe("the Planning workspace", () => {
-  it("has its own group with direct Synopsis, Bible and Studio destinations", () => {
-    expect(OUTLINE_PAGE_READY).toBe(true);
-    open("desktop", ROOT);
-    const planning = bookMenuGroups("book-1").find((entry) => entry.id === "planning");
-    expect(planning?.items.map((item) => item.href)).toEqual([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/presets`, `${ROOT}/planning/network`]);
-    expect(planning?.items.map((item) => item.labelKey)).toEqual(["nav.outline", "nav.bible", "nav.studio", "nav.runPresets", "nav.network"]);
-    expect([i18n.getFixedT("en")("nav.runPresets"), i18n.getFixedT("it")("nav.runPresets")]).toEqual(["Run presets", "Giri preimpostati"]);
-    expect([i18n.getFixedT("en")("nav.outline"), i18n.getFixedT("it")("nav.outline")]).toEqual(["Synopsis", "Sinossi"]);
-    expect([i18n.getFixedT("en")("nav.bible"), i18n.getFixedT("it")("nav.bible")]).toEqual(["Bible", "Bibbia"]);
-  });
-
-  it("opens its group, and marks the Synopsis as current, on its page", () => {
-    open("desktop", `${ROOT}/planning`);
-    expect(within(group("nav.groupDesign")).getByRole("link", { name: t("nav.outline") })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("leaves the groups as they were without it", () => {
-    const groups = bookMenuGroups("book-1", { outlineReady: false });
-    expect(groups.map((entry) => entry.id)).toEqual(["book", "scripting", "writing", "memory", "autopilot", "profiles", "evaluation", "tools"]);
-    const planningHrefs = new Set([`${ROOT}/planning`, `${ROOT}/planning/bible`, `${ROOT}/planning/studio`, `${ROOT}/planning/presets`, `${ROOT}/planning/network`, `${ROOT}/planning/memory`]);
-    expect(groups.flatMap((entry) => entry.items.map((item) => item.href))).toEqual(GROUPS.flatMap(([, entries]) => entries).filter((href) => !planningHrefs.has(href)));
-  });
-});
-
-describe("the Memory group", () => {
-  it("holds the book memory and, beside it, the decision register that was a view of Design, each with its address and its name in both languages", () => {
-    const memory = bookMenuGroups("book-1").find((entry) => entry.id === "memory");
-    expect(memory?.titleKey).toBe("nav.groupMemory");
-    expect(memory?.items.map((item) => [item.labelKey, item.href])).toEqual([["nav.bookMemory", `${ROOT}/memory`], ["nav.memory", `${ROOT}/planning/memory`]]);
-    expect([i18n.getFixedT("en")("nav.groupMemory"), i18n.getFixedT("it")("nav.groupMemory")]).toEqual(["Memory", "Memoria"]);
-    expect([i18n.getFixedT("en")("nav.bookMemory"), i18n.getFixedT("it")("nav.bookMemory")]).toEqual(["Book memory", "Memoria del libro"]);
-    expect([i18n.getFixedT("en")("nav.memory"), i18n.getFixedT("it")("nav.memory")]).toEqual(["Decision register", "Registro delle decisioni"]);
-    expect(bookMenuGroups("book-1").find((entry) => entry.id === "planning")?.items.map((item) => item.href)).not.toContain(`${ROOT}/planning/memory`);
-  });
-
-  it.each([`${ROOT}/memory`, `${ROOT}/planning/memory`])("opens its group on %s, even when it was collapsed, and marks that page as current", (path) => {
-    useNavGroupsStore.setState({ collapsed: ["memory"] });
-    open("desktop", path);
-    const current = within(group("nav.groupMemory")).getByRole("link", { current: "page" });
-    expect(current).toHaveAttribute("href", path);
-    expect(bookMenuGroupOf(bookMenuGroups("book-1"), path)).toBe("memory");
-  });
-});
-
-describe("the three environments (B01)", () => {
-  it("are three groups of the menu of every book, each with a page of its own, in English and in Italian", () => {
-    const groups = bookMenuGroups("book-1");
-    expect(groups.slice(1, 4).map((entry) => [entry.id, entry.titleKey])).toEqual([["planning", "nav.groupDesign"], ["scripting", "nav.groupScripting"], ["writing", "nav.groupWriting"]]);
-    expect([i18n.getFixedT("en")("nav.groupDesign"), i18n.getFixedT("it")("nav.groupDesign")]).toEqual(["Design", "Progettazione"]);
-    expect([i18n.getFixedT("en")("nav.groupScripting"), i18n.getFixedT("it")("nav.groupScripting")]).toEqual(["Scripting", "Scripting"]);
-    expect([i18n.getFixedT("en")("nav.groupWriting"), i18n.getFixedT("it")("nav.groupWriting")]).toEqual(["Writing", "Scrittura"]);
-    open("desktop", `${ROOT}/scripting`);
-    expect(within(group("nav.groupScripting")).getByRole("link", { name: t("nav.scriptingHub") })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("open Writing on every page of a chapter, and Scripting on the Scripts of a chapter, even when they were collapsed", () => {
-    const groups = bookMenuGroups("book-1");
-    expect(bookMenuGroupOf(groups, `${ROOT}/chapters/001-start`)).toBe("writing");
-    expect(bookMenuGroupOf(groups, `${ROOT}/chapters/001-start/paragraphs/1/workspace/draft`)).toBe("writing");
-    expect(bookMenuGroupOf(groups, `${ROOT}/writing`)).toBe("writing");
-    expect(bookMenuGroupOf(groups, `${ROOT}/scripting/001-start`)).toBe("scripting");
-    expect(bookMenuGroupOf(groups, `${ROOT}/planning/studio`)).toBe("planning");
-    act(() => useNavGroupsStore.setState({ collapsed: ["writing", "scripting"] }));
-    open("desktop", `${ROOT}/chapters/001-start`);
-    expect(toggleOf("nav.groupWriting")).toHaveAttribute("aria-expanded", "true");
-    expect(toggleOf("nav.groupScripting")).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("lead from the menu of a chapter to its Scripts in Scripting, not to a tab of the prose", () => {
-    open("desktop", `${ROOT}/chapters/001-start`);
-    expect(screen.getByRole("link", { name: t("nav.scriptsIndex") })).toHaveAttribute("href", `${ROOT}/scripting/001-start`);
-  });
-});
-
-describe("the Brainstormer", () => {
-  it("is in the Profiles group, after the director, and the menu of the book stays around its page with its entry marked as the current one", () => {
-    expect(bookMenuGroups("book-1").find((entry) => entry.id === "profiles")?.items.map((item) => item.labelKey)).toEqual(["director.title", "nav.brainstormer", "ghostwriters.title", "routing.task.provocateurs", "routing.task.guardians", "nav.researchers"]);
-    open("desktop", `${ROOT}/brainstormer`);
-    expect(within(group("nav.groupProfiles")).getByRole("link", { name: t("nav.brainstormer") })).toHaveAttribute("aria-current", "page");
-    for (const [key] of GROUPS) expect(group(key)).toBeInTheDocument();
-    expect([i18n.getFixedT("en")("nav.brainstormer"), i18n.getFixedT("it")("nav.brainstormer")]).toEqual(["Brainstormer", "Brainstormer"]);
+    const menuOfBook = within(screen.getByRole("navigation", { name: BOOK.name }));
+    for (const name of ["Scripting", "Scrittura", "Squadra"]) expect(menuOfBook.getByRole("link", { name })).toBeInTheDocument();
+    fireEvent.click(toggleOf("nav.groupCheck"));
+    fireEvent.click(toggleOf("nav.groupMaterials"));
+    expect(names("nav.groupCheck")).toEqual(["Reader", "Audit", "Esporta"]);
+    expect(names("nav.groupMaterials")).toEqual(["Ricerche", "Appunti", "Asset"]);
   });
 });
 
@@ -278,10 +246,11 @@ describe("the other menus", () => {
     expect(screen.getByRole("link", { name: t("settingsSection.aiRouterTitle") })).toHaveAttribute("aria-current", "page");
   });
 
-  it("show the groups of the book on the pages of its chapters too, with nothing marked as open in them", () => {
+  it("show the groups of the book on the pages of its chapters too, with the Writing entry marked as the one that holds them", () => {
     open("desktop", `${ROOT}/chapters/001-start`);
     expect(group("nav.groupBook")).toBeInTheDocument();
-    for (const [key] of GROUPS) expect(within(group(key)).queryAllByRole("link").filter((link) => link.hasAttribute("aria-current"))).toEqual([]);
+    for (const [key] of [...GROUPS]) expect(within(group(key)).queryAllByRole("link").filter((link) => link.hasAttribute("aria-current"))).toEqual([]);
+    expect(screen.getByRole("link", { name: t("nav.groupWriting") })).toHaveAttribute("aria-current", "true");
   });
 });
 

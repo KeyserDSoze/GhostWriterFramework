@@ -312,6 +312,33 @@ describe.each(["en", "it"] as const)("the Constitution in the Bible (%s)", (lang
     expect(store.commits).toHaveLength(2);
   });
 
+  it("says why a save is off: nothing written yet for a new item, nothing changed for an edit, and the references to the other files stay closed until asked", async () => {
+    const store = new MemoryBookStore(bookFiles());
+    await show(store, language);
+    fireEvent.click(screen.getByRole("button", { name: t("constitution.add.openFor", { section: label("purpose") }) }));
+    const add = within(part("purpose")!).getByRole("button", { name: t("constitution.add.save") });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(t("constitution.disabled.empty"));
+    fireEvent.change(within(part("purpose")!).getByLabelText(t("constitution.add.label", { section: label("purpose") })), { target: { value: "To make the reader forgive." } });
+    expect(add).toBeEnabled();
+    expect(add).not.toHaveAccessibleDescription(t("constitution.disabled.empty"));
+
+    fireEvent.click(screen.getByRole("button", { name: t("constitution.actions.editFor", { id: "v-001" }) }));
+    const save = within(rowOf("v-001")).getByRole("button", { name: t("constitution.edit.save") });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(t("constitution.disabled.same"));
+    const edit = within(rowOf("v-001")).getByLabelText(t("constitution.edit.label", { id: "v-001" }));
+    fireEvent.change(edit, { target: { value: "  " } });
+    expect(save).toHaveAccessibleDescription(t("constitution.disabled.empty"));
+    fireEvent.change(edit, { target: { value: "Another text." } });
+    expect(save).toBeEnabled();
+
+    const references = document.querySelector<HTMLDetailsElement>("[data-constitution-references]")!;
+    expect(references.tagName).toBe("DETAILS");
+    expect(references.open).toBe(false);
+    expect(references.querySelector("summary")).toHaveTextContent(t("constitution.references.title"));
+  });
+
   it("asks before removing an item of the author's, and writes nothing when the author keeps it", async () => {
     const store = new MemoryBookStore(bookFiles());
     await show(store, language);

@@ -47,7 +47,7 @@ In **Studio**, the section **Editorial runs** lists the runs of the book. **New 
 
 ### Run presets
 
-**Run presets** (in the Design menu, next to Studio) are reusable recipes of a run, without the part of the book: the kinds of work they are for, the mode, the rounds, who takes part (Provocateurs, Guardians, readers, auditors, Researcher), the objective, the Director's vote, what happens to the result and the limits. Three are built in and cannot be changed: **Complete** (what the kind of work does by default), **Light** (two simulated readers, a general one and a plot one, or a continuity one for a review, plus the Director; one or two rounds; no Provocateurs, Guardians, auditors or Researcher) and **Minimal** (no readers: the Director and whoever makes the version, the Brainstormer for a design or the Ghostwriter for writing; one round). Duplicate one to make it yours, or create a new one: **Name**, the **Kinds of work** it is for, then the same fields as the launcher, with the estimate of what a run started from it costs (for the kind of work you choose to preview) and every problem the engine finds next to its field. Your presets are kept in your account, for every book and every device.
+**Run presets** (a page under the Studio: open it from **Prepare your own presets in «Run presets»** in the launcher of a run) are reusable recipes of a run, without the part of the book: the kinds of work they are for, the mode, the rounds, who takes part (Provocateurs, Guardians, readers, auditors, Researcher), the objective, the Director's vote, what happens to the result and the limits. Three are built in and cannot be changed: **Complete** (what the kind of work does by default), **Light** (two simulated readers, a general one and a plot one, or a continuity one for a review, plus the Director; one or two rounds; no Provocateurs, Guardians, auditors or Researcher) and **Minimal** (no readers: the Director and whoever makes the version, the Brainstormer for a design or the Ghostwriter for writing; one round). Duplicate one to make it yours, or create a new one: **Name**, the **Kinds of work** it is for, then the same fields as the launcher, with the estimate of what a run started from it costs (for the kind of work you choose to preview) and every problem the engine finds next to its field. Your presets are kept in your account, for every book and every device.
 
 From the page, **Start with this preset** opens the launcher of the Studio already filled in, for the kind of work you choose. In the autopilot's configuration, **Use a preset for the reviews** (tab Review) sets, from a preset, the Director's vote, the rounds of a chapter, the rounds of the readers, whether the readers and the specialists read and how many readers; the settings of a preset that the autopilot's review has no equivalent for (the Provocateurs, the Guardians, the Researcher, the limits, what happens to the result, the objective) are said and left out.
 
@@ -115,7 +115,7 @@ When the autopilot starts on a book that has no description yet, it first propos
 
 Each auditor checks one aspect of the book with its own mandate and criteria. There are twenty-one built-in auditors, among them the Custodians of the plot, continuity, secrets, timeline, characters, voices, your identity as an author and the saga. Your **Evaluation style** works as the «Editorial evaluation» auditor: its name, criteria and method come from the style, which you change with **Open the evaluation style**. The Devil's Advocate is not an auditor: it is one of the **Provocateurs**, and the **Guardians**, who defend what works, are not auditors either (see the guide *Provocateurs and Guardians*).
 
-On the **Auditors** page (**Evaluation** → **Auditors**, or **Configure the auditors** from the Audit) you can:
+On the **Auditors** page (**Team** → **Auditors**, or **Configure the auditors** from the Audit) you can:
 
 - turn an auditor on or off, without deleting it;
 - change its mandate, criteria, severity, scopes and limits, then **Save** (or **Discard the changes**): a built-in auditor you change keeps, in the book, only what you changed;
@@ -123,7 +123,7 @@ On the **Auditors** page (**Evaluation** → **Auditors**, or **Configure the au
 - **Duplicate as custom**, or make a **New auditor** of your own (and **Delete** one of your own);
 - see in **Where they run** which auditors a run would call for a part of the book, and why the others are left out.
 
-In **Tools** → **Audit**, **Auditors of this audit** chooses who reads the text (**Defaults**, **All** or **None**); each one is a call. Each finding has a status you change with a reason where it needs one: **Accept**, **Dismiss**, **False positive**, **Intentional**, **Defer**, **Mark as fixed**, and **Reopen** for a closed one.
+In **Check & publish** → **Audit**, **Auditors of this audit** chooses who reads the text (**Defaults**, **All** or **None**); each one is a call. Each finding has a status you change with a reason where it needs one: **Accept**, **Dismiss**, **False positive**, **Intentional**, **Defer**, **Mark as fixed**, and **Reopen** for a closed one.
 
 - **Verify** (or **Verify the selected**) makes their auditors read the current text again: only that makes a finding verified.
 - **Resolve the selected** starts a resolution run on the findings of one chapter: the ghostwriter proposes the smallest fixes, and nothing is applied without you.
@@ -133,11 +133,11 @@ In **Tools** → **Audit**, **Auditors of this audit** chooses who reads the tex
 
 ## See the Director's research
 
-When the Director of a run needs facts of the world, it asks one of the **Researchers** of the book, in a mode this place can run (see the guide *Researchers and Deep Research*); the run waits for the research (**Waiting for the research**), and a researcher that asks for your authorisation makes it wait for you, with **Authorise the research** and **Refuse it** in its **Details**. A research never carries the book's secrets out and never reaches a private address, and a report that already answers the question is reused, never paid again. Every report is in **Tools** → **Research**: **Who asked** filters them (**Everyone**, **Your research**, **Asked by the Copilot**, **Asked by the Director**), and **Where it comes from** shows a report's run, round, reason and questions.
+When the Director of a run needs facts of the world, it asks one of the **Researchers** of the book, in a mode this place can run (see the guide *Researchers and Deep Research*); the run waits for the research (**Waiting for the research**), and a researcher that asks for your authorisation makes it wait for you, with **Authorise the research** and **Refuse it** in its **Details**. A research never carries the book's secrets out and never reaches a private address, and a report that already answers the question is reused, never paid again. Every report is in **Materials** → **Research**: **Who asked** filters them (**Everyone**, **Your research**, **Asked by the Copilot**, **Asked by the Director**), and **Where it comes from** shows a report's run, round, reason and questions.
 
 ## See what the room remembers
 
-The **Decision register** (the editorial memory), under **Memory**, lists what every agent proposed and found: who gave it, in which run and round, what was decided and why. Filter it by status, agent, run, round or what it is about, or search it. The agents are told it before they propose again, so a rejected idea does not come back unless you **Reopen** it, with a reason.
+The **Decision register** (the editorial memory), in **Design**, lists what every agent proposed and found: who gave it, in which run and round, what was decided and why. Filter it by status, agent, run, round or what it is about, or search it. The agents are told it before they propose again, so a rejected idea does not come back unless you **Reopen** it, with a reason.
 
 - Change an idea's status: **Accept**, **Adapt**, **Reject**, **Defer** (each with its reason), then **Mark implemented** and **Mark verified**.
 - **Make it a run objective** opens the launcher of an editorial run with it.

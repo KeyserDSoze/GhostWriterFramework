@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { openEntry, stateChip } from "./helpers/synopsis";
 
 // B70 (mandate 2 §27) — a saga whose volume is already written, on a book kept on this device with GitHub out of reach, a stub AI and the research
 // providers faked at the network. The volume has three chapters, each with its entry of the Synopsis, the Script of its scene and its prose, all three
@@ -213,15 +214,15 @@ test("B70: a written volume of a saga — one chapter's design reopened, a resea
   //    is written. Scripting and Writing say that its design is reopened, and change nothing.
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("[data-outline-entry='3']")).toBeVisible({ timeout: 30_000 });
-  for (const chapter of CHAPTERS) await expect(page.locator(`[data-outline-entry='${chapter.number}'] [data-unit-phase='consolidated']`)).toBeVisible({ timeout: 30_000 });
+  for (const chapter of CHAPTERS) await expect(stateChip(page, chapter.number, "approved")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("checkbox", { name: "Select chapter 2", exact: true }).check();
   const bar = page.getByRole("group", { name: "Selected entries", exact: true });
   await expect(bar).toContainText("1 entry selected");
   await bar.getByRole("button", { name: "Reopen the selected entries", exact: true }).click();
   await page.getByRole("dialog", { name: "Reopen 1 Synopsis entry?" }).getByRole("button", { name: "Reopen 1 entry", exact: true }).click();
-  await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='reopened']")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-outline-entry='1'] [data-unit-phase='consolidated']")).toBeVisible();
-  await expect(page.locator("[data-outline-entry='3'] [data-unit-phase='consolidated']")).toBeVisible();
+  await expect(stateChip(page, 2, "reopened")).toBeVisible({ timeout: 30_000 });
+  await expect(stateChip(page, 1, "approved")).toBeVisible();
+  await expect(stateChip(page, 3, "approved")).toBeVisible();
   const reopened = await records(page, "design");
   expect(reopened.map((record) => [record.ref, record.status])).toEqual(CHAPTERS.map((chapter) => [`chapter:${chapter.uid}`, chapter === SECOND ? "reopened" : "consolidated"]));
   expect(reopened.filter((record) => record.ref !== `chapter:${SECOND.uid}`), "the other chapters stay consolidated, their records as they were").toEqual(otherDesign);
@@ -261,8 +262,9 @@ test("B70: a written volume of a saga — one chapter's design reopened, a resea
   // 4. A proposal for the reopened chapter: «Regenerate with a prompt» on its entry, one call of the Brainstormer; the proposal waits beside the entry,
   //    which does not change, and nothing is stale yet.
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='reopened']")).toBeVisible({ timeout: 30_000 });
+  await expect(stateChip(page, 2, "reopened")).toBeVisible({ timeout: 30_000 });
   let asked = ai.asked.length;
+  await openEntry(page, 2);
   await page.locator("[data-outline-entry='2'] [data-outline-action='ai']").click();
   await page.locator("[data-outline-action='regenerate']").click();
   const regenerate = page.locator("[data-regenerate-entry]");
@@ -316,12 +318,12 @@ test("B70: a written volume of a saga — one chapter's design reopened, a resea
 
   // 7. The new design consolidated again (the author's choice holds): chapter 2's design record has its whole story; its Scripts stay possibly stale.
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='reopened']")).toBeVisible({ timeout: 30_000 });
+  await expect(stateChip(page, 2, "reopened")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("checkbox", { name: "Select chapter 2", exact: true }).check();
   await bar.getByRole("button", { name: "Approve the selected entries", exact: true }).click();
   await page.getByRole("dialog", { name: "Approve 1 Synopsis entry?" }).getByRole("button", { name: "Approve 1 entry", exact: true }).click();
   await expect(page.locator("[data-consolidation-results] [data-consolidation-outcome='reconsolidated']")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-outline-entry='2'] [data-unit-phase='consolidated']")).toBeVisible();
+  await expect(stateChip(page, 2, "approved")).toBeVisible();
   const final = await records(page, "design");
   expect(final.map((record) => [record.ref, record.status])).toEqual(CHAPTERS.map((chapter) => [`chapter:${chapter.uid}`, "consolidated"]));
   expect(final.find((record) => record.ref === `chapter:${SECOND.uid}`)?.history.map((event) => event.status)).toEqual(["consolidated", "reopened", "consolidated"]);

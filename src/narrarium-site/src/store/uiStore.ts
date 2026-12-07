@@ -26,6 +26,9 @@ interface UiState {
   /** Mobile dossier search popup (there is no docked column on small screens). */
   dossierSearchOpen: boolean;
   setDossierSearchOpen: (open: boolean) => void;
+  /** The quick jump to a page, chapter or canon entry of the book (Ctrl/Cmd+K, the top bar and the menu). */
+  quickJumpOpen: boolean;
+  setQuickJumpOpen: (open: boolean) => void;
   /** Quick notes dialog (opened with Ctrl+M or the topbar button). */
   notesOpen: boolean;
   setNotesOpen: (open: boolean) => void;
@@ -54,6 +57,8 @@ export const useUiStore = create<UiState>()(
       setDossierColumnHidden: (hidden) => set({ dossierColumnHidden: hidden }),
       dossierSearchOpen: false,
       setDossierSearchOpen: (open) => set({ dossierSearchOpen: open }),
+      quickJumpOpen: false,
+      setQuickJumpOpen: (open) => set({ quickJumpOpen: open }),
       notesOpen: false,
       setNotesOpen: (open) => set({ notesOpen: open }),
       autopilotText: "full",

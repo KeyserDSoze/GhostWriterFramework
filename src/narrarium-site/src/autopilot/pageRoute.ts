@@ -22,21 +22,20 @@ export function scalettaHref(bookId: string): string {
   return planningHref(bookId, "synopsis");
 }
 
-/** The canonical page of one Planning view. The Synopsis keeps the original `/planning` address. */
+/** The canonical page of one view of Design. The Synopsis is `/planning`. */
 export function planningHref(bookId: string, view: PlanningView): string {
   const synopsis = `/app/books/${encodeURIComponent(bookId)}/planning`;
   return view === "synopsis" ? synopsis : `${synopsis}/${view}`;
 }
 
-/** Resolve direct Planning routes and accept the former query-tab addresses as bookmarks. */
-export function planningViewOf(pathname: string, search = ""): PlanningView {
+/** The view of Design that a page address names (the Synopsis for `/planning`). */
+export function planningViewOf(pathname: string): PlanningView {
   const path = pathname.replace(/\/+$/, "");
   if (path.endsWith("/planning/bible")) return "bible";
   if (path.endsWith("/planning/studio")) return "studio";
   if (path.endsWith("/planning/network")) return "network";
   if (path.endsWith("/planning/memory")) return "memory";
-  const requested = new URLSearchParams(search).get("tab");
-  return isPlanningView(requested) ? requested : "synopsis";
+  return "synopsis";
 }
 
 /**

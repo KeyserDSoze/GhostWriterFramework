@@ -22,6 +22,7 @@ vi.mock("@/assistant/router", async (importOriginal) => ({ ...(await importOrigi
 import i18n from "@/i18n";
 import "@/i18n/outline";
 import { GlobalContextMenu } from "@/components/editor/GlobalContextMenu";
+import { entryRow, expandEntry } from "./helpers/outlineRows";
 import { OutlinePage } from "@/pages/OutlinePage";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useBooksStore } from "@/store/booksStore";
@@ -55,10 +56,13 @@ async function open() {
       <Routes><Route path="/app/books/:bookId/planning/*" element={<><OutlinePage /><GlobalContextMenu /></>} /></Routes>
     </MemoryRouter>,
   );
-  await waitFor(() => expect(screen.getByLabelText(t("outline.entry.body", { number: 2 }))).toBeInTheDocument());
+  await waitFor(() => expect(entryRow(2)).not.toBeNull());
 }
 
-const body = (number: number) => screen.getByLabelText(t("outline.entry.body", { number })) as HTMLTextAreaElement;
+const body = (number: number) => {
+  expandEntry(number);
+  return screen.getByLabelText(t("outline.entry.body", { number })) as HTMLTextAreaElement;
+};
 const menuItem = (name: string) => screen.getByRole("menuitem", { name });
 
 beforeAll(async () => {

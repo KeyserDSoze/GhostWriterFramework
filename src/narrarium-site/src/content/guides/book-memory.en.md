@@ -2,7 +2,7 @@
 
 The **Book memory** is a living, compact state of the *facts* of your book, kept by the machine. It says who the characters are now, which threads are open, what is established, the timeline and the style rules, so that the agents (the Director, the Brainstormer, the Provocateurs, the Guardians, the readers) read two thousand tokens instead of the whole book. Every entry says where it comes from: a chapter, a scene, a locked decision.
 
-It lives in the **Memory** group of the menu, next to the **Decision register**. They are two different things:
+It lives in the **Book** group of the menu; the **Decision register** is a page of **Design**. They are two different things:
 
 - the **Book memory** is the state of the facts: *what is true of the book now*;
 - the **Decision register** (the editorial memory) is the history of the proposals: *who proposed what, and what was decided of it*.
