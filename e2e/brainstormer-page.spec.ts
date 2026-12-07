@@ -70,9 +70,13 @@ test("the Brainstormer has a page like the director's: its sheet is saved in the
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
 
-  // The entry is in the Profiles group of the menu of the book, and leads to the page.
+  // The Brainstormer is a member of the Team: the Team row of the menu of the book leads to its page, which leads to the member's own page.
   await page.goto(`app/books/${BOOK.id}`, { waitUntil: "domcontentloaded" });
-  const entry = page.getByRole("link", { name: "Brainstormer", exact: true });
+  const team = page.getByRole("navigation", { name: BOOK.name }).getByRole("link", { name: "Team", exact: true });
+  await expect(team).toBeVisible({ timeout: 30_000 });
+  await team.click();
+  await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/team$`));
+  const entry = page.locator("[data-team-member]").filter({ hasText: "Brainstormer" });
   await expect(entry.first()).toBeVisible({ timeout: 30_000 });
   await entry.first().click();
   await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/brainstormer$`));

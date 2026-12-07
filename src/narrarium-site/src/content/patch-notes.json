@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.169.20",
+    "date": "2026-12-07",
+    "en": {
+      "title": "The Brainstormer page test follows the new Team menu",
+      "summary": "The test that opens the Brainstormer now goes through the Team page, where the member lives since 0.169.19.",
+      "changes": [
+        "No change in the app beyond 0.169.19: the Brainstormer, like the other members of the squad, opens from the Team page."
+      ]
+    },
+    "it": {
+      "title": "Il test della pagina del Brainstormer segue il nuovo menu Squadra",
+      "summary": "Il test che apre il Brainstormer ora passa dalla pagina Squadra, dove il membro si trova dalla 0.169.19.",
+      "changes": [
+        "Nessuna modifica all'app oltre la 0.169.19: il Brainstormer, come gli altri membri della squadra, si apre dalla pagina Squadra."
+      ]
+    }
+  },
+  {
     "version": "0.169.19",
     "date": "2026-12-07",
     "en": {
