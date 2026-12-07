@@ -2,6 +2,14 @@
 export default {
   compare: {
     reload: "Reload",
+    entry: {
+      approved: "Entry approved",
+      notApproved: "Entry not approved yet",
+      modified: "Entry changed since approved",
+      reopened: "Entry reopened",
+      approve: "Approve the entry",
+      approveFor: "Approve the Synopsis entry of chapter {{number}}",
+    },
     synopsis: {
       title: "Drafts of the Synopsis",
       intro: "Proposals for the Synopsis wait here: none of your entries changes until you choose.",

@@ -32,6 +32,11 @@ export function studioResultHref(bookId: string): string {
   return `${planningHref(bookId, "studio")}#${STUDIO_DRAFTS_ANCHOR}`;
 }
 
+/** The Studio of the book on one chapter, in its one-chapter view (`SynopsisDraftsCompare` reads `studioChapter`): where the drafts of that chapter are decided. */
+export function studioChapterHref(bookId: string, number: number): string {
+  return `${planningHref(bookId, "studio")}?studioChapter=${number}#${STUDIO_DRAFTS_ANCHOR}`;
+}
+
 /** One run of the round that ended, as the record of the autopilot keeps it: what it was about (when the engine said it) and how it ended. */
 export interface FinishedRound {
   runId: string;

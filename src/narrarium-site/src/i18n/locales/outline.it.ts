@@ -74,7 +74,7 @@ const outlineIt = {
       author: "Tuo",
       written: "Capitolo già scritto",
       approved: "Prosa approvata dall'autopilot",
-      replan: "Cambiato dopo il piano: l'autopilot lo ripianificherà",
+      replan: "Hai cambiato questa voce dopo che l'autopilot l'aveva pianificata: l'autopilot ripianificherà questo capitolo quando partirà",
       frozen: "Capitolo congelato",
     },
     written: {

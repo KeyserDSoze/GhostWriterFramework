@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.169.17",
+    "date": "2026-12-07",
+    "en": {
+      "title": "Synopsis and Studio finally agree on which drafts wait, and say which chapters hold an approval",
+      "summary": "One rule decides which drafts wait for you, \"drafts decided\" and \"entry approved\" are named apart, and the approval card names the chapters it holds back with a link to each.",
+      "changes": [
+        "Fixed: the Synopsis said a chapter was «awaiting a decision» and disabled Approve while the Studio said its drafts were decided. A draft that the entry changed under (out of date) was counted as waiting by the Synopsis and not by the Studio; both now use one rule, and Approve is enabled when no draft really waits. The Synopsis refreshes by itself when the book changes under it (a Director job, a sync, a cleanup, coming back to the tab).",
+        "Two different things are now named apart everywhere: the drafts of a chapter are «decided» or «to decide»; the entry in Design is «approved», «not approved yet», «changed since approved» or «reopened». Each chapter in the Studio shows both, with «Approve the entry» right there when nothing holds it. A short «How it works» explains the ladder: draft decided, entry approved, Scripts and prose.",
+        "«Approve the Synopsis entries» no longer says only «7 entries have drafts»: a «Which ones?» list names each held chapter (drafts, unsaved edits, empty, unreadable) and each link opens the Studio on that chapter; the main link reads like «Decide chapter 4 (first of 7)». The «Changed after the plan» badge now says in plain words that you changed the entry after the autopilot planned it."
+      ]
+    },
+    "it": {
+      "title": "Sinossi e Studio concordano finalmente su quali bozze aspettano, e dicono quali capitoli trattengono l'approvazione",
+      "summary": "Una sola regola decide quali bozze aspettano te, «bozze decise» e «voce approvata» hanno nomi distinti, e la scheda di approvazione nomina i capitoli che trattiene con un link a ciascuno.",
+      "changes": [
+        "Corretto: la Sinossi diceva «in attesa di decisione» e disabilitava Approva mentre lo Studio diceva che le bozze erano decise. Una bozza su cui la voce è cambiata (superata) veniva contata come in attesa dalla Sinossi e non dallo Studio; ora usano la stessa regola, e Approva è attivo quando nessuna bozza aspetta davvero. La Sinossi si aggiorna da sola quando il libro cambia sotto di lei (un lavoro del Direttore, una sincronizzazione, una pulizia, il ritorno alla scheda).",
+        "Due cose diverse hanno ora nomi distinti ovunque: le bozze di un capitolo sono «decise» o «da decidere»; la voce in Progettazione è «approvata», «non ancora approvata», «cambiata dopo l'approvazione» o «riaperta». Ogni capitolo nello Studio mostra entrambe, con «Approva la voce» lì stesso quando niente la trattiene. Una breve nota «Come funziona» spiega la scala: bozza decisa, voce approvata, Script e prosa.",
+        "«Approva le voci della Sinossi» non dice più solo «7 voci hanno bozze»: l'elenco «Quali?» nomina ogni capitolo trattenuto (bozze, modifiche non salvate, vuoto, illeggibile) e ogni link apre lo Studio su quel capitolo; il link principale dice per esempio «Decidi il capitolo 4 (il primo di 7)». L'etichetta «Cambiato dopo il piano» ora dice in parole semplici che hai cambiato la voce dopo che l'autopilot l'aveva pianificata."
+      ]
+    }
+  },
+  {
     "version": "0.169.16",
     "date": "2026-12-07",
     "en": {

@@ -1,4 +1,4 @@
-import { designEntryUnit, isPreviousVersion, synopsisCandidateState, unitConsolidationState, type ConsolidationLedger, type ConsolidationUnit, type OutlineChapterEntry, type SynopsisCandidate, type UnitConsolidationState } from "narrarium-engine";
+import { designEntryUnit, isPreviousVersion, synopsisCandidateState, unitConsolidationState, type ConsolidationLedger, type ConsolidationUnit, type OutlineChapterEntry, type SynopsisCandidate, type SynopsisCandidateState, type UnitConsolidationState } from "narrarium-engine";
 
 /**
  * Which entries of the Synopsis can be approved now (consolidated in Design, mandate 2 §5.2), and why the others cannot: what the card «Approve the
@@ -8,18 +8,24 @@ import { designEntryUnit, isPreviousVersion, synopsisCandidateState, unitConsoli
  */
 
 /**
- * The drafts of the Synopsis that wait for the author's choice, by chapter (how many each entry has): a proposal still to choose, or one made on a version of
- * the entry that changed since (it waits to be compared again). The version a use replaced (`previous`) and a draft another one replaced are not choices
- * to make. A draft that waits holds the approval of its entry: the author decides it first (in the Studio), then approves the entry.
+ * THE rule of «a draft of the Synopsis waits for the author»: a proposal still to choose (`pending`: it differs from the entry and was made on the version the entry has now).
+ * Never the version a use replaced (`previous`), a draft another one replaced, one already chosen (applied, kept, adopted) or set aside, one the entry changed under (`stale`: it can never be used, the
+ * engine's clean-up deletes it as decided) or one that says what the entry says (`identical`). The Studio (its group badges, counts and navigator) and every page that
+ * holds an approval for a draft ask this and nothing else.
  */
+export function draftWaits(candidate: Pick<SynopsisCandidate, "origin" | "status">, state: SynopsisCandidateState): boolean {
+  // `adopted` is a choice already made that the engine's state does not map (it reads as pending while the entry still matches).
+  return state === "pending" && !isPreviousVersion(candidate) && candidate.status !== "superseded" && candidate.status !== "adopted";
+}
+
+/** How many drafts wait for the author's choice, by chapter (see `draftWaits`): the one answer of the Synopsis, the Studio, the hubs of Scripting and the card that approves the entries. */
 export function waitingSynopsisDrafts(candidates: readonly SynopsisCandidate[], entries: readonly OutlineChapterEntry[]): Map<number, number> {
   const byNumber = new Map(entries.map((entry) => [entry.number, entry]));
   const waiting = new Map<number, number>();
   for (const candidate of candidates) {
     const number = candidate.target.number;
-    if (candidate.target.kind !== "entry" || !number || isPreviousVersion(candidate) || candidate.status === "superseded") continue;
-    const state = synopsisCandidateState(candidate, byNumber.get(number) ?? null);
-    if (state !== "pending" && state !== "stale") continue;
+    if (candidate.target.kind !== "entry" || !number) continue;
+    if (!draftWaits(candidate, synopsisCandidateState(candidate, byNumber.get(number) ?? null))) continue;
     waiting.set(number, (waiting.get(number) ?? 0) + 1);
   }
   return waiting;

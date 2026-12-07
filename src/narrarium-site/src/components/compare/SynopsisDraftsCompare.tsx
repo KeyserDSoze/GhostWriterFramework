@@ -7,6 +7,10 @@ import "@/i18n/compare";
 import "@/i18n/versionActions";
 import "@/i18n/shell";
 import { Button } from "@/components/ui/button";
+import { ApproveEntriesDialog } from "@/components/environment/ApproveEntriesDialog";
+import { useUnsavedEntries } from "@/environment/bookActivity";
+import { designReadiness, waitingSynopsisDrafts, type DesignEntryReadiness } from "@/environment/designReadiness";
+import { noteBookUnitsChanged, useBookUnits } from "@/environment/useBookUnits";
 import { SynopsisBulkBar, type BulkResult, type DirectorAdviceCounts } from "@/components/compare/SynopsisBulkBar";
 import { useDirectorStart } from "@/autopilot/useDirectorStart";
 import { RedoJobBanner, type RedoBannerChapter } from "@/components/compare/RedoJobBanner";
@@ -147,6 +151,11 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   const settings = useSettingsStore((state) => state.settings);
   const resolutionJob = useProposalsResolution((state) => state.jobs[book.id]);
   const chapterNavigation = useStudioChapterNavigation(book.id);
+  // What changes the drafts is told to the host and to every other reader of the book (the card and the Synopsis read the drafts again).
+  const announceChanged = useCallback(() => {
+    noteBookUnitsChanged(source);
+    onChanged?.();
+  }, [source, onChanged]);
   const wide = useMediaQuery(WIDE);
   const { commands } = useAutopilotActions(book.id);
   const readResolution = useRef(commands.readResolveProposals);
@@ -242,8 +251,11 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
   }, [book.id]);
   // A resolution writes its choices in the book when it ends: the drafts are read again then.
   useEffect(() => {
-    if (resolutionJob?.state === "done" || resolutionJob?.state === "cancelled" || resolutionJob?.state === "failed") void load();
-  }, [resolutionJob?.state, load]);
+    if (resolutionJob?.state === "done" || resolutionJob?.state === "cancelled" || resolutionJob?.state === "failed") {
+      void load();
+      noteBookUnitsChanged(source);
+    }
+  }, [resolutionJob?.state, load, source]);
   // What the Director advised in a resolution of the proposals (a draft it compared and left to the author): kept for this visit on the draft it is about, for as long as that draft waits.
   const advised = (resolutionJob?.result?.drafts ?? []).filter((draft) => draft.outcome === "left" && draft.choice);
   const advisedKey = advised.map((draft) => `${draft.id}:${draft.choice!.choice}:${draft.choice!.rationale}`).join("\n");
@@ -264,6 +276,35 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
 
   const navigationItems = useMemo(() => (view ? studioNavigationItems(view, resolutionJob) : []), [view, resolutionJob]);
   const navigationOf = useMemo(() => new Map(navigationItems.map((item) => [item.key, item])), [navigationItems]);
+  // The entry of each chapter in Design (approved or not) beside its drafts: the same readiness the card and the Synopsis use, over the drafts this view read.
+  const units = useBookUnits(source, { refreshKey });
+  const unsavedList = useUnsavedEntries(book.id);
+  const entryReadiness = useMemo(() => {
+    if (!view) return new Map<string, DesignEntryReadiness>();
+    const entries = view.outline.chapters;
+    const waiting = waitingSynopsisDrafts(view.items.map((item) => item.candidate), entries);
+    const rows = designReadiness({ entries, ledger: units.ledgers.design, waiting, unsaved: new Set(unsavedList) }).entries;
+    return new Map(rows.map((row) => [String(row.entry.number), row]));
+  }, [view, units.ledgers.design, unsavedList]);
+  const [approvingEntry, setApprovingEntry] = useState<DesignEntryReadiness | null>(null);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalFailure, setApprovalFailure] = useState<string | null>(null);
+  const approveEntry = async () => {
+    const row = approvingEntry;
+    if (!row) return;
+    setApprovalBusy(true);
+    setApprovalFailure(null);
+    try {
+      await units.consolidate("design", [row.unit]);
+      announceChanged();
+    } catch (error) {
+      setApprovalFailure(`${t("environments.consolidation.failed")} ${error instanceof Error ? error.message : String(error)}`);
+      void units.reload();
+    } finally {
+      setApprovalBusy(false);
+      setApprovingEntry(null);
+    }
+  };
   const counted = useMemo(() => studioProgress(navigationItems), [navigationItems]);
   const shelves = useMemo(() => shelfCounts(view?.items ?? []), [view]);
   const olderCount = useMemo(() => olderPendingCount(view?.groups ?? []), [view]);
@@ -432,7 +473,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         revealItem(remade, false);
       }
     }
-    if (wrote) onChanged?.();
+    if (wrote) announceChanged();
   };
 
   /** One action of one draft: nothing else is written meanwhile, and the card says what the book says after it. */
@@ -764,7 +805,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     }
     await load();
     if (wrote) {
-      onChanged?.();
+      announceChanged();
       await triggerOfficialRepositoryCheckpoint();
     }
   };
@@ -828,7 +869,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     }
     await load();
     if (wrote) {
-      onChanged?.();
+      announceChanged();
       await triggerOfficialRepositoryCheckpoint();
     }
   };
@@ -842,7 +883,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
       if (result.changes.length) await source.commit(result.changes, `Synopsis: keep the newest proposal for ${result.targets} targets`);
       setConfirmKeepNewest(false);
       await load();
-      if (result.changes.length) onChanged?.();
+      if (result.changes.length) announceChanged();
     } catch (error) {
       setLoadError(messageOf(error));
       setStatus("failed");
@@ -900,7 +941,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     await load();
     window.setTimeout(() => cleanupOutcomeRef.current?.focus(), 0);
     if (wrote) {
-      onChanged?.();
+      announceChanged();
       await triggerOfficialRepositoryCheckpoint();
     }
   };
@@ -1003,6 +1044,22 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
     if (state.state === "decided" && mode !== "book") return null;
     return <span data-group-state={state.state} className={cn("rounded-full border px-2 py-0.5 text-xs", state.state === "decided" ? "border-emerald-700/40 bg-emerald-500/10 text-emerald-900 dark:border-emerald-300/40 dark:text-emerald-100" : state.state === "waiting" ? "border-amber-700/50 bg-amber-500/15 font-medium text-amber-950 dark:border-amber-300/50 dark:text-amber-100" : "border-sky-700/40 bg-sky-500/10 font-medium text-sky-950 dark:border-sky-300/40 dark:text-sky-100")}>{t(`studioNavigator.states.${state.state}`)}</span>;
   };
+  /** What the entry of a chapter is in Design, said apart from its drafts: the chip, and «Approve the entry» when nothing holds it. */
+  const entryControls = (group: { kind: string; key: string }) => {
+    const row = group.kind === "chapter" ? entryReadiness.get(group.key) : undefined;
+    if (!row || row.status === "empty" || row.status === "unreadable") return null;
+    const kind = row.status === "consolidated" ? "approved" : row.state.flags.reopened ? "reopened" : row.state.phase === "consolidated" ? "modified" : "notApproved";
+    return (
+      <>
+        <span data-group-entry={kind} className={cn("rounded-full border px-2 py-0.5 text-xs", kind === "approved" ? "border-emerald-700/40 bg-emerald-500/10 text-emerald-900 dark:border-emerald-300/40 dark:text-emerald-100" : "border-muted-foreground/40 text-muted-foreground")}>{t(`compare.entry.${kind}`)}</span>
+        {row.status === "ready" && (
+          <Button type="button" size="sm" variant="outline" data-group-approve-entry={row.entry.number} className="h-auto min-h-9 whitespace-normal text-left [@media(pointer:coarse)]:min-h-11" disabled={approvalBusy || Boolean(units.unreadableLedgers.design)} aria-label={t("compare.entry.approveFor", { number: row.entry.number })} onClick={() => { setApprovalFailure(null); setApprovingEntry(row); }}>
+            {t("compare.entry.approve")}
+          </Button>
+        )}
+      </>
+    );
+  };
   // What the tidying up waits for: a resolution of the proposals that may still write the drafts, or another choice being saved.
   const maintenanceBlocked = jobRunning ? t("compare.maintenance.blockedJob") : (busy !== null && busy !== "cleanup") || Object.keys(versionBusy).length > 0 || directorStarting ? t("compare.maintenance.blockedBusy") : null;
   const cleanupWanted = cleanupAvailable && cleanupConfirm ? cleanupAvailable.decided + (cleanupConfirm.previous ? cleanupAvailable.previous : 0) + (cleanupConfirm.pending ? cleanupAvailable.pending : 0) : 0;
@@ -1068,7 +1125,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
             last={redo.last}
             onStarted={(info) => {
               setRedoJob({ targets: info.targets, runIds: info.runIds, previous: redo.previous });
-              onChanged?.();
+              announceChanged();
             }}
           />
         </Suspense>
@@ -1085,7 +1142,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
             chapters={pairChapters}
             start={pairOpen.start}
             reload={load}
-            onChanged={onChanged}
+            onChanged={announceChanged}
           />
         </Suspense>
       )}
@@ -1257,6 +1314,7 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h3 id={`${headingId}-group-${group.key}`} className="min-w-0 break-words text-base font-semibold">{groupLabel}{group.kind === "chapter" && group.title ? ` · ${group.title}` : ""}</h3>
                       {stateChip(navigationOf.get(group.key), decidedNow)}
+                      {entryControls(group)}
                     </div>
                     {(mode === "pending" || mode === "book") && !decidedNow && offersPair(all) && <Button type="button" size="sm" variant="outline" data-pair-open={group.key} className="h-auto min-h-11 w-full justify-start whitespace-normal text-left sm:w-auto [@media(pointer:fine)]:min-h-9" disabled={busy !== null} onClick={() => openGroupPair(group.key)}><GitCompareArrows aria-hidden="true" />{t(group.kind === "book" ? "compare.pair.openBook" : "compare.pair.open")}</Button>}
                   </div>
@@ -1313,6 +1371,15 @@ export default function SynopsisDraftsCompare({ book, branch, source, refreshKey
         </div>
       )}
       </div>
+      {approvalFailure && <p role="alert" className="text-sm text-destructive">{approvalFailure}</p>}
+      <ApproveEntriesDialog
+        action={approvingEntry ? "approve" : null}
+        entries={approvingEntry ? [{ number: approvingEntry.entry.number, title: approvingEntry.entry.title, again: approvingEntry.again }] : []}
+        busy={approvalBusy}
+        language={language}
+        onCancel={() => setApprovingEntry(null)}
+        onConfirm={() => void approveEntry()}
+      />
     </section>
   );
 }

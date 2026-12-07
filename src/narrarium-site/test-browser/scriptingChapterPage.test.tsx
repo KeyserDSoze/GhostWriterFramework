@@ -219,8 +219,8 @@ describe("the Scripting page of a chapter", () => {
     await openChapter(2, "The Storm", 2);
     const synopsis = screen.getByRole("region", { name: t("scripting.synopsis.title") });
     await waitFor(() => expect(synopsis.querySelector("[data-scripting-approve-entry]")).toHaveAttribute("data-scripting-approve-entry", "drafts"));
-    expect(synopsis).toHaveTextContent(t("scripting.synopsis.blockedDrafts"));
-    expect(within(synopsis).getByRole("link", { name: t("scripting.synopsis.openDrafts") })).toHaveAttribute("href", `${ROOT}/planning/studio#synopsis-drafts`);
+    expect(synopsis).toHaveTextContent(t("scripting.synopsis.blockedDrafts", { count: 1 }));
+    expect(within(synopsis).getByRole("link", { name: t("scripting.synopsis.openDrafts", { number: 2 }) })).toHaveAttribute("href", `${ROOT}/planning/studio?studioChapter=2#synopsis-drafts`);
     expect(within(synopsis).queryByRole("button", { name: t("scripting.synopsis.approve") })).toBeNull();
   });
 

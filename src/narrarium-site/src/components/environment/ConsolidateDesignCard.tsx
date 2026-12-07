@@ -6,11 +6,11 @@ import { designUnitRef, isBookConflictError, type ConsolidationOutcome } from "n
 import { Button } from "@/components/ui/button";
 import { ApproveEntriesDialog } from "@/components/environment/ApproveEntriesDialog";
 import { ConsolidationOutcomes, consolidationOutcomeRows, type ConsolidationOutcomeRow } from "@/components/environment/ConsolidationOutcomes";
-import { studioResultHref } from "@/autopilot/editorialRound";
+import { studioChapterHref } from "@/autopilot/editorialRound";
 import { useBookRefreshKey, useUnsavedEntries } from "@/environment/bookActivity";
-import { designReadiness, waitingSynopsisDrafts, type DesignEntryReadiness } from "@/environment/designReadiness";
+import { designReadiness, type DesignEntryStatus, waitingSynopsisDrafts, type DesignEntryReadiness } from "@/environment/designReadiness";
 import { DesignUnitsContext } from "@/environment/designUnitsContext";
-import { synopsisStateHref } from "@/environment/routes";
+import { designHref, synopsisStateHref } from "@/environment/routes";
 import { useBookUnits } from "@/environment/useBookUnits";
 import type { OutlineSource } from "@/outline/outlineSource";
 import type { BookEntry } from "@/types/settings";
@@ -87,13 +87,15 @@ export function ConsolidateDesignCard({ book, branch, source, language, context,
 
   const headingId = `${id}-title`;
   const ready = readiness.ready;
-  const blocked: Array<{ key: string; count: number; icon: typeof CheckCircle2; text: string; link?: { to: string; label: string } }> = [
-    // In the Studio the drafts are on the same page, just above: the card does not link to the Studio again.
-    { key: "drafts", count: readiness.drafts.length, icon: Hourglass, text: t("environments.approval.drafts", { count: readiness.drafts.length }), ...(context === "studio" ? {} : { link: { to: studioResultHref(book.id), label: t("environments.approval.openDrafts") } }) },
-    { key: "unsaved", count: readiness.unsaved.length, icon: PenLine, text: t("environments.approval.unsaved", { count: readiness.unsaved.length }) },
-    { key: "empty", count: readiness.empty.length, icon: CircleDashed, text: t("environments.approval.empty", { count: readiness.empty.length }) },
-    { key: "unreadable", count: readiness.unreadable.length, icon: FileWarning, text: t("environments.approval.unreadable", { count: readiness.unreadable.length }) },
-  ].filter((reason) => reason.count > 0);
+  const held: Array<{ key: Exclude<DesignEntryStatus, "consolidated" | "ready">; rows: DesignEntryReadiness[]; icon: typeof CheckCircle2 }> = [
+    { key: "drafts", rows: readiness.drafts, icon: Hourglass },
+    { key: "unsaved", rows: readiness.unsaved, icon: PenLine },
+    { key: "empty", rows: readiness.empty, icon: CircleDashed },
+    { key: "unreadable", rows: readiness.unreadable, icon: FileWarning },
+  ];
+  const blocked = held.filter((reason) => reason.rows.length > 0);
+  // Where each held chapter is dealt with: the drafts in the Studio, on that chapter; the rest on its card of the Synopsis.
+  const hrefOf = (key: string, row: DesignEntryReadiness) => (key === "drafts" ? studioChapterHref(book.id, row.entry.number) : designHref(book.id, { number: row.entry.number }));
   // Every entry that can be approved is: what is left is empty (said as such), or nothing.
   const done = readiness.consolidated > 0 && !ready.length && !blocked.some((reason) => reason.key !== "empty");
 
@@ -104,6 +106,15 @@ export function ConsolidateDesignCard({ book, branch, source, language, context,
         <div className="min-w-0 space-y-1">
           <h2 id={headingId} className="text-base font-semibold">{t("environments.approval.title")}</h2>
           <p className="max-w-3xl text-sm text-muted-foreground">{t("environments.approval.explain")}</p>
+          <details data-design-approval-how="" className="max-w-3xl text-sm">
+            <summary className="inline-flex min-h-6 cursor-pointer items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("environments.approval.how.title")}</summary>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-muted-foreground">
+              <li>{t("environments.approval.how.drafts")}</li>
+              <li>{t("environments.approval.how.entry")}</li>
+              <li>{t("environments.approval.how.next")}</li>
+            </ol>
+            {loaded && readiness.total > 0 && <p data-design-approval-now="" className="mt-1">{t("environments.approval.how.now", { drafts: readiness.drafts.length, ready: ready.length, approved: readiness.consolidated, total: readiness.total })}</p>}
+          </details>
         </div>
       </div>
 
@@ -126,13 +137,29 @@ export function ConsolidateDesignCard({ book, branch, source, language, context,
             {done && <li data-design-approval-reason="done" className="flex items-start gap-1.5 text-emerald-800 dark:text-emerald-300"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span className="min-w-0">{t("environments.approval.allDone")}</span></li>}
             {blocked.map((reason) => {
               const Icon = reason.icon;
+              const first = reason.rows[0]!;
+              const link = "inline-flex min-h-6 items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11";
               return (
                 <li key={reason.key} data-design-approval-reason={reason.key} className="flex items-start gap-1.5">
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0">
-                    {reason.text}
-                    {reason.link && <> <Link to={reason.link.to} className="inline-flex min-h-6 items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{reason.link.label}</Link></>}
-                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <p>
+                      {t(`environments.approval.${reason.key}`, { count: reason.rows.length })}
+                      {/* In the Studio the drafts are on the same page, just below: the card links to the first chapter that waits all the same, so it opens on it. */}
+                      {reason.key === "drafts" && <> <Link to={studioChapterHref(book.id, first.entry.number)} data-design-approval-first={first.entry.number} className={link}>{t("environments.approval.openFirst", { number: first.entry.number, count: reason.rows.length })}</Link></>}
+                    </p>
+                    <details data-design-approval-which={reason.key} className="text-sm">
+                      <summary className="inline-flex min-h-6 cursor-pointer items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("environments.approval.which")}</summary>
+                      <ul className="mt-1 space-y-0.5">
+                        {reason.rows.map((row) => (
+                          <li key={row.entry.number} className="flex flex-wrap items-baseline gap-x-2">
+                            <Link to={hrefOf(reason.key, row)} data-design-approval-chapter={row.entry.number} className={link}>{t("environments.hub.chapter", { number: row.entry.number })}{row.entry.title ? ` · ${row.entry.title}` : ""}</Link>
+                            {reason.key === "drafts" && <span className="text-xs text-muted-foreground">{t("environments.approval.draftsOf", { count: row.drafts })}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </div>
                 </li>
               );
             })}

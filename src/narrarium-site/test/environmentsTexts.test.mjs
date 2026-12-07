@@ -116,3 +116,24 @@ test("«Work on chosen units» and the readiness of the Dashboard speak both lan
   for (const source of ["draft", "script"]) assert.ok(english.has(`selectiveRun.source.${source}`), source);
   assert.match(source("components/autopilot/config/SetupCard.tsx"), /const SelectiveRun = lazy\(/, "the tab loads it lazily");
 });
+
+// Two different things, named apart: what happened to the DRAFTS of a chapter (to decide / decided) and the ENTRY in Design (approved / not approved / changed since approved / reopened).
+test("the drafts are «decided» and the entry is «approved», in both languages, and the held chapters are said with a link text", async () => {
+  const shellEn = (await import("../src/i18n/locales/shell.en.ts")).default;
+  const shellIt = (await import("../src/i18n/locales/shell.it.ts")).default;
+  const compareEn = (await import("../src/i18n/locales/compare.en.ts")).default;
+  const compareIt = (await import("../src/i18n/locales/compare.it.ts")).default;
+  assert.match(shellEn.studioNavigator.states.decided, /^Drafts decided$/);
+  assert.match(shellIt.studioNavigator.states.decided, /^Bozze decise$/);
+  for (const key of ["approved", "notApproved", "modified", "reopened"]) {
+    assert.match(compareEn.compare.entry[key], /^Entry /, key);
+    assert.match(compareIt.compare.entry[key], /^Voce /, key);
+  }
+  assert.doesNotMatch(compareEn.compare.entry.approved, /decided/i);
+  for (const key of ["environments.approval.openFirst", "environments.approval.which", "environments.approval.how.title", "environments.approval.how.now", "environments.consolidation.openDrafts"]) {
+    assert.ok(english.has(key) && italian.has(key), key);
+    assert.deepEqual(placeholders(english.get(key)), placeholders(italian.get(key)), key);
+  }
+  assert.ok(english.has("environments.approval.openFirst") && /\{\{number\}\}/.test(english.get("environments.approval.openFirst")) && /\{\{count\}\}/.test(italian.get("environments.approval.openFirst")));
+  assert.ok(english.has("environments.consolidation.blockedDrafts_one") && italian.has("environments.consolidation.blockedDrafts_other"));
+});

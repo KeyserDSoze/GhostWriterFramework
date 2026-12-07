@@ -18,7 +18,7 @@ import { ScriptEditor } from "@/components/script/ScriptEditor";
 import { ScriptEvaluations, evaluationRunning } from "@/components/script/ScriptEvaluations";
 import { useScriptBlockActions } from "@/components/script/useScriptBlockActions";
 import { useScriptDocument } from "@/components/script/useScriptDocument";
-import { studioResultHref } from "@/autopilot/editorialRound";
+import { studioChapterHref } from "@/autopilot/editorialRound";
 import { approvedAsItIs, waitingSynopsisDrafts } from "@/environment/designReadiness";
 import { designHref, scriptingHref, writingHref } from "@/environment/routes";
 import { useBookUnits } from "@/environment/useBookUnits";
@@ -407,8 +407,8 @@ export function ScriptingChapterPage() {
                 ) : entryDrafts ? (
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     <Hourglass className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="min-w-0">{t("scripting.synopsis.blockedDrafts")}</span>
-                    <Link to={studioResultHref(bookId)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("scripting.synopsis.openDrafts")}</Link>
+                    <span className="min-w-0">{t("scripting.synopsis.blockedDrafts", { count: entryDrafts })}</span>
+                    <Link to={studioChapterHref(bookId, entry!.number)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("scripting.synopsis.openDrafts", { number: entry!.number })}</Link>
                   </p>
                 ) : (
                   <Button size="sm" className="h-auto min-h-9 whitespace-normal text-left [@media(pointer:coarse)]:min-h-11" disabled={busy} onClick={() => void approveEntry()} data-scripting-approve-entry-button="">

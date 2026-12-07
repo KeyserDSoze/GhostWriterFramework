@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -36,6 +36,8 @@ import { storeOutlineSource } from "@/outline/outlineSource";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { assertProvidersClean, failReply, hang } from "./helpers/fakeProvider";
 import { accessibilityProblems } from "./helpers/a11y";
+import { polyfillRadix } from "./helpers/radix";
+import "@/i18n/environments";
 import { ROUTED, noCallExpected, useRoutedProvider, type RoutedCall, type RoutedProvider } from "./helpers/routedProvider";
 import { readSection, revealDraftCard, showMode } from "./helpers/synopsisDrafts";
 
@@ -805,4 +807,32 @@ describe("the views of the drafts", () => {
       useProposalsResolution.getState().set(BOOK.id, null);
     }
   });
+});
+
+it("says apart what happened to the drafts of a chapter and what the entry is in Design, and approves the entry from the group header (same function and confirmation as the card)", async () => {
+  polyfillRadix();
+  const store = new MemoryBookStore(bookFiles());
+  const path = await addCandidate(store, { id: "cand-decided", number: 1, title: "Arrival by night", body: DRAFT_BODY });
+  store.write(path, store.files.get(path)!.replace(/^status: .*$/m, "status: kept_current"));
+  await addCandidate(store, { id: "cand-waiting", number: 2, title: "The key, found", body: "Mira finds the key under the tide." });
+  open(store);
+  const found = await section();
+  showMode("book");
+  const group = (number: number) => found.querySelector<HTMLElement>(`[data-drafts-group='${number}']`)!;
+  await waitFor(() => expect(group(1).querySelector("[data-group-entry]")).not.toBeNull());
+  // Chapter 1: drafts decided, entry not approved yet, and the action is right there. Chapter 2: a draft waits, so the entry cannot be approved from here.
+  expect(group(1).querySelector("[data-group-state='decided']")).toHaveTextContent(t("studioNavigator.states.decided"));
+  expect(t("studioNavigator.states.decided")).toBe("Drafts decided");
+  expect(group(1).querySelector("[data-group-entry]")).toHaveAttribute("data-group-entry", "notApproved");
+  expect(group(1).querySelector("[data-group-entry]")).toHaveTextContent("Entry not approved yet");
+  expect(group(2).querySelector("[data-group-approve-entry]")).toBeNull();
+  expect(group(2).querySelector("[data-group-drafts-to-decide]")).not.toBeNull();
+  fireEvent.click(group(1).querySelector<HTMLButtonElement>("[data-group-approve-entry='1']")!);
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.querySelectorAll("[data-batch-entry]")).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole("button", { name: t("environments.approval.confirm.approve", { count: 1 }) }));
+  await waitFor(() => expect(group(1).querySelector("[data-group-entry]")).toHaveAttribute("data-group-entry", "approved"));
+  expect(group(1).querySelector("[data-group-entry]")).toHaveTextContent("Entry approved");
+  expect(group(1).querySelector("[data-group-approve-entry]")).toBeNull();
+  expect(store.files.get("editorial/consolidation/design.yml")).toContain("consolidated");
 });

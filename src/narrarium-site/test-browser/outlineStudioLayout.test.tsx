@@ -104,8 +104,12 @@ describe("the Studio, in the order the author works in it", () => {
       return found;
     });
     expect(held).toHaveTextContent(t("environments.approval.drafts", { count: 1 }));
-    expect(approval.querySelector("a[href*='/planning/studio']")).toBeNull();
-    expect(studio.querySelectorAll("a[href$='#synopsis-drafts']")).toHaveLength(1);
+    // It says WHICH chapter waits, and every link of the card opens the Studio on that chapter (never on the first one).
+    const links = [...approval.querySelectorAll<HTMLAnchorElement>("a[href*='/planning/studio']")];
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link.getAttribute("href")).toBe("/app/books/book-1/planning/studio?studioChapter=1#synopsis-drafts");
+    expect(approval.querySelector("[data-design-approval-first]")).toHaveTextContent(t("environments.approval.openFirst", { number: 1, count: 1 }));
+    expect(studio.querySelectorAll("a[href$='#synopsis-drafts']")).toHaveLength(3);
     // One count of the drafts, at the top: the same as the view «To decide».
     await waitFor(() => expect(overview.querySelector("[data-studio-status]")).toHaveAttribute("data-studio-status", "pending"));
     expect(overview.querySelector("[data-studio-status]")).toHaveTextContent(t("design.studio.overview.toDecide", { chapters: t("design.studio.overview.chapters", { count: 1 }), drafts: t("design.studio.overview.drafts", { count: 1 }) }));

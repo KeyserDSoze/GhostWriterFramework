@@ -61,6 +61,7 @@ export const E2E_SECONDS = {
   "e2e/full-book.spec.ts": 60,
   "e2e/saga-written-volume.spec.ts": 30,
   "e2e/resolve-proposals.spec.ts": 50,
+  "e2e/synopsis-drafts-approval.spec.ts": 30,
   "e2e/director-host.spec.ts": 40,
   "e2e/repository-recovery.spec.ts": 40,
   "e2e/boot-splash.spec.ts": 40,

@@ -2,6 +2,14 @@
 export default {
   compare: {
     reload: "Ricarica",
+    entry: {
+      approved: "Voce approvata",
+      notApproved: "Voce non ancora approvata",
+      modified: "Voce cambiata dopo l'approvazione",
+      reopened: "Voce riaperta",
+      approve: "Approva la voce",
+      approveFor: "Approva la voce della Sinossi del capitolo {{number}}",
+    },
     synopsis: {
       title: "Bozze della Sinossi",
       intro: "Le proposte per la Sinossi aspettano qui: nessuna delle tue voci cambia finché non scegli.",

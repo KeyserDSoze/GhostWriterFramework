@@ -73,9 +73,14 @@ function Page({ path = "/app/books/book-1/planning" }: { path?: string }) {
   );
 }
 
-async function open(options: { draftOf?: number; path?: string } = {}) {
+async function open(options: { draftOf?: number; staleDraftOf?: number; path?: string } = {}) {
   mocks.store = new MemoryBookStore(files());
   if (options.draftOf) await draftFor(mocks.store, options.draftOf);
+  if (options.staleDraftOf) {
+    // A draft the entry changed under: it can never be used, so it waits for nobody (the Studio says the chapter is decided).
+    await draftFor(mocks.store, options.staleDraftOf);
+    mocks.store.write(outlineChapterPath(options.staleDraftOf), serializeOutlineChapter({ number: options.staleDraftOf, title: "The Storm", body: "The author rewrote the storm.", frontmatter: { uid: "ch-222222222222" } }));
+  }
   mocks.structure = { title: "The Glass Harbor", language: "en", ghostwriter: "default", ghostwriters: [], chapters: [{ slug: "001-arrival", title: "Arrival", paragraphs: [{}] }, { slug: "002-the-storm", title: "The Storm", paragraphs: [{}] }], readerPersonas: [], loadedBranch: "main" };
   render(<Page {...(options.path ? { path: options.path } : {})} />);
   await screen.findByRole("heading", { level: 1, name: t("outline.title") });
@@ -187,13 +192,13 @@ describe("the approval of the Synopsis, entry by entry (B03)", () => {
   it("holds an entry whose draft of the Synopsis waits for a choice, and one with unsaved changes, and says why", async () => {
     await open({ draftOf: 2 });
     await waitFor(() => expect(reason("drafts")).toHaveTextContent(t("environments.approval.drafts", { count: 1 })));
-    expect(within(reason("drafts")!).getByRole("link", { name: t("environments.approval.openDrafts") })).toHaveAttribute("href", "/app/books/book-1/planning/studio#synopsis-drafts");
+    expect(within(reason("drafts")!).getByRole("link", { name: t("environments.approval.openFirst", { number: 2, count: 1 }) })).toHaveAttribute("href", "/app/books/book-1/planning/studio?studioChapter=2#synopsis-drafts");
     expect(reason("ready")).toHaveTextContent(t("environments.approval.ready", { count: 2 }));
     // The entry says it too: it awaits a decision, and its approval is off with the reason beside it.
     expect(within(entryOf(2)).getByText(t("environments.phase.design.decision"))).toBeInTheDocument();
     const held = within(entryOf(2)).getByRole("button", { name: t("environments.consolidation.approveEntry", { number: 2 }) });
     expect(held).toBeDisabled();
-    expect(document.getElementById(held.getAttribute("aria-describedby")!)).toHaveTextContent(t("environments.consolidation.blockedDrafts"));
+    expect(document.getElementById(held.getAttribute("aria-describedby")!)).toHaveTextContent(t("environments.consolidation.blockedDrafts", { count: 1 }));
 
     // Chapter 3 changed and not saved: only what is saved is approved.
     fireEvent.change(titleField(3), { target: { value: "The Vault, by hand" } });
@@ -209,6 +214,54 @@ describe("the approval of the Synopsis, entry by entry (B03)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: t("environments.approval.confirm.approve", { count: 1 }) }));
     await waitFor(() => expect(records().map((record) => [record.ref, record.status])).toEqual([["chapter:ch-111111111111", "consolidated"]]));
     expect(mocks.store.files.get(outlineChapterPath(3)), "the unsaved change is not written").not.toContain("by hand");
+  });
+
+  it("never says a draft waits when none does: a draft the entry changed under leaves the approval enabled, and the card lists nothing held", async () => {
+    await open({ staleDraftOf: 2 });
+    await waitFor(() => expect(reason("ready")).toHaveTextContent(t("environments.approval.ready", { count: 3 })));
+    expect(reason("drafts")).toBeNull();
+    expect(entryOf(2).querySelector("[data-outline-approve-blocked]")).toBeNull();
+    expect(within(entryOf(2)).getByRole("button", { name: t("environments.consolidation.approveEntry", { number: 2 }) })).toBeEnabled();
+    expect(within(entryOf(2)).queryByText(t("environments.phase.design.decision"))).toBeNull();
+  });
+
+  it("says which chapters are held and links each to the Studio on that chapter, the first link on the first chapter that really waits", async () => {
+    await open({ draftOf: 3 });
+    await draftFor(mocks.store, 2);
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(reason("drafts")).toHaveTextContent(t("environments.approval.drafts", { count: 2 })));
+    const held = reason("drafts")!;
+    expect(within(held).getByRole("link", { name: t("environments.approval.openFirst", { number: 2, count: 2 }) })).toHaveAttribute("href", "/app/books/book-1/planning/studio?studioChapter=2#synopsis-drafts");
+    const which = held.querySelector<HTMLElement>("[data-design-approval-which='drafts']")!;
+    const links = [...which.querySelectorAll<HTMLAnchorElement>("a[data-design-approval-chapter]")];
+    expect(links.map((link) => [link.dataset.designApprovalChapter, link.getAttribute("href")])).toEqual([
+      ["2", "/app/books/book-1/planning/studio?studioChapter=2#synopsis-drafts"],
+      ["3", "/app/books/book-1/planning/studio?studioChapter=3#synopsis-drafts"],
+    ]);
+    expect(links[0]).toHaveTextContent("The Storm");
+    expect(which).toHaveTextContent(t("environments.approval.draftsOf", { count: 1 }));
+    // The entry's own line names how many wait and links to that chapter.
+    expect(within(entryOf(3)).getByRole("link", { name: t("environments.consolidation.openDrafts", { number: 3 }) })).toHaveAttribute("href", "/app/books/book-1/planning/studio?studioChapter=3#synopsis-drafts");
+    // Unsaved changes are listed with a link to the card of their chapter in the Synopsis.
+    fireEvent.change(titleField(1), { target: { value: "Arrival, by hand" } });
+    await waitFor(() => expect(reason("unsaved")).toHaveTextContent(t("environments.approval.unsaved", { count: 1 })));
+    expect(reason("unsaved")!.querySelector("a[data-design-approval-chapter='1']")).toHaveAttribute("href", "/app/books/book-1/planning#outline-chapter-1");
+  });
+
+  it("reads the drafts again when the book changes under the page (the window back in focus): a draft written elsewhere holds the entry, and a decided one frees it, without reloading the page", async () => {
+    await open();
+    expect(reason("drafts")).toBeNull();
+    const approve = () => within(entryOf(2)).getByRole("button", { name: t("environments.consolidation.approveEntry", { number: 2 }) });
+    expect(approve()).toBeEnabled();
+    await draftFor(mocks.store, 2);
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(approve()).toBeDisabled());
+    expect(reason("drafts")).toHaveTextContent(t("environments.approval.drafts", { count: 1 }));
+    const path = [...mocks.store.files.keys()].find((file) => file.startsWith("editorial/candidates/synopsis/"))!;
+    mocks.store.write(path, mocks.store.files.get(path)!.replace(/^status: .*$/m, "status: kept_current"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(approve()).toBeEnabled());
+    expect(reason("drafts")).toBeNull();
   });
 
   it("approves and reopens a selection in batches the author confirms, says what happened to each, and never touches the locks, the freeze, the Scripts or the drafts", async () => {

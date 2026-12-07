@@ -61,6 +61,7 @@
   "e2e/studio-bible.spec.ts": ["synopsis"],
   "e2e/studio-history.spec.ts": ["synopsis"],
   "e2e/synopsis-apply.spec.ts": ["synopsis"],
+  "e2e/synopsis-drafts-approval.spec.ts": ["synopsis"],
   "e2e/synopsis-by-hand.spec.ts": ["synopsis", "design"],
   "e2e/team-families.spec.ts": ["wildcards", "design"],
   "e2e/where-it-runs.spec.ts": ["autopilot"],

@@ -74,7 +74,7 @@ const outlineEn = {
       author: "Yours",
       written: "Chapter already written",
       approved: "Prose approved by the autopilot",
-      replan: "Changed after the plan: the autopilot will plan it again",
+      replan: "You changed this entry after the autopilot planned it: the autopilot will plan this chapter again when it runs",
       frozen: "Frozen chapter",
     },
     written: {

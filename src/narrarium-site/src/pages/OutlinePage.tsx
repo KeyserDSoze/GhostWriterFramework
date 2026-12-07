@@ -41,7 +41,7 @@ import { UnitInstructionsPanel } from "@/components/environment/UnitInstructions
 import { ApproveEntriesDialog } from "@/components/environment/ApproveEntriesDialog";
 import { ConsolidateDesignCard } from "@/components/environment/ConsolidateDesignCard";
 import { ConsolidationOutcomes, consolidationOutcomeRows, consolidationOutcomeText, type ConsolidationOutcomeRow } from "@/components/environment/ConsolidationOutcomes";
-import { studioResultHref } from "@/autopilot/editorialRound";
+import { studioChapterHref } from "@/autopilot/editorialRound";
 import { publishUnsavedEntries } from "@/environment/bookActivity";
 import { approvedAsItIs, designEntryState, waitingSynopsisDrafts } from "@/environment/designReadiness";
 import { DesignUnitsContext, type SharedDesignUnits } from "@/environment/designUnitsContext";
@@ -669,7 +669,8 @@ export function OutlinePage() {
                               renderBody={renderBody}
                               consolidation={designStates.get(entry.number)}
                               approvalBlocked={waiting.has(entry.number) ? "drafts" : dirty ? "unsaved" : undefined}
-                              draftsHref={studioResultHref(bookId)}
+                              draftsHref={studioChapterHref(bookId, entry.number)}
+                              draftCount={waiting.get(entry.number)}
                               notice={entryNotices.get(entry.number)}
                               selected={selected.has(entry.number)}
                               renderInstructions={renderInstructions}

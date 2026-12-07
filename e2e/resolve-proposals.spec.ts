@@ -155,7 +155,7 @@ for (const mode of ["director", "director-brainstormer"] as const) {
     await expect(page.locator("[data-studio-overview] [data-studio-status='decided']")).toHaveText("The drafts of all 3 chapters are decided.", { timeout: 30_000 });
     await page.getByRole("button", { name: "Open Studio chapter navigator" }).click();
     const navigator = page.locator("#studio-chapter-navigator-panel");
-    await expect(navigator.locator("[data-studio-chapter-progress]")).toHaveText("Decided 3 of 3");
+    await expect(navigator.locator("[data-studio-chapter-progress]")).toHaveText("Drafts decided: 3 of 3");
     for (const number of [1, 2, 3]) await expect(navigator.locator(`[data-studio-chapter-dot='${number}']`)).toHaveAttribute("data-state", "decided");
     await page.getByRole("button", { name: "Close Studio chapter navigator" }).click();
     for (const number of [1, 2, 3]) await expect(page.locator(`[data-synopsis-drafts] [data-drafts-group='${number}']`)).toHaveAttribute("data-chapter-state", "decided");
@@ -227,7 +227,7 @@ test("in the Studio, the author selects two of the three drafts and lets the Dir
   await expect(page.locator("[data-studio-overview] [data-studio-status='pending']")).toContainText("To decide: 1 chapter (1 draft)", { timeout: 30_000 });
   await page.getByRole("button", { name: "Open Studio chapter navigator" }).click();
   const navigator = page.locator("#studio-chapter-navigator-panel");
-  await expect(navigator.locator("[data-studio-chapter-progress]")).toHaveText("Decided 2 of 3");
+  await expect(navigator.locator("[data-studio-chapter-progress]")).toHaveText("Drafts decided: 2 of 3");
   await expect(navigator.locator("[data-studio-chapter-dot='1']")).toHaveAttribute("data-state", "decided");
   await expect(navigator.locator("[data-studio-chapter-dot='2']")).toHaveAttribute("data-state", "pending");
   await expect(navigator.locator("[data-studio-chapter-dot='3']")).toHaveAttribute("data-state", "decided");

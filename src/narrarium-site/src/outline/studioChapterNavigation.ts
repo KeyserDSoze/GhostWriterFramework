@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { ResolveProposalsStatus } from "narrarium-engine";
+import { draftWaits } from "@/environment/designReadiness";
 import type { SynopsisDraftGroup, SynopsisDraftsView } from "@/compare/synopsisCompareModel";
 
 /**
@@ -197,7 +198,7 @@ const DIRECTOR_DECIDED: ReadonlySet<string> = new Set(["used", "kept", "merged"]
  */
 function chapterState(group: SynopsisDraftGroup | undefined, rows: readonly JobRow[], running: boolean): { state: StudioChapterState; drafts: number } {
   const review = (group?.items ?? []).filter((item) => item.candidate.origin !== "previous" && item.candidate.status !== "superseded");
-  const pending = review.filter((item) => item.state === "pending");
+  const pending = review.filter((item) => draftWaits(item.candidate, item.state));
   const drafts = pending.length;
   if (running) {
     if (rows.some((row) => row.state === "running")) return { state: "active", drafts };

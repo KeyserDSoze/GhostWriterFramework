@@ -45,7 +45,7 @@ describe("Studio chapter navigator", () => {
     expect(screen.getByRole("button", { name: /^4 · Old · No draft$/ })).toHaveAttribute("data-state", "untouched");
     expect(screen.getByRole("button", { name: /^5 · Bell · Queued for the Director$/ })).toHaveAttribute("data-state", "queued");
     expect(screen.getByRole("button", { name: /^6 · Tide · To decide$/ })).toHaveAttribute("data-state", "pending");
-    expect(screen.getByRole("button", { name: /^7 · Wall · Decided$/ })).toHaveAttribute("data-state", "decided");
+    expect(screen.getByRole("button", { name: /^7 · Wall · Drafts decided$/ })).toHaveAttribute("data-state", "decided");
   });
 
   it("says how many chapters are decided of those that had drafts, and what each kind of dot means, with how many there are", () => {
@@ -53,14 +53,14 @@ describe("Studio chapter navigator", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Studio chapter navigator" }));
     const panel = screen.getByRole("region", { name: "Studio chapter navigation" });
     // Seven chapters, one never had a draft: two of the six are decided.
-    expect(panel.querySelector("[data-studio-chapter-progress]")).toHaveTextContent("Decided 2 of 6");
+    expect(panel.querySelector("[data-studio-chapter-progress]")).toHaveTextContent("Drafts decided: 2 of 6");
     const legend = within(panel).getByRole("list", { name: "What the dots say" });
     expect([...legend.querySelectorAll("[data-legend-state]")].map((item) => [item.getAttribute("data-legend-state"), item.textContent])).toEqual([
       ["active", "The Director is working on it1"],
       ["queued", "Queued for the Director1"],
       ["waiting", "Waits for you1"],
       ["pending", "To decide1"],
-      ["decided", "Decided2"],
+      ["decided", "Drafts decided2"],
       ["untouched", "No draft1"],
     ]);
     // Each dot shows its chapter's number, drawn so that it can be read on its fill (never the fill's own colour), with a symbol where the state has one.
@@ -79,8 +79,8 @@ describe("Studio chapter navigator", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Studio chapter navigator" }));
     act(() => publishStudioChapterNavigation(BOOK, CHAPTERS.map((chapter) => (chapter.key === "6" || chapter.key === "3" ? { ...chapter, state: "decided" as const, unresolved: false, drafts: 0 } : chapter))));
     const panel = screen.getByRole("region", { name: "Studio chapter navigation" });
-    expect(panel.querySelector("[data-studio-chapter-progress]")).toHaveTextContent("Decided 4 of 6");
-    expect(within(panel).getByRole("button", { name: /^6 · Tide · Decided$/ })).toHaveAttribute("aria-current", "true");
+    expect(panel.querySelector("[data-studio-chapter-progress]")).toHaveTextContent("Drafts decided: 4 of 6");
+    expect(within(panel).getByRole("button", { name: /^6 · Tide · Drafts decided$/ })).toHaveAttribute("aria-current", "true");
     expect(useStudioChapterNavigationStore.getState().books[BOOK]).toMatchObject({ view: "one", selectedKey: "6" });
   });
 
@@ -111,11 +111,11 @@ describe("Studio chapter navigator", () => {
     await act(() => i18n.changeLanguage("it"));
     expect(screen.getByRole("button", { name: "Chiudi il navigatore dei capitoli dello Studio" })).toBeInTheDocument();
     expect(screen.getByLabelText("Vista dei capitoli")).toBeInTheDocument();
-    expect(panel.querySelector("[data-studio-chapter-progress]")).toHaveTextContent("Decisi 2 di 6");
+    expect(panel.querySelector("[data-studio-chapter-progress]")).toHaveTextContent("Bozze decise: 2 di 6");
     expect(screen.getByRole("button", { name: /^2 · Door · Il Direttore ci lavora$/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^3 · Room · Aspetta te$/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^6 · Tide · Da decidere$/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^7 · Wall · Deciso$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^7 · Wall · Bozze decise$/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^4 · Old · Nessuna bozza$/ })).toBeInTheDocument();
   });
 

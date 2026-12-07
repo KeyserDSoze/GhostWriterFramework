@@ -58,6 +58,8 @@ export interface OutlineEntryCardProps extends OutlineEntryHandlers {
   /** What holds its approval now: a draft of the Synopsis that waits for a choice (decided in the Studio, at `draftsHref`), or its unsaved changes. */
   approvalBlocked?: "drafts" | "unsaved";
   draftsHref?: string;
+  /** How many drafts of this chapter wait for the author's choice (`waitingSynopsisDrafts`): what the reason says when it is «drafts». */
+  draftCount?: number;
   /** What the last approval or reopening of the entry did, in words. */
   notice?: string;
   /** The entry is in the selection of a batch. */
@@ -195,8 +197,8 @@ export const OutlineEntryCard = memo(function OutlineEntryCard(props: OutlineEnt
       {blocked && (
         <p id={reasonId} data-outline-approve-blocked={blocked} className="flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-foreground">
           {blocked === "drafts" ? <Hourglass className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> : <PenLine className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-          <span className="min-w-0">{t(blocked === "drafts" ? "environments.consolidation.blockedDrafts" : "environments.consolidation.blockedUnsaved")}</span>
-          {blocked === "drafts" && props.draftsHref && <Link to={props.draftsHref} className="inline-flex min-h-6 items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("environments.consolidation.openDrafts")}</Link>}
+          <span className="min-w-0">{blocked === "drafts" ? t("environments.consolidation.blockedDrafts", { count: props.draftCount ?? 1 }) : t("environments.consolidation.blockedUnsaved")}</span>
+          {blocked === "drafts" && props.draftsHref && <Link to={props.draftsHref} className="inline-flex min-h-6 items-center font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("environments.consolidation.openDrafts", { number })}</Link>}
         </p>
       )}
       {props.notice && <p data-outline-entry-notice="" className="text-xs text-muted-foreground">{props.notice}</p>}

@@ -58,6 +58,14 @@ function changed(source: OutlineSource): number {
   return revision;
 }
 
+/**
+ * Tells every reader of a source that the book's files changed under them (a job ended, a draft was decided in the Studio, a sync pulled, a clean-up wrote): they all read again,
+ * so no page keeps saying what the files said before.
+ */
+export function noteBookUnitsChanged(source: OutlineSource | null): void {
+  if (source) changed(source);
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -132,6 +140,18 @@ export function useBookUnits(source: OutlineSource | null, options: { outline?: 
     seen.current = revision;
     void reloadRef.current();
   }, [revision]);
+
+  // The author comes back to the page (the window or the tab): what another tab, a sync or a job wrote meanwhile is read again.
+  useEffect(() => {
+    if (!source) return undefined;
+    const again = () => { if (document.visibilityState !== "hidden") void reloadRef.current(); };
+    window.addEventListener("focus", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [source]);
 
   // A reading that ends after the page is gone changes nothing (it would only set the state of a page that is not there).
   useEffect(() => () => { generation.current += 1; }, []);
